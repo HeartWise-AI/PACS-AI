@@ -226,18 +226,16 @@ export function selectRunningJobs({
   now,
   lingerMs = RUNNING_JOBS_LINGER_MS,
 }: SelectRunningJobsInput): RunningJobsSummary {
-  const uid = studyInstanceUID?.trim();
-  if (!uid) {
-    return { rows: [], activeCount: 0 };
-  }
+  const uid = studyInstanceUID?.trim() || null;
 
   const rows: RunningJobRow[] = [];
-  const studyPendingRuns = pendingRuns.filter(run => run.studyInstanceUID === uid);
+  // Runs requested from the viewer, on any exam of the patient (the AI menu
+  // runs models on exams that are not the open one, or not even loaded).
+  const studyPendingRuns = pendingRuns;
 
   endedRuns
     .filter(
       ended =>
-        ended.run.studyInstanceUID === uid &&
         // The pop-up already showed how a run the user waited on ended.
         !ended.foreground &&
         now - ended.endedAt < lingerMs &&
@@ -292,7 +290,7 @@ export function selectRunningJobs({
       });
     });
 
-  if (processingRun && processingRun.studyInstanceUID === uid) {
+  if (uid && processingRun && processingRun.studyInstanceUID === uid) {
     const state = processingRunState(processingRun);
     const active = isRunningJobStateActive(state);
     const viewerRunIds = [

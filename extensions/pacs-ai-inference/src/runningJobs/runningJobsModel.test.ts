@@ -143,12 +143,13 @@ describe('selectRunningJobs', () => {
       rows: [],
       activeCount: 0,
     });
+    // Viewer-requested runs are shown even without an open study.
     expect(
       selectRunningJobs({ studyInstanceUID: null, pendingRuns: [pendingRun()], now: NOW }).rows
-    ).toEqual([]);
+    ).toHaveLength(1);
   });
 
-  test('shows only the runs of the open study, with their polled state', () => {
+  test('shows the viewer runs of every exam (not only the open one), with their polled state', () => {
     const mine = pendingRun();
     const other = pendingRun({ key: 'container-2', studyInstanceUID: '9.9.9', runId: 'run-9' });
     const { rows, activeCount } = selectRunningJobs({
@@ -167,8 +168,9 @@ describe('selectRunningJobs', () => {
       now: NOW,
     });
 
-    expect(activeCount).toBe(1);
-    expect(rows).toHaveLength(1);
+    // The AI menu runs models on other exams of the patient: those runs are listed too.
+    expect(activeCount).toBe(2);
+    expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({
       kind: 'model',
       modelName: 'DeepCORO',
