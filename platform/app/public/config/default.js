@@ -8,8 +8,7 @@
 //     (`dicomjson`, `dicomwebproxy`) are NOT enabled — they widen the attack
 //     surface of a default deployment.
 //   - `?customization=` URL loading is OFF: no `customizationUrlPrefixes` are
-//     configured, so any `?customization=` value is rejected (and aborts boot
-//     rather than silently loading).
+//     configured, so any `?customization=` value is ignored.
 //   - `dangerouslyUseDynamicConfig` (the `configUrl` query parameter) is off.
 //
 // It does not need to "just work" untouched — point the data source below at

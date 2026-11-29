@@ -5,7 +5,7 @@
  * `customizationUrlPrefixes` (NOT a customization — a customization must never
  * be able to widen its own allowlist). When that property is absent the policy
  * has no prefixes, so the feature is **off by default**: any `?customization=`
- * value is rejected because its prefix is not configured.
+ * value is ignored.
  *
  * Shape:
  *   - prefixes: map of prefix -> base URL used to resolve a customization value

@@ -238,10 +238,9 @@ export default class CustomizationService extends PubSubService {
   /**
    * Loads and applies `?customization=` modules from `window.location.search`.
    *
-   * **Throws on disallowed values.** A `?customization=` value whose prefix is
-   * not in `appConfig.customizationUrlPrefixes` (the default — the feature is off
-   * until prefixes are configured) rejects this promise, which by design aborts
-   * app bootstrap rather than silently ignoring the request.
+   * **Off by default.** Until `appConfig.customizationUrlPrefixes` configures a
+   * prefix, `?customization=` values are ignored (with a warning). Once prefixes
+   * are configured, a value whose prefix is not among them rejects this promise.
    *
    * **Intended SPA behavior:** The shell typically calls this once during startup. It does not
    * run again on client-side route changes. The query key `customization` may still appear in
@@ -311,7 +310,8 @@ export default class CustomizationService extends PubSubService {
    * Newly resolved modules are appended to {@link _resolvedUrlModules} in load
    * order so the lifecycle appliers can apply each phase at the right time.
    *
-   * Rejects (aborting the load) when any entry is disallowed by the policy.
+   * Resolves to `[]` without loading anything when the policy has no prefixes.
+   * Otherwise rejects (aborting the load) when any entry is disallowed by it.
    */
   public loadCustomizationModules(
     names: string | string[],
@@ -325,18 +325,26 @@ export default class CustomizationService extends PubSubService {
       return Promise.resolve([]);
     }
 
-    const { valid, rejected } = validateCustomizationRequests(list, policy);
     const logger = overrides?.logger || console;
-    // A `?customization=` value that is not allowed by the configured prefixes is
-    // a hard error: stop the load and let it propagate. The feature is off until
-    // `appConfig.customizationUrlPrefixes` allows a prefix, so on a default build
-    // any `?customization=` value throws here rather than being silently ignored.
+    // The feature is off until `appConfig.customizationUrlPrefixes` allows a
+    // prefix. Anyone can add `?customization=` to a link, so while it is off the
+    // requests are ignored instead of aborting the load (and app bootstrap).
+    if (!Object.keys(policy.prefixes || {}).length) {
+      logger.warn(
+        `[customizationUrl] ignoring ${list.length} customization request(s): ` +
+          `appConfig.customizationUrlPrefixes is not configured.`
+      );
+      return Promise.resolve([]);
+    }
+
+    const { valid, rejected } = validateCustomizationRequests(list, policy);
+    // Once prefixes are configured, a value they do not allow is a hard error.
+    // The message omits the values: they come from the URL.
     if (rejected.length) {
-      const details = rejected.map(r => `"${r.raw}" (${r.reason})`).join('; ');
       return Promise.reject(
         new Error(
-          `[customizationUrl] refusing to load customization(s): ${details}. ` +
-            `Allowed prefixes are configured in appConfig.customizationUrlPrefixes.`
+          `[customizationUrl] refusing to load customization(s): ${rejected.length} ` +
+            `value(s) not allowed by appConfig.customizationUrlPrefixes.`
         )
       );
     }
@@ -378,7 +386,8 @@ export default class CustomizationService extends PubSubService {
    *      mode loads), and
    *   3. applies the `bootstrap` phase blocks.
    *
-   * Rejects (aborting bootstrap) if a `?customization=` value is disallowed.
+   * Rejects (aborting bootstrap) if a `?customization=` value is disallowed by
+   * configured prefixes; with no prefixes configured the values are ignored.
    */
   public async loadAndApplyBootstrapCustomizations(
     extensionManager: ExtensionManager,

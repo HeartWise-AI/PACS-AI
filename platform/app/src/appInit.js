@@ -115,9 +115,9 @@ async function appInit(appConfigOrFunc, defaultExtensions, defaultModes) {
   // `appConfig.customizationService.requires` and the `?customization=` URL
   // parameter — then apply the `bootstrap` phase BEFORE extensions register so
   // it is in place while they initialize. Modules are only loaded when
-  // `appConfig.customizationUrlPrefixes` allows their prefix; the feature is
-  // off by default, and a value with an unconfigured prefix throws here
-  // (aborting startup) rather than being silently ignored.
+  // `appConfig.customizationUrlPrefixes` allows their prefix. The feature is
+  // off by default and the values are then ignored; once prefixes are
+  // configured, a value with an unconfigured prefix throws here.
   await customizationService.loadAndApplyBootstrapCustomizations(extensionManager);
 
   await extensionManager.registerExtensions(loadedExtensions, appConfig.dataSources);
