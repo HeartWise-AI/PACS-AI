@@ -12,6 +12,7 @@ import PacsAiShellProviders from './providers/PacsAiShellProviders';
 import { getPacsAiNotFoundRoute, getPacsAiRoutes } from './routes/pacsAiRoutes';
 import getToolbarModule from './toolbar/getToolbarModule';
 import { enterPacsAiViewerBehaviour, exitPacsAiViewerBehaviour } from './viewerBehaviour';
+import { getExportVideoCommands, registerExportVideoIcon } from './exportVideo';
 import { installViewerStudyRequestTracking } from '@pacs-ai/extension-core/src/utils/viewerUrl';
 
 export {
@@ -78,6 +79,7 @@ const pacsAiShellExtension = {
     appConfig,
   }) {
     stopRouteErrorNotifications();
+    registerExportVideoIcon();
     turnOffOhifStudyList(appConfig);
     // A /viewer link to a study the local store no longer has gets one retrieve
     // (see routes/NotFoundStudy).
@@ -98,6 +100,11 @@ const pacsAiShellExtension = {
   getLayoutTemplateModule,
 
   getToolbarModule,
+
+  /** "Export video" for US/XA cine loops (exportVideo/). */
+  getCommandsModule({ servicesManager }) {
+    return getExportVideoCommands({ servicesManager });
+  },
 
   /**
    * Every mode, stock ones included, gets the PACS-AI viewer behaviour, as

@@ -13,6 +13,10 @@ jest.mock(
 );
 jest.mock('./layout/PacsAiViewerLayout', () => jest.fn(() => null));
 jest.mock('@ohif/ui-next', () => ({ ErrorBoundary: () => null }));
+jest.mock('./exportVideo', () => ({
+  getExportVideoCommands: jest.fn(() => ({ actions: {}, definitions: {}, defaultContext: 'VIEWER' })),
+  registerExportVideoIcon: jest.fn(),
+}));
 jest.mock('./errors/routeErrorNotifications', () => ({
   stopRouteErrorNotifications: jest.fn(),
 }));
