@@ -12,6 +12,7 @@ import { DeepRVClipResult } from './DeepRVClipResult';
 import { DeepRVResult } from './DeepRVResult';
 import { EchoAlignResult } from './EchoAlignResult';
 import { EchoPrimeResult } from './EchoPrimeResult';
+import { MedGemmaResult } from './MedGemmaResult';
 import { EchoSrResult } from './EchoSrResult';
 import type { EchoSrResultPayload } from './echoSrContract';
 import { PanEchoResult } from './PanEchoResult';
@@ -57,7 +58,11 @@ export interface ModelResultRendererProps {
   patientSex?: string | null;
 }
 
-export function ModelResultRenderer({ result, measured = null, patientSex = null }: ModelResultRendererProps) {
+export function ModelResultRenderer({
+  result,
+  measured = null,
+  patientSex = null,
+}: ModelResultRendererProps) {
   const resolved = resolveModelResultRenderer(result);
   // Flat data is shown as readable tables; the generic tree stays available.
   const genericFallback = <ReadableOrGenericModelResult value={result.result} />;
@@ -138,6 +143,14 @@ export function ModelResultRenderer({ result, measured = null, patientSex = null
         />
       );
       break;
+    case 'medgemma':
+      customResult = (
+        <MedGemmaResult
+          payload={resolved.payload}
+          modelVersion={result.modelVersion}
+        />
+      );
+      break;
     case 'echoprime':
       customResult = (
         <EchoPrimeResult
@@ -151,7 +164,9 @@ export function ModelResultRenderer({ result, measured = null, patientSex = null
   }
 
   const boundaryFallback =
-    resolved.kind === 'panecho' || resolved.kind === 'echoprime' || resolved.kind === 'echoalign' ? (
+    resolved.kind === 'panecho' ||
+    resolved.kind === 'echoprime' ||
+    resolved.kind === 'echoalign' ? (
       <UnsupportedModelResult
         modelName={result.modelName}
         modelVersion={result.modelVersion}

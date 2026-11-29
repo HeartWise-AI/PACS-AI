@@ -1,5 +1,10 @@
 import type { ModelExecutionResult } from '@pacs-ai/extension-core/src/studyProcessing/types';
 import {
+  MED_GEMMA_MODEL_NAME,
+  type MedGemmaResultPayload,
+  parseMedGemmaResultPayload,
+} from './medGemmaContract';
+import {
   CARDIO_SYNTAX_MODEL_NAME,
   CARDIO_SYNTAX_SUPPORTED_MODEL_VERSIONS,
   type CardioSyntaxResultPayload,
@@ -132,6 +137,10 @@ export type ResolvedModelResultRenderer =
   | {
       kind: 'echoprime';
       payload: EchoPrimeResultPayload;
+    }
+  | {
+      kind: 'medgemma';
+      payload: MedGemmaResultPayload;
     }
   | {
       kind: 'echo-sr';
@@ -281,6 +290,15 @@ const echoSrAdapter: ModelResultRendererAdapter = {
   },
 };
 
+// Any MedGemma 1.5.x: the text format is the same across versions.
+const medGemmaAdapter: ModelResultRendererAdapter = {
+  matches: ({ modelName }) => modelName === MED_GEMMA_MODEL_NAME,
+  resolve: ({ result }) => {
+    const payload = parseMedGemmaResultPayload(result);
+    return payload ? { kind: 'medgemma', payload } : null;
+  },
+};
+
 const modelResultRendererAdapters: readonly ModelResultRendererAdapter[] = [
   cardioSyntaxAdapter,
   cathEfClipAdapter,
@@ -295,6 +313,7 @@ const modelResultRendererAdapters: readonly ModelResultRendererAdapter[] = [
   echoAlignAdapter,
   echoPrimeAdapter,
   echoSrAdapter,
+  medGemmaAdapter,
 ];
 
 export function resolveModelResultRenderer(
