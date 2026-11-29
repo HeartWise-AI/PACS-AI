@@ -82,5 +82,6 @@
   "ViewerRunVideosOf": "Vídeos usados: {{used}} de {{total}}",
   "LookingForModels": "Buscando modelos…",
   "ModelsMayBeBusy": "Un modelo ocupado con otro estudio puede faltar un momento.",
-  "TryAgain": "Reintentar"
+  "TryAgain": "Reintentar",
+  "ViewerRunEndedNotConfigured": "{{modelName}} aún no está configurado para ejecutarse en PACS-AI. No se guardó ningún resultado."
 }

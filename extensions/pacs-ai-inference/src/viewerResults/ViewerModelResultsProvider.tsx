@@ -61,6 +61,7 @@ import { getCachedUserAccess } from '@pacs-ai/extension-core/src/access/userAcce
 import { Permission } from '@pacs-ai/extension-core/src/access/permissions';
 import ViewerModelResultDrawer from './ViewerModelResultDrawer';
 import { patientSexFromDisplaySets } from './patientSex';
+import { isModelNotConfiguredReason } from './viewerResultsModel';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
 import ViewerModelResultReadyNotice from './ViewerModelResultReadyNotice';
 import { ViewerRunningJobsIndicator } from '../runningJobs/ViewerRunningJobsIndicator';
@@ -723,13 +724,15 @@ export function ViewerModelResultsProvider({
         const messageKey =
           failure === 'cancelled'
             ? 'ViewerRunEndedCancelled'
-            : failure === 'skipped'
-              ? reason
-                ? 'ViewerRunEndedSkippedReason'
-                : 'ViewerRunEndedSkipped'
-              : reason
-                ? 'ViewerRunEndedFailedReason'
-                : 'ViewerRunEndedFailed';
+            : failure !== 'skipped' && isModelNotConfiguredReason(reason)
+              ? 'ViewerRunEndedNotConfigured'
+              : failure === 'skipped'
+                ? reason
+                  ? 'ViewerRunEndedSkippedReason'
+                  : 'ViewerRunEndedSkipped'
+                : reason
+                  ? 'ViewerRunEndedFailedReason'
+                  : 'ViewerRunEndedFailed';
         alert(
           t(messageKey, { modelName: run.modelName, reason }),
           failure === 'cancelled' ? 'info' : 'error'

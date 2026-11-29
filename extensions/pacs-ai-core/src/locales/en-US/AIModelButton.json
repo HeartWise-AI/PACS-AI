@@ -162,5 +162,6 @@
   "AIMenuWaking": "Starting…",
   "AIMenuWakeFailed": "The model could not be started",
   "AIMenuWakeNoGpu": "No GPU has enough free memory to start this model now. Try again later.",
-  "AIMenuWakeTimeout": "The model did not start in time"
+  "AIMenuWakeTimeout": "The model did not start in time",
+  "ViewerRunEndedNotConfigured": "{{modelName}} is not configured to run on PACS-AI yet. No result was saved."
 }

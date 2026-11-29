@@ -82,5 +82,6 @@
   "ViewerRunVideosOf": "المقاطع المستخدمة: {{used}} من {{total}}",
   "LookingForModels": "جارٍ البحث عن النماذج…",
   "ModelsMayBeBusy": "قد يغيب نموذج مشغول بفحص آخر لحظةً.",
-  "TryAgain": "إعادة المحاولة"
+  "TryAgain": "إعادة المحاولة",
+  "ViewerRunEndedNotConfigured": "{{modelName}} غير مُهيأ بعد للتشغيل على PACS-AI. لم يتم حفظ أي نتيجة."
 }

@@ -522,3 +522,17 @@ describe('resolveResultInput', () => {
     expect(formatDicomTime(undefined)).toBeNull();
   });
 });
+
+describe('model not configured on the server', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { isModelNotConfiguredReason } = require('./viewerResultsModel');
+  test('the study-service 422 is recognised, other reasons are not', () => {
+    expect(
+      isModelNotConfiguredReason(
+        'study-service dispatch failed with status 422: {"detail":"Model MedGemma_1.5 is not configured"}'
+      )
+    ).toBe(true);
+    expect(isModelNotConfiguredReason('Inference runtime was not available')).toBe(false);
+    expect(isModelNotConfiguredReason(null)).toBe(false);
+  });
+});
