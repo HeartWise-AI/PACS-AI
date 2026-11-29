@@ -60,3 +60,29 @@ test('no open exam means no section', () => {
   expect(buildAIModelMenuSections({}, [angioModel])).toEqual([]);
   expect(buildAIModelMenuSections(null, [angioModel])).toEqual([]);
 });
+
+describe('exam chip helpers', () => {
+  const { mainModality, formatExamDate, aiModelMenuSectionKey } = jest.requireActual(
+    './aiModelMenuSections'
+  ) as typeof import('./aiModelMenuSections');
+
+  test('the imaging modality names the exam', () => {
+    expect(mainModality('XA\\DOC\\OT\\SR')).toBe('XA');
+    expect(mainModality('SR\\US')).toBe('US');
+    expect(mainModality('ECG')).toBe('ECG');
+    expect(mainModality('DOC')).toBe('DOC');
+  });
+
+  test('dates are shortened; other text is kept', () => {
+    expect(formatExamDate('20261126', 'en-US', true)).toBe('Nov 26, 2026');
+    expect(formatExamDate('2026-11-26', 'en-US', false)).toBe('Nov 26');
+    expect(formatExamDate('26 NOV 2026', 'fr', false)).toBe('26 NOV 2026');
+    expect(formatExamDate(undefined, 'fr', false)).toBe('');
+  });
+
+  test('section keys are unique per exam', () => {
+    expect(aiModelMenuSectionKey({ studyInstanceUID: 'a', modality: 'XA', models: [] })).toBe(
+      'a|XA'
+    );
+  });
+});

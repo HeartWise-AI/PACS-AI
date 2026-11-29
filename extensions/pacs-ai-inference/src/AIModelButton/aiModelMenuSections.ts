@@ -13,6 +13,8 @@ export interface AIModelMenuSection<Model> {
   modality: string;
   date?: string;
   description?: string;
+  // Display sets (series) the viewer has loaded for this exam, when known.
+  seriesCount?: number;
   models: Model[];
 }
 
@@ -61,11 +63,15 @@ export function buildAIModelMenuSections<Model extends MenuModel>(
       continue;
     }
     for (const study of studies) {
+      const seriesCount = (group?.displaySets || []).filter(
+        displaySet => displaySet?.StudyInstanceUID === study.studyInstanceUID
+      ).length;
       sections.push({
         studyInstanceUID: study.studyInstanceUID,
         modality,
         date: study.date,
         description: study.description,
+        ...(seriesCount ? { seriesCount } : {}),
         models: sectionModels,
       });
     }
@@ -79,4 +85,56 @@ export function aiModelMenuSectionTitle(section: AIModelMenuSection<unknown>): s
     .map(part => (part || '').trim())
     .filter(Boolean)
     .join(' · ');
+}
+
+/** Stable key of a section (one open exam). */
+export function aiModelMenuSectionKey(section: AIModelMenuSection<unknown>): string {
+  return `${section.studyInstanceUID ?? ''}|${section.modality}`;
+}
+
+const MAIN_MODALITIES = ['US', 'XA', 'ECG', 'CT', 'MR', 'NM', 'PT', 'CR', 'DX', 'MG', 'RF'];
+
+/** The imaging modality that names the exam: "XA\\DOC\\SR" → "XA". */
+export function mainModality(modality: string): string {
+  const parts = (modality || '')
+    .split(/[\\/,]+/)
+    .map(part => part.trim().toUpperCase())
+    .filter(Boolean);
+  return MAIN_MODALITIES.find(known => parts.includes(known)) ?? parts[0] ?? '';
+}
+
+function parseExamDate(value: string): Date | null {
+  const text = value.trim();
+  const compact = /^(\d{4})(\d{2})(\d{2})$/.exec(text);
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  const match = compact || iso;
+  if (match) {
+    const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  return null;
+}
+
+/** "26 nov." (short) or "26 nov. 2026" (with year); the raw text when not a date. */
+export function formatExamDate(
+  value: string | undefined,
+  language: string,
+  withYear: boolean
+): string {
+  if (!value) {
+    return '';
+  }
+  const date = parseExamDate(value);
+  if (!date) {
+    return value.trim();
+  }
+  try {
+    return date.toLocaleDateString(language || 'fr', {
+      day: 'numeric',
+      month: 'short',
+      ...(withYear ? { year: 'numeric' } : {}),
+    });
+  } catch {
+    return value.trim();
+  }
 }
