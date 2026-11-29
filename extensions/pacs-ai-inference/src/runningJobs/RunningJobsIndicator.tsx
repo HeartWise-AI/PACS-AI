@@ -27,6 +27,7 @@ export interface RunningJobsIndicatorProps {
 
 const STATE_LABEL_KEYS: Record<RunningJobState, string> = {
   queued: 'RunningJobsStateQueued',
+  starting: 'RunningJobsStateStarting',
   running: 'RunningJobsStateRunning',
   finishing: 'RunningJobsStateFinishing',
   done: 'RunningJobsStateDone',
@@ -48,6 +49,7 @@ const WAITING_TEXT_CLASSES: Record<RunningJobWaiting, string> = {
 
 const STATE_TEXT_CLASSES: Record<RunningJobState, string> = {
   queued: 'text-white/60',
+  starting: 'text-[#9CC3FF]',
   running: 'text-[#c8f469]',
   finishing: 'text-[#c8f469]',
   done: 'text-[#c8f469]',
@@ -153,7 +155,11 @@ function ProgressBar({ row }: { row: RunningJobRow }) {
     >
       <div
         className={`h-full w-full rounded-full motion-reduce:animate-none ${
-          row.state === 'queued' ? 'bg-white/30' : 'animate-pulse bg-[#c8f469]/70'
+          row.state === 'queued'
+            ? 'bg-white/30'
+            : row.state === 'starting'
+              ? 'animate-pulse bg-[#6EA8FF]/70'
+              : 'animate-pulse bg-[#c8f469]/70'
         }`}
       />
     </div>

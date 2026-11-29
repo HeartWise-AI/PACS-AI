@@ -12,7 +12,8 @@ import {
 } from '@pacs-ai/extension-core/src/studyProcessing/restRepository';
 import { publishStudyGrowing } from '../studyRefresh/studyGrowingStore';
 import { RunningJobsIndicator } from './RunningJobsIndicator';
-import { pendingRunRowId, selectRunningJobs } from './runningJobsModel';
+import { pendingRunRowId, RUNNING_JOBS_LINGER_MS, selectRunningJobs } from './runningJobsModel';
+import { useWakingModels, wakingModelRows } from './wakingModelsStore';
 import type { RunningJobRow } from './types';
 import {
   applyRunningJobCancelStates,
@@ -105,8 +106,9 @@ export function ViewerRunningJobsIndicator({
     return () => publishStudyGrowing(studyInstanceUID, false);
   }, [studyInstanceUID, studyGrowing]);
 
+  const waking = useWakingModels();
   const now = Date.now();
-  const { rows } = selectRunningJobs({
+  const { rows: runRows } = selectRunningJobs({
     studyInstanceUID,
     pendingRuns,
     pendingRunStatuses,
@@ -118,6 +120,8 @@ export function ViewerRunningJobsIndicator({
     now,
     lingerMs,
   });
+  // Sleeping models being started for a run requested from the AI menu.
+  const rows = [...wakingModelRows(waking, now, lingerMs ?? RUNNING_JOBS_LINGER_MS), ...runRows];
   const pendingRunsRef = useRef(pendingRuns);
   pendingRunsRef.current = pendingRuns;
   const onRunCancelledRef = useRef(onRunCancelled);

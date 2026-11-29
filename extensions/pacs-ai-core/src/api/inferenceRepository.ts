@@ -277,13 +277,32 @@ const inferenceRepository = {
    *
    * @return  {Promise<APIResponse><GetInferenceAvailableModelsResponse>}
    */
-  async GetInferenceAvailableModels(): Promise<APIResponse<GetInferenceAvailableModelsResponse[]>> {
+  async GetInferenceAvailableModels(options?: {
+    includeSleeping?: boolean;
+  }): Promise<APIResponse<GetInferenceAvailableModelsResponse[]>> {
     return Api()
-      .get(`/v1/inference/model/proxy/available`)
+      .get(`/v1/inference/model/proxy/available`, {
+        params: options?.includeSleeping ? { includeSleeping: true } : undefined,
+      })
       .then((response: AxiosResponse<APIResponse<GetInferenceAvailableModelsResponse[]>>) => {
         const { data } = response;
         return data;
       })
+      .catch((error: AxiosError<ErrorAPIResponse>) => {
+        const { response } = error;
+        throw response?.data !== undefined ? response.data : object;
+      });
+  },
+  /**
+   * Start a sleeping model (registered, container stopped). Idempotent: a model
+   * already running or starting is reported as such. 409 when no GPU has room.
+   */
+  async WakeInferenceModel(
+    registrationId: string
+  ): Promise<APIResponse<{ state: string; containerId: string; requiredMiB?: number }>> {
+    return Api()
+      .post(`/v1/inference/model/proxy/${encodeURIComponent(registrationId)}/wake`)
+      .then(response => response.data)
       .catch((error: AxiosError<ErrorAPIResponse>) => {
         const { response } = error;
         throw response?.data !== undefined ? response.data : object;

@@ -209,6 +209,9 @@ export interface GetInferenceAvailableModelsResponse {
   containerId: string;
   containerName: string;
   registrationId?: string;
+  // Only with includeSleeping: 'sleeping' = registered, container stopped
+  // (the AI menu can wake it); 'waking' = its container is starting.
+  state?: 'running' | 'sleeping' | 'waking';
   modelName: string;
   version: string;
   dicomTargetLevel: string;

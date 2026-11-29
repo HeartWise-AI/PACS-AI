@@ -36,6 +36,7 @@ import { addSegmentationFromLabelmap } from '../utils/addSegmentation';
 import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvider';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
 import type { ViewerModelResult } from '../viewerResults/types';
+import { addWakingModel, endWakingModel } from '../runningJobs/wakingModelsStore';
 import {
   formatRunDateTime,
   isSameResultRun,
@@ -77,6 +78,25 @@ const CloudIcon = () => (
     <path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1 9z" />
   </svg>
 );
+const MoonIcon = () => (
+  <svg
+    width="14"
+    height="14"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    aria-hidden="true"
+  >
+    <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
+  </svg>
+);
+// A registered model whose container is stopped (or starting): the menu can wake it.
+export const isSleepingModel = (model: { state?: string }) =>
+  model.state === 'sleeping' || model.state === 'waking';
+// Waking: how often the running list is asked again, and how long to wait at most.
+const WAKE_POLL_MS = 5_000;
+const WAKE_TIMEOUT_MS = 6 * 60_000;
 const backgroundClass = 'bg-gradient-to-r from-[rgba(108,105,244,1)] to-[rgba(62,241,209,1)]';
 const textColor = 'text-white';
 
@@ -128,6 +148,8 @@ const AIModelButton = ({
   const [modelFilter, setModelFilter] = useState('');
   const [showMoreExams, setShowMoreExams] = useState(false);
   const [launching, setLaunching] = useState(false);
+  // Registered models whose container is stopped: listed so the user can wake them.
+  const [sleepingModels, setSleepingModels] = useState<GetInferenceAvailableModelsResponse[]>([]);
   const [containerName, setContainerName] = useState<string>('');
   const { selectedModalities } = useStudyContext();
   // A background refresh runs each time the menu opens (see handleButtonClick).
@@ -191,6 +213,11 @@ const AIModelButton = ({
       // api-pacs leaves out a model whose container is busy at that moment, so
       // the list loaded with the viewer can miss one; ask again on every open.
       void pacsAiModelsService.refreshAvailableModels();
+      // Sleeping models are fetched apart: only the AI menu offers them.
+      void Promise.resolve()
+        .then(() => inferenceRepository.GetInferenceAvailableModels({ includeSleeping: true }))
+        .then(response => setSleepingModels((response?.data ?? []).filter(isSleepingModel)))
+        .catch(() => setSleepingModels([]));
     }
     setIsOpen(!isOpen);
     const buttonRect = e.currentTarget.getBoundingClientRect();
@@ -322,6 +349,66 @@ const AIModelButton = ({
         null)
       : null;
 
+  // Wakes a sleeping model (its container starts on a GPU with room), waits
+  // until api-pacs lists it as running, then runs it on the exam (managed run,
+  // series chosen server-side). The bottom-right card shows "starting" meanwhile.
+  const wakeModel = async (
+    model: GetInferenceAvailableModelsResponse,
+    studyUID: string | null,
+    sectionModality: string,
+    run: boolean
+  ) => {
+    const rowId = addWakingModel(t(model.modelName));
+    try {
+      if (!model.registrationId) {
+        throw new globalThis.Error(t('AIMenuWakeFailed'));
+      }
+      const wakeError: unknown = await inferenceRepository
+        .WakeInferenceModel(model.registrationId)
+        .then(
+          () => null,
+          error => error ?? {}
+        );
+      const wakeCode = (wakeError as { errorCode?: string } | null)?.errorCode;
+      // Asked a moment ago (another tick of the same model): it is starting.
+      if (wakeError && wakeCode !== 'MODEL_WAKE_RATE_LIMITED') {
+        throw new globalThis.Error(
+          wakeCode === 'MODEL_WAKE_NO_GPU_CAPACITY'
+            ? t('AIMenuWakeNoGpu')
+            : (wakeError as { message?: string })?.message || t('AIMenuWakeFailed')
+        );
+      }
+      const deadline = Date.now() + WAKE_TIMEOUT_MS;
+      let running: GetInferenceAvailableModelsResponse | null = null;
+      while (!running && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, WAKE_POLL_MS));
+        const list = await pacsAiModelsService.refreshAvailableModels();
+        running =
+          (list ?? []).find(
+            candidate => candidate.modelName === model.modelName && !isSleepingModel(candidate)
+          ) ?? null;
+      }
+      if (!running) {
+        throw new globalThis.Error(t('AIMenuWakeTimeout'));
+      }
+      setSleepingModels(current => current.filter(item => item.modelName !== model.modelName));
+      endWakingModel(rowId, 'started');
+      if (run && viewerResults) {
+        const outcome = await viewerResults.startManagedRun({
+          model: running,
+          modality: sectionRunModality(running, sectionModality),
+          studyInstanceUID: studyUID,
+        });
+        if (outcome === 'fallback') {
+          openRunFlow(running);
+        }
+      }
+    } catch (error) {
+      endWakingModel(rowId, 'failed');
+      showAlert((error as { message?: string })?.message || t('AIMenuWakeFailed'), 'error');
+    }
+  };
+
   // Confirmed series selection: a managed run the pop-up waits on when the
   // model supports it, the direct predict call otherwise.
   const applySelectedSeries = async (
@@ -377,7 +464,10 @@ const AIModelButton = ({
     setOpenSelectSeriesModal(false);
   };
 
-  const renderRerunConfirmation = (model: GetInferenceAvailableModelsResponse) => (
+  const renderRerunConfirmation = (
+    model: GetInferenceAvailableModelsResponse,
+    studyUID: string | null = null
+  ) => (
     <div className="flex flex-col gap-1 rounded bg-black/20 p-2 text-xs">
       <p>{t('ViewerRerunConfirm')}</p>
       <div className="flex justify-end gap-2">
@@ -391,7 +481,15 @@ const AIModelButton = ({
         <button
           type="button"
           className="rounded bg-[#C8F03C] px-2 py-1 font-bold text-[#0B0D0C] hover:bg-[#D6F76A]"
-          onClick={() => openRunFlow(model)}
+          onClick={() => {
+            if (isSleepingModel(model)) {
+              setConfirmRunModelKey(null);
+              setIsOpen(false);
+              void wakeModel(model, studyUID, selectedInfo?.section.modality ?? '', true);
+              return;
+            }
+            openRunFlow(model);
+          }}
         >
           {t('ViewerRerunConfirmAction')}
         </button>
@@ -403,9 +501,16 @@ const AIModelButton = ({
   const formatResultDate = (completedAt: string | null) => formatRunDateTime(completedAt);
 
   // One entry per open exam, each offering only the models of its modality.
+  const runningModels = (inferenceAvailableModels as GetInferenceAvailableModelsResponse[]).filter(
+    model => !isSleepingModel(model)
+  );
+  // A sleeping model that is running meanwhile is offered once, as running.
+  const offeredSleeping = sleepingModels.filter(
+    sleeping => !runningModels.some(model => model.modelName === sleeping.modelName)
+  );
   const menuSections = buildAIModelMenuSections(
     selectedModalities as Parameters<typeof buildAIModelMenuSections>[0],
-    inferenceAvailableModels as GetInferenceAvailableModelsResponse[]
+    [...runningModels, ...offeredSleeping]
   );
 
   // What each exam has: runs in progress, stored results, models still to run.
@@ -516,7 +621,7 @@ const AIModelButton = ({
           {modelTitle(model)}
         </div>
         {confirmRunModelKey === modelKey ? (
-          renderRerunConfirmation(model)
+          renderRerunConfirmation(model, studyUID)
         ) : (
           <div className="flex flex-wrap items-center gap-2 pl-6">
             {latestResult && (
@@ -623,6 +728,7 @@ const AIModelButton = ({
     studyUID: string | null
   ) => {
     const key = `${studyUID ?? ''}|${viewerModelKey(model)}`;
+    const sleeping = isSleepingModel(model);
     const queueable = canQueueModel(model);
     const checked = queueable && !!checkedModels[key];
     return (
@@ -643,26 +749,53 @@ const AIModelButton = ({
         />
         <span className="min-w-0 flex-1">
           {modelTitle(model)}
-          {!queueable && (
-            <span className="block text-[11px] text-[#A9B0A8]">{t('AIMenuNeedsSeries')}</span>
+          {sleeping ? (
+            <span
+              className="flex items-center gap-1 text-[11px] text-[#B8C4E8]"
+              data-testid="ai-menu-sleeping"
+            >
+              <MoonIcon />
+              {model.state === 'waking' ? t('AIMenuWaking') : t('AIMenuSleeping')}
+              <span className="text-[#8E968D]">· {t('AIMenuSleepingHint')}</span>
+            </span>
+          ) : (
+            !queueable && (
+              <span className="block text-[11px] text-[#A9B0A8]">{t('AIMenuNeedsSeries')}</span>
+            )
           )}
         </span>
         <span className="shrink-0 text-[10px] text-[#8E968D]">{model.outputMode}</span>
-        <button
-          type="button"
-          className="flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#454D4C] px-2 text-xs hover:bg-white/10"
-          onClick={() => void chooseSeries(model, studyUID)}
-          title={t('AIMenuChooseSeries')}
-          aria-label={`${t('AIMenuChooseSeries')} · ${t(model.modelName)}`}
-          data-testid="ai-menu-choose-series"
-        >
-          <img
-            src={playerPlayIcon}
-            alt=""
-            className="w-4"
-          />
-          {t('AIMenuSeries')}
-        </button>
+        {sleeping ? (
+          <button
+            type="button"
+            className="flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#3D5275] px-2 text-xs text-[#C9D8F2] hover:bg-white/10"
+            onClick={() => {
+              setIsOpen(false);
+              void wakeModel(model, studyUID, selectedInfo?.section.modality ?? '', false);
+            }}
+            aria-label={`${t('AIMenuWake')} · ${t(model.modelName)}`}
+            data-testid="ai-menu-wake"
+          >
+            <MoonIcon />
+            {t('AIMenuWake')}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#454D4C] px-2 text-xs hover:bg-white/10"
+            onClick={() => void chooseSeries(model, studyUID)}
+            title={t('AIMenuChooseSeries')}
+            aria-label={`${t('AIMenuChooseSeries')} · ${t(model.modelName)}`}
+            data-testid="ai-menu-choose-series"
+          >
+            <img
+              src={playerPlayIcon}
+              alt=""
+              className="w-4"
+            />
+            {t('AIMenuSeries')}
+          </button>
+        )}
       </li>
     );
   };
@@ -692,7 +825,10 @@ const AIModelButton = ({
           return;
         }
       }
-      for (const model of models) {
+      for (const model of models.filter(isSleepingModel)) {
+        void wakeModel(model, studyUID, selectedInfo.section.modality, true);
+      }
+      for (const model of models.filter(item => !isSleepingModel(item))) {
         const outcome = await viewerResults.startManagedRun({
           model,
           modality: sectionRunModality(model, selectedInfo.section.modality),

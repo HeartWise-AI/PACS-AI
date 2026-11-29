@@ -154,5 +154,13 @@
   "PacsOnlyRetrieveHint": "Images not on the local server: click to retrieve them from the PACS",
   "PacsOnlyNoDescription": "No description",
   "AIMenuOnPacs": "On PACS · retrieve",
-  "AIMenuPacsFailed": "Could not retrieve the exam from the PACS"
+  "AIMenuPacsFailed": "Could not retrieve the exam from the PACS",
+  "RunningJobsStateStarting": "Starting the model…",
+  "AIMenuSleeping": "Sleeping",
+  "AIMenuSleepingHint": "Starts when you run it (1–2 min)",
+  "AIMenuWake": "Wake",
+  "AIMenuWaking": "Starting…",
+  "AIMenuWakeFailed": "The model could not be started",
+  "AIMenuWakeNoGpu": "No GPU has enough free memory to start this model now. Try again later.",
+  "AIMenuWakeTimeout": "The model did not start in time"
 }
