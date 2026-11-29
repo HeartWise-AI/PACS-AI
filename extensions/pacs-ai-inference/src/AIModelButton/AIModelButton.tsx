@@ -290,6 +290,17 @@ const AIModelButton = ({
         ) ?? null)
       : null;
 
+  // The modality a batch run on one exam is for: that exam's, among the
+  // model's supported ones (only sent for models that support several).
+  const sectionRunModality = (
+    model: GetInferenceAvailableModelsResponse,
+    sectionModality: string
+  ) =>
+    (model.supportedDicomModalities?.length ?? 0) > 1
+      ? (model.supportedDicomModalities.find(modality => sectionModality.includes(modality)) ??
+        null)
+      : null;
+
   // Confirmed series selection: a managed run the pop-up waits on when the
   // model supports it, the direct predict call otherwise.
   const applySelectedSeries = async (
@@ -632,7 +643,7 @@ const AIModelButton = ({
       for (const model of models) {
         const outcome = await viewerResults.startManagedRun({
           model,
-          modality: managedRunModality(model),
+          modality: sectionRunModality(model, selectedInfo.section.modality),
           studyInstanceUID: studyUID,
         });
         if (outcome === 'fallback') {

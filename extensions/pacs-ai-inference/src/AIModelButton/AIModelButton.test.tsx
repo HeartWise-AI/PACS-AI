@@ -644,6 +644,28 @@ describe('AIModelButton runs', () => {
       expect(all('[data-testid="ai-menu-panel"]')).toHaveLength(0);
     });
 
+    test("a model of several modalities runs with the selected exam's modality", async () => {
+      mockStudyContext.selectedModalities = twoExams;
+      const both = {
+        ...model,
+        modelId: 'both',
+        containerId: 'container-both',
+        modelName: 'Both',
+        supportedDicomModalities: ['US', 'XA'],
+      };
+      const provider = viewerResults({ startManagedRun: jest.fn().mockResolvedValue('queued') });
+      mountWith(provider, [both], servicesWithActive('cath'));
+      act(() => {
+        fireEvent.click(checkbox('Both'));
+      });
+      await act(async () => {
+        fireEvent.click(all('[data-testid="ai-menu-run-selected"]')[0]);
+      });
+      expect(provider.startManagedRun).toHaveBeenCalledWith(
+        expect.objectContaining({ model: both, modality: 'XA', studyInstanceUID: 'cath' })
+      );
+    });
+
     test('All ticks every queueable model; models needing series cannot be ticked', () => {
       const metadataModel = {
         ...model,
