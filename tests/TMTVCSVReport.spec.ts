@@ -32,8 +32,10 @@ test('should create and download the TMTV CSV report correctly', async ({
     'PatientID,PatientName,SeriesInstanceUID,StudyDate,StudyInstanceUID,center,count,id,kurtosis,label,lesionGlycolysis,max,maxLPS,mean,median,min,minLPS,peakLPS,peakValue,skewness,stdDev,volume';
 
   const tmtvCSVReportHeaders = tmtvCSVReportContent
-    .substring(0, expectedHeaders.length)
+    .split('\n')[0]
     .split(',')
+    .slice(0, expectedHeaders.split(',').length)
+    .map(header => header.replace(/^"|"$/g, ''))
     .sort()
     .join(',');
 
@@ -45,8 +47,8 @@ test('should create and download the TMTV CSV report correctly', async ({
   expect(tmtvCSVReportContent, 'Expected the patient name to be present').toContain(
     'Water Phantom'
   );
-  expect(tmtvCSVReportContent).toContain('Patient ID,202009231');
-  expect(tmtvCSVReportContent).toContain('Study Date,20200923');
+  expect(tmtvCSVReportContent).toContain('"Patient ID","202009231"');
+  expect(tmtvCSVReportContent).toContain('"Study Date","20200923"');
   expect(tmtvCSVReportContent, 'Expected no objects to be output.').not.toContain(
     '[object Object]'
   );

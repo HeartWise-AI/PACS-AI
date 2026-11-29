@@ -63,7 +63,7 @@ describe('generateSegmentationCSVReport', () => {
 
     generateSegmentationCSVReport(segmentationData, mockInfo);
 
-    expect(global.Blob).toHaveBeenCalledWith([expect.stringContaining('Segmentation ID,seg-123')], {
+    expect(global.Blob).toHaveBeenCalledWith([expect.stringContaining('"Segmentation ID","seg-123"')], {
       type: 'text/csv;charset=utf-8;',
     });
   });
@@ -74,7 +74,7 @@ describe('generateSegmentationCSVReport', () => {
     generateSegmentationCSVReport(segmentationData, mockInfo);
 
     expect(global.Blob).toHaveBeenCalledWith(
-      [expect.stringContaining('Segmentation ID,\nSegmentation Label,')],
+      [expect.stringContaining('"Segmentation ID",""\n"Segmentation Label",""')],
       { type: 'text/csv;charset=utf-8;' }
     );
   });
@@ -88,7 +88,7 @@ describe('generateSegmentationCSVReport', () => {
     generateSegmentationCSVReport(segmentationData, mockInfo);
 
     expect(global.Blob).toHaveBeenCalledWith(
-      [expect.stringContaining('reference Series Number,1')],
+      [expect.stringContaining('"reference Series Number","1"')],
       { type: 'text/csv;charset=utf-8;' }
     );
   });
@@ -112,8 +112,8 @@ describe('generateSegmentationCSVReport', () => {
     generateSegmentationCSVReport(segmentationData, infoWithEmptyValues);
 
     const csvContent = (global.Blob as jest.Mock).mock.calls[0][0][0];
-    expect(csvContent).toContain('reference Series Number,1');
-    expect(csvContent).toContain('reference Series Time,120000');
+    expect(csvContent).toContain('"reference Series Number","1"');
+    expect(csvContent).toContain('"reference Series Time","120000"');
     expect(csvContent).not.toContain('reference Series Instance UID');
     expect(csvContent).not.toContain('reference Study Instance UID');
     expect(csvContent).not.toContain('reference Series Date');
@@ -142,10 +142,10 @@ describe('generateSegmentationCSVReport', () => {
     generateSegmentationCSVReport(segmentationData, mockInfo);
 
     const csvContent = (global.Blob as jest.Mock).mock.calls[0][0][0];
-    expect(csvContent).toContain('Label,Segment 1,Segment 2');
-    expect(csvContent).toContain('Segment Index,1,2');
-    expect(csvContent).toContain('Locked,Yes,No');
-    expect(csvContent).toContain('Active,No,Yes');
+    expect(csvContent).toContain('"Label","Segment 1","Segment 2"');
+    expect(csvContent).toContain('"Segment Index","1","2"');
+    expect(csvContent).toContain('"Locked","Yes","No"');
+    expect(csvContent).toContain('"Active","No","Yes"');
   });
 
   it('should handle segments with statistics', () => {
@@ -181,8 +181,8 @@ describe('generateSegmentationCSVReport', () => {
     generateSegmentationCSVReport(segmentationData, mockInfo);
 
     const csvContent = (global.Blob as jest.Mock).mock.calls[0][0][0];
-    expect(csvContent).toContain('Mean (HU),100.5');
-    expect(csvContent).toContain('Volume (mm³),250.75');
+    expect(csvContent).toContain('"Mean (HU)","100.5"');
+    expect(csvContent).toContain('"Volume (mm³)","250.75"');
   });
 
   it('should handle segments with statistics without units', () => {
@@ -208,7 +208,7 @@ describe('generateSegmentationCSVReport', () => {
     generateSegmentationCSVReport(segmentationData, mockInfo);
 
     const csvContent = (global.Blob as jest.Mock).mock.calls[0][0][0];
-    expect(csvContent).toContain('Count,42');
+    expect(csvContent).toContain('"Count","42"');
   });
 
   it('should handle segments without cachedStats', () => {

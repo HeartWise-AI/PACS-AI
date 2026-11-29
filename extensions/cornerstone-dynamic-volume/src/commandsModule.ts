@@ -4,7 +4,7 @@ import { utils } from '@ohif/core';
 
 import * as importedActions from './actions';
 
-const { downloadCsv } = utils;
+const { downloadCsv, toCSV } = utils;
 
 const commandsModule = ({ commandsManager, servicesManager }: withAppTypes) => {
   const services = servicesManager.services;
@@ -67,15 +67,15 @@ const commandsModule = ({ commandsManager, servicesManager }: withAppTypes) => {
       const csv = [];
 
       // CSV header information with placeholder empty values for the metadata lines
-      csv.push(`Patient ID,${instance.PatientID},`);
-      csv.push(`Study Date,${instance.StudyDate},`);
-      csv.push(`StudyInstanceUID,${instance.StudyInstanceUID},`);
-      csv.push(`StudyDescription,${instance.StudyDescription},`);
-      csv.push(`SeriesInstanceUID,${instance.SeriesInstanceUID},`);
+      csv.push(['Patient ID', instance.PatientID, '']);
+      csv.push(['Study Date', instance.StudyDate, '']);
+      csv.push(['StudyInstanceUID', instance.StudyInstanceUID, '']);
+      csv.push(['StudyDescription', instance.StudyDescription, '']);
+      csv.push(['SeriesInstanceUID', instance.SeriesInstanceUID, '']);
 
       // empty line
-      csv.push('');
-      csv.push('');
+      csv.push([]);
+      csv.push([]);
 
       // Helper function to calculate standard deviation
       function calculateStandardDeviation(data) {
@@ -95,10 +95,10 @@ const commandsModule = ({ commandsManager, servicesManager }: withAppTypes) => {
 
         if (summaryStats) {
           // Adding column headers for pixel identifier and segmentation label ids
-          let headers = 'Operation,Segmentation Label ID';
+          const headers = ['Operation', 'Segmentation Label ID'];
           const maxLength = dynamicVolume.numTimePoints;
           for (let t = 0; t < maxLength; t++) {
-            headers += `,Time Point ${t}`;
+            headers.push(`Time Point ${t}`);
           }
           csv.push(headers);
           // // perform summary statistics on the timeData including for each time point, mean, median, min, max, and standard deviation for
@@ -145,40 +145,40 @@ const commandsModule = ({ commandsManager, servicesManager }: withAppTypes) => {
             std.push(calculateStandardDeviation(voxelValues));
           }
 
-          let row = `Mean,${segmentation.label}`;
+          let row = ['Mean', segmentation.label];
           // Generate separate rows for each statistic
           for (let t = 0; t < maxLength; t++) {
-            row += `,${mean[t]}`;
+            row.push(mean[t]);
           }
 
           csv.push(row);
 
-          row = `Standard Deviation,${segmentation.label}`;
+          row = ['Standard Deviation', segmentation.label];
           for (let t = 0; t < maxLength; t++) {
-            row += `,${std[t]}`;
+            row.push(std[t]);
           }
 
           csv.push(row);
 
-          row = `Min,${segmentation.label}`;
+          row = ['Min', segmentation.label];
           for (let t = 0; t < maxLength; t++) {
-            row += `,${min[t]}`;
+            row.push(min[t]);
           }
 
           csv.push(row);
 
-          row = `Max,${segmentation.label}`;
+          row = ['Max', segmentation.label];
           for (let t = 0; t < maxLength; t++) {
-            row += `,${max[t]}`;
+            row.push(max[t]);
           }
 
           csv.push(row);
         } else {
           // Adding column headers for pixel identifier and segmentation label ids
-          let headers = 'Pixel Identifier (IJK),Segmentation Label ID';
+          const headers = ['Pixel Identifier (IJK)', 'Segmentation Label ID'];
           const maxLength = dynamicVolume.numTimePoints;
           for (let t = 0; t < maxLength; t++) {
-            headers += `,Time Point ${t}`;
+            headers.push(`Time Point ${t}`);
           }
           csv.push(headers);
           // Assuming timeData and ijkCoords are of the same length
@@ -187,11 +187,11 @@ const commandsModule = ({ commandsManager, servicesManager }: withAppTypes) => {
             const pixelIdentifier = `${ijkCoords[i][0]}_${ijkCoords[i][1]}_${ijkCoords[i][2]}`;
 
             // Start a new row for the current pixel
-            let row = `${pixelIdentifier},${segmentation.label}`;
+            const row = [pixelIdentifier, segmentation.label];
 
             // Add time data points for this pixel
             for (let t = 0; t < timeData[i].length; t++) {
-              row += `,${timeData[i][t]}`;
+              row.push(timeData[i][t]);
             }
 
             // Append the row to the CSV array
@@ -201,7 +201,7 @@ const commandsModule = ({ commandsManager, servicesManager }: withAppTypes) => {
       });
 
       // Convert to CSV string
-      const csvContent = csv.join('\n');
+      const csvContent = toCSV(csv);
 
       // Generate filename and trigger download
       const filename = `${instance.PatientID}.csv`;
