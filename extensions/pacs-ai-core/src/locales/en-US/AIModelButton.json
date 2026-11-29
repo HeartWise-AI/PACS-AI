@@ -143,5 +143,16 @@
   "AIMenuSeries": "Series…",
   "AIMenuNeedsSeries": "Series to choose first",
   "AIMenuResearch": "Research",
-  "AIMenuMoreExams": "+{{count}}"
+  "AIMenuMoreExams": "+{{count}}",
+  "AIMenuSectionRun_one": "Run · {{count}} compatible",
+  "AIMenuSectionRun_other": "Run · {{count}} compatible",
+  "PacsOnlyTitle": "On PACS",
+  "PacsOnlyRetrieve": "Retrieve",
+  "PacsOnlyRetrieving": "Retrieving…",
+  "PacsOnlyRetrievingCount": "Retrieving… {{done}}/{{total}}",
+  "PacsOnlyRetry": "Retry",
+  "PacsOnlyRetrieveHint": "Images not on the local server: click to retrieve them from the PACS",
+  "PacsOnlyNoDescription": "No description",
+  "AIMenuOnPacs": "On PACS · retrieve",
+  "AIMenuPacsFailed": "Could not retrieve the exam from the PACS"
 }

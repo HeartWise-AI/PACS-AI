@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { viewerResultKey } from './viewerResultsModel';
 import type { ViewerModelResult } from './types';
@@ -7,15 +7,35 @@ export interface ViewerModelResultReadyNoticeProps {
   results: ViewerModelResult[];
   onView: (result: ViewerModelResult) => void;
   onDismiss: (result: ViewerModelResult) => void;
+  // 0 keeps the notices until dismissed.
+  autoDismissMs?: number;
 }
+
+export const RESULT_READY_AUTO_DISMISS_MS = 12_000;
 
 /** Offers to open results of runs started from the viewer once they complete. */
 export function ViewerModelResultReadyNotice({
   results,
   onView,
   onDismiss,
+  autoDismissMs = RESULT_READY_AUTO_DISMISS_MS,
 }: ViewerModelResultReadyNoticeProps) {
   const { t } = useTranslation('AIModelButton');
+  const resultKeys = results.map(viewerResultKey).join('|');
+
+  // A finished run's notice leaves after a while; its result stays in the AI
+  // menu and in the running-jobs card ("View result").
+  useEffect(() => {
+    if (!results.length || !autoDismissMs) {
+      return undefined;
+    }
+    const timer = window.setTimeout(
+      () => results.forEach(result => onDismiss(result)),
+      autoDismissMs
+    );
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the shown results
+  }, [resultKeys, autoDismissMs]);
 
   if (!results.length) {
     return null;
@@ -44,7 +64,7 @@ export function ViewerModelResultReadyNotice({
             </button>
             <button
               type="button"
-              className="rounded-md bg-gradient-to-r from-[rgba(108,105,244,1)] to-[rgba(62,241,209,1)] px-3 py-1 text-xs font-semibold text-white"
+              className="rounded-md bg-[#C8F03C] px-3 py-1 text-xs font-bold text-[#0B0D0C] hover:bg-[#D6F76A]"
               onClick={() => onView(result)}
               data-testid="viewer-model-result-ready-view"
             >

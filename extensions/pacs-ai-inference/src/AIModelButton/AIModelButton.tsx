@@ -7,6 +7,7 @@ import {
   mainModality,
   type AIModelMenuSection,
 } from './aiModelMenuSections';
+import { retrievePacsStudy, usePacsRetrievals } from '../studyBrowser/pacsStudies';
 import ReactDOM from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Error } from '@pacs-ai/extension-core/src/api/dto';
@@ -63,6 +64,19 @@ const Spinner = ({ size = 10 }: { size?: number }) => (
     style={{ width: size, height: size }}
   />
 );
+const CloudIcon = () => (
+  <svg
+    width="12"
+    height="12"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.2"
+    aria-hidden="true"
+  >
+    <path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1 9z" />
+  </svg>
+);
 const backgroundClass = 'bg-gradient-to-r from-[rgba(108,105,244,1)] to-[rgba(62,241,209,1)]';
 const textColor = 'text-white';
 
@@ -89,6 +103,8 @@ const AIModelButton = ({
   const tenantId = localStorage.getItem('tenantId') || '';
   const navigate = useNavigate();
   const showAlert = useContext(AlertContext);
+  // PACS-AI: retrieval state of the exams that are only on the PACS.
+  const pacsRetrievals = usePacsRetrievals();
   const [isOpen, setIsOpen] = useState(false);
   const [openJSONOutputModeModal, setOpenJSONOutputModeModal] = useState(false);
   const [openWebappOutputModeModal, setOpenWebappOutputModeModal] = useState(false);
@@ -370,7 +386,7 @@ const AIModelButton = ({
         </button>
         <button
           type="button"
-          className={`rounded px-2 py-1 font-semibold ${backgroundClass}`}
+          className="rounded bg-[#C8F03C] px-2 py-1 font-bold text-[#0B0D0C] hover:bg-[#D6F76A]"
           onClick={() => openRunFlow(model)}
         >
           {t('ViewerRerunConfirmAction')}
@@ -647,6 +663,15 @@ const AIModelButton = ({
     }
     setLaunching(true);
     try {
+      // An exam only on the PACS is retrieved first: study-service reads the
+      // local store.
+      if (selectedInfo.section.onPacs && studyUID) {
+        const stored = await retrievePacsStudy(studyUID);
+        if (!stored) {
+          showAlert(t('AIMenuPacsFailed'), 'error');
+          return;
+        }
+      }
       for (const model of models) {
         const outcome = await viewerResults.startManagedRun({
           model,
@@ -777,7 +802,20 @@ const AIModelButton = ({
               >
                 <span className="flex items-center justify-between gap-1">
                   <span className={modalityBadgeClass(modality)}>{modality}</span>
-                  {info.running.length ? (
+                  {info.section.onPacs ? (
+                    <span
+                      className="flex items-center text-[#B8CCEA]"
+                      title={t('AIMenuOnPacs')}
+                      data-testid="ai-menu-exam-chip-pacs"
+                    >
+                      {pacsRetrievals.get(info.section.studyInstanceUID ?? '')?.phase ===
+                      'retrieving' ? (
+                        <Spinner size={9} />
+                      ) : (
+                        <CloudIcon />
+                      )}
+                    </span>
+                  ) : info.running.length ? (
                     <span
                       className="flex items-center"
                       title={t('ViewerRunInProgress')}
@@ -844,6 +882,39 @@ const AIModelButton = ({
     );
   };
 
+  // An exam only on the PACS: retrieve it (also done before running models on it).
+  const renderPacsRetrieve = (studyUID: string | null) => {
+    const state = studyUID ? pacsRetrievals.get(studyUID) : undefined;
+    const retrieving = state?.phase === 'retrieving';
+    const failed = state?.phase === 'failed';
+    return (
+      <div
+        className="mt-1.5 flex items-center gap-2"
+        data-testid="ai-menu-exam-pacs"
+      >
+        <span className="text-[11px] text-[#B8CCEA]">
+          {retrieving
+            ? state && state.total
+              ? t('PacsOnlyRetrievingCount', { done: state.completed, total: state.total })
+              : t('PacsOnlyRetrieving')
+            : failed
+              ? t('AIMenuPacsFailed')
+              : t('AIMenuOnPacs')}
+        </span>
+        {!retrieving && studyUID && (
+          <button
+            type="button"
+            className="rounded bg-[#2B3B12] px-2 py-0.5 text-[11px] font-semibold text-[#C8F03C] hover:bg-[#35481A]"
+            onClick={() => void retrievePacsStudy(studyUID)}
+            data-testid="ai-menu-exam-pacs-retrieve"
+          >
+            {failed ? t('PacsOnlyRetry') : t('PacsOnlyRetrieve')}
+          </button>
+        )}
+      </div>
+    );
+  };
+
   const renderExamCard = () => {
     if (!selectedInfo) {
       return null;
@@ -868,6 +939,7 @@ const AIModelButton = ({
             {section.description || section.modality.replace(/\\/g, '/')}
           </div>
           <div className="truncate text-[11px] text-[#A9B0A8]">{details.join(' · ')}</div>
+          {section.onPacs && renderPacsRetrieve(section.studyInstanceUID)}
         </div>
         {isActive && (
           <span

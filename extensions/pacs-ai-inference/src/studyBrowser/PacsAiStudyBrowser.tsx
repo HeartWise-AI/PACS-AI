@@ -11,7 +11,10 @@
 import React, { useEffect, useRef } from 'react';
 import { StudyBrowserSort, StudyBrowserViewOptions, ScrollArea } from '@ohif/ui-next';
 import { pacsAiStudyContextService } from '@pacs-ai/extension-core/src/services/PacsAiStudyContextService';
-import { buildInferenceStudyModalities } from '../buildInferenceStudyModalities';
+import {
+  buildInferenceStudyModalities,
+  inferenceStudiesForMenu,
+} from '../buildInferenceStudyModalities';
 import { PacsAiStudyItem as StudyItem } from './PacsAiStudyItem';
 
 const noop = () => {};
@@ -27,6 +30,9 @@ const PacsAiStudyBrowser = ({
   onClickUntrack = noop,
   activeDisplaySetInstanceUIDs,
   inferenceDisplaySetInstanceUIDs = activeDisplaySetInstanceUIDs, // PACS-AI
+  // PACS-AI: the patient's exams that are only on the PACS, and their left-pane section.
+  pacsStudies = [],
+  pacsSection = null,
   servicesManager,
   showSettings,
   viewPresets,
@@ -55,22 +61,11 @@ const PacsAiStudyBrowser = ({
 
   // PACS-AI
   useEffect(() => {
-    // Include loaded comparison exams, independent of the selected browser tab.
-    const tabData =
-      tabs.find(tab => tab.name === 'all') || tabs.find(tab => tab.name === activeTabName);
-    const primaryStudies = tabs.find(tab => tab.name === 'primary')?.studies || [];
-    const primaryUIDs = new Set(primaryStudies.map(study => study.studyInstanceUid));
-    const comparisonStudies = (tabData?.studies || []).filter(
-      study =>
-        !primaryUIDs.has(study.studyInstanceUid) &&
-        study.displaySets?.some(displaySet =>
-          inferenceDisplaySetInstanceUIDs?.includes(displaySet.displaySetInstanceUID)
-        )
+    // Every exam of the patient listed in the study browser, shown in a
+    // viewport or not, then the exams only on the PACS (retrieved on demand).
+    const selectedModalitiesMap = buildInferenceStudyModalities(
+      inferenceStudiesForMenu(tabs, activeTabName, pacsStudies)
     );
-    const selectedModalitiesMap = buildInferenceStudyModalities([
-      ...primaryStudies,
-      ...comparisonStudies,
-    ]);
 
     if (
       JSON.stringify(selectedModalitiesMap) !==
@@ -78,7 +73,7 @@ const PacsAiStudyBrowser = ({
     ) {
       setSelectedModalities(selectedModalitiesMap);
     }
-  }, [tabs, activeTabName, inferenceDisplaySetInstanceUIDs, setSelectedModalities]);
+  }, [tabs, activeTabName, pacsStudies, setSelectedModalities]);
 
   const getTabContent = () => {
     const tabData = tabs.find(tab => tab.name === activeTabName);
@@ -119,12 +114,12 @@ const PacsAiStudyBrowser = ({
   return (
     <ScrollArea>
       <div
-        className="flex flex-1 bg-transparent flex-col gap-[4px]"
+        className="flex flex-1 flex-col gap-[4px] bg-transparent"
         data-cy={'studyBrowser-panel'}
       >
         <div className="flex flex-col gap-[4px]">
           {showSettings && (
-            <div className="w-100 flex bg-transparent h-[48px] items-center justify-center gap-[10px] px-[8px] py-[10px]">
+            <div className="w-100 flex h-[48px] items-center justify-center gap-[10px] bg-transparent px-[8px] py-[10px]">
               <>
                 <StudyBrowserViewOptions
                   tabs={tabs}
@@ -136,6 +131,7 @@ const PacsAiStudyBrowser = ({
             </div>
           )}
           {getTabContent()}
+          {pacsSection}
         </div>
       </div>
     </ScrollArea>

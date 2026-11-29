@@ -1,6 +1,6 @@
 import React, { useContext } from 'react';
-import { fireEvent, render } from '@testing-library/react';
-import { AlertContext, AlertProvider } from './AlertProvider';
+import { act, fireEvent, render } from '@testing-library/react';
+import { ALERT_AUTO_HIDE_MS, AlertContext, AlertProvider } from './AlertProvider';
 
 describe('AlertProvider', () => {
   test('keeps the alert callback stable when alert state changes', () => {
@@ -24,5 +24,47 @@ describe('AlertProvider', () => {
     fireEvent.click(buttons[0]);
 
     expect(observedCallbacks.at(-1)).toBe(initialCallback);
+  });
+
+  function mount(variant: string) {
+    function Consumer() {
+      const showAlert = useContext(AlertContext);
+      return React.createElement(
+        'button',
+        { 'data-testid': 'trigger', onClick: () => showAlert('Done.', variant) },
+        'go'
+      );
+    }
+    return render(React.createElement(AlertProvider, null, React.createElement(Consumer)));
+  }
+
+  test('shows a readable bottom-right toast (dark text on lime) that leaves after a few seconds', () => {
+    jest.useFakeTimers();
+    const view = mount('success');
+    fireEvent.click(view.getByTestId('trigger'));
+    const toast = view.getByTestId('pacs-ai-alert');
+    expect(toast.className).toContain('bottom-4');
+    expect(toast.className).toContain('right-4');
+    expect(toast.className).toContain('text-[#0B0D0C]');
+    expect(toast.className).not.toContain('text-white');
+    act(() => {
+      jest.advanceTimersByTime(ALERT_AUTO_HIDE_MS + 10);
+    });
+    expect(view.queryByTestId('pacs-ai-alert')).toBeNull();
+    jest.useRealTimers();
+  });
+
+  test('errors stay until closed', () => {
+    jest.useFakeTimers();
+    const view = mount('error');
+    fireEvent.click(view.getByTestId('trigger'));
+    act(() => {
+      jest.advanceTimersByTime(ALERT_AUTO_HIDE_MS * 3);
+    });
+    const toast = view.getByTestId('pacs-ai-alert');
+    expect(toast.getAttribute('role')).toBe('alert');
+    fireEvent.click(view.getByLabelText('Close'));
+    expect(view.queryByTestId('pacs-ai-alert')).toBeNull();
+    jest.useRealTimers();
   });
 });

@@ -33,6 +33,14 @@ jest.mock('@pacs-ai/extension-core/src/hooks/useStudyContext', () => ({
 jest.mock('../utils/addSegmentation', () => ({
   addSegmentationFromLabelmap: jest.fn(),
 }));
+const mockPacs = {
+  retrievePacsStudy: jest.fn(async () => true),
+  retrievals: new Map(),
+};
+jest.mock('../studyBrowser/pacsStudies', () => ({
+  retrievePacsStudy: (uid: string) => mockPacs.retrievePacsStudy(uid),
+  usePacsRetrievals: () => mockPacs.retrievals,
+}));
 jest.mock('../viewerResults/ViewerModelResultsProvider', () => ({
   useViewerModelResults: jest.fn(),
 }));
@@ -673,6 +681,51 @@ describe('AIModelButton runs', () => {
       });
       expect(provider.startManagedRun).toHaveBeenCalledWith(
         expect.objectContaining({ model: both, modality: 'XA', studyInstanceUID: 'cath' })
+      );
+    });
+
+    test('an exam only on the PACS is marked, can be retrieved, and is retrieved before its run', async () => {
+      mockPacs.retrievePacsStudy.mockClear();
+      mockStudyContext.selectedModalities = {
+        ...twoExams,
+        US: {
+          modality: 'US',
+          studies: [
+            { studyInstanceUID: 'tte', date: '2026-10-09', description: 'TTE', onPacs: true },
+          ],
+        },
+      };
+      const order: string[] = [];
+      mockPacs.retrievePacsStudy.mockImplementation(async () => {
+        order.push('retrieve');
+        return true;
+      });
+      const provider = viewerResults({
+        startManagedRun: jest.fn(async () => {
+          order.push('run');
+          return 'queued';
+        }),
+      });
+      mountWith(provider, [model, echoModel], servicesWithActive('cath'));
+      expect(all('[data-testid="ai-menu-exam-chip-pacs"]')).toHaveLength(1);
+      // Select the echo exam (second chip: older).
+      act(() => {
+        fireEvent.click(all('[data-testid="ai-menu-exam-chip"]')[1]);
+      });
+      expect(all('[data-testid="ai-menu-exam-pacs"]')).toHaveLength(1);
+      act(() => {
+        fireEvent.click(all('[data-testid="ai-menu-exam-pacs-retrieve"]')[0]);
+      });
+      expect(mockPacs.retrievePacsStudy).toHaveBeenCalledWith('tte');
+      act(() => {
+        fireEvent.click(checkbox('PanEcho'));
+      });
+      await act(async () => {
+        fireEvent.click(all('[data-testid="ai-menu-run-selected"]')[0]);
+      });
+      expect(order).toEqual(['retrieve', 'retrieve', 'run']);
+      expect(provider.startManagedRun).toHaveBeenCalledWith(
+        expect.objectContaining({ model: echoModel, studyInstanceUID: 'tte' })
       );
     });
 

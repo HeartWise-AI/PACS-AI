@@ -6,12 +6,14 @@ export interface InferenceStudySummary {
   studyInstanceUID: string;
   date?: string;
   description?: string;
+  // Only on the PACS: its images are not in the local store (retrieved on demand).
+  onPacs?: boolean;
 }
 
 export function buildInferenceStudyModalities(studies: any[]) {
   return studies.reduce(
     (groups, study) => {
-      const { modalities, displaySets, studyInstanceUid, date, description } = study;
+      const { modalities, displaySets, studyInstanceUid, date, description, onPacs } = study;
       if (!modalities || !studyInstanceUid) return groups;
       const group = groups[modalities] || { modality: modalities, displaySets: [], studies: [] };
       const known = group.studies.some(item => item.studyInstanceUID === studyInstanceUid);
@@ -19,7 +21,15 @@ export function buildInferenceStudyModalities(studies: any[]) {
         ...group,
         studies: known
           ? group.studies
-          : [...group.studies, { studyInstanceUID: studyInstanceUid, date, description }],
+          : [
+              ...group.studies,
+              {
+                studyInstanceUID: studyInstanceUid,
+                date,
+                description,
+                ...(onPacs ? { onPacs: true } : {}),
+              },
+            ],
         displaySets: [
           ...group.displaySets,
           ...(displaySets || []).map(displaySet => ({
@@ -59,4 +69,45 @@ export function inferenceStudyUIDs(
     }
   }
   return uids;
+}
+
+interface BrowserTab {
+  name: string;
+  studies?: Array<{ studyInstanceUid: string; [key: string]: unknown }>;
+}
+
+interface PacsStudyItem {
+  studyInstanceUid: string;
+  date?: string;
+  description?: string;
+  modalities?: string;
+}
+
+/**
+ * The exams the AI menu offers: every study of the patient listed in the
+ * study browser (primary first), shown in a viewport or not, then the exams
+ * that are only on the PACS (flagged onPacs, no display sets).
+ */
+export function inferenceStudiesForMenu(
+  tabs: readonly BrowserTab[],
+  activeTabName: string,
+  pacsStudies: readonly PacsStudyItem[] = []
+): any[] {
+  const tabData =
+    tabs.find(tab => tab.name === 'all') || tabs.find(tab => tab.name === activeTabName);
+  const primaryStudies = tabs.find(tab => tab.name === 'primary')?.studies || [];
+  const primaryUIDs = new Set(primaryStudies.map(study => study.studyInstanceUid));
+  const otherStudies = (tabData?.studies || []).filter(
+    study => !primaryUIDs.has(study.studyInstanceUid)
+  );
+  const localUIDs = new Set(
+    [...primaryStudies, ...otherStudies].map(study => study.studyInstanceUid)
+  );
+  return [
+    ...primaryStudies,
+    ...otherStudies,
+    ...pacsStudies
+      .filter(study => !localUIDs.has(study.studyInstanceUid))
+      .map(study => ({ ...study, displaySets: [], onPacs: true })),
+  ];
 }

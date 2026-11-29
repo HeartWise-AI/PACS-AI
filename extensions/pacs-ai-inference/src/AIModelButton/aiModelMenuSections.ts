@@ -15,6 +15,8 @@ export interface AIModelMenuSection<Model> {
   description?: string;
   // Display sets (series) the viewer has loaded for this exam, when known.
   seriesCount?: number;
+  // Only on the PACS: retrieved on demand before a model can run on it.
+  onPacs?: boolean;
   models: Model[];
 }
 
@@ -72,6 +74,7 @@ export function buildAIModelMenuSections<Model extends MenuModel>(
         date: study.date,
         description: study.description,
         ...(seriesCount ? { seriesCount } : {}),
+        ...(study.onPacs && !seriesCount ? { onPacs: true } : {}),
         models: sectionModels,
       });
     }

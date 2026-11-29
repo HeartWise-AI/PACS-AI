@@ -87,3 +87,24 @@ describe('exam chip helpers', () => {
     );
   });
 });
+
+describe('exams only on the PACS', () => {
+  test('a section is flagged onPacs until its images (display sets) are loaded', () => {
+    const models = [{ modelName: 'PanEcho', supportedDicomModalities: ['US'] }];
+    const onPacs = buildAIModelMenuSections(
+      { US: { studies: [{ studyInstanceUID: 'echo', onPacs: true }], displaySets: [] } },
+      models
+    );
+    expect(onPacs[0].onPacs).toBe(true);
+    const stored = buildAIModelMenuSections(
+      {
+        US: {
+          studies: [{ studyInstanceUID: 'echo', onPacs: true }],
+          displaySets: [{ StudyInstanceUID: 'echo' }],
+        },
+      },
+      models
+    );
+    expect(stored[0].onPacs).toBeUndefined();
+  });
+});
