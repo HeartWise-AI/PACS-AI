@@ -1,6 +1,7 @@
 import { downloadUrl } from './downloadBlob';
 import { DicomMetadataStore } from '../services/DicomMetadataStore/DicomMetadataStore';
 import formatPN from './formatPN';
+import { toCsv } from './csv';
 
 export default function downloadCSVReport(measurementData) {
   if (measurementData.length === 0) {
@@ -51,7 +52,7 @@ export default function downloadCSVReport(measurementData) {
 
   const results = _mapReportsToRowArray(reportMap, columns);
 
-  let csvContent = 'data:text/csv;charset=utf-8,' + results.map(res => res.join(',')).join('\n');
+  let csvContent = 'data:text/csv;charset=utf-8,' + toCsv(results);
 
   _createAndDownloadFile(csvContent);
 }

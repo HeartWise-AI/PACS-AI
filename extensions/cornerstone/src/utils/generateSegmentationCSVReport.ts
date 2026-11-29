@@ -1,6 +1,6 @@
 import { utils } from '@ohif/core';
 
-const { downloadCsv } = utils;
+const { downloadCsv, toCsv } = utils;
 
 export function generateSegmentationCSVReport(
   segmentationData,
@@ -110,22 +110,7 @@ export function generateSegmentationCSVReport(
     }
   }
 
-  // Convert to CSV string
-  let csvString = '';
-  for (const row of csvRows) {
-    const formattedRow = row.map(cell => {
-      // Handle values that need to be quoted (contain commas, quotes, or newlines)
-      const cellValue = cell !== undefined && cell !== null ? cell.toString() : '';
-      if (cellValue.includes(',') || cellValue.includes('"') || cellValue.includes('\n')) {
-        // Escape quotes and wrap in quotes
-        return '"' + cellValue.replace(/"/g, '""') + '"';
-      }
-      return cellValue;
-    });
-    csvString += formattedRow.join(',') + '\n';
-  }
-
-  downloadCsv(csvString, {
+  downloadCsv(toCsv(csvRows) + '\n', {
     filename: `${segmentationData.label || 'Segmentation'}_Report_${new Date().toISOString().split('T')[0]}.csv`,
   });
 }
