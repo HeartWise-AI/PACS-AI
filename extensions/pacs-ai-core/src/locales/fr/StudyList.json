@@ -428,5 +428,8 @@
   "EchoReportAsScreeningTitle": "Dépistage de la sténose aortique",
   "EchoReportAsModerateOrSevere": "P(SA modérée ou sévère), classificateur publié",
   "EchoReportCalled": "Signalé",
-  "EchoReportNotCalled": "Non signalé"
+  "EchoReportNotCalled": "Non signalé",
+  "ProcessingMedGemmaTitle": "Description de la radiographie thoracique (MedGemma {{version}})",
+  "ProcessingMedGemmaBanner": "Description générée par IA, pas un diagnostic : elle doit être lue par un radiologiste.",
+  "ProcessingMedGemmaFindings": "Constatations"
 }
