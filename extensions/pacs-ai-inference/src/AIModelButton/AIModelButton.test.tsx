@@ -138,6 +138,14 @@ describe('AIModelButton runs', () => {
       fireEvent.click(nodes[0]);
     });
   };
+  // The per-model "Series…" button: the series pop-up, as Apply was.
+  const chooseSeries = () => {
+    const buttons = all('[data-testid="ai-menu-choose-series"]');
+    expect(buttons).toHaveLength(1);
+    act(() => {
+      fireEvent.click(buttons[0]);
+    });
+  };
   const confirmSeries = async (series = ['series-1', 'series-2'], study = '1.2.3') => {
     await act(async () => {
       void seriesModal().props.applyPredictInferenceModel(
@@ -186,18 +194,27 @@ describe('AIModelButton runs', () => {
     try {
       mount(viewerResults({ getLatestResult }), [model, echoModel]);
 
-      const headers = all('[data-testid="ai-model-menu-exam"]').map(item => item.textContent);
-      expect(headers).toEqual(['US · 2026-10-09 · TTE', 'XA · 2026-11-17 · CATH']);
-      const rows = all('li').map(item => item.textContent || '');
-      const panEchoRows = rows.filter(text => text.includes('PanEcho'));
-      const jepaRows = rows.filter(text => text.includes('DeepCORO-JEPA'));
-      expect(panEchoRows).toHaveLength(1);
-      expect(jepaRows).toHaveLength(1);
+      // One chip per exam; the first exam is selected when no viewport says otherwise.
+      const chips = all('[data-testid="ai-menu-exam-chip"]');
+      expect(chips).toHaveLength(2);
+      expect(chips.map(chip => chip.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+      expect(chips[1].textContent).toContain('XA');
+      expect(chips[1].textContent).toContain('CATH');
       expect(getLatestResult).toHaveBeenCalledWith(echoModel, 'tte');
       expect(getLatestResult).toHaveBeenCalledWith(model, 'cath');
       expect(getLatestResult).not.toHaveBeenCalledWith(echoModel, 'cath');
-      // The angiogram's stored result is offered; the TTE's PanEcho has none yet.
+      // The TTE shows only PanEcho, to run; no result yet.
+      const rows = () => all('li').map(item => item.textContent || '');
+      expect(rows().some(text => text.includes('PanEcho'))).toBe(true);
+      expect(rows().some(text => text.includes('DeepCORO-JEPA'))).toBe(false);
+      expect(all('[data-testid="ai-model-previous-result"]')).toHaveLength(0);
+      // The angiogram's chip shows its stored result and its model only.
+      act(() => {
+        fireEvent.click(chips[1]);
+      });
+      expect(rows().some(text => text.includes('PanEcho'))).toBe(false);
       expect(all('[data-testid="ai-model-previous-result"]')).toHaveLength(1);
+      expect(all('[data-testid="ai-menu-exam-card"]')[0].textContent).toContain('CATH');
     } finally {
       mockStudyContext.selectedModalities = { XA: { modality: 'XA' } };
     }
@@ -269,11 +286,11 @@ describe('AIModelButton runs', () => {
     });
   });
 
-  test('Apply opens the series pop-up instead of queueing a run', () => {
+  test('Series… opens the series pop-up instead of queueing a run', () => {
     const provider = viewerResults();
     mount(provider);
 
-    clickText('Apply ');
+    chooseSeries();
 
     expect(seriesModals()).toHaveLength(1);
     expect(seriesModal().props).toMatchObject({ isOpen: true, loading: false });
@@ -298,7 +315,7 @@ describe('AIModelButton runs', () => {
     const run = deferred<{ status: string }>();
     const provider = viewerResults({ startForegroundRun: jest.fn().mockReturnValue(run.promise) });
     mount(provider);
-    clickText('Apply ');
+    chooseSeries();
 
     await confirmSeries();
 
@@ -329,7 +346,7 @@ describe('AIModelButton runs', () => {
     const provider = viewerResults({ startForegroundRun: jest.fn().mockReturnValue(run.promise) });
     provider.dismissForegroundRun.mockImplementation(() => run.resolve({ status: 'dismissed' }));
     mount(provider);
-    clickText('Apply ');
+    chooseSeries();
     await confirmSeries();
 
     await act(async () => {
@@ -341,7 +358,7 @@ describe('AIModelButton runs', () => {
 
     // The pop-up is usable again for another run.
     openMenu();
-    clickText('Apply ');
+    chooseSeries();
     expect(seriesModal().props.loading).toBe(false);
   });
 
@@ -350,7 +367,7 @@ describe('AIModelButton runs', () => {
       startForegroundRun: jest.fn().mockRejectedValue(new Error('ViewerRunQuotaExceeded')),
     });
     mount(provider);
-    clickText('Apply ');
+    chooseSeries();
 
     await confirmSeries();
 
@@ -367,7 +384,7 @@ describe('AIModelButton runs', () => {
         startForegroundRun: jest.fn().mockResolvedValue({ status }),
       });
       mount(provider);
-      clickText('Apply ');
+      chooseSeries();
 
       await confirmSeries();
 
@@ -391,7 +408,7 @@ describe('AIModelButton runs', () => {
       startForegroundRun: jest.fn().mockResolvedValue({ status: 'fallback' }),
     });
     mount(provider);
-    clickText('Apply ');
+    chooseSeries();
 
     await confirmSeries();
 
@@ -401,7 +418,7 @@ describe('AIModelButton runs', () => {
   test('keeps the direct predict call for models that need additional metadata', async () => {
     const provider = viewerResults();
     mount(provider, [{ ...model, supportedAdditionalMetadata: [{ id: 'age' }] } as never]);
-    clickText('Apply ');
+    chooseSeries();
 
     await confirmSeries();
 
@@ -412,7 +429,7 @@ describe('AIModelButton runs', () => {
   test('keeps the direct predict call for segmentation models (OHIF_ANNOTATIONS)', async () => {
     const provider = viewerResults();
     mount(provider, [{ ...model, outputMode: 'OHIF_ANNOTATIONS' } as never]);
-    clickText('Apply ');
+    chooseSeries();
 
     await confirmSeries();
 
@@ -422,7 +439,7 @@ describe('AIModelButton runs', () => {
 
   test('keeps the direct predict call outside the viewer results provider', async () => {
     mount(null);
-    clickText('Apply ');
+    chooseSeries();
 
     await confirmSeries();
 
@@ -498,6 +515,269 @@ describe('AIModelButton runs', () => {
 
     expect(all('[data-testid="ai-model-latest-run"]')).toHaveLength(0);
     expect(all('[data-testid="ai-model-previous-result"]')).toHaveLength(1);
+  });
+
+  describe('exam chips, checklist and panel (A+ redesign)', () => {
+    const echoModel = {
+      ...model,
+      modelId: 'panecho',
+      containerId: 'container-echo',
+      containerName: 'panecho',
+      modelName: 'PanEcho',
+      supportedDicomModalities: ['US'],
+    };
+    const cathModel2 = {
+      ...model,
+      modelId: 'cathef',
+      containerId: 'container-cathef',
+      modelName: 'CathEF-CLIP',
+    };
+    const twoExams = {
+      US: {
+        modality: 'US',
+        studies: [{ studyInstanceUID: 'tte', date: '2026-10-09', description: 'TTE' }],
+      },
+      'XA\\SR': {
+        modality: 'XA\\SR',
+        studies: [{ studyInstanceUID: 'cath', date: '2026-11-26', description: 'TAVI' }],
+        displaySets: [
+          { StudyInstanceUID: 'cath' },
+          { StudyInstanceUID: 'cath' },
+          { StudyInstanceUID: 'cath' },
+        ],
+      },
+    };
+    // The active viewport shows the angiogram.
+    const servicesWithActive = (studyUID: string) => ({
+      services: {
+        viewportGridService: {
+          getState: () => ({
+            activeViewportId: 'vp-1',
+            viewports: new Map([['vp-1', { displaySetInstanceUIDs: ['ds-1'] }]]),
+          }),
+        },
+        displaySetService: {
+          getDisplaySetByUID: (uid: string) =>
+            uid === 'ds-1' ? { StudyInstanceUID: studyUID } : null,
+        },
+      },
+    });
+    const mountWith = (
+      provider: ReturnType<typeof viewerResults>,
+      models: Array<Record<string, unknown>>,
+      servicesManager: unknown = {}
+    ) => {
+      (useViewerModelResults as jest.Mock).mockReturnValue(provider);
+      renderer = render(
+        <AlertContext.Provider value={showAlert}>
+          <AIModelButton
+            servicesManager={servicesManager}
+            inferenceAvailableModels={models}
+          />
+        </AlertContext.Provider>
+      );
+      openMenu();
+    };
+    const checkbox = (name: string) =>
+      all('[data-testid="ai-menu-runnable"]')
+        .find(row => row.textContent?.includes(name))!
+        .querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+    afterEach(() => {
+      mockStudyContext.selectedModalities = { XA: { modality: 'XA' } };
+    });
+
+    test('opens on the exam of the active viewport and marks it', () => {
+      mockStudyContext.selectedModalities = twoExams;
+      mountWith(viewerResults(), [model, echoModel], servicesWithActive('cath'));
+
+      const chips = all('[data-testid="ai-menu-exam-chip"]');
+      expect(chips.map(chip => chip.getAttribute('aria-selected'))).toEqual(['false', 'true']);
+      const card = all('[data-testid="ai-menu-exam-card"]')[0];
+      expect(card.textContent).toContain('TAVI');
+      expect(card.textContent).toContain('AIMenuSeriesCount');
+      expect(all('[data-testid="ai-menu-active-exam"]')).toHaveLength(1);
+      // Modality badge names the imaging modality, not the whole study list key.
+      expect(chips[1].textContent).toContain('XA');
+    });
+
+    test('a single exam shows the exam card without chips', () => {
+      mockStudyContext.selectedModalities = {
+        XA: { modality: 'XA', studies: [{ studyInstanceUID: 'cath', description: 'CORO' }] },
+      };
+      mountWith(viewerResults(), [model]);
+
+      expect(all('[data-testid="ai-menu-exam-chip"]')).toHaveLength(0);
+      expect(all('[data-testid="ai-menu-exam-card"]')).toHaveLength(1);
+      expect(all('[data-testid="ai-menu-active-exam"]')).toHaveLength(0);
+    });
+
+    test('ticked models run on the selected exam, one managed run each', async () => {
+      mockStudyContext.selectedModalities = twoExams;
+      const provider = viewerResults({ startManagedRun: jest.fn().mockResolvedValue('queued') });
+      mountWith(provider, [model, cathModel2, echoModel], servicesWithActive('cath'));
+
+      const run = () => all('[data-testid="ai-menu-run-selected"]')[0] as HTMLButtonElement;
+      expect(run().disabled).toBe(true);
+      act(() => {
+        fireEvent.click(checkbox('DeepCORO-JEPA'));
+      });
+      act(() => {
+        fireEvent.click(checkbox('CathEF-CLIP'));
+      });
+      expect(run().disabled).toBe(false);
+      expect(run().textContent).toBe('AIMenuRunMany');
+      await act(async () => {
+        fireEvent.click(run());
+      });
+
+      expect(provider.startManagedRun).toHaveBeenCalledTimes(2);
+      expect(provider.startManagedRun).toHaveBeenCalledWith(
+        expect.objectContaining({ model, studyInstanceUID: 'cath' })
+      );
+      expect(provider.startManagedRun).toHaveBeenCalledWith(
+        expect.objectContaining({ model: cathModel2, studyInstanceUID: 'cath' })
+      );
+      expect(provider.startForegroundRun).not.toHaveBeenCalled();
+      expect(seriesModals()).toHaveLength(0);
+      // The menu closes; the runs are tracked by the provider.
+      expect(all('[data-testid="ai-menu-panel"]')).toHaveLength(0);
+    });
+
+    test("a model of several modalities runs with the selected exam's modality", async () => {
+      mockStudyContext.selectedModalities = twoExams;
+      const both = {
+        ...model,
+        modelId: 'both',
+        containerId: 'container-both',
+        modelName: 'Both',
+        supportedDicomModalities: ['US', 'XA'],
+      };
+      const provider = viewerResults({ startManagedRun: jest.fn().mockResolvedValue('queued') });
+      mountWith(provider, [both], servicesWithActive('cath'));
+      act(() => {
+        fireEvent.click(checkbox('Both'));
+      });
+      await act(async () => {
+        fireEvent.click(all('[data-testid="ai-menu-run-selected"]')[0]);
+      });
+      expect(provider.startManagedRun).toHaveBeenCalledWith(
+        expect.objectContaining({ model: both, modality: 'XA', studyInstanceUID: 'cath' })
+      );
+    });
+
+    test('All ticks every queueable model; models needing series cannot be ticked', () => {
+      const metadataModel = {
+        ...model,
+        modelId: 'meta',
+        containerId: 'container-meta',
+        modelName: 'NeedsMetadata',
+        supportedAdditionalMetadata: [{ name: 'height' }],
+      };
+      mountWith(viewerResults(), [model, cathModel2, metadataModel]);
+
+      expect(checkbox('NeedsMetadata').disabled).toBe(true);
+      act(() => {
+        fireEvent.click(all('[data-testid="ai-menu-select-all"]')[0]);
+      });
+      expect(checkbox('DeepCORO-JEPA').checked).toBe(true);
+      expect(checkbox('CathEF-CLIP').checked).toBe(true);
+      expect(checkbox('NeedsMetadata').checked).toBe(false);
+    });
+
+    test('the filter narrows the models to run', () => {
+      mountWith(viewerResults(), [model, cathModel2]);
+      act(() => {
+        fireEvent.change(all('[data-testid="ai-menu-filter"]')[0], { target: { value: 'cathef' } });
+      });
+      const rows = all('[data-testid="ai-menu-runnable"]').map(row => row.textContent || '');
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toContain('CathEF-CLIP');
+    });
+
+    test('a backend without managed runs falls back to the series pop-up', async () => {
+      const provider = viewerResults({ startManagedRun: jest.fn().mockResolvedValue('fallback') });
+      mountWith(provider, [model]);
+      act(() => {
+        fireEvent.click(checkbox('DeepCORO-JEPA'));
+      });
+      await act(async () => {
+        fireEvent.click(all('[data-testid="ai-menu-run-selected"]')[0]);
+      });
+      expect(seriesModals()).toHaveLength(1);
+    });
+
+    test('runs in progress get their own section, a chip spinner and a toolbar count', () => {
+      mockStudyContext.selectedModalities = twoExams;
+      const getPendingRun = jest.fn((m: { modelName: string }, study: string) =>
+        m.modelName === 'CathEF-CLIP' && study === 'cath' ? { key: 'k' } : null
+      );
+      mountWith(
+        viewerResults({ getPendingRun }),
+        [model, cathModel2, echoModel],
+        servicesWithActive('cath')
+      );
+
+      expect(all('[data-testid="ai-menu-running-count"]')[0].textContent).toBe('1');
+      expect(all('[data-testid="ai-menu-section-running"]')).toHaveLength(1);
+      expect(all('[data-testid="ai-menu-running-row"]')[0].textContent).toContain('CathEF-CLIP');
+      expect(all('[data-testid="ai-menu-exam-chip-running"]')).toHaveLength(1);
+      // A running model is not offered to run again.
+      expect(
+        all('[data-testid="ai-menu-runnable"]').some(row =>
+          row.textContent?.includes('CathEF-CLIP')
+        )
+      ).toBe(false);
+    });
+
+    test('more than six exams: five chips plus "+n" listing the others', () => {
+      const studies = Array.from({ length: 8 }, (_, index) => ({
+        studyInstanceUID: `xa-${index}`,
+        date: `2026-11-0${index + 1}`,
+        description: `EXAM ${index}`,
+      }));
+      mockStudyContext.selectedModalities = { XA: { modality: 'XA', studies } };
+      mountWith(viewerResults(), [model]);
+
+      expect(all('[data-testid="ai-menu-exam-chip"]')).toHaveLength(5);
+      const more = all('[data-testid="ai-menu-exam-more"]')[0];
+      expect(more.textContent).toBe('AIMenuMoreExams');
+      act(() => {
+        fireEvent.click(more);
+      });
+      const hidden = all('[data-testid="ai-menu-exam-more-list"] button');
+      expect(hidden).toHaveLength(3);
+      act(() => {
+        fireEvent.click(hidden[2]);
+      });
+      // The chosen exam takes the last chip and is selected.
+      const chips = all('[data-testid="ai-menu-exam-chip"]');
+      expect(chips[4].getAttribute('aria-selected')).toBe('true');
+      expect(all('[data-testid="ai-menu-exam-card"]')[0].textContent).toContain('EXAM 7');
+    });
+
+    test('the panel is capped to the viewport height and its list scrolls', () => {
+      const height = window.innerHeight;
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 500 });
+      try {
+        mountWith(viewerResults(), [model]);
+        const panel = all('[data-testid="ai-menu-panel"]')[0] as HTMLElement;
+        expect(parseInt(panel.style.maxHeight, 10)).toBeLessThanOrEqual(500);
+        expect(parseInt(panel.style.maxHeight, 10)).toBeGreaterThanOrEqual(240);
+        expect(all('[data-testid="ai-menu-scroll"]')[0].className).toContain('overflow-y-auto');
+      } finally {
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+      }
+    });
+
+    test('research models carry a badge', () => {
+      const research = { ...echoModel, modelName: 'EchoAlign (research use only)' };
+      mockStudyContext.selectedModalities = {
+        US: { modality: 'US', studies: [{ studyInstanceUID: 'tte', description: 'TTE' }] },
+      };
+      mountWith(viewerResults(), [research]);
+      expect(all('[data-testid="ai-menu-research-badge"]')).toHaveLength(1);
+    });
   });
 });
 
