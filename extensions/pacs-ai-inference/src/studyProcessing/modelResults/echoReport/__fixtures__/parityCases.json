@@ -267,7 +267,7 @@
   "sex": "M",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-28.1",
+   "thresholdsVersion": "2026-11-29.1",
    "model": "PanEcho",
    "sex": "male",
    "sexUnknown": false,
@@ -1007,7 +1007,8 @@
    "noAbnormalityText": {
     "en": "No significant abnormality detected (measured + AI)",
     "fr": "Aucune anomalie significative détectée (mesures + IA)"
-   }
+   },
+   "aiSkipped": null
   }
  },
  {
@@ -1118,7 +1119,7 @@
   "sex": null,
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-28.1",
+   "thresholdsVersion": "2026-11-29.1",
    "model": "PanEcho",
    "sex": null,
    "sexUnknown": true,
@@ -1678,7 +1679,8 @@
    "noAbnormalityText": {
     "en": "No significant abnormality detected (measured + AI)",
     "fr": "Aucune anomalie significative détectée (mesures + IA)"
-   }
+   },
+   "aiSkipped": null
   }
  },
  {
@@ -1982,7 +1984,7 @@
   "sex": "F",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-28.1",
+   "thresholdsVersion": "2026-11-29.1",
    "model": "PanEcho",
    "sex": "female",
    "sexUnknown": false,
@@ -2822,7 +2824,8 @@
    "noAbnormalityText": {
     "en": "No significant abnormality detected (measured + AI)",
     "fr": "Aucune anomalie significative détectée (mesures + IA)"
-   }
+   },
+   "aiSkipped": null
   }
  },
  {
@@ -3097,7 +3100,7 @@
   "sex": "F",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-28.1",
+   "thresholdsVersion": "2026-11-29.1",
    "model": "PanEcho",
    "sex": "female",
    "sexUnknown": false,
@@ -3979,7 +3982,8 @@
    "noAbnormalityText": {
     "en": "No significant abnormality detected (measured + AI)",
     "fr": "Aucune anomalie significative détectée (mesures + IA)"
-   }
+   },
+   "aiSkipped": null
   }
  },
  {
@@ -4094,7 +4098,7 @@
   "sex": "male",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-28.1",
+   "thresholdsVersion": "2026-11-29.1",
    "model": "PanEcho",
    "sex": "male",
    "sexUnknown": false,
@@ -4781,7 +4785,8 @@
    "noAbnormalityText": {
     "en": "No significant abnormality detected (measured + AI)",
     "fr": "Aucune anomalie significative détectée (mesures + IA)"
-   }
+   },
+   "aiSkipped": null
   }
  },
  {
@@ -5028,7 +5033,7 @@
   "sex": null,
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-28.1",
+   "thresholdsVersion": "2026-11-29.1",
    "model": "PanEcho",
    "sex": null,
    "sexUnknown": true,
@@ -5789,7 +5794,8 @@
    "noAbnormalityText": {
     "en": "No significant abnormality detected (measured + AI)",
     "fr": "Aucune anomalie significative détectée (mesures + IA)"
-   }
+   },
+   "aiSkipped": null
   }
  },
  {
@@ -6348,7 +6354,7 @@
   "sex": "F",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-28.1",
+   "thresholdsVersion": "2026-11-29.1",
    "model": "EchoAlign",
    "sex": "female",
    "sexUnknown": false,
@@ -7044,7 +7050,8 @@
    "noAbnormalityText": {
     "en": "No significant abnormality detected (measured + AI)",
     "fr": "Aucune anomalie significative détectée (mesures + IA)"
-   }
+   },
+   "aiSkipped": null
   }
  },
  {
@@ -7632,7 +7639,7 @@
   "sex": "M",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-28.1",
+   "thresholdsVersion": "2026-11-29.1",
    "model": "EchoAlign",
    "sex": "male",
    "sexUnknown": false,
@@ -8406,7 +8413,8 @@
    "noAbnormalityText": {
     "en": "No significant abnormality detected (measured + AI)",
     "fr": "Aucune anomalie significative détectée (mesures + IA)"
-   }
+   },
+   "aiSkipped": null
   }
  },
  {
@@ -8805,7 +8813,7 @@
   "sex": null,
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-28.1",
+   "thresholdsVersion": "2026-11-29.1",
    "model": "EchoAlign",
    "sex": null,
    "sexUnknown": true,
@@ -9423,7 +9431,8 @@
    "noAbnormalityText": {
     "en": "No significant abnormality detected (measured + AI)",
     "fr": "Aucune anomalie significative détectée (mesures + IA)"
-   }
+   },
+   "aiSkipped": null
   }
  },
  {
@@ -9594,7 +9603,7 @@
   "sex": "M",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-28.1",
+   "thresholdsVersion": "2026-11-29.1",
    "model": null,
    "sex": "male",
    "sexUnknown": false,
@@ -9953,6 +9962,1544 @@
    "noAbnormalityText": {
     "en": "No significant abnormality detected (measured + AI)",
     "fr": "Aucune anomalie significative détectée (mesures + IA)"
+   },
+   "aiSkipped": null
+  }
+ },
+ {
+  "name": "panecho-sr-rv-sprime-phase",
+  "model": "PanEcho",
+  "result": {
+   "diagnosis": "{\"Pericardial effusion\": \"none_trace\", \"Left ventricular (LV) ejection fraction\": \"61.0 % (Normal)\", \"Global longitudinal strain\": \"17.0 % (Borderline)\", \"LV end-diastolic volume\": \"110.6 mL (Normal)\", \"LV end-systolic volume\": \"46.4 mL (Normal)\", \"LV stroke volume\": \"64.0 mL (Normal)\", \"LV size\": \"Normal\", \"Any level of LV hypertrophy (increased wall thickness)\": \"Normal\", \"Moderate or greater LV hypertrophy (increased wall thickness)\": \"Normal or mildly increased\", \"LV systolic function\": \"Normal|Hyperdynamic\", \"LV wall motion abnormalities\": \"None\", \"LV intraventricular septum thickness at diastole\": \"1.1 cm (Normal)\", \"LV posterior wall thickness at diastole\": \"1.0 cm (Normal)\", \"LV internal diameter at systole\": \"3.0 cm (Normal)\", \"LV internal diameter at diastole\": \"4.6 cm (Normal)\", \"LV outflow tract diameter\": \"2.1 cm (Normal)\", \"LV diastolic function\": \"Mild|Indeterminate\", \"E/e' ratio\": \"7.8 ratio (Normal)\", \"Right ventricular (RV) systolic pressure\": \"25.2 mmHg (Normal)\", \"RV size\": \"Normal\", \"RV systolic function\": \"Normal\", \"RV internal diameter at diastole\": \"2.9 cm (Normal)\", \"Tricuspid annular plane systolic excursion\": \"2.3 cm (Normal)\", \"RV systolic excursion velocity (RV S')\": \"15.8 cm/s (Normal)\", \"Left atrial (LA) size\": \"Normal\", \"LA internal diameter at systole\": \"4.0 cm (Normal)\", \"LA volume\": \"51.1 mL (Normal)\", \"Right atrial (RA) size\": \"Normal\", \"RA major dimension\": \"3.4 cm (Normal)\", \"Bicuspid aortic valve\": \"Normal\", \"Aortic valve stenosis\": \"No significant AS suspected (MHI-calibrated screening, not a diagnosis): P(severe AS) 0.01, P(any AS) 0.04\", \"Aortic valve peak velocity\": \"1.4 m/s (AI estimate, MHI-calibrated; uncorrected 1.6 m/s)\", \"Aortic valve regurgitation\": \"None|Trace\", \"Elevated LV outflow tract pressure\": \"0.0\", \"Mitral valve stenosis\": \"None\", \"Mitral valve regurgitation\": \"None|Trace\", \"Tricuspid valve regurgitation\": \"None|Trace\", \"Tricuspid valve peak gradient\": \"21.9 mmHg (Normal)\", \"Elevated RA pressure\": \"0.0\", \"Transverse aortic root diameter\": \"3.5 cm (Normal)\"}",
+   "predictions": {
+    "LV size": [
+     0.005852597299963236,
+     0.00026463984977453947,
+     0.9938827753067017
+    ],
+    "RV size": [
+     0.012372338213026524,
+     0.0014323892537504435,
+     0.9861953258514404
+    ],
+    "LA volume": 51.14777374267578,
+    "E/e' ratio": 7.774363040924072,
+    "LV stroke volume": 64.03153991699219,
+    "RA major dimension": 3.4340665340423584,
+    "LV systolic function": [
+     0.00657483609393239,
+     0.000548490381333977,
+     0.9928767085075378
+    ],
+    "Aortic valve stenosis": [
+     0.03426404669880867,
+     0.957355797290802,
+     0.008380068466067314
+    ],
+    "LV diastolic function": [
+     0.5342700481414795,
+     0.00415700813755393,
+     0.4615729749202728
+    ],
+    "Left atrial (LA) size": [
+     0.19272147119045258,
+     0.011604190804064274,
+     0.7956743836402893
+    ],
+    "LV end-systolic volume": 46.37119674682617,
+    "LV end-diastolic volume": 110.56043243408203,
+    "LV outflow tract diameter": 2.1492931842803955,
+    "Aortic valve peak velocity": 1.3587142679566346,
+    "Aortic valve regurgitation": [
+     0.11874528974294662,
+     0.011746230535209179,
+     0.8695084452629089
+    ],
+    "Global longitudinal strain": 16.962188720703125,
+    "Mitral valve regurgitation": [
+     0.10149366408586502,
+     0.007766319904476404,
+     0.8907399773597717
+    ],
+    "Tricuspid valve peak gradient": 21.87065315246582,
+    "Tricuspid valve regurgitation": [
+     0.11362610012292862,
+     0.0052987257950007915,
+     0.8810751438140869
+    ],
+    "LA internal diameter at systole": 3.965794563293457,
+    "LV internal diameter at systole": 2.964982748031616,
+    "Transverse aortic root diameter": 3.4772088527679443,
+    "LV internal diameter at diastole": 4.613622188568115,
+    "RV internal diameter at diastole": 2.9460768699645996,
+    "RV systolic excursion velocity (RV S')": 15.793746948242188,
+    "LV posterior wall thickness at diastole": 1.023478627204895,
+    "Left ventricular (LV) ejection fraction": 60.969390869140625,
+    "Aortic valve peak velocity (uncorrected)": 1.571628451347351,
+    "Right ventricular (RV) systolic pressure": 25.171180725097656,
+    "Tricuspid annular plane systolic excursion": 2.2841238975524902,
+    "LV intraventricular septum thickness at diastole": 1.0755268335342407
+   },
+   "asScreening": {
+    "kind": "screening",
+    "note": {
+     "en": "MHI-calibrated AI screening from the 2D clips (no Doppler): not a diagnosis. On the MHI locked test 'significant AS likely' had sensitivity 0.81 and specificity 0.91 against echos without AS; the severe flag had sensitivity 0.89 but specificity only 0.74 against all non-severe echos (it does not separate severe from moderate AS well). The AV peak velocity is a corrected AI estimate (mean error 0.7 m/s). Use the measured Doppler values (Vmax, mean gradient, valve area).",
+     "fr": "Dépistage IA calibré sur l'ICM à partir des clips 2D (sans Doppler) : pas un diagnostic. Sur le jeu de test verrouillé de l'ICM, « SA significative probable » avait une sensibilité de 0,81 et une spécificité de 0,91 face aux échos sans SA ; le signal « sévère » avait une sensibilité de 0,89 mais une spécificité de seulement 0,74 face à toutes les échos non sévères (il distingue mal la SA sévère de la SA modérée). La vitesse de pointe aortique est une estimation IA corrigée (erreur moyenne 0,7 m/s). Utiliser les valeurs Doppler mesurées (Vmax, gradient moyen, surface valvulaire)."
+    },
+    "pAny": 0.0426,
+    "pNone": 0.9574,
+    "pSevere": 0.0084,
+    "calibrated": {
+     "label": "No significant AS suspected",
+     "scope": "MHI only: GE Vivid adult TTE at the Montreal Heart Institute; not validated elsewhere",
+     "version": "MHI-2026-11-28",
+     "anyThreshold": 0.293502700719789,
+     "severeThreshold": 0.07481144071709521
+    },
+    "pMildModerate": 0.0343,
+    "avVmaxEstimate": {
+     "unit": "m/s",
+     "label": "AI estimate, MHI-calibrated",
+     "value": 1.36,
+     "uncorrected": 1.57
+    }
+   },
+   "modelRecommendations": {
+    "en": "Normal echocardiogram. Continue routine clinical monitoring per established protocols.",
+    "fr": "Échocardiographie normale. Surveillance clinique de routine selon les protocoles établis.",
+    "presentable": true
+   }
+  },
+  "measured": {
+   "schema": "echo-sr-measurements/1",
+   "measurements": [
+    {
+     "site": "Patient",
+     "measurement": "Body Surface Area",
+     "value": 20000.0,
+     "unit": "cm2"
+    },
+    {
+     "site": "Unspecified",
+     "measurement": "Subject Age",
+     "value": 60,
+     "unit": "a"
+    },
+    {
+     "site": "Left Ventricle",
+     "measurement": "Left Ventricle Internal End Diastolic Dimension",
+     "value": 4.8,
+     "unit": "cm",
+     "mode": "2D mode"
+    },
+    {
+     "site": "Left Ventricle",
+     "measurement": "Interventricular Septum Diastolic Thickness",
+     "value": 0.94,
+     "unit": "cm"
+    },
+    {
+     "site": "Left Ventricle",
+     "measurement": "Left Ventricle Posterior Wall Diastolic Thickness",
+     "value": 0.9,
+     "unit": "cm"
+    },
+    {
+     "site": "Left Ventricle",
+     "measurement": "Left Ventricular Ejection Fraction",
+     "value": 64.0,
+     "unit": "%",
+     "method": "Teichholz"
+    },
+    {
+     "site": "Left Ventricle",
+     "measurement": "Left Ventricular End Diastolic Volume",
+     "value": 110.0,
+     "unit": "ml",
+     "method": "Biplane",
+     "cardiacPhase": "End Diastole"
+    },
+    {
+     "site": "Left Ventricle",
+     "measurement": "Interventricular Septum Diastolic Thickness",
+     "value": 1.05,
+     "unit": "cm",
+     "cardiacPhase": "End Diastole"
+    },
+    {
+     "site": "Left Ventricle Outflow Tract",
+     "measurement": "Peak Gradient",
+     "value": 4.1,
+     "unit": "mmHg",
+     "mode": "Doppler Pulsed"
+    },
+    {
+     "site": "Mitral Valve",
+     "measurement": "Mitral Valve E-Wave Peak Velocity",
+     "value": 0.7,
+     "unit": "m/s"
+    },
+    {
+     "site": "Mitral Valve",
+     "measurement": "Mitral Valve E to A Ratio",
+     "value": 1.2,
+     "unit": ""
+    },
+    {
+     "site": "Medial Mitral Annulus",
+     "measurement": "Peak Tissue Velocity",
+     "value": 9.1,
+     "unit": "cm/s"
+    },
+    {
+     "site": "Tricuspid Valve",
+     "measurement": "Tricuspid Annular Plane Systolic Excursion (TAPSE)",
+     "value": 2.3,
+     "unit": "cm",
+     "mode": "M mode"
+    },
+    {
+     "site": "Tricuspid Valve",
+     "measurement": "Peak Gradient",
+     "value": 24.0,
+     "unit": "mmHg",
+     "mode": "Doppler Continuous Wave",
+     "flowDirection": "Regurgitant Flow"
+    },
+    {
+     "site": "Left Atrium",
+     "measurement": "Left Atrium Systolic Volume",
+     "value": 50.0,
+     "unit": "ml",
+     "method": "Biplane"
+    },
+    {
+     "site": "Aortic Valve",
+     "measurement": "Peak Velocity",
+     "value": 1.25,
+     "unit": "m/s",
+     "mode": "Doppler Continuous Wave"
+    },
+    {
+     "site": "Aorta",
+     "measurement": "Ascending Aortic Diameter",
+     "value": 3.3,
+     "unit": "cm"
+    },
+    {
+     "site": "Pulmonic Valve",
+     "measurement": "Peak Gradient",
+     "value": 4.0,
+     "unit": "mmHg"
+    },
+    {
+     "site": "left ventricle basal anterior segment",
+     "measurement": "Peak Systolic Strain",
+     "value": -19.0,
+     "unit": "%"
+    },
+    {
+     "site": "Right Ventricle",
+     "measurement": "Peak Tissue Velocity",
+     "value": 8.0,
+     "unit": "cm/s",
+     "cardiacPhase": "Early Diastole"
+    },
+    {
+     "site": "Right Ventricle",
+     "measurement": "Peak Tissue Velocity",
+     "value": 12.0,
+     "unit": "cm/s",
+     "cardiacPhase": "Systole"
+    }
+   ],
+   "summary": {
+    "lvef": {
+     "value": 64.0,
+     "unit": "%",
+     "method": "Teichholz"
+    },
+    "avVmax": {
+     "value": 1.25,
+     "unit": "m/s"
+    },
+    "tapse": {
+     "value": 2.3,
+     "unit": "cm"
+    },
+    "trPeakGradient": {
+     "value": 24.0,
+     "unit": "mmHg"
+    },
+    "eOverEPrime": {
+     "value": 7.7,
+     "unit": ""
+    }
+   },
+   "asGrading": {
+    "grade": "none",
+    "label": "No AS by Doppler (measured)",
+    "labelFr": "Pas de sténose aortique au Doppler (mesuré)",
+    "basis": [
+     "AV Vmax 1.25 m/s"
+    ]
+   }
+  },
+  "sex": "M",
+  "expected": {
+   "schema": "echo-structured-report/1",
+   "thresholdsVersion": "2026-11-29.1",
+   "model": "PanEcho",
+   "sex": "male",
+   "sexUnknown": false,
+   "hasMeasured": true,
+   "sections": [
+    {
+     "id": "lv",
+     "title": {
+      "en": "Left ventricle",
+      "fr": "Ventricule gauche"
+     },
+     "group": null,
+     "measured": [
+      {
+       "label": "Left Ventricle Internal End Diastolic Dimension (2D mode)",
+       "site": "Left Ventricle",
+       "measurement": "Left Ventricle Internal End Diastolic Dimension",
+       "value": 4.8,
+       "unit": "cm",
+       "display": "4.80 cm"
+      },
+      {
+       "label": "Interventricular Septum Diastolic Thickness",
+       "site": "Left Ventricle",
+       "measurement": "Interventricular Septum Diastolic Thickness",
+       "value": 0.94,
+       "unit": "cm",
+       "display": "0.94 cm"
+      },
+      {
+       "label": "Left Ventricle Posterior Wall Diastolic Thickness",
+       "site": "Left Ventricle",
+       "measurement": "Left Ventricle Posterior Wall Diastolic Thickness",
+       "value": 0.9,
+       "unit": "cm",
+       "display": "0.90 cm"
+      },
+      {
+       "label": "Left Ventricular Ejection Fraction (Teichholz)",
+       "site": "Left Ventricle",
+       "measurement": "Left Ventricular Ejection Fraction",
+       "value": 64.0,
+       "unit": "%",
+       "display": "64 %"
+      },
+      {
+       "label": "Left Ventricular End Diastolic Volume (Biplane, End Diastole)",
+       "site": "Left Ventricle",
+       "measurement": "Left Ventricular End Diastolic Volume",
+       "value": 110.0,
+       "unit": "mL",
+       "display": "110 mL"
+      },
+      {
+       "label": "Interventricular Septum Diastolic Thickness (End Diastole)",
+       "site": "Left Ventricle",
+       "measurement": "Interventricular Septum Diastolic Thickness",
+       "value": 1.05,
+       "unit": "cm",
+       "display": "1.05 cm"
+      },
+      {
+       "label": "Left Ventricle Outflow Tract peak Gradient (Doppler Pulsed)",
+       "site": "Left Ventricle Outflow Tract",
+       "measurement": "Peak Gradient",
+       "value": 4.1,
+       "unit": "mmHg",
+       "display": "4 mmHg"
+      },
+      {
+       "label": "Mitral Valve E-Wave Peak Velocity",
+       "site": "Mitral Valve",
+       "measurement": "Mitral Valve E-Wave Peak Velocity",
+       "value": 0.7,
+       "unit": "m/s",
+       "display": "0.70 m/s"
+      },
+      {
+       "label": "Mitral Valve E to A Ratio",
+       "site": "Mitral Valve",
+       "measurement": "Mitral Valve E to A Ratio",
+       "value": 1.2,
+       "unit": "",
+       "display": "1.2"
+      },
+      {
+       "label": "Medial Mitral Annulus peak Tissue Velocity",
+       "site": "Medial Mitral Annulus",
+       "measurement": "Peak Tissue Velocity",
+       "value": 9.1,
+       "unit": "cm/s",
+       "display": "9.1 cm/s"
+      },
+      {
+       "label": "Peak Systolic Strain",
+       "site": "left ventricle basal anterior segment",
+       "measurement": "Peak Systolic Strain",
+       "value": -19.0,
+       "unit": "%",
+       "display": "-19 %"
+      },
+      {
+       "label": "LVEDV index (computed from the SR volume and BSA)",
+       "labelFr": "VTDVG indexé (calculé à partir du volume et de la SC du SR)",
+       "value": 55.0,
+       "unit": "mL/m²",
+       "derived": true,
+       "display": "55 mL/m²"
+      }
+     ],
+     "ai": [
+      {
+       "key": "LV internal diameter at diastole",
+       "section": "lv",
+       "label": {
+        "en": "LV internal diameter at diastole",
+        "fr": "Diamètre interne VG en diastole"
+       },
+       "value": 4.613622188568115,
+       "unit": "cm",
+       "band": 0.44,
+       "display": "4.6 cm",
+       "flagged": false
+      },
+      {
+       "key": "LV internal diameter at systole",
+       "section": "lv",
+       "label": {
+        "en": "LV internal diameter at systole",
+        "fr": "Diamètre interne VG en systole"
+       },
+       "value": 2.964982748031616,
+       "unit": "cm",
+       "band": 0.44,
+       "display": "3.0 cm",
+       "flagged": false
+      },
+      {
+       "key": "LV end-diastolic volume",
+       "section": "lv",
+       "label": {
+        "en": "LV end-diastolic volume",
+        "fr": "Volume télédiastolique VG"
+       },
+       "value": 110.56043243408203,
+       "unit": "mL",
+       "band": 23.1,
+       "display": "110.6 mL",
+       "flagged": false
+      },
+      {
+       "key": "LV end-systolic volume",
+       "section": "lv",
+       "label": {
+        "en": "LV end-systolic volume",
+        "fr": "Volume télésystolique VG"
+       },
+       "value": 46.37119674682617,
+       "unit": "mL",
+       "band": 21.6,
+       "display": "46.4 mL",
+       "flagged": false
+      },
+      {
+       "key": "LV size",
+       "section": "lv",
+       "label": {
+        "en": "LV size",
+        "fr": "Taille du VG"
+       },
+       "display": "Normal",
+       "flagged": false
+      },
+      {
+       "key": "LV intraventricular septum thickness at diastole",
+       "section": "lv",
+       "label": {
+        "en": "Septal thickness at diastole",
+        "fr": "Épaisseur septale en diastole"
+       },
+       "value": 1.0755268335342407,
+       "unit": "cm",
+       "band": 0.14,
+       "display": "1.1 cm",
+       "flagged": false
+      },
+      {
+       "key": "LV posterior wall thickness at diastole",
+       "section": "lv",
+       "label": {
+        "en": "Posterior wall thickness at diastole",
+        "fr": "Épaisseur de la paroi postérieure en diastole"
+       },
+       "value": 1.023478627204895,
+       "unit": "cm",
+       "band": 0.12,
+       "display": "1.0 cm",
+       "flagged": false
+      },
+      {
+       "key": "Any level of LV hypertrophy (increased wall thickness)",
+       "section": "lv",
+       "label": {
+        "en": "LV hypertrophy",
+        "fr": "Hypertrophie VG"
+       },
+       "display": "Normal",
+       "flagged": false
+      },
+      {
+       "key": "Moderate or greater LV hypertrophy (increased wall thickness)",
+       "section": "lv",
+       "label": {
+        "en": "Moderate or greater LV hypertrophy",
+        "fr": "HVG modérée ou plus"
+       },
+       "display": "Normal or mildly increased",
+       "flagged": false
+      },
+      {
+       "key": "Left ventricular (LV) ejection fraction",
+       "section": "lv",
+       "label": {
+        "en": "LV ejection fraction",
+        "fr": "Fraction d'éjection VG"
+       },
+       "value": 60.969390869140625,
+       "unit": "%",
+       "band": 9.7,
+       "display": "61.0 %",
+       "flagged": false
+      },
+      {
+       "key": "LV systolic function",
+       "section": "lv",
+       "label": {
+        "en": "LV systolic function",
+        "fr": "Fonction systolique VG"
+       },
+       "display": "Normal / Hyperdynamic",
+       "flagged": false
+      },
+      {
+       "key": "Global longitudinal strain",
+       "section": "lv",
+       "label": {
+        "en": "Global longitudinal strain (absolute)",
+        "fr": "Strain longitudinal global (absolu)"
+       },
+       "value": 16.962188720703125,
+       "unit": "%",
+       "band": 2.2,
+       "display": "17.0 %",
+       "flagged": false
+      },
+      {
+       "key": "LV stroke volume",
+       "section": "lv",
+       "label": {
+        "en": "LV stroke volume",
+        "fr": "Volume d'éjection systolique VG"
+       },
+       "value": 64.03153991699219,
+       "unit": "mL",
+       "band": 11.7,
+       "display": "64.0 mL",
+       "flagged": false
+      },
+      {
+       "key": "LV wall motion abnormalities",
+       "section": "lv",
+       "label": {
+        "en": "LV wall motion abnormalities",
+        "fr": "Anomalies de la cinétique VG"
+       },
+       "display": "None",
+       "flagged": false
+      },
+      {
+       "key": "LV diastolic function",
+       "section": "lv",
+       "label": {
+        "en": "LV diastolic function",
+        "fr": "Fonction diastolique VG"
+       },
+       "display": "Mild / Indeterminate",
+       "flagged": false
+      },
+      {
+       "key": "E/e' ratio",
+       "section": "lv",
+       "label": {
+        "en": "E/e' ratio",
+        "fr": "Rapport E/e'"
+       },
+       "value": 7.774363040924072,
+       "unit": "",
+       "band": 2.1,
+       "display": "7.8",
+       "flagged": false
+      },
+      {
+       "key": "LV outflow tract diameter",
+       "section": "lv",
+       "label": {
+        "en": "LV outflow tract diameter",
+        "fr": "Diamètre de la CCVG"
+       },
+       "value": 2.1492931842803955,
+       "unit": "cm",
+       "band": 0.24,
+       "display": "2.1 cm",
+       "flagged": false
+      },
+      {
+       "key": "Elevated LV outflow tract pressure",
+       "section": "lv",
+       "label": {
+        "en": "Elevated LV outflow tract gradient",
+        "fr": "Gradient CCVG élevé"
+       },
+       "display": "0.0",
+       "flagged": false
+      }
+     ],
+     "notes": []
+    },
+    {
+     "id": "rv",
+     "title": {
+      "en": "Right ventricle",
+      "fr": "Ventricule droit"
+     },
+     "group": null,
+     "measured": [
+      {
+       "label": "Tricuspid Annular Plane Systolic Excursion (TAPSE) (M mode)",
+       "site": "Tricuspid Valve",
+       "measurement": "Tricuspid Annular Plane Systolic Excursion (TAPSE)",
+       "value": 2.3,
+       "unit": "cm",
+       "display": "2.30 cm"
+      },
+      {
+       "label": "Right Ventricle peak Tissue Velocity (Early Diastole)",
+       "site": "Right Ventricle",
+       "measurement": "Peak Tissue Velocity",
+       "value": 8.0,
+       "unit": "cm/s",
+       "display": "8.0 cm/s"
+      },
+      {
+       "label": "Right Ventricle peak Tissue Velocity (Systole)",
+       "site": "Right Ventricle",
+       "measurement": "Peak Tissue Velocity",
+       "value": 12.0,
+       "unit": "cm/s",
+       "display": "12.0 cm/s"
+      }
+     ],
+     "ai": [
+      {
+       "key": "RV size",
+       "section": "rv",
+       "label": {
+        "en": "RV size",
+        "fr": "Taille du VD"
+       },
+       "display": "Normal",
+       "flagged": false
+      },
+      {
+       "key": "RV internal diameter at diastole",
+       "section": "rv",
+       "label": {
+        "en": "RV internal diameter at diastole",
+        "fr": "Diamètre interne VD en diastole"
+       },
+       "value": 2.9460768699645996,
+       "unit": "cm",
+       "band": 0.63,
+       "display": "2.9 cm",
+       "flagged": false
+      },
+      {
+       "key": "RV systolic function",
+       "section": "rv",
+       "label": {
+        "en": "RV systolic function",
+        "fr": "Fonction systolique VD"
+       },
+       "display": "Normal",
+       "flagged": false
+      },
+      {
+       "key": "Tricuspid annular plane systolic excursion",
+       "section": "rv",
+       "label": {
+        "en": "TAPSE",
+        "fr": "TAPSE"
+       },
+       "value": 2.2841238975524902,
+       "unit": "cm",
+       "band": 0.35,
+       "display": "2.3 cm",
+       "flagged": false
+      },
+      {
+       "key": "RV systolic excursion velocity (RV S')",
+       "section": "rv",
+       "label": {
+        "en": "RV S'",
+        "fr": "S' VD"
+       },
+       "value": 15.793746948242188,
+       "unit": "cm/s",
+       "band": 2.5,
+       "display": "15.8 cm/s",
+       "flagged": false
+      },
+      {
+       "key": "Right ventricular (RV) systolic pressure",
+       "section": "rv",
+       "label": {
+        "en": "RV systolic pressure",
+        "fr": "Pression systolique VD"
+       },
+       "value": 25.171180725097656,
+       "unit": "mmHg",
+       "band": 6.9,
+       "display": "25.2 mmHg",
+       "flagged": false
+      }
+     ],
+     "notes": []
+    },
+    {
+     "id": "atria",
+     "title": {
+      "en": "Atria",
+      "fr": "Oreillettes"
+     },
+     "group": null,
+     "measured": [
+      {
+       "label": "Left Atrium Systolic Volume (Biplane)",
+       "site": "Left Atrium",
+       "measurement": "Left Atrium Systolic Volume",
+       "value": 50.0,
+       "unit": "mL",
+       "display": "50 mL"
+      },
+      {
+       "label": "LAVI (computed from the SR volume and BSA)",
+       "labelFr": "VOGi (calculé à partir du volume et de la SC du SR)",
+       "value": 25.0,
+       "unit": "mL/m²",
+       "derived": true,
+       "display": "25 mL/m²"
+      }
+     ],
+     "ai": [
+      {
+       "key": "Left atrial (LA) size",
+       "section": "atria",
+       "label": {
+        "en": "Left atrial size",
+        "fr": "Taille de l'OG"
+       },
+       "display": "Normal",
+       "flagged": false
+      },
+      {
+       "key": "LA internal diameter at systole",
+       "section": "atria",
+       "label": {
+        "en": "LA internal diameter at systole",
+        "fr": "Diamètre interne OG en systole"
+       },
+       "value": 3.965794563293457,
+       "unit": "cm",
+       "band": 0.4,
+       "display": "4.0 cm",
+       "flagged": false
+      },
+      {
+       "key": "LA volume",
+       "section": "atria",
+       "label": {
+        "en": "LA volume",
+        "fr": "Volume OG"
+       },
+       "value": 51.14777374267578,
+       "unit": "mL",
+       "band": 16.7,
+       "display": "51.1 mL",
+       "flagged": false
+      },
+      {
+       "key": "Right atrial (RA) size",
+       "section": "atria",
+       "label": {
+        "en": "Right atrial size",
+        "fr": "Taille de l'OD"
+       },
+       "display": "Normal",
+       "flagged": false
+      },
+      {
+       "key": "RA major dimension",
+       "section": "atria",
+       "label": {
+        "en": "RA major dimension",
+        "fr": "Grand axe OD"
+       },
+       "value": 3.4340665340423584,
+       "unit": "cm",
+       "band": null,
+       "display": "3.4 cm",
+       "flagged": false
+      },
+      {
+       "key": "Elevated RA pressure",
+       "section": "atria",
+       "label": {
+        "en": "Elevated RA pressure",
+        "fr": "Pression OD élevée"
+       },
+       "display": "0.0",
+       "flagged": false
+      }
+     ],
+     "notes": []
+    },
+    {
+     "id": "av",
+     "title": {
+      "en": "Aortic valve",
+      "fr": "Valve aortique"
+     },
+     "group": "valves",
+     "measured": [
+      {
+       "label": "Aortic Valve peak Velocity (Doppler Continuous Wave)",
+       "site": "Aortic Valve",
+       "measurement": "Peak Velocity",
+       "value": 1.25,
+       "unit": "m/s",
+       "display": "1.25 m/s"
+      }
+     ],
+     "ai": [
+      {
+       "key": "Bicuspid aortic valve",
+       "section": "av",
+       "label": {
+        "en": "Bicuspid aortic valve",
+        "fr": "Valve aortique bicuspide"
+       },
+       "display": "Normal",
+       "flagged": false
+      },
+      {
+       "key": "Aortic valve regurgitation",
+       "section": "av",
+       "label": {
+        "en": "Aortic valve regurgitation",
+        "fr": "Insuffisance aortique"
+       },
+       "display": "None / Trace",
+       "flagged": false
+      }
+     ],
+     "notes": [],
+     "measuredGrade": {
+      "en": "No AS by Doppler (measured)",
+      "fr": "Pas de sténose aortique au Doppler (mesuré)",
+      "grade": "none",
+      "discordant": false,
+      "basis": [
+       "AV Vmax 1.25 m/s"
+      ],
+      "avaNote": null
+     },
+     "asScreening": {
+      "pSevere": 0.008380068466067314,
+      "pAny": 0.042644115164875984,
+      "vmax": 1.3587142679566346,
+      "vmaxUncorrected": 1.571628451347351,
+      "vmaxBand": 0.68,
+      "calibratedLabel": "No significant AS suspected",
+      "note": {
+       "en": "MHI-calibrated AI screening from the 2D clips (no Doppler): not a diagnosis. On the MHI locked test 'significant AS likely' had sensitivity 0.81 and specificity 0.91 against echos without AS; the severe flag had sensitivity 0.89 but specificity only 0.74 against all non-severe echos (it does not separate severe from moderate AS well). The AV peak velocity is a corrected AI estimate (mean error 0.7 m/s). Use the measured Doppler values (Vmax, mean gradient, valve area).",
+       "fr": "Dépistage IA calibré sur l'ICM à partir des clips 2D (sans Doppler) : pas un diagnostic. Sur le jeu de test verrouillé de l'ICM, « SA significative probable » avait une sensibilité de 0,81 et une spécificité de 0,91 face aux échos sans SA ; le signal « sévère » avait une sensibilité de 0,89 mais une spécificité de seulement 0,74 face à toutes les échos non sévères (il distingue mal la SA sévère de la SA modérée). La vitesse de pointe aortique est une estimation IA corrigée (erreur moyenne 0,7 m/s). Utiliser les valeurs Doppler mesurées (Vmax, gradient moyen, surface valvulaire)."
+      }
+     }
+    },
+    {
+     "id": "mv",
+     "title": {
+      "en": "Mitral valve",
+      "fr": "Valve mitrale"
+     },
+     "group": "valves",
+     "measured": [],
+     "ai": [
+      {
+       "key": "Mitral valve stenosis",
+       "section": "mv",
+       "label": {
+        "en": "Mitral valve stenosis",
+        "fr": "Sténose mitrale"
+       },
+       "display": "None",
+       "flagged": false
+      },
+      {
+       "key": "Mitral valve regurgitation",
+       "section": "mv",
+       "label": {
+        "en": "Mitral valve regurgitation",
+        "fr": "Insuffisance mitrale"
+       },
+       "display": "None / Trace",
+       "flagged": false
+      }
+     ],
+     "notes": []
+    },
+    {
+     "id": "tv",
+     "title": {
+      "en": "Tricuspid valve",
+      "fr": "Valve tricuspide"
+     },
+     "group": "valves",
+     "measured": [
+      {
+       "label": "Tricuspid Valve peak Gradient (Regurgitant Flow, Doppler Continuous Wave)",
+       "site": "Tricuspid Valve",
+       "measurement": "Peak Gradient",
+       "value": 24.0,
+       "unit": "mmHg",
+       "display": "24 mmHg"
+      }
+     ],
+     "ai": [
+      {
+       "key": "Tricuspid valve regurgitation",
+       "section": "tv",
+       "label": {
+        "en": "Tricuspid valve regurgitation",
+        "fr": "Insuffisance tricuspide"
+       },
+       "display": "None / Trace",
+       "flagged": false
+      },
+      {
+       "key": "Tricuspid valve peak gradient",
+       "section": "tv",
+       "label": {
+        "en": "Tricuspid valve peak gradient",
+        "fr": "Gradient maximal tricuspide"
+       },
+       "value": 21.87065315246582,
+       "unit": "mmHg",
+       "band": 7.2,
+       "display": "21.9 mmHg",
+       "flagged": false
+      }
+     ],
+     "notes": []
+    },
+    {
+     "id": "pv",
+     "title": {
+      "en": "Pulmonic valve",
+      "fr": "Valve pulmonaire"
+     },
+     "group": "valves",
+     "measured": [
+      {
+       "label": "Pulmonic Valve peak Gradient",
+       "site": "Pulmonic Valve",
+       "measurement": "Peak Gradient",
+       "value": 4.0,
+       "unit": "mmHg",
+       "display": "4 mmHg"
+      }
+     ],
+     "ai": [],
+     "notes": []
+    },
+    {
+     "id": "aorta",
+     "title": {
+      "en": "Aorta",
+      "fr": "Aorte"
+     },
+     "group": null,
+     "measured": [
+      {
+       "label": "Ascending Aortic Diameter",
+       "site": "Aorta",
+       "measurement": "Ascending Aortic Diameter",
+       "value": 3.3,
+       "unit": "cm",
+       "display": "3.30 cm"
+      }
+     ],
+     "ai": [
+      {
+       "key": "Transverse aortic root diameter",
+       "section": "aorta",
+       "label": {
+        "en": "Aortic root diameter",
+        "fr": "Diamètre de la racine aortique"
+       },
+       "value": 3.4772088527679443,
+       "unit": "cm",
+       "band": 0.45,
+       "display": "3.5 cm",
+       "flagged": false
+      }
+     ],
+     "notes": []
+    },
+    {
+     "id": "other",
+     "title": {
+      "en": "Pericardium and other",
+      "fr": "Péricarde et autres"
+     },
+     "group": null,
+     "measured": [],
+     "ai": [
+      {
+       "key": "Pericardial effusion",
+       "section": "other",
+       "label": {
+        "en": "Pericardial effusion",
+        "fr": "Épanchement péricardique"
+       },
+       "display": "none trace",
+       "flagged": false
+      }
+     ],
+     "notes": []
+    }
+   ],
+   "conclusion": [],
+   "noAbnormality": true,
+   "noAbnormalityText": {
+    "en": "No significant abnormality detected (measured + AI)",
+    "fr": "Aucune anomalie significative détectée (mesures + IA)"
+   },
+   "aiSkipped": null
+  }
+ },
+ {
+  "name": "echoalign-skipped-no-sr",
+  "model": "EchoAlign (research use only)",
+  "result": {
+   "predictions": {
+    "researchUseOnly": true,
+    "skipReason": "TEE_NOT_SUPPORTED",
+    "skipMessage": "Not run: transesophageal echo (TEE) is not supported",
+    "clipsUsed": 0,
+    "skipped": {
+     "tee": 12
+    },
+    "summary": {},
+    "keyHeads": {},
+    "allHeads": {},
+    "zeroShotScores": {},
+    "perClip": []
+   }
+  },
+  "measured": null,
+  "sex": "F",
+  "expected": {
+   "schema": "echo-structured-report/1",
+   "thresholdsVersion": "2026-11-29.1",
+   "model": "EchoAlign",
+   "sex": "female",
+   "sexUnknown": false,
+   "hasMeasured": false,
+   "sections": [],
+   "conclusion": [],
+   "noAbnormality": false,
+   "noAbnormalityText": {
+    "en": "Not assessed: the AI model did not run (transesophageal echo is not supported) and the study has no measured values",
+    "fr": "Non évalué : le modèle IA n'a pas été exécuté (l'ETO n'est pas prise en charge) et l'étude n'a pas de valeurs mesurées"
+   },
+   "aiSkipped": {
+    "code": "TEE_NOT_SUPPORTED",
+    "reason": {
+     "en": "transesophageal echo is not supported",
+     "fr": "l'ETO n'est pas prise en charge"
+    }
+   }
+  }
+ },
+ {
+  "name": "echoalign-skipped-sr-normal",
+  "model": "EchoAlign (research use only)",
+  "result": {
+   "predictions": {
+    "researchUseOnly": true,
+    "skipReason": "TEE_NOT_SUPPORTED",
+    "skipMessage": "Not run: transesophageal echo (TEE) is not supported",
+    "clipsUsed": 0,
+    "skipped": {
+     "tee": 12
+    },
+    "summary": {},
+    "keyHeads": {},
+    "allHeads": {},
+    "zeroShotScores": {},
+    "perClip": []
+   }
+  },
+  "measured": {
+   "schema": "echo-sr-measurements/1",
+   "measurements": [
+    {
+     "site": "Patient",
+     "measurement": "Body Surface Area",
+     "value": 20000.0,
+     "unit": "cm2"
+    },
+    {
+     "site": "Unspecified",
+     "measurement": "Subject Age",
+     "value": 60,
+     "unit": "a"
+    },
+    {
+     "site": "Left Ventricle",
+     "measurement": "Left Ventricle Internal End Diastolic Dimension",
+     "value": 4.8,
+     "unit": "cm",
+     "mode": "2D mode"
+    },
+    {
+     "site": "Left Ventricle",
+     "measurement": "Interventricular Septum Diastolic Thickness",
+     "value": 0.94,
+     "unit": "cm"
+    },
+    {
+     "site": "Left Ventricle",
+     "measurement": "Left Ventricle Posterior Wall Diastolic Thickness",
+     "value": 0.9,
+     "unit": "cm"
+    },
+    {
+     "site": "Left Ventricle",
+     "measurement": "Left Ventricular Ejection Fraction",
+     "value": 64.0,
+     "unit": "%",
+     "method": "Teichholz"
+    },
+    {
+     "site": "Left Ventricle",
+     "measurement": "Left Ventricular End Diastolic Volume",
+     "value": 110.0,
+     "unit": "ml",
+     "method": "Biplane",
+     "cardiacPhase": "End Diastole"
+    },
+    {
+     "site": "Left Ventricle",
+     "measurement": "Interventricular Septum Diastolic Thickness",
+     "value": 1.05,
+     "unit": "cm",
+     "cardiacPhase": "End Diastole"
+    },
+    {
+     "site": "Left Ventricle Outflow Tract",
+     "measurement": "Peak Gradient",
+     "value": 4.1,
+     "unit": "mmHg",
+     "mode": "Doppler Pulsed"
+    },
+    {
+     "site": "Mitral Valve",
+     "measurement": "Mitral Valve E-Wave Peak Velocity",
+     "value": 0.7,
+     "unit": "m/s"
+    },
+    {
+     "site": "Mitral Valve",
+     "measurement": "Mitral Valve E to A Ratio",
+     "value": 1.2,
+     "unit": ""
+    },
+    {
+     "site": "Medial Mitral Annulus",
+     "measurement": "Peak Tissue Velocity",
+     "value": 9.1,
+     "unit": "cm/s"
+    },
+    {
+     "site": "Tricuspid Valve",
+     "measurement": "Tricuspid Annular Plane Systolic Excursion (TAPSE)",
+     "value": 2.3,
+     "unit": "cm",
+     "mode": "M mode"
+    },
+    {
+     "site": "Tricuspid Valve",
+     "measurement": "Peak Gradient",
+     "value": 24.0,
+     "unit": "mmHg",
+     "mode": "Doppler Continuous Wave",
+     "flowDirection": "Regurgitant Flow"
+    },
+    {
+     "site": "Left Atrium",
+     "measurement": "Left Atrium Systolic Volume",
+     "value": 50.0,
+     "unit": "ml",
+     "method": "Biplane"
+    },
+    {
+     "site": "Aortic Valve",
+     "measurement": "Peak Velocity",
+     "value": 1.25,
+     "unit": "m/s",
+     "mode": "Doppler Continuous Wave"
+    },
+    {
+     "site": "Aorta",
+     "measurement": "Ascending Aortic Diameter",
+     "value": 3.3,
+     "unit": "cm"
+    },
+    {
+     "site": "Pulmonic Valve",
+     "measurement": "Peak Gradient",
+     "value": 4.0,
+     "unit": "mmHg"
+    },
+    {
+     "site": "left ventricle basal anterior segment",
+     "measurement": "Peak Systolic Strain",
+     "value": -19.0,
+     "unit": "%"
+    }
+   ],
+   "summary": {
+    "lvef": {
+     "value": 64.0,
+     "unit": "%",
+     "method": "Teichholz"
+    },
+    "avVmax": {
+     "value": 1.25,
+     "unit": "m/s"
+    },
+    "tapse": {
+     "value": 2.3,
+     "unit": "cm"
+    },
+    "trPeakGradient": {
+     "value": 24.0,
+     "unit": "mmHg"
+    },
+    "eOverEPrime": {
+     "value": 7.7,
+     "unit": ""
+    }
+   },
+   "asGrading": {
+    "grade": "none",
+    "label": "No AS by Doppler (measured)",
+    "labelFr": "Pas de sténose aortique au Doppler (mesuré)",
+    "basis": [
+     "AV Vmax 1.25 m/s"
+    ]
+   }
+  },
+  "sex": "F",
+  "expected": {
+   "schema": "echo-structured-report/1",
+   "thresholdsVersion": "2026-11-29.1",
+   "model": "EchoAlign",
+   "sex": "female",
+   "sexUnknown": false,
+   "hasMeasured": true,
+   "sections": [
+    {
+     "id": "lv",
+     "title": {
+      "en": "Left ventricle",
+      "fr": "Ventricule gauche"
+     },
+     "group": null,
+     "measured": [
+      {
+       "label": "Left Ventricle Internal End Diastolic Dimension (2D mode)",
+       "site": "Left Ventricle",
+       "measurement": "Left Ventricle Internal End Diastolic Dimension",
+       "value": 4.8,
+       "unit": "cm",
+       "display": "4.80 cm"
+      },
+      {
+       "label": "Interventricular Septum Diastolic Thickness",
+       "site": "Left Ventricle",
+       "measurement": "Interventricular Septum Diastolic Thickness",
+       "value": 0.94,
+       "unit": "cm",
+       "display": "0.94 cm"
+      },
+      {
+       "label": "Left Ventricle Posterior Wall Diastolic Thickness",
+       "site": "Left Ventricle",
+       "measurement": "Left Ventricle Posterior Wall Diastolic Thickness",
+       "value": 0.9,
+       "unit": "cm",
+       "display": "0.90 cm"
+      },
+      {
+       "label": "Left Ventricular Ejection Fraction (Teichholz)",
+       "site": "Left Ventricle",
+       "measurement": "Left Ventricular Ejection Fraction",
+       "value": 64.0,
+       "unit": "%",
+       "display": "64 %"
+      },
+      {
+       "label": "Left Ventricular End Diastolic Volume (Biplane, End Diastole)",
+       "site": "Left Ventricle",
+       "measurement": "Left Ventricular End Diastolic Volume",
+       "value": 110.0,
+       "unit": "mL",
+       "display": "110 mL"
+      },
+      {
+       "label": "Interventricular Septum Diastolic Thickness (End Diastole)",
+       "site": "Left Ventricle",
+       "measurement": "Interventricular Septum Diastolic Thickness",
+       "value": 1.05,
+       "unit": "cm",
+       "display": "1.05 cm"
+      },
+      {
+       "label": "Left Ventricle Outflow Tract peak Gradient (Doppler Pulsed)",
+       "site": "Left Ventricle Outflow Tract",
+       "measurement": "Peak Gradient",
+       "value": 4.1,
+       "unit": "mmHg",
+       "display": "4 mmHg"
+      },
+      {
+       "label": "Mitral Valve E-Wave Peak Velocity",
+       "site": "Mitral Valve",
+       "measurement": "Mitral Valve E-Wave Peak Velocity",
+       "value": 0.7,
+       "unit": "m/s",
+       "display": "0.70 m/s"
+      },
+      {
+       "label": "Mitral Valve E to A Ratio",
+       "site": "Mitral Valve",
+       "measurement": "Mitral Valve E to A Ratio",
+       "value": 1.2,
+       "unit": "",
+       "display": "1.2"
+      },
+      {
+       "label": "Medial Mitral Annulus peak Tissue Velocity",
+       "site": "Medial Mitral Annulus",
+       "measurement": "Peak Tissue Velocity",
+       "value": 9.1,
+       "unit": "cm/s",
+       "display": "9.1 cm/s"
+      },
+      {
+       "label": "Peak Systolic Strain",
+       "site": "left ventricle basal anterior segment",
+       "measurement": "Peak Systolic Strain",
+       "value": -19.0,
+       "unit": "%",
+       "display": "-19 %"
+      },
+      {
+       "label": "LVEDV index (computed from the SR volume and BSA)",
+       "labelFr": "VTDVG indexé (calculé à partir du volume et de la SC du SR)",
+       "value": 55.0,
+       "unit": "mL/m²",
+       "derived": true,
+       "display": "55 mL/m²"
+      }
+     ],
+     "ai": [],
+     "notes": []
+    },
+    {
+     "id": "rv",
+     "title": {
+      "en": "Right ventricle",
+      "fr": "Ventricule droit"
+     },
+     "group": null,
+     "measured": [
+      {
+       "label": "Tricuspid Annular Plane Systolic Excursion (TAPSE) (M mode)",
+       "site": "Tricuspid Valve",
+       "measurement": "Tricuspid Annular Plane Systolic Excursion (TAPSE)",
+       "value": 2.3,
+       "unit": "cm",
+       "display": "2.30 cm"
+      }
+     ],
+     "ai": [],
+     "notes": []
+    },
+    {
+     "id": "atria",
+     "title": {
+      "en": "Atria",
+      "fr": "Oreillettes"
+     },
+     "group": null,
+     "measured": [
+      {
+       "label": "Left Atrium Systolic Volume (Biplane)",
+       "site": "Left Atrium",
+       "measurement": "Left Atrium Systolic Volume",
+       "value": 50.0,
+       "unit": "mL",
+       "display": "50 mL"
+      },
+      {
+       "label": "LAVI (computed from the SR volume and BSA)",
+       "labelFr": "VOGi (calculé à partir du volume et de la SC du SR)",
+       "value": 25.0,
+       "unit": "mL/m²",
+       "derived": true,
+       "display": "25 mL/m²"
+      }
+     ],
+     "ai": [],
+     "notes": []
+    },
+    {
+     "id": "av",
+     "title": {
+      "en": "Aortic valve",
+      "fr": "Valve aortique"
+     },
+     "group": "valves",
+     "measured": [
+      {
+       "label": "Aortic Valve peak Velocity (Doppler Continuous Wave)",
+       "site": "Aortic Valve",
+       "measurement": "Peak Velocity",
+       "value": 1.25,
+       "unit": "m/s",
+       "display": "1.25 m/s"
+      }
+     ],
+     "ai": [],
+     "notes": [],
+     "measuredGrade": {
+      "en": "No AS by Doppler (measured)",
+      "fr": "Pas de sténose aortique au Doppler (mesuré)",
+      "grade": "none",
+      "discordant": false,
+      "basis": [
+       "AV Vmax 1.25 m/s"
+      ],
+      "avaNote": null
+     }
+    },
+    {
+     "id": "tv",
+     "title": {
+      "en": "Tricuspid valve",
+      "fr": "Valve tricuspide"
+     },
+     "group": "valves",
+     "measured": [
+      {
+       "label": "Tricuspid Valve peak Gradient (Regurgitant Flow, Doppler Continuous Wave)",
+       "site": "Tricuspid Valve",
+       "measurement": "Peak Gradient",
+       "value": 24.0,
+       "unit": "mmHg",
+       "display": "24 mmHg"
+      }
+     ],
+     "ai": [],
+     "notes": []
+    },
+    {
+     "id": "pv",
+     "title": {
+      "en": "Pulmonic valve",
+      "fr": "Valve pulmonaire"
+     },
+     "group": "valves",
+     "measured": [
+      {
+       "label": "Pulmonic Valve peak Gradient",
+       "site": "Pulmonic Valve",
+       "measurement": "Peak Gradient",
+       "value": 4.0,
+       "unit": "mmHg",
+       "display": "4 mmHg"
+      }
+     ],
+     "ai": [],
+     "notes": []
+    },
+    {
+     "id": "aorta",
+     "title": {
+      "en": "Aorta",
+      "fr": "Aorte"
+     },
+     "group": null,
+     "measured": [
+      {
+       "label": "Ascending Aortic Diameter",
+       "site": "Aorta",
+       "measurement": "Ascending Aortic Diameter",
+       "value": 3.3,
+       "unit": "cm",
+       "display": "3.30 cm"
+      }
+     ],
+     "ai": [],
+     "notes": []
+    }
+   ],
+   "conclusion": [],
+   "noAbnormality": false,
+   "noAbnormalityText": {
+    "en": "No significant abnormality in the measured values; the AI model did not run (transesophageal echo is not supported)",
+    "fr": "Aucune anomalie significative dans les valeurs mesurées ; le modèle IA n'a pas été exécuté (l'ETO n'est pas prise en charge)"
+   },
+   "aiSkipped": {
+    "code": "TEE_NOT_SUPPORTED",
+    "reason": {
+     "en": "transesophageal echo is not supported",
+     "fr": "l'ETO n'est pas prise en charge"
+    }
    }
   }
  }

@@ -1,6 +1,6 @@
 {
   "schema": "echo-report-thresholds/1",
-  "version": "2026-11-28.1",
+  "version": "2026-11-29.1",
   "description": "Structured echo report: section order, SR routing by Finding Site, guideline cut-offs for measured values, and the AI findings that count as positive. Same file in PanEcho, EchoAlign, the PACS-AI viewer and CardioAgent; bump the version on every change.",
   "references": {
     "ase2015": "Lang RM et al. Recommendations for cardiac chamber quantification by echocardiography in adults: an update from the ASE and the EACVI. J Am Soc Echocardiogr 2015;28:1-39.",
@@ -360,6 +360,9 @@
       ],
       "measurement": [
         "peak tissue velocity"
+      ],
+      "cardiacPhase": [
+        "systole"
       ],
       "label": {
         "en": "RV S'",
@@ -1747,6 +1750,28 @@
     "noAbnormality": {
       "en": "No significant abnormality detected (measured + AI)",
       "fr": "Aucune anomalie significative détectée (mesures + IA)"
+    },
+    "aiNotRun": {
+      "en": "Not assessed: the AI model did not run ({reason}) and the study has no measured values",
+      "fr": "Non évalué : le modèle IA n'a pas été exécuté ({reason}) et l'étude n'a pas de valeurs mesurées"
+    },
+    "aiNotRunMeasured": {
+      "en": "No significant abnormality in the measured values; the AI model did not run ({reason})",
+      "fr": "Aucune anomalie significative dans les valeurs mesurées ; le modèle IA n'a pas été exécuté ({reason})"
+    },
+    "skipReasons": {
+      "TEE_NOT_SUPPORTED": {
+        "en": "transesophageal echo is not supported",
+        "fr": "l'ETO n'est pas prise en charge"
+      },
+      "NO_VIDEO_CLIPS": {
+        "en": "no usable video clips",
+        "fr": "aucun clip vidéo utilisable"
+      },
+      "STUDY_TOO_LARGE": {
+        "en": "study too large for this model",
+        "fr": "étude trop volumineuse pour ce modèle"
+      }
     },
     "discordantAiNegative": {
       "en": "discordant: not flagged by the AI estimate",

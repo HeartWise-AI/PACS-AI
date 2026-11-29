@@ -212,12 +212,19 @@ function metricFromMeasurements(spec: Rec, measurements: Rec[]): { value: number
     if (finite(entry.value) === null) continue;
     found.push(entry);
   }
-  if (!found.length) {
+  const phases = ((spec.cardiacPhase as string[]) ?? []).map(p => p.toLowerCase());
+  let candidates = found;
+  if (phases.length) {
+    // The phase decides what an entry measures (RV S' is the systolic tissue velocity); SR order must not.
+    const phased = found.filter(e => phases.includes(String(e.cardiacPhase ?? '').toLowerCase()));
+    candidates = phased.length ? phased : found.filter(e => !e.cardiacPhase);
+  }
+  if (!candidates.length) {
     return null;
   }
   let chosen: Rec | null = null;
   for (const word of (spec.prefer as string[]) ?? []) {
-    const matching = found.filter(e => String(e.method ?? '').toLowerCase().includes(word));
+    const matching = candidates.filter(e => String(e.method ?? '').toLowerCase().includes(word));
     if (matching.length) {
       chosen = matching[0];
       break;
@@ -225,8 +232,8 @@ function metricFromMeasurements(spec: Rec, measurements: Rec[]): { value: number
   }
   if (!chosen) {
     chosen = spec.max
-      ? found.reduce((best, e) => (Number(e.value) > Number(best.value) ? e : best), found[0])
-      : found[0];
+      ? candidates.reduce((best, e) => (Number(e.value) > Number(best.value) ? e : best), candidates[0])
+      : candidates[0];
   }
   return { value: Number(chosen.value), method: chosen.method };
 }
@@ -1029,6 +1036,38 @@ export interface EchoStructuredReport {
   conclusion: ConclusionItem[];
   noAbnormality: boolean;
   noAbnormalityText: Bilingual;
+  aiSkipped: AiSkip | null;
+}
+
+export interface AiSkip {
+  code: string;
+  reason: Bilingual;
+}
+
+/** The skip code and reason when the AI model did not run on the study (EchoAlign skip results). */
+export function aiSkip(result: unknown, cfg: EchoReportConfig = ECHO_REPORT_CONFIG): AiSkip | null {
+  if (!isRecord(result)) {
+    return null;
+  }
+  const preds = isRecord(result.predictions) ? result.predictions : {};
+  const code = preds.skipReason || result.skipReason;
+  if (!code) {
+    return null;
+  }
+  const reasons = (cfg.strings.skipReasons ?? {}) as Record<string, Bilingual>;
+  const reason = reasons[String(code)] ?? { en: String(code), fr: String(code) };
+  return { code: String(code), reason: { en: reason.en, fr: reason.fr } };
+}
+
+function noAbnormalityText(skip: AiSkip | null, hasMeasured: boolean, cfg: EchoReportConfig): Bilingual {
+  if (!skip) {
+    return cfg.strings.noAbnormality;
+  }
+  const text = cfg.strings[hasMeasured ? 'aiNotRunMeasured' : 'aiNotRun'] as Bilingual;
+  return {
+    en: text.en.replace('{reason}', skip.reason.en),
+    fr: text.fr.replace('{reason}', skip.reason.fr),
+  };
 }
 
 /** The structured report for one echo AI result and the study's measured SR values. */
@@ -1042,6 +1081,7 @@ export function buildReport(
   const sexNorm = normalizeSex(sex);
   const family = modelFamily(model) ?? (model ?? '');
   const res = isRecord(result) ? result : {};
+  const skip = aiSkip(res, cfg);
   const mFindings = measuredFindings(measured, sexNorm, cfg);
   const aFindings = family ? aiFindings(family, res, sexNorm, cfg) : [];
   const { items: conclusion, notes } = buildConclusion(mFindings, aFindings, cfg);
@@ -1080,22 +1120,25 @@ export function buildReport(
       sections.push(entry);
     }
   }
+  const hasMeasured =
+    isRecord(measured) &&
+    !!(
+      (Array.isArray(measured.measurements) && measured.measurements.length) ||
+      (isRecord(measured.summary) && Object.keys(measured.summary).length)
+    );
   return {
     schema: ECHO_REPORT_SCHEMA,
     thresholdsVersion: cfg.version,
     model: family || null,
     sex: sexNorm,
     sexUnknown: sexNorm === null,
-    hasMeasured:
-      isRecord(measured) &&
-      !!(
-        (Array.isArray(measured.measurements) && measured.measurements.length) ||
-        (isRecord(measured.summary) && Object.keys(measured.summary).length)
-      ),
+    hasMeasured,
     sections,
     conclusion,
-    noAbnormality: !conclusion.length,
-    noAbnormalityText: cfg.strings.noAbnormality,
+    // A model that skipped the study assessed nothing: its silence is not a normal finding.
+    noAbnormality: !conclusion.length && !skip,
+    noAbnormalityText: noAbnormalityText(skip, hasMeasured, cfg),
+    aiSkipped: skip,
   };
 }
 
