@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useContext } from 'react';
 import {
   aiModelMenuSectionKey,
   buildAIModelMenuSections,
+  examDateValue,
   formatExamDate,
   mainModality,
   type AIModelMenuSection,
@@ -408,11 +409,17 @@ const AIModelButton = ({
     const studyService = viewerResults?.getStudyServiceResults?.(studyUID) ?? [];
     return { running, withResult, runnable, studyService };
   };
-  const sectionInfo = menuSections.map(section => ({
-    section,
-    key: aiModelMenuSectionKey(section),
-    ...describeSection(section),
-  }));
+  // Newest exam first (unknown dates keep their order, last).
+  const sectionInfo = menuSections
+    .map((section, order) => ({
+      section,
+      order,
+      key: aiModelMenuSectionKey(section),
+      ...describeSection(section),
+    }))
+    .sort(
+      (a, b) => examDateValue(b.section.date) - examDateValue(a.section.date) || a.order - b.order
+    );
   const runningTotal = sectionInfo.reduce((sum, info) => sum + info.running.length, 0);
   const resultsTotal = sectionInfo.reduce(
     (sum, info) => sum + info.withResult.length + info.studyService.length,

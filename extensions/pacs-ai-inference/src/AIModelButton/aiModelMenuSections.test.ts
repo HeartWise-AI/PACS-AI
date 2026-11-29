@@ -76,7 +76,8 @@ describe('exam chip helpers', () => {
   test('dates are shortened; other text is kept', () => {
     expect(formatExamDate('20261126', 'en-US', true)).toBe('Nov 26, 2026');
     expect(formatExamDate('2026-11-26', 'en-US', false)).toBe('Nov 26');
-    expect(formatExamDate('26 NOV 2026', 'fr', false)).toBe('26 NOV 2026');
+    expect(formatExamDate('26 Nov 2026', 'en-US', true)).toBe('Nov 26, 2026');
+    expect(formatExamDate('n/a', 'fr', false)).toBe('n/a');
     expect(formatExamDate(undefined, 'fr', false)).toBe('');
   });
 
