@@ -167,6 +167,23 @@ describe('AIModelButton sleeping models', () => {
     expect(showAlert).toHaveBeenCalledWith('AIMenuWakeNoGpu', 'error');
   });
 
+  test('a fresh sleeping status overrides a stale cached running entry', async () => {
+    (useViewerModelResults as jest.Mock).mockReturnValue(provider());
+    renderer = render(
+      <AlertContext.Provider value={showAlert as any}>
+        <AIModelButton
+          servicesManager={{}}
+          inferenceAvailableModels={[runningMedGemma]}
+        />
+      </AlertContext.Provider>
+    );
+    await act(async () => {
+      fireEvent.click(all('[data-tour-id="ai-model-button"]')[0]);
+    });
+    expect(all('[data-testid="ai-menu-sleeping"]')).toHaveLength(1);
+    expect(all('[data-testid="ai-menu-wake"]')).toHaveLength(1);
+  });
+
   test('Wake alone starts the model without running it', async () => {
     const results = await mountAndOpen();
     await act(async () => {

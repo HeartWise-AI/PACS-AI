@@ -394,6 +394,12 @@ const AIModelButton = ({
       setSleepingModels(current => current.filter(item => item.modelName !== model.modelName));
       endWakingModel(rowId, 'started');
       if (run && viewerResults) {
+        // Models a managed run cannot carry (metadata, JSON, segmentation)
+        // keep the series pop-up and its direct predict, as without waking.
+        if (!canQueueModel(running)) {
+          openRunFlow(running);
+          return;
+        }
         const outcome = await viewerResults.startManagedRun({
           model: running,
           modality: sectionRunModality(running, sectionModality),
@@ -501,13 +507,14 @@ const AIModelButton = ({
   const formatResultDate = (completedAt: string | null) => formatRunDateTime(completedAt);
 
   // One entry per open exam, each offering only the models of its modality.
+  // The sleeping list is fetched on every open and is authoritative: the
+  // cached running list keeps models it saw earlier, even if they stopped since.
   const runningModels = (inferenceAvailableModels as GetInferenceAvailableModelsResponse[]).filter(
-    model => !isSleepingModel(model)
+    model =>
+      !isSleepingModel(model) &&
+      !sleepingModels.some(sleeping => sleeping.modelName === model.modelName)
   );
-  // A sleeping model that is running meanwhile is offered once, as running.
-  const offeredSleeping = sleepingModels.filter(
-    sleeping => !runningModels.some(model => model.modelName === sleeping.modelName)
-  );
+  const offeredSleeping = sleepingModels;
   const menuSections = buildAIModelMenuSections(
     selectedModalities as Parameters<typeof buildAIModelMenuSections>[0],
     [...runningModels, ...offeredSleeping]
