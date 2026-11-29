@@ -470,13 +470,38 @@ const AIModelButton = ({
     setOpenSelectSeriesModal(false);
   };
 
+  const rerunManaged = async (model: GetInferenceAvailableModelsResponse, studyUID: string | null) => {
+    setConfirmRunModelKey(null);
+    setIsOpen(false);
+    try {
+      const outcome = await viewerResults.startManagedRun({
+        model,
+        modality: sectionRunModality(model, selectedInfo?.section.modality ?? ''),
+        studyInstanceUID: studyUID,
+      });
+      if (outcome === 'fallback') {
+        openRunFlow(model);
+      }
+    } catch (error) {
+      showAlert((error as { message?: string })?.message, 'error');
+    }
+  };
+
   const renderRerunConfirmation = (
     model: GetInferenceAvailableModelsResponse,
     studyUID: string | null = null
   ) => (
     <div className="flex flex-col gap-1 rounded bg-black/20 p-2 text-xs">
       <p>{t('ViewerRerunConfirm')}</p>
-      <div className="flex justify-end gap-2">
+      {canQueueModel(model) && !!viewerResults && (
+        <p
+          className="text-[#B8C2B5]"
+          data-testid="ai-model-rerun-auto-series"
+        >
+          {t('ViewerRerunAutoSeries')}
+        </p>
+      )}
+      <div className="flex flex-wrap justify-end gap-2">
         <button
           type="button"
           className="rounded px-2 py-1 hover:bg-white/10"
@@ -484,14 +509,32 @@ const AIModelButton = ({
         >
           {t('ViewerRerunCancel')}
         </button>
+        {canQueueModel(model) && !!viewerResults && !isSleepingModel(model) && (
+          <button
+            type="button"
+            className="rounded px-2 py-1 text-[#C8F03C] hover:bg-white/10"
+            onClick={() => openRunFlow(model)}
+            data-testid="ai-model-rerun-choose-series"
+          >
+            {t('ViewerRerunChooseSeries')}
+          </button>
+        )}
         <button
           type="button"
           className="rounded bg-[#C8F03C] px-2 py-1 font-bold text-[#0B0D0C] hover:bg-[#D6F76A]"
+          data-testid="ai-model-rerun-confirm"
           onClick={() => {
             if (isSleepingModel(model)) {
               setConfirmRunModelKey(null);
               setIsOpen(false);
               void wakeModel(model, studyUID, selectedInfo?.section.modality ?? '', true);
+              return;
+            }
+            // Rerun like the first run: study-service picks the series, so the
+            // model's series limits never have to be met by hand. "Choose
+            // series…" keeps the pop-up for a rerun on chosen series.
+            if (canQueueModel(model) && viewerResults) {
+              void rerunManaged(model, studyUID);
               return;
             }
             openRunFlow(model);

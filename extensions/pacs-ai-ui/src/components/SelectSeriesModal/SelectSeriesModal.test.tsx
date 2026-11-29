@@ -7,6 +7,13 @@ import type { GetInferenceAvailableModelsResponse } from '@pacs-ai/extension-cor
 
 jest.mock('@pacs-ai/extension-core/src/hooks/useStudyContext', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('@ohif/ui-next', () => ({ Input: 'input' }));
+// The English strings, interpolated, so the assertions read like the UI.
+jest.mock('react-i18next', () => {
+  const strings = jest.requireActual('@pacs-ai/extension-core/src/locales/en-US/AIModelButton.json');
+  const t = (key: string, values: Record<string, unknown> = {}) =>
+    String(strings[key] ?? key).replace(/{{(\w+)}}/g, (_, name) => String(values[name]));
+  return { useTranslation: () => ({ t }) };
+});
 jest.mock('react-dom', () => ({
   ...jest.requireActual('react-dom'),
   createPortal: children => children,
@@ -93,15 +100,15 @@ describe('SelectSeriesModal series count selection', () => {
 
   test('selects unique supported series in displayed order and caps at the model maximum', () => {
     mount();
-    expect(status()).toBe('0 selected · Maximum: 2 · 3 available');
+    expect(status()).toBe('0 of 2 selected · 3 available');
     expect(countInput().getAttribute('max')).toBe('2');
     expect(
       all('h4').filter(node => hasTextChild(node, 'third'))
     ).toHaveLength(1);
 
     chooseCount('100');
-    expect(status()).toBe('2 selected · Maximum: 2 · 3 available');
-    fireEvent.click(button('Apply'));
+    expect(status()).toBe('2 of 2 selected · 3 available');
+    fireEvent.click(button('Run'));
     expect(predict).toHaveBeenCalledWith(
       'model-container',
       ['third', 'second'],
@@ -119,11 +126,15 @@ describe('SelectSeriesModal series count selection', () => {
     fireEvent.click(bulk);
     const lastRow = all('h4').find(node => hasTextChild(node, 'first'))!
       .parentElement!.parentElement!.parentElement!;
+    // The limit is stated before the click: the extra row is disabled, no error pops up.
+    expect(renderer.container.textContent).toContain('This model uses up to 2 series.');
+    expect(lastRow.getAttribute('aria-disabled')).toBe('true');
+    expect(renderer.container.textContent).toContain('Maximum reached (2). Untick a series to choose another.');
     fireEvent.click(lastRow);
-    expect(status()).toBe('2 selected · Maximum: 2 · 3 available');
-    expect(alert).toHaveBeenCalledWith('Please select no more than 2 series', 'error');
+    expect(status()).toBe('2 of 2 selected · 3 available');
+    expect(alert).not.toHaveBeenCalled();
     fireEvent.click(bulk);
-    expect(status()).toBe('0 selected · Maximum: 2 · 3 available');
+    expect(status()).toBe('0 of 2 selected · 3 available');
   });
 
   test('first X replaces an initial selection and retains minimum validation', () => {
@@ -131,13 +142,17 @@ describe('SelectSeriesModal series count selection', () => {
       selectedInferenceModel: { ...model, dicomUploadMin: 2 },
       initialSeriesSelection: { selectedSeries: ['first'], studyInstanceUID: 'study-1' },
     });
-    expect(status()).toBe('1 selected · Maximum: 2 · 3 available');
+    expect(status()).toBe('1 of 2 selected · 3 available');
+    expect(renderer.container.textContent).toContain('This model needs exactly 2 series.');
     chooseCount('1');
-    fireEvent.click(button('Apply'));
-    expect(alert).toHaveBeenCalledWith('Please select at least 2 series to continue', 'error');
+    // Below the minimum: Run is disabled and the reason is shown inline.
+    expect(button('Run').disabled).toBe(true);
+    expect(renderer.container.textContent).toContain('Choose at least 2 series to continue.');
+    fireEvent.click(button('Run'));
+    expect(alert).not.toHaveBeenCalled();
     expect(predict).not.toHaveBeenCalled();
     chooseCount('2');
-    fireEvent.click(button('Apply'));
+    fireEvent.click(button('Run'));
     expect(predict.mock.calls[0][1]).toEqual(['third', 'second']);
   });
 
@@ -152,10 +167,10 @@ describe('SelectSeriesModal series count selection', () => {
       single(renderer.container.querySelectorAll<HTMLSelectElement>('[id="ai-exam-selection"]'));
     expect(examPicker().querySelectorAll('option')).toHaveLength(2);
     fireEvent.change(examPicker(), { target: { value: 'study-2' } });
-    expect(status()).toBe('0 selected · Maximum: 2 · 1 available');
+    expect(status()).toBe('0 of 2 selected · 1 available');
     expect(all('h4').some(node => hasTextChild(node, 'old-series'))).toBe(false);
     chooseCount('1');
-    fireEvent.click(button('Apply'));
+    fireEvent.click(button('Run'));
     expect(predict).toHaveBeenCalledWith('model-container', ['new-series'], 'study-2', {}, 'HTML');
   });
 
@@ -164,16 +179,16 @@ describe('SelectSeriesModal series count selection', () => {
       XA: { modality: 'XA', displaySets: [series('old'), { ...series('new'), StudyInstanceUID: 'study-2' }] },
     } });
     mount({ initialSeriesSelection: { selectedSeries: ['new'], studyInstanceUID: 'study-2' } });
-    expect(status()).toBe('1 selected · Maximum: 2 · 1 available');
+    expect(status()).toBe('1 of 2 selected · 1 available');
     const bulk = all('button').find(node =>
       Array.from(node.querySelectorAll('span')).some(span => hasTextChild(span, 'Select all')))!;
     fireEvent.click(bulk);
     expect(
       single(renderer.container.querySelectorAll<HTMLSelectElement>('[id="ai-exam-selection"]')).value
     ).toBe('study-2');
-    expect(status()).toBe('0 selected · Maximum: 2 · 1 available');
+    expect(status()).toBe('0 of 2 selected · 1 available');
     fireEvent.click(bulk);
-    fireEvent.click(button('Apply'));
+    fireEvent.click(button('Run'));
     expect(predict.mock.calls[0][2]).toBe('study-2');
   });
 
@@ -187,9 +202,9 @@ describe('SelectSeriesModal series count selection', () => {
       ] },
     } });
     mount();
-    expect(status()).toBe('0 selected · Maximum: 2 · 1 available');
+    expect(status()).toBe('0 of 2 selected · 1 available');
     chooseCount('2');
-    fireEvent.click(button('Apply'));
+    fireEvent.click(button('Run'));
     expect(predict).toHaveBeenCalledWith('model-container', ['cine'], 'study-1', {}, 'HTML');
   });
 
@@ -201,7 +216,7 @@ describe('SelectSeriesModal series count selection', () => {
       expect(button('Select').disabled).toBe(true);
     }
     chooseCount('10');
-    expect(status()).toBe('3 selected · Maximum: 10 · 3 available');
+    expect(status()).toBe('3 of 10 selected · 3 available');
   });
 
   test('shows the default loading text without a dismiss button', () => {
