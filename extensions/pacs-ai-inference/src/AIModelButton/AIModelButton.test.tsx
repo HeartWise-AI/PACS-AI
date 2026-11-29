@@ -194,27 +194,28 @@ describe('AIModelButton runs', () => {
     try {
       mount(viewerResults({ getLatestResult }), [model, echoModel]);
 
-      // One chip per exam; the first exam is selected when no viewport says otherwise.
+      // One chip per exam, newest first; the first is selected when no viewport says otherwise.
       const chips = all('[data-testid="ai-menu-exam-chip"]');
       expect(chips).toHaveLength(2);
       expect(chips.map(chip => chip.getAttribute('aria-selected'))).toEqual(['true', 'false']);
-      expect(chips[1].textContent).toContain('XA');
-      expect(chips[1].textContent).toContain('CATH');
+      expect(chips[0].textContent).toContain('XA');
+      expect(chips[0].textContent).toContain('CATH');
       expect(getLatestResult).toHaveBeenCalledWith(echoModel, 'tte');
       expect(getLatestResult).toHaveBeenCalledWith(model, 'cath');
       expect(getLatestResult).not.toHaveBeenCalledWith(echoModel, 'cath');
-      // The TTE shows only PanEcho, to run; no result yet.
+      // The angiogram shows its stored result and its model only.
       const rows = () => all('li').map(item => item.textContent || '');
-      expect(rows().some(text => text.includes('PanEcho'))).toBe(true);
-      expect(rows().some(text => text.includes('DeepCORO-JEPA'))).toBe(false);
-      expect(all('[data-testid="ai-model-previous-result"]')).toHaveLength(0);
-      // The angiogram's chip shows its stored result and its model only.
-      act(() => {
-        fireEvent.click(chips[1]);
-      });
       expect(rows().some(text => text.includes('PanEcho'))).toBe(false);
       expect(all('[data-testid="ai-model-previous-result"]')).toHaveLength(1);
       expect(all('[data-testid="ai-menu-exam-card"]')[0].textContent).toContain('CATH');
+      // The TTE's chip shows only PanEcho, to run; no result yet.
+      act(() => {
+        fireEvent.click(chips[1]);
+      });
+      expect(rows().some(text => text.includes('PanEcho'))).toBe(true);
+      expect(rows().some(text => text.includes('DeepCORO-JEPA'))).toBe(false);
+      expect(all('[data-testid="ai-model-previous-result"]')).toHaveLength(0);
+      expect(all('[data-testid="ai-menu-exam-card"]')[0].textContent).toContain('TTE');
     } finally {
       mockStudyContext.selectedModalities = { XA: { modality: 'XA' } };
     }
@@ -592,13 +593,22 @@ describe('AIModelButton runs', () => {
       mountWith(viewerResults(), [model, echoModel], servicesWithActive('cath'));
 
       const chips = all('[data-testid="ai-menu-exam-chip"]');
-      expect(chips.map(chip => chip.getAttribute('aria-selected'))).toEqual(['false', 'true']);
+      expect(chips.map(chip => chip.getAttribute('aria-selected'))).toEqual(['true', 'false']);
       const card = all('[data-testid="ai-menu-exam-card"]')[0];
       expect(card.textContent).toContain('TAVI');
       expect(card.textContent).toContain('AIMenuSeriesCount');
       expect(all('[data-testid="ai-menu-active-exam"]')).toHaveLength(1);
       // Modality badge names the imaging modality, not the whole study list key.
-      expect(chips[1].textContent).toContain('XA');
+      expect(chips[0].textContent).toContain('XA');
+    });
+
+    test('chips are ordered newest exam first', () => {
+      mockStudyContext.selectedModalities = twoExams;
+      mountWith(viewerResults(), [model, echoModel]);
+      const chips = all('[data-testid="ai-menu-exam-chip"]');
+      // The angiogram (2026-11-26) comes before the TTE (2026-10-09).
+      expect(chips[0].textContent).toContain('TAVI');
+      expect(chips[1].textContent).toContain('TTE');
     });
 
     test('a single exam shows the exam card without chips', () => {
@@ -753,7 +763,8 @@ describe('AIModelButton runs', () => {
       // The chosen exam takes the last chip and is selected.
       const chips = all('[data-testid="ai-menu-exam-chip"]');
       expect(chips[4].getAttribute('aria-selected')).toBe('true');
-      expect(all('[data-testid="ai-menu-exam-card"]')[0].textContent).toContain('EXAM 7');
+      // Newest first: the hidden ones are the oldest; the last listed is EXAM 0.
+      expect(all('[data-testid="ai-menu-exam-card"]')[0].textContent).toContain('EXAM 0');
     });
 
     test('the panel is capped to the viewport height and its list scrolls', () => {

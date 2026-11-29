@@ -112,7 +112,23 @@ function parseExamDate(value: string): Date | null {
     const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
     return Number.isNaN(date.getTime()) ? null : date;
   }
+  // The study list's own format: "26 Nov 2026" (English month abbreviation).
+  const named = /^(\d{1,2})[\s-]+([A-Za-z]{3})[A-Za-z]*\.?[\s-]+(\d{4})$/.exec(text);
+  if (named) {
+    const month = MONTHS.indexOf(named[2].toLowerCase());
+    if (month >= 0) {
+      return new Date(Number(named[3]), month, Number(named[1]));
+    }
+  }
   return null;
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/** Sort key of an exam date (ms), 0 when unknown. */
+export function examDateValue(value: string | undefined): number {
+  const date = value ? parseExamDate(value) : null;
+  return date ? date.getTime() : 0;
 }
 
 /** "26 nov." (short) or "26 nov. 2026" (with year); the raw text when not a date. */
