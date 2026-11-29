@@ -122,7 +122,7 @@
   "AIMenuTitle": "AI models",
   "AIMenuClose": "Close",
   "AIMenuExamsLabel": "Open exams",
-  "AIMenuExamsOpen": "{{count}} exams open",
+  "AIMenuExamsOpen": "{{count}} exams of the patient",
   "AIMenuResultsCount": "{{count}} results",
   "AIMenuRunningCount": "{{count}} running",
   "AIMenuActiveView": "Active view",
