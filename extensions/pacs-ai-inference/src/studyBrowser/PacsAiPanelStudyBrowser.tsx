@@ -29,6 +29,16 @@ import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvid
 import { SelectedViewsLegend } from '../viewerResults/SelectedViewsLegend';
 import { buildSelectedViewBadges } from '../viewerResults/viewerResultsModel';
 import { ViewerStudyRefresh } from '../studyRefresh/ViewerStudyRefresh';
+import {
+  findPacsOnlyStudies,
+  forgetPacsStudy,
+  onPacsStudyStored,
+  registerPacsStudies,
+  retrievePacsStudy,
+  usePacsRetrievals,
+  type PacsStudy,
+} from './pacsStudies';
+import { PacsOnlyStudyList } from './PacsOnlyStudyList';
 
 const { sortStudyInstances, formatDate, createStudyBrowserTabs, thumbnailNoImageModalities } =
   utils;
@@ -77,7 +87,9 @@ function PacsAiPanelStudyBrowser({
       : [...StudyInstanceUIDs]
   );
   const [hasLoadedViewports, setHasLoadedViewports] = useState(false);
-  const warmUpRef = useRef<{ timer: number; cancel?: () => void; hold?: PrefetchHold } | null>(null);
+  const warmUpRef = useRef<{ timer: number; cancel?: () => void; hold?: PrefetchHold } | null>(
+    null
+  );
   useEffect(
     () => () => {
       window.clearTimeout(warmUpRef.current?.timer);
@@ -87,6 +99,12 @@ function PacsAiPanelStudyBrowser({
     []
   );
   const [studyDisplayList, setStudyDisplayList] = useState([]);
+  // PACS-AI: the patient's exams that are only on the PACS (images not in the local store).
+  const [pacsStudies, setPacsStudies] = useState<PacsStudy[]>([]);
+  const pacsLookupRef = useRef(new Set<string>());
+  const pacsRetrievals = usePacsRetrievals();
+  const pacsStudiesRef = useRef<PacsStudy[]>([]);
+  pacsStudiesRef.current = pacsStudies;
   const [displaySets, setDisplaySets] = useState([]);
   const [displaySetsLoadingState, setDisplaySetsLoadingState] = useState({});
   const [thumbnailImageSrcMap, setThumbnailImageSrcMap] = useState({});
@@ -195,10 +213,71 @@ function PacsAiPanelStudyBrowser({
         }
         return ret;
       });
+
+      // PACS-AI: once per patient, the exams the PACS has and the local store not.
+      const patientId = (qidoForStudyUID?.[0]?.mrn || '').trim();
+      if (patientId && !pacsLookupRef.current.has(patientId)) {
+        pacsLookupRef.current.add(patientId);
+        findPacsOnlyStudies({
+          patientId,
+          studyInstanceUID: StudyInstanceUID,
+          localStudyInstanceUIDs: actuallyMappedStudies.map(study => study.studyInstanceUid),
+        })
+          .then(found => {
+            registerPacsStudies(found);
+            setPacsStudies(prev => [
+              ...prev,
+              ...found.filter(
+                study => !prev.some(item => item.studyInstanceUid === study.studyInstanceUid)
+              ),
+            ]);
+          })
+          .catch(error => console.warn(error));
+      }
     }
 
     StudyInstanceUIDs.forEach(sid => fetchStudiesForPatient(sid));
   }, [StudyInstanceUIDs, dataSource, getStudiesForPatientByMRN, navigate]);
+
+  // PACS-AI: a study retrieved from the PACS joins the local list (its display
+  // sets are then requested like the others) and opens in the browser.
+  useEffect(
+    () =>
+      onPacsStudyStored(async studyInstanceUID => {
+        // Only an exam this panel lists (this patient): a retrieval started
+        // for another patient may finish after the viewer moved on.
+        if (!pacsStudiesRef.current.some(it => it.studyInstanceUid === studyInstanceUID)) {
+          return;
+        }
+        try {
+          const found = await dataSource.query.studies.search({
+            studyInstanceUid: studyInstanceUID,
+          });
+          const mapped = _mapDataSourceStudies(found || []).map(qidoStudy => ({
+            studyInstanceUid: qidoStudy.StudyInstanceUID,
+            date: formatDate(qidoStudy.StudyDate) || '',
+            description: qidoStudy.StudyDescription,
+            modalities: qidoStudy.ModalitiesInStudy,
+            numInstances: Number(qidoStudy.NumInstances),
+          }));
+          if (!mapped.length) {
+            return;
+          }
+          setStudyDisplayList(prev => [
+            ...prev.filter(it => it.studyInstanceUid !== studyInstanceUID),
+            ...mapped,
+          ]);
+          forgetPacsStudy(studyInstanceUID);
+          setPacsStudies(prev => prev.filter(it => it.studyInstanceUid !== studyInstanceUID));
+          setExpandedStudyInstanceUIDs(prev =>
+            prev.includes(studyInstanceUID) ? prev : [...prev, studyInstanceUID]
+          );
+        } catch (error) {
+          console.warn(error);
+        }
+      }),
+    [dataSource]
+  );
 
   // PACS-AI
   // Automatically request display set creation for all studies as soon as studyDisplayList is loaded
@@ -509,6 +588,17 @@ function PacsAiPanelStudyBrowser({
   }, [expandedStudyInstanceUIDs, jumpToDisplaySet, tabs]);
 
   const activeDisplaySetInstanceUIDs = viewports.get(activeViewportId)?.displaySetInstanceUIDs;
+  // PACS-AI: the PACS-only exams as the AI menu lists them.
+  const pacsStudyItems = useMemo(
+    () =>
+      pacsStudies.map(study => ({
+        studyInstanceUid: study.studyInstanceUid,
+        date: formatDate(study.rawDate) || '',
+        description: study.description,
+        modalities: study.modalities,
+      })),
+    [pacsStudies]
+  );
 
   return (
     <>
@@ -553,6 +643,16 @@ function PacsAiPanelStudyBrowser({
         )}
         showSettings={actionIcons.find(icon => icon.id === 'settings')?.value}
         viewPresets={viewPresets}
+        // PACS-AI
+        pacsStudies={pacsStudyItems}
+        pacsSection={
+          <PacsOnlyStudyList
+            studies={pacsStudies}
+            retrievals={pacsRetrievals}
+            formatDate={rawDate => formatDate(rawDate) || rawDate}
+            onRetrieve={studyInstanceUID => void retrievePacsStudy(studyInstanceUID)}
+          />
+        }
         ThumbnailMenuItems={MoreDropdownMenu({
           commandsManager,
           servicesManager,

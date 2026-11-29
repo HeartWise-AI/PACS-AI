@@ -2,42 +2,63 @@ import React, { useCallback, useEffect, useState } from 'react';
 
 export const AlertContext = React.createContext();
 
+type AlertVariant = 'error' | 'success' | 'info' | string;
+
+// Readable on every background (WCAG ≥ 4.5:1): dark text on lime, white on
+// dark red and on the dark card.
+export const ALERT_STYLES: Record<string, string> = {
+  success: 'bg-[#C8F03C] text-[#0B0D0C] border-[#9DBF22]',
+  error: 'bg-[#8C1D18] text-white border-[#B3261E]',
+  info: 'bg-[#232823] text-white border-white/15',
+};
+
+export const ALERT_AUTO_HIDE_MS = 5000;
+
 // eslint-disable-next-line react/prop-types
 export const AlertProvider = ({ children }) => {
-  const [alert, setAlert] = useState({ message: '', variant: '' });
+  const [alert, setAlert] = useState<{ message: string; variant: AlertVariant; id: number }>({
+    message: '',
+    variant: '',
+    id: 0,
+  });
 
-  const showAlert = useCallback((message: string, variant: string) => {
-    let variantClass = '';
-    switch (variant) {
-      case 'error':
-        variantClass = 'bg-red-500';
-        break;
-      case 'success':
-        variantClass = 'bg-green-500';
-        break;
-      default:
-        variantClass = 'bg-primary';
-    }
-
-    setAlert({ message, variant: variantClass });
+  const showAlert = useCallback((message: string, variant: AlertVariant) => {
+    setAlert(previous => ({ message, variant: variant || 'info', id: previous.id + 1 }));
   }, []);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setAlert({ message: '', variant: '' });
-    }, 5000); // alert disappears after 3 seconds
+  const close = useCallback(() => setAlert(previous => ({ ...previous, message: '' })), []);
 
-    return () => clearTimeout(timer); // clean up timer
-  }, [alert]);
+  useEffect(() => {
+    // Errors stay until closed; the others leave after a few seconds.
+    if (!alert.message || alert.variant === 'error') {
+      return undefined;
+    }
+    const timer = setTimeout(close, ALERT_AUTO_HIDE_MS);
+    return () => clearTimeout(timer);
+  }, [alert, close]);
+
+  const style = ALERT_STYLES[alert.variant] || ALERT_STYLES.info;
 
   return (
     <AlertContext.Provider value={showAlert}>
       {children}
       {alert.message && (
         <div
-          className={`${alert.variant} fixed left-1/2 top-0 z-[9999999999999] w-full -translate-x-1/2 rounded-none p-3 text-center text-white`}
+          role={alert.variant === 'error' ? 'alert' : 'status'}
+          aria-live={alert.variant === 'error' ? 'assertive' : 'polite'}
+          data-testid="pacs-ai-alert"
+          data-variant={alert.variant}
+          className={`${style} fixed bottom-4 right-4 z-[2147483647] flex max-w-[min(24rem,calc(100vw-2rem))] items-start gap-3 rounded-lg border px-4 py-3 text-sm font-medium shadow-2xl`}
         >
-          {alert.message}
+          <span className="min-w-0 flex-1 break-words">{alert.message}</span>
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Close"
+            className="-mr-1 shrink-0 rounded px-1 text-base leading-5 opacity-70 hover:opacity-100"
+          >
+            ×
+          </button>
         </div>
       )}
     </AlertContext.Provider>

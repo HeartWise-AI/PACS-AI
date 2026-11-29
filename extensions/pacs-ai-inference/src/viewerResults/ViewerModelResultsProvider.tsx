@@ -502,7 +502,7 @@ export function ViewerModelResultsProvider({
       if (!pending) {
         return 'fallback';
       }
-      alert(t('ViewerRunQueued', { modelName: pending.modelName }), 'info');
+      // The running-jobs card (bottom right) shows the run from now on.
       return 'queued';
     },
     [alert, beginManagedRun, t]

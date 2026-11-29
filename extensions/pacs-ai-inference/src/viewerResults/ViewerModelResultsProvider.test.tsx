@@ -308,7 +308,8 @@ describe('ViewerModelResultsProvider', () => {
       modelRef: 'container-1',
       modality: 'XA',
     });
-    expect(showAlert).toHaveBeenCalledWith('ViewerRunQueued:DeepCORO-JEPA', 'info');
+    // No queued banner: the running-jobs card (bottom right) shows the run.
+    expect(showAlert).not.toHaveBeenCalledWith('ViewerRunQueued:DeepCORO-JEPA', 'info');
     expect(context!.getPendingRun(model)?.runId).toBe('run-2');
 
     // First poll: still the previous result.

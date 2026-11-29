@@ -143,5 +143,16 @@
   "AIMenuSeries": "Séries…",
   "AIMenuNeedsSeries": "Séries à choisir d’abord",
   "AIMenuResearch": "Recherche",
-  "AIMenuMoreExams": "+{{count}}"
+  "AIMenuMoreExams": "+{{count}}",
+  "AIMenuSectionRun_one": "Lancer · {{count}} compatible",
+  "AIMenuSectionRun_other": "Lancer · {{count}} compatibles",
+  "PacsOnlyTitle": "Au PACS",
+  "PacsOnlyRetrieve": "Récupérer",
+  "PacsOnlyRetrieving": "Récupération…",
+  "PacsOnlyRetrievingCount": "Récupération… {{done}}/{{total}}",
+  "PacsOnlyRetry": "Réessayer",
+  "PacsOnlyRetrieveHint": "Images absentes du serveur local : cliquez pour les récupérer du PACS",
+  "PacsOnlyNoDescription": "Sans description",
+  "AIMenuOnPacs": "Sur le PACS · à récupérer",
+  "AIMenuPacsFailed": "Récupération depuis le PACS impossible"
 }
