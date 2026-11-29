@@ -729,6 +729,19 @@ describe('AIModelButton runs', () => {
       );
     });
 
+    test('a JSON model (view classifier) cannot be ticked: it keeps the series pop-up', () => {
+      const classifier = {
+        ...model,
+        modelId: 'pvc',
+        containerId: 'container-pvc',
+        modelName: 'ProcedureViewClassifier',
+        outputMode: 'JSON',
+      };
+      mountWith(viewerResults(), [model, classifier]);
+      expect(checkbox('ProcedureViewClassifier').disabled).toBe(true);
+      expect(checkbox('DeepCORO-JEPA').disabled).toBe(false);
+    });
+
     test('All ticks every queueable model; models needing series cannot be ticked', () => {
       const metadataModel = {
         ...model,

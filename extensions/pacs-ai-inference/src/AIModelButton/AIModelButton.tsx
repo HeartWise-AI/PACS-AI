@@ -298,7 +298,11 @@ const AIModelButton = ({
     !!viewerResults?.canRunManaged &&
     !!(model.containerId?.trim() || model.modelId?.trim()) &&
     !model.supportedAdditionalMetadata?.length &&
-    model.outputMode !== 'OHIF_ANNOTATIONS';
+    model.outputMode !== 'OHIF_ANNOTATIONS' &&
+    // JSON models (the angiogram view classifier) are study-service
+    // preprocessing steps, not models it runs on request (422 "not
+    // configured"): they keep the series pop-up and its direct predict.
+    model.outputMode !== 'JSON';
 
   const managedRunModality = (model: GetInferenceAvailableModelsResponse) =>
     (model.supportedDicomModalities?.length ?? 0) > 1
