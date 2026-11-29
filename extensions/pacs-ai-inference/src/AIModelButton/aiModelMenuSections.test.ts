@@ -108,3 +108,22 @@ describe('exams only on the PACS', () => {
     expect(stored[0].onPacs).toBeUndefined();
   });
 });
+
+describe('modelFitsExam', () => {
+  const { modelFitsExam } = jest.requireActual('./aiModelMenuSections');
+  const ecgPdf = { supportedDicomModalities: ['DOC'] };
+  const echo = { supportedDicomModalities: ['US'] };
+  const both = { supportedDicomModalities: ['US', 'XA'] };
+
+  test('an imaging exam is matched on its imaging modality, not on its report series', () => {
+    expect(modelFitsExam(ecgPdf, 'US\\DOC\\SR')).toBe(false);
+    expect(modelFitsExam(ecgPdf, 'XA\\DOC\\OT\\SR')).toBe(false);
+    expect(modelFitsExam(echo, 'US\\DOC\\SR')).toBe(true);
+    expect(modelFitsExam(both, 'XA\\SR')).toBe(true);
+  });
+
+  test('an exam without an imaging modality keeps the previous matching', () => {
+    expect(modelFitsExam(ecgPdf, 'DOC')).toBe(true);
+    expect(modelFitsExam(echo, 'DOC')).toBe(false);
+  });
+});

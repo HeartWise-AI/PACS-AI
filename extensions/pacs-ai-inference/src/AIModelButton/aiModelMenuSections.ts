@@ -47,15 +47,29 @@ function groupStudies(group: ModalityGroup): InferenceStudySummary[] {
   return studies;
 }
 
+/**
+ * Whether a model applies to an exam. An imaging exam ("US\\DOC\\SR") is matched
+ * on its imaging modality only: its report (DOC) or SR series must not offer
+ * a model of PDF ECGs (DOC) on an echo, which study-service then rejects.
+ * An exam without an imaging modality (an ECG stored as DOC) is matched on any
+ * of its modalities, as before.
+ */
+export function modelFitsExam(model: MenuModel, modality: string): boolean {
+  const supported = model.supportedDicomModalities || [];
+  const main = mainModality(modality);
+  if (MAIN_MODALITIES.includes(main)) {
+    return supported.some(item => item.trim().toUpperCase() === main);
+  }
+  return supported.some(item => modality.includes(item));
+}
+
 export function buildAIModelMenuSections<Model extends MenuModel>(
   groups: Record<string, ModalityGroup> | null | undefined,
   models: Model[]
 ): AIModelMenuSection<Model>[] {
   const sections: AIModelMenuSection<Model>[] = [];
   for (const [modality, group] of Object.entries(groups || {})) {
-    const sectionModels = models.filter(model =>
-      model.supportedDicomModalities?.some(supported => modality.includes(supported))
-    );
+    const sectionModels = models.filter(model => modelFitsExam(model, modality));
     if (!sectionModels.length) {
       continue;
     }
