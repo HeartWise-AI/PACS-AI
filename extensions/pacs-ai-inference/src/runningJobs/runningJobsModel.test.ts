@@ -373,3 +373,27 @@ describe('selectRunningJobs', () => {
     expect(rows.map(row => row.kind)).toEqual(['model']);
   });
 });
+
+describe('waking model rows', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const store = require('./wakingModelsStore');
+  beforeEach(() => store.resetWakingModels());
+
+  test('a starting model is an active row; a failed one lingers, then goes', () => {
+    const id = store.addWakingModel('MedGemma', 1_000);
+    let rows = store.wakingModelRows(store.getWakingModels(), 2_000, 6_000);
+    expect(rows).toEqual([
+      expect.objectContaining({ id, state: 'starting', active: true, modelName: 'MedGemma' }),
+    ]);
+    store.endWakingModel(id, 'failed', 3_000);
+    rows = store.wakingModelRows(store.getWakingModels(), 4_000, 6_000);
+    expect(rows).toEqual([expect.objectContaining({ state: 'failed', active: false })]);
+    expect(store.wakingModelRows(store.getWakingModels(), 10_000, 6_000)).toEqual([]);
+  });
+
+  test('a started model leaves the card (its run row takes over)', () => {
+    const id = store.addWakingModel('MedGemma');
+    store.endWakingModel(id, 'started');
+    expect(store.getWakingModels()).toEqual([]);
+  });
+});

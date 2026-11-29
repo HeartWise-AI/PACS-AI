@@ -15,7 +15,7 @@ import type {
 // How long a finished row stays visible.
 export const RUNNING_JOBS_LINGER_MS = 6_000;
 
-const ACTIVE_STATES: RunningJobState[] = ['queued', 'running', 'finishing'];
+const ACTIVE_STATES: RunningJobState[] = ['queued', 'starting', 'running', 'finishing'];
 
 export function isRunningJobStateActive(state: RunningJobState): boolean {
   return ACTIVE_STATES.includes(state);

@@ -2,6 +2,8 @@ import type { ViewerModelResult } from '../viewerResults/types';
 
 export type RunningJobState =
   | 'queued'
+  // A sleeping model is being started for this run (its container wakes up).
+  | 'starting'
   | 'running'
   | 'finishing'
   | 'done'

@@ -904,7 +904,8 @@ describe('AIModelButton model list', () => {
       fireEvent.click(container.querySelector('[data-tour-id="ai-model-button"]')!);
     });
 
-    expect(getModels).toHaveBeenCalledTimes(1);
+    // The menu also asks for sleeping models (includeSleeping): not counted here.
+    expect(getModels.mock.calls.filter(call => !call[0]?.includeSleeping)).toHaveLength(1);
   });
 
   test('a study whose model is missing offers a retry instead of a dead end', async () => {
@@ -920,6 +921,7 @@ describe('AIModelButton model list', () => {
     await act(async () => {
       fireEvent.click(getByText('TryAgain'));
     });
-    expect(getModels).toHaveBeenCalledTimes(2);
+    // The menu also asks for sleeping models (includeSleeping): not counted here.
+    expect(getModels.mock.calls.filter(call => !call[0]?.includeSleeping)).toHaveLength(2);
   });
 });

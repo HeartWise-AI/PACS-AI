@@ -1,0 +1,202 @@
+import React from 'react';
+import { act, fireEvent, render, type RenderResult } from '@testing-library/react';
+import AIModelButton from './AIModelButton';
+import inferenceRepository from '@pacs-ai/extension-core/src/api/inferenceRepository';
+import { AlertContext } from '@pacs-ai/extension-core/src/providers/AlertProvider';
+import { pacsAiModelsService } from '@pacs-ai/extension-core/src/services/PacsAiModelsService';
+import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvider';
+import { getWakingModels, resetWakingModels } from '../runningJobs/wakingModelsStore';
+
+jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }));
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+jest.mock('@pacs-ai/extension-core/src/api/dto', () => ({
+  Error: { UNAUTHORIZED_ACCESS: 'UNAUTHORIZED_ACCESS' },
+}));
+jest.mock('@pacs-ai/extension-core/src/service/userService', () => ({ logoutUser: jest.fn() }));
+jest.mock('@pacs-ai/extension-core/src/api/inferenceRepository', () => ({
+  __esModule: true,
+  default: {
+    PredictInferenceModel: jest.fn(),
+    GetInferenceAvailableModels: jest.fn(),
+    WakeInferenceModel: jest.fn(),
+  },
+}));
+jest.mock('@pacs-ai/extension-core/src/providers/AlertProvider', () => ({
+  AlertContext: jest.requireActual('react').createContext(null),
+}));
+jest.mock('@pacs-ai/extension-core/src/hooks/useStudyContext', () => ({
+  __esModule: true,
+  default: () => ({
+    selectedModalities: {
+      DX: {
+        modality: 'DX',
+        studies: [{ studyInstanceUID: 'chest', date: '2026-11-20', description: 'THORAX' }],
+      },
+    },
+  }),
+}));
+jest.mock('../utils/addSegmentation', () => ({ addSegmentationFromLabelmap: jest.fn() }));
+jest.mock('../studyBrowser/pacsStudies', () => ({
+  retrievePacsStudy: jest.fn(async () => true),
+  usePacsRetrievals: () => new Map(),
+}));
+jest.mock('../viewerResults/ViewerModelResultsProvider', () => ({
+  useViewerModelResults: jest.fn(),
+}));
+jest.mock('../JSONOutputModeModal', () => () => null);
+jest.mock('../WebappOutputModeModal', () => () => null);
+jest.mock('../HTMLOutputModeModal', () => () => null);
+jest.mock('../PDFOutputModeModal', () => () => null);
+jest.mock('@pacs-ai/ui/src/components/SelectSeriesModal', () => () => null);
+
+const sleepingMedGemma = {
+  modelId: 'MedGemma_1.5',
+  registrationId: 'reg-medgemma',
+  containerId: 'container-medgemma',
+  containerName: 'med-gemma',
+  modelName: 'MedGemma_1.5',
+  version: '1.5.3',
+  outputMode: 'HTML',
+  supportedDicomModalities: ['DX', 'CR'],
+  supportedAdditionalMetadata: [],
+  state: 'sleeping',
+};
+const runningMedGemma = {
+  ...sleepingMedGemma,
+  state: undefined,
+  containerId: 'container-medgemma-up',
+};
+
+describe('AIModelButton sleeping models', () => {
+  let renderer: RenderResult;
+  const showAlert = jest.fn();
+  const getModels = inferenceRepository.GetInferenceAvailableModels as jest.Mock;
+  const wake = (inferenceRepository as any).WakeInferenceModel as jest.Mock;
+  let refresh: jest.SpyInstance;
+  const all = (selector: string) => Array.from(document.body.querySelectorAll(selector));
+
+  const provider = () => ({
+    canRunManaged: true,
+    refreshLatestResults: jest.fn().mockResolvedValue(undefined),
+    getLatestResult: jest.fn().mockReturnValue(null),
+    getPendingRun: jest.fn().mockReturnValue(null),
+    startManagedRun: jest.fn().mockResolvedValue('started'),
+    dismissForegroundRun: jest.fn(),
+    openResult: jest.fn(),
+  });
+
+  const mountAndOpen = async (results = provider()) => {
+    (useViewerModelResults as jest.Mock).mockReturnValue(results);
+    renderer = render(
+      <AlertContext.Provider value={showAlert as any}>
+        <AIModelButton
+          servicesManager={{}}
+          inferenceAvailableModels={[]}
+        />
+      </AlertContext.Provider>
+    );
+    await act(async () => {
+      fireEvent.click(all('[data-tour-id="ai-model-button"]')[0]);
+    });
+    return results;
+  };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    resetWakingModels();
+    getModels.mockResolvedValue({ data: [sleepingMedGemma] });
+    refresh = jest
+      .spyOn(pacsAiModelsService, 'refreshAvailableModels')
+      .mockResolvedValue([runningMedGemma] as any);
+    wake.mockResolvedValue({ data: { state: 'waking', containerId: 'container-medgemma' } });
+  });
+
+  afterEach(() => {
+    renderer?.unmount();
+    refresh.mockRestore();
+    jest.useRealTimers();
+  });
+
+  test('an exam whose only model sleeps gets its chip, the model shown as sleeping', async () => {
+    await mountAndOpen();
+    expect(getModels).toHaveBeenCalledWith({ includeSleeping: true });
+    expect(all('[data-testid="ai-menu-exam-card"]')).toHaveLength(1);
+    expect(all('[data-testid="ai-menu-sleeping"]')).toHaveLength(1);
+    expect(all('[data-testid="ai-menu-wake"]')).toHaveLength(1);
+    expect(all('[data-testid="ai-menu-choose-series"]')).toHaveLength(0);
+  });
+
+  test('ticking a sleeping model and running wakes it, waits until it runs, then runs it', async () => {
+    const results = await mountAndOpen();
+    await act(async () => {
+      fireEvent.click(all('[data-testid="ai-menu-runnable"] input[type="checkbox"]')[0]);
+    });
+    await act(async () => {
+      fireEvent.click(all('[data-testid="ai-menu-run-selected"]')[0]);
+    });
+    expect(wake).toHaveBeenCalledWith('reg-medgemma');
+    expect(getWakingModels()).toHaveLength(1);
+    expect(getWakingModels()[0].state).toBe('starting');
+    await act(async () => {
+      jest.advanceTimersByTime(5_000);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(results.startManagedRun).toHaveBeenCalledWith(
+      expect.objectContaining({ model: runningMedGemma, studyInstanceUID: 'chest', modality: 'DX' })
+    );
+    expect(getWakingModels()).toHaveLength(0);
+  });
+
+  test('no GPU room: the card row fails and the user is told why', async () => {
+    wake.mockRejectedValue({
+      success: false,
+      errorCode: 'MODEL_WAKE_NO_GPU_CAPACITY',
+      message: 'x',
+    });
+    const results = await mountAndOpen();
+    await act(async () => {
+      fireEvent.click(all('[data-testid="ai-menu-wake"]')[0]);
+    });
+    expect(results.startManagedRun).not.toHaveBeenCalled();
+    expect(getWakingModels()[0].state).toBe('failed');
+    expect(showAlert).toHaveBeenCalledWith('AIMenuWakeNoGpu', 'error');
+  });
+
+  test('a fresh sleeping status overrides a stale cached running entry', async () => {
+    (useViewerModelResults as jest.Mock).mockReturnValue(provider());
+    renderer = render(
+      <AlertContext.Provider value={showAlert as any}>
+        <AIModelButton
+          servicesManager={{}}
+          inferenceAvailableModels={[runningMedGemma]}
+        />
+      </AlertContext.Provider>
+    );
+    await act(async () => {
+      fireEvent.click(all('[data-tour-id="ai-model-button"]')[0]);
+    });
+    expect(all('[data-testid="ai-menu-sleeping"]')).toHaveLength(1);
+    expect(all('[data-testid="ai-menu-wake"]')).toHaveLength(1);
+  });
+
+  test('Wake alone starts the model without running it', async () => {
+    const results = await mountAndOpen();
+    await act(async () => {
+      fireEvent.click(all('[data-testid="ai-menu-wake"]')[0]);
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(5_000);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(wake).toHaveBeenCalledTimes(1);
+    expect(results.startManagedRun).not.toHaveBeenCalled();
+    expect(getWakingModels()).toHaveLength(0);
+  });
+});

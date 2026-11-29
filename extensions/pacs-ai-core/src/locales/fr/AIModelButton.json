@@ -154,5 +154,13 @@
   "PacsOnlyRetrieveHint": "Images absentes du serveur local : cliquez pour les récupérer du PACS",
   "PacsOnlyNoDescription": "Sans description",
   "AIMenuOnPacs": "Sur le PACS · à récupérer",
-  "AIMenuPacsFailed": "Récupération depuis le PACS impossible"
+  "AIMenuPacsFailed": "Récupération depuis le PACS impossible",
+  "RunningJobsStateStarting": "Démarrage du modèle…",
+  "AIMenuSleeping": "En veille",
+  "AIMenuSleepingHint": "Démarre au lancement (1–2 min)",
+  "AIMenuWake": "Réveiller",
+  "AIMenuWaking": "Démarrage…",
+  "AIMenuWakeFailed": "Le modèle n'a pas pu démarrer",
+  "AIMenuWakeNoGpu": "Aucun GPU n'a assez de mémoire libre pour démarrer ce modèle maintenant. Réessayez plus tard.",
+  "AIMenuWakeTimeout": "Le modèle n'a pas démarré à temps"
 }
