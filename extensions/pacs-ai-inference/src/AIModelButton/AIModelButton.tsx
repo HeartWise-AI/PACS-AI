@@ -943,10 +943,15 @@ const AIModelButton = ({
         </div>
         {isActive && (
           <span
-            className="whitespace-nowrap rounded border border-[#5B6E1E] px-1.5 py-0.5 text-[10px] font-bold text-[#C8F03C]"
+            className="inline-flex shrink-0 items-center gap-[0.3em] whitespace-nowrap rounded border border-[#5B6E1E] px-1.5 py-0.5 text-[10px] font-bold text-[#C8F03C]"
             data-testid="ai-menu-active-exam"
           >
-            {t('AIMenuActiveView')}
+            {/* One span per word: the inherited word spacing collapsed the space ("Vueactive"). */}
+            {t('AIMenuActiveView')
+              .split(/\s+/)
+              .map((word, index) => (
+                <span key={`${word}-${index}`}>{word}</span>
+              ))}
           </span>
         )}
       </div>
