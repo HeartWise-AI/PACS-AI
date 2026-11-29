@@ -211,7 +211,12 @@ describe('ViewerModelResultDrawer stored job results', () => {
     await act(async () => {
       renderer = rtlRender(
         <ViewerModelResultDrawer
-          result={result({ modelName: 'PanEcho', modelVersion: '1.1.4', studyServiceJobId: 'job-pe', reportAvailable: true })}
+          result={result({
+            modelName: 'PanEcho',
+            modelVersion: '1.1.4',
+            studyServiceJobId: 'job-pe',
+            reportAvailable: true,
+          })}
           repository={repository({
             loadJobResult: loadJobResult as unknown as ViewerResultsRepository['loadJobResult'],
             loadReport,

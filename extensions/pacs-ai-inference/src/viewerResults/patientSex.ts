@@ -17,7 +17,8 @@ export function patientSexFromDisplaySets(
     }
     const candidates = [displaySet.instance, ...(displaySet.instances ?? [])];
     for (const instance of candidates) {
-      const sex = typeof instance?.PatientSex === 'string' ? instance.PatientSex.trim().toUpperCase() : '';
+      const sex =
+        typeof instance?.PatientSex === 'string' ? instance.PatientSex.trim().toUpperCase() : '';
       if (sex === 'M' || sex === 'F') {
         return sex;
       }

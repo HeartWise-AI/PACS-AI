@@ -246,6 +246,12 @@ export function newestCompletedAt(result: ViewerModelResult | null): string | nu
   return listResultRuns(result)[0]?.completedAt ?? null;
 }
 
+// study-service refuses a model it has no registry entry for (422 "Model X is not
+// configured"): the viewer says so in words instead of showing the raw response body.
+export function isModelNotConfiguredReason(reason: string | null | undefined): boolean {
+  return !!reason && /is not configured/i.test(reason);
+}
+
 const FAILED_RUN_OUTCOMES = ['FAILED', 'NO_RESULT'];
 const SUCCESSFUL_RUN_OUTCOMES = ['SUCCESS', 'SUCCESS_WITH_SKIPS', 'PARTIAL_SUCCESS'];
 

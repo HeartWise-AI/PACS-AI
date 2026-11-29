@@ -7,11 +7,21 @@ describe('patientSexFromDisplaySets', () => {
       { StudyInstanceUID: 'study', instances: [{ PatientSex: '' }, { PatientSex: 'm' }] },
     ];
     expect(patientSexFromDisplaySets(sets, 'study')).toBe('M');
-    expect(patientSexFromDisplaySets([{ StudyInstanceUID: 'study', instance: { PatientSex: 'F' } }], 'study')).toBe('F');
+    expect(
+      patientSexFromDisplaySets(
+        [{ StudyInstanceUID: 'study', instance: { PatientSex: 'F' } }],
+        'study'
+      )
+    ).toBe('F');
   });
 
   it('is null when unknown or not loaded', () => {
     expect(patientSexFromDisplaySets([], 'study')).toBeNull();
-    expect(patientSexFromDisplaySets([{ StudyInstanceUID: 'study', instances: [{ PatientSex: 'O' }] }], 'study')).toBeNull();
+    expect(
+      patientSexFromDisplaySets(
+        [{ StudyInstanceUID: 'study', instances: [{ PatientSex: 'O' }] }],
+        'study'
+      )
+    ).toBeNull();
   });
 });

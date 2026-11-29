@@ -162,5 +162,6 @@
   "AIMenuWaking": "Démarrage…",
   "AIMenuWakeFailed": "Le modèle n'a pas pu démarrer",
   "AIMenuWakeNoGpu": "Aucun GPU n'a assez de mémoire libre pour démarrer ce modèle maintenant. Réessayez plus tard.",
-  "AIMenuWakeTimeout": "Le modèle n'a pas démarré à temps"
+  "AIMenuWakeTimeout": "Le modèle n'a pas démarré à temps",
+  "ViewerRunEndedNotConfigured": "{{modelName}} n'est pas encore configuré pour l'exécution sur PACS-AI. Aucun résultat n'a été enregistré."
 }

@@ -82,5 +82,6 @@
   "ViewerRunVideosOf": "Verwendete Videos: {{used}} von {{total}}",
   "LookingForModels": "Modelle werden gesucht…",
   "ModelsMayBeBusy": "Ein Modell, das gerade ein anderes Exam bearbeitet, kann kurz fehlen.",
-  "TryAgain": "Erneut versuchen"
+  "TryAgain": "Erneut versuchen",
+  "ViewerRunEndedNotConfigured": "{{modelName}} ist noch nicht für die Ausführung auf PACS-AI konfiguriert. Es wurde kein Ergebnis gespeichert."
 }
