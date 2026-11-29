@@ -295,7 +295,7 @@ describe('generateSegmentationCSVReport', () => {
     expect(mockLink.setAttribute).toHaveBeenCalledWith('href', 'mock-url');
     expect(mockLink.setAttribute).toHaveBeenCalledWith(
       'download',
-      expect.stringMatching(/Test Segmentation_Report_\d{4}-\d{2}-\d{2}\.csv/)
+      expect.stringMatching(/^Segmentation_Report_\d{4}-\d{2}-\d{2}\.csv$/)
     );
     expect(mockLink.click).toHaveBeenCalled();
     expect(mockDocument.body.appendChild).toHaveBeenCalledWith(mockLink);

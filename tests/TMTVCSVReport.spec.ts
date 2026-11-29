@@ -22,9 +22,10 @@ test('should create and download the TMTV CSV report correctly', async ({
   await rightPanelPageObject.tmtvPanel.exportTmtvCsvReport();
   const download = await downloadPromise;
 
-  expect(download.suggestedFilename(), 'Not the correct file name for the TMTV CSV report.').toBe(
-    '202009231_tmtv.csv'
-  );
+  expect(
+    download.suggestedFilename(),
+    'Not the correct file name for the TMTV CSV report.'
+  ).toMatch(/^TMTV_Report_\d{4}-\d{2}-\d{2}\.csv$/);
 
   const tmtvCSVReportContent: string = await downloadAsString(download);
 
