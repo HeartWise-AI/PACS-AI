@@ -9,6 +9,7 @@ jest.mock('@pacs-ai/extension-core/src/pacsAPIAxios', () => ({
 
 import {
   findPacsOnlyStudies,
+  forgetPacsStudy,
   isExamStudy,
   isRetrievablePacsStudy,
   onPacsStudyStored,
@@ -153,6 +154,7 @@ describe('retrievePacsStudy', () => {
       studyInstanceUID: 'echo',
     });
     expect(stored).toHaveBeenCalledWith('echo');
+    forgetPacsStudy('echo');
     expect(isRetrievablePacsStudy('echo')).toBe(false);
   });
 
@@ -170,5 +172,26 @@ describe('retrievePacsStudy', () => {
     const retrieveStudy = jest.fn();
     await expect(retrievePacsStudy('nope', { retrieveStudy })).resolves.toBe(false);
     expect(retrieveStudy).not.toHaveBeenCalled();
+  });
+});
+
+describe('retrieved study import', () => {
+  test('the study stays retrievable until the study browser imported it', async () => {
+    registerPacsStudies([
+      {
+        studyInstanceUid: 'ct',
+        rawDate: '20261120',
+        description: '',
+        modalities: 'CT',
+        numSeries: 3,
+        modalityId: 'PACS_QUERY',
+      },
+    ]);
+    const retrieveStudy = jest.fn(async () => []);
+    await expect(retrievePacsStudy('ct', { retrieveStudy })).resolves.toBe(true);
+    // Import failed (no forget): a second click retrieves (and announces) again.
+    expect(isRetrievablePacsStudy('ct')).toBe(true);
+    forgetPacsStudy('ct');
+    expect(isRetrievablePacsStudy('ct')).toBe(false);
   });
 });

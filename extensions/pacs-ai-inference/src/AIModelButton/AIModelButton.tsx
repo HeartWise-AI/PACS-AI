@@ -598,6 +598,22 @@ const AIModelButton = ({
 
   // A compatible model without a result: tick it to run with the others, or
   // choose its series first (the series pop-up, as before).
+  // The series pop-up lists the exam's loaded series: an exam only on the PACS
+  // is retrieved first (its series then load like the others).
+  const chooseSeries = async (
+    model: GetInferenceAvailableModelsResponse,
+    studyUID: string | null
+  ) => {
+    if (selectedInfo?.section.onPacs && studyUID) {
+      const stored = await retrievePacsStudy(studyUID);
+      if (!stored) {
+        showAlert(t('AIMenuPacsFailed'), 'error');
+        return;
+      }
+    }
+    openRunFlow(model);
+  };
+
   const renderRunnableRow = (
     model: GetInferenceAvailableModelsResponse,
     studyUID: string | null
@@ -631,7 +647,7 @@ const AIModelButton = ({
         <button
           type="button"
           className="flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#454D4C] px-2 text-xs hover:bg-white/10"
-          onClick={() => openRunFlow(model)}
+          onClick={() => void chooseSeries(model, studyUID)}
           title={t('AIMenuChooseSeries')}
           aria-label={`${t('AIMenuChooseSeries')} · ${t(model.modelName)}`}
           data-testid="ai-menu-choose-series"

@@ -179,6 +179,11 @@ export function isRetrievablePacsStudy(studyInstanceUID: string | null | undefin
   return !!studyInstanceUID && sources.has(studyInstanceUID);
 }
 
+/** The study browser imported the retrieved study: it is no longer a PACS-only exam. */
+export function forgetPacsStudy(studyInstanceUID: string) {
+  sources.delete(studyInstanceUID);
+}
+
 /** Called once a retrieved study is in the local store (the study browser adds it). */
 export function onPacsStudyStored(callback: (studyInstanceUID: string) => void): () => void {
   storedCallbacks.add(callback);
@@ -236,7 +241,8 @@ export function retrievePacsStudy(
           }),
       });
       setState(uid, { phase: 'stored', completed: 1, total: 1, progress: 100 });
-      sources.delete(uid);
+      // The source stays known until the study browser has imported the
+      // study (forgetPacsStudy): a failed import can then be retried.
       storedCallbacks.forEach(callback => callback(uid));
       return true;
     } catch (error: unknown) {

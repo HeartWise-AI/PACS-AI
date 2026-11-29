@@ -31,6 +31,7 @@ import { buildSelectedViewBadges } from '../viewerResults/viewerResultsModel';
 import { ViewerStudyRefresh } from '../studyRefresh/ViewerStudyRefresh';
 import {
   findPacsOnlyStudies,
+  forgetPacsStudy,
   onPacsStudyStored,
   registerPacsStudies,
   retrievePacsStudy,
@@ -102,6 +103,8 @@ function PacsAiPanelStudyBrowser({
   const [pacsStudies, setPacsStudies] = useState<PacsStudy[]>([]);
   const pacsLookupRef = useRef(new Set<string>());
   const pacsRetrievals = usePacsRetrievals();
+  const pacsStudiesRef = useRef<PacsStudy[]>([]);
+  pacsStudiesRef.current = pacsStudies;
   const [displaySets, setDisplaySets] = useState([]);
   const [displaySetsLoadingState, setDisplaySetsLoadingState] = useState({});
   const [thumbnailImageSrcMap, setThumbnailImageSrcMap] = useState({});
@@ -241,6 +244,11 @@ function PacsAiPanelStudyBrowser({
   useEffect(
     () =>
       onPacsStudyStored(async studyInstanceUID => {
+        // Only an exam this panel lists (this patient): a retrieval started
+        // for another patient may finish after the viewer moved on.
+        if (!pacsStudiesRef.current.some(it => it.studyInstanceUid === studyInstanceUID)) {
+          return;
+        }
         try {
           const found = await dataSource.query.studies.search({
             studyInstanceUid: studyInstanceUID,
@@ -259,6 +267,7 @@ function PacsAiPanelStudyBrowser({
             ...prev.filter(it => it.studyInstanceUid !== studyInstanceUID),
             ...mapped,
           ]);
+          forgetPacsStudy(studyInstanceUID);
           setPacsStudies(prev => prev.filter(it => it.studyInstanceUid !== studyInstanceUID));
           setExpandedStudyInstanceUIDs(prev =>
             prev.includes(studyInstanceUID) ? prev : [...prev, studyInstanceUID]
