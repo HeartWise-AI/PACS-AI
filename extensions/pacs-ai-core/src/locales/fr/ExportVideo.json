@@ -4,7 +4,7 @@
   "disabled": "Sélectionnez une boucle ciné (US ou XA, plusieurs images) pour exporter une vidéo",
   "fileName": "Nom du fichier",
   "format": "Format",
-  "formatMp4": "MP4 (H.264)",
+  "formatMp4": "MP4",
   "formatWebm": "WebM",
   "frames": "Images",
   "from": "De",

@@ -4,7 +4,7 @@
   "disabled": "Select a cine loop (US or XA, several frames) to export a video",
   "fileName": "File name",
   "format": "Format",
-  "formatMp4": "MP4 (H.264)",
+  "formatMp4": "MP4",
   "formatWebm": "WebM",
   "frames": "Frames",
   "from": "From",
