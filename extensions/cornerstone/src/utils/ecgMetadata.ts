@@ -4,13 +4,28 @@
  * Note: DICOM ECG data is canonically SS (signed short). The sampleInterpretation
  * field is forwarded to ECGViewport for its own use; the raw buffer is always
  * treated as Int16 because Cornerstone ECGViewport expects Int16Array[].
+ * Throws if the declared channels × samples do not fit in the buffer.
  */
 export function decodeInt16Multiplex(
   buffer: ArrayBuffer,
   numberOfChannels: number,
   numberOfSamples: number
 ): Int16Array[] {
+  const loadedSamples = Math.floor(buffer.byteLength / Int16Array.BYTES_PER_ELEMENT);
+  if (
+    !isCount(numberOfChannels) ||
+    !isCount(numberOfSamples) ||
+    numberOfChannels * numberOfSamples > loadedSamples
+  ) {
+    throw new Error(
+      `[ECGViewport] Waveform declares ${numberOfChannels} channels x ${numberOfSamples} samples ` +
+        `but only ${loadedSamples} samples were loaded`
+    );
+  }
   const src = new Int16Array(buffer);
+  if (numberOfChannels === 0 || numberOfSamples === 0) {
+    return [];
+  }
   const channels: Int16Array[] = [];
   for (let ch = 0; ch < numberOfChannels; ch++) {
     const out = new Int16Array(numberOfSamples);
@@ -20,6 +35,10 @@ export function decodeInt16Multiplex(
     channels.push(out);
   }
   return channels;
+}
+
+function isCount(value: number): boolean {
+  return Number.isSafeInteger(value) && value >= 0;
 }
 
 /**
@@ -80,12 +99,15 @@ export function buildEcgModule(
     },
   }));
 
+  // Cornerstone reads the declared counts and frequency from this module before
+  // awaiting retrieveBulkData, then loops over them once it resolves. It must
+  // only resolve when the loaded bytes back every declared sample, and with at
+  // least one sample per second so the drawn grid width stays proportional.
   const retrieveBulkData = async (): Promise<Int16Array[]> => {
     const waveformData = group.WaveformData;
 
     if (!waveformData) {
-      console.warn('[ECGViewport] No WaveformData found on instance');
-      return [];
+      throw new Error('[ECGViewport] No WaveformData found on instance');
     }
 
     let buffer: ArrayBuffer;
@@ -109,8 +131,18 @@ export function buildEcgModule(
       }
       buffer = await response.arrayBuffer();
     } else {
-      console.warn('[ECGViewport] WaveformData has no InlineBinary or BulkDataURI');
-      return [];
+      throw new Error('[ECGViewport] WaveformData has no InlineBinary or BulkDataURI');
+    }
+
+    if (
+      !(numberOfChannels > 0) ||
+      !(numberOfSamples > 0) ||
+      !(Number(samplingFrequency) >= 1)
+    ) {
+      throw new Error(
+        `[ECGViewport] Invalid waveform: ${numberOfChannels} channels, ` +
+          `${numberOfSamples} samples, ${samplingFrequency} Hz`
+      );
     }
 
     return decodeInt16Multiplex(buffer, numberOfChannels, numberOfSamples);
