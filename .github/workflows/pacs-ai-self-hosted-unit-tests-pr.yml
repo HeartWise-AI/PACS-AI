@@ -1,4 +1,4 @@
-name: PACS-AI self-hosted unit tests
+name: PACS-AI unit tests
 
 on:
   pull_request:
