@@ -43,6 +43,8 @@ import de_StudyList from './de/StudyList.json';
 import de_TopNavigation from './de/TopNavigation.json';
 import de_TutorialProgressOverlay from './de/TutorialProgressOverlay.json';
 import en_US_AIModelButton from './en-US/AIModelButton.json';
+import en_US_ExportVideo from './en-US/ExportVideo.json';
+import en_US_Tools from './en-US/Tools.json';
 import en_US_AiPredictions from './en-US/AiPredictions.json';
 import en_US_ChatBox from './en-US/ChatBox.json';
 import en_US_Common from './en-US/Common.json';
@@ -79,6 +81,9 @@ import es_TopNavigation from './es/TopNavigation.json';
 import es_TutorialProgressOverlay from './es/TutorialProgressOverlay.json';
 import es_UserPreferencesModal from './es/UserPreferencesModal.json';
 import fr_AIModelButton from './fr/AIModelButton.json';
+import fr_CaptureViewportModal from './fr/CaptureViewportModal.json';
+import fr_ExportVideo from './fr/ExportVideo.json';
+import fr_Tools from './fr/Tools.json';
 import fr_AboutModal from './fr/AboutModal.json';
 import fr_AiPredictions from './fr/AiPredictions.json';
 import fr_Buttons from './fr/Buttons.json';
@@ -149,6 +154,8 @@ const locales: Record<string, Record<string, Record<string, unknown>>> = {
   },
   'en-US': {
     AIModelButton: en_US_AIModelButton,
+    ExportVideo: en_US_ExportVideo,
+    Tools: en_US_Tools,
     AiPredictions: en_US_AiPredictions,
     ChatBox: en_US_ChatBox,
     Common: en_US_Common,
@@ -189,6 +196,9 @@ const locales: Record<string, Record<string, Record<string, unknown>>> = {
   },
   fr: {
     AIModelButton: fr_AIModelButton,
+    CaptureViewportModal: fr_CaptureViewportModal,
+    ExportVideo: fr_ExportVideo,
+    Tools: fr_Tools,
     AboutModal: fr_AboutModal,
     AiPredictions: fr_AiPredictions,
     Buttons: fr_Buttons,

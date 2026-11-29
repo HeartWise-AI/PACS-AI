@@ -2,6 +2,7 @@ import { applyPacsAiHotkeys } from './hotkeyBindings';
 import { startCineAutoplay, stopCineAutoplay } from './cineAutoplay';
 import { applyPacsAiCinePlayer } from './PacsAiCinePlayer';
 import { startDisplaySetOrder, stopDisplaySetOrder } from './displaySetOrder';
+import { addExportVideoButton, retranslateToolbarLabels } from '../exportVideo';
 
 export { withPacsAiHotkeys, applyPacsAiHotkeys } from './hotkeyBindings';
 export {
@@ -36,6 +37,9 @@ export function enterPacsAiViewerBehaviour(servicesManager): void {
   applyPacsAiCinePlayer(services.customizationService);
   startDisplaySetOrder(servicesManager);
   startCineAutoplay(servicesManager);
+  // After the mode seeded the toolbar: our button after Capture, raw labels fixed.
+  addExportVideoButton(servicesManager);
+  retranslateToolbarLabels(servicesManager);
 }
 
 /** Undoes enterPacsAiViewerBehaviour (the customizations end with the mode). */
