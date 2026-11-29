@@ -308,16 +308,33 @@ describe('AIModelButton runs', () => {
     expect(provider.startForegroundRun).not.toHaveBeenCalled();
   });
 
-  test('confirming Rerun opens the series pop-up', () => {
+  test('confirming Rerun reruns the model with automatic series, like the first run', async () => {
     const provider = viewerResults({ getLatestResult: jest.fn().mockReturnValue(storedResult) });
     mount(provider);
 
     clickText('ViewerRerun');
     expect(seriesModals()).toHaveLength(0);
+    expect(document.body.textContent).toContain('ViewerRerunAutoSeries');
     clickText('ViewerRerunConfirmAction');
+    await act(async () => {});
+
+    expect(seriesModals()).toHaveLength(0);
+    expect(provider.startManagedRun).toHaveBeenCalledWith(
+      expect.objectContaining({ model })
+    );
+    expect(provider.startManagedRun.mock.calls[0][0].seriesInstanceUIDs).toBeUndefined();
+    expect(provider.startForegroundRun).not.toHaveBeenCalled();
+  });
+
+  test('Rerun → Choose series… opens the series pop-up', () => {
+    const provider = viewerResults({ getLatestResult: jest.fn().mockReturnValue(storedResult) });
+    mount(provider);
+
+    clickText('ViewerRerun');
+    clickText('ViewerRerunChooseSeries');
 
     expect(seriesModals()).toHaveLength(1);
-    expect(provider.startForegroundRun).not.toHaveBeenCalled();
+    expect(provider.startManagedRun).not.toHaveBeenCalled();
   });
 
   test('confirming the series starts a managed run with them and waits in the pop-up', async () => {

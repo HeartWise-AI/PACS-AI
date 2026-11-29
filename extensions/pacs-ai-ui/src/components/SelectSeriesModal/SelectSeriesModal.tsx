@@ -1,5 +1,6 @@
 import React, { useCallback, useContext, useEffect, useState } from 'react';
 import ReactDOM from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import closeIcon from '../../assets/icons/close-inactive.png';
 import uncheckIcon from '../../assets/icons/check-inactive.png';
 import checkIcon from '../../assets/icons/check-active.png';
@@ -51,6 +52,7 @@ const SelectSeriesModal: React.FC<SelectSeriesModalProps> = ({
   onDismissLoading,
   dismissLoadingLabel,
 }) => {
+  const { t } = useTranslation('AIModelButton');
   const [mounted, setMounted] = useState(false);
   const [stepper, setStepper] = useState(1);
   const [selectedSeries, setSelectedSeries] = useState<string[]>(initialSeriesSelection?.selectedSeries || []);
@@ -172,6 +174,21 @@ const SelectSeriesModal: React.FC<SelectSeriesModalProps> = ({
     maximumSelection.length > 0 &&
     selectedSeries.length === maximumSelection.length &&
     maximumSelection.every(uid => selectedSeries.includes(uid));
+  const modelMinimum = Number.isInteger(selectedInferenceModel?.dicomUploadMin)
+    ? Math.max(selectedInferenceModel.dicomUploadMin, 1)
+    : 1;
+  const limitReached = selectionLimit > 0 && selectedSeries.length >= selectionLimit;
+  const belowMinimum = selectedSeries.length > 0 && selectedSeries.length < modelMinimum;
+  // The model's series requirement, shown before anything is ticked.
+  const requirementText = hasModelMaximum
+    ? modelMinimum >= modelMaximum
+      ? t('SeriesModalExactly', { max: modelMaximum })
+      : modelMinimum > 1
+        ? t('SeriesModalRange', { min: modelMinimum, max: modelMaximum })
+        : t('SeriesModalUpTo', { max: modelMaximum })
+    : modelMinimum > 1
+      ? t('SeriesModalAtLeast', { min: modelMinimum })
+      : '';
   const requestedCount = Number(firstSeriesCount);
   const validFirstCount = Number.isInteger(requestedCount) && requestedCount > 0;
 
@@ -187,7 +204,7 @@ const SelectSeriesModal: React.FC<SelectSeriesModalProps> = ({
 
   const toggleSeriesSelection = (seriesInstanceUID: string, studyUID: string) => {
     if (!selectedSeries.includes(seriesInstanceUID) && selectedSeries.length >= selectionLimit) {
-      showAlert(`Please select no more than ${selectionLimit} series`, 'error');
+      // The row is shown disabled and the reason is stated above the list.
       return;
     }
     setStudyInstanceUID(studyUID);
@@ -227,24 +244,16 @@ const SelectSeriesModal: React.FC<SelectSeriesModalProps> = ({
     if (!activeStudyUID || !selectedSeries.length || selectedSeries.some(uid =>
       !selectableDisplaySets.some(displaySet => displaySet.SeriesInstanceUID === uid)
     )) {
-      showAlert('Please select series from the chosen exam', 'error');
+      showAlert(t('SeriesModalChooseFromExam'), 'error');
       return;
     }
     if (selectedSeries.length < selectedInferenceModel?.dicomUploadMin) {
-      showAlert(
-        'Please select at least ' + selectedInferenceModel?.dicomUploadMin + ' series to continue',
-        'error'
-      );
+      showAlert(t('SeriesModalNeedMore', { min: selectedInferenceModel?.dicomUploadMin }), 'error');
       return;
     }
 
     if (selectedSeries.length > selectedInferenceModel?.dicomUploadMax) {
-      showAlert(
-        'Please select no more than ' +
-          selectedInferenceModel?.dicomUploadMax +
-          ' series to continue',
-        'error'
-      );
+      showAlert(t('SeriesModalMaximumReached', { max: selectedInferenceModel?.dicomUploadMax }), 'error');
       return;
     }
 
@@ -307,7 +316,16 @@ const SelectSeriesModal: React.FC<SelectSeriesModalProps> = ({
           {/* content */}
           <div className="h-auto w-full">
             {/* title */}
-            <h1 className="mb-4 text-[18px] font-bold text-white">{title}</h1>
+            <h1 className="mb-1 text-[18px] font-bold text-white">{title}</h1>
+            {requirementText && (
+              <p
+                className="mb-4 text-[14px] font-semibold text-[#C8F469]"
+                data-testid="select-series-requirement"
+              >
+                {requirementText}
+              </p>
+            )}
+            {!requirementText && <div className="mb-3" />}
             {/* stepper */}
             {!loading && selectedInferenceModel?.supportedAdditionalMetadata?.length > 0 && (
               <div className="flex items-center gap-2">
@@ -349,7 +367,7 @@ const SelectSeriesModal: React.FC<SelectSeriesModalProps> = ({
                 <div>
                   {stepper === 1 && (
                     <div>
-                      <label htmlFor="ai-exam-selection" className="block text-white">Exam</label>
+                      <label htmlFor="ai-exam-selection" className="block text-white">{t('SeriesModalExam')}</label>
                       <select
                         id="ai-exam-selection"
                         className="mt-2 w-full rounded bg-[#1F221F] p-2 text-white"
@@ -362,13 +380,13 @@ const SelectSeriesModal: React.FC<SelectSeriesModalProps> = ({
                       >
                         {exams.map((exam, index) => (
                           <option key={exam.StudyInstanceUID} value={exam.StudyInstanceUID}>
-                            {`Exam ${index + 1}${exam.studyDate ? ` · ${exam.studyDate}` : ''}${exam.studyDescription ? ` · ${exam.studyDescription}` : ''}`}
+                            {`${t('SeriesModalExamOption', { index: index + 1 })}${exam.studyDate ? ` · ${exam.studyDate}` : ''}${exam.studyDescription ? ` · ${exam.studyDescription}` : ''}`}
                           </option>
                         ))}
                       </select>
                       {/* header */}
                       <div className="align-center mt-4 flex flex-row justify-between text-[14px]">
-                        <h1 className="text-white">Select Series</h1>
+                        <h1 className="text-white">{t('SeriesModalSelectSeries')}</h1>
                         <button
                           type="button"
                           className="flex items-center gap-2 text-white disabled:opacity-50"
@@ -383,8 +401,8 @@ const SelectSeriesModal: React.FC<SelectSeriesModalProps> = ({
                         >
                           <span>
                             {selectionLimit < selectableSeries.length
-                              ? 'Select maximum'
-                              : 'Select all'}
+                              ? t('SeriesModalSelectMaximum')
+                              : t('SeriesModalSelectAll')}
                           </span>
                           <img
                             src={maximumSelected ? checkIcon : uncheckIcon}
@@ -397,14 +415,37 @@ const SelectSeriesModal: React.FC<SelectSeriesModalProps> = ({
                         className="mt-2 text-[14px] text-white"
                         role="status"
                         aria-live="polite"
+                        data-testid="select-series-status"
                       >
-                        {selectedSeries.length} selected · Maximum:{' '}
-                        {hasModelMaximum ? modelMaximum : 'No limit'}
-                        {' · '}
-                        {selectableSeries.length} available
+                        {hasModelMaximum
+                          ? t('SeriesModalStatus', {
+                              selected: selectedSeries.length,
+                              max: modelMaximum,
+                              available: selectableSeries.length,
+                            })
+                          : t('SeriesModalStatusNoLimit', {
+                              selected: selectedSeries.length,
+                              available: selectableSeries.length,
+                            })}
                       </p>
+                      {limitReached && selectionLimit < selectableSeries.length && (
+                        <p
+                          className="mt-1 text-[13px] text-[#F5C451]"
+                          data-testid="select-series-limit-reached"
+                        >
+                          {t('SeriesModalMaximumReached', { max: selectionLimit })}
+                        </p>
+                      )}
+                      {belowMinimum && (
+                        <p
+                          className="mt-1 text-[13px] text-[#F5C451]"
+                          data-testid="select-series-need-more"
+                        >
+                          {t('SeriesModalNeedMore', { min: modelMinimum })}
+                        </p>
+                      )}
                       <div className="mt-3 flex items-center gap-2 text-[14px] text-white">
-                        <label htmlFor="first-series-count">Select first</label>
+                        <label htmlFor="first-series-count">{t('SeriesModalSelectFirst')}</label>
                         <input
                           id="first-series-count"
                           type="number"
@@ -416,31 +457,39 @@ const SelectSeriesModal: React.FC<SelectSeriesModalProps> = ({
                           onChange={event => setFirstSeriesCount(event.target.value)}
                           className="w-20 rounded-lg bg-[#323631] px-3 py-2 text-white"
                         />
-                        <span>series</span>
+                        <span>{t('SeriesModalSeriesUnit')}</span>
                         <button
                           type="button"
                           disabled={!validFirstCount || selectionLimit === 0}
                           onClick={() => selectFirstSeries(requestedCount)}
                           className="rounded-lg bg-[#ffffff] bg-opacity-10 px-3 py-2 disabled:opacity-50"
                         >
-                          Select
+                          {t('SeriesModalSelect')}
                         </button>
                       </div>
                       <p className="mt-1 text-[12px] text-white opacity-70">
-                        Uses the order shown below, up to the model maximum.
+                        {t('SeriesModalOrderHint')}
                       </p>
 
                       {/* list of series */}
                       <div className="ml-0 mt-4 max-h-[450px] space-y-3 overflow-y-auto [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:bg-[#ffffff] [&::-webkit-scrollbar-thumb]:bg-opacity-30 [&::-webkit-scrollbar-track]:bg-transparent">
                         {selectableDisplaySets.length === 0 ? (
                           <div className="flex h-[200px] items-center justify-center">
-                            <p className="text-white opacity-70">No data found</p>
+                            <p className="text-white opacity-70">{t('SeriesModalNoData')}</p>
                           </div>
                         ) : (
-                          selectableDisplaySets.map(displaySet => (
+                          selectableDisplaySets.map(displaySet => {
+                            const isSelected = selectedSeries.includes(displaySet.SeriesInstanceUID);
+                            const isBlocked = !isSelected && limitReached;
+                            return (
                             <div
                               key={displaySet.SeriesInstanceUID}
-                              className="flex cursor-pointer items-center justify-between rounded-xl bg-[#7A7A7A] bg-opacity-10 p-3"
+                              aria-disabled={isBlocked}
+                              title={isBlocked ? t('SeriesModalMaximumReached', { max: selectionLimit }) : undefined}
+                              data-testid="select-series-row"
+                              className={`flex items-center justify-between rounded-xl bg-[#7A7A7A] bg-opacity-10 p-3 ${
+                                isBlocked ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'
+                              }`}
                               onClick={() => {
                                 toggleSeriesSelection(
                                   displaySet.SeriesInstanceUID,
@@ -458,12 +507,12 @@ const SelectSeriesModal: React.FC<SelectSeriesModalProps> = ({
                                     />
                                   ) : (
                                     <p className="mt-3 text-center text-xs text-white opacity-70">
-                                      No image available
+                                      {t('SeriesModalNoImage')}
                                     </p>
                                   )}
                                 </div>
                                 <div className="text-[14px]">
-                                  <h1 className="inline text-[#C8F469]">Series: </h1>
+                                  <h1 className="inline text-[#C8F469]">{t('SeriesModalSeries')} </h1>
                                   <h2 className="mr-2 inline text-white">
                                     {displaySet.seriesNumber}
                                   </h2>
@@ -497,7 +546,8 @@ const SelectSeriesModal: React.FC<SelectSeriesModalProps> = ({
                                 />
                               </div>
                             </div>
-                          ))
+                            );
+                          })
                         )}
                       </div>
                       {/* actions */}
@@ -507,26 +557,27 @@ const SelectSeriesModal: React.FC<SelectSeriesModalProps> = ({
                           className="rounded-lg bg-[#ffffff] bg-opacity-10 px-4 py-2 text-white"
                           onClick={handleClose}
                         >
-                          Cancel
+                          {t('SeriesModalCancel')}
                         </button>
                         <button
                           className={`min-w-[100px] rounded-lg px-4 py-2 ${
-                            selectedSeries.length > 0
+                            selectedSeries.length > 0 && !belowMinimum
                               ? 'bg-[#C8F469] text-black'
                               : 'cursor-not-allowed bg-[#C8F469] bg-opacity-50 text-black'
                           }`}
                           onClick={() => {
-                            if (selectedSeries.length > 0) {
+                            if (selectedSeries.length > 0 && !belowMinimum) {
                               stepOneHandler();
                             }
                           }}
-                          disabled={selectedSeries.length === 0 || loading}
+                          disabled={selectedSeries.length === 0 || belowMinimum || loading}
+                          data-testid="select-series-apply"
                         >
                           {loading && !selectedInferenceModel?.supportedAdditionalMetadata?.length
                             ? '...'
                             : selectedInferenceModel?.supportedAdditionalMetadata?.length
-                              ? 'Continue'
-                              : 'Apply'}
+                              ? t('SeriesModalContinue')
+                              : t('SeriesModalApply')}
                         </button>
                       </div>
                     </div>
