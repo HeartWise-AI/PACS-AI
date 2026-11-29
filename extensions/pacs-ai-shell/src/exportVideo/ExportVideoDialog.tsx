@@ -70,6 +70,10 @@ export default function ExportVideoDialog({ hide, servicesManager, viewportId }:
   const abort = useRef<AbortController | null>(null);
   const preview = useRef<HTMLCanvasElement>(null);
 
+  // Escape, the modal's close button or an outside click unmount the dialog:
+  // stop a running export (its finally block restores the viewport).
+  useEffect(() => () => abort.current?.abort(), []);
+
   const keep = useMemo(() => {
     if (!stack) {
       return { x: 0, y: 0, width: 1, height: 1 };

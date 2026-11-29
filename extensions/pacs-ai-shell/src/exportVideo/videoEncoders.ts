@@ -155,15 +155,28 @@ export function createWebmSink(width: number, height: number, fps: number): Fram
   recorder.ondataavailable = event => event.data?.size && parts.push(event.data);
   recorder.start();
   const interval = 1000 / fps;
+  let start: number | undefined;
 
   return {
     format: 'webm',
-    async addFrame(frame) {
+    async addFrame(frame, index) {
+      // MediaRecorder timestamps frames by wall clock: hand frame i over at
+      // start + i / fps (absolute deadline), so the time spent preparing a
+      // frame is not added to every interval.
+      const now = performance.now();
+      if (start === undefined) {
+        start = now;
+      }
+      const due = start + index * interval;
+      if (due > now) {
+        await new Promise(resolve => setTimeout(resolve, due - now));
+      }
       context.drawImage(frame, 0, 0, width, height);
       track.requestFrame?.();
-      await new Promise(resolve => setTimeout(resolve, interval));
     },
-    finish() {
+    async finish() {
+      // The last frame lasts one interval too.
+      await new Promise(resolve => setTimeout(resolve, interval));
       return new Promise<Blob>(resolve => {
         recorder.onstop = () => resolve(new Blob(parts, { type: 'video/webm' }));
         recorder.stop();

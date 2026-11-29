@@ -88,3 +88,16 @@ describe('frame capture', () => {
     expect(y).toBeGreaterThan(400);
   });
 });
+
+describe('frame capture under rotation', () => {
+  test('a 45° planar rotation keeps the whole rotated rectangle', () => {
+    const vp = viewport();
+    const c = Math.SQRT1_2;
+    // rotate image coordinates by 45° around the origin, then offset
+    (vp as any).worldToCanvas = (w: number[]) => [c * w[0] - c * w[1] + 300, c * w[0] + c * w[1] + 20];
+    const rect = imageRectToCanvas(vp, { x: 0, y: 0, width: 200, height: 200 });
+    expect(rect).not.toBeNull();
+    expect(rect.width).toBeGreaterThan(500);
+    expect(rect.height).toBeGreaterThan(500);
+  });
+});

@@ -48,8 +48,12 @@ export function imageRectToCanvas(viewport: StackViewportLike, rect: Rect): Rect
   if (!data?.indexToWorld) {
     return null;
   }
+  // All four corners: under a planar rotation (not a multiple of 90°) two
+  // opposite corners do not bound the rotated rectangle.
   const corners = [
     [rect.x, rect.y],
+    [rect.x + rect.width, rect.y],
+    [rect.x, rect.y + rect.height],
     [rect.x + rect.width, rect.y + rect.height],
   ].map(([x, y]) => viewport.worldToCanvas(data.indexToWorld([x - 0.5, y - 0.5, 0])));
   const ratio = viewport.canvas.width / Math.max(1, viewport.element.clientWidth || viewport.canvas.width);
