@@ -162,6 +162,18 @@ describe('handoff start', () => {
     expect(sessionStorage.getItem(HANDOFF_STATE_STORAGE_KEY)).toBeNull();
   });
 
+  test('accepts plain http only for an http origin listed exactly', () => {
+    process.env.APP_PUBLIC_HANDOFF_ORIGINS = 'https://cardio.example.org, http://10.0.0.5:3000';
+
+    expect(handoffStartTarget('http://10.0.0.5:3000/pacs-ai/handoff')).toMatch(
+      /^http:\/\/10\.0\.0\.5:3000\/pacs-ai\/handoff\?state=/
+    );
+    expect(handoffStartTarget('http://10.0.0.5/pacs-ai/handoff')).toBeNull();
+    expect(handoffStartTarget('http://10.0.0.5:3001/pacs-ai/handoff')).toBeNull();
+    expect(handoffStartTarget('https://10.0.0.5:3000/pacs-ai/handoff')).toBeNull();
+    expect(handoffStartTarget('http://user:pw@10.0.0.5:3000/pacs-ai/handoff')).toBeNull();
+  });
+
   test('refuses every target when no origin is configured', () => {
     delete process.env.APP_PUBLIC_HANDOFF_ORIGINS;
 

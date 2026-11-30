@@ -30,7 +30,7 @@ Before running this repository, you need to have the PACS AI backend up and runn
    | `APP_PUBLIC_API_URL` | PACS AI backend URL (local: `http://localhost/api`, prod: `https://hostname/api`) |
    | `APP_PUBLIC_DEFAULT_TENANT` | Tenant ID from Google Cloud Platform |
    | `APP_PUBLIC_TURNSTILE_SITE_KEY` | Public Cloudflare Turnstile site key used by registration and server-requested login challenges; never place the secret key in the frontend |
-   | `APP_PUBLIC_HANDOFF_ORIGINS` | Comma-separated https origins (CardioAgent) that `/auth/handoff/start?to=` may send a tab to. The sign-in handoff is only accepted when it returns the state that start stored in the tab; empty disables handoff sign-in |
+   | `APP_PUBLIC_HANDOFF_ORIGINS` | Comma-separated CardioAgent origins, matched exactly with scheme and port (https; plain http only when listed as such, e.g. `http://10.128.228.32:3000`), that `/auth/handoff/start?to=` may send a tab to. The sign-in handoff is only accepted when it returns the state that start stored in the tab; empty disables handoff sign-in |
    | `APP_PUBLIC_TERMS_OF_USE_URL` | Current Terms of Use document URL shown during public registration |
    | `APP_PUBLIC_PRIVACY_POLICY_URL` | Current Privacy Policy document URL shown during public registration |
    | `APP_PUBLIC_STUDY_PROCESSING_SSE_ENABLED` | Enables authenticated live worklist updates; set to `false` to roll back to REST snapshots |
