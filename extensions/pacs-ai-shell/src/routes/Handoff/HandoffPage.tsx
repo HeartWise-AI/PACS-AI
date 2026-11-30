@@ -11,8 +11,15 @@ import { isSafeReturnPath } from '@pacs-ai/extension-core/src/service/policyAcce
 /**
  * Sign-in handoff from CardioAgent (CA-268).
  *
- * /auth/handoff#code=…  trades the one-time code for a normal PACS-AI session,
- *                       then continues like a password login.
+ * /auth/handoff/start?to=…  remembers a random state in this tab's
+ *                       sessionStorage, then sends the tab to CardioAgent's
+ *                       handoff URL (`to`, which must be on an allowed origin)
+ *                       with `state=…` added.
+ * /auth/handoff#code=…&state=…  trades the one-time code for a normal PACS-AI
+ *                       session, then continues like a password login. The
+ *                       code is only exchanged when `state` matches the one this
+ *                       tab stored: a code this browser did not ask for (login
+ *                       CSRF) must not replace or create a session.
  * /auth/link#code=…     links the CardioAgent account to the signed-in PACS-AI
  *                       user after they confirm (sign-in first if needed).
  *
@@ -23,11 +30,67 @@ import { isSafeReturnPath } from '@pacs-ai/extension-core/src/service/policyAcce
 export type HandoffMode = 'handoff' | 'link';
 
 export const LINK_CODE_STORAGE_KEY = 'pacsAiHandoffLinkCode';
+export const HANDOFF_STATE_STORAGE_KEY = 'pacsAiHandoffState';
 const CODE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 export const readFragmentCode = (hash: string): string | null => {
   const code = new URLSearchParams(hash.replace(/^#/, '')).get('code');
   return code && CODE_PATTERN.test(code) ? code : null;
+};
+
+export const readFragmentState = (hash: string): string | null => {
+  const state = new URLSearchParams(hash.replace(/^#/, '')).get('state');
+  return state && CODE_PATTERN.test(state) ? state : null;
+};
+
+const toBase64Url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+
+/** Creates the tab-bound state a handoff must echo back, and stores it. */
+export const createHandoffState = (): string => {
+  const bytes = new Uint8Array(32);
+  window.crypto.getRandomValues(bytes);
+  const state = toBase64Url(bytes);
+  sessionStorage.setItem(HANDOFF_STATE_STORAGE_KEY, state);
+  return state;
+};
+
+/** Reads and forgets the stored state; true only when it matches `state`. */
+export const consumeHandoffState = (state: string | null): boolean => {
+  const expected = sessionStorage.getItem(HANDOFF_STATE_STORAGE_KEY);
+  sessionStorage.removeItem(HANDOFF_STATE_STORAGE_KEY);
+  return !!state && !!expected && state === expected;
+};
+
+/** Origins allowed as `/auth/handoff/start?to=` targets (APP_PUBLIC_HANDOFF_ORIGINS, comma-separated). */
+const allowedHandoffOrigins = (): string[] =>
+  (process.env.APP_PUBLIC_HANDOFF_ORIGINS || '')
+    .split(',')
+    .map(origin => origin.trim().replace(/\/$/, ''))
+    .filter(Boolean);
+
+/**
+ * Builds the CardioAgent URL a handoff starts at, with this tab's state added,
+ * or null when `to` is not an https URL on an allowed origin.
+ */
+export const handoffStartTarget = (to: string | null): string | null => {
+  if (!to) {
+    return null;
+  }
+  let url: URL;
+  try {
+    url = new URL(to);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' || !allowedHandoffOrigins().includes(url.origin)) {
+    return null;
+  }
+  url.searchParams.set('state', createHandoffState());
+  return url.toString();
 };
 
 const stripFragment = () => {
@@ -42,8 +105,7 @@ const stripFragment = () => {
 
 // A study link (`/viewer?StudyInstanceUIDs=…`) goes through /open-study, which
 // retrieves the study from the PACS when the local store no longer has it.
-const safePath = (path?: string) =>
-  path && isSafeReturnPath(path) ? toStudyOpenPath(path) : '/';
+const safePath = (path?: string) => (path && isSafeReturnPath(path) ? toStudyOpenPath(path) : '/');
 
 type Status = 'working' | 'confirm' | 'error';
 
@@ -72,11 +134,22 @@ export const HandoffPage = ({ mode }: HandoffPageProps) => {
     started.current = true;
     document.title = 'Signing in - PACS AI';
     const fragmentCode = readFragmentCode(window.location.hash);
+    const fragmentState = readFragmentState(window.location.hash);
     stripFragment();
 
     if (mode === 'handoff') {
       if (!fragmentCode) {
         fail(t('This sign-in link is not valid. Open PACS-AI again from CardioAgent.'));
+        return;
+      }
+      // Only a handoff this tab started may sign in: otherwise anyone could send
+      // a link that signs the visitor in to (or swaps them onto) another account.
+      if (!consumeHandoffState(fragmentState)) {
+        fail(
+          t(
+            'This sign-in link was not started from this browser. Open PACS-AI again from CardioAgent.'
+          )
+        );
         return;
       }
       (async () => {
@@ -215,6 +288,49 @@ export const HandoffPage = ({ mode }: HandoffPageProps) => {
               role="alert"
             >
               {message}
+            </Typography>
+            <Button onClick={() => navigate('/', { replace: true })}>{t('Go to PACS-AI')}</Button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/** /auth/handoff/start?to=…: stores this tab's state and goes to CardioAgent. */
+export const HandoffStart = () => {
+  const { t } = useTranslation('Onboarding');
+  const navigate = useNavigate();
+  const [target] = useState(() =>
+    handoffStartTarget(new URLSearchParams(window.location.search).get('to'))
+  );
+
+  useEffect(() => {
+    if (target) {
+      window.location.replace(target);
+    }
+  }, [target]);
+
+  return (
+    <div className="flex h-screen w-full items-center justify-center bg-black text-white">
+      <div
+        className="max-w-md space-y-4 p-6 text-center"
+        data-testid="handoff-page"
+      >
+        {target ? (
+          <Typography
+            variant="h6"
+            role="status"
+          >
+            {t('Signing in to PACS-AI…')}
+          </Typography>
+        ) : (
+          <>
+            <Typography
+              variant="body"
+              role="alert"
+            >
+              {t('This sign-in link is not valid. Open PACS-AI again from CardioAgent.')}
             </Typography>
             <Button onClick={() => navigate('/', { replace: true })}>{t('Go to PACS-AI')}</Button>
           </>

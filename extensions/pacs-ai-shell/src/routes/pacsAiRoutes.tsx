@@ -16,7 +16,7 @@ import WorkspaceSettings from './WorkspaceSettings';
 import NotFoundStudy from './NotFoundStudy';
 import OpenStudy from './OpenStudy';
 import NotFound from './NotFound';
-import { HandoffLink, HandoffSignIn } from './Handoff';
+import { HandoffLink, HandoffSignIn, HandoffStart } from './Handoff';
 import PacsAiErrorBoundary from '../components/PacsAiErrorBoundary';
 
 export type PacsAiRoute = {
@@ -60,6 +60,7 @@ export function getPacsAiRoutes(): PacsAiRoute[] {
     pacsAiRoute('/', WorkList),
     pacsAiRoute('/login', Login),
     // Sign-in handoff from CardioAgent (CA-268).
+    pacsAiRoute('/auth/handoff/start', HandoffStart),
     pacsAiRoute('/auth/handoff', HandoffSignIn),
     pacsAiRoute('/auth/link', HandoffLink),
     pacsAiRoute('/register', Register),

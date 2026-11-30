@@ -1,1 +1,1 @@
-export { HandoffSignIn, HandoffLink } from './HandoffPage';
+export { HandoffSignIn, HandoffLink, HandoffStart } from './HandoffPage';
