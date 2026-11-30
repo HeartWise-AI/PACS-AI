@@ -74,7 +74,9 @@ const allowedHandoffOrigins = (): string[] =>
 
 /**
  * Builds the CardioAgent URL a handoff starts at, with this tab's state added,
- * or null when `to` is not an https URL on an allowed origin.
+ * or null when `to` is not on an allowed origin. The origin must match a listed
+ * one exactly, scheme and port included, so plain http is accepted only for an
+ * http origin that is listed as such (e.g. an internal CardioAgent on :3000).
  */
 export const handoffStartTarget = (to: string | null): string | null => {
   if (!to) {
@@ -86,7 +88,12 @@ export const handoffStartTarget = (to: string | null): string | null => {
   } catch {
     return null;
   }
-  if (url.protocol !== 'https:' || !allowedHandoffOrigins().includes(url.origin)) {
+  if (
+    !['https:', 'http:'].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    !allowedHandoffOrigins().includes(url.origin)
+  ) {
     return null;
   }
   url.searchParams.set('state', createHandoffState());
