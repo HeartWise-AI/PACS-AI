@@ -1,4 +1,4 @@
-name: PACS-AI self-hosted unit tests
+name: PACS-AI unit tests
 
 on:
   workflow_call:
@@ -10,10 +10,9 @@ jobs:
   unit-tests:
     name: Unit tests
     if: github.event.pull_request.draft == false
-    environment: pacs-self-hosted
-    runs-on:
-      group: pacs-approved
-      labels: [self-hosted, linux, x64, sd4health, pacs-ai, cpu]
+    # This job runs the pull request's own install and test scripts, so it
+    # must stay on an ephemeral GitHub-hosted runner with no environment.
+    runs-on: ubuntu-latest
     timeout-minutes: 60
 
     steps:
