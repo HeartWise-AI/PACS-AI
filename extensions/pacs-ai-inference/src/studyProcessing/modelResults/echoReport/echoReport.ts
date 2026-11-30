@@ -570,8 +570,22 @@ export function aiFindings(
         if (key in binary) {
           probability = rule.positiveIndex === 1 ? binary[key] : 1.0 - binary[key];
         }
-        const positive = called === rule.positiveLabel;
-        out.push({ ...base, positive, text: positive ? (rule.text as Bilingual) : null, probability, called });
+        let positive = called === rule.positiveLabel;
+        let threshold: number | undefined;
+        if (rule.minProbability !== undefined && rule.minProbability !== null && probability !== null) {
+          // MHI site cut-off on P(positive class) (positiveIndex already applied); the model's own label uses
+          // 0.5. Rounded to the 6 decimals of the stored binaryProbabilities, as the Python engine does.
+          threshold = Number(rule.minProbability);
+          positive = roundPy(probability, 6) >= threshold;
+        }
+        out.push({
+          ...base,
+          probability,
+          called,
+          ...(threshold !== undefined ? { threshold } : {}),
+          positive,
+          text: positive ? (rule.text as Bilingual) : null,
+        });
       } else if (kind === 'regression') {
         const value = finite(predictions[key]);
         if (value === null) continue;

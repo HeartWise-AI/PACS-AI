@@ -1,6 +1,6 @@
 {
   "schema": "echo-report-thresholds/1",
-  "version": "2026-11-29.1",
+  "version": "2026-11-30.1",
   "description": "Structured echo report: section order, SR routing by Finding Site, guideline cut-offs for measured values, and the AI findings that count as positive. Same file in PanEcho, EchoAlign, the PACS-AI viewer and CardioAgent; bump the version on every change.",
   "references": {
     "ase2015": "Lang RM et al. Recommendations for cardiac chamber quantification by echocardiography in adults: an update from the ASE and the EACVI. J Am Soc Echocardiogr 2015;28:1-39.",
@@ -1326,6 +1326,8 @@
         "structure": "av",
         "positiveLabel": "Bicuspid",
         "positiveIndex": 0,
+        "minProbability": 0.022,
+        "minProbabilityNote": "MHI cut-off on P(bicuspid) = 1 - binaryProbabilities['Bicuspid aortic valve'] (bav-ppv, DeepECHO report labels 2021-2025, chosen on dev for PPV). Locked test: TP 7, FN 94, FP 1, TN 205; sensitivity 0.07, specificity 0.995, PPV 0.25 at 2.3 % prevalence. Without binaryProbabilities (results before 1.1.4) the model label is used.",
         "text": {
           "en": "Bicuspid aortic valve",
           "fr": "Valve aortique bicuspide"
