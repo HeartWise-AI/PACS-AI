@@ -1,7 +1,14 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { HandoffPage, LINK_CODE_STORAGE_KEY, readFragmentCode } from './HandoffPage';
+import {
+  HANDOFF_STATE_STORAGE_KEY,
+  HandoffPage,
+  LINK_CODE_STORAGE_KEY,
+  createHandoffState,
+  handoffStartTarget,
+  readFragmentCode,
+} from './HandoffPage';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -40,6 +47,13 @@ jest.mock('@pacs-ai/extension-core/src/service/userService', () => ({
 }));
 
 const CODE = 'A'.repeat(43);
+const STATE = 'S'.repeat(43);
+const STARTED_HASH = `#code=${CODE}&state=${STATE}`;
+
+/** The state /auth/handoff/start stored in this tab before going to CardioAgent. */
+function startedHere() {
+  sessionStorage.setItem(HANDOFF_STATE_STORAGE_KEY, STATE);
+}
 
 function LocationProbe() {
   const location = useLocation();
@@ -84,8 +98,9 @@ test('handoff exchanges the code, stores the session and continues like a login'
     returnPath: '/viewer?StudyInstanceUIDs=1.2',
   });
   mockGetCurrentUser.mockResolvedValue({ success: true, data: { email: 'doc@example.org' } });
+  startedHere();
 
-  renderPage('handoff');
+  renderPage('handoff', STARTED_HASH);
 
   await waitFor(() => expect(mockNavigateAfterAuth).toHaveBeenCalled());
   expect(mockExchange).toHaveBeenCalledWith(CODE);
@@ -93,6 +108,69 @@ test('handoff exchanges the code, stores the session and continues like a login'
   expect(localStorage.getItem('sessionToken')).toBe('s-1');
   expect(localStorage.getItem('tenantId')).toBe('t1');
   expect(mockNavigateAfterAuth.mock.calls[0][2]).toBe('/open-study?StudyInstanceUIDs=1.2');
+  expect(sessionStorage.getItem(HANDOFF_STATE_STORAGE_KEY)).toBeNull();
+});
+
+test('a handoff code without the state this tab stored is never exchanged', async () => {
+  localStorage.setItem('sessionToken', 'existing');
+
+  renderPage('handoff');
+
+  expect((await screen.findByRole('alert')).textContent).toContain('not started from this browser');
+  expect(mockExchange).not.toHaveBeenCalled();
+  expect(localStorage.getItem('sessionToken')).toBe('existing');
+});
+
+test('a handoff with a different state is refused and the stored state is spent', async () => {
+  sessionStorage.setItem(HANDOFF_STATE_STORAGE_KEY, 'T'.repeat(43));
+
+  renderPage('handoff', STARTED_HASH);
+
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(mockExchange).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem(HANDOFF_STATE_STORAGE_KEY)).toBeNull();
+  expect(localStorage.getItem('sessionToken')).toBeNull();
+});
+
+describe('handoff start', () => {
+  const previous = process.env.APP_PUBLIC_HANDOFF_ORIGINS;
+  afterEach(() => {
+    process.env.APP_PUBLIC_HANDOFF_ORIGINS = previous;
+  });
+
+  test('adds a fresh stored state to an allowed CardioAgent URL', () => {
+    process.env.APP_PUBLIC_HANDOFF_ORIGINS =
+      'https://cardio.example.org/, https://other.example.org';
+
+    const target = handoffStartTarget('https://cardio.example.org/pacs-ai/handoff?study=1');
+
+    const url = new URL(target as string);
+    expect(url.origin).toBe('https://cardio.example.org');
+    expect(url.searchParams.get('study')).toBe('1');
+    expect(url.searchParams.get('state')).toBe(sessionStorage.getItem(HANDOFF_STATE_STORAGE_KEY));
+    expect(url.searchParams.get('state')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
+  test('refuses other origins, plain http and missing targets', () => {
+    process.env.APP_PUBLIC_HANDOFF_ORIGINS = 'https://cardio.example.org';
+
+    expect(handoffStartTarget('https://evil.example/handoff')).toBeNull();
+    expect(handoffStartTarget('https://cardio.example.org.evil.example/')).toBeNull();
+    expect(handoffStartTarget('http://cardio.example.org/handoff')).toBeNull();
+    expect(handoffStartTarget('javascript:alert(1)')).toBeNull();
+    expect(handoffStartTarget(null)).toBeNull();
+    expect(sessionStorage.getItem(HANDOFF_STATE_STORAGE_KEY)).toBeNull();
+  });
+
+  test('refuses every target when no origin is configured', () => {
+    delete process.env.APP_PUBLIC_HANDOFF_ORIGINS;
+
+    expect(handoffStartTarget('https://cardio.example.org/handoff')).toBeNull();
+  });
+
+  test('creates a different state each time', () => {
+    expect(createHandoffState()).not.toBe(createHandoffState());
+  });
 });
 
 test('handoff refuses an unsafe return path', async () => {
@@ -102,8 +180,9 @@ test('handoff refuses an unsafe return path', async () => {
     returnPath: '//evil.example',
   });
   mockGetCurrentUser.mockResolvedValue({ success: true, data: {} });
+  startedHere();
 
-  renderPage('handoff');
+  renderPage('handoff', STARTED_HASH);
 
   await waitFor(() => expect(mockNavigateAfterAuth).toHaveBeenCalled());
   expect(mockNavigateAfterAuth.mock.calls[0][2]).toBe('/');
@@ -111,8 +190,9 @@ test('handoff refuses an unsafe return path', async () => {
 
 test('an expired handoff code shows an error and keeps no session', async () => {
   mockExchange.mockRejectedValue({ response: { status: 401 } });
+  startedHere();
 
-  renderPage('handoff');
+  renderPage('handoff', STARTED_HASH);
 
   expect((await screen.findByRole('alert')).textContent).toContain('expired');
   expect(localStorage.getItem('sessionToken')).toBeNull();
@@ -153,7 +233,9 @@ test('link asks a signed-in user to confirm, then links and continues', async ()
   fireEvent.click(screen.getByTestId('handoff-link-confirm'));
 
   await waitFor(() =>
-    expect(screen.getByTestId('location').textContent).toContain('/open-study?StudyInstanceUIDs=1.2')
+    expect(screen.getByTestId('location').textContent).toContain(
+      '/open-study?StudyInstanceUIDs=1.2'
+    )
   );
   expect(mockLink).toHaveBeenCalledWith(CODE);
   expect(sessionStorage.getItem(LINK_CODE_STORAGE_KEY)).toBeNull();

@@ -33,6 +33,7 @@ describe('PACS-AI custom routes', () => {
     expect(routes.map(route => [route.path, route.private])).toEqual([
       ['/', true],
       ['/login', true],
+      ['/auth/handoff/start', true],
       ['/auth/handoff', true],
       ['/auth/link', true],
       ['/register', true],
