@@ -58,6 +58,7 @@ import {
 } from './resolveBulkDataTags';
 
 import { downloadBlob, downloadUrl, downloadCsv, downloadDicom } from './downloadBlob';
+import formatCSVCell from './formatCSVCell';
 
 // Commented out unused functionality.
 // Need to implement new mechanism for derived displaySets using the displaySetManager.
@@ -117,6 +118,7 @@ const utils = {
   downloadUrl,
   downloadCsv,
   downloadDicom,
+  formatCSVCell,
   resolveBulkDataTags,
   registerResolvedBulkDataTags,
   getResolvedBulkDataTags,
@@ -165,6 +167,7 @@ export {
   downloadUrl,
   downloadCsv,
   downloadDicom,
+  formatCSVCell,
   resolveBulkDataTags,
   registerResolvedBulkDataTags,
   getResolvedBulkDataTags,
