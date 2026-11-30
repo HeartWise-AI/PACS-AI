@@ -223,6 +223,17 @@ export function ViewerModelResultDrawer({
   // A null trigger means study-service ran the model without an api-pacs run.
   const trigger = result.trigger ? TRIGGER_LABELS[result.trigger] : LEGACY_TRIGGER_LABEL;
   const selectedViews = useMemo(() => result.selectedViews, [result.selectedViews]);
+  // Series number of each input series the viewer can describe, so a selected-view chip reads
+  // "Series 12 · Right Coronary" like the model report, not only its position in the list.
+  const seriesNumbers = useMemo(() => {
+    const numbers = new Map<string, string>();
+    [...(seriesScope?.series ?? []), ...(input?.series ?? [])].forEach(series => {
+      if (series.seriesInstanceUID && series.seriesNumber) {
+        numbers.set(series.seriesInstanceUID, series.seriesNumber);
+      }
+    });
+    return numbers;
+  }, [seriesScope, input]);
   const structuredState = structured.state;
   const seriesScopeLabel =
     seriesScope?.kind === 'subset'
@@ -624,8 +635,18 @@ export function ViewerModelResultDrawer({
                     <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#3ef1d1] font-bold text-black">
                       {index + 1}
                     </span>
-                    <span>
-                      {view.viewLabel ?? t('ViewerUnknownView', { defaultValue: 'Unknown view' })}
+                    <span data-testid="viewer-model-result-selected-view-label">
+                      {[
+                        view.seriesInstanceUID && seriesNumbers.get(view.seriesInstanceUID)
+                          ? t('ViewerResultInputSeriesOne', {
+                              number: seriesNumbers.get(view.seriesInstanceUID),
+                              defaultValue: `Series ${seriesNumbers.get(view.seriesInstanceUID)}`,
+                            })
+                          : null,
+                        view.viewLabel ?? t('ViewerUnknownView', { defaultValue: 'Unknown view' }),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </span>
                   </button>
                 </li>
