@@ -157,16 +157,15 @@ describe('buildEcgModule', () => {
     expect(Array.from(channels[0])).toEqual([10, 20, 30]);
   });
 
-  it('retrieveBulkData returns [] when WaveformData is absent', async () => {
+  it('retrieveBulkData throws when WaveformData is absent', async () => {
     const instance = {
       WaveformSequence: [
         { NumberOfWaveformChannels: 1, NumberOfWaveformSamples: 1 },
       ],
     };
     const module = buildEcgModule(instance);
-    const channels = await module!.waveformData.retrieveBulkData();
 
-    expect(channels).toEqual([]);
+    await expect(module!.waveformData.retrieveBulkData()).rejects.toThrow('No WaveformData');
   });
 
   it('retrieveBulkData fetches BulkDataURI with auth header when provided', async () => {
