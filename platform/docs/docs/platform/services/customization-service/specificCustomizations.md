@@ -42,7 +42,7 @@ With this example, navigation preserves the default keys plus `customizationAlt`
 - **Prefix model**:
   - The special `default` prefix (no slashes) is used for values **without** a leading slash; the whole value is the file name (e.g. `ctAbdomen`, or `siteA/theme`).
   - Every other prefix **must start and end with a slash** (e.g. `/remote/`) and is matched against the leading `/segment/` of the value.
-- **Off by default**: with no `customizationUrlPrefixes` configured, any `?customization=` value is rejected (see below).
+- **Off by default**: with no `customizationUrlPrefixes` configured, any `?customization=` value is ignored (see below).
 
 Example:
 
@@ -69,7 +69,7 @@ Each entry is split into a prefix and a name, resolved through `customizationUrl
 
 A URL-loaded customization is a **JSONC data file** (JSON with comments / trailing commas). It is fetched and parsed as data — it is **never executed** as code. Executable code (plugins, modes, extensions) loads only through `pluginConfig.json`, never from the customization URL path. This makes `?customization=` far lower risk than loading a JavaScript bundle, but the values still change application behavior, so treat the source directories as trusted configuration.
 
-- **Off until configured, and a hard failure when misused:** With no `customizationUrlPrefixes` set, every `?customization=` value is rejected. A value whose prefix is not on the allowlist **throws and aborts app startup** rather than being silently ignored — so a stray or hostile `?customization=` link on an unconfigured deployment fails loudly instead of partially applying.
+- **Off until configured:** With no `customizationUrlPrefixes` set, every `?customization=` value is ignored (a warning is logged) and the app starts normally, so a stray or hostile `?customization=` link cannot stop an unconfigured deployment from loading. Once prefixes are configured, a value whose prefix is not on the allowlist **throws and aborts app startup** rather than partially applying. The error does not echo the rejected values.
 - **Allowlisted resolution only:** The loader rejects values that look like full URLs (with a scheme), rejects path traversal (`..`), rejects unknown prefixes, and rejects unsafe name segments. The final fetch URL is always built from your configured `customizationUrlPrefixes` plus a `.jsonc` file under that base—users cannot pass an arbitrary absolute URL as the customization token alone.
 - **Your prefixes define the trust boundary:** If a `prefix` maps to a host or path you do not control, or to a directory where untrusted parties can publish files, `?customization=` becomes a way to inject configuration into the app. Prefer HTTPS bases, narrow directories, and static hosting of reviewed files.
 - **`requires` chains:** Dependencies declared in a loaded file are resolved with the **same** policy and validation. A trusted root file can still pull in further files from the same prefix allowlist—review entire chains you ship.
