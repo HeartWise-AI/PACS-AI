@@ -229,6 +229,33 @@ describe('ViewerModelResultDrawer', () => {
     expect(onSelectView).toHaveBeenCalledWith(result().selectedViews![1]);
   });
 
+  test('names the series of each selected view when the viewer knows its number', async () => {
+    const input: ResultInput = {
+      source: 'views',
+      series: [
+        { seriesInstanceUID: 'series-1', seriesNumber: '12', description: null, acquiredAt: null },
+      ],
+      seriesCount: 1,
+      modality: 'XA',
+      studyDate: null,
+      acquiredFrom: null,
+      acquiredTo: null,
+    };
+    await render(
+      result(),
+      repository(jest.fn().mockResolvedValue({ htmlBase64: btoa('x') })),
+      undefined,
+      undefined,
+      input
+    );
+
+    const labels = byTestId(renderer!, 'viewer-model-result-selected-view-label').map(
+      label => label.textContent
+    );
+    // The model report names the same run "Series 12 · LAO cranial"; a view whose series is unknown keeps its label.
+    expect(labels).toEqual(['Series 12 · LAO cranial', 'Unknown view']);
+  });
+
   test('says when the run did not record its views', async () => {
     await render(
       result({ selectedViews: null }),
