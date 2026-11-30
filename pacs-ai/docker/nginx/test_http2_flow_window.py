@@ -123,7 +123,13 @@ def extract_image(image: str, dest: Path) -> None:
             ]
         )
         with tarfile.open(blob, "r:gz") as archive:
-            archive.extractall(dest)
+            # Image layers hold absolute symlinks (bin/arch -> /bin/busybox) that the
+            # chroot needs; Python 3.14 rejects them by default. The layers come from the
+            # official nginx image named in the Dockerfiles.
+            if hasattr(tarfile, "tar_filter"):
+                archive.extractall(dest, filter="fully_trusted")
+            else:
+                archive.extractall(dest)
         blob.unlink()
 
 
@@ -434,6 +440,9 @@ def main() -> None:
     if any(other != image for other in images.values()):
         raise SystemExit(f"nginx images differ: {images}")
     work = Path(tempfile.mkdtemp(prefix="nginx-h2-"))
+    # mkdtemp creates the directory 0700; nginx's unprivileged worker (uid 101)
+    # must be able to traverse the chroot root.
+    work.chmod(0o755)
     try:
         print("extracting", image)
         extract_image(image, work)
