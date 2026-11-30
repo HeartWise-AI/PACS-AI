@@ -1,4 +1,51 @@
+import dcmjs from 'dcmjs';
+
 import { generateSegmentationCSVReport } from './generateSegmentationCSVReport';
+
+const { naturalizeDataset } = dcmjs.data.DicomMetaDictionary;
+
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const character = text[i];
+    if (inQuotes) {
+      if (character === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += character;
+      }
+      continue;
+    }
+    if (character === '"') {
+      inQuotes = true;
+    } else if (character === ',') {
+      row.push(field);
+      field = '';
+    } else if (character === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else if (character !== '\r') {
+      field += character;
+    }
+  }
+
+  if (field.length || row.length) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}
 
 // Mock DOM APIs
 Object.defineProperty(global, 'Blob', {
@@ -300,6 +347,67 @@ describe('generateSegmentationCSVReport', () => {
     expect(mockLink.click).toHaveBeenCalled();
     expect(mockDocument.body.appendChild).toHaveBeenCalledWith(mockLink);
     expect(mockDocument.body.removeChild).toHaveBeenCalledWith(mockLink);
+  });
+
+  it('neutralizes formula characters copied from series metadata and segmentation labels', () => {
+    const seriesDescription = '=HYPERLINK("http://evil.example/series,x")';
+    const segmentationLabel = '+HYPERLINK("http://evil.example/seg,x")';
+    const segmentLabel = '@HYPERLINK("http://evil.example/segment,x")';
+    const instance = naturalizeDataset({
+      '00080018': { vr: 'UI', Value: ['1.2.3.4.5'] },
+      '00080021': { vr: 'DA', Value: ['20240101'] },
+      '00080031': { vr: 'TM', Value: ['120000'] },
+      '0008103E': { vr: 'LO', Value: [seriesDescription] },
+      '0020000D': { vr: 'UI', Value: ['1.2.3'] },
+      '0020000E': { vr: 'UI', Value: ['1.2.3.4'] },
+      '00200011': { vr: 'IS', Value: ['7'] },
+    });
+
+    const mockLink = {
+      setAttribute: jest.fn(),
+      click: jest.fn(),
+      style: {},
+    };
+    mockDocument.createElement.mockReturnValue(mockLink);
+
+    generateSegmentationCSVReport(
+      {
+        segmentationId: 'seg-formula',
+        label: segmentationLabel,
+        segments: {
+          1: {
+            segmentIndex: 1,
+            label: segmentLabel,
+            locked: false,
+            active: true,
+          },
+        },
+      },
+      {
+        reference: {
+          SeriesNumber: instance.SeriesNumber || '',
+          SeriesInstanceUID: instance.SeriesInstanceUID,
+          StudyInstanceUID: instance.StudyInstanceUID,
+          SeriesDate: instance.SeriesDate,
+          SeriesTime: instance.SeriesTime,
+          SeriesDescription: instance.SeriesDescription || '',
+        },
+      }
+    );
+
+    const csvContent = (global.Blob as jest.Mock).mock.calls.at(-1)[0][0] as string;
+    const cells = parseCsv(csvContent).flat();
+    for (const cell of cells) {
+      expect(cell).not.toMatch(/^[=+\-@\t\r]/);
+    }
+    for (const payload of [seriesDescription, segmentationLabel, segmentLabel]) {
+      expect(cells.some(cell => cell.includes(payload))).toBe(true);
+    }
+
+    const filename = mockLink.setAttribute.mock.calls.find(call => call[0] === 'download')[1];
+    expect(filename).not.toContain(segmentationLabel);
+    expect(filename).not.toContain('evil.example');
+    expect(filename).not.toMatch(/^[=+\-@\t\r]/);
   });
 
   it('should use default filename when label is missing', () => {
