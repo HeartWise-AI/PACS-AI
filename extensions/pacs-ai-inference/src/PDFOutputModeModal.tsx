@@ -5,7 +5,9 @@ import {
   GetInferenceAvailableModelsResponse,
   PredictInferenceModelPDFResponse,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
+import { StoreFileButton } from '@pacs-ai/ui';
 import AddModelFeedback from './AddModelFeedback';
+import { useWriteToStudy } from './writeToStudy/useWriteToStudy';
 
 interface PDFOutputModeModalProps {
   isOpen: boolean;
@@ -13,6 +15,9 @@ interface PDFOutputModeModalProps {
   data: PredictInferenceModelPDFResponse;
   loading: boolean;
   title: string;
+  modelName?: string;
+  modelVersion?: string;
+  seriesInstanceUIDs?: string;
   selectedInferenceModel?: GetInferenceAvailableModelsResponse | null;
 }
 
@@ -22,10 +27,16 @@ const PDFOutputModeModal: React.FC<PDFOutputModeModalProps> = ({
   data = { pdfBase64: '' },
   loading = false,
   title = '',
+  modelName = '',
+  modelVersion = '',
+  seriesInstanceUIDs = '',
   selectedInferenceModel = null,
 }) => {
   const [mounted, setMounted] = useState(false);
   const [pdfUrl, setPdfUrl] = useState<string>('');
+  // The model's own PDF, written to the study as it is (PACS-184).
+  const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
+  const writeToStudy = useWriteToStudy();
 
   useEffect(() => {
     setMounted(true);
@@ -33,7 +44,8 @@ const PDFOutputModeModal: React.FC<PDFOutputModeModalProps> = ({
   }, []);
 
   useEffect(() => {
-    if (data) {
+    setPdfBlob(null);
+    if (data?.pdfBase64) {
       try {
         // convert base64 to Blob
         const byteCharacters = atob(data.pdfBase64);
@@ -43,6 +55,7 @@ const PDFOutputModeModal: React.FC<PDFOutputModeModalProps> = ({
         }
         const byteArray = new Uint8Array(byteNumbers);
         const blob = new Blob([byteArray], { type: 'application/pdf' });
+        setPdfBlob(blob);
 
         // create URL from Blob
         const url = URL.createObjectURL(blob);
@@ -105,12 +118,22 @@ const PDFOutputModeModal: React.FC<PDFOutputModeModalProps> = ({
           <div className="h-full w-full">
             <div className="mb-4 flex flex-col items-center justify-between pr-3 sm:flex-row sm:pr-10">
               <h1 className="mb-4 text-[18px] font-bold text-white">{title}</h1>
-              {selectedInferenceModel?.modelId?.trim() && (
-                <AddModelFeedback
-                  title={title}
-                  selectedInferenceModel={selectedInferenceModel}
+              <div className="flex flex-col items-center gap-4 xl:flex-row">
+                {selectedInferenceModel?.modelId?.trim() && (
+                  <AddModelFeedback
+                    title={title}
+                    selectedInferenceModel={selectedInferenceModel}
+                  />
+                )}
+                <StoreFileButton
+                  file={pdfBlob}
+                  modelName={modelName}
+                  modelVersion={modelVersion}
+                  destinations={writeToStudy.destinations}
+                  blockedBy={loading || !pdfBlob ? 'loading' : writeToStudy.blockedBy}
+                  seriesInstanceUIDs={seriesInstanceUIDs}
                 />
-              )}
+              </div>
             </div>
             <div className="h-[calc(100vh-300px)] space-y-4 overflow-y-auto">
               {/* Display PDF content in an iframe */}

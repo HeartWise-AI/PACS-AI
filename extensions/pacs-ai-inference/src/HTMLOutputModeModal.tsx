@@ -6,10 +6,9 @@ import {
   PredictInferenceModelHTMLResponse,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import { StoreFileButton } from '@pacs-ai/ui';
-import orthancRepository from '@pacs-ai/extension-core/src/api/orthancRepository';
-import { GetLnkedDICOMModalityWithEnabledCStoreResponse } from '@pacs-ai/extension-core/src/api/orthancDTO';
 import AddModelFeedback from './AddModelFeedback';
 import { decodeBase64HTML, HTML_REPORT_IFRAME_SANDBOX } from './htmlReport';
+import { useWriteToStudy } from './writeToStudy/useWriteToStudy';
 
 interface HTMLOutputModeModalProps {
   isOpen: boolean;
@@ -38,8 +37,7 @@ const HTMLOutputModeModal: React.FC<HTMLOutputModeModalProps> = ({
 }) => {
   const [mounted, setMounted] = useState(false);
   const [parsedHTML, setParsedHTML] = useState<string>('');
-  const [linkedDICOMModalityWithEnabledCStore, setLinkedDICOMModalityWithEnabledCStore] =
-    useState<GetLnkedDICOMModalityWithEnabledCStoreResponse | null>(null);
+  const writeToStudy = useWriteToStudy();
   // Only used to size the Write to Study snapshot; the report document itself is
   // in an opaque-origin sandbox and cannot be read from here.
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -48,17 +46,6 @@ const HTMLOutputModeModal: React.FC<HTMLOutputModeModalProps> = ({
     setMounted(true);
     return () => setMounted(false);
   }, []);
-
-  useEffect(() => {
-    const fetchLinkedDICOMModalityWithEnabledCStore = async () => {
-      const response = await orthancRepository.GetLnkedDICOMModalityWithEnabledCStore({
-        modalityId: localStorage.getItem('selectedDICOMModality') || '',
-      });
-
-      setLinkedDICOMModalityWithEnabledCStore(response.data);
-    };
-    fetchLinkedDICOMModalityWithEnabledCStore();
-  }, [orthancRepository]);
 
   useEffect(() => {
     if (data?.htmlBase64) {
@@ -128,17 +115,16 @@ const HTMLOutputModeModal: React.FC<HTMLOutputModeModalProps> = ({
                     selectedInferenceModel={selectedInferenceModel}
                   />
                 )}
-                {linkedDICOMModalityWithEnabledCStore && (
-                  <StoreFileButton
-                    html={parsedHTML}
-                    iframeRef={iframeRef}
-                    encodedData={data.htmlBase64}
-                    modelName={modelName}
-                    modelVersion={modelVersion}
-                    modalityId={linkedDICOMModalityWithEnabledCStore.modalityId}
-                    seriesInstanceUIDs={seriesInstanceUIDs}
-                  />
-                )}
+                <StoreFileButton
+                  html={parsedHTML}
+                  iframeRef={iframeRef}
+                  encodedData={data.htmlBase64}
+                  modelName={modelName}
+                  modelVersion={modelVersion}
+                  destinations={writeToStudy.destinations}
+                  blockedBy={writeToStudy.blockedBy}
+                  seriesInstanceUIDs={seriesInstanceUIDs}
+                />
               </div>
             </div>
             <div className="h-[calc(100vh-300px)] space-y-4 overflow-y-auto">

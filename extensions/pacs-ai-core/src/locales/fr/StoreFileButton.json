@@ -2,5 +2,10 @@
   "Write to Study": "Écrire dans l'étude",
   "Are you sure you want to save the AI prediction as a new DICOM file to the study": "Êtes-vous sûr de vouloir enregistrer la prédiction IA en tant que nouveau fichier DICOM dans l'étude",
   "Cancel": "Annuler",
-  "Confirm": "Confirmer"
+  "Confirm": "Confirmer",
+  "Write to which PACS?": "Écrire dans quel PACS ?",
+  "Destination": "Destination",
+  "Checking where the result can be written": "Vérification de la destination du résultat",
+  "You do not have permission to write to the study": "Vous n'avez pas la permission d'écrire dans l'étude",
+  "No PACS is set up to receive results for this study": "Aucun PACS n'est configuré pour recevoir les résultats de cette étude"
 }

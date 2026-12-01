@@ -1,4 +1,4 @@
-import React, { useState, useContext, useRef } from 'react';
+import React, { useState, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import Button from '../Button';
 import { Icons } from '@ohif/ui-next';
@@ -45,22 +45,65 @@ const renderSnapshotFrame = (
     document.body.appendChild(frame);
   });
 
-const StoreFileButton = ({
-  html = '',
+export type StoreDestination = { modalityId: string; aet: string };
+
+// Why the button is greyed out: still checking, no permission to write, or no
+// PACS to write to. null when the user can write.
+export type StoreBlockedBy = 'loading' | 'permission' | 'destination' | null;
+
+const BLOCKED_MESSAGES: Record<Exclude<StoreBlockedBy, null>, string> = {
+  loading: 'Checking where the result can be written',
+  permission: 'You do not have permission to write to the study',
+  destination: 'No PACS is set up to receive results for this study',
+};
+
+interface StoreFileButtonProps {
+  html?: string;
+  // A ready file (e.g. a model's own PDF) stored as it is instead of a report snapshot.
+  file?: Blob | null;
   // Optional: the displayed report frame, used only for its size. Its document is
   // cross-origin (opaque sandbox) and is never read.
+  iframeRef?: React.RefObject<HTMLIFrameElement> | null;
+  encodedData?: string;
+  modelName?: string;
+  modelVersion?: string;
+  // Legacy single destination; `destinations` takes precedence.
+  modalityId?: string;
+  // Where the result can go. With several, the user picks one before confirming.
+  destinations?: StoreDestination[] | null;
+  blockedBy?: StoreBlockedBy;
+  seriesInstanceUIDs?: string;
+}
+
+const StoreFileButton = ({
+  html = '',
+  file = null,
   iframeRef = null,
-  encodedData = '',
   modelName = '',
   modelVersion = '',
   modalityId = '',
+  destinations = null,
+  blockedBy = null,
   seriesInstanceUIDs = '',
-}) => {
+}: StoreFileButtonProps) => {
   const { t } = useTranslation('StoreFileButton');
   const [loading, setLoading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const showAlert = useContext(AlertContext);
   const { patientInfo } = useStudyContext();
+  const choices = destinations ?? (modalityId ? [{ modalityId, aet: modalityId }] : []);
+  const [chosenModalityId, setChosenModalityId] = useState('');
+  const targetModalityId =
+    choices.length === 1
+      ? choices[0].modalityId
+      : choices.some(choice => choice.modalityId === chosenModalityId)
+        ? chosenModalityId
+        : '';
+  const disabledReason = blockedBy
+    ? t(BLOCKED_MESSAGES[blockedBy])
+    : choices.length === 0
+      ? t(BLOCKED_MESSAGES.destination)
+      : null;
 
   // handle close modal
   const handleClose = () => {
@@ -69,19 +112,20 @@ const StoreFileButton = ({
 
   // handle store
   const handleStore = () => {
+    if (disabledReason) {
+      return;
+    }
     setIsModalOpen(true);
   };
 
-  // handle confirm
-  const handleConfirm = async () => {
-    setLoading(true);
-    let snapshotFrame: HTMLIFrameElement | null = null;
+  // Lays the report out off screen and turns it into a PDF (paginated, #222).
+  const snapshotPdf = async (): Promise<Blob> => {
+    const displayed = iframeRef?.current;
+    const snapshotFrame = await renderSnapshotFrame(html, {
+      width: displayed?.clientWidth,
+      height: displayed?.clientHeight,
+    });
     try {
-      const displayed = iframeRef?.current;
-      snapshotFrame = await renderSnapshotFrame(html, {
-        width: displayed?.clientWidth,
-        height: displayed?.clientHeight,
-      });
       const iframeDoc = snapshotFrame.contentDocument;
       if (!iframeDoc) {
         throw new Error('Cannot access iframe document');
@@ -98,7 +142,6 @@ const StoreFileButton = ({
         windowHeight: iframeBody.scrollHeight,
       });
 
-      // create PDF
       const pdf = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',
@@ -107,13 +150,24 @@ const StoreFileButton = ({
 
       // Full page width, continued on as many pages as the report needs (#222).
       addSnapshotPages(pdf, canvas);
+      return pdf.output('blob');
+    } finally {
+      snapshotFrame.remove();
+    }
+  };
 
-      // get the PDF as a blob
-      const pdfBlob = pdf.output('blob');
+  // handle confirm
+  const handleConfirm = async () => {
+    if (!targetModalityId) {
+      return;
+    }
+    setLoading(true);
+    try {
+      const pdfBlob = file || (await snapshotPdf());
 
       const searchParams = new URLSearchParams(window.location.search);
       const payload = {
-        modalityID: modalityId,
+        modalityID: targetModalityId,
         studyInstanceUID: searchParams.get('StudyInstanceUIDs'),
         seriesInstanceUIDs: seriesInstanceUIDs,
         patientID: patientInfo.PatientID,
@@ -138,7 +192,6 @@ const StoreFileButton = ({
       console.error(error);
       showAlert(error.message, 'error');
     } finally {
-      snapshotFrame?.remove();
       handleClose();
       setLoading(false);
     }
@@ -165,6 +218,42 @@ const StoreFileButton = ({
               ?
             </h2>
           </div>
+          {choices.length > 1 && (
+            <fieldset
+              className="mb-6"
+              data-testid="store-file-destinations"
+            >
+              <legend className="mb-2 text-[14px] font-bold text-white">
+                {t('Write to which PACS?')}
+              </legend>
+              {choices.map(choice => (
+                <label
+                  key={choice.modalityId}
+                  className="flex cursor-pointer items-center gap-2 py-1 text-[14px] text-white"
+                >
+                  <input
+                    type="radio"
+                    name="store-file-destination"
+                    value={choice.modalityId}
+                    checked={targetModalityId === choice.modalityId}
+                    onChange={() => setChosenModalityId(choice.modalityId)}
+                  />
+                  <span>
+                    {choice.aet}
+                    {choice.aet !== choice.modalityId ? ` (${choice.modalityId})` : ''}
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {choices.length === 1 && (
+            <p
+              className="mb-6 text-[13px] text-gray-300"
+              data-testid="store-file-destination"
+            >
+              {t('Destination')}: {choices[0].aet}
+            </p>
+          )}
         </div>
         <div className="flex justify-end space-x-4">
           <button
@@ -174,7 +263,7 @@ const StoreFileButton = ({
             {t('Cancel')}
           </button>
           <Button
-            disabled={loading}
+            disabled={loading || !targetModalityId}
             className="min-w-24 h-10 rounded-lg"
             onClick={handleConfirm}
           >
@@ -187,13 +276,24 @@ const StoreFileButton = ({
 
   return (
     <div>
-      <Button
-        className="min-w-24 flex h-10 items-center rounded-lg"
-        onClick={handleStore}
+      {/* The button ignores title; the wrapper explains why it is greyed out. */}
+      <span
+        className="inline-block"
+        title={disabledReason ?? undefined}
+        data-testid="store-file-button"
+        data-disabled={disabledReason ? 'true' : 'false'}
       >
-        <Icons.Download className="h-5 w-5" />
-        <span>{t('Write to Study')}</span>
-      </Button>
+        <Button
+          className={`min-w-24 flex h-10 items-center rounded-lg ${
+            disabledReason ? 'cursor-not-allowed opacity-50 grayscale' : ''
+          }`}
+          disabled={Boolean(disabledReason)}
+          onClick={handleStore}
+        >
+          <Icons.Download className="h-5 w-5" />
+          <span>{t('Write to Study')}</span>
+        </Button>
+      </span>
       {isModalOpen && createPortal(confirmationModal, document.body)}
     </div>
   );
