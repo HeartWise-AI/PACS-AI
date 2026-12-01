@@ -51,9 +51,11 @@ export function reportPageSlices(
 }
 
 /**
- * Builds an isBlankRow check for a canvas: a row is blank when every pixel matches its
- * first pixel (within a small tolerance), so it works on white and dark backgrounds.
- * Reads one row at a time; returns undefined when the canvas cannot be read.
+ * Builds an isBlankRow check for a canvas. A row is blank when it holds at most three
+ * plain runs of colour, e.g. margin + page background + margin, so it works on white
+ * and dark reports with a different-coloured margin. Text and table borders change
+ * colour many times along a row and are never blank. Reads one row at a time; returns
+ * undefined when the canvas cannot be read.
  */
 export function canvasBlankRowCheck(
   canvas: HTMLCanvasElement
@@ -67,18 +69,28 @@ export function canvasBlankRowCheck(
   const width = canvas.width;
   return (y: number) => {
     const row = context.getImageData(0, y, width, 1).data;
-    const [r, g, b] = [row[0], row[1], row[2]];
-    for (let i = 4; i < row.length; i += 4) {
-      if (
-        Math.abs(row[i] - r) > 8 ||
-        Math.abs(row[i + 1] - g) > 8 ||
-        Math.abs(row[i + 2] - b) > 8
-      ) {
+    return isPlainRow(row);
+  };
+}
+
+const MAX_PLAIN_RUNS = 3;
+
+/** True when an RGBA pixel row holds at most MAX_PLAIN_RUNS runs of one colour. */
+export function isPlainRow(row: ArrayLike<number>, tolerance = 8): boolean {
+  let changes = 0;
+  for (let i = 4; i < row.length; i += 4) {
+    if (
+      Math.abs(row[i] - row[i - 4]) > tolerance ||
+      Math.abs(row[i + 1] - row[i - 3]) > tolerance ||
+      Math.abs(row[i + 2] - row[i - 2]) > tolerance
+    ) {
+      changes += 1;
+      if (changes >= MAX_PLAIN_RUNS) {
         return false;
       }
     }
-    return true;
-  };
+  }
+  return true;
 }
 
 type PdfPages = {

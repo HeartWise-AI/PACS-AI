@@ -1,4 +1,4 @@
-import { addSnapshotPages, reportPageSlices } from './reportPdfPages';
+import { addSnapshotPages, isPlainRow, reportPageSlices } from './reportPdfPages';
 
 const covered = (slices: { top: number; height: number }[]) => {
   let next = 0;
@@ -94,5 +94,24 @@ describe('addSnapshotPages', () => {
       [2 * pageRows, 6500 - 2 * pageRows],
     ]);
     calls.forEach(c => expect(c.h).toBeLessThanOrEqual(279.4 + 1e-9));
+  });
+});
+
+describe('isPlainRow', () => {
+  const row = (...runs: [number, number][]) =>
+    new Uint8ClampedArray(
+      runs.flatMap(([grey, n]) => Array(n).fill([grey, grey, grey, 255]).flat())
+    );
+
+  it('treats one background colour as blank', () => {
+    expect(isPlainRow(row([255, 100]))).toBe(true);
+  });
+
+  it('treats white margin + dark page + white margin as blank (dark reports)', () => {
+    expect(isPlainRow(row([255, 10], [30, 80], [255, 10]))).toBe(true);
+  });
+
+  it('treats text or table borders as content', () => {
+    expect(isPlainRow(row([30, 10], [255, 2], [30, 10], [255, 2], [30, 10]))).toBe(false);
   });
 });
