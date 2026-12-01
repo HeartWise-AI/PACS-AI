@@ -8,6 +8,7 @@ import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { useTranslation } from 'react-i18next';
+import { addSnapshotPages } from './reportPdfPages';
 
 // No allow-scripts: the report's own script must never run with the viewer's
 // origin. allow-same-origin only lets html2canvas read the rendered document.
@@ -104,17 +105,8 @@ const StoreFileButton = ({
         format: 'letter',
       });
 
-      // calculate dimensions
-      const imgWidth = canvas.width;
-      const imgHeight = canvas.height;
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-
-      // calculate aspect ratio
-      const ratio = pdfWidth / imgWidth;
-      const imgHeightOnPdf = imgHeight * ratio;
-
-      // add image to PDF
-      pdf.addImage(canvas.toDataURL('image/jpeg', 0.98), 'JPEG', 0, 0, pdfWidth, imgHeightOnPdf);
+      // Full page width, continued on as many pages as the report needs (#222).
+      addSnapshotPages(pdf, canvas);
 
       // get the PDF as a blob
       const pdfBlob = pdf.output('blob');
