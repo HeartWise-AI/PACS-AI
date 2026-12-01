@@ -3,6 +3,7 @@ import i18n from '@ohif/i18n';
 import { metaData, eventTarget, utilities as csUtils } from '@cornerstonejs/core';
 import { CONSTANTS, segmentation as cstSegmentation } from '@cornerstonejs/tools';
 import { adaptersSEG, Enums } from '@cornerstonejs/adapters';
+import { utils as defaultUtils } from '@ohif/extension-default';
 
 import { SOPClassHandlerId } from './id';
 import { dicomlabToRGB } from './utils/dicomlabToRGB';
@@ -55,17 +56,17 @@ function getFrameImageIds(segImageId: string, numberOfFrames: number): string[] 
 }
 
 function _getSegNumberOfFrames(instance: Record<string, unknown>): number {
-  const fromTag = Number(instance.NumberOfFrames);
-  if (fromTag > 0) {
-    return fromTag;
-  }
-
   const perFrame = instance.PerFrameFunctionalGroupsSequence;
-  if (Array.isArray(perFrame) && perFrame.length > 0) {
-    return perFrame.length;
+  const perFrameCount = Array.isArray(perFrame) ? perFrame.length : 0;
+
+  const fromTag = Number(instance.NumberOfFrames);
+  if (Number.isInteger(fromTag) && fromTag > 0) {
+    // A SEG carries one per-frame functional group per frame, so the declared
+    // count may not exceed the groups present.
+    return Math.min(fromTag, perFrameCount || defaultUtils.MAX_NUMBER_OF_FRAMES);
   }
 
-  return 1;
+  return perFrameCount || 1;
 }
 
 function _ensureSegImageIdMetadataRegistered(
