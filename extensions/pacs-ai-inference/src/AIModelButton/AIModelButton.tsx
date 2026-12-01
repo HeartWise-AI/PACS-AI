@@ -1523,6 +1523,9 @@ const AIModelButton = ({
             setOpenPDFOutputModeModal(false);
           }}
           data={outputModeData as PredictInferenceModelPDFResponse}
+          modelName={selectedInferenceModel?.modelName}
+          modelVersion={selectedInferenceModel?.version}
+          seriesInstanceUIDs={sortedSeriesInstanceUIDs}
           title={outputModeTitle}
           loading={isLoading}
           selectedInferenceModel={selectedInferenceModel}
