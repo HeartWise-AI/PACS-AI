@@ -6,6 +6,7 @@ import {
   setNonEnumerableInstanceProperty,
 } from '../utils/dicomWriter';
 import { appendFrameQueryToImageId } from '../utils/appendFrameQueryToImageId';
+import { getNumberOfFrames } from '../utils/getNumberOfFrames';
 
 const metadataProvider = OHIF.classes.MetadataProvider;
 const { EVENTS } = DicomMetadataStore;
@@ -196,7 +197,7 @@ function createDicomLocalApi(dicomLocalConfig) {
       }
 
       displaySet.images.forEach(instance => {
-        const NumberOfFrames = instance.NumberOfFrames;
+        const NumberOfFrames = getNumberOfFrames(instance);
         if (NumberOfFrames > 1) {
           // in multiframe we start at frame 1
           for (let i = 1; i <= NumberOfFrames; i++) {

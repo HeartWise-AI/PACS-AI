@@ -7,6 +7,7 @@ import {
   setNonEnumerableInstanceProperty,
 } from './dicomWriter';
 import { appendFrameQueryToImageId } from './appendFrameQueryToImageId';
+import { getNumberOfFrames, MAX_NUMBER_OF_FRAMES } from './getNumberOfFrames';
 
 const metadataProvider = OHIF.classes.MetadataProvider;
 
@@ -90,10 +91,12 @@ export function registerNaturalizedDatasetForLocalWadouri(dataset, options = {})
 
   // Local only — never written back to the dataset: single-frame IODs (SR,
   // RTSTRUCT) must not gain a NumberOfFrames element in their serialized form.
-  const numberOfFrames = Math.max(
-    Number(dataset.NumberOfFrames) || 0,
-    Array.isArray(perFrameGroups) ? perFrameGroups.length : 0,
-    1
+  const numberOfFrames = Math.min(
+    Math.max(
+      getNumberOfFrames(dataset),
+      Array.isArray(perFrameGroups) ? perFrameGroups.length : 0
+    ),
+    MAX_NUMBER_OF_FRAMES
   );
 
   const frameImageIds = [];

@@ -16,6 +16,7 @@ import dicomImageLoader from '@cornerstonejs/dicom-image-loader';
 import { retrieveStudyMetadata, deleteStudyMetadataPromise } from './retrieveStudyMetadata.js';
 import StaticWadoClient from './utils/StaticWadoClient';
 import getDirectURL from '../utils/getDirectURL';
+import { getNumberOfFrames } from '../utils/getNumberOfFrames';
 import { fixBulkDataURI } from './utils/fixBulkDataURI';
 import { HeadersInterface } from '@ohif/core/src/types/RequestHeaders';
 import {
@@ -652,7 +653,7 @@ function createDicomWebApi(dicomWebConfig: DicomWebConfig, servicesManager) {
           setNonEnumerableInstanceProperty(instance, 'wadoUri', dicomWebConfig.wadoUri);
 
           const { StudyInstanceUID, SeriesInstanceUID, SOPInstanceUID } = instance;
-          const numberOfFrames = instance.NumberOfFrames || 1;
+          const numberOfFrames = getNumberOfFrames(instance);
           // Process all frames consistently, whether single or multiframe
           for (let i = 0; i < numberOfFrames; i++) {
             const frameNumber = i + 1;
@@ -750,7 +751,7 @@ function createDicomWebApi(dicomWebConfig: DicomWebConfig, servicesManager) {
       }
 
       displaySet.images.forEach(instance => {
-        const NumberOfFrames = instance.NumberOfFrames;
+        const NumberOfFrames = getNumberOfFrames(instance);
 
         if (NumberOfFrames > 1) {
           for (let frame = 1; frame <= NumberOfFrames; frame++) {

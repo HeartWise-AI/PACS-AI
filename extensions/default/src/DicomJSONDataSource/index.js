@@ -4,6 +4,7 @@ import qs from 'query-string';
 
 import getImageId from '../DicomWebDataSource/utils/getImageId';
 import getDirectURL from '../utils/getDirectURL';
+import { getNumberOfFrames } from '../utils/getNumberOfFrames';
 import { resolveConfigFetchPolicy, fetchConfigJson } from '../utils/secureConfigFetch';
 
 const metadataProvider = OHIF.classes.MetadataProvider;
@@ -284,7 +285,7 @@ function createDicomJSONApi(dicomJsonConfig, servicesManager) {
       }
 
       displaySet.images.forEach(instance => {
-        const NumberOfFrames = instance.NumberOfFrames || 1;
+        const NumberOfFrames = getNumberOfFrames(instance);
         const instances = instanceMap.get(instance.SOPInstanceUID) || [instance];
         for (let i = 0; i < NumberOfFrames; i++) {
           const imageId = getImageId({
