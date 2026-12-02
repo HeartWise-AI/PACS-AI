@@ -2,9 +2,9 @@ import { DicomMetadataStore, utils } from '@ohif/core';
 
 import * as cs from '@cornerstonejs/core';
 import * as csTools from '@cornerstonejs/tools';
+import { SEG_CHART_INSTANCE_UID } from '../constants';
 
 const CHART_MODALITY = 'CHT';
-const SEG_CHART_INSTANCE_UID = utils.guid();
 
 // Private SOPClassUid for chart data
 const ChartDataSOPClassUid = '1.9.451.13215.7.3.2.7.6.1';

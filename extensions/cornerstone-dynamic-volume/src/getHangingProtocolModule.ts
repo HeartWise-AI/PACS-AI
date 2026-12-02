@@ -1,3 +1,5 @@
+import { SEG_CHART_INSTANCE_UID } from './constants';
+
 const DEFAULT_COLORMAP = '2hot';
 const toolGroupIds = {
   pt: 'dynamic4D-pt',
@@ -572,6 +574,15 @@ const defaultProtocol = {
             },
           },
           required: true,
+        },
+        {
+          weight: 10,
+          attribute: 'SeriesInstanceUID',
+          constraint: {
+            equals: {
+              value: SEG_CHART_INSTANCE_UID,
+            },
+          },
         },
       ],
     },

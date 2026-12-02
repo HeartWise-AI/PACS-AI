@@ -1,6 +1,7 @@
 import { Types, DisplaySetService, utils } from '@ohif/core';
 
 import { id } from '../id';
+import { isValidChartData } from '../utils/isValidChartData';
 
 type InstanceMetadata = Types.InstanceMetadata;
 
@@ -49,7 +50,7 @@ const makeChartDataDisplaySet = (instance, sopClassUids) => {
      * recreates the chart
      */
     addInstances: function (instances: InstanceMetadata[], _displaySetService: DisplaySetService) {
-      this.instances.push(...instances);
+      this.instances.push(...instances.filter(instance => isValidChartData(instance.chartData)));
       this.instance = this.instances[this.instances.length - 1];
 
       return this;
@@ -74,13 +75,15 @@ function _getDisplaySetsFromSeries(instances) {
   }
 
   const sopClassUids = getSopClassUids(instances);
-  const displaySets = instances.map(instance => {
-    if (instance.Modality === CHART_MODALITY) {
-      return makeChartDataDisplaySet(instance, sopClassUids);
-    }
+  const displaySets = instances
+    .filter(instance => isValidChartData(instance.chartData))
+    .map(instance => {
+      if (instance.Modality === CHART_MODALITY) {
+        return makeChartDataDisplaySet(instance, sopClassUids);
+      }
 
-    throw new Error('Unsupported modality');
-  });
+      throw new Error('Unsupported modality');
+    });
 
   return displaySets;
 }
