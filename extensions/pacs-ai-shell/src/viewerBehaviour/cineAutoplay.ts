@@ -24,6 +24,13 @@ export const AUTOPLAY_MODALITIES = ['US', 'XA'];
 
 const DEFAULT_FRAME_RATE = 24;
 
+/**
+ * Playback range. Cine renders a frame every 1000 / fps ms, so a header value
+ * (e.g. a Frame Time of 0.001 ms) must not set an unbounded rate.
+ */
+export const MIN_PLAYBACK_FRAME_RATE = 1;
+export const MAX_PLAYBACK_FRAME_RATE = 60;
+
 type DisplaySetLike = {
   displaySetInstanceUID?: string;
   Modality?: string;
@@ -36,8 +43,8 @@ export function shouldAutoplay(modality?: string): boolean {
   return typeof modality === 'string' && AUTOPLAY_MODALITIES.some(code => modality.includes(code));
 }
 
-/** Frames per second to play a display set at. */
-export function preferredFrameRate(displaySet?: DisplaySetLike): number {
+/** Frames per second a display set was acquired at, not capped for playback. */
+export function seriesFrameRate(displaySet?: DisplaySetLike): number {
   const resolved = resolveFrameRate(displaySet?.instance);
   if (resolved) {
     return roundFrameRate(resolved.fps);
@@ -47,6 +54,14 @@ export function preferredFrameRate(displaySet?: DisplaySetLike): number {
     return roundFrameRate(1000 / frameTime);
   }
   return DEFAULT_FRAME_RATE;
+}
+
+/** Frames per second to play a display set at. */
+export function preferredFrameRate(displaySet?: DisplaySetLike): number {
+  return Math.min(
+    Math.max(seriesFrameRate(displaySet), MIN_PLAYBACK_FRAME_RATE),
+    MAX_PLAYBACK_FRAME_RATE
+  );
 }
 
 /**
