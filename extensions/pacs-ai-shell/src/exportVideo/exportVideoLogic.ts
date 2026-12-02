@@ -3,7 +3,7 @@
  * viewports can be exported, frame range, frame rate, output size, crop and
  * encoder choice. The tool itself is in ExportVideoDialog / frameCapture.
  */
-import { preferredFrameRate } from '../viewerBehaviour/cineAutoplay';
+import { seriesFrameRate } from '../viewerBehaviour/cineAutoplay';
 
 /** Cine loops are exported for these modalities (as the cine autoplay). */
 export const EXPORT_VIDEO_MODALITIES = ['US', 'XA'];
@@ -51,7 +51,7 @@ export function isExportableDisplaySet(displaySet?: DisplaySetLike): boolean {
 
 /** The export's default frame rate: the series' (Cine Rate, Frame Time, ...). */
 export function defaultFps(displaySet?: DisplaySetLike): number {
-  return preferredFrameRate(displaySet as Parameters<typeof preferredFrameRate>[0]);
+  return seriesFrameRate(displaySet as Parameters<typeof seriesFrameRate>[0]);
 }
 
 export function clampFps(fps: number): number {

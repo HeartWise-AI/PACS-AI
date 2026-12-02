@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { useCine } from '@ohif/ui-next';
 import { Enums, eventTarget, cache } from '@cornerstonejs/core';
 import { useAppConfig } from '@state';
+import { clampCineFrameRate, MAX_SERIES_FRAME_RATE } from '../../utils/clampCineFrameRate';
 
 function WrappedCinePlayer({
   enabledVPElement,
@@ -24,7 +25,7 @@ function WrappedCinePlayer({
     }
 
     const { isPlaying = false, frameRate = 24 } = cines[viewportId];
-    const validFrameRate = Math.max(frameRate, 1);
+    const validFrameRate = clampCineFrameRate(frameRate);
 
     return isPlaying
       ? cineService.playClip(enabledVPElement, { framesPerSecond: validFrameRate, viewportId })
@@ -48,7 +49,7 @@ function WrappedCinePlayer({
         // So a bit of math to get the actual frame rate.
         // PACS-AI: keep one decimal under 10 fps (133 ms -> 7.5 fps, not 8);
         // pacs-ai-shell's cineFrameRate.ts rounds the same way.
-        const fps = 1000 / displaySet.FrameRate;
+        const fps = clampCineFrameRate(1000 / displaySet.FrameRate, MAX_SERIES_FRAME_RATE);
         frameRate = fps >= 10 ? Math.round(fps) : Math.round(fps * 10) / 10;
         isPlaying ||= !!appConfig.autoPlayCine;
       }
