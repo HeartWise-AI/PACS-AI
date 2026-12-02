@@ -10,7 +10,13 @@ module.exports = {
     '^@ohif/core/src$': '<rootDir>/../../platform/core/src/index.ts',
     '^@ohif/core/src/(.*)$': '<rootDir>/../../platform/core/src/$1',
     '@ohif/(.*)': '<rootDir>/../../platform/$1/src',
+    '^@state$': '<rootDir>/../../platform/app/src/state/index.js',
   },
+  testMatch: [
+    '<rootDir>/src/**/*.test.js',
+    '<rootDir>/src/**/*.test.ts',
+    '<rootDir>/src/**/*.test.tsx',
+  ],
   // rootDir: "../.."
   // testMatch: [
   //   //`<rootDir>/platform/${pack.name}/**/*.spec.js`
