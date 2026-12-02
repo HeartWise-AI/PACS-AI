@@ -17,7 +17,12 @@ import type {
   LutPresentation,
 } from '../../../types/Presentation';
 import type { StackViewportData, VolumeViewportData } from '../../../types/CornerstoneCacheService';
-import type { IViewportBackend, StackMountContext, VolumeMountContext } from './IViewportBackend';
+import type {
+  IViewportBackend,
+  OtherMountDisplaySet,
+  StackMountContext,
+  VolumeMountContext,
+} from './IViewportBackend';
 import type { IViewportServiceInternals } from './IViewportServiceInternals';
 import { DataIdRegistry, type DataIdPayload } from './dataIdRegistry';
 
@@ -390,10 +395,8 @@ export class NextViewportBackend implements IViewportBackend {
    * we resolve from the WADO_WEB_CLIENT metadata exactly as the legacy WSI adapter
    * does. Ref-counted via the registry (§4.7).
    */
-  async mountOther(
-    viewport: Types.IViewport,
-    displaySet: { displaySetInstanceUID: string; imageIds: string[] }
-  ): Promise<void> {
+  async mountOther(viewport: Types.IViewport, displaySet: OtherMountDisplaySet): Promise<void> {
+    await displaySet.getVideoUrl?.();
     const dataId = displaySet.displaySetInstanceUID;
     const imageId = displaySet.imageIds[0];
     const isWsi = (viewport as { type?: string }).type === csEnums.ViewportType.WHOLE_SLIDE_NEXT;

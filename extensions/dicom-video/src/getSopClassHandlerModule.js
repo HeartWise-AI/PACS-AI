@@ -7,16 +7,12 @@ const SOP_CLASS_UIDS = {
   VIDEO_MICROSCOPIC_IMAGE_STORAGE: '1.2.840.10008.5.1.4.1.1.77.1.2.1',
   VIDEO_PHOTOGRAPHIC_IMAGE_STORAGE: '1.2.840.10008.5.1.4.1.1.77.1.4.1',
   VIDEO_ENDOSCOPIC_IMAGE_STORAGE: '1.2.840.10008.5.1.4.1.1.77.1.1.1',
-  /** Need to use fallback, could be video or image */
+  /** Video only when encoded with one of the supported video transfer syntaxes */
   SECONDARY_CAPTURE_IMAGE_STORAGE: '1.2.840.10008.5.1.4.1.1.7',
   MULTIFRAME_TRUE_COLOR_SECONDARY_CAPTURE_IMAGE_STORAGE: '1.2.840.10008.5.1.4.1.1.7.4',
 };
 
 const sopClassUids = Object.values(SOP_CLASS_UIDS);
-const secondaryCaptureSopClassUids = [
-  SOP_CLASS_UIDS.SECONDARY_CAPTURE_IMAGE_STORAGE,
-  SOP_CLASS_UIDS.MULTIFRAME_TRUE_COLOR_SECONDARY_CAPTURE_IMAGE_STORAGE,
-];
 
 const SupportedTransferSyntaxes = {
   MPEG4_AVC_264_HIGH_PROFILE: '1.2.840.10008.1.2.4.102',
@@ -30,28 +26,52 @@ const SupportedTransferSyntaxes = {
 
 const supportedTransferSyntaxUIDs = Object.values(SupportedTransferSyntaxes);
 
+/**
+ * Returns a loader that retrieves the video once per display set and publishes
+ * the resulting URL as the rendered URL cornerstone's video viewports play.
+ * The rendered retrieve fetches with the session authorization and returns a
+ * blob URL, because a media element cannot attach request headers itself.
+ */
+function createGetVideoUrl(dataSource, videoUrlParams, imageId) {
+  let videoUrlPromise;
+
+  const retrieveVideoUrl = async () => {
+    if (!dataSource.retrieve.renderedURL) {
+      return dataSource.retrieve.directURL(videoUrlParams);
+    }
+    const { url } = await dataSource.retrieve.renderedURL(videoUrlParams);
+    return url;
+  };
+
+  return () => {
+    if (!videoUrlPromise) {
+      videoUrlPromise = retrieveVideoUrl().then(url => {
+        if (!url) {
+          throw new Error(`Unable to retrieve video for ${imageId}`);
+        }
+        csUtils.genericMetadataProvider.add(imageId, {
+          type: 'imageUrlModule',
+          metadata: { rendered: url },
+        });
+        return url;
+      });
+      videoUrlPromise.catch(() => {
+        videoUrlPromise = undefined;
+      });
+    }
+    return videoUrlPromise;
+  };
+}
+
 const _getDisplaySetsFromSeries = (instances, servicesManager, extensionManager) => {
   const dataSource = extensionManager.getActiveDataSource()[0];
   const thumbnailSrc = null;
-  console.warn('dataSource=', dataSource);
   return instances
     .filter(metadata => {
       const tsuid =
         metadata.AvailableTransferSyntaxUID || metadata.TransferSyntaxUID || metadata['00083002'];
 
-      if (supportedTransferSyntaxUIDs.includes(tsuid)) {
-        return true;
-      }
-
-      if (metadata.SOPClassUID === SOP_CLASS_UIDS.VIDEO_PHOTOGRAPHIC_IMAGE_STORAGE) {
-        return true;
-      }
-
-      // Assume that an instance with one of the secondary capture SOPClassUIDs and
-      // with at least 90 frames (i.e. typically 3 seconds of video) is indeed a video.
-      return (
-        secondaryCaptureSopClassUids.includes(metadata.SOPClassUID) && metadata.NumberOfFrames >= 90
-      );
+      return supportedTransferSyntaxUIDs.includes(tsuid);
     })
     .map(instance => {
       const { Modality, SOPInstanceUID, SeriesDescription = 'VIDEO', imageId } = instance;
@@ -63,10 +83,7 @@ const _getDisplaySetsFromSeries = (instances, servicesManager, extensionManager)
         tag: 'PixelData',
         url,
       };
-      const videoUrl = dataSource.retrieve.directURL(videoUrlParams);
-      const getVideoUrl = dataSource.retrieve.renderedURL
-        ? options => dataSource.retrieve.renderedURL({ ...videoUrlParams, url: videoUrl }, options)
-        : undefined;
+      const getVideoUrl = createGetVideoUrl(dataSource, videoUrlParams, imageId);
       const displaySet = {
         //plugin: id,
         Modality,
@@ -80,7 +97,6 @@ const _getDisplaySetsFromSeries = (instances, servicesManager, extensionManager)
         SOPClassHandlerId,
         referencedImages: null,
         measurements: null,
-        videoUrl,
         getVideoUrl,
         viewportType: csEnums.ViewportType.VIDEO,
         instances: [instance],
@@ -95,10 +111,6 @@ const _getDisplaySetsFromSeries = (instances, servicesManager, extensionManager)
         supportsWindowLevel: true,
         label: SeriesDescription || `${i18n.t('Series')} ${SeriesNumber} - ${i18n.t(Modality)}`,
       };
-      csUtils.genericMetadataProvider.add(imageId, {
-        type: 'imageUrlModule',
-        metadata: { rendered: videoUrl },
-      });
       return displaySet;
     });
 };

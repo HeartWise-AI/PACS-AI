@@ -47,6 +47,7 @@ ENV PATH=/usr/src/app/node_modules/.bin:$PATH
 # the root package.json's "preinstall" script runs during `pnpm install`.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc preinstall.js ./
 COPY --parents ./extensions/*/package.json ./modes/*/package.json ./platform/*/package.json ./
+COPY patches/ ./patches/
 # Not --frozen-lockfile, as upstream: the build context excludes platform/docs,
 # so the lockfile's docs importer has no manifest here and pnpm drops it. CI
 # (pacs-ai-self-hosted-unit-tests*.yml) installs with --frozen-lockfile.

@@ -58,6 +58,14 @@ export interface VolumeMountContext {
   presentations: Presentations;
 }
 
+/** A video or whole-slide display set mounted through mountOther. */
+export interface OtherMountDisplaySet {
+  displaySetInstanceUID: string;
+  imageIds: string[];
+  /** Retrieves the video and publishes its rendered URL; rejects when it cannot. */
+  getVideoUrl?: () => Promise<string>;
+}
+
 /**
  * Selects how OHIF drives cornerstone viewports (migration plan §4.3). One
  * implementation is chosen ONCE, lazily on first use (a `get backend()` getter on
@@ -126,10 +134,7 @@ export interface IViewportBackend {
    * afterwards). Legacy keys the displaySetId off imageIds[0]; next registers
    * the family-specific dataId first.
    */
-  mountOther(
-    viewport: Types.IViewport,
-    displaySet: { displaySetInstanceUID: string; imageIds: string[] }
-  ): Promise<void>;
+  mountOther(viewport: Types.IViewport, displaySet: OtherMountDisplaySet): Promise<void>;
 
   /**
    * Re-mounts changed viewport data onto an existing viewport (updateViewport),
