@@ -12,7 +12,12 @@ import type {
   LutPresentation,
 } from '../../../types/Presentation';
 import type { StackViewportData, VolumeViewportData } from '../../../types/CornerstoneCacheService';
-import type { IViewportBackend, StackMountContext, VolumeMountContext } from './IViewportBackend';
+import type {
+  IViewportBackend,
+  OtherMountDisplaySet,
+  StackMountContext,
+  VolumeMountContext,
+} from './IViewportBackend';
 import type { IViewportServiceInternals } from './IViewportServiceInternals';
 import { DataIdRegistry } from './dataIdRegistry';
 
@@ -124,10 +129,8 @@ export class LegacyViewportBackend implements IViewportBackend {
     return viewport.setEcg(imageId);
   }
 
-  async mountOther(
-    viewport: Types.IViewport,
-    displaySet: { displaySetInstanceUID: string; imageIds: string[] }
-  ): Promise<void> {
+  async mountOther(viewport: Types.IViewport, displaySet: OtherMountDisplaySet): Promise<void> {
+    await displaySet.getVideoUrl?.();
     // CS3D's "redo viewports" replaced setDataIds with the generic
     // setDisplaySets({ displaySetId }) API; the legacy adapters key off
     // imageIds[0] as the displaySetId, so do the same here.

@@ -578,12 +578,22 @@ class CornerstoneViewportService
     // The broadcast event here ensures that listeners have a valid, up to date
     // viewport to access.  Doing it too early can result in exceptions or
     // invalid data.
-    displaySetPromise.then(() => {
-      this._broadcastEvent(this.EVENTS.VIEWPORT_DATA_CHANGED, {
-        viewportData,
-        viewportId,
-      });
-    });
+    displaySetPromise.then(
+      () => {
+        this._broadcastEvent(this.EVENTS.VIEWPORT_DATA_CHANGED, {
+          viewportData,
+          viewportId,
+        });
+      },
+      error => {
+        console.error(`Failed to load viewport ${viewportId}`, error);
+        this.servicesManager.services.uiNotificationService.show({
+          title: 'Error loading viewport',
+          message: error?.message,
+          type: 'error',
+        });
+      }
+    );
   }
 
   public getViewportOptions(viewportId: string): ViewportOptions {
