@@ -289,13 +289,16 @@ export default function ModeRoute({
         panelService.addPanels(panelService.PanelPosition.Right, resolvedRightPanels);
       }
 
-      // use the URL hangingProtocolId if it exists, otherwise use the one
-      // defined in the mode configuration
-      const hangingProtocolIdToUse = hangingProtocolService.getProtocolById(
+      // use the URL hangingProtocolId if it names a registered protocol,
+      // otherwise use the one defined in the mode configuration
+      const runTimeProtocolId = getRegisteredProtocolId(
+        hangingProtocolService,
         runTimeHangingProtocolId
-      )
-        ? runTimeHangingProtocolId
-        : hangingProtocol;
+      );
+      const hangingProtocolIdToUse =
+        runTimeProtocolId && hangingProtocolService.getProtocolById(runTimeProtocolId)
+          ? runTimeProtocolId
+          : hangingProtocol;
 
       // Determine the index of the stageId if the hangingProtocolIdToUse is defined
       const stageIndex = Array.isArray(hangingProtocolIdToUse)
@@ -468,6 +471,31 @@ export default function ModeRoute({
       )}
     </ImageViewerProvider>
   );
+}
+
+/**
+ * Returns the key a protocol is registered under for a requested id, matched
+ * exactly first and then case insensitively, or undefined when no registered
+ * protocol has that id. `getProtocolById` throws for unknown ids, so ids from
+ * the URL are resolved here before being looked up.
+ */
+function getRegisteredProtocolId(
+  hangingProtocolService: AppTypes.HangingProtocolService,
+  protocolId: string | null
+): string | undefined {
+  if (!protocolId) {
+    return;
+  }
+  const { protocols } = hangingProtocolService;
+  if (protocols.has(protocolId)) {
+    return protocolId;
+  }
+  const lowerCaseId = protocolId.toLowerCase();
+  for (const key of protocols.keys()) {
+    if (key.toLowerCase() === lowerCaseId) {
+      return key;
+    }
+  }
 }
 
 /**
