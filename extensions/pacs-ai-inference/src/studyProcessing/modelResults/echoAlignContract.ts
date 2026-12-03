@@ -1,8 +1,14 @@
-// EchoAlign (research use only, CC BY-NC 4.0): MBZUAI BioMedIA / iCardio.ai / DKFZ,
+// EchoAlign (CC BY-NC 4.0): MBZUAI BioMedIA / iCardio.ai / DKFZ,
 // arXiv:2611.27517. PACS-AI runs the authors' released linear probes on the study
-// embedding (model-examples/EchoAlign). The result is presented with the PanEcho layout,
-// plus a research-use banner.
-export const ECHO_ALIGN_MODEL_NAME = 'EchoAlign (research use only)';
+// embedding (model-examples/EchoAlign). The result is presented with the PanEcho layout.
+export const ECHO_ALIGN_MODEL_NAME = 'EchoAlign';
+// Up to 0.1.7 the model was named "EchoAlign (research use only)"; results stored under that name
+// still render as EchoAlign.
+export const ECHO_ALIGN_MODEL_NAMES: readonly string[] = [ECHO_ALIGN_MODEL_NAME, 'EchoAlign (research use only)'];
+
+export function isEchoAlignModelName(name: string | null | undefined): boolean {
+  return typeof name === 'string' && ECHO_ALIGN_MODEL_NAMES.includes(name);
+}
 export const ECHO_ALIGN_SUPPORTED_RELEASE_LINES = ['0.1'] as const;
 
 export function isSupportedEchoAlignVersion(version: string | null | undefined): boolean {

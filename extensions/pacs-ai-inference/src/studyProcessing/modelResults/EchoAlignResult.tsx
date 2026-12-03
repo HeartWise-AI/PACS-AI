@@ -28,21 +28,6 @@ export function buildEchoAlignReport(
   return buildReport(ECHO_ALIGN_MODEL_NAME, rawResult(payload), measured, patientSex);
 }
 
-export function EchoAlignResearchBanner() {
-  const { t } = useTranslation('StudyList');
-  return (
-    <p
-      className="mb-5 rounded-lg bg-[#b00020] px-4 py-3 text-sm font-bold text-white"
-      role="note"
-      data-testid="echoalign-research-banner"
-    >
-      {t('EchoAlignResearchBanner', {
-        defaultValue: 'Research use only — EchoAlign (CC BY-NC 4.0), not for clinical decisions',
-      })}
-    </p>
-  );
-}
-
 export function EchoAlignResult({
   payload,
   modelName,
@@ -62,7 +47,6 @@ export function EchoAlignResult({
       aria-labelledby="echoalign-result-title"
       data-testid="echoalign-result"
     >
-      <EchoAlignResearchBanner />
 
       <EchoModelResultMetadata
         modelName={modelName}

@@ -19,7 +19,6 @@ The PanEcho (1.1.x / 1.2.x) and EchoAlign (0.1.x) drawers show one structured ec
    "discordant"; measured normal + AI positive: no conclusion line, a section note instead). No positive
    finding: "No significant abnormality detected (measured + AI)".
 
-EchoAlign keeps its research-use banner at the very top.
 
 ## Source of truth
 

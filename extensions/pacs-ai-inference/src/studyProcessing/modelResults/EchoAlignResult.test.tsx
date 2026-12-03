@@ -56,13 +56,14 @@ describe('EchoAlignResult structured report', () => {
       <EchoAlignResult
         payload={payload}
         measured={measured}
-        modelName="EchoAlign (research use only)"
-        modelVersion="0.1.6"
+        modelName="EchoAlign"
+        modelVersion="0.1.8"
         status="completed"
       />
     );
     const result = container.querySelector('[data-testid="echoalign-result"]')!;
-    expect(result.firstElementChild?.getAttribute('data-testid')).toBe('echoalign-research-banner');
+    expect(container.querySelector('[data-testid="echoalign-research-banner"]')).toBeNull();
+    expect(result.textContent).not.toContain('Research use only');
     expect(container.querySelector('[data-testid="echoalign-as-screening"]')).toBeNull();
     const av = container.querySelector('[data-testid="echo-report-section-av"]')!;
     expect(av.querySelector('[data-testid="echo-report-as-grade"]')).not.toBeNull();
@@ -92,7 +93,7 @@ describe('EchoAlignResult structured report', () => {
 });
 
 describe('EchoAlign skipped studies', () => {
-  test('say why the model did not run, with the banner and no findings', () => {
+  test('say why the model did not run, with no findings (a result stored under the former name)', () => {
     const skipped = parseEchoAlignResultPayload({
       diagnosis: '[Research use only] Not run: transesophageal echo (TEE) is not supported',
       predictions: {
@@ -108,7 +109,7 @@ describe('EchoAlign skipped studies', () => {
     const { container } = render(
       <EchoAlignResult payload={skipped} modelName="EchoAlign (research use only)" modelVersion="0.1.5" status="completed" />
     );
-    expect(container.querySelector('[data-testid="echoalign-research-banner"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="echoalign-research-banner"]')).toBeNull();
     expect(container.querySelector('[data-testid="echoalign-skip-reason"]')?.textContent).toContain('transesophageal');
     expect(container.querySelector('[data-testid="echoalign-partial-empty"]')).toBeNull();
     expect(container.querySelector('[data-testid="echo-structured-report"]')).toBeNull();

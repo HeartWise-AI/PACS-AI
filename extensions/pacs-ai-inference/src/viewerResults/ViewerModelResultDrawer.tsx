@@ -13,7 +13,7 @@ import ViewerModelResultFeedback from './ViewerModelResultFeedback';
 import ViewerRunLabels from './ViewerRunLabels';
 import { useStoredJobResult } from './useStoredJobResult';
 import { EchoSrCompactSummary } from '../studyProcessing/modelResults/EchoSrResult';
-import { ECHO_ALIGN_MODEL_NAME } from '../studyProcessing/modelResults/echoAlignContract';
+import { ECHO_ALIGN_MODEL_NAMES } from '../studyProcessing/modelResults/echoAlignContract';
 import {
   ECHO_SR_MODEL_NAME,
   parseEchoSrResultPayload,
@@ -60,13 +60,13 @@ export interface ViewerModelResultDrawerProps {
 }
 
 // Echo AI models whose drawer uses the study's measured SR values.
-const MEASURED_FIRST_MODELS = new Set(['PanEcho', 'EchoPrime', ECHO_ALIGN_MODEL_NAME]);
+const MEASURED_FIRST_MODELS = new Set(['PanEcho', 'EchoPrime', ...ECHO_ALIGN_MODEL_NAMES]);
 // Structured echo report (sections by structure, measured values interleaved, conclusion):
 // the measured values go into the report instead of the block above it.
-const STRUCTURED_REPORT_MODELS = new Set(['PanEcho', ECHO_ALIGN_MODEL_NAME]);
+const STRUCTURED_REPORT_MODELS = new Set(['PanEcho', ...ECHO_ALIGN_MODEL_NAMES]);
 // Shown with their structured template, even when the model can render an HTML report: the
 // template interleaves the measured SR values, which the model's HTML report cannot load.
-const STRUCTURED_FIRST_MODELS = new Set(['PanEcho', ECHO_ALIGN_MODEL_NAME]);
+const STRUCTURED_FIRST_MODELS = new Set(['PanEcho', ...ECHO_ALIGN_MODEL_NAMES]);
 
 // The drawer title: study-service results get a readable name.
 export function viewerResultTitle(

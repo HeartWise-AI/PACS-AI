@@ -142,7 +142,6 @@
   "AIMenuChooseSeries": "Choose the series and run",
   "AIMenuSeries": "Series…",
   "AIMenuNeedsSeries": "Series to choose first",
-  "AIMenuResearch": "Research",
   "AIMenuMoreExams": "+{{count}}",
   "AIMenuSectionRun_one": "Run · {{count}} compatible",
   "AIMenuSectionRun_other": "Run · {{count}} compatible",

@@ -59,7 +59,6 @@ const modalityBadgeClass = (modality: string) =>
   `shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wide ${
     MODALITY_BADGE[modality] ?? 'bg-white/10 text-white/80'
   }`;
-const isResearchModel = (model: { modelName?: string }) => /research/i.test(model.modelName || '');
 const Spinner = ({ size = 10 }: { size?: number }) => (
   <span
     aria-hidden="true"
@@ -627,14 +626,6 @@ const AIModelButton = ({
     <span className="flex min-w-0 items-center gap-1.5">
       <span className="truncate text-[13px] font-semibold">{t(model.modelName)}</span>
       <span className="shrink-0 text-[11px] text-[#A9B0A8]">{model.version}</span>
-      {isResearchModel(model) && (
-        <span
-          className="shrink-0 rounded border border-[#6A3443] px-1 text-[9px] font-bold uppercase text-[#F4A0B4]"
-          data-testid="ai-menu-research-badge"
-        >
-          {t('AIMenuResearch')}
-        </span>
-      )}
     </span>
   );
 
