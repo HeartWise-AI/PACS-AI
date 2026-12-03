@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import UploadExamType from './UploadExamType';
+import UploadExamType, { reloadAndAnalyse } from './UploadExamType';
+import { consumeAiAutoRunGrant } from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
 
 const mockGetUploads = jest.fn();
 const mockChange = jest.fn();
@@ -72,6 +73,7 @@ describe('UploadExamType', () => {
     fireEvent.click(screen.getByTestId('ai-menu-upload-exam-type-apply'));
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
     expect(mockChange).toHaveBeenCalledWith('2.25.1', 'US');
+    expect(onChanged).toHaveBeenCalledWith('2.25.1');
   });
 
   it('says so when the change fails', async () => {
@@ -91,5 +93,20 @@ describe('UploadExamType', () => {
     fireEvent.click(screen.getByTestId('ai-menu-upload-exam-type-apply'));
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it('reloads with a one-time aiAutoRun nonce armed for the study, not aiAutoRun=1', () => {
+    window.sessionStorage.clear();
+    const assign = jest.fn();
+    reloadAndAnalyse('2.25.7', assign);
+    expect(assign).toHaveBeenCalledTimes(1);
+    const path: string = assign.mock.calls[0][0];
+    const params = new URLSearchParams(path.split('?')[1]);
+    expect(params.get('aiAutoRun')).not.toBe('1');
+    expect(params.get('aiChat')).toBe('1');
+    window.history.replaceState(null, '', path);
+    expect(consumeAiAutoRunGrant()).toBe('2.25.7');
+    window.history.replaceState(null, '', path);
+    expect(consumeAiAutoRunGrant()).toBeNull();
   });
 });
