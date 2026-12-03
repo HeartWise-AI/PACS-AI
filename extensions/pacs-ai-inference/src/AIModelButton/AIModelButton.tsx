@@ -16,11 +16,7 @@ import { useTranslation } from 'react-i18next';
 import aiModelsIcon from '../assets/icons/ai-models-white.png';
 import playerPlayIcon from '../assets/icons/player-play-gradient.png';
 import inferenceRepository from '@pacs-ai/extension-core/src/api/inferenceRepository';
-import {
-  AI_AUTORUN_PARAM,
-  consumeViewerFlag,
-  urlStudyInstanceUID,
-} from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
+import { consumeAiAutoRunGrant } from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
 import {
   GetInferenceAvailableModelsResponse,
   PredictInferenceModelHTMLResponse,
@@ -29,6 +25,7 @@ import {
   PredictInferenceModelWebappResponse,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import JSONOutputModeModal from '../JSONOutputModeModal';
+import UploadExamType from './UploadExamType';
 import WebappOutputModeModal from '../WebappOutputModeModal';
 import HTMLOutputModeModal from '../HTMLOutputModeModal';
 import PDFOutputModeModal from '../PDFOutputModeModal';
@@ -910,16 +907,17 @@ const AIModelButton = ({
     }
   };
 
-  // "Analyse with AI" after an upload (viewer opened with aiAutoRun=1): every
-  // model that fits the uploaded exam runs once, sleeping ones are woken, and
-  // the first result opens by itself (openWhenReady).
+  // "Analyse with AI" after an upload (viewer opened with the aiAutoRun nonce
+  // this tab armed): every model that fits the uploaded exam runs once,
+  // sleeping ones are woken, and the first result opens by itself (openWhenReady).
   const autoRunStudyRef = useRef<string | null>(null);
   const [autoRunReady, setAutoRunReady] = useState(false);
   useEffect(() => {
-    if (!consumeViewerFlag(AI_AUTORUN_PARAM)) {
+    const grantedStudyUID = consumeAiAutoRunGrant();
+    if (!grantedStudyUID) {
       return;
     }
-    autoRunStudyRef.current = urlStudyInstanceUID();
+    autoRunStudyRef.current = grantedStudyUID;
     void Promise.resolve()
       .then(() => inferenceRepository.GetInferenceAvailableModels({ includeSleeping: true }))
       .then(response => setSleepingModels((response?.data ?? []).filter(isSleepingModel)))
@@ -1524,6 +1522,12 @@ const AIModelButton = ({
               </div>
               {renderExamChips()}
               {renderExamCard()}
+              {selectedInfo && !selectedInfo.section.onPacs && (
+                <UploadExamType
+                  studyInstanceUID={selectedInfo.section.studyInstanceUID}
+                  modality={mainModality(selectedInfo.section.modality)}
+                />
+              )}
             </div>
             <div
               className="min-h-0 flex-1 overflow-y-auto border-t border-[#2E3434] px-2.5 pb-2"
