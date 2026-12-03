@@ -1165,6 +1165,9 @@ importers:
       '@pacs-ai/ui':
         specifier: workspace:*
         version: link:../pacs-ai-ui
+      dcmjs:
+        specifier: 0.52.0
+        version: 0.52.0
       dicom-data-dictionary:
         specifier: ^0.3.1
         version: 0.3.1

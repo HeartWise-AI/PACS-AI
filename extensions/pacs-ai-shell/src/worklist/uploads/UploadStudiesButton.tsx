@@ -13,7 +13,7 @@ import {
 } from './uploadsModel';
 import {
   decodeImageFile,
-  IMAGE_MODALITIES,
+  detectImageModality,
   isPlainImage,
   newUploadStudy,
   secondaryCaptureFile,
@@ -21,13 +21,18 @@ import {
   type UploadStudyIds,
 } from './imageToDicom';
 import { readStudyInstanceUID } from './dicomStudyUid';
+import {
+  anonymizeDicom,
+  newAnonymizationSession,
+  type AnonymizationSession,
+} from './anonymizeDicom';
 import { collectDroppedFiles, dragHasFiles } from './droppedFiles';
 
 type FileStatus =
   | { state: 'waiting' }
   | { state: 'uploading'; percent: number }
   | { state: 'done' }
-  | { state: 'failed'; failure: UploadFailure | 'badImage' };
+  | { state: 'failed'; failure: UploadFailure | 'badImage' | 'anonymizeFailed' };
 
 interface UploadItem {
   id: number;
@@ -64,6 +69,28 @@ async function convertImage(
   }
 }
 
+/** The de-identified copy; null when the file cannot be anonymized (it is then not uploaded). */
+function anonymizeOrNull(buffer: ArrayBuffer, session: AnonymizationSession): ArrayBuffer | null {
+  try {
+    return anonymizeDicom(buffer, session);
+  } catch (error) {
+    return null;
+  }
+}
+
+/** The exam type of a batch of images, read from its first image (DX if unreadable). */
+async function detectBatchModality(files: File[]): Promise<ImageModality> {
+  const first = files.find(isPlainImage);
+  if (!first) {
+    return 'OT';
+  }
+  try {
+    return detectImageModality(first.name, await decodeImageFile(first));
+  } catch (error) {
+    return 'DX';
+  }
+}
+
 const isDicomDirIndex = (file: File) => file.name.toUpperCase() === 'DICOMDIR';
 
 const MODALITY_LABELS: Record<ImageModality, { key: string; defaultValue: string }> = {
@@ -88,8 +115,9 @@ export interface UploadStudiesButtonProps {
  * the `studies.upload` permission and a data source with dicomUploadEnabled.
  *
  * As on harrison.ai, files can also be dropped anywhere on the work list:
- * DICOM files or folders, and plain images (PNG, JPEG), which become one
- * anonymous study. When the upload is done, "Analyse with AI" opens the study
+ * DICOM files or folders, de-identified in the browser first (default), and
+ * plain images (PNG, JPEG), which become one anonymous study of the exam type
+ * detected from the file name or the pixels. When the upload is done, "Analyse with AI" opens the study
  * in the viewer, runs the models that fit it and opens the chat.
  */
 export function UploadStudiesButton({
@@ -103,9 +131,12 @@ export function UploadStudiesButton({
   const [isOpen, setIsOpen] = useState(false);
   const [items, setItems] = useState<UploadItem[]>([]);
   const [running, setRunning] = useState(false);
-  // Dropped files that hold images: waiting for the exam type.
-  const [pendingFiles, setPendingFiles] = useState<File[] | null>(null);
-  const [modality, setModality] = useState<ImageModality>('DX');
+  // Exam type found for the dropped images (shown, never asked).
+  const [imageModality, setImageModality] = useState<ImageModality | null>(null);
+  // DICOM files are de-identified in the browser before upload (default).
+  const [anonymize, setAnonymize] = useState(true);
+  const anonymizeRef = useRef(anonymize);
+  anonymizeRef.current = anonymize;
   const [studies, setStudies] = useState<string[]>([]);
   const [autoAnalyse, setAutoAnalyse] = useState(true);
   const [dragging, setDragging] = useState(false);
@@ -120,23 +151,29 @@ export function UploadStudiesButton({
   }, []);
 
   const runUpload = useCallback(
-    async (files: File[], imageModality: ImageModality | null) => {
-      const imageStudy = imageModality ? newUploadStudy() : null;
+    async (files: File[]) => {
+      const hasImages = files.some(isPlainImage);
+      setItems([]);
+      setStudies([]);
+      setImageModality(null);
+      setRunning(true);
+      const detected = hasImages ? await detectBatchModality(files) : null;
+      setImageModality(detected);
+      const imageStudy = detected ? newUploadStudy() : null;
+      const session = newAnonymizationSession();
+      const anonymizeFiles = anonymizeRef.current;
       let imageNumber = 0;
       const batch: UploadItem[] = files.map((file, index) => ({
         id: index,
         file,
         status: { state: 'waiting' },
-        ...(imageStudy && imageModality && isPlainImage(file)
+        ...(imageStudy && detected && isPlainImage(file)
           ? {
-              image: { study: imageStudy, instanceNumber: ++imageNumber, modality: imageModality },
+              image: { study: imageStudy, instanceNumber: ++imageNumber, modality: detected },
             }
           : {}),
       }));
-      setPendingFiles(null);
       setItems(batch);
-      setStudies([]);
-      setRunning(true);
       const controller = new AbortController();
       abortRef.current = controller;
       let next = 0;
@@ -168,6 +205,14 @@ export function UploadStudiesButton({
                 failed += 1;
                 setStatus(item.id, { state: 'failed', failure: 'notDicom' });
                 continue;
+              }
+              if (anonymizeFiles) {
+                buffer = anonymizeOrNull(buffer, session);
+                if (!buffer) {
+                  failed += 1;
+                  setStatus(item.id, { state: 'failed', failure: 'anonymizeFailed' });
+                  continue;
+                }
               }
             }
             setStatus(item.id, { state: 'uploading', percent: 0 });
@@ -225,7 +270,7 @@ export function UploadStudiesButton({
   const autoAnalyseRef = useRef(autoAnalyse);
   autoAnalyseRef.current = autoAnalyse;
 
-  /** Starts an upload, or first asks the exam type when plain images are among the files. */
+  /** Starts an upload; the exam type of plain images is detected, not asked. */
   const startUpload = useCallback(
     (fileList: FileList | File[] | null) => {
       const files = Array.from(fileList ?? []).filter(file => !isDicomDirIndex(file));
@@ -233,13 +278,7 @@ export function UploadStudiesButton({
         return;
       }
       setIsOpen(true);
-      if (files.some(isPlainImage)) {
-        setItems([]);
-        setStudies([]);
-        setPendingFiles(files);
-        return;
-      }
-      void runUpload(files, null);
+      void runUpload(files);
     },
     [runUpload]
   );
@@ -305,7 +344,7 @@ export function UploadStudiesButton({
     setRunning(false);
     setItems([]);
     setStudies([]);
-    setPendingFiles(null);
+    setImageModality(null);
     setIsOpen(false);
   };
 
@@ -323,13 +362,17 @@ export function UploadStudiesButton({
       case 'done':
         return t('UploadStatusDone', { defaultValue: 'Uploaded' });
       case 'failed':
-        return status.failure === 'badImage'
-          ? t('UploadErrorBadImage', { defaultValue: 'This image cannot be read.' })
-          : uploadFailureMessage(t, status.failure);
+        if (status.failure === 'badImage') {
+          return t('UploadErrorBadImage', { defaultValue: 'This image cannot be read.' });
+        }
+        if (status.failure === 'anonymizeFailed') {
+          return t('UploadErrorAnonymize', {
+            defaultValue: 'Could not be anonymized; not uploaded.',
+          });
+        }
+        return uploadFailureMessage(t, status.failure);
     }
   };
-
-  const imageCount = pendingFiles?.filter(isPlainImage).length ?? 0;
 
   return (
     <>
@@ -396,50 +439,7 @@ export function UploadStudiesButton({
             event.target.value = '';
           }}
         />
-        {pendingFiles ? (
-          <div data-testid="upload-image-step">
-            <p className="mb-3 text-sm text-white/80">
-              {t('UploadImagesExplained', {
-                count: imageCount,
-                defaultValue:
-                  '{{count}} image(s) will become one anonymous study. What kind of exam is it?',
-              })}
-            </p>
-            <div
-              className="mb-4 flex flex-wrap gap-2"
-              role="radiogroup"
-            >
-              {IMAGE_MODALITIES.map(option => (
-                <label
-                  key={option}
-                  className={`cursor-pointer rounded-lg border px-3 py-2 text-sm ${
-                    modality === option
-                      ? 'border-[#C8F03C] bg-[#C8F03C]/10 text-white'
-                      : 'border-white/15 text-white/70'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="upload-image-modality"
-                    className="sr-only"
-                    value={option}
-                    checked={modality === option}
-                    onChange={() => setModality(option)}
-                  />
-                  {t(MODALITY_LABELS[option].key, {
-                    defaultValue: MODALITY_LABELS[option].defaultValue,
-                  })}
-                </label>
-              ))}
-            </div>
-            <div className="flex justify-end gap-3">
-              <Button onClick={close}>{t('UploadCancel', { defaultValue: 'Cancel' })}</Button>
-              <Button onClick={() => void runUpload(pendingFiles, modality)}>
-                {t('UploadAndAnalyse', { defaultValue: 'Upload and analyse' })}
-              </Button>
-            </div>
-          </div>
-        ) : items.length === 0 ? (
+        {items.length === 0 ? (
           <div
             className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-white/20 px-4 py-8 text-center"
             data-testid="upload-drop-zone"
@@ -460,8 +460,20 @@ export function UploadStudiesButton({
                 {t('UploadChooseFolder', { defaultValue: 'Choose a folder' })}
               </Button>
             </div>
+            <label className="mt-1 flex items-center gap-2 text-xs text-white/70">
+              <input
+                type="checkbox"
+                data-testid="upload-anonymize"
+                checked={anonymize}
+                onChange={event => setAnonymize(event.target.checked)}
+              />
+              {t('UploadAnonymize', {
+                defaultValue:
+                  'Anonymize DICOM files before upload (names and IDs removed, new UIDs)',
+              })}
+            </label>
             {onAnalyse && (
-              <label className="mt-1 flex items-center gap-2 text-xs text-white/70">
+              <label className="flex items-center gap-2 text-xs text-white/70">
                 <input
                   type="checkbox"
                   checked={autoAnalyse}
@@ -485,6 +497,19 @@ export function UploadStudiesButton({
                 defaultValue: '{{done}} of {{total}} files uploaded',
               })}
             </p>
+            {imageModality && (
+              <p
+                className="mb-2 text-xs text-white/60"
+                data-testid="upload-detected-modality"
+              >
+                {t('UploadDetectedModality', {
+                  type: t(MODALITY_LABELS[imageModality].key, {
+                    defaultValue: MODALITY_LABELS[imageModality].defaultValue,
+                  }),
+                  defaultValue: 'Images: {{type}} (detected automatically), anonymous study',
+                })}
+              </p>
+            )}
             <ul className="ohif-scrollbar max-h-[320px] overflow-y-auto rounded-lg border border-white/10">
               {items.map(item => (
                 <li
