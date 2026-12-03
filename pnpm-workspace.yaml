@@ -49,7 +49,7 @@ overrides:
   # upstream PRs land here too.
   commander: 8.3.0
   cross-env: 7.0.3
-  cross-spawn: 7.0.6
+  cross-spawn: 7.1.0
   dcmjs: 0.52.0
   path-to-regexp: 0.1.13
   nth-check: 2.1.1
@@ -87,17 +87,17 @@ overrides:
   # tslib@2 that modern packages (e.g. react-remove-scroll) need for
   # __spreadArray.
   tslib: 2.8.1
-  'ws@>=7.0.0 <7.5.11': 7.5.11
+  'ws@>=7.0.0 <7.5.14': 7.5.14
   'ws@>=8.0.0 <8.21.0': 8.21.0
   form-data: 4.0.6
   'minimatch@<3.1.4': 3.1.5
-  'minimatch@>=10.0.0 <10.2.3': 10.2.5
+  'minimatch@>=7.4.0 <11.0.8': 11.0.9
   'picomatch@<2.3.2': 2.3.2
   'picomatch@>=4.0.0 <4.0.4': 4.0.4
-  # websocket-driver <0.7.5 reaches the tree only via platform/docs
-  # (@docusaurus/core > webpack-dev-server > sockjs > faye-websocket). 0.7.5
-  # patches GHSA-xv26-6w52-cph6 (message corruption via protocol length headers).
-  'websocket-driver@<0.7.5': 0.7.5
+  # websocket-driver reaches the tree only via platform/docs
+  # (@docusaurus/core > webpack-dev-server > sockjs > faye-websocket). 0.8.2
+  # patches the 2026-12 memory-exhaustion and frame-corruption advisories.
+  'websocket-driver@<0.8.2': 0.8.2
   'adm-zip@<0.6.1': 0.6.1
   'brace-expansion@<1.1.22': 1.1.22
   'brace-expansion@>=2.0.0 <2.1.8': 2.1.8
@@ -147,5 +147,16 @@ overrides:
   # upstream entries above.
   moment: 2.31.0
   'webpack-dev-server@<5.2.7': 5.2.7
+  # Dependabot 2026-12-03. react-router 6.x is affected by the matchPath ReDoS
+  # and redirect advisories; only 7.18.3 is patched. Every PACS-AI/OHIF package
+  # moves to 7.18.3 together (a mixed 6/7 tree broke /login on p109). The 5.x
+  # copy belongs to docusaurus (docs site) and is left alone.
+  'react-router@>=6.0.0 <7.18.3': 7.18.3
+  'react-router-dom@>=6.0.0 <7.18.3': 7.18.3
+  'glob@>=9.0.0 <13.0.7': 13.0.7
+  'glob@>=13.0.7 <14.0.6': 14.0.6
+  'terser@<5.51.3': 5.51.4
+  'webpack-dev-middleware@<7.4.6': 7.4.6
+  'uuid@<11.1.1': 11.1.1
 patchedDependencies:
   '@cornerstonejs/core@5.6.8': patches/@cornerstonejs__core@5.6.8.patch

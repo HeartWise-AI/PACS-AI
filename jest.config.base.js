@@ -27,7 +27,8 @@ module.exports = {
     '^@cornerstonejs/([^/]+)$': '<rootDir>/../../node_modules/@cornerstonejs/$1/dist/esm',
   },
   // Setup
-  // setupFiles: ["jest-canvas-mock/lib/index.js"],
+  // react-router 7 reads TextEncoder when imported (jsdom lacks it).
+  setupFiles: [require('path').join(__dirname, 'jest.textEncoder.js')],
   // Coverage
   reporters: [
     'default',
