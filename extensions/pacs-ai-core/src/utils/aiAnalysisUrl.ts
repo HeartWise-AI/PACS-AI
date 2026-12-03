@@ -6,13 +6,31 @@ import { viewerPathForStudy } from './viewerUrl';
  * first result when it is ready and opens the chat. Two one-shot URL flags carry
  * that to the viewer; each is removed from the address bar once read, so a
  * reload does not start the runs again.
+ *
+ * Model runs start only for the tab that armed them: `aiAutoRun` carries a
+ * nonce that must match the one stored for that study in sessionStorage, so a
+ * link built elsewhere cannot start runs in the user's session.
  */
 export const AI_AUTORUN_PARAM = 'aiAutoRun';
 export const AI_CHAT_PARAM = 'aiChat';
+export const AI_AUTORUN_NONCE_STORAGE_KEY = 'pacsai.aiAutoRunNonce';
 
-/** `/viewer?StudyInstanceUIDs=…&aiAutoRun=1&aiChat=1` */
+type AiAutoRunGrant = { studyInstanceUID: string; nonce: string };
+
+const toBase64Url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+
+/** `/viewer?StudyInstanceUIDs=…&aiAutoRun=<nonce>&aiChat=1`; arms the nonce for this study. */
 export function aiAnalysisPath(studyInstanceUID: string): string {
-  const params = new URLSearchParams({ [AI_AUTORUN_PARAM]: '1', [AI_CHAT_PARAM]: '1' });
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  const nonce = toBase64Url(bytes);
+  const grant: AiAutoRunGrant = { studyInstanceUID, nonce };
+  window.sessionStorage.setItem(AI_AUTORUN_NONCE_STORAGE_KEY, JSON.stringify(grant));
+  const params = new URLSearchParams({ [AI_AUTORUN_PARAM]: nonce, [AI_CHAT_PARAM]: '1' });
   return `${viewerPathForStudy(studyInstanceUID)}&${params.toString()}`;
 }
 
@@ -35,6 +53,42 @@ export function consumeViewerFlag(name: string): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * The study the page's `aiAutoRun` nonce was armed for, or null. Takes the
+ * flag out of the URL; a matching grant is spent, so the nonce works once.
+ */
+export function consumeAiAutoRunGrant(): string | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    const url = new URL(window.location.href);
+    const presented = url.searchParams.get(AI_AUTORUN_PARAM);
+    if (presented === null) {
+      return null;
+    }
+    url.searchParams.delete(AI_AUTORUN_PARAM);
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${url.pathname}${url.search}${url.hash}`
+    );
+    const raw = window.sessionStorage.getItem(AI_AUTORUN_NONCE_STORAGE_KEY);
+    const grant = raw ? (JSON.parse(raw) as Partial<AiAutoRunGrant>) : null;
+    if (
+      !grant?.nonce ||
+      grant.nonce !== presented ||
+      grant.studyInstanceUID !== urlStudyInstanceUID()
+    ) {
+      return null;
+    }
+    window.sessionStorage.removeItem(AI_AUTORUN_NONCE_STORAGE_KEY);
+    return grant.studyInstanceUID;
+  } catch {
+    return null;
   }
 }
 

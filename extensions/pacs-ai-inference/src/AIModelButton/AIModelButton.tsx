@@ -16,11 +16,7 @@ import { useTranslation } from 'react-i18next';
 import aiModelsIcon from '../assets/icons/ai-models-white.png';
 import playerPlayIcon from '../assets/icons/player-play-gradient.png';
 import inferenceRepository from '@pacs-ai/extension-core/src/api/inferenceRepository';
-import {
-  AI_AUTORUN_PARAM,
-  consumeViewerFlag,
-  urlStudyInstanceUID,
-} from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
+import { consumeAiAutoRunGrant } from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
 import {
   GetInferenceAvailableModelsResponse,
   PredictInferenceModelHTMLResponse,
@@ -910,16 +906,17 @@ const AIModelButton = ({
     }
   };
 
-  // "Analyse with AI" after an upload (viewer opened with aiAutoRun=1): every
-  // model that fits the uploaded exam runs once, sleeping ones are woken, and
-  // the first result opens by itself (openWhenReady).
+  // "Analyse with AI" after an upload (viewer opened with the aiAutoRun nonce
+  // this tab armed): every model that fits the uploaded exam runs once,
+  // sleeping ones are woken, and the first result opens by itself (openWhenReady).
   const autoRunStudyRef = useRef<string | null>(null);
   const [autoRunReady, setAutoRunReady] = useState(false);
   useEffect(() => {
-    if (!consumeViewerFlag(AI_AUTORUN_PARAM)) {
+    const grantedStudyUID = consumeAiAutoRunGrant();
+    if (!grantedStudyUID) {
       return;
     }
-    autoRunStudyRef.current = urlStudyInstanceUID();
+    autoRunStudyRef.current = grantedStudyUID;
     void Promise.resolve()
       .then(() => inferenceRepository.GetInferenceAvailableModels({ includeSleeping: true }))
       .then(response => setSleepingModels((response?.data ?? []).filter(isSleepingModel)))
