@@ -52,6 +52,23 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ],
   },
   {
+    id: 'uploads',
+    label: 'Uploads',
+    permissions: [
+      {
+        id: Permission.STUDIES_UPLOAD,
+        label: 'Upload studies',
+        description:
+          'Upload DICOM studies from this computer. Uploads are private and deleted after 30 days.',
+      },
+      {
+        id: Permission.UPLOADS_VIEW_ALL,
+        label: 'See everyone’s uploads',
+        description: 'See the studies every member uploaded, not only one’s own.',
+      },
+    ],
+  },
+  {
     id: 'members',
     label: 'Members',
     permissions: [

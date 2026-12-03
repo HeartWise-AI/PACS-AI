@@ -115,6 +115,10 @@ window.config = {
           transform: url => url.replace('/pixeldata.mp4', '/rendered'),
         },
         omitQuotationForMultipartRequest: true,
+        // PACS-AI: STOW-RS through the API proxy. The work list's "Upload
+        // studies" button also needs the user's studies.upload permission;
+        // the gateway answers 403 without it.
+        dicomUploadEnabled: true,
         // No `queryLimit`: it limits OHIF's own study list
         // (useStudyListQuery), which PACS-AI does not use; our work list
         // queries the PACS-AI API.

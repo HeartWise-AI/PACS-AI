@@ -19,6 +19,20 @@ describe('permissions', () => {
     expect(GRANTABLE_PERMISSIONS.length + BASELINE_PERMISSIONS.length).toBe(ALL_PERMISSIONS.length);
   });
 
+  it('makes the upload permissions grantable and gives them to admins', () => {
+    expect(Permission.STUDIES_UPLOAD).toBe('studies.upload');
+    expect(Permission.UPLOADS_VIEW_ALL).toBe('uploads.view_all');
+    expect(GRANTABLE_PERMISSIONS).toEqual(
+      expect.arrayContaining(['studies.upload', 'uploads.view_all'])
+    );
+    const admin = normalizeUserAccess({ role: UserRole.OWNER });
+    expect(can(admin, Permission.STUDIES_UPLOAD)).toBe(true);
+    expect(can(admin, Permission.UPLOADS_VIEW_ALL)).toBe(true);
+    const user = normalizeUserAccess({ role: UserRole.USER, permissions: ['studies.upload'] });
+    expect(can(user, Permission.STUDIES_UPLOAD)).toBe(true);
+    expect(can(user, Permission.UPLOADS_VIEW_ALL)).toBe(false);
+  });
+
   it.each([UserRole.OWNER, UserRole.ADMIN])('gives %s every permission and every model', role => {
     const access = normalizeUserAccess({ role, permissions: [], allModels: false, modelIds: [] });
     expect(access.isAdmin).toBe(true);

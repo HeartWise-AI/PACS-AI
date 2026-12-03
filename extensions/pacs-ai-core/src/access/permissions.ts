@@ -17,6 +17,10 @@ export const Permission = {
   DICOM_MANAGE: 'dicom.manage',
   LOGS_VIEW: 'logs.view',
   WORKSPACE_MANAGE: 'workspace.manage',
+  /** Upload DICOM studies (STOW-RS through the DICOMweb proxy). */
+  STUDIES_UPLOAD: 'studies.upload',
+  /** See every member's uploads, not only one's own. */
+  UPLOADS_VIEW_ALL: 'uploads.view_all',
 } as const;
 
 export type PermissionId = (typeof Permission)[keyof typeof Permission];
