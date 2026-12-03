@@ -74,6 +74,10 @@ import {
   type WorklistSearchFilters,
 } from '@pacs-ai/extension-core/src/utils/worklistSearchSession';
 import { viewerSearchForStudy } from '@pacs-ai/extension-core/src/utils/viewerUrl';
+import UploadStudiesButton from './uploads/UploadStudiesButton';
+import { useStudyUploads } from './uploads/useStudyUploads';
+import { fetchUploadedStudyRows } from './uploads/uploadedStudyRows';
+import { uploadChipLabel } from './uploads/uploadsModel';
 
 function WorkList() {
   const { t } = useTranslation('StudyList');
@@ -87,6 +91,14 @@ function WorkList() {
   const [tableDataSource, setTableDataSource] = useState([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(10);
+  const studyUploads = useStudyUploads();
+  // "My uploads": the user's uploaded studies, read from PACS-AI's own store,
+  // in place of the hospital PACS search results.
+  const [showMyUploads, setShowMyUploads] = useState(false);
+  const [uploadRows, setUploadRows] = useState([]);
+  const [isLoadingUploadRows, setIsLoadingUploadRows] = useState(false);
+  const myUploadsActive = showMyUploads && studyUploads.available;
+  const listSource = myUploadsActive ? uploadRows : tableDataSource;
   const [expandedStudyRows, setExpandedStudyRows] = useState<ExpandedStudyRows>({});
   const [selectedStudyInstanceUIDs, setSelectedStudyInstanceUIDs] = useState<string[]>([]);
   const [jobInfo, setJobInfo] = useState({
@@ -98,11 +110,41 @@ function WorkList() {
   const [syncingStudyProgress, setSyncingStudyProgress] = useState(0);
   const [studyQueryId, setStudyQueryId] = useState('');
   const [focusedInput, setFocusedInput] = useState(null);
-  const totalPages = Math.ceil(tableDataSource.length / itemsPerPage);
+  const totalPages = Math.ceil(listSource.length / itemsPerPage);
   const currentItems = useMemo(
-    () => tableDataSource.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage),
-    [currentPage, itemsPerPage, tableDataSource]
+    () => listSource.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage),
+    [currentPage, itemsPerPage, listSource]
   );
+  const ownUploadKey = useMemo(
+    () => [...studyUploads.ownStudyUIDs].sort().join('\u0000'),
+    [studyUploads.ownStudyUIDs]
+  );
+  useEffect(() => {
+    if (!myUploadsActive) {
+      return;
+    }
+    let cancelled = false;
+    setIsLoadingUploadRows(true);
+    const own = studyUploads.uploads.filter(upload =>
+      studyUploads.ownStudyUIDs.has(upload.studyInstanceUID)
+    );
+    fetchUploadedStudyRows(own)
+      .then(rows => {
+        if (!cancelled) {
+          setUploadRows(sortStudiesNewestFirst(rows));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoadingUploadRows(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // ownUploadKey stands for studyUploads.ownStudyUIDs / uploads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myUploadsActive, ownUploadKey]);
   const [startDate, setStartDate] = useState(moment());
   const [endDate, setEndDate] = useState(moment());
   const [studyListFilter, setStudyListFilter] = useState<WorklistSearchFilters>(() => {
@@ -779,7 +821,13 @@ function WorkList() {
    * @param type
    * @param studyInstanceUID
    */
-  const viewStudy = async (type, studyInstanceUID, modalitiesInStudy) => {
+  const viewStudy = async (type, studyInstanceUID, modalitiesInStudy, alreadyStored = false) => {
+    if (alreadyStored) {
+      // An upload is already in PACS-AI: nothing to retrieve from the hospital PACS.
+      const search = viewerSearchForStudy(studyInstanceUID, studyListFilter);
+      navigate(`/${type === 'segmentation' ? 'segmentation' : 'viewer'}?${search}`);
+      return;
+    }
     setIsOpenOrthancServiceModal(true);
 
     let jobInfoResponse;
@@ -1115,10 +1163,27 @@ function WorkList() {
               >
                 {isStudyListDataLoading ? '...' : t('Search')}
               </Button>
+              <UploadStudiesButton onUploaded={() => void studyUploads.refresh()} />
             </div>
           </div>
           <div className="mb-5 flex flex-col rounded-xl border border-white border-opacity-10 bg-white bg-opacity-[5%] p-5">
             {showStudyProcessing && <StudyProcessingConnectionBanner />}
+            <div className="flex flex-wrap items-center gap-3">
+            {studyUploads.available && (
+              <label className="flex cursor-pointer items-center gap-2 text-[16px] text-white">
+                <input
+                  type="checkbox"
+                  className="accent-primary h-4 w-4"
+                  checked={showMyUploads}
+                  onChange={event => {
+                    setShowMyUploads(event.target.checked);
+                    setCurrentPage(1);
+                    setExpandedStudyRows({});
+                  }}
+                />
+                {t('MyUploads', { defaultValue: 'My uploads' })}
+              </label>
+            )}
             <div className="ml-auto flex items-center gap-3">
               <span className="text-[16px] text-white">{t('DICOM Modality')}</span>
               <Select
@@ -1140,6 +1205,7 @@ function WorkList() {
                 classNamePrefix="select"
               />
             </div>
+            </div>
             {canBulkReprocessStudies && (
               <div className="mt-4 flex min-h-10 items-center border-t border-white/10 pt-4">
                 <StudyBulkReprocessAction
@@ -1157,8 +1223,10 @@ function WorkList() {
                   data-tour-id={WORKLIST_NO_STUDIES_TOUR_ID}
                 />
               )}
-              {isStudyListDataLoading &&
-              !Object.values(filterRef.current).every(value => value === '') ? (
+              {(myUploadsActive && isLoadingUploadRows) ||
+              (!myUploadsActive &&
+                isStudyListDataLoading &&
+                !Object.values(filterRef.current).every(value => value === '')) ? (
                 <div className="flex items-center justify-center p-5 text-center text-white">
                   <span className="text-lg font-normal text-opacity-70">
                     {t('Searching for data')} ...
@@ -1228,7 +1296,7 @@ function WorkList() {
                       )}
                     </tr>
                   </thead>
-                  {tableDataSource.length > 0 ? (
+                  {listSource.length > 0 ? (
                     <tbody className="!rounded-lg bg-transparent">
                       {currentItems.map(row => {
                         const summary = getStudySummary(row.studyInstanceUID);
@@ -1306,6 +1374,15 @@ function WorkList() {
                               }`}
                             >
                               {row.patientName}
+                              {studyUploads.available &&
+                                studyUploads.byStudyUID.has(row.studyInstanceUID) && (
+                                  <span className="mt-1 block w-fit rounded-full border border-[#8fd14f]/40 bg-[#8fd14f]/10 px-2 py-0.5 text-xs text-[#c9f29b]">
+                                    {uploadChipLabel(
+                                      t,
+                                      studyUploads.byStudyUID.get(row.studyInstanceUID)
+                                    )}
+                                  </span>
+                                )}
                             </td>
                             <td className="text-md px-4 py-2 font-normal">
                               {row.patientId.substring(0, 10)}
@@ -1405,7 +1482,8 @@ function WorkList() {
                                         viewStudy(
                                           'viewer',
                                           row.studyInstanceUID,
-                                          row.modalitiesInStudy
+                                          row.modalitiesInStudy,
+                                          Boolean(row.isLocalUpload)
                                         );
                                       }}
                                     >
@@ -1417,7 +1495,8 @@ function WorkList() {
                                       viewStudy(
                                         'segmentation',
                                         row.studyInstanceUID,
-                                        row.modalitiesInStudy
+                                        row.modalitiesInStudy,
+                                        Boolean(row.isLocalUpload)
                                       );
                                     }}
                                   >
@@ -1442,7 +1521,9 @@ function WorkList() {
                         >
                           <div className="flex h-full w-full items-center justify-center">
                             <span className="mt-5 text-lg font-normal text-white text-opacity-70">
-                              {t('searchStudyListInfo')}
+                              {myUploadsActive
+                                ? t('NoUploads', { defaultValue: 'You have no uploaded studies.' })
+                                : t('searchStudyListInfo')}
                             </span>
                           </div>
                         </td>
