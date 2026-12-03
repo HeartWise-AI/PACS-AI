@@ -74,6 +74,7 @@ import {
   type WorklistSearchFilters,
 } from '@pacs-ai/extension-core/src/utils/worklistSearchSession';
 import { viewerSearchForStudy } from '@pacs-ai/extension-core/src/utils/viewerUrl';
+import { aiAnalysisPath } from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
 import UploadStudiesButton from './uploads/UploadStudiesButton';
 import { useStudyUploads } from './uploads/useStudyUploads';
 import { fetchUploadedStudyRows } from './uploads/uploadedStudyRows';
@@ -1163,7 +1164,10 @@ function WorkList() {
               >
                 {isStudyListDataLoading ? '...' : t('Search')}
               </Button>
-              <UploadStudiesButton onUploaded={() => void studyUploads.refresh()} />
+              <UploadStudiesButton
+                onUploaded={() => void studyUploads.refresh()}
+                onAnalyse={studyInstanceUID => navigate(aiAnalysisPath(studyInstanceUID))}
+              />
             </div>
           </div>
           <div className="mb-5 flex flex-col rounded-xl border border-white border-opacity-10 bg-white bg-opacity-[5%] p-5">

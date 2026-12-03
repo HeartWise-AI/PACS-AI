@@ -451,5 +451,19 @@
   "UploadChip": "Téléversé · {{name}} · supprimé dans {{days}} j",
   "UploadUnknownUser": "utilisateur inconnu",
   "MyUploads": "Mes téléversements",
-  "NoUploads": "Vous n’avez aucun examen téléversé."
+  "NoUploads": "Vous n’avez aucun examen téléversé.",
+  "UploadDropTitle": "Déposez pour analyser avec l'IA",
+  "UploadDropHint": "Fichiers ou dossiers DICOM, ou images (PNG, JPEG)",
+  "UploadDropHere": "Déposez des fichiers ici pour les analyser avec l'IA",
+  "UploadAutoAnalyse": "Ouvrir l'examen et l'analyser avec l'IA à la fin du téléversement",
+  "UploadImagesExplained": "{{count}} image(s) formeront un examen anonyme. De quel type d'examen s'agit-il ?",
+  "UploadAndAnalyse": "Téléverser et analyser",
+  "UploadAnalyse": "Analyser avec l'IA",
+  "UploadStudyN": "Examen {{n}}",
+  "UploadErrorBadImage": "Cette image est illisible.",
+  "UploadModalityDX": "Radiographie (DX)",
+  "UploadModalityCR": "Radiographie (CR)",
+  "UploadModalityUS": "Échographie (US)",
+  "UploadModalityXA": "Angiographie (XA)",
+  "UploadModalityOT": "Autre (OT)"
 }

@@ -17,6 +17,11 @@ import aiModelsIcon from '../assets/icons/ai-models-white.png';
 import playerPlayIcon from '../assets/icons/player-play-gradient.png';
 import inferenceRepository from '@pacs-ai/extension-core/src/api/inferenceRepository';
 import {
+  AI_AUTORUN_PARAM,
+  consumeViewerFlag,
+  urlStudyInstanceUID,
+} from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
+import {
   GetInferenceAvailableModelsResponse,
   PredictInferenceModelHTMLResponse,
   PredictInferenceModelJSONResponse,
@@ -96,6 +101,8 @@ export const isSleepingModel = (model: { state?: string }) =>
   model.state === 'sleeping' || model.state === 'waking';
 // Waking: how often the running list is asked again, and how long to wait at most.
 const WAKE_POLL_MS = 5_000;
+// How long "Analyse with AI" waits for the exam to show in the AI menu.
+const AUTO_RUN_WAIT_MS = 60_000;
 const WAKE_TIMEOUT_MS = 6 * 60_000;
 const backgroundClass = 'bg-gradient-to-r from-[rgba(108,105,244,1)] to-[rgba(62,241,209,1)]';
 const textColor = 'text-white';
@@ -356,7 +363,8 @@ const AIModelButton = ({
     model: GetInferenceAvailableModelsResponse,
     studyUID: string | null,
     sectionModality: string,
-    run: boolean
+    run: boolean,
+    openWhenReady = false
   ) => {
     const rowId = addWakingModel(t(model.modelName));
     try {
@@ -404,6 +412,7 @@ const AIModelButton = ({
           model: running,
           modality: sectionRunModality(running, sectionModality),
           studyInstanceUID: studyUID,
+          ...(openWhenReady ? { openWhenReady: true } : {}),
         });
         if (outcome === 'fallback') {
           openRunFlow(running);
@@ -470,7 +479,10 @@ const AIModelButton = ({
     setOpenSelectSeriesModal(false);
   };
 
-  const rerunManaged = async (model: GetInferenceAvailableModelsResponse, studyUID: string | null) => {
+  const rerunManaged = async (
+    model: GetInferenceAvailableModelsResponse,
+    studyUID: string | null
+  ) => {
     setConfirmRunModelKey(null);
     setIsOpen(false);
     try {
@@ -897,6 +909,104 @@ const AIModelButton = ({
       setLaunching(false);
     }
   };
+
+  // "Analyse with AI" after an upload (viewer opened with aiAutoRun=1): every
+  // model that fits the uploaded exam runs once, sleeping ones are woken, and
+  // the first result opens by itself (openWhenReady).
+  const autoRunStudyRef = useRef<string | null>(null);
+  const [autoRunReady, setAutoRunReady] = useState(false);
+  useEffect(() => {
+    if (!consumeViewerFlag(AI_AUTORUN_PARAM)) {
+      return;
+    }
+    autoRunStudyRef.current = urlStudyInstanceUID();
+    void Promise.resolve()
+      .then(() => inferenceRepository.GetInferenceAvailableModels({ includeSleeping: true }))
+      .then(response => setSleepingModels((response?.data ?? []).filter(isSleepingModel)))
+      .catch(() => setSleepingModels([]))
+      .finally(() => setAutoRunReady(true));
+    // No model fits the exam (or the viewer never lists it): say so once.
+    const timer = window.setTimeout(() => {
+      if (autoRunStudyRef.current) {
+        autoRunStudyRef.current = null;
+        showAlert(
+          t('AutoRunNoModel', { defaultValue: 'No AI model is available for this exam.' }),
+          'info'
+        );
+      }
+    }, AUTO_RUN_WAIT_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const studyUID = autoRunStudyRef.current;
+    if (!studyUID || !autoRunReady || !viewerResults) {
+      return;
+    }
+    // Wait for the exam's stored results: a model that already has one is not re-run.
+    if (viewerResults.latestResultsStatus === 'loading') {
+      return;
+    }
+    const sections = sectionInfo.filter(info => info.section.studyInstanceUID === studyUID);
+    if (!sections.length) {
+      return;
+    }
+    autoRunStudyRef.current = null;
+    if (!viewerResults.canRunManaged) {
+      showAlert(
+        t('AutoRunUnavailable', { defaultValue: 'AI models cannot be run here.' }),
+        'error'
+      );
+      return;
+    }
+    const seen = new Set<string>();
+    const runs = sections.flatMap(info =>
+      info.runnable
+        .filter(model => canQueueModel(model))
+        .filter(model => {
+          const key = viewerModelKey(model);
+          if (seen.has(key)) {
+            return false;
+          }
+          seen.add(key);
+          return true;
+        })
+        .map(model => ({ model, modality: info.section.modality }))
+    );
+    if (!runs.length) {
+      showAlert(
+        t('AutoRunNoModel', { defaultValue: 'No AI model is available for this exam.' }),
+        'info'
+      );
+      return;
+    }
+    showAlert(
+      t('AutoRunStarted', {
+        count: runs.length,
+        defaultValue: 'Analysing the exam with {{count}} AI model(s)…',
+      }),
+      'info'
+    );
+    void (async () => {
+      for (const { model, modality } of runs) {
+        if (isSleepingModel(model)) {
+          void wakeModel(model, studyUID, modality, true, true);
+          continue;
+        }
+        try {
+          await viewerResults.startManagedRun({
+            model,
+            modality: sectionRunModality(model, modality),
+            studyInstanceUID: studyUID,
+            openWhenReady: true,
+          });
+        } catch (error) {
+          showAlert((error as { message?: string })?.message || String(error), 'error');
+        }
+      }
+    })();
+  });
 
   // Results study-service computes itself (echo SR measurements): not a
   // model of the menu, so they get their own "view" row in the exam's results.

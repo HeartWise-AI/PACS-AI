@@ -189,5 +189,8 @@
   "SeriesModalCancel": "Cancel",
   "SeriesModalApply": "Run",
   "SeriesModalContinue": "Continue",
-  "SeriesModalChooseFromExam": "Choose series from the selected exam"
+  "SeriesModalChooseFromExam": "Choose series from the selected exam",
+  "AutoRunNoModel": "No AI model is available for this exam.",
+  "AutoRunUnavailable": "AI models cannot be run here.",
+  "AutoRunStarted": "Analysing the exam with {{count}} AI model(s)…"
 }
