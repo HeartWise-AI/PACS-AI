@@ -72,6 +72,7 @@ import {
 } from './echoSrContract';
 import {
   ECHO_ALIGN_MODEL_NAME,
+  isEchoAlignModelName,
   isSupportedEchoAlignVersion,
   type EchoAlignResultPayload,
   parseEchoAlignResultPayload,
@@ -264,7 +265,7 @@ const panEchoAdapter: ModelResultRendererAdapter = {
 
 const echoAlignAdapter: ModelResultRendererAdapter = {
   matches: ({ modelName, modelVersion }) =>
-    modelName === ECHO_ALIGN_MODEL_NAME && isSupportedEchoAlignVersion(modelVersion),
+    isEchoAlignModelName(modelName) && isSupportedEchoAlignVersion(modelVersion),
   resolve: ({ result }) => {
     const payload = parseEchoAlignResultPayload(result);
     return payload ? { kind: 'echoalign', payload } : null;
@@ -340,7 +341,7 @@ export function resolveModelResultRenderer(
   const knownEchoModel =
     context.modelName === PAN_ECHO_MODEL_NAME ||
     context.modelName === ECHO_PRIME_MODEL_NAME ||
-    context.modelName === ECHO_ALIGN_MODEL_NAME;
+    isEchoAlignModelName(context.modelName);
   if (knownEchoModel) {
     return {
       kind: 'unsupported',

@@ -142,7 +142,6 @@
   "AIMenuChooseSeries": "Choisir les séries et lancer",
   "AIMenuSeries": "Séries…",
   "AIMenuNeedsSeries": "Séries à choisir d’abord",
-  "AIMenuResearch": "Recherche",
   "AIMenuMoreExams": "+{{count}}",
   "AIMenuSectionRun_one": "Lancer · {{count}} compatible",
   "AIMenuSectionRun_other": "Lancer · {{count}} compatibles",

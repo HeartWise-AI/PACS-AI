@@ -864,13 +864,13 @@ describe('AIModelButton runs', () => {
       }
     });
 
-    test('research models carry a badge', () => {
-      const research = { ...echoModel, modelName: 'EchoAlign (research use only)' };
+    test('no model carries a research badge', () => {
+      const research = { ...echoModel, modelName: 'EchoAlign' };
       mockStudyContext.selectedModalities = {
         US: { modality: 'US', studies: [{ studyInstanceUID: 'tte', description: 'TTE' }] },
       };
       mountWith(viewerResults(), [research]);
-      expect(all('[data-testid="ai-menu-research-badge"]')).toHaveLength(1);
+      expect(all('[data-testid="ai-menu-research-badge"]')).toHaveLength(0);
     });
   });
 });
