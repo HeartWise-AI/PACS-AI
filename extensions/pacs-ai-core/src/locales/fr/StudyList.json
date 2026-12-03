@@ -466,5 +466,8 @@
   "UploadModalityOT": "Autre (OT)",
   "UploadAnonymize": "Anonymiser les fichiers DICOM avant le téléversement (noms et identifiants retirés, nouveaux UID)",
   "UploadErrorAnonymize": "Anonymisation impossible : fichier non téléversé.",
-  "UploadDetectedModality": "Images : {{type}} (détecté automatiquement), examen anonyme"
+  "UploadDetectedModality": "Images : {{type}} (détecté automatiquement), examen anonyme",
+  "UploadExamType": "Type d'examen",
+  "UploadExamTypeAuto": "Détecter automatiquement",
+  "UploadChosenModality": "Type d'examen : {{type}} (choisi)"
 }

@@ -192,5 +192,16 @@
   "SeriesModalChooseFromExam": "Choisissez des séries de l'examen sélectionné",
   "AutoRunNoModel": "Aucun modèle d'IA n'est disponible pour cet examen.",
   "AutoRunUnavailable": "Les modèles d'IA ne peuvent pas être lancés ici.",
-  "AutoRunStarted": "Analyse de l'examen avec {{count}} modèle(s) d'IA…"
+  "AutoRunStarted": "Analyse de l'examen avec {{count}} modèle(s) d'IA…",
+  "AIMenuExamType": "Type d'examen",
+  "AIMenuExamTypeHint": "Examen téléversé : changez le type s'il est faux.",
+  "AIMenuExamTypeConfirm": "L'examen devient {{type}} et est analysé de nouveau.",
+  "AIMenuExamTypeApply": "Changer et analyser",
+  "AIMenuExamTypeSaving": "Changement…",
+  "AIMenuExamTypeFailed": "Le type d'examen n'a pas pu être changé.",
+  "UploadModalityDX": "Radiographie (DX)",
+  "UploadModalityCR": "Radiographie (CR)",
+  "UploadModalityUS": "Échographie (US)",
+  "UploadModalityXA": "Angiographie (XA)",
+  "UploadModalityOT": "Autre (OT)"
 }

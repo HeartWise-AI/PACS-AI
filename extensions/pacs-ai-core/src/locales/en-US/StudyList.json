@@ -475,5 +475,8 @@
   "UploadModalityOT": "Other (OT)",
   "UploadAnonymize": "Anonymize DICOM files before upload (names and IDs removed, new UIDs)",
   "UploadErrorAnonymize": "Could not be anonymized; not uploaded.",
-  "UploadDetectedModality": "Images: {{type}} (detected automatically), anonymous study"
+  "UploadDetectedModality": "Images: {{type}} (detected automatically), anonymous study",
+  "UploadExamType": "Exam type",
+  "UploadExamTypeAuto": "Detect automatically",
+  "UploadChosenModality": "Exam type: {{type}} (chosen)"
 }

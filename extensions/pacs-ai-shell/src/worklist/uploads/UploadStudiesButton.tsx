@@ -24,8 +24,13 @@ import { readStudyInstanceUID } from './dicomStudyUid';
 import {
   anonymizeDicom,
   newAnonymizationSession,
+  withDicomModality,
   type AnonymizationSession,
 } from './anonymizeDicom';
+import {
+  UPLOAD_MODALITIES,
+  UPLOAD_MODALITY_LABELS,
+} from '@pacs-ai/extension-core/src/utils/uploadModalities';
 import { collectDroppedFiles, dragHasFiles } from './droppedFiles';
 
 type FileStatus =
@@ -69,17 +74,36 @@ async function convertImage(
   }
 }
 
-/** The de-identified copy; null when the file cannot be anonymized (it is then not uploaded). */
-function anonymizeOrNull(buffer: ArrayBuffer, session: AnonymizationSession): ArrayBuffer | null {
+/**
+ * The file as uploaded: de-identified when asked, with the exam type the user
+ * chose; null when it cannot be read (it is then not uploaded).
+ */
+function prepareDicomOrNull(
+  buffer: ArrayBuffer,
+  session: AnonymizationSession | null,
+  modality: ImageModality | null
+): ArrayBuffer | null {
   try {
-    return anonymizeDicom(buffer, session);
+    if (session) {
+      return anonymizeDicom(buffer, session, { modality: modality ?? undefined });
+    }
+    return modality ? withDicomModality(buffer, modality) : buffer;
   } catch (error) {
     return null;
   }
 }
 
-/** The exam type of a batch of images, read from its first image (DX if unreadable). */
-async function detectBatchModality(files: File[]): Promise<ImageModality> {
+/**
+ * The exam type of a batch of images: the user's choice, else read from its
+ * first image (DX if unreadable).
+ */
+async function detectBatchModality(
+  files: File[],
+  chosen: ImageModality | null
+): Promise<ImageModality> {
+  if (chosen) {
+    return chosen;
+  }
   const first = files.find(isPlainImage);
   if (!first) {
     return 'OT';
@@ -93,13 +117,11 @@ async function detectBatchModality(files: File[]): Promise<ImageModality> {
 
 const isDicomDirIndex = (file: File) => file.name.toUpperCase() === 'DICOMDIR';
 
-const MODALITY_LABELS: Record<ImageModality, { key: string; defaultValue: string }> = {
-  DX: { key: 'UploadModalityDX', defaultValue: 'X-ray (DX)' },
-  CR: { key: 'UploadModalityCR', defaultValue: 'X-ray (CR)' },
-  US: { key: 'UploadModalityUS', defaultValue: 'Ultrasound / echo (US)' },
-  XA: { key: 'UploadModalityXA', defaultValue: 'Angiography (XA)' },
-  OT: { key: 'UploadModalityOT', defaultValue: 'Other (OT)' },
-};
+const MODALITY_LABELS: Record<ImageModality, { key: string; defaultValue: string }> =
+  UPLOAD_MODALITY_LABELS;
+
+/** Exam type of the upload: detected (default) or chosen by the user. */
+type ExamTypeChoice = 'auto' | ImageModality;
 
 export interface UploadStudiesButtonProps {
   /** Called once a batch has finished with at least one file stored. */
@@ -117,7 +139,8 @@ export interface UploadStudiesButtonProps {
  * As on harrison.ai, files can also be dropped anywhere on the work list:
  * DICOM files or folders, de-identified in the browser first (default), and
  * plain images (PNG, JPEG), which become one anonymous study of the exam type
- * detected from the file name or the pixels. When the upload is done, "Analyse with AI" opens the study
+ * detected from the file name or the pixels. The user may pick the exam type
+ * instead ("Exam type"); a chosen type also replaces the Modality of DICOM files. When the upload is done, "Analyse with AI" opens the study
  * in the viewer, runs the models that fit it and opens the chat.
  */
 export function UploadStudiesButton({
@@ -131,8 +154,12 @@ export function UploadStudiesButton({
   const [isOpen, setIsOpen] = useState(false);
   const [items, setItems] = useState<UploadItem[]>([]);
   const [running, setRunning] = useState(false);
-  // Exam type found for the dropped images (shown, never asked).
+  // Exam type of the batch: detected for images unless the user chose one.
   const [imageModality, setImageModality] = useState<ImageModality | null>(null);
+  const [examType, setExamType] = useState<ExamTypeChoice>('auto');
+  const examTypeRef = useRef(examType);
+  examTypeRef.current = examType;
+  const [batchExamType, setBatchExamType] = useState<ExamTypeChoice>('auto');
   // DICOM files are de-identified in the browser before upload (default).
   const [anonymize, setAnonymize] = useState(true);
   const anonymizeRef = useRef(anonymize);
@@ -153,15 +180,17 @@ export function UploadStudiesButton({
   const runUpload = useCallback(
     async (files: File[]) => {
       const hasImages = files.some(isPlainImage);
+      const chosen = examTypeRef.current;
+      const chosenModality = chosen === 'auto' ? null : chosen;
       setItems([]);
       setStudies([]);
       setImageModality(null);
+      setBatchExamType(chosen);
       setRunning(true);
-      const detected = hasImages ? await detectBatchModality(files) : null;
+      const detected = hasImages ? await detectBatchModality(files, chosenModality) : null;
       setImageModality(detected);
       const imageStudy = detected ? newUploadStudy() : null;
-      const session = newAnonymizationSession();
-      const anonymizeFiles = anonymizeRef.current;
+      const session = anonymizeRef.current ? newAnonymizationSession() : null;
       let imageNumber = 0;
       const batch: UploadItem[] = files.map((file, index) => ({
         id: index,
@@ -206,8 +235,8 @@ export function UploadStudiesButton({
                 setStatus(item.id, { state: 'failed', failure: 'notDicom' });
                 continue;
               }
-              if (anonymizeFiles) {
-                buffer = anonymizeOrNull(buffer, session);
+              if (session || chosenModality) {
+                buffer = prepareDicomOrNull(buffer, session, chosenModality);
                 if (!buffer) {
                   failed += 1;
                   setStatus(item.id, { state: 'failed', failure: 'anonymizeFailed' });
@@ -461,6 +490,29 @@ export function UploadStudiesButton({
               </Button>
             </div>
             <label className="mt-1 flex items-center gap-2 text-xs text-white/70">
+              {t('UploadExamType', { defaultValue: 'Exam type' })}
+              <select
+                className="rounded border border-white/20 bg-black px-2 py-1 text-xs text-white"
+                data-testid="upload-exam-type"
+                value={examType}
+                onChange={event => setExamType(event.target.value as ExamTypeChoice)}
+              >
+                <option value="auto">
+                  {t('UploadExamTypeAuto', { defaultValue: 'Detect automatically' })}
+                </option>
+                {UPLOAD_MODALITIES.map(modality => (
+                  <option
+                    key={modality}
+                    value={modality}
+                  >
+                    {t(MODALITY_LABELS[modality].key, {
+                      defaultValue: MODALITY_LABELS[modality].defaultValue,
+                    })}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-xs text-white/70">
               <input
                 type="checkbox"
                 data-testid="upload-anonymize"
@@ -502,11 +554,31 @@ export function UploadStudiesButton({
                 className="mb-2 text-xs text-white/60"
                 data-testid="upload-detected-modality"
               >
-                {t('UploadDetectedModality', {
-                  type: t(MODALITY_LABELS[imageModality].key, {
-                    defaultValue: MODALITY_LABELS[imageModality].defaultValue,
+                {batchExamType === 'auto'
+                  ? t('UploadDetectedModality', {
+                      type: t(MODALITY_LABELS[imageModality].key, {
+                        defaultValue: MODALITY_LABELS[imageModality].defaultValue,
+                      }),
+                      defaultValue: 'Images: {{type}} (detected automatically), anonymous study',
+                    })
+                  : t('UploadChosenModality', {
+                      type: t(MODALITY_LABELS[imageModality].key, {
+                        defaultValue: MODALITY_LABELS[imageModality].defaultValue,
+                      }),
+                      defaultValue: 'Exam type: {{type}} (chosen)',
+                    })}
+              </p>
+            )}
+            {!imageModality && batchExamType !== 'auto' && (
+              <p
+                className="mb-2 text-xs text-white/60"
+                data-testid="upload-detected-modality"
+              >
+                {t('UploadChosenModality', {
+                  type: t(MODALITY_LABELS[batchExamType].key, {
+                    defaultValue: MODALITY_LABELS[batchExamType].defaultValue,
                   }),
-                  defaultValue: 'Images: {{type}} (detected automatically), anonymous study',
+                  defaultValue: 'Exam type: {{type}} (chosen)',
                 })}
               </p>
             )}
