@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { UserRole } from '@pacs-ai/extension-core/src/api/userDTO';
 import { normalizeUserAccess } from '@pacs-ai/extension-core/src/access/permissions';
 import { UploadStudiesButton } from './UploadStudiesButton';
@@ -23,6 +23,11 @@ jest.mock('@pacs-ai/extension-core/src/hooks/useUserAccess', () => ({
 jest.mock('@pacs-ai/extension-core/src/api/uploadsRepository', () => ({
   __esModule: true,
   default: { StoreDicomFile: (...args: unknown[]) => mockStoreDicomFile(...args) },
+}));
+
+jest.mock('./imageToDicom', () => ({
+  ...jest.requireActual('./imageToDicom'),
+  decodeImageFile: async () => ({ width: 2, height: 2, rgba: new Uint8Array(16) }),
 }));
 
 jest.mock('@pacs-ai/ui', () => {
@@ -123,6 +128,56 @@ describe('UploadStudiesButton', () => {
         'You do not have permission to upload studies.',
         'You do not have permission to upload studies.',
       ])
+    );
+  });
+
+  it('asks the exam type for images, uploads them as one anonymous study and opens it with AI', async () => {
+    withPermissions(['studies.upload']);
+    const onAnalyse = jest.fn();
+    const stored: ArrayBuffer[] = [];
+    mockStoreDicomFile.mockImplementation(async (buffer: ArrayBuffer) => {
+      stored.push(buffer);
+    });
+    render(
+      <UploadStudiesButton
+        appConfig={enabledConfig}
+        onAnalyse={onAnalyse}
+      />
+    );
+    fireEvent.click(screen.getByText('Upload studies'));
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: {
+        files: [
+          new File(['x'], 'chest.png', { type: 'image/png' }),
+          new File(['y'], 'lateral.jpg', { type: 'image/jpeg' }),
+        ],
+      },
+    });
+    expect(screen.getByTestId('upload-image-step')).toBeTruthy();
+    fireEvent.click(screen.getByText('X-ray (CR)'));
+    fireEvent.click(screen.getByText('Upload and analyse'));
+
+    await waitFor(() => expect(onAnalyse).toHaveBeenCalledTimes(1));
+    expect(stored).toHaveLength(2);
+    const text = stored.map(buffer => Buffer.from(buffer).toString('latin1'));
+    const uid = onAnalyse.mock.calls[0][0];
+    text.forEach(file => {
+      expect(file).toContain('ANONYMOUS^UPLOAD');
+      expect(file).toContain(uid);
+      expect(file).toContain('CR');
+    });
+  });
+
+  it('opens the drop overlay when files are dragged over the page', () => {
+    withPermissions(['studies.upload']);
+    render(<UploadStudiesButton appConfig={enabledConfig} />);
+    const event = new Event('dragenter') as DragEvent;
+    Object.defineProperty(event, 'dataTransfer', { value: { types: ['Files'] } });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    expect(screen.getByTestId('upload-drop-overlay').textContent).toContain(
+      'Drop to analyse with AI'
     );
   });
 });

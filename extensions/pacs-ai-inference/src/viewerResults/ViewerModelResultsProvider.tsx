@@ -81,6 +81,8 @@ export interface StartManagedRunRequest {
   seriesInstanceUIDs?: string[];
   // Study chosen in the series pop-up; defaults to the viewer's study.
   studyInstanceUID?: string | null;
+  // Open the result when it is ready if no other result is open (auto-run).
+  openWhenReady?: boolean;
 }
 
 // How a run the user is waiting on ended. 'completed' means the provider
@@ -224,6 +226,8 @@ export function ViewerModelResultsProvider({
   >(() => new Map());
   const [endedRuns, setEndedRuns] = useState<EndedViewerModelRun[]>([]);
   const [openedResult, setOpenedResult] = useState<OpenViewerModelResult | null>(null);
+  const openedResultRef = useRef<OpenViewerModelResult | null>(null);
+  openedResultRef.current = openedResult;
   const latestResultsRef = useRef<ViewerModelResult[]>([]);
   const pendingRunsRef = useRef<PendingViewerModelRun[]>([]);
   const refreshGeneration = useRef(0);
@@ -407,6 +411,7 @@ export function ViewerModelResultsProvider({
       modality,
       seriesInstanceUIDs,
       studyInstanceUID: requestedStudyInstanceUID,
+      openWhenReady,
     }: StartManagedRunRequest): Promise<PendingViewerModelRun | null> => {
       const modelRef = model.containerId?.trim() || model.modelId?.trim();
       const runStudyInstanceUID = requestedStudyInstanceUID?.trim() || studyInstanceUID?.trim();
@@ -438,6 +443,7 @@ export function ViewerModelResultsProvider({
           // run's result is recognized as the one completed after it.
           baselineCompletedAt: newestCompletedAt(reported),
           seriesInstanceUIDs: seriesInstanceUIDs?.length ? [...seriesInstanceUIDs] : null,
+          ...(openWhenReady ? { openWhenReady: true } : {}),
         };
         setPendingRuns(current => [
           ...current.filter(
@@ -695,6 +701,11 @@ export function ViewerModelResultsProvider({
         if (foreground) {
           // The user is waiting on this run: show its result right away.
           setOpenedResult({ result, minimized: false });
+        } else if (run.openWhenReady && !openedResultRef.current) {
+          // Auto-run after an upload: the first result opens by itself; the
+          // others wait in the ready notice.
+          openedResultRef.current = { result, minimized: false };
+          setOpenedResult(openedResultRef.current);
         } else {
           ready.push(result);
         }

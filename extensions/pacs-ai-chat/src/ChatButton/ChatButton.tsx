@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import ChatBox from '../ChatBox';
 import { getOpenStudyContext } from '../ChatBox/utils/getOpenStudyContext';
+import { AI_CHAT_PARAM, consumeViewerFlag } from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
 
 // Import the Message interface from ChatBox
 interface Message {
@@ -18,7 +19,8 @@ interface ChatButtonProps {
 
 const ChatButton: React.FC<ChatButtonProps> = ({ servicesManager }) => {
   const { t } = useTranslation();
-  const [isChatOpen, setIsChatOpen] = useState(false);
+  // Opened from an upload's "Analyse with AI": the chat starts open.
+  const [isChatOpen, setIsChatOpen] = useState(() => consumeViewerFlag(AI_CHAT_PARAM));
   // The chat box is remounted only when the open study changes, never on a mere
   // viewport or display-set change: a remount dropped the thread in use and the
   // answer in flight, so the next question went to another thread (busy, 409).

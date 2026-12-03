@@ -189,5 +189,8 @@
   "SeriesModalCancel": "Annuler",
   "SeriesModalApply": "Lancer",
   "SeriesModalContinue": "Continuer",
-  "SeriesModalChooseFromExam": "Choisissez des séries de l'examen sélectionné"
+  "SeriesModalChooseFromExam": "Choisissez des séries de l'examen sélectionné",
+  "AutoRunNoModel": "Aucun modèle d'IA n'est disponible pour cet examen.",
+  "AutoRunUnavailable": "Les modèles d'IA ne peuvent pas être lancés ici.",
+  "AutoRunStarted": "Analyse de l'examen avec {{count}} modèle(s) d'IA…"
 }

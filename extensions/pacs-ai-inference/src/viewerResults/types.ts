@@ -164,6 +164,8 @@ export interface PendingViewerModelRun {
   baselineCompletedAt: string | null;
   // Series the run was requested with; null when none were picked.
   seriesInstanceUIDs?: string[] | null;
+  // Open the result as soon as it is ready (runs started by "Analyse with AI").
+  openWhenReady?: boolean;
 }
 
 // How a run requested from the viewer ended, kept briefly for the running-jobs
