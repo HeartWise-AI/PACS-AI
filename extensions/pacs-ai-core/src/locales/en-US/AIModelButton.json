@@ -192,5 +192,16 @@
   "SeriesModalChooseFromExam": "Choose series from the selected exam",
   "AutoRunNoModel": "No AI model is available for this exam.",
   "AutoRunUnavailable": "AI models cannot be run here.",
-  "AutoRunStarted": "Analysing the exam with {{count}} AI model(s)…"
+  "AutoRunStarted": "Analysing the exam with {{count}} AI model(s)…",
+  "AIMenuExamType": "Exam type",
+  "AIMenuExamTypeHint": "Uploaded study: change the type if it is wrong.",
+  "AIMenuExamTypeConfirm": "The study becomes {{type}} and is analysed again.",
+  "AIMenuExamTypeApply": "Change and analyse",
+  "AIMenuExamTypeSaving": "Changing…",
+  "AIMenuExamTypeFailed": "The exam type could not be changed.",
+  "UploadModalityDX": "X-ray (DX)",
+  "UploadModalityCR": "X-ray (CR)",
+  "UploadModalityUS": "Ultrasound / echo (US)",
+  "UploadModalityXA": "Angiography (XA)",
+  "UploadModalityOT": "Other (OT)"
 }

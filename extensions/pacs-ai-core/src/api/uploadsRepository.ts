@@ -31,6 +31,16 @@ const uploadsRepository = {
   },
 
   /**
+   * Sets the exam type (Modality) of an uploaded study: the caller's own, or
+   * any of the workspace's with `uploads.view_all`. The study keeps its UID.
+   * Rejects with the axios error (404 not the caller's upload, 409 the study
+   * holds more than the upload).
+   */
+  async ChangeUploadModality(studyInstanceUID: string, modality: string): Promise<void> {
+    await Api().put(`/v1/uploads/${encodeURIComponent(studyInstanceUID)}/modality`, { modality });
+  },
+
+  /**
    * Stores one DICOM file with STOW-RS through the gateway's DICOMweb proxy.
    * Rejects with the axios error so callers can read the HTTP status.
    */

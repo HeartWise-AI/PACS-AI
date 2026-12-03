@@ -130,6 +130,7 @@ export const REMOVED_TAGS: Record<string, string> = {
   FFFCFFFC: 'DataSetTrailingPadding',
 };
 
+const MODALITY = '00080060';
 const PATIENT_NAME = '00100010';
 const PATIENT_ID = '00100020';
 const PATIENT_IDENTITY_REMOVED = '00120062';
@@ -207,10 +208,17 @@ function cleanDict(dict: Dict, session: AnonymizationSession): void {
  * The de-identified copy of a DICOM Part 10 file. Throws when the file cannot be
  * read; the caller then does not upload it.
  */
-export function anonymizeDicom(buffer: ArrayBuffer, session: AnonymizationSession): ArrayBuffer {
+export function anonymizeDicom(
+  buffer: ArrayBuffer,
+  session: AnonymizationSession,
+  options: { modality?: string } = {}
+): ArrayBuffer {
   const dicomDict = dcmjs.data.DicomMessage.readFile(buffer, { ignoreErrors: true });
   const dict = dicomDict.dict as Dict;
   const meta = dicomDict.meta as Dict;
+  if (options.modality) {
+    dict[MODALITY] = { vr: 'CS', Value: [options.modality] };
+  }
 
   const originalPatientId = String(dict[PATIENT_ID]?.Value?.[0] ?? '');
   cleanDict(dict, session);
@@ -228,5 +236,16 @@ export function anonymizeDicom(buffer: ArrayBuffer, session: AnonymizationSessio
     sopInstance.Value = [newUid(session, String(sopInstance.Value[0]))];
   }
   delete meta['00020016']; // SourceApplicationEntityTitle
+  return dicomDict.write();
+}
+
+/**
+ * The file with its exam type (Modality) replaced and nothing else changed,
+ * for a type the user chose when uploading without anonymization. Throws when
+ * the file cannot be read.
+ */
+export function withDicomModality(buffer: ArrayBuffer, modality: string): ArrayBuffer {
+  const dicomDict = dcmjs.data.DicomMessage.readFile(buffer, { ignoreErrors: true });
+  (dicomDict.dict as Dict)[MODALITY] = { vr: 'CS', Value: [modality] };
   return dicomDict.write();
 }

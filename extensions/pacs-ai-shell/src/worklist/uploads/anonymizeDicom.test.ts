@@ -3,7 +3,7 @@
  */
 import fs from 'fs';
 import dcmjs from 'dcmjs';
-import { anonymizeDicom, newAnonymizationSession } from './anonymizeDicom';
+import { anonymizeDicom, newAnonymizationSession, withDicomModality } from './anonymizeDicom';
 import { readStudyInstanceUID } from './dicomStudyUid';
 
 // Synthetic ultrasound file (pydicom) with made-up identifiers: FAKE^PATIENT,
@@ -64,5 +64,20 @@ describe('anonymizeDicom', () => {
     expect(readStudyInstanceUID(a)).toBe(readStudyInstanceUID(b));
     expect(readStudyInstanceUID(a)).not.toBe(readStudyInstanceUID(c));
     expect(session.patientIds.size).toBe(1);
+  });
+
+  it('sets the exam type the user chose', () => {
+    const natural = (buffer: ArrayBuffer) =>
+      dcmjs.data.DicomMetaDictionary.naturalizeDataset(
+        dcmjs.data.DicomMessage.readFile(buffer).dict
+      );
+    const anonymized = natural(
+      anonymizeDicom(decode(FAKE_PHI), newAnonymizationSession(), { modality: 'XA' })
+    );
+    expect(anonymized.Modality).toBe('XA');
+    const kept = natural(withDicomModality(decode(FAKE_PHI), 'DX'));
+    expect(kept.Modality).toBe('DX');
+    expect(kept.PatientID).toBe('FAKE123');
+    expect(kept.StudyInstanceUID).toBe('1.2.3.100');
   });
 });

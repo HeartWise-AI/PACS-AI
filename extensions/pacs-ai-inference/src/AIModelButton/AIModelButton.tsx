@@ -29,6 +29,7 @@ import {
   PredictInferenceModelWebappResponse,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import JSONOutputModeModal from '../JSONOutputModeModal';
+import UploadExamType from './UploadExamType';
 import WebappOutputModeModal from '../WebappOutputModeModal';
 import HTMLOutputModeModal from '../HTMLOutputModeModal';
 import PDFOutputModeModal from '../PDFOutputModeModal';
@@ -1524,6 +1525,12 @@ const AIModelButton = ({
               </div>
               {renderExamChips()}
               {renderExamCard()}
+              {selectedInfo && !selectedInfo.section.onPacs && (
+                <UploadExamType
+                  studyInstanceUID={selectedInfo.section.studyInstanceUID}
+                  modality={mainModality(selectedInfo.section.modality)}
+                />
+              )}
             </div>
             <div
               className="min-h-0 flex-1 overflow-y-auto border-t border-[#2E3434] px-2.5 pb-2"

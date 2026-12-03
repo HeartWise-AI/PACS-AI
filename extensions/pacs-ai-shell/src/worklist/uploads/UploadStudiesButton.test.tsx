@@ -216,6 +216,50 @@ describe('UploadStudiesButton', () => {
       onAnalyse.mock.calls[0][0]
     );
   });
+
+  it('uses the exam type the user chose, for images and DICOM files', async () => {
+    withPermissions(['studies.upload']);
+    const onAnalyse = jest.fn();
+    const stored: ArrayBuffer[] = [];
+    mockStoreDicomFile.mockImplementation(async (buffer: ArrayBuffer) => {
+      stored.push(buffer);
+    });
+    render(
+      <UploadStudiesButton
+        appConfig={enabledConfig}
+        onAnalyse={onAnalyse}
+      />
+    );
+    fireEvent.click(screen.getByText('Upload studies'));
+    const select = screen.getByTestId('upload-exam-type') as HTMLSelectElement;
+    expect(select.value).toBe('auto');
+    fireEvent.change(select, { target: { value: 'XA' } });
+    // A grey image would be detected as DX: the choice wins.
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: { files: [new File(['x'], 'IMG_0001.png', { type: 'image/png' })] },
+    });
+    await waitFor(() => expect(onAnalyse).toHaveBeenCalledTimes(1));
+    const image = dcmjs.data.DicomMessage.readFile(stored[0]);
+    expect(dcmjs.data.DicomMetaDictionary.naturalizeDataset(image.dict).Modality).toBe('XA');
+    expect(screen.getByTestId('upload-detected-modality').textContent).toContain(
+      'Angiography (XA) (chosen)'
+    );
+
+    // The ultrasound DICOM file becomes XA too, anonymized or not.
+    fireEvent.click(screen.getByText('Upload more'));
+    fireEvent.change(screen.getByTestId('upload-exam-type'), { target: { value: 'DX' } });
+    fireEvent.click(screen.getByTestId('upload-anonymize'));
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: { files: [new File([Buffer.from(FAKE_PHI, 'base64')], 'IM0001')] },
+    });
+    await waitFor(() => expect(onAnalyse).toHaveBeenCalledTimes(2));
+    const dicom = dcmjs.data.DicomMetaDictionary.naturalizeDataset(
+      dcmjs.data.DicomMessage.readFile(stored[1]).dict
+    );
+    expect(dicom.Modality).toBe('DX');
+    expect(dicom.PatientID).toBe('FAKE123'); // not anonymized: only the type changed
+    expect(screen.getByTestId('upload-detected-modality').textContent).toContain('X-ray (DX)');
+  });
 });
 
 // Synthetic ultrasound file with made-up identifiers (see anonymizeDicom.test.ts).
