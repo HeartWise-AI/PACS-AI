@@ -77,5 +77,10 @@
   "View logs": "View logs",
   "View model feedback": "View model feedback",
   "Workspace": "Workspace",
-  "{{name}} is assigned to {{count}} members. Give them another role before deleting it.": "{{name}} is assigned to {{count}} members. Give them another role before deleting it."
+  "{{name}} is assigned to {{count}} members. Give them another role before deleting it.": "{{name}} is assigned to {{count}} members. Give them another role before deleting it.",
+  "Workspace setting saved.": "Workspace setting saved.",
+  "The workspace setting could not be saved.": "The workspace setting could not be saved.",
+  "upload their own exams": "upload their own exams",
+  "Users can upload their own exams": "Users can upload their own exams",
+  "Each upload stays private to the user who uploaded it and is deleted after 30 days. A custom role can still grant uploads when this is off.": "Each upload stays private to the user who uploaded it and is deleted after 30 days. A custom role can still grant uploads when this is off."
 }

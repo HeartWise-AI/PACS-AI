@@ -171,6 +171,14 @@ export interface PermissionCatalogItem {
 export interface GetCustomRolesResponse {
   readonly roles: CustomRoleResponse[];
   readonly permissions: PermissionCatalogItem[];
+  /** Workspace switches (absent on older gateways). */
+  readonly settings?: TenantAccessSettings;
+}
+
+/** Workspace access switches, changed by owners and admins. */
+export interface TenantAccessSettings {
+  /** Every user may upload their own exams (private to them, 30 days). */
+  readonly usersCanUpload: boolean;
 }
 
 export interface UpsertCustomRoleRequest {
