@@ -271,3 +271,48 @@ export async function decodeImageFile(file: Blob): Promise<DecodedImage> {
     bitmap.close?.();
   }
 }
+
+// File-name words that say what the image is (checked before the pixels).
+const NAME_HINTS: [RegExp, ImageModality][] = [
+  [/^(echo|echocardio\w*|tte|tee|us|ultrasound|ultrason\w*|doppler|eto|ett)$/i, 'US'],
+  [/^(angio\w*|xa|cath|coro\w*|coronarograph\w*|cine)$/i, 'XA'],
+  [/^(cxr|xray|x|ray|rx|radio\w*|chest|thorax|pa|ap|lat|lateral|dx|cr|poumon\w*)$/i, 'DX'],
+];
+
+/** Share of pixels with visible colour (Doppler, overlays) above which a picture is a photo. */
+const PHOTO_COLOUR_SHARE = 0.15;
+
+/**
+ * The exam type of a dropped image, so nobody has to pick it: a hint in the file
+ * name wins (echo_4ch.png → US, angio-lad.jpg → XA, cxr.png → DX); otherwise a
+ * grey image is an X-ray (DX), a grey image with a little colour (Doppler) is an
+ * ultrasound (US), and anything else is "other" (OT).
+ */
+export function detectImageModality(name: string, image: DecodedImage): ImageModality {
+  const words = name
+    .replace(/\.[^.]+$/, '')
+    .split(/[^a-z0-9]+/i)
+    .filter(Boolean);
+  for (const [pattern, modality] of NAME_HINTS) {
+    if (words.some(word => pattern.test(word))) {
+      return modality;
+    }
+  }
+  const count = image.width * image.height;
+  if (!count) {
+    return 'OT';
+  }
+  let coloured = 0;
+  for (let p = 0; p < count; p++) {
+    const r = image.rgba[p * 4];
+    const g = image.rgba[p * 4 + 1];
+    const b = image.rgba[p * 4 + 2];
+    if (Math.max(r, g, b) - Math.min(r, g, b) > 24) {
+      coloured += 1;
+    }
+  }
+  if (coloured === 0) {
+    return 'DX';
+  }
+  return coloured / count < PHOTO_COLOUR_SHARE ? 'US' : 'OT';
+}

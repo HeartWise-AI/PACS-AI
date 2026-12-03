@@ -2,7 +2,12 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { UserRole } from '@pacs-ai/extension-core/src/api/userDTO';
 import { normalizeUserAccess } from '@pacs-ai/extension-core/src/access/permissions';
+import { TextDecoder, TextEncoder } from 'util';
+import dcmjs from 'dcmjs';
 import { UploadStudiesButton } from './UploadStudiesButton';
+
+// dcmjs (anonymization) needs them; jsdom has neither.
+Object.assign(global, { TextEncoder, TextDecoder });
 
 const mockUseUserAccess = jest.fn();
 const mockStoreDicomFile = jest.fn();
@@ -100,6 +105,8 @@ describe('UploadStudiesButton', () => {
       />
     );
     fireEvent.click(screen.getByText('Upload studies'));
+    // Bare test files (preamble only) cannot be anonymized.
+    fireEvent.click(screen.getByTestId('upload-anonymize'));
     fireEvent.change(screen.getByTestId('upload-files-input'), {
       target: {
         files: [dicomFile('a.dcm'), dicomFile('b.dcm'), new File(['hello'], 'notes.txt')],
@@ -120,6 +127,7 @@ describe('UploadStudiesButton', () => {
     mockStoreDicomFile.mockRejectedValue({ response: { status: 403 } });
     render(<UploadStudiesButton appConfig={enabledConfig} />);
     fireEvent.click(screen.getByText('Upload studies'));
+    fireEvent.click(screen.getByTestId('upload-anonymize'));
     fireEvent.change(screen.getByTestId('upload-files-input'), {
       target: { files: [dicomFile('a.dcm'), dicomFile('b.dcm')] },
     });
@@ -131,7 +139,7 @@ describe('UploadStudiesButton', () => {
     );
   });
 
-  it('asks the exam type for images, uploads them as one anonymous study and opens it with AI', async () => {
+  it('detects the exam type of images, uploads them as one anonymous study and opens it with AI', async () => {
     withPermissions(['studies.upload']);
     const onAnalyse = jest.fn();
     const stored: ArrayBuffer[] = [];
@@ -153,9 +161,7 @@ describe('UploadStudiesButton', () => {
         ],
       },
     });
-    expect(screen.getByTestId('upload-image-step')).toBeTruthy();
-    fireEvent.click(screen.getByText('X-ray (CR)'));
-    fireEvent.click(screen.getByText('Upload and analyse'));
+    // Nothing to pick: grey images are X-rays.
 
     await waitFor(() => expect(onAnalyse).toHaveBeenCalledTimes(1));
     expect(stored).toHaveLength(2);
@@ -164,8 +170,9 @@ describe('UploadStudiesButton', () => {
     text.forEach(file => {
       expect(file).toContain('ANONYMOUS^UPLOAD');
       expect(file).toContain(uid);
-      expect(file).toContain('CR');
+      expect(file).toContain('DX');
     });
+    expect(screen.getByTestId('upload-detected-modality').textContent).toContain('X-ray (DX)');
   });
 
   it('opens the drop overlay when files are dragged over the page', () => {
@@ -180,4 +187,37 @@ describe('UploadStudiesButton', () => {
       'Drop to analyse with AI'
     );
   });
+
+  it('anonymizes DICOM files before upload by default', async () => {
+    withPermissions(['studies.upload']);
+    const onAnalyse = jest.fn();
+    const stored: ArrayBuffer[] = [];
+    mockStoreDicomFile.mockImplementation(async (buffer: ArrayBuffer) => {
+      stored.push(buffer);
+    });
+    render(
+      <UploadStudiesButton
+        appConfig={enabledConfig}
+        onAnalyse={onAnalyse}
+      />
+    );
+    fireEvent.click(screen.getByText('Upload studies'));
+    expect((screen.getByTestId('upload-anonymize') as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: { files: [new File([Buffer.from(FAKE_PHI, 'base64')], 'IM0001')] },
+    });
+    await waitFor(() => expect(onAnalyse).toHaveBeenCalledTimes(1));
+    const text = Buffer.from(stored[0]).toString('latin1');
+    expect(text).not.toContain('FAKE^PATIENT');
+    expect(text).not.toContain('FAKE123');
+    expect(text).not.toContain('1.2.3.100');
+    const { dict } = dcmjs.data.DicomMessage.readFile(stored[0]);
+    expect(dcmjs.data.DicomMetaDictionary.naturalizeDataset(dict).StudyInstanceUID).toBe(
+      onAnalyse.mock.calls[0][0]
+    );
+  });
 });
+
+// Synthetic ultrasound file with made-up identifiers (see anonymizeDicom.test.ts).
+const FAKE_PHI =
+  'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABESUNNAgAAAFVMBACqAAAAAgABAE9CAAACAAAAAAECAAIAVUkcADEuMi44NDAuMTAwMDguNS4xLjQuMS4xLjYuMQACAAMAVUkMADEuMi4zLjEwMC4zAAIAEABVSRQAMS4yLjg0MC4xMDAwOC4xLjIuMQACABIAVUkcADEuMi44MjYuMC4xLjM2ODAwNDMuOC40OTguMQACABMAU0gOAFBZRElDT00gMi40LjIgAgAWAEFFBgBGQUtFQUUIABYAVUkcADEuMi44NDAuMTAwMDguNS4xLjQuMS4xLjYuMQAIABgAVUkMADEuMi4zLjEwMC4zAAgAIABEQQgAMjAyNjAxMTUIAFAAU0gGAEFDQzk5OQgAYABDUwIAVVMIAIAATE8OAEZBS0UgSE9TUElUQUwgCACQAFBODABGQUtFXkRPQ1RPUiAIAHAQUE4OAEZBS0VeT1BFUkFUT1IgCABAEVNRAABAAAAA/v8A4DgAAAAIAFARVUkcADEuMi44NDAuMTAwMDguNS4xLjQuMS4xLjYuMQAIAFURVUkMADEuMi4zLjEwMC40AAkAEABMTwoARkFLRVZFTkRPUgkAARBMTwwARkFLRSBTRUNSRVQgEAAQAFBODABGQUtFXlBBVElFTlQQACAATE8IAEZBS0UxMjMgEAAwAERBCAAxOTUwMDEwMRAAQABDUwIARiAQABAQQVMEADA3NlkgAA0AVUkKADEuMi4zLjEwMAAgAA4AVUkMADEuMi4zLjEwMC4yACAAEABTSAIAUzEgAFIAVUkMADEuMi4zLjEwMC45ACgAAgBVUwIAAQAoAAQAQ1MMAE1PTk9DSFJPTUUyICgAEABVUwIAAgAoABEAVVMCAAIAKAAAAVVTAgAIACgAAQFVUwIACAAoAAIBVVMCAAcAKAADAVVTAgAAAEAAMKdTUQAAGgAAAP7/AOASAAAAQAAjoVBOCgBGQUtFXk5VUlNF4H8QAE9CAAAEAAAAAQIDBA==';

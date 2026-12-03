@@ -465,8 +465,6 @@
   "UploadDropHint": "DICOM files or folders, or images (PNG, JPEG)",
   "UploadDropHere": "Drop files here to analyse with AI",
   "UploadAutoAnalyse": "Open the study and analyse it with AI when the upload is done",
-  "UploadImagesExplained": "{{count}} image(s) will become one anonymous study. What kind of exam is it?",
-  "UploadAndAnalyse": "Upload and analyse",
   "UploadAnalyse": "Analyse with AI",
   "UploadStudyN": "Study {{n}}",
   "UploadErrorBadImage": "This image cannot be read.",
@@ -474,5 +472,8 @@
   "UploadModalityCR": "X-ray (CR)",
   "UploadModalityUS": "Ultrasound / echo (US)",
   "UploadModalityXA": "Angiography (XA)",
-  "UploadModalityOT": "Other (OT)"
+  "UploadModalityOT": "Other (OT)",
+  "UploadAnonymize": "Anonymize DICOM files before upload (names and IDs removed, new UIDs)",
+  "UploadErrorAnonymize": "Could not be anonymized; not uploaded.",
+  "UploadDetectedModality": "Images: {{type}} (detected automatically), anonymous study"
 }

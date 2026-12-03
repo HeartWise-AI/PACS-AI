@@ -90,3 +90,27 @@ describe('imageToDicom', () => {
     ).toThrow();
   });
 });
+
+describe('detectImageModality', () => {
+  const { detectImageModality } = jest.requireActual('./imageToDicom');
+  const grey = image(10, 10, false);
+  const doppler = (() => {
+    const img = image(10, 10, false);
+    img.rgba.set([255, 0, 0, 255], 0); // 1 % red pixels
+    return img;
+  })();
+  const photo = image(10, 10, true);
+
+  it('uses a hint in the file name first', () => {
+    expect(detectImageModality('echo_4ch.png', grey)).toBe('US');
+    expect(detectImageModality('Angio-LAD.jpg', grey)).toBe('XA');
+    expect(detectImageModality('cxr_pa.png', photo)).toBe('DX');
+    expect(detectImageModality('rx_thorax.png', photo)).toBe('DX');
+  });
+
+  it('otherwise reads the pixels: grey → X-ray, a little colour → ultrasound, else other', () => {
+    expect(detectImageModality('IMG_0001.png', grey)).toBe('DX');
+    expect(detectImageModality('IMG_0002.png', doppler)).toBe('US');
+    expect(detectImageModality('IMG_0003.png', photo)).toBe('OT');
+  });
+});

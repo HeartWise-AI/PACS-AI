@@ -32,6 +32,7 @@
     "@pacs-ai/extension-inference": "workspace:*",
     "@pacs-ai/theme": "workspace:*",
     "@pacs-ai/ui": "workspace:*",
+    "dcmjs": "0.52.0",
     "dicom-data-dictionary": "^0.3.1",
     "lodash": "^4.17.21",
     "moment": "2.31.0",
