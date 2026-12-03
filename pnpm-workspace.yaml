@@ -148,13 +148,12 @@ overrides:
   moment: 2.31.0
   'webpack-dev-server@<5.2.7': 5.2.7
   # Dependabot 2026-12-03. react-router 6.x is affected by the matchPath ReDoS
-  # and redirect advisories; only 7.18.3 is patched. Every PACS-AI/OHIF package
-  # moves to 7.18.3 together (a mixed 6/7 tree broke /login on p109). The 5.x
+  # and redirect advisories, 7.x before 7.18.5 by the turbo-stream and manifest
+  # advisories. Every PACS-AI/OHIF package moves to 7.18.7 together (a mixed 6/7 tree broke /login on p109). The 5.x
   # copy belongs to docusaurus (docs site) and is left alone.
-  'react-router@>=6.0.0 <7.18.3': 7.18.3
-  'react-router-dom@>=6.0.0 <7.18.3': 7.18.3
-  'glob@>=9.0.0 <13.0.7': 13.0.7
-  'glob@>=13.0.7 <14.0.6': 14.0.6
+  'react-router@>=6.0.0 <7.18.7': 7.18.7
+  'react-router-dom@>=6.0.0 <7.18.7': 7.18.7
+  'glob@>=9.0.0 <14.0.7': 14.0.7
   'terser@<5.51.3': 5.51.4
   'webpack-dev-middleware@<7.4.6': 7.4.6
   'uuid@<11.1.1': 11.1.1
