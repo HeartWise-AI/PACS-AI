@@ -10,6 +10,7 @@ import {
   AssignCustomRoleRequest,
   CustomRoleResponse,
   GetCustomRolesResponse,
+  TenantAccessSettings,
   UpsertCustomRoleRequest,
   UserAccessResponse,
   ChangeTenantUserAccessRequest,
@@ -66,6 +67,12 @@ const userRepository = {
   },
   async DeleteCustomRole(roleId: string): Promise<APIResponse<void>> {
     return unwrap(Api().delete(`/v1/user/roles/${encodeURIComponent(roleId)}`));
+  },
+  /** Changes the workspace access switches (owners and admins). */
+  async UpdateAccessSettings(
+    settings: TenantAccessSettings
+  ): Promise<APIResponse<TenantAccessSettings>> {
+    return unwrap(Api().put(`/v1/user/access-settings`, settings));
   },
   /** Assigns (or clears with "") the custom role of a USER account. */
   async AssignCustomRole(request: AssignCustomRoleRequest): Promise<APIResponse<void>> {

@@ -97,6 +97,30 @@ describe('RolesSection', () => {
     expect(container.textContent).not.toContain('Use models · Run');
   });
 
+  it('lets owners and admins switch user uploads for the workspace', async () => {
+    const repository = makeRepository();
+    repository.GetCustomRoles.mockResolvedValue({
+      data: { roles: [echoRole], permissions: [], settings: { usersCanUpload: true } },
+    } as never);
+    const update = jest.fn().mockResolvedValue({ data: { usersCanUpload: false } });
+    (repository as unknown as { UpdateAccessSettings: jest.Mock }).UpdateAccessSettings = update;
+    await render(repository);
+    const box = document.querySelector('[data-testid="users-can-upload"]') as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    expect(document.body.textContent).toContain('upload their own exams');
+    await act(async () => fireEvent.click(box));
+    expect(update).toHaveBeenCalledWith({ usersCanUpload: false });
+    expect(showAlert).toHaveBeenCalledWith('Workspace setting saved.', 'success');
+    expect(
+      (document.querySelector('[data-testid="users-can-upload"]') as HTMLInputElement).checked
+    ).toBe(false);
+  });
+
+  it('hides the upload switch when the gateway does not report it', async () => {
+    await render(makeRepository());
+    expect(document.querySelector('[data-testid="users-can-upload"]')).toBeNull();
+  });
+
   it('creates a role limited to picked models', async () => {
     const repository = makeRepository();
     await render(repository);

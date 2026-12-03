@@ -34,6 +34,20 @@ const RolesSection = ({ roles, availableModels }: RolesSectionProps) => {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<CustomRoleResponse | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  const setUsersCanUpload = async (usersCanUpload: boolean) => {
+    setSavingSettings(true);
+    try {
+      await roles.updateSettings({ usersCanUpload });
+      showAlert(t('Workspace setting saved.'), 'success');
+    } catch (error) {
+      const apiError = (error ?? {}) as ApiErrorLike;
+      showAlert(apiError.message || t('The workspace setting could not be saved.'), 'error');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
 
   const modelName = (modelId: string) =>
     availableModels.find(model => model.modelId === modelId)?.modelName || modelId;
@@ -109,9 +123,30 @@ const RolesSection = ({ roles, availableModels }: RolesSectionProps) => {
           <p className="text-sm text-white">{t('User')}</p>
           <p className="mt-1 text-xs text-white text-opacity-60">
             {BASELINE_PERMISSION_INFO.map(permission => t(permission.label)).join(' · ')}
+            {roles.settings?.usersCanUpload ? ` · ${t('upload their own exams')}` : ''}
             {' · '}
             {t('all models unless a custom role limits them')}
           </p>
+          {roles.settings && (
+            <label className="mt-3 flex items-start gap-2 text-xs text-white">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                data-testid="users-can-upload"
+                checked={roles.settings.usersCanUpload}
+                disabled={savingSettings}
+                onChange={event => void setUsersCanUpload(event.target.checked)}
+              />
+              <span>
+                {t('Users can upload their own exams')}
+                <span className="block text-white text-opacity-60">
+                  {t(
+                    'Each upload stays private to the user who uploaded it and is deleted after 30 days. A custom role can still grant uploads when this is off.'
+                  )}
+                </span>
+              </span>
+            </label>
+          )}
         </div>
       </div>
 

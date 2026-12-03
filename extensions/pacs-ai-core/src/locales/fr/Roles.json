@@ -77,5 +77,10 @@
   "View logs": "Voir les journaux",
   "View model feedback": "Voir les avis sur les modèles",
   "Workspace": "Espace de travail",
-  "{{name}} is assigned to {{count}} members. Give them another role before deleting it.": "{{name}} est attribué à {{count}} membres. Donnez-leur un autre rôle avant de le supprimer."
+  "{{name}} is assigned to {{count}} members. Give them another role before deleting it.": "{{name}} est attribué à {{count}} membres. Donnez-leur un autre rôle avant de le supprimer.",
+  "Workspace setting saved.": "Paramètre de l'espace enregistré.",
+  "The workspace setting could not be saved.": "Le paramètre de l'espace n'a pas pu être enregistré.",
+  "upload their own exams": "téléverser leurs propres examens",
+  "Users can upload their own exams": "Les utilisateurs peuvent téléverser leurs propres examens",
+  "Each upload stays private to the user who uploaded it and is deleted after 30 days. A custom role can still grant uploads when this is off.": "Chaque examen téléversé reste privé à la personne qui l'a téléversé et est supprimé après 30 jours. Un rôle personnalisé peut toujours donner ce droit quand ceci est désactivé."
 }

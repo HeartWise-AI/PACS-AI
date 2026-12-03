@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
 import type {
   CustomRoleResponse,
+  TenantAccessSettings,
   UpsertCustomRoleRequest,
 } from '@pacs-ai/extension-core/src/api/userDTO';
 import { sortRoles } from './rolesModel';
@@ -9,7 +10,8 @@ import { sortRoles } from './rolesModel';
 export type CustomRolesRepository = Pick<
   typeof userRepository,
   'GetCustomRoles' | 'CreateCustomRole' | 'UpdateCustomRole' | 'DeleteCustomRole'
->;
+> &
+  Partial<Pick<typeof userRepository, 'UpdateAccessSettings'>>;
 
 export interface ApiErrorLike {
   errorCode?: string;
@@ -27,6 +29,8 @@ export function useCustomRoles({
   const [roles, setRoles] = useState<CustomRoleResponse[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<ApiErrorLike | null>(null);
+  // Workspace switches; null when the gateway does not report them.
+  const [settings, setSettings] = useState<TenantAccessSettings | null>(null);
   const requestRef = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -36,6 +40,7 @@ export function useCustomRoles({
       const response = await repository.GetCustomRoles();
       if (request === requestRef.current) {
         setRoles(sortRoles(response.data?.roles ?? []));
+        setSettings(response.data?.settings ?? null);
         setLoadError(null);
       }
     } catch (error) {
@@ -75,7 +80,19 @@ export function useCustomRoles({
     [refresh, repository]
   );
 
-  return { roles, loading, loadError, refresh, save, remove };
+  const updateSettings = useCallback(
+    async (next: TenantAccessSettings) => {
+      if (!repository.UpdateAccessSettings) {
+        throw new Error('access settings are not supported');
+      }
+      const response = await repository.UpdateAccessSettings(next);
+      setSettings(response.data ?? next);
+      return response;
+    },
+    [repository]
+  );
+
+  return { roles, loading, loadError, refresh, save, remove, settings, updateSettings };
 }
 
 export type UseCustomRolesResult = ReturnType<typeof useCustomRoles>;
