@@ -7,7 +7,7 @@ import {
   isUploadModality,
   type UploadModality,
 } from '@pacs-ai/extension-core/src/utils/uploadModalities';
-import { AI_AUTORUN_PARAM, AI_CHAT_PARAM } from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
+import { aiAnalysisPath } from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
 
 /** Study UIDs of the uploads the user may see (empty without uploads). */
 export async function fetchUploadedStudyUIDs(): Promise<Set<string>> {
@@ -25,11 +25,15 @@ export async function fetchUploadedStudyUIDs(): Promise<Set<string>> {
   }
 }
 
-/** Reloads the viewer on the study and analyses it again with AI. */
-function reloadAndAnalyse(): void {
+/**
+ * Reloads the viewer on the study and analyses it again with AI: the reload
+ * carries a one-time aiAutoRun nonce armed for this study (aiAnalysisPath).
+ */
+function reloadAndAnalyse(studyInstanceUID: string): void {
+  const path = aiAnalysisPath(studyInstanceUID);
   const url = new URL(window.location.href);
-  url.searchParams.set(AI_AUTORUN_PARAM, '1');
-  url.searchParams.set(AI_CHAT_PARAM, '1');
+  const armed = new URLSearchParams(path.split('?')[1] ?? '');
+  armed.forEach((value, key) => url.searchParams.set(key, value));
   window.location.assign(url.toString());
 }
 
@@ -38,7 +42,7 @@ interface UploadExamTypeProps {
   /** Current main modality of the study. */
   modality: string;
   /** Test seam: what happens once the type is changed. */
-  onChanged?: () => void;
+  onChanged?: (studyInstanceUID: string) => void;
 }
 
 /**
@@ -89,7 +93,7 @@ export default function UploadExamType({
     setState('saving');
     try {
       await uploadsRepository.ChangeUploadModality(studyInstanceUID, choice);
-      onChanged();
+      onChanged(studyInstanceUID);
     } catch (error) {
       setState('failed');
     }

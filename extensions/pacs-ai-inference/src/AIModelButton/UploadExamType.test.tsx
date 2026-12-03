@@ -70,7 +70,7 @@ describe('UploadExamType', () => {
       screen.getByText('The study becomes Ultrasound / echo (US) and is analysed again.')
     ).toBeTruthy();
     fireEvent.click(screen.getByTestId('ai-menu-upload-exam-type-apply'));
-    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith('2.25.1'));
     expect(mockChange).toHaveBeenCalledWith('2.25.1', 'US');
   });
 
