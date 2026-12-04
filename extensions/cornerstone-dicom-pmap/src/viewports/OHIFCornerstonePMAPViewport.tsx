@@ -127,6 +127,18 @@ function OHIFCornerstonePMAPViewport(props: withAppTypes) {
     };
   }, [activeViewportId, displaySetService, viewportGridService, viewports]);
 
+  if (!referencedDisplaySetMetadata) {
+    return (
+      <div
+        data-testid="pmap-viewport-message"
+        className="flex h-full w-full items-center justify-center p-4 text-center text-sm text-white"
+      >
+        This parametric map cannot be displayed because its referenced series or pixel measures
+        are missing.
+      </div>
+    );
+  }
+
   let childrenWithProps = null;
 
   if (children && children.length) {
@@ -173,15 +185,20 @@ function _getReferencedDisplaySetMetadata(referencedDisplaySet, pmapDisplaySet) 
     ? SharedFunctionalGroupsSequence[0]
     : SharedFunctionalGroupsSequence;
 
-  const { PixelMeasuresSequence } = SharedFunctionalGroup;
+  const PixelMeasuresSequence = SharedFunctionalGroup?.PixelMeasuresSequence;
 
   const PixelMeasures = Array.isArray(PixelMeasuresSequence)
     ? PixelMeasuresSequence[0]
     : PixelMeasuresSequence;
 
+  const image0 = referencedDisplaySet?.images?.[0];
+
+  if (!PixelMeasures || !image0) {
+    return null;
+  }
+
   const { SpacingBetweenSlices, SliceThickness } = PixelMeasures;
 
-  const image0 = referencedDisplaySet.images[0];
   const referencedDisplaySetMetadata = {
     PatientID: image0.PatientID,
     PatientName: image0.PatientName,

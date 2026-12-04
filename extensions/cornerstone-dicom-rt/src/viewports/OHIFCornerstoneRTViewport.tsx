@@ -199,6 +199,7 @@ function OHIFCornerstoneRTViewport(props: withAppTypes) {
   let childrenWithProps = null;
 
   if (
+    !referencedDisplaySet ||
     !referencedDisplaySetRef.current ||
     referencedDisplaySet.displaySetInstanceUID !==
       referencedDisplaySetRef.current.displaySet.displaySetInstanceUID
@@ -244,7 +245,12 @@ OHIFCornerstoneRTViewport.propTypes = {
 };
 
 function _getReferencedDisplaySetMetadata(referencedDisplaySet) {
-  const image0 = referencedDisplaySet.images[0];
+  const image0 = referencedDisplaySet?.images?.[0];
+
+  if (!image0) {
+    return null;
+  }
+
   const referencedDisplaySetMetadata = {
     PatientID: image0.PatientID,
     PatientName: image0.PatientName,

@@ -1,4 +1,4 @@
-import { utils, Types as OhifTypes } from '@ohif/core';
+import { utils, DicomMetadataStore, Types as OhifTypes } from '@ohif/core';
 import i18n from '@ohif/i18n';
 import { metaData, cache, utilities as csUtils, volumeLoader } from '@cornerstonejs/core';
 import { adaptersPMAP } from '@cornerstonejs/adapters';
@@ -69,6 +69,11 @@ function _getDisplaySetsFromSeries(
 
   const referencedSeries = referencedSeriesSequence[0] || referencedSeriesSequence;
 
+  if (!DicomMetadataStore.getSeries(StudyInstanceUID, referencedSeries.SeriesInstanceUID)) {
+    console.error('Referenced series is not in the study for the parametric map');
+    return;
+  }
+
   displaySet.referencedImages = instance.ReferencedSeriesSequence.ReferencedInstanceSequence;
   displaySet.referencedSeriesInstanceUID = referencedSeries.SeriesInstanceUID;
 
@@ -78,20 +83,19 @@ function _getDisplaySetsFromSeries(
     const { displaySetService } = servicesManager.services;
 
     if (displaySet.referencedDisplaySetInstanceUID) {
-      return displaySetService.getDisplaySetByUID(displaySet.referencedDisplaySetInstanceUID);
+      const referencedDisplaySet = displaySetService.getDisplaySetByUID(
+        displaySet.referencedDisplaySetInstanceUID
+      );
+
+      if (referencedDisplaySet) {
+        return referencedDisplaySet;
+      }
     }
 
-    const referencedDisplaySets = displaySetService.getDisplaySetsForSeries(
-      displaySet.referencedSeriesInstanceUID
-    );
+    const [referencedDisplaySet] =
+      displaySetService.getDisplaySetsForSeries(displaySet.referencedSeriesInstanceUID) ?? [];
 
-    if (!referencedDisplaySets || referencedDisplaySets.length === 0) {
-      throw new Error('Referenced displaySet is missing for the parametric map');
-    }
-
-    const referencedDisplaySet = referencedDisplaySets[0];
-
-    displaySet.referencedDisplaySetInstanceUID = referencedDisplaySet.displaySetInstanceUID;
+    displaySet.referencedDisplaySetInstanceUID = referencedDisplaySet?.displaySetInstanceUID ?? null;
 
     return referencedDisplaySet;
   };
@@ -104,6 +108,11 @@ function _getDisplaySetsFromSeries(
     }
 
     const referencedDisplaySet = displaySet.getReferenceDisplaySet();
+
+    if (!referencedDisplaySet) {
+      throw new Error('Referenced displaySet is missing for the parametric map');
+    }
+
     const referencedVolumeURI = referencedDisplaySet.displaySetInstanceUID;
     const referencedVolumeId = `${VOLUME_LOADER_SCHEME}:${referencedVolumeURI}`;
 

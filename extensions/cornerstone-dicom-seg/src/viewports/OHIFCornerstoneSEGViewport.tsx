@@ -256,6 +256,7 @@ function OHIFCornerstoneSEGViewport(props: withAppTypes) {
   let childrenWithProps = null;
 
   if (
+    !referencedDisplaySet ||
     !referencedDisplaySetRef.current ||
     referencedDisplaySet.displaySetInstanceUID !==
       referencedDisplaySetRef.current.displaySet.displaySetInstanceUID
@@ -300,15 +301,20 @@ function _getReferencedDisplaySetMetadata(referencedDisplaySet, segDisplaySet) {
     ? SharedFunctionalGroupsSequence[0]
     : SharedFunctionalGroupsSequence;
 
-  const { PixelMeasuresSequence } = SharedFunctionalGroup;
+  const PixelMeasuresSequence = SharedFunctionalGroup?.PixelMeasuresSequence;
 
   const PixelMeasures = Array.isArray(PixelMeasuresSequence)
     ? PixelMeasuresSequence[0]
     : PixelMeasuresSequence;
 
+  const image0 = referencedDisplaySet?.images?.[0];
+
+  if (!PixelMeasures || !image0) {
+    return null;
+  }
+
   const { SpacingBetweenSlices, SliceThickness } = PixelMeasures;
 
-  const image0 = referencedDisplaySet.images[0];
   const referencedDisplaySetMetadata = {
     PatientID: image0.PatientID,
     PatientName: image0.PatientName,
