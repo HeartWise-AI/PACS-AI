@@ -152,6 +152,63 @@ test('a link without a study UID says so and retrieves nothing', async () => {
   expect(repository.loadModalities).not.toHaveBeenCalled();
 });
 
+// Same bound as the work list bulk selection (bulkStudySelection.ts).
+const MAX_OPEN_STUDY_SELECTION = 10;
+
+function studyUids(count: number): string[] {
+  return Array.from({ length: count }, (_, index) => `1.2.840.${index + 1}`);
+}
+
+test('a link longer than the viewer selection starts no PACS retrieval', async () => {
+  const tooMany = studyUids(MAX_OPEN_STUDY_SELECTION + 1);
+  const paths = [
+    `/open-study?StudyInstanceUIDs=${tooMany.join(',')}`,
+    `/open-study?${tooMany.map(uid => `StudyInstanceUIDs=${uid}`).join('&')}`,
+    `/open-study?studyInstanceUIDs=${tooMany.join(',')}`,
+  ];
+
+  for (const path of paths) {
+    const repository = repo();
+    const view = renderAt(path, repository);
+    await waitFor(() => {
+      const location = screen.getByTestId('location').textContent ?? '';
+      if (location.startsWith('/viewer') || screen.queryByRole('alert')) {
+        return;
+      }
+      throw new Error('open-study has not settled');
+    });
+    expect((repository.retrieveStudy as jest.Mock).mock.calls).toEqual([]);
+    expect(repository.loadModalities).not.toHaveBeenCalled();
+    expect(repository.isStored).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.getByTestId('location').textContent?.startsWith('/open-study')).toBe(true);
+    expect(window.sessionStorage.getItem(PENDING_RETRIEVE_STORAGE_KEY)).toBeNull();
+    view.unmount();
+  }
+
+  const allowed = studyUids(MAX_OPEN_STUDY_SELECTION);
+  const repository = repo();
+  const allowedView = renderAt(`/open-study?StudyInstanceUIDs=${allowed.join(',')}`, repository);
+  await waitFor(() =>
+    expect(screen.getByTestId('location').textContent?.startsWith('/viewer?StudyInstanceUIDs=')).toBe(true)
+  );
+  expect((repository.retrieveStudy as jest.Mock).mock.calls.map(([request]) => request.studyInstanceUID)).toEqual(
+    allowed
+  );
+  allowedView.unmount();
+
+  const duplicates = repo();
+  const repeatedUid = Array(MAX_OPEN_STUDY_SELECTION + 5).fill('1.2.840.9').join(',');
+  const duplicateView = renderAt(`/open-study?StudyInstanceUIDs=${repeatedUid}`, duplicates);
+  await waitFor(() =>
+    expect(screen.getByTestId('location').textContent).toBe('/viewer?StudyInstanceUIDs=1.2.840.9')
+  );
+  expect((duplicates.retrieveStudy as jest.Mock).mock.calls.map(([request]) => request.studyInstanceUID)).toEqual([
+    '1.2.840.9',
+  ]);
+  duplicateView.unmount();
+});
+
 test('opens the viewer with a full page load under the router basename', () => {
   const replace = jest.fn();
   openViewerWithPageLoad('/viewer?StudyInstanceUIDs=1.2', {
