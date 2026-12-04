@@ -378,6 +378,7 @@
   "Tools": "Tools",
   "OpenStudyRetrieving": "Retrieving the study from the PACS…",
   "OpenStudyMissing": "This link does not name a study.",
+  "OpenStudyTooMany": "This link names more studies than can be opened at once (10 at most). Open them from the study list instead.",
   "OpenStudyNoSource": "This study is no longer stored on this server and no PACS source is set up to retrieve it. Choose a DICOM modality in the study list, then try again.",
   "OpenStudyRetrieveFailed": "The study could not be retrieved from the PACS.",
   "OpenStudyTimedOut": "Retrieving the study from the PACS is taking too long.",
