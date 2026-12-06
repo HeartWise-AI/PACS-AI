@@ -71,8 +71,8 @@ services:
       KC_HOSTNAME_DEBUG: true
       # added later
       PROXY_ADDRESS_FORWARDING: true
-    ports:
-      - 8080:8080
+    # No host port: nginx proxies Keycloak at /keycloak/ on the compose network.
+    # Publishing 8080 would expose the login and admin endpoints without TLS.
     depends_on:
       - postgres
     restart: unless-stopped
