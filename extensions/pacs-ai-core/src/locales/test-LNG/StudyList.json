@@ -361,6 +361,7 @@
   "Studies": "Test Studies",
   "OpenStudyRetrieving": "Test OpenStudyRetrieving",
   "OpenStudyMissing": "Test OpenStudyMissing",
+  "OpenStudyTooMany": "Test OpenStudyTooMany",
   "OpenStudyNoSource": "Test OpenStudyNoSource",
   "OpenStudyRetrieveFailed": "Test OpenStudyRetrieveFailed",
   "OpenStudyTimedOut": "Test OpenStudyTimedOut",
