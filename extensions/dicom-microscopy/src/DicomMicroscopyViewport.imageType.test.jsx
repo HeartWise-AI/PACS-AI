@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { render, screen, waitFor } from '@testing-library/react';
+import { configure, render, screen, waitFor } from '@testing-library/react';
 import dcmjs from 'dcmjs';
 import * as dicomMicroscopyViewerNamespace from 'dicom-microscopy-viewer';
 
@@ -8,6 +8,10 @@ const dicomMicroscopyViewer = dicomMicroscopyViewerNamespace.viewer
   ? dicomMicroscopyViewerNamespace
   : dicomMicroscopyViewerNamespace.default;
 import DicomMicroscopyViewport from './DicomMicroscopyViewport';
+
+// The first viewer build loads dicom-microscopy-viewer and OpenLayers, which
+// can take longer than waitFor's default 1 s on a cold CI runner.
+configure({ asyncUtilTimeout: 10000 });
 
 const system = {
   servicesManager: null,
