@@ -16,6 +16,18 @@ This recipe no longer ships working credential values. Before `docker compose up
   Keycloak uses to connect (the compose file derives `KC_DB_PASSWORD` from it),
   so there is one database password to set, not two.
 
+## Accounts
+
+The imported realm (`config/ohif-keycloak-realm.json`) no longer creates any
+user, and it requires TLS for external clients (`sslRequired: external`) with
+brute-force protection on. Earlier versions created `viewer` and `pacsadmin`
+with their user name as password. Create users in the Keycloak admin console
+(reachable through nginx at `/keycloak/`, the Keycloak port is no longer
+published on the host): realm `ohif` -> Users -> Add user, then set a password
+under Credentials. Add a user to the `pacsadmin` group to give it the archive
+administration UI. If you deployed an earlier checkout, delete or re-password
+the `viewer` and `pacsadmin` accounts.
+
 ## Rotate if you deployed from an earlier checkout
 
 Earlier versions of this recipe committed a fixed client secret and default

@@ -20,9 +20,11 @@ services:
       driver: json-file
       options:
         max-size: "10m"
-    ports:
-      - "5432:5432"
+    # No host port: only the archive (arc) connects, over the compose network.
     env_file: docker-compose.env
+    environment:
+      # Not in the tracked docker-compose.env: set it in an untracked .env.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in your .env}
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - /etc/timezone:/etc/timezone:ro
@@ -35,10 +37,12 @@ services:
       options:
         max-size: "10m"
     ports:
-      - "8080:8080"
-      - "8443:8443"
-      - "9990:9990"
-      - "9993:9993"
+      # The archive web/admin listeners have no login of their own (unsecured
+      # dcm4chee-arc image); reach them only through nginx + oauth2-proxy.
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8443:8443"
+      - "127.0.0.1:9990:9990"
+      - "127.0.0.1:9993:9993"
       - "11112:11112"
       - "2762:2762"
       - "2575:2575"
@@ -47,6 +51,7 @@ services:
     environment:
       WILDFLY_CHOWN: /opt/wildfly/standalone /storage
       WILDFLY_WAIT_FOR: ldap:389 db:5432
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in your .env}
     depends_on:
       - ldap
       - db
@@ -113,8 +118,8 @@ services:
       KC_LOG_LEVEL: INFO
       KC_HOSTNAME_DEBUG: true
       PROXY_ADDRESS_FORWARDING: true
-    ports:
-      - 8081:8080
+    # No host port: nginx proxies Keycloak at /keycloak/ on the compose network.
+    # Publishing 8080 would expose the login and admin endpoints without TLS.
     depends_on:
       - postgres
     restart: unless-stopped

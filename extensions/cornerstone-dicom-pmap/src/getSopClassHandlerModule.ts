@@ -1,4 +1,4 @@
-import { utils, Types as OhifTypes } from '@ohif/core';
+import { utils, DicomMetadataStore, Types as OhifTypes } from '@ohif/core';
 import i18n from '@ohif/i18n';
 import { metaData, cache, utilities as csUtils, volumeLoader } from '@cornerstonejs/core';
 import { adaptersPMAP } from '@cornerstonejs/adapters';
@@ -68,9 +68,21 @@ function _getDisplaySetsFromSeries(
   }
 
   const referencedSeries = referencedSeriesSequence[0] || referencedSeriesSequence;
+  const referencedSeriesInstanceUID = referencedSeries?.SeriesInstanceUID;
+
+  // A map is drawn on top of its referenced series. Only make a display set
+  // when that series is part of this study, so a map pointing elsewhere cannot
+  // be hung (and fail) in place of the study's images.
+  if (
+    !referencedSeriesInstanceUID ||
+    !DicomMetadataStore.getSeries(StudyInstanceUID, referencedSeriesInstanceUID)
+  ) {
+    console.warn('The series referenced by the parametric map is not in the study');
+    return;
+  }
 
   displaySet.referencedImages = instance.ReferencedSeriesSequence.ReferencedInstanceSequence;
-  displaySet.referencedSeriesInstanceUID = referencedSeries.SeriesInstanceUID;
+  displaySet.referencedSeriesInstanceUID = referencedSeriesInstanceUID;
 
   // Does not get the referenced displaySet during parametric displaySet creation
   // because it is still not available (getDisplaySetByUID returns `undefined`).
