@@ -30,6 +30,7 @@ const DicomMicroscopyViewport = React.memo(
   }) => {
     const { servicesManager, extensionManager } = useSystem();
     const [isLoaded, setIsLoaded] = useState(false);
+    const [loadError, setLoadError] = useState(null);
     const [viewer, setViewer] = useState(null);
     const [managedViewer, setManagedViewer] = useState(null);
     const overlayElement = useRef();
@@ -100,7 +101,13 @@ const DicomMicroscopyViewport = React.memo(
           metadata.forEach(m => {
             // NOTE: depending on different data source, image.ImageType sometimes
             //    is a string, not a string array.
-            m.ImageType = typeof m.ImageType === 'string' ? m.ImageType.split('\\') : m.ImageType;
+            const imageType =
+              typeof m.ImageType === 'string' ? m.ImageType.split('\\') : m.ImageType;
+            const imageFlavor = Array.isArray(imageType) ? imageType[2] : undefined;
+            if (imageFlavor !== 'VOLUME' && imageFlavor !== 'THUMBNAIL') {
+              return;
+            }
+            m.ImageType = imageType;
 
             const inst = cleanDenaturalizedDataset(
               dcmjs.data.DicomMetaDictionary.denaturalizeDataset(m),
@@ -128,12 +135,12 @@ const DicomMicroscopyViewport = React.memo(
             const image = new metadataUtils.VLWholeSlideMicroscopyImage({
               metadata: inst,
             });
-
-            const imageFlavor = image.ImageType[2];
-            if (imageFlavor === 'VOLUME' || imageFlavor === 'THUMBNAIL') {
-              volumeImages.push(image);
-            }
+            volumeImages.push(image);
           });
+
+          if (!volumeImages.length) {
+            throw new Error('No VOLUME or THUMBNAIL image found in the slide series');
+          }
 
           // format metadata for microscopy-viewer
           const options = {
@@ -197,9 +204,14 @@ const DicomMicroscopyViewport = React.memo(
     useEffect(() => {
       if (!viewer) {
         const displaySet = displaySets[0];
-        installOpenLayersRenderer(container.current, displaySet).then(() => {
-          setIsLoaded(true);
-        });
+        installOpenLayersRenderer(container.current, displaySet)
+          .then(() => {
+            setIsLoaded(true);
+          })
+          .catch(error => {
+            console.error('Failed to load microscopy viewer', error);
+            setLoadError(error);
+          });
       }
 
       return () => {
@@ -260,7 +272,16 @@ const DicomMicroscopyViewport = React.memo(
             resizeRef.current = ref;
           }}
         />
-        {isLoaded ? null : <LoadingIndicatorProgress className={'h-full w-full bg-black'} />}
+        {loadError ? (
+          <div
+            role="alert"
+            className="absolute top-0 left-0 flex h-full w-full items-center justify-center bg-black text-white"
+          >
+            Unable to display this slide.
+          </div>
+        ) : isLoaded ? null : (
+          <LoadingIndicatorProgress className={'h-full w-full bg-black'} />
+        )}
       </div>
     );
   },

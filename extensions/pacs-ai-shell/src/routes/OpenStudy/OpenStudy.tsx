@@ -9,15 +9,18 @@ import {
 } from '@pacs-ai/extension-inference/src/studyRefresh/openStudyRetrieve';
 import { rememberPendingRetrieve } from '@pacs-ai/extension-inference/src/studyRefresh/progressiveRetrieve';
 import {
+  isStudySelectionTooLong,
   markViewerStudyRetrieved,
   routerBasename,
   studyInstanceUIDsFromSearch,
   studySearchKeepingOptions,
 } from '@pacs-ai/extension-core/src/utils/viewerUrl';
 
+type LinkFailure = 'missing' | 'tooMany';
+
 type Phase =
   | { status: 'working'; percent: number | null }
-  | { status: 'failed'; reason: OpenStudyFailure | 'missing' };
+  | { status: 'failed'; reason: OpenStudyFailure | LinkFailure };
 
 export interface OpenStudyProps {
   // Tests inject the api-pacs calls.
@@ -38,8 +41,9 @@ export function openViewerWithPageLoad(path: string, win: Window = window): void
   win.location.replace(`${routerBasename(win)}${path}`);
 }
 
-const FAILURE_KEYS: Record<OpenStudyFailure | 'missing', string> = {
+const FAILURE_KEYS: Record<OpenStudyFailure | LinkFailure, string> = {
   missing: 'OpenStudyMissing',
+  tooMany: 'OpenStudyTooMany',
   noSource: 'OpenStudyNoSource',
   retrieveFailed: 'OpenStudyRetrieveFailed',
   timedOut: 'OpenStudyTimedOut',
@@ -67,6 +71,8 @@ export default function OpenStudy({
   const params = new URLSearchParams(location.search);
   const studyInstanceUIDs = studyInstanceUIDsFromSearch(params);
   const studiesKey = studyInstanceUIDs?.join(',') ?? '';
+  const linkFailure: LinkFailure =
+    !studyInstanceUIDs && isStudySelectionTooLong(params) ? 'tooMany' : 'missing';
   // Viewer options of the link (modalitiesInStudy, studyDate, initial series
   // or instance, hanging protocol) go on to the viewer; patient keys never do.
   const viewerSearch = studyInstanceUIDs
@@ -76,7 +82,7 @@ export default function OpenStudy({
   useEffect(() => {
     const uids = studiesKey ? studiesKey.split(',') : [];
     if (!uids.length) {
-      setPhase({ status: 'failed', reason: 'missing' });
+      setPhase({ status: 'failed', reason: linkFailure });
       return undefined;
     }
     let cancelled = false;
@@ -119,7 +125,7 @@ export default function OpenStudy({
     return () => {
       cancelled = true;
     };
-  }, [studiesKey, viewerSearch, attempt, openViewer]);
+  }, [studiesKey, linkFailure, viewerSearch, attempt, openViewer]);
 
   return (
     <div
@@ -162,7 +168,7 @@ export default function OpenStudy({
         >
           <h4>{t(FAILURE_KEYS[phase.reason])}</h4>
           <div className="flex gap-4">
-            {phase.reason !== 'missing' && (
+            {phase.reason !== 'missing' && phase.reason !== 'tooMany' && (
               <button
                 type="button"
                 className="rounded bg-[#C8F469] px-4 py-2 text-black"

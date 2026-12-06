@@ -369,6 +369,7 @@
   "Tools": "Outils",
   "OpenStudyRetrieving": "Récupération de l'étude depuis le PACS…",
   "OpenStudyMissing": "Ce lien ne désigne aucune étude.",
+  "OpenStudyTooMany": "Ce lien désigne plus d'études que ce qui peut être ouvert à la fois (10 au maximum). Ouvrez-les plutôt depuis la liste des études.",
   "OpenStudyNoSource": "Cette étude n'est plus stockée sur ce serveur et aucune source PACS n'est configurée pour la récupérer. Choisissez une modalité DICOM dans la liste des études, puis réessayez.",
   "OpenStudyRetrieveFailed": "L'étude n'a pas pu être récupérée depuis le PACS.",
   "OpenStudyTimedOut": "La récupération de l'étude depuis le PACS prend trop de temps.",
