@@ -79,7 +79,10 @@ const pixelMeasures = [
   },
 ];
 
-function pmapInstance(studyUID, seriesUID, referencedSeriesUID, sharedFunctionalGroups = pixelMeasures) {
+// An explicit `undefined` means the map has no shared functional groups; a
+// default parameter would silently replace it with complete pixel measures.
+function pmapInstance(studyUID, seriesUID, referencedSeriesUID, ...groups) {
+  const sharedFunctionalGroups = groups.length ? groups[0] : pixelMeasures;
   return {
     StudyInstanceUID: studyUID,
     SeriesInstanceUID: seriesUID,
