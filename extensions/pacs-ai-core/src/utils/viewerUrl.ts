@@ -95,12 +95,30 @@ export function stripPatientIdentifiersFromAddressBar(win: Window = window): boo
  */
 export const OPEN_STUDY_PATH = '/open-study';
 
+/**
+ * The most studies one link opens, as the work list's bulk selection
+ * (MAX_BULK_STUDY_SELECTION). /open-study retrieves each one from the PACS,
+ * so a longer list is rejected rather than retrieved.
+ */
+export const MAX_OPEN_STUDY_SELECTION = 10;
+
 type Filters = Record<string, string | undefined | null>;
 
-function studyParams(studyInstanceUIDs: string | readonly string[], filters: Filters = {}): string {
-  const uids = (typeof studyInstanceUIDs === 'string' ? [studyInstanceUIDs] : studyInstanceUIDs)
+function distinctStudyUIDs(values: readonly string[]): string[] {
+  const uids = values
+    .flatMap(value => value.split(','))
     .map(uid => uid.trim())
     .filter(Boolean);
+  return [...new Set(uids)];
+}
+
+function studyParams(studyInstanceUIDs: string | readonly string[], filters: Filters = {}): string {
+  const uids = distinctStudyUIDs(
+    typeof studyInstanceUIDs === 'string' ? [studyInstanceUIDs] : studyInstanceUIDs
+  );
+  if (uids.length > MAX_OPEN_STUDY_SELECTION) {
+    throw new RangeError(`A study link opens at most ${MAX_OPEN_STUDY_SELECTION} studies`);
+  }
   // One parameter, comma-separated, as OHIF's DICOMweb data source reads it.
   return viewerSearchForStudy(uids.join(','), filters);
 }
@@ -124,23 +142,34 @@ export function viewerPathForStudy(
 
 const DICOM_UID = /^[0-9.]{1,64}$/;
 
+function searchStudyUIDs(search: string | URLSearchParams): string[] {
+  const params = typeof search === 'string' ? new URLSearchParams(search) : search;
+  return distinctStudyUIDs(
+    params.getAll('StudyInstanceUIDs').concat(params.getAll('studyInstanceUIDs'))
+  );
+}
+
 /**
  * Every study UID of a viewer or open-study query string (repeated and
  * comma-separated `StudyInstanceUIDs`, as OHIF reads them), in order, without
- * duplicates. Null when there is none or one is not a DICOM UID.
+ * duplicates. Null when there is none, one is not a DICOM UID, or there are
+ * more than MAX_OPEN_STUDY_SELECTION.
  */
 export function studyInstanceUIDsFromSearch(search: string | URLSearchParams): string[] | null {
-  const params = typeof search === 'string' ? new URLSearchParams(search) : search;
-  const uids = params
-    .getAll('StudyInstanceUIDs')
-    .concat(params.getAll('studyInstanceUIDs'))
-    .flatMap(value => value.split(','))
-    .map(uid => uid.trim())
-    .filter(Boolean);
-  if (!uids.length || !uids.every(uid => DICOM_UID.test(uid))) {
+  const uids = searchStudyUIDs(search);
+  if (
+    !uids.length ||
+    uids.length > MAX_OPEN_STUDY_SELECTION ||
+    !uids.every(uid => DICOM_UID.test(uid))
+  ) {
     return null;
   }
-  return uids.filter((uid, index) => uids.indexOf(uid) === index);
+  return uids;
+}
+
+/** True when the query string names more studies than one link opens. */
+export function isStudySelectionTooLong(search: string | URLSearchParams): boolean {
+  return searchStudyUIDs(search).length > MAX_OPEN_STUDY_SELECTION;
 }
 
 /**
@@ -260,6 +289,7 @@ export function takeViewerStudyToRetrieve({
     if (
       !Array.isArray(uids) ||
       !uids.length ||
+      uids.length > MAX_OPEN_STUDY_SELECTION ||
       !uids.every(uid => typeof uid === 'string' && DICOM_UID.test(uid)) ||
       typeof request.at !== 'number' ||
       now() - request.at > VIEWER_REQUEST_MAX_AGE_MS

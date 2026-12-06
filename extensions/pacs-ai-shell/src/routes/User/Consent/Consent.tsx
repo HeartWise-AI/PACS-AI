@@ -9,16 +9,44 @@ import tenantRepository from '@pacs-ai/extension-core/src/api/tenantRepository';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
 import { AlertContext } from '../../../alerts';
 
+function parseHttpsUrl(value: string): URL | undefined {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' ? url : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Apply placeholders to the consent link template
  *
  * @param template
  * @param name
  * @param email
- * @returns
+ * @returns the consent URL, or an empty string when the template is not a usable https URL
  */
 function applyConsentLinkPlaceholders(template: string, name: string, email: string): string {
-  return template.replace('{NAME}', name).replace('{EMAIL}', email);
+  const templateUrl = parseHttpsUrl(template.trim());
+  if (!templateUrl) {
+    return '';
+  }
+
+  const values: Record<string, string> = { NAME: name, EMAIL: email };
+  // Single pass with a replacer function so user values are never re-scanned for
+  // placeholders or interpreted as `$` replacement patterns.
+  const link = template
+    .trim()
+    .replace(/\{(NAME|EMAIL)\}/g, (_match, key: string) => encodeURIComponent(values[key]));
+  if (/\{[A-Za-z0-9_]+\}/.test(link)) {
+    return '';
+  }
+
+  const url = parseHttpsUrl(link);
+  if (!url || url.origin !== templateUrl.origin) {
+    return '';
+  }
+  return url.href;
 }
 
 const UserConsentPage = () => {

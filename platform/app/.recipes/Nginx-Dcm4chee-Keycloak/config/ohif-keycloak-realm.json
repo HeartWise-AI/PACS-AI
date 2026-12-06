@@ -26,7 +26,7 @@
   "oauth2DeviceCodeLifespan": 600,
   "oauth2DevicePollingInterval": 5,
   "enabled": true,
-  "sslRequired": "none",
+  "sslRequired": "external",
   "registrationAllowed": false,
   "registrationEmailAsUsername": false,
   "rememberMe": false,
@@ -35,7 +35,7 @@
   "duplicateEmailsAllowed": false,
   "resetPasswordAllowed": false,
   "editUsernameAllowed": false,
-  "bruteForceProtected": false,
+  "bruteForceProtected": true,
   "permanentLockout": false,
   "maxTemporaryLockouts": 0,
   "maxFailureWaitSeconds": 900,
@@ -2281,35 +2281,5 @@
   "clientPolicies": {
     "policies": []
   },
-  "users": [
-    {
-      "username": "viewer",
-      "enabled": true,
-      "emailVerified": true,
-      "firstName": "viewer",
-      "lastName": "viewer",
-      "email": "viewer@mail.com",
-      "credentials": [
-        {
-          "type": "password",
-          "value": "viewer"
-        }
-      ]
-    },
-    {
-      "username": "pacsadmin",
-      "enabled": true,
-      "emailVerified": true,
-      "firstName": "pacsadmin",
-      "lastName": "pacsadmin",
-      "email": "pacsadmin@mail.com",
-      "credentials": [
-        {
-          "type": "password",
-          "value": "pacsadmin"
-        }
-      ],
-      "groups": ["pacsadmin"]
-    }
-  ]
+  "users": []
 }
