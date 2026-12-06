@@ -22,16 +22,12 @@ function OHIFCornerstonePMAPViewport(props: withAppTypes) {
   const [viewportGrid, viewportGridService] = useViewportGrid();
   const referencedDisplaySetRef = useRef(null);
   const { viewports, activeViewportId } = viewportGrid;
-  const referencedDisplaySet = pmapDisplaySet.getReferenceDisplaySet();
-  const referencedDisplaySetMetadata = _getReferencedDisplaySetMetadata(
-    referencedDisplaySet,
-    pmapDisplaySet
-  );
+  // A map whose referenced series or functional groups are missing cannot be
+  // shown. Say so in this pane instead of throwing, which would replace the
+  // whole viewer layout (study browser included) with the error page.
+  const referenced = _getReferencedDisplaySet(pmapDisplaySet);
 
-  referencedDisplaySetRef.current = {
-    displaySet: referencedDisplaySet,
-    metadata: referencedDisplaySetMetadata,
-  };
+  referencedDisplaySetRef.current = referenced;
 
   const [pmapIsLoading, setPmapIsLoading] = useState(!pmapDisplaySet.isLoaded);
 
@@ -144,7 +140,17 @@ function OHIFCornerstonePMAPViewport(props: withAppTypes) {
   return (
     <>
       <div className="relative flex h-full w-full flex-row overflow-hidden">
-        {pmapIsLoading && (
+        {!referenced && (
+          <div
+            data-testid="pmap-viewport-message"
+            role="alert"
+            className="flex h-full w-full items-center justify-center p-4 text-center text-white"
+          >
+            This parametric map cannot be displayed: its referenced series or pixel measures are
+            missing.
+          </div>
+        )}
+        {referenced && pmapIsLoading && (
           <LoadingIndicatorTotalPercent
             className="h-full w-full"
             totalNumbers={null}
@@ -152,7 +158,7 @@ function OHIFCornerstonePMAPViewport(props: withAppTypes) {
             loadingText="Loading Parametric Map..."
           />
         )}
-        {getCornerstoneViewport()}
+        {referenced && getCornerstoneViewport()}
         {childrenWithProps}
       </div>
     </>
@@ -166,22 +172,40 @@ OHIFCornerstonePMAPViewport.propTypes = {
   children: PropTypes.node,
 };
 
+function _firstItem(sequence) {
+  return Array.isArray(sequence) ? sequence[0] : sequence;
+}
+
+/**
+ * The referenced display set and its metadata, or null when the map cannot be
+ * shown (referenced series, shared functional groups, pixel measures or first
+ * referenced image missing).
+ */
+function _getReferencedDisplaySet(pmapDisplaySet) {
+  let displaySet;
+  try {
+    displaySet = pmapDisplaySet.getReferenceDisplaySet();
+  } catch (error) {
+    console.warn('Parametric map:', error?.message ?? error);
+    return null;
+  }
+  if (!displaySet) {
+    return null;
+  }
+  const metadata = _getReferencedDisplaySetMetadata(displaySet, pmapDisplaySet);
+  return metadata ? { displaySet, metadata } : null;
+}
+
 function _getReferencedDisplaySetMetadata(referencedDisplaySet, pmapDisplaySet) {
-  const { SharedFunctionalGroupsSequence } = pmapDisplaySet.instance;
-
-  const SharedFunctionalGroup = Array.isArray(SharedFunctionalGroupsSequence)
-    ? SharedFunctionalGroupsSequence[0]
-    : SharedFunctionalGroupsSequence;
-
-  const { PixelMeasuresSequence } = SharedFunctionalGroup;
-
-  const PixelMeasures = Array.isArray(PixelMeasuresSequence)
-    ? PixelMeasuresSequence[0]
-    : PixelMeasuresSequence;
+  const SharedFunctionalGroup = _firstItem(pmapDisplaySet.instance?.SharedFunctionalGroupsSequence);
+  const PixelMeasures = _firstItem(SharedFunctionalGroup?.PixelMeasuresSequence);
+  const image0 = referencedDisplaySet.images?.[0];
+  if (!PixelMeasures || !image0) {
+    return null;
+  }
 
   const { SpacingBetweenSlices, SliceThickness } = PixelMeasures;
 
-  const image0 = referencedDisplaySet.images[0];
   const referencedDisplaySetMetadata = {
     PatientID: image0.PatientID,
     PatientName: image0.PatientName,
