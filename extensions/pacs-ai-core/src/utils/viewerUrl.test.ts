@@ -176,6 +176,80 @@ describe('the shared "open this study" link', () => {
     expect(routerBasename({} as Window)).toBe('');
   });
 
+  // The work list will not act on more than this many studies at once
+  // (MAX_BULK_STUDY_SELECTION). An open-study or viewer link is the same
+  // selection: a longer list is rejected, not truncated into a retrieval.
+  const MAX_OPEN_STUDY_SELECTION = 10;
+  const studyUids = (count: number) => Array.from({ length: count }, (_, index) => `1.2.840.${index + 1}`);
+  const commaQuery = (count: number) => `StudyInstanceUIDs=${studyUids(count).join(',')}`;
+  const repeatedQuery = (count: number) => studyUids(count).map(uid => `StudyInstanceUIDs=${uid}`).join('&');
+
+  const builtStudyCount = (path: string): number | null => {
+    const query = path.split('?')[1] ?? '';
+    const parsed = studyInstanceUIDsFromSearch(query);
+    return parsed ? parsed.length : null;
+  };
+
+  it('rejects a study list longer than the selection the viewer opens', () => {
+    expect(studyInstanceUIDsFromSearch(commaQuery(MAX_OPEN_STUDY_SELECTION))).toEqual(
+      studyUids(MAX_OPEN_STUDY_SELECTION)
+    );
+    expect(studyInstanceUIDsFromSearch(repeatedQuery(MAX_OPEN_STUDY_SELECTION))).toEqual(
+      studyUids(MAX_OPEN_STUDY_SELECTION)
+    );
+
+    expect(studyInstanceUIDsFromSearch(commaQuery(MAX_OPEN_STUDY_SELECTION + 1))).toBeNull();
+    expect(studyInstanceUIDsFromSearch(repeatedQuery(MAX_OPEN_STUDY_SELECTION + 1))).toBeNull();
+    expect(
+      studyInstanceUIDsFromSearch(
+        `studyInstanceUIDs=${studyUids(MAX_OPEN_STUDY_SELECTION + 1).join(',')}`
+      )
+    ).toBeNull();
+    // Duplicates of one study are one study.
+    expect(studyInstanceUIDsFromSearch(`StudyInstanceUIDs=${Array(30).fill('1.2.840.1').join(',')}`)).toEqual([
+      '1.2.840.1',
+    ]);
+  });
+
+  it('does not build a study link that carries more studies than that selection', () => {
+    const tooMany = studyUids(MAX_OPEN_STUDY_SELECTION + 1);
+    for (const build of [studyOpenPath, viewerPathForStudy]) {
+      let path: string | undefined;
+      try {
+        path = build(tooMany);
+      } catch {
+        path = undefined;
+      }
+      if (path !== undefined) {
+        const count = builtStudyCount(path);
+        expect(count === null || count <= MAX_OPEN_STUDY_SELECTION).toBe(true);
+      }
+    }
+
+    const fromViewer = toStudyOpenPath(`/viewer?${commaQuery(MAX_OPEN_STUDY_SELECTION + 1)}`);
+    if (fromViewer.startsWith('/open-study')) {
+      const count = builtStudyCount(fromViewer);
+      expect(count).not.toBeNull();
+      expect(count as number).toBeLessThanOrEqual(MAX_OPEN_STUDY_SELECTION);
+    } else {
+      expect(studyInstanceUIDsFromSearch(fromViewer.split('?')[1] ?? '')).toBeNull();
+    }
+  });
+
+  it('does not hand a too-long viewer request to the open-study retrieve', () => {
+    const storage = memory();
+    const now = () => 2_000_000;
+    recordViewerStudyRequest('/viewer', `?${commaQuery(MAX_OPEN_STUDY_SELECTION)}`, { storage, now });
+    expect(takeViewerStudyToRetrieve({ storage, now })).toEqual(studyUids(MAX_OPEN_STUDY_SELECTION));
+
+    const longer = memory();
+    recordViewerStudyRequest('/viewer', `?${repeatedQuery(MAX_OPEN_STUDY_SELECTION + 1)}`, {
+      storage: longer,
+      now,
+    });
+    expect(takeViewerStudyToRetrieve({ storage: longer, now })).toBeNull();
+  });
+
   it('records /viewer requests made through history navigation', () => {
     window.sessionStorage.clear();
     window.history.pushState({}, '', '/');
