@@ -27,4 +27,6 @@ export enum LogsType {
   RETRIEVED_STUDIES = 'retrieved_studies',
   SIGNED_CONSENTS = 'signed_consents',
   STORED_CUSTOM_SERIES = 'stored_custom_series',
+  // AI usage log (MedLog): one event per model start and result, pseudonymised.
+  MEDLOG_EVENTS = 'medlog_events',
 }
