@@ -13,7 +13,8 @@ import { env, storageStatePath } from './support/env';
  * Rules for the live server: read-only, except model runs from the viewer on
  * the reference studies and retrieving those studies from the PACS when the
  * local copy has expired. No "Reprocess study", no member, settings or
- * catalog changes, no uploads. No screenshots, traces or videos are recorded
+ * catalog changes, no uploads (except upload-recovery.spec, opt-in with
+ * PACS_AI_E2E_ALLOW_UPLOADS=1, which uploads a synthetic exam only). No screenshots, traces or videos are recorded
  * (patient data); visual.spec compares against a host folder only.
  */
 process.env.PACS_AI_E2E_SUITE = '1';

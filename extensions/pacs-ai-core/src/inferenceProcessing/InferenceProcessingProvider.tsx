@@ -70,6 +70,8 @@ type InferenceProcessingContextValue = {
   canReprocessStudy: boolean;
   canUseStudyProcessingFixtures: boolean;
   canUseStudyProcessingREST: boolean;
+  /** The signed-in user's access was read (or found missing): the can* flags are final. */
+  accessResolved: boolean;
   canViewStudyProcessing: boolean;
   canViewStudyProcessingRunHistory: boolean;
   canUseStudyProcessingRealtime: boolean;
@@ -107,6 +109,7 @@ function InferenceProcessingProvider({ children }: { children: React.ReactNode }
   const pathname = usePathname();
   const [notifications, setNotifications] = useState<InferenceNotification[]>([]);
   const [canViewProcessing, setCanViewProcessing] = useState(false);
+  const [accessResolved, setAccessResolved] = useState(false);
   const [canMutateProcessing, setCanMutateProcessing] = useState(false);
   const [studyProcessingAuthIdentity, setStudyProcessingAuthIdentity] = useState<string | null>(
     null
@@ -248,6 +251,7 @@ function InferenceProcessingProvider({ children }: { children: React.ReactNode }
           setCanViewProcessing(false);
           setCanMutateProcessing(false);
           clearNotificationState();
+          setAccessResolved(true);
         }
         return;
       }
@@ -273,6 +277,7 @@ function InferenceProcessingProvider({ children }: { children: React.ReactNode }
           audienceViewerRef.current = { ...audienceViewerRef.current, isAdmin };
           setCanViewProcessing(true);
           setCanMutateProcessing(isAdmin);
+          setAccessResolved(true);
         }
         // The personal preference is read once per signed-in identity.
         const identity = authenticatedIdentityRef.current;
@@ -294,6 +299,7 @@ function InferenceProcessingProvider({ children }: { children: React.ReactNode }
           setCanViewProcessing(false);
           setCanMutateProcessing(false);
           clearNotificationState();
+          setAccessResolved(true);
         }
       }
     }
@@ -407,6 +413,7 @@ function InferenceProcessingProvider({ children }: { children: React.ReactNode }
         canReprocessStudy: processingAvailability.canReprocessStudy,
         canUseStudyProcessingFixtures: processingAvailability.canUseFixturePreview,
         canUseStudyProcessingREST: processingAvailability.canUseRESTSnapshots,
+        accessResolved,
         canViewStudyProcessing: processingAvailability.canViewProcessing,
         canViewStudyProcessingRunHistory: processingAvailability.canViewRunHistory,
         canUseStudyProcessingRealtime: processingAvailability.canUseRealtimeSSE,

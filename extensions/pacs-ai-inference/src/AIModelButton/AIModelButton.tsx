@@ -933,6 +933,11 @@ const AIModelButton = ({
     if (!studyUID || !autoRunReady || !viewerResults) {
       return;
     }
+    // Wait for the user's access: before it loads, canRunManaged is false for
+    // everyone and the upload would wrongly say models cannot be run here.
+    if (viewerResults.accessResolved === false) {
+      return;
+    }
     // Wait for the exam's stored results: a model that already has one is not re-run.
     if (viewerResults.latestResultsStatus === 'loading') {
       return;
