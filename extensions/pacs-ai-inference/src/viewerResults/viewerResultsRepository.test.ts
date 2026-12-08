@@ -291,6 +291,28 @@ describe('viewer results repository', () => {
     });
   });
 
+  test('sends what started the run, for the AI usage log', async () => {
+    const http = client();
+    http.post.mockResolvedValue({
+      data: {
+        success: true,
+        message: 'created',
+        data: { runId: 'run-3', executionId: 'execution-3' },
+      },
+    });
+
+    await createViewerResultsRepository(http).runModel({
+      studyInstanceUID: '1.2.3',
+      modelRef: 'container-1',
+      origin: 'upload-autorun',
+    });
+
+    expect(http.post).toHaveBeenCalledWith(
+      '/v1/inference/worklist/studies/1.2.3/models/container-1/run',
+      { origin: 'upload-autorun' }
+    );
+  });
+
   test('keeps RUN_ALREADY_ACTIVE on run conflicts', async () => {
     const http = client();
     http.post.mockRejectedValue(httpError(409, 'RUN_ALREADY_ACTIVE'));

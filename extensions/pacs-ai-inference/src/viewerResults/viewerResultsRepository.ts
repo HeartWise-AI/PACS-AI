@@ -31,6 +31,8 @@ export interface RunViewerModelRequest {
   modality?: string | null;
   // Series chosen in the viewer; study-service selects them itself when absent.
   seriesInstanceUIDs?: string[];
+  // What started the run (AI usage log); omitted for a click.
+  origin?: 'upload-autorun' | 'wake-run';
 }
 
 export interface ViewerResultsRepository {
@@ -379,6 +381,7 @@ export function createViewerResultsRepository(
       const body = {
         ...(modality ? { modality } : {}),
         ...(seriesInstanceUIDs.length ? { seriesInstanceUIDs } : {}),
+        ...(request.origin ? { origin: request.origin } : {}),
       };
 
       try {

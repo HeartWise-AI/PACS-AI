@@ -83,7 +83,12 @@ export interface StartManagedRunRequest {
   studyInstanceUID?: string | null;
   // Open the result when it is ready if no other result is open (auto-run).
   openWhenReady?: boolean;
+  // What started the run, for the AI usage log: a click (default), the
+  // auto-run after an upload, or a run after waking a sleeping model.
+  origin?: ViewerRunOrigin;
 }
+
+export type ViewerRunOrigin = 'viewer-request' | 'upload-autorun' | 'wake-run';
 
 // How a run the user is waiting on ended. 'completed' means the provider
 // has opened the result; 'dismissed' means the run continues in the
@@ -415,6 +420,7 @@ export function ViewerModelResultsProvider({
       seriesInstanceUIDs,
       studyInstanceUID: requestedStudyInstanceUID,
       openWhenReady,
+      origin,
     }: StartManagedRunRequest): Promise<PendingViewerModelRun | null> => {
       const modelRef = model.containerId?.trim() || model.modelId?.trim();
       const runStudyInstanceUID = requestedStudyInstanceUID?.trim() || studyInstanceUID?.trim();
@@ -464,6 +470,7 @@ export function ViewerModelResultsProvider({
           modelRef,
           modality,
           ...(seriesInstanceUIDs?.length ? { seriesInstanceUIDs } : {}),
+          ...(origin && origin !== 'viewer-request' ? { origin } : {}),
         });
         return queue(run.runId, run.executionId, run.modelName, run.modelVersion);
       } catch (error: unknown) {
