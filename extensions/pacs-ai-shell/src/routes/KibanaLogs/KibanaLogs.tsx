@@ -365,7 +365,9 @@ const KibanaLogsPage = () => {
                       value={indexType}
                       className="!cursor-pointer !bg-[#323631] !py-2"
                     >
-                      {indexType.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                      {indexType === LogsType.MEDLOG_EVENTS
+                        ? 'AI Usage (MedLog)'
+                        : indexType.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
                     </option>
                   ))}
                 </select>
