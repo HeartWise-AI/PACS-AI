@@ -33,6 +33,11 @@ import path from 'node:path';
  *   PACS_AI_E2E_LOAD_TIME=1          run load-time.spec (viewer load time, printed as JSON)
  *   PACS_AI_E2E_LOAD_TIME_STUDIES    tags it measures (default: the first XA and the first US tag)
  *   PACS_AI_E2E_LOAD_TIME_REPS       measured opens per study (default 3; median reported)
+ *   PACS_AI_E2E_ALLOW_UPLOADS=1      run upload-recovery.spec: uploads a synthetic exam (no patient
+ *                                    data) as the test user, which the AI models then analyse
+ *   PACS_AI_E2E_ORTHANC_URL          Orthanc REST URL reachable from the runner (host-only, e.g. the
+ *                                    server's loopback port); upload-recovery.spec deletes the
+ *                                    synthetic exam's images there, as the cache purge once did
  */
 
 export const SUITE_ROOT = path.resolve(__dirname, '..');
@@ -59,6 +64,8 @@ export const env = {
   allowExtraRuns: read('PACS_AI_E2E_ALLOW_EXTRA_RUNS') === '1',
   regularUser: read('PACS_AI_E2E_REGULAR_USER'),
   regularPassword: process.env.PACS_AI_E2E_REGULAR_PASSWORD ?? '',
+  allowUploads: read('PACS_AI_E2E_ALLOW_UPLOADS') === '1',
+  orthancURL: read('PACS_AI_E2E_ORTHANC_URL').replace(/\/+$/, ''),
 };
 
 export const storageStatePath = path.join(env.stateDir, 'storage-state.json');

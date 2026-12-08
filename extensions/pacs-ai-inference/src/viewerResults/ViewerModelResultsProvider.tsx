@@ -104,6 +104,8 @@ export interface OpenViewerModelResult {
 export interface ViewerModelResultsContextValue {
   canViewResults: boolean;
   canRunManaged: boolean;
+  /** False until the user's access is known; canRunManaged is not final before. */
+  accessResolved: boolean;
   latestResultsStatus: LatestResultsStatus;
   refreshLatestResults: () => Promise<void>;
   // studyInstanceUID: one of the open exams; the primary exam when omitted.
@@ -201,6 +203,7 @@ export function ViewerModelResultsProvider({
   const canViewResults = !!inferenceProcessing?.canViewStudyProcessingRunHistory;
   // Queued runs are only useful when their result can be viewed afterwards.
   const canRunManaged = canViewResults && !!inferenceProcessing?.canUseStudyProcessingREST;
+  const accessResolved = !inferenceProcessing || inferenceProcessing.accessResolved !== false;
   // Run labels can be changed with models.use (the backend also checks the
   // run's model). Access not loaded yet: let the backend decide.
   const cachedAccess = getCachedUserAccess();
@@ -975,6 +978,7 @@ export function ViewerModelResultsProvider({
     () => ({
       canViewResults,
       canRunManaged,
+      accessResolved,
       latestResultsStatus,
       refreshLatestResults,
       getLatestResult,
@@ -995,6 +999,7 @@ export function ViewerModelResultsProvider({
     [
       canViewResults,
       canRunManaged,
+      accessResolved,
       latestResultsStatus,
       refreshLatestResults,
       getLatestResult,
