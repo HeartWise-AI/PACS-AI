@@ -409,6 +409,8 @@ const AIModelButton = ({
           modality: sectionRunModality(running, sectionModality),
           studyInstanceUID: studyUID,
           ...(openWhenReady ? { openWhenReady: true } : {}),
+          // Only the upload auto-run asks to open the result when ready.
+          origin: openWhenReady ? 'upload-autorun' : 'wake-run',
         });
         if (outcome === 'fallback') {
           openRunFlow(running);
@@ -994,6 +996,7 @@ const AIModelButton = ({
             modality: sectionRunModality(model, modality),
             studyInstanceUID: studyUID,
             openWhenReady: true,
+            origin: 'upload-autorun',
           });
         } catch (error) {
           showAlert((error as { message?: string })?.message || String(error), 'error');

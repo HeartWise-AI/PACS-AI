@@ -104,7 +104,10 @@ describe('upload auto-run', () => {
 
     expect(showAlert).not.toHaveBeenCalledWith('AutoRunUnavailable', 'error');
     expect(loaded.startManagedRun).toHaveBeenCalledTimes(1);
-    expect(loaded.startManagedRun.mock.calls[0][0]).toMatchObject({ studyInstanceUID: '2.25.1' });
+    expect(loaded.startManagedRun.mock.calls[0][0]).toMatchObject({
+      studyInstanceUID: '2.25.1',
+      origin: 'upload-autorun',
+    });
   });
 
   test('a user who may not run models is still told so once access is known', async () => {

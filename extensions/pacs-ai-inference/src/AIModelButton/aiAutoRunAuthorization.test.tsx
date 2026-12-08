@@ -427,7 +427,8 @@ test('an armed link runs each runnable model of that study once, then the nonce 
   expect(posts('run').map(call => [studyOf(call), modelOf(call)])).toEqual([
     [STUDY_A, xaModel.containerId],
   ]);
-  expect(posts('run')[0].data).toEqual({});
+  // The run says it was started by the upload auto-run (AI usage log).
+  expect(posts('run')[0].data).toEqual({ origin: 'upload-autorun' });
   expect(posts('run')[0].headers.Authorization).toBe(`Bearer ${PLACEHOLDER_SESSION_TOKEN}`);
   expect(posts('wake')).toEqual([]);
   expect(predictPosts()).toEqual([]);
