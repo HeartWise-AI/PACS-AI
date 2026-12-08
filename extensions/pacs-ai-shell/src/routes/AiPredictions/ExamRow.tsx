@@ -42,6 +42,14 @@ export interface PredictionsActions {
   retriever: ExamRetriever | null;
   /** Opens the viewer on an exam. */
   openExam(studyInstanceUID: string): void;
+  /** True for the signed-in user's own uploads (they have no PACS to retrieve from). */
+  isOwnUpload?(studyInstanceUID: string): boolean;
+  /** Uploads the original files back into the study; resolves with the counts. */
+  reupload?(
+    studyInstanceUID: string,
+    files: File[],
+    onProgress: (percent: number) => void
+  ): Promise<{ stored: number; failed: number }>;
 }
 
 export const BUTTON_CLASS =
@@ -625,6 +633,109 @@ export function RetrieveAndOpen({
   );
 }
 
+type ReuploadPhase =
+  | { status: 'idle' }
+  | { status: 'uploading'; percent: number }
+  | { status: 'error'; partial: boolean };
+
+/**
+ * For one of the user's own uploads whose images were deleted: there is no
+ * PACS to retrieve it from, so the user picks the original files again and
+ * they are uploaded into the same exam, which then opens with its AI results.
+ */
+export function ReuploadAndOpen({
+  studyInstanceUID,
+  actions,
+}: {
+  studyInstanceUID: string;
+  actions: PredictionsActions;
+}) {
+  const { t } = useTranslation('AiPredictions');
+  const [phase, setPhase] = useState<ReuploadPhase>({ status: 'idle' });
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const mounted = React.useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const upload = (files: File[]) => {
+    if (!actions.reupload || files.length === 0) {
+      return;
+    }
+    setPhase({ status: 'uploading', percent: 0 });
+    actions
+      .reupload(
+        studyInstanceUID,
+        files,
+        percent => mounted.current && setPhase({ status: 'uploading', percent })
+      )
+      .then(
+        ({ stored, failed }) => {
+          if (!mounted.current) {
+            return;
+          }
+          if (stored > 0 && failed === 0) {
+            actions.openExam(studyInstanceUID);
+          } else {
+            setPhase({ status: 'error', partial: stored > 0 });
+          }
+        },
+        () => mounted.current && setPhase({ status: 'error', partial: false })
+      );
+  };
+
+  if (phase.status === 'uploading') {
+    return (
+      <span
+        role="status"
+        className={`inline-flex min-h-[44px] items-center px-2.5 text-[13px] ${MUTED}`}
+        data-testid="ai-predictions-reuploading"
+      >
+        {t('Uploading the exam… {{percent}}%', { percent: phase.percent })}
+      </span>
+    );
+  }
+
+  return (
+    <span className="inline-flex flex-col items-start">
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        className="hidden"
+        accept=".dcm,application/dicom,image/png,image/jpeg,*"
+        data-testid="ai-predictions-reupload-input"
+        onChange={event => {
+          const files = Array.from(event.target.files ?? []);
+          event.target.value = '';
+          upload(files);
+        }}
+      />
+      <button
+        type="button"
+        className={OPEN_LINK_CLASS}
+        title={t('Pick the files you uploaded; they go back into this exam with its AI results.')}
+        onClick={() => inputRef.current?.click()}
+      >
+        {t('Upload the exam again')}
+      </button>
+      {phase.status === 'error' && (
+        <span
+          role="alert"
+          className="max-w-[220px] whitespace-normal px-2.5 text-xs text-[#FFB199]"
+        >
+          {phase.partial
+            ? t('Some files could not be uploaded. Try again with the original files.')
+            : t('The exam could not be uploaded. Try again with the original files.')}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function ExamRow({
   exam,
   labels,
@@ -646,6 +757,7 @@ export function ExamRow({
   const launched = launchedBySummary(exam.launchers, t);
   const activity = formatDateTime(exam.lastActivityAt);
   const inProgress = examInProgress(exam);
+  const ownUpload = Boolean(actions.reupload && actions.isOwnUpload?.(exam.studyInstanceUID));
   const stored = labels?.stored ?? null;
   const patientName = labels?.patientName ?? null;
   const patientId = labels?.patientId ?? exam.patientId;
@@ -709,7 +821,7 @@ export function ExamRow({
               className="mt-0.5 inline-block rounded-md bg-[#2A2A2A] px-1.5 py-0.5 text-[11px] text-[#D2D2D2]"
               data-testid="ai-predictions-images-removed"
             >
-              {t('Images removed after 24 h')}
+              {ownUpload ? t('Uploaded exam, images deleted') : t('Images removed after 24 h')}
             </div>
           )}
           {description && <div className={`text-xs ${MUTED}`}>{description}</div>}
@@ -740,7 +852,12 @@ export function ExamRow({
           {launched.detail && <div className={`text-xs ${MUTED}`}>{launched.detail}</div>}
         </td>
         <td className="whitespace-nowrap border-b border-[#222922] p-3 align-top text-[13px]">
-          {stored === 'no' ? (
+          {stored === 'no' && ownUpload ? (
+            <ReuploadAndOpen
+              studyInstanceUID={exam.studyInstanceUID}
+              actions={actions}
+            />
+          ) : stored === 'no' ? (
             <RetrieveAndOpen
               studyInstanceUID={exam.studyInstanceUID}
               actions={actions}

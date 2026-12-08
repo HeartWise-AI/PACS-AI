@@ -28,6 +28,9 @@ import { createPredictionsRepository, type PredictionsRepository } from './predi
 import { createPredictionStudyResolver, type PredictionStudyResolver } from './studyLabels';
 import { createExamRetriever, type ExamRetriever } from './examRetrieval';
 import { usePredictionsPage } from './usePredictionsPage';
+import uploadsRepository from '@pacs-ai/extension-core/src/api/uploadsRepository';
+import { normalizeUploads } from '../../worklist/uploads/uploadsModel';
+import { reuploadIntoStudy } from '../../worklist/uploads/reuploadStudy';
 import { useExecutionResults } from './useExecutionResults';
 import { enrichPredictionsCSV, parseCSV, serializeCSV } from './csvExport';
 import { keyResultModel, summarizeKeyResult } from './keyResults';
@@ -53,6 +56,13 @@ export interface AiPredictionsDependencies {
   runModel?: (studyInstanceUID: string, modelRef: string) => Promise<unknown>;
   saveFile?: (fileName: string, text: string) => void;
   resultClient?: ModelExecutionResultClient;
+  /** The caller's own uploads, as [studyInstanceUID, uploader id] pairs. */
+  loadUploads?: () => Promise<{ studyInstanceUID: string; uploaderId: string }[]>;
+  reupload?: (
+    studyInstanceUID: string,
+    files: File[],
+    onProgress: (percent: number) => void
+  ) => Promise<{ stored: number; failed: number }>;
   now?: () => Date;
 }
 
@@ -99,6 +109,13 @@ const defaults = {
   cancelRun: (runId: string) => createStudyProcessingRESTRepository().cancelProcessingRun(runId),
   runModel: (studyInstanceUID: string, modelRef: string) =>
     createViewerResultsRepository().runModel({ studyInstanceUID, modelRef }),
+  loadUploads: async () =>
+    normalizeUploads(await uploadsRepository.GetUploads()).map(upload => ({
+      studyInstanceUID: upload.studyInstanceUID,
+      uploaderId: upload.uploadedBy.id,
+    })),
+  reupload: (studyInstanceUID: string, files: File[], onProgress: (percent: number) => void) =>
+    reuploadIntoStudy(studyInstanceUID, files, { onProgress }),
 };
 
 type ExportState =
@@ -128,6 +145,8 @@ export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) 
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [runnable, setRunnable] = useState<Map<string, string>>(new Map());
   const [users, setUsers] = useState<LaunchedByUser[]>([]);
+  // The signed-in user's own uploads: their exams have no PACS to retrieve from.
+  const [ownUploads, setOwnUploads] = useState<Set<string>>(new Set());
   const [raw, setRaw] = useState<PredictionExecution | null>(null);
   const [compare, setCompare] = useState<{
     latest: PredictionExecution;
@@ -163,6 +182,30 @@ export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) 
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!user?.id) {
+      return;
+    }
+    let cancelled = false;
+    depsRef.current
+      .loadUploads()
+      .then(list => {
+        if (!cancelled) {
+          setOwnUploads(
+            new Set(
+              list
+                .filter(upload => upload.uploaderId === user.id)
+                .map(upload => upload.studyInstanceUID)
+            )
+          );
+        }
+      })
+      .catch(() => undefined); // older gateway without uploads: keep retrieval
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
 
   useEffect(() => {
     if (!roleCanViewAll) {
@@ -256,11 +299,18 @@ export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) 
           .loadModelHistory(studyInstanceUID, modelName)
           .then(history => history.executions),
       retriever: retrieverRef.current,
-      openExam: studyInstanceUID =>
-        navigate(studyOpenPath(studyInstanceUID)),
+      openExam: studyInstanceUID => navigate(studyOpenPath(studyInstanceUID)),
+      isOwnUpload: studyInstanceUID => ownUploads.has(studyInstanceUID),
+      reupload: async (studyInstanceUID, files, onProgress) => {
+        const result = await depsRef.current.reupload(studyInstanceUID, files, onProgress);
+        if (result.stored > 0) {
+          resolverRef.current.clear();
+        }
+        return result;
+      },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [results, resultViewer.open, runnable, state.reload, navigate]
+    [results, resultViewer.open, runnable, state.reload, navigate, ownUploads]
   );
 
   const exportCSV = async () => {

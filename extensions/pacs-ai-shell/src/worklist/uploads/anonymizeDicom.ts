@@ -132,6 +132,7 @@ export const REMOVED_TAGS: Record<string, string> = {
 
 const MODALITY = '00080060';
 const PATIENT_NAME = '00100010';
+const STUDY_INSTANCE_UID = '0020000D';
 const PATIENT_ID = '00100020';
 const PATIENT_IDENTITY_REMOVED = '00120062';
 const DEIDENTIFICATION_METHOD = '00120063';
@@ -211,7 +212,7 @@ function cleanDict(dict: Dict, session: AnonymizationSession): void {
 export function anonymizeDicom(
   buffer: ArrayBuffer,
   session: AnonymizationSession,
-  options: { modality?: string } = {}
+  options: { modality?: string; studyInstanceUID?: string } = {}
 ): ArrayBuffer {
   const dicomDict = dcmjs.data.DicomMessage.readFile(buffer, { ignoreErrors: true });
   const dict = dicomDict.dict as Dict;
@@ -219,11 +220,25 @@ export function anonymizeDicom(
   if (options.modality) {
     dict[MODALITY] = { vr: 'CS', Value: [options.modality] };
   }
+  // Re-uploading into an existing upload: the file joins that study, and any
+  // reference to its original study UID follows.
+  const target = options.studyInstanceUID?.trim();
+  if (target) {
+    const original = String(dict[STUDY_INSTANCE_UID]?.Value?.[0] ?? '')
+      .replace(/\0/g, '')
+      .trim();
+    if (original) {
+      session.uids.set(original, target);
+    }
+  }
 
   const originalPatientId = String(dict[PATIENT_ID]?.Value?.[0] ?? '');
   cleanDict(dict, session);
   dict[PATIENT_NAME] = { vr: 'PN', Value: [{ Alphabetic: 'ANONYMOUS^UPLOAD' }] };
   dict[PATIENT_ID] = { vr: 'LO', Value: [newPatientId(session, originalPatientId)] };
+  if (target) {
+    dict[STUDY_INSTANCE_UID] = { vr: 'UI', Value: [target] };
+  }
   dict[PATIENT_IDENTITY_REMOVED] = { vr: 'CS', Value: ['YES'] };
   dict[DEIDENTIFICATION_METHOD] = {
     vr: 'LO',

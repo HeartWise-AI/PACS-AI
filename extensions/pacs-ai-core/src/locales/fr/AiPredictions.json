@@ -184,5 +184,11 @@
   "{{count}} waiting": "{{count}} en attente",
   "{{earlier}} compared with {{latest}}": "{{earlier}} comparé à {{latest}}",
   "{{items}} and {{count}} more": "{{items}} et {{count}} autres",
-  "{{model}} state {{state}}": "{{model}} : {{state}}"
+  "{{model}} state {{state}}": "{{model}} : {{state}}",
+  "Uploaded exam, images deleted": "Examen téléversé, images supprimées",
+  "Upload the exam again": "Téléverser l’examen à nouveau",
+  "Uploading the exam… {{percent}}%": "Téléversement de l’examen… {{percent}} %",
+  "Pick the files you uploaded; they go back into this exam with its AI results.": "Choisissez les fichiers que vous aviez téléversés : ils retournent dans cet examen, avec ses résultats IA.",
+  "Some files could not be uploaded. Try again with the original files.": "Certains fichiers n’ont pas pu être téléversés. Réessayez avec les fichiers d’origine.",
+  "The exam could not be uploaded. Try again with the original files.": "L’examen n’a pas pu être téléversé. Réessayez avec les fichiers d’origine."
 }

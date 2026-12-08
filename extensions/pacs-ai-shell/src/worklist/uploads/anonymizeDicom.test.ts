@@ -80,4 +80,18 @@ describe('anonymizeDicom', () => {
     expect(kept.PatientID).toBe('FAKE123');
     expect(kept.StudyInstanceUID).toBe('1.2.3.100');
   });
+  it('puts the file into a given study when re-uploading, with fresh series and SOP UIDs', () => {
+    const target = '2.25.111111111111111111111111111111111111';
+    const out = anonymizeDicom(decode(FAKE_PHI), newAnonymizationSession(), {
+      studyInstanceUID: target,
+    });
+    expect(readStudyInstanceUID(out)).toBe(target);
+    const dict = dcmjs.data.DicomMessage.readFile(out).dict as Record<
+      string,
+      { Value?: unknown[] }
+    >;
+    expect(dict['0020000E'].Value?.[0]).not.toBe(target);
+    expect(String(dict['0020000E'].Value?.[0])).toMatch(/^2\.25\./);
+    expect(latin1(out)).not.toContain('FAKE^PATIENT');
+  });
 });
