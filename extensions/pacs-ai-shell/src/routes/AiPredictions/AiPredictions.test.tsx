@@ -154,6 +154,8 @@ function setup(overrides: Partial<AiPredictionsDependencies> = {}, role = 'USER'
     runModel: jest.fn(async () => undefined),
     saveFile: jest.fn(),
     retriever: fakeRetriever(),
+    loadUploads: async () => [],
+    reupload: jest.fn(async () => ({ stored: 1, failed: 0 })),
     now: () => NOW,
     ...overrides,
   };
@@ -528,6 +530,73 @@ describe('AI Predictions page', () => {
     );
     expect(within(row).getByRole('button', { name: 'Try the retrieval again' })).toBeTruthy();
     expect(screen.getByTestId('location').textContent).toBe('/ai-predictions');
+  });
+
+  test("the user's own deleted upload offers to upload it again into the same exam", async () => {
+    const retriever = fakeRetriever();
+    const reupload = jest.fn(
+      async (_uid: string, _files: File[], onProgress: (percent: number) => void) => {
+        onProgress(100);
+        return { stored: 1, failed: 0 };
+      }
+    );
+    setup({
+      resolver: notStoredResolver(),
+      retriever,
+      reupload,
+      loadUploads: async () => [{ studyInstanceUID: STUDY, uploaderId: 'user-a' }],
+    });
+    const row = (await screen.findByText('Patient name unavailable (images removed)')).closest(
+      'tr'
+    ) as HTMLElement;
+    await within(row).findByText('Uploaded exam, images deleted');
+    expect(within(row).queryByText('Images removed after 24 h')).toBeNull();
+    expect(within(row).getByRole('button', { name: 'Upload the exam again' })).toBeTruthy();
+    expect(within(row).queryByRole('button', { name: 'Retrieve from PACS and open' })).toBeNull();
+    const file = new File([new Uint8Array([1, 2, 3])], 'original.dcm');
+    fireEvent.change(within(row).getByTestId('ai-predictions-reupload-input'), {
+      target: { files: [file] },
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe(
+        `/open-study?StudyInstanceUIDs=${encodeURIComponent(STUDY)}`
+      )
+    );
+    expect(reupload).toHaveBeenCalledWith(STUDY, [file], expect.any(Function));
+    expect(retriever.retrieve).not.toHaveBeenCalled();
+  });
+
+  test('a failed re-upload is shown in the row and the exam stays closed', async () => {
+    setup({
+      resolver: notStoredResolver(),
+      reupload: jest.fn(async () => ({ stored: 0, failed: 1 })),
+      loadUploads: async () => [{ studyInstanceUID: STUDY, uploaderId: 'user-a' }],
+    });
+    const row = (await screen.findByText('Patient name unavailable (images removed)')).closest(
+      'tr'
+    ) as HTMLElement;
+    await within(row).findByRole('button', { name: 'Upload the exam again' });
+    fireEvent.change(within(row).getByTestId('ai-predictions-reupload-input'), {
+      target: { files: [new File(['x'], 'photo.txt')] },
+    });
+    expect((await within(row).findByRole('alert')).textContent).toBe(
+      'The exam could not be uploaded. Try again with the original files.'
+    );
+    expect(screen.getByTestId('location').textContent).toBe('/ai-predictions');
+  });
+
+  test("someone else's upload keeps the PACS retrieval", async () => {
+    setup({
+      resolver: notStoredResolver(),
+      loadUploads: async () => [{ studyInstanceUID: STUDY, uploaderId: 'user-b' }],
+    });
+    const row = (await screen.findByText('Patient name unavailable (images removed)')).closest(
+      'tr'
+    ) as HTMLElement;
+    expect(
+      await within(row).findByRole('button', { name: 'Retrieve from PACS and open' })
+    ).toBeTruthy();
+    expect(within(row).queryByRole('button', { name: 'Upload the exam again' })).toBeNull();
   });
 
   test('without a PACS source "Open exam" stays focusable but cannot be activated', async () => {

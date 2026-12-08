@@ -184,5 +184,11 @@
   "{{count}} waiting": "{{count}} waiting",
   "{{earlier}} compared with {{latest}}": "{{earlier}} compared with {{latest}}",
   "{{items}} and {{count}} more": "{{items}} and {{count}} more",
-  "{{model}} state {{state}}": "{{model}}: {{state}}"
+  "{{model}} state {{state}}": "{{model}}: {{state}}",
+  "Uploaded exam, images deleted": "Uploaded exam, images deleted",
+  "Upload the exam again": "Upload the exam again",
+  "Uploading the exam… {{percent}}%": "Uploading the exam… {{percent}}%",
+  "Pick the files you uploaded; they go back into this exam with its AI results.": "Pick the files you uploaded; they go back into this exam with its AI results.",
+  "Some files could not be uploaded. Try again with the original files.": "Some files could not be uploaded. Try again with the original files.",
+  "The exam could not be uploaded. Try again with the original files.": "The exam could not be uploaded. Try again with the original files."
 }
