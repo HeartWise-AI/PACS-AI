@@ -1,7 +1,7 @@
 import type { AxiosResponse, AxiosError } from 'axios';
 import { object } from 'prop-types';
 import Api from '../pacsAPIAxios';
-import { APIResponse, ErrorAPIResponse } from './dto';
+import { APIResponse, ErrorAPIResponse, PredictAPIResponse } from './dto';
 import {
   AddInferenceModelRequest,
   AddOnboardingModelQuestionnaireAnswersRequest,
@@ -468,15 +468,15 @@ const inferenceRepository = {
    *
    * @param   {PredictInferenceModelRequest}  request
    *
-   * @return  {Promise<APIResponse><T>}
+   * @return  {Promise<PredictAPIResponse><T>}
    */
   async PredictInferenceModel<T>(
     containerId: string,
     request: PredictInferenceModelRequest
-  ): Promise<APIResponse<T>> {
+  ): Promise<PredictAPIResponse<T>> {
     return Api()
       .post(`/v1/inference/model/proxy/container/${containerId}/predict`, request)
-      .then((response: AxiosResponse<APIResponse<T>>) => {
+      .then((response: AxiosResponse<PredictAPIResponse<T>>) => {
         const { data } = response;
         return data;
       })

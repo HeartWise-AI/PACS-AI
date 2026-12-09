@@ -6,7 +6,7 @@ import {
   PredictInferenceModelPDFResponse,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import { StoreFileButton } from '@pacs-ai/ui';
-import AddModelFeedback from './AddModelFeedback';
+import AddModelFeedback, { type FeedbackReportRef } from './AddModelFeedback';
 import { useWriteToStudy } from './writeToStudy/useWriteToStudy';
 
 interface PDFOutputModeModalProps {
@@ -19,6 +19,8 @@ interface PDFOutputModeModalProps {
   modelVersion?: string;
   seriesInstanceUIDs?: string;
   selectedInferenceModel?: GetInferenceAvailableModelsResponse | null;
+  // The report shown, so a vote on it is linked to its logged run.
+  reportRef?: FeedbackReportRef;
 }
 
 const PDFOutputModeModal: React.FC<PDFOutputModeModalProps> = ({
@@ -31,6 +33,7 @@ const PDFOutputModeModal: React.FC<PDFOutputModeModalProps> = ({
   modelVersion = '',
   seriesInstanceUIDs = '',
   selectedInferenceModel = null,
+  reportRef,
 }) => {
   const [mounted, setMounted] = useState(false);
   const [pdfUrl, setPdfUrl] = useState<string>('');
@@ -123,6 +126,7 @@ const PDFOutputModeModal: React.FC<PDFOutputModeModalProps> = ({
                   <AddModelFeedback
                     title={title}
                     selectedInferenceModel={selectedInferenceModel}
+                    reportRef={reportRef}
                   />
                 )}
                 <StoreFileButton

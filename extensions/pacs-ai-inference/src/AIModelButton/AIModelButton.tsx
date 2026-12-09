@@ -29,6 +29,8 @@ import UploadExamType from './UploadExamType';
 import WebappOutputModeModal from '../WebappOutputModeModal';
 import HTMLOutputModeModal from '../HTMLOutputModeModal';
 import PDFOutputModeModal from '../PDFOutputModeModal';
+import type { FeedbackReportRef } from '../AddModelFeedback';
+import { predictionReportRefOf } from './predictionReportRef';
 import SelectSeriesModal from '@pacs-ai/ui/src/components/SelectSeriesModal';
 import { AlertContext } from '@pacs-ai/extension-core/src/providers/AlertProvider';
 import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
@@ -136,6 +138,10 @@ const AIModelButton = ({
   const [openSelectSeriesModal, setOpenSelectSeriesModal] = useState(false);
   const [outputModeTitle, setOutputModeTitle] = useState('');
   const [outputModeData, setOutputModeData] = useState<unknown>(null);
+  // The MedLog run of the prediction shown, so a vote on it names it.
+  const [predictionReportRef, setPredictionReportRef] = useState<FeedbackReportRef | undefined>(
+    undefined
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [dropdownPosition, setDropdownPosition] = useState({
@@ -249,6 +255,8 @@ const AIModelButton = ({
     setIsLoading(true);
     setIsOpen(false);
 
+    setPredictionReportRef(undefined);
+
     try {
       const predictionResultResponse = await inferenceRepository.PredictInferenceModel(
         containerId,
@@ -262,6 +270,7 @@ const AIModelButton = ({
       console.log('==predictionResultResponse==', predictionResultResponse);
       const responseData = predictionResultResponse.data;
       setOutputModeData(responseData);
+      setPredictionReportRef(predictionReportRefOf(predictionResultResponse.medlogRunId));
 
       // stringify series instance uids
       setSortedSeriesInstanceUIDs(JSON.stringify(seriesInstanceUIDs));
@@ -1595,6 +1604,7 @@ const AIModelButton = ({
             setOpenJSONOutputModeModal(false);
           }}
           data={outputModeData as PredictInferenceModelJSONResponse}
+          reportRef={predictionReportRef}
           title={outputModeTitle}
           loading={isLoading}
           selectedInferenceModel={selectedInferenceModel}
@@ -1607,6 +1617,7 @@ const AIModelButton = ({
             setOpenWebappOutputModeModal(false);
           }}
           data={outputModeData as PredictInferenceModelWebappResponse}
+          reportRef={predictionReportRef}
           containerName={containerName}
           title={outputModeTitle}
           loading={isLoading}
@@ -1620,6 +1631,7 @@ const AIModelButton = ({
             setOpenHTMLOutputModeModal(false);
           }}
           data={outputModeData as PredictInferenceModelHTMLResponse}
+          reportRef={predictionReportRef}
           modelName={selectedInferenceModel?.modelName}
           modelVersion={selectedInferenceModel?.version}
           outputMode={selectedInferenceModel?.outputMode}
@@ -1636,6 +1648,7 @@ const AIModelButton = ({
             setOpenPDFOutputModeModal(false);
           }}
           data={outputModeData as PredictInferenceModelPDFResponse}
+          reportRef={predictionReportRef}
           modelName={selectedInferenceModel?.modelName}
           modelVersion={selectedInferenceModel?.version}
           seriesInstanceUIDs={sortedSeriesInstanceUIDs}

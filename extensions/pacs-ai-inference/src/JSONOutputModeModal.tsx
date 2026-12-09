@@ -6,7 +6,7 @@ import {
   PredictInferenceModelJSONResponse,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import ReactSpeedometer from 'react-d3-speedometer';
-import AddModelFeedback from './AddModelFeedback';
+import AddModelFeedback, { type FeedbackReportRef } from './AddModelFeedback';
 
 interface JSONOutputModeModalProps {
   isOpen: boolean;
@@ -15,6 +15,8 @@ interface JSONOutputModeModalProps {
   loading: boolean;
   title: string;
   selectedInferenceModel?: GetInferenceAvailableModelsResponse | null;
+  // The report shown, so a vote on it is linked to its logged run.
+  reportRef?: FeedbackReportRef;
 }
 
 interface InferenceDetail {
@@ -108,6 +110,7 @@ const JSONOutputModeModal: React.FC<JSONOutputModeModalProps> = ({
   loading = false,
   title = '',
   selectedInferenceModel = null,
+  reportRef,
 }) => {
   const [mounted, setMounted] = useState(false);
   const result = useMemo(() => toJSONResultView(data), [data]);
@@ -254,6 +257,7 @@ const JSONOutputModeModal: React.FC<JSONOutputModeModalProps> = ({
                   <AddModelFeedback
                     title={title}
                     selectedInferenceModel={selectedInferenceModel}
+                    reportRef={reportRef}
                   />
                 )}
               </div>

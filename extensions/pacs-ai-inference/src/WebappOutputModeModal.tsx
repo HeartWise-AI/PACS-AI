@@ -5,7 +5,7 @@ import {
   GetInferenceAvailableModelsResponse,
   PredictInferenceModelWebappResponse,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
-import AddModelFeedback from './AddModelFeedback';
+import AddModelFeedback, { type FeedbackReportRef } from './AddModelFeedback';
 import { WEBAPP_IFRAME_SANDBOX } from './htmlReport';
 
 interface WebappOutputModeModalProps {
@@ -16,6 +16,8 @@ interface WebappOutputModeModalProps {
   title: string;
   containerName: string;
   selectedInferenceModel?: GetInferenceAvailableModelsResponse | null;
+  // The report shown, so a vote on it is linked to its logged run.
+  reportRef?: FeedbackReportRef;
 }
 
 // Send the model's output to the web app once its page has loaded.
@@ -44,6 +46,7 @@ const WebappOutputModeModal: React.FC<WebappOutputModeModalProps> = ({
   title = '',
   containerName,
   selectedInferenceModel = null,
+  reportRef,
 }) => {
   const [mounted, setMounted] = useState(false);
 
@@ -103,6 +106,7 @@ const WebappOutputModeModal: React.FC<WebappOutputModeModalProps> = ({
                 <AddModelFeedback
                   title={title}
                   selectedInferenceModel={selectedInferenceModel}
+                  reportRef={reportRef}
                 />
               )}
             </div>
