@@ -6,7 +6,7 @@ import {
   PredictInferenceModelHTMLResponse,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import { StoreFileButton } from '@pacs-ai/ui';
-import AddModelFeedback from './AddModelFeedback';
+import AddModelFeedback, { type FeedbackReportRef } from './AddModelFeedback';
 import { decodeBase64HTML, HTML_REPORT_IFRAME_SANDBOX } from './htmlReport';
 import { useWriteToStudy } from './writeToStudy/useWriteToStudy';
 
@@ -21,6 +21,8 @@ interface HTMLOutputModeModalProps {
   loading: boolean;
   title: string;
   selectedInferenceModel?: GetInferenceAvailableModelsResponse | null;
+  // The report shown, so a vote on it is linked to its logged run.
+  reportRef?: FeedbackReportRef;
 }
 
 const HTMLOutputModeModal: React.FC<HTMLOutputModeModalProps> = ({
@@ -34,6 +36,7 @@ const HTMLOutputModeModal: React.FC<HTMLOutputModeModalProps> = ({
   loading = false,
   title = '',
   selectedInferenceModel = null,
+  reportRef,
 }) => {
   const [mounted, setMounted] = useState(false);
   const [parsedHTML, setParsedHTML] = useState<string>('');
@@ -113,6 +116,7 @@ const HTMLOutputModeModal: React.FC<HTMLOutputModeModalProps> = ({
                   <AddModelFeedback
                     title={title}
                     selectedInferenceModel={selectedInferenceModel}
+                    reportRef={reportRef}
                   />
                 )}
                 <StoreFileButton

@@ -22,16 +22,20 @@ import {
   type FeedbackQuestionnaire,
 } from '@pacs-ai/extension-core/src/feedback/defaultRejectQuestionnaire';
 
+// The report a vote is given on: the run and execution it belongs to. A direct
+// prediction's execution is the MedLog run api-pacs returned (medlogRunId).
+export interface FeedbackReportRef {
+  runId?: string | null;
+  executionId?: string | null;
+  studyServiceJobId?: string | null;
+}
+
 interface AddModelFeedbackProps {
   title: string;
   // full inference model descriptor used by the feedback API and for questions
   selectedInferenceModel?: GetInferenceAvailableModelsResponse | null;
   // The report the vote is given on, recorded with the vote when known.
-  reportRef?: {
-    runId?: string | null;
-    executionId?: string | null;
-    studyServiceJobId?: string | null;
-  };
+  reportRef?: FeedbackReportRef;
 }
 
 type FeedbackType = 'APPROVE' | 'REJECT' | null;

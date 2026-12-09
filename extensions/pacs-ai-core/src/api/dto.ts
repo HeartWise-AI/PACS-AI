@@ -5,6 +5,12 @@ export interface APIResponse<T> {
   readonly data: T;
 }
 
+// A direct prediction's answer also names the run api-pacs logged it under in
+// the AI usage log (MedLog), so a vote on the shown report can name it.
+export interface PredictAPIResponse<T> extends APIResponse<T> {
+  readonly medlogRunId?: string;
+}
+
 export interface ErrorAPIResponse {
   readonly success: boolean;
   readonly message: string;
