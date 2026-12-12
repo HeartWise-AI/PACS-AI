@@ -43,20 +43,13 @@ function PacsAiViewerHeader() {
       size="large"
       IconContainer={ToolButton}
     >
-      <div className="relative mb-2 w-full rounded-lg border border-white border-opacity-10 bg-white bg-opacity-[5%] py-1">
-        <div className="relative h-[48px] items-center">
-          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 transform">
-            <div className="flex items-center justify-center space-x-2">
-              <div className="flex items-center">
-                <Toolbar buttonSection="primary" />
-                {/* The run-model menu (@pacs-ai/extension-inference toolbar button). */}
-                <Toolbar buttonSection={VIEWER_HEADER_SECTION} />
-                <div className="ml-2">
-                  <Toolbar buttonSection={CHAT_BUTTON_SECTION} />
-                </div>
-              </div>
-            </div>
-          </div>
+      <div className="pacs-ai-viewer-toolbar mb-2 w-full rounded-lg border border-white/10 bg-white/[0.05] p-1.5">
+        <div className="pacs-ai-viewer-toolbar-tools">
+          <Toolbar buttonSection="primary" />
+        </div>
+        <div className="pacs-ai-viewer-toolbar-actions">
+          <Toolbar buttonSection={VIEWER_HEADER_SECTION} />
+          <Toolbar buttonSection={CHAT_BUTTON_SECTION} />
         </div>
       </div>
     </IconPresentationProvider>

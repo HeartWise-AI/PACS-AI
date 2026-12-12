@@ -16,24 +16,12 @@ div.pacs-ai-cine-player {
 }
 
 .pacs-ai-cine-player > div:first-child {
-  background-color: rgb(76 80 75 / 0.85);
+  background-color: rgb(24 27 25 / 0.94);
   gap: 0.25rem;
-  padding: 0.125rem 0.25rem;
-  opacity: 0.45;
-  transition: opacity 150ms ease-in-out;
-}
-
-/* fully visible while used */
-.pacs-ai-cine-player > div:first-child:hover,
-.pacs-ai-cine-player > div:first-child:focus-within,
-.pacs-ai-cine-player:has([data-state='open']) > div:first-child {
+  padding: 0.25rem 0.375rem;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.4);
   opacity: 1;
-}
-
-@media (hover: none) {
-  .pacs-ai-cine-player > div:first-child {
-    opacity: 0.8;
-  }
 }
 
 /* "FPS" next to the frame rate */

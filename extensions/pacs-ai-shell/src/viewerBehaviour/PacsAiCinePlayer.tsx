@@ -14,7 +14,7 @@ const VERTICAL_PLACEMENT = /^-?(top|bottom)-/;
  * The cine player OHIF renders in each viewport (the `cinePlayer`
  * customization), as PACS-AI styles it: our grey bar, white "FPS", and the
  * player at the bottom centre of the viewport, between the bottom-left
- * (W/L) and bottom-right (frame) overlays, faded until hovered or focused.
+ * (W/L) and bottom-right (frame) overlays, readable throughout playback.
  *
  * @ohif/ui-next's CinePlayer root always carries `top-10`; OHIF's cornerstone
  * extension adds `bottom-3`. With both set the root stretched over the whole
@@ -23,7 +23,13 @@ const VERTICAL_PLACEMENT = /^-?(top|bottom)-/;
  * this file sets top/bottom instead. Same props as @ohif/ui-next's
  * CinePlayer.
  */
-function PacsAiCinePlayer({ className = '', ...props }: { className?: string; [key: string]: any }) {
+function PacsAiCinePlayer({
+  className = '',
+  ...props
+}: {
+  className?: string;
+  [key: string]: any;
+}) {
   const placed = className
     .split(/\s+/)
     .filter(name => name && !VERTICAL_PLACEMENT.test(name))
