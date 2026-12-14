@@ -209,7 +209,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
               <div className="space-y-3 overflow-y-auto">
                 {upstreamRoles.length > 0 && (
                   <section
-                    className="space-y-2 rounded-lg bg-white/5 p-3"
+                    className="space-y-2 rounded-lg border border-[#3a403a] bg-[#1f231f] p-3"
                     aria-labelledby="upstream-inputs-title"
                     data-testid="upstream-inputs"
                   >
