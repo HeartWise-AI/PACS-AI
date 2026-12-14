@@ -478,5 +478,7 @@
   "UploadDetectedModality": "Images: {{type}} (detected automatically), anonymous study",
   "UploadExamType": "Exam type",
   "UploadExamTypeAuto": "Detect automatically",
-  "UploadChosenModality": "Exam type: {{type}} (chosen)"
+  "UploadChosenModality": "Exam type: {{type}} (chosen)",
+  "ProcessingEarlierRuns": "Earlier runs ({{count}})",
+  "ProcessingLatestRun": "Latest AI run"
 }

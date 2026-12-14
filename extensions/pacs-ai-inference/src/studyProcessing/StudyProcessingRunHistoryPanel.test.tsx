@@ -85,6 +85,10 @@ function renderPanel(
   );
 }
 
+function showEarlierRuns() {
+  fireEvent.click(screen.getByTestId('study-processing-earlier-runs-toggle'));
+}
+
 describe('StudyProcessingRunHistoryPanel', () => {
   beforeEach(() => {
     renderer = null;
@@ -279,7 +283,12 @@ describe('StudyProcessingRunHistoryPanel', () => {
     });
 
     expect(loadRunHistory).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId(`study-processing-run-toggle-${newRun.id}`)).toBeDefined();
+    expect(
+      screen
+        .getByTestId(`study-processing-run-toggle-${newRun.id}`)
+        .getAttribute('aria-expanded')
+    ).toBe('true');
+    showEarlierRuns();
     expect(renderer?.container.querySelectorAll('article')).toHaveLength(
       refreshedHistory.runs.length
     );
@@ -406,6 +415,7 @@ describe('StudyProcessingRunHistoryPanel', () => {
     });
 
     expect(screen.getByTestId('study-processing-run-history-partial')).toBeDefined();
+    showEarlierRuns();
     expect(renderer?.container.querySelectorAll('article')).toHaveLength(
       studyProcessingRunHistoryFixture.runs.length
     );
@@ -472,6 +482,7 @@ describe('StudyProcessingRunHistoryPanel', () => {
       renderPanel({ loadRunHistory }, studyProcessingRunHistoryFixture.studyInstanceUID);
     });
 
+    showEarlierRuns();
     fireEvent.click(screen.getByTestId('study-processing-run-history-refresh'));
 
     expect(renderer?.container.querySelectorAll('article')).toHaveLength(
@@ -507,9 +518,39 @@ describe('StudyProcessingRunHistoryPanel', () => {
     });
 
     expect(loadRunHistory).toHaveBeenCalledTimes(2);
+    showEarlierRuns();
     expect(renderer?.container.querySelectorAll('article')).toHaveLength(
       studyProcessingRunHistoryFixture.runs.length
     );
+  });
+
+  test('shows only the latest run until earlier runs are requested', async () => {
+    const loadRunHistory = jest.fn(async () => ({
+      history: studyProcessingRunHistoryFixture,
+      partial: false,
+    }));
+
+    await act(async () => {
+      renderPanel({ loadRunHistory }, studyProcessingRunHistoryFixture.studyInstanceUID);
+    });
+
+    const earlierRunCount = studyProcessingRunHistoryFixture.runs.length - 1;
+    const earlierRunsToggle = screen.getByTestId('study-processing-earlier-runs-toggle');
+
+    expect(renderer?.container.querySelectorAll('article')).toHaveLength(1);
+    expect(earlierRunsToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(getRenderedText(earlierRunsToggle)).toContain(`Earlier runs (${earlierRunCount})`);
+
+    fireEvent.click(earlierRunsToggle);
+
+    expect(earlierRunsToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(renderer?.container.querySelectorAll('article')).toHaveLength(
+      studyProcessingRunHistoryFixture.runs.length
+    );
+
+    fireEvent.click(earlierRunsToggle);
+
+    expect(renderer?.container.querySelectorAll('article')).toHaveLength(1);
   });
 
   test('opens the newest run by default and toggles runs independently', async () => {
@@ -521,6 +562,8 @@ describe('StudyProcessingRunHistoryPanel', () => {
     await act(async () => {
       renderPanel({ loadRunHistory }, studyProcessingRunHistoryFixture.studyInstanceUID);
     });
+
+    showEarlierRuns();
 
     const newestRun = studyProcessingRunHistoryFixture.runs[0];
     const historicalRun = studyProcessingRunHistoryFixture.runs[1];
@@ -571,6 +614,8 @@ describe('StudyProcessingRunHistoryPanel', () => {
       renderPanel({ loadRunHistory }, unorderedHistory.studyInstanceUID);
     });
 
+    showEarlierRuns();
+
     const runToggles = Array.from(
       renderer!.container.querySelectorAll('[data-testid^="study-processing-run-toggle-"]')
     );
@@ -597,6 +642,7 @@ describe('StudyProcessingRunHistoryPanel', () => {
       throw new Error('Legacy run fixture is required for this test.');
     }
 
+    showEarlierRuns();
     fireEvent.click(screen.getByTestId(`study-processing-run-toggle-${legacyRun.id}`));
 
     expect(screen.getByTestId('study-processing-legacy-history-message')).toBeDefined();
@@ -628,6 +674,7 @@ describe('StudyProcessingRunHistoryPanel', () => {
       renderPanel({ loadRunHistory }, historyWithLegacySnapshot.studyInstanceUID);
     });
 
+    showEarlierRuns();
     fireEvent.click(screen.getByTestId(`study-processing-run-toggle-${legacyRun.id}`));
 
     const legacyMessage = screen.getByTestId('study-processing-legacy-history-message');

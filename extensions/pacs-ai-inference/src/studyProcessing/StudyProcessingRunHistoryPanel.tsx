@@ -166,7 +166,12 @@ export function StudyProcessingRunHistoryPanel({
     [history]
   );
   const [expandedRunIds, setExpandedRunIds] = useState<Record<string, boolean>>({});
-  const initializedStudyInstanceUID = useRef<string | null>(null);
+  // Earlier runs stay folded away so the latest result and the study actions
+  // are visible without scrolling through the whole history.
+  const [earlierRunsOpen, setEarlierRunsOpen] = useState(false);
+  const earlierRunCount = Math.max(0, orderedRuns.length - 1);
+  const visibleRuns = earlierRunsOpen ? orderedRuns : orderedRuns.slice(0, 1);
+  const initializedLatestRunId = useRef<string | null>(null);
   const synchronizationCoordinatorRef = useRef(createRunHistorySynchronizationCoordinator());
   const synchronizationCoordinator = synchronizationCoordinatorRef.current;
   const hadLoadedHistoryRef = useRef(false);
@@ -213,16 +218,15 @@ export function StudyProcessingRunHistoryPanel({
   ]);
 
   useEffect(() => {
-    if (
-      !history ||
-      !orderedRuns.length ||
-      initializedStudyInstanceUID.current === history.studyInstanceUID
-    ) {
+    // Open the newest run once, and again whenever a newer run takes its place,
+    // so the run on screen is never a collapsed header.
+    const latestRunId = orderedRuns[0]?.id;
+    if (!history || !latestRunId || initializedLatestRunId.current === latestRunId) {
       return;
     }
 
-    initializedStudyInstanceUID.current = history.studyInstanceUID;
-    setExpandedRunIds({ [orderedRuns[0].id]: true });
+    initializedLatestRunId.current = latestRunId;
+    setExpandedRunIds(current => ({ ...current, [latestRunId]: true }));
   }, [history, orderedRuns]);
 
   const isInitialLoading = !history && (entry.status === 'idle' || entry.status === 'loading');
@@ -240,18 +244,22 @@ export function StudyProcessingRunHistoryPanel({
 
   return (
     <section aria-label={t('ProcessingRunHistory', { defaultValue: 'Processing run history' })}>
-      <div className="mb-4 flex min-h-[28px] items-center">
+      <div className="mb-2 flex min-h-[28px] items-center">
         <h2 className="text-primary text-sm font-bold">
-          {t('Processing', { defaultValue: 'Processing' })}
+          {t('ProcessingLatestRun', { defaultValue: 'Latest AI run' })}
         </h2>
-        {history && (
-          <span className="ml-auto text-xs font-semibold text-[#c5cbc5]">
-            {t('ProcessingRunCount', {
-              count: history.runs.length,
-              defaultValue: '{{count}} runs',
+        {entry.status === 'partial' && (
+          <span
+            className="ml-3 text-xs text-[#f8d84a]/80"
+            role="status"
+            data-testid="study-processing-run-history-partial"
+          >
+            {t('ProcessingHistoryPartial', {
+              defaultValue: 'Some run-history information is unavailable.',
             })}
           </span>
         )}
+        <span className="ml-auto" />
         <StudyReprocessAction
           studyInstanceUID={studyInstanceUID}
           authorized={canReprocessStudy}
@@ -262,7 +270,7 @@ export function StudyProcessingRunHistoryPanel({
         {(history || entry.status === 'ready') && (
           <button
             type="button"
-            className="border-white/15 ml-4 rounded-md border bg-white/5 px-3 py-1 text-xs font-semibold text-white/70 hover:bg-white/10 disabled:cursor-wait disabled:opacity-50"
+            className="ml-3 rounded-md px-2 py-1 text-xs font-semibold text-white/55 hover:text-white disabled:cursor-wait disabled:opacity-50"
             onClick={() => void refreshRunHistory(studyInstanceUID, runHistoryTransport)}
             disabled={entry.status === 'refreshing'}
             data-testid="study-processing-run-history-refresh"
@@ -285,18 +293,6 @@ export function StudyProcessingRunHistoryPanel({
         >
           <div className="h-4 w-56 animate-pulse rounded bg-white/10" />
           <div className="mt-3 h-3 w-full max-w-xl animate-pulse rounded bg-white/10" />
-        </div>
-      )}
-
-      {entry.status === 'partial' && (
-        <div
-          className="border-[#facc15]/35 mb-3 rounded-md border bg-[#403917] px-4 py-3 text-xs text-[#f8d84a]"
-          role="status"
-          data-testid="study-processing-run-history-partial"
-        >
-          {t('ProcessingHistoryPartial', {
-            defaultValue: 'Some run-history information is unavailable.',
-          })}
         </div>
       )}
 
@@ -333,34 +329,37 @@ export function StudyProcessingRunHistoryPanel({
           {t('ProcessingNoRunHistory', { defaultValue: 'No processing runs yet.' })}
         </div>
       ) : history ? (
-        <div className="space-y-3">
-          {orderedRuns.map((run, runIndex) => {
+        <div className="space-y-2">
+          {visibleRuns.map((run, runIndex) => {
             const label = runLabel(run);
             const isExpanded = Boolean(expandedRunIds[run.id]);
             const detailsId = `study-processing-run-details-${run.id}`;
 
             return (
+              <React.Fragment key={run.id}>
               <article
-                key={run.id}
-                className={`rounded-lg bg-[#252925] text-[#d9ded9] ${
-                  runIndex === 0 ? 'border-l-[3px] border-[#60a5fa]' : ''
+                className={`rounded-lg text-[#d9ded9] ${
+                  runIndex === 0 ? 'bg-[#252925]' : 'bg-[#252925]/60'
                 }`}
-                style={{ backgroundColor: '#252925' }}
               >
-                <header>
+                <header title={`${formatDateTime(run.startedAt)} → ${formatDateTime(run.completedAt)}`}>
                   <button
                     type="button"
-                    className={`flex min-h-[44px] w-full items-center gap-4 px-5 py-3 text-left ${
-                      isExpanded ? 'border-b border-[#404640]' : ''
-                    }`}
+                    className={`flex w-full items-center gap-4 px-4 text-left ${
+                      runIndex === 0 ? 'min-h-[44px] py-2.5' : 'min-h-[34px] py-1.5'
+                    } ${isExpanded ? 'border-b border-[#404640]' : ''}`}
                     onClick={() => toggleRun(run.id)}
                     aria-expanded={isExpanded}
                     aria-controls={detailsId}
                     data-testid={`study-processing-run-toggle-${run.id}`}
                   >
-                    <span className="text-sm font-bold text-white">Run #{run.runNumber}</span>
                     <span
-                      className={`rounded-full border px-3 py-1 text-[11px] font-semibold ${runToneClassName(
+                      className={`font-bold text-white ${runIndex === 0 ? 'text-sm' : 'text-xs'}`}
+                    >
+                      Run #{run.runNumber}
+                    </span>
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${runToneClassName(
                         run
                       )}`}
                     >
@@ -396,33 +395,13 @@ export function StudyProcessingRunHistoryPanel({
                 {isExpanded && (
                   <div
                     id={detailsId}
-                    className="overflow-x-auto px-5 pb-4 pt-2"
+                    className="overflow-x-auto px-4 pb-3 pt-1"
                     data-testid={`study-processing-run-details-${run.id}`}
                   >
-                    <dl className="grid grid-cols-1 gap-2 py-3 text-xs text-[#b8c0b8] sm:grid-cols-3">
-                      <div>
-                        <dt className="font-semibold text-[#8f978f]">
-                          {t('ProcessingRunStarted', { defaultValue: 'Run started' })}
-                        </dt>
-                        <dd className="mt-1">{formatDateTime(run.startedAt)}</dd>
-                      </div>
-                      <div>
-                        <dt className="font-semibold text-[#8f978f]">
-                          {t('ProcessingRunCompletedAt', { defaultValue: 'Run completed' })}
-                        </dt>
-                        <dd className="mt-1">{formatDateTime(run.completedAt)}</dd>
-                      </div>
-                      <div>
-                        <dt className="font-semibold text-[#8f978f]">
-                          {t('ProcessingRunUpdated', { defaultValue: 'Last updated' })}
-                        </dt>
-                        <dd className="mt-1">{formatDateTime(run.updatedAt)}</dd>
-                      </div>
-                    </dl>
 
                     {run.attentionRequired && run.attentionReasons.length > 0 && (
                       <div
-                        className="mb-3 rounded-md border border-[#8f7617] bg-[#403917] px-4 py-3 text-sm text-[#f8d84a]"
+                        className="mb-3 mt-2 rounded-md border border-[#8f7617] bg-[#403917] px-4 py-3 text-sm text-[#f8d84a]"
                         role="status"
                         data-testid={`study-processing-run-attention-${run.id}`}
                       >
@@ -470,7 +449,7 @@ export function StudyProcessingRunHistoryPanel({
                     )}
 
                     {(run.trigger !== 'LEGACY_IMPORT' || run.modelExecutions.length > 0) && (
-                      <table className="w-full min-w-[900px] bg-transparent text-left">
+                      <table className="w-full min-w-[560px] bg-transparent text-left">
                         <thead className="bg-transparent text-[10px] uppercase tracking-wide text-[#aeb6ae]">
                           <tr>
                             <th className="py-2">
@@ -478,8 +457,6 @@ export function StudyProcessingRunHistoryPanel({
                             </th>
                             <th>{t('ProcessingVersionLabel', { defaultValue: 'Version' })}</th>
                             <th>{t('Status')}</th>
-                            <th>{t('ProcessingStarted', { defaultValue: 'Started' })}</th>
-                            <th>{t('ProcessingCompletedAt', { defaultValue: 'Completed' })}</th>
                             <th>{t('ProcessingDuration', { defaultValue: 'Duration' })}</th>
                             <th>{t('ProcessingDetails', { defaultValue: 'Details' })}</th>
                           </tr>
@@ -511,13 +488,12 @@ export function StudyProcessingRunHistoryPanel({
                                     defaultValue: execution.status,
                                   })}
                                 </td>
-                                <td className="font-mono text-[#b8c0b8]">
-                                  {formatTimestamp(execution.startedAt)}
-                                </td>
-                                <td className="font-mono text-[#b8c0b8]">
-                                  {formatTimestamp(execution.completedAt)}
-                                </td>
-                                <td className="text-[#b8c0b8]">
+                                <td
+                                  className="text-[#b8c0b8]"
+                                  title={`${formatTimestamp(execution.startedAt)} → ${formatTimestamp(
+                                    execution.completedAt
+                                  )}`}
+                                >
                                   {formatDuration(execution.startedAt, execution.completedAt)}
                                 </td>
                                 <td className="max-w-[360px] truncate text-[#c5cbc5]">
@@ -593,6 +569,22 @@ export function StudyProcessingRunHistoryPanel({
                   </div>
                 )}
               </article>
+              {runIndex === 0 && earlierRunCount > 0 && (
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-md px-4 py-1.5 text-left text-xs font-semibold text-white/55 hover:text-white"
+                  onClick={() => setEarlierRunsOpen(open => !open)}
+                  aria-expanded={earlierRunsOpen}
+                  data-testid="study-processing-earlier-runs-toggle"
+                >
+                  <span aria-hidden="true">{earlierRunsOpen ? '⌃' : '⌄'}</span>
+                  {t('ProcessingEarlierRuns', {
+                    count: earlierRunCount,
+                    defaultValue: 'Earlier runs ({{count}})',
+                  })}
+                </button>
+              )}
+              </React.Fragment>
             );
           })}
         </div>
