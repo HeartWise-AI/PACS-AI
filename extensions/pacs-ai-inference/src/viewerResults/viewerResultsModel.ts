@@ -1,3 +1,4 @@
+import type { FeedbackQuestionnaire } from '@pacs-ai/extension-core/src/feedback/defaultRejectQuestionnaire';
 import { isInferenceSeriesEligible } from '@pacs-ai/ui/src/components/SelectSeriesModal/isInferenceSeriesEligible';
 import type {
   PendingRunEnd,
@@ -171,7 +172,9 @@ export function findRunResult(
     return (
       all.find(
         result =>
-          result.runId === ids.runId && (!ids.modelName || result.modelName === ids.modelName)
+          result.runId === ids.runId &&
+          !(ids.executionId && result.executionId) &&
+          (!ids.modelName || result.modelName === ids.modelName)
       ) ?? null
     );
   }
@@ -188,15 +191,11 @@ export function isResultForPendingRun(
   result: ViewerModelResult,
   pending: PendingViewerModelRun
 ): boolean {
-  if (
-    (pending.executionId && result.executionId === pending.executionId) ||
-    (pending.runId && result.runId === pending.runId)
-  ) {
-    return true;
+  if (pending.executionId && result.executionId) {
+    return pending.executionId === result.executionId;
   }
-
-  if (result.runId && pending.runId) {
-    return false;
+  if (pending.runId && result.runId) {
+    return pending.runId === result.runId;
   }
 
   const completed = completedTime(result);
@@ -347,7 +346,7 @@ export function resultFromPendingRun(
     modality: reported?.modality ?? null,
     modelId: reported?.modelId ?? null,
     // /model/proxy/available returns the model-info id as modelId.
-    artifactModelId: reported?.artifactModelId ?? pending.modelId,
+    artifactModelId: pending.modelId ?? reported?.artifactModelId ?? null,
     containerId: pending.containerId ?? reported?.containerId ?? null,
     runId: pending.runId,
     executionId: pending.executionId,
@@ -403,7 +402,12 @@ export function describeResultRun(
     completedTime: time || null,
     // A null trigger means study-service ran the model without an api-pacs run.
     trigger: run.trigger ? (RUN_TRIGGERS[run.trigger] ?? 'legacy') : 'legacy',
-    series: series === undefined ? null : series === null || !series.length ? 'all' : series.length,
+    series:
+      series === undefined
+        ? null
+        : series === null || !series.length
+          ? 'all'
+          : new Set(series).size,
     eligibleVideoCount: run.eligibleVideoCount ?? null,
     inputVideoCount: run.inputVideoCount ?? null,
     version: versions.size > 1 ? run.modelVersion : null,
@@ -515,7 +519,8 @@ export function resolveResultSeriesScope(
   result: Pick<ViewerModelResult, 'studyInstanceUID' | 'dispatchSeriesInstanceUIDs'>,
   displaySets: SeriesScopeDisplaySet[]
 ): ResultSeriesScope | null {
-  const used = result.dispatchSeriesInstanceUIDs;
+  const dispatched = result.dispatchSeriesInstanceUIDs;
+  const used = dispatched ? [...new Set(dispatched)] : dispatched;
   if (used === undefined) {
     return null;
   }
@@ -758,15 +763,15 @@ export function resolveResultInput(
 }
 
 interface FeedbackQuestionnaireFields {
-  approveFeedbackQuestionnaires?: unknown[] | null;
-  rejectFeedbackQuestionnaires?: unknown[] | null;
+  approveFeedbackQuestionnaires?: FeedbackQuestionnaire[] | null;
+  rejectFeedbackQuestionnaires?: FeedbackQuestionnaire[] | null;
 }
 
 export type FeedbackModel<T> = Partial<T> & {
   modelId: string;
   version: string;
-  approveFeedbackQuestionnaires: unknown[];
-  rejectFeedbackQuestionnaires: unknown[];
+  approveFeedbackQuestionnaires: FeedbackQuestionnaire[];
+  rejectFeedbackQuestionnaires: FeedbackQuestionnaire[];
 };
 
 /**
@@ -774,21 +779,23 @@ export type FeedbackModel<T> = Partial<T> & {
  * records are keyed by the model-info id and version ("{modelId}-{version}"),
  * so the id comes from the result's artifactModelId (not its Firestore
  * registration id) and falls back to the matching available model; the
- * questionnaires come from that available model. The match is the inverse of
- * findLatestResultForModel: by container id, then model-info id, then model
- * name and version, then model name. Returns null when no model-info id is
- * known, so no thumbs are shown.
+ * questionnaires come from that version when it is available. A model
+ * with the same name but a different artifact cannot supply the questions.
  */
 export function resolveFeedbackModel<
   T extends ViewerResultModelIdentity & FeedbackQuestionnaireFields,
 >(result: ViewerModelResult, availableModels: T[]): FeedbackModel<T> | null {
-  const models = availableModels ?? [];
-  const byName = models.filter(model => sameText(model.modelName, result.modelName));
+  const models = (availableModels ?? []).filter(
+    model =>
+      (!result.artifactModelId?.trim() || sameText(model.modelId, result.artifactModelId)) &&
+      (!result.modelVersion?.trim() ||
+        !model.version?.trim() ||
+        sameText(model.version, result.modelVersion))
+  );
   const match =
     models.find(model => sameText(model.containerId, result.containerId)) ??
     models.find(model => sameText(model.modelId, result.artifactModelId)) ??
-    byName.find(model => sameText(model.version, result.modelVersion)) ??
-    byName[0];
+    models.find(model => sameText(model.modelName, result.modelName));
 
   const modelId = result.artifactModelId?.trim() || match?.modelId?.trim() || '';
   if (!modelId) {

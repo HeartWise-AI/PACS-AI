@@ -2,7 +2,7 @@ import { test, expect } from './support/fixtures';
 import { env, xaStudies } from './support/env';
 import { apiCall } from './support/api';
 import { ensureStudyLocal } from './support/studies';
-import { PREVIOUS_RESULT, openAiMenu, openViewer } from './support/viewer';
+import { chooseModelSeries, menuModels, openAiMenu, openViewer } from './support/viewer';
 
 /**
  * F18/F21 — running-jobs card, bell and notification audience.
@@ -68,13 +68,13 @@ test('a run shows the running-jobs card with counts, cancels from the card, and 
   test.skip(!local.ok, `reference study ${study.tag} is not available locally: ${local.reason}`);
   await openViewer(page, study.uid);
   await openAiMenu(page);
-  const row = page.locator(PREVIOUS_RESULT).filter({ hasText: /^DeepRV-CLIP \(/ }).first();
-  await row.getByRole('button', { name: /^Rerun$/ }).click();
-  await row.getByRole('button', { name: /^Rerun$/ }).click();
+  const model = (await menuModels(page)).find(m => m.kind === 'rerun' && m.name.startsWith('DeepRV-CLIP ('));
+  expect(model, 'DeepRV-CLIP result available').toBeTruthy();
+  await chooseModelSeries(page, model!);
   const dialog = page.locator(SERIES_DIALOG);
   await expect(dialog.locator('#first-series-count')).toBeVisible({ timeout: 60_000 });
   await dialog.getByRole('button', { name: 'Select', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Run', exact: true }).click();
   const background = page.getByRole('button', { name: 'Continue in background' });
   if (await background.isVisible({ timeout: 10_000 }).catch(() => false)) await background.click();
 

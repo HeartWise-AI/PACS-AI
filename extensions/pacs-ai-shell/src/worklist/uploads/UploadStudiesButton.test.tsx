@@ -32,7 +32,7 @@ jest.mock('@pacs-ai/extension-core/src/api/uploadsRepository', () => ({
 
 jest.mock('./imageToDicom', () => ({
   ...jest.requireActual('./imageToDicom'),
-  decodeImageFile: async () => ({ width: 2, height: 2, rgba: new Uint8Array(16) }),
+  decodeImageFile: jest.fn(async () => ({ width: 2, height: 2, rgba: new Uint8Array(16) })),
 }));
 
 jest.mock('@pacs-ai/ui', () => {
@@ -137,6 +137,54 @@ describe('UploadStudiesButton', () => {
         'You do not have permission to upload studies.',
       ])
     );
+  });
+
+  it('unmount during image detection prevents upload and analysis', async () => {
+    withPermissions(['studies.upload']);
+    let release: () => void;
+    const wait = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const { decodeImageFile } = jest.requireMock('./imageToDicom');
+    decodeImageFile.mockImplementationOnce(() => wait);
+    const analyse = jest.fn();
+    const ui = render(
+      <UploadStudiesButton
+        appConfig={enabledConfig}
+        onAnalyse={analyse}
+      />
+    );
+    fireEvent.click(screen.getByText('Upload studies'));
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: { files: [new File(['x'], 'image.png', { type: 'image/png' })] },
+    });
+    expect(decodeImageFile).toHaveBeenCalledTimes(1);
+    ui.unmount();
+    await act(async () => {
+      release!();
+    });
+    expect(mockStoreDicomFile).not.toHaveBeenCalled();
+    expect(analyse).not.toHaveBeenCalled();
+  });
+
+  it('does not auto-analyse a partially uploaded image study', async () => {
+    withPermissions(['studies.upload']);
+    mockStoreDicomFile.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'));
+    const onAnalyse = jest.fn();
+    render(
+      <UploadStudiesButton
+        appConfig={enabledConfig}
+        onAnalyse={onAnalyse}
+      />
+    );
+    fireEvent.click(screen.getByText('Upload studies'));
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: {
+        files: ['a', 'b'].map(name => new File(['x'], name + '.png', { type: 'image/png' })),
+      },
+    });
+    await screen.findByText(/Some files failed/);
+    expect(onAnalyse).not.toHaveBeenCalled();
   });
 
   it('detects the exam type of images, uploads them as one anonymous study and opens it with AI', async () => {

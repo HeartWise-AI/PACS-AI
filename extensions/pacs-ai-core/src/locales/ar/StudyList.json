@@ -1,4 +1,5 @@
 {
+  "UploadIncomplete": "فشل تحميل بعض الملفات. راجع الفحص قبل تشغيل الذكاء الاصطناعي.",
   "BasicViewer": "عارض أساسي",
   "DICOM Modality": "الوضعية",
   "NumOfStudiesHiggerThan100Message": "يرجى تصفية القائمة لعرض 100 دراسة أو أقل لتمكين الترتيب",

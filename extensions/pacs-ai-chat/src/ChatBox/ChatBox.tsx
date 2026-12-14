@@ -280,26 +280,6 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     [series, chat, selectedModalities]
   );
 
-  // Dummy function for the SelectSeriesModal
-  const applyDummyPredictInferenceModel = useCallback(
-    (
-      containerId: string,
-      seriesInstanceUIDs: string[],
-      studyInstanceUID: string,
-      additionalMetadata: any,
-      outputMode: string
-    ) => {
-      handleSeriesSelected(seriesInstanceUIDs, studyInstanceUID);
-    },
-    [handleSeriesSelected]
-  );
-
-  // Create an initial series selection object for the modal
-  const initialSeriesSelection = {
-    selectedSeries: series.selectedSeries,
-    studyInstanceUID: series.currentStudyInstanceUID,
-  };
-
   return (
     <div
       className={`fixed z-50 flex flex-col rounded-lg bg-[#1E211F] text-white shadow-xl transition-opacity duration-300 ease-in-out ${
@@ -428,35 +408,13 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             <SelectSeriesModal
               isOpen={series.isSeriesModalOpen}
               onClose={() => series.setIsSeriesModalOpen(false)}
-              applyPredictInferenceModel={applyDummyPredictInferenceModel}
+              onSelect={handleSeriesSelected}
+              maxSeries={99}
               loading={chat.isLoading}
-              title="Select Series for Chat"
-              selectedInferenceModel={{
-                modelName: 'Series Selector',
-                containerName: 'chat-series-selector',
-                containerId: 'chat-series-selector',
-                version: '1.0',
-                dicomTargetLevel: 'SERIES',
-                dicomUploadMin: 1,
-                dicomUploadMax: 99,
-                supportedDicomModalities: [],
-                supportedDicomTags: [],
-                outputMode: 'NONE',
-                supportedAdditionalMetadata: [],
-                modelFacts: {
-                  en: {
-                    Changelogs: {},
-                    Summary: {},
-                    Mechanism: {},
-                    Validation_and_performance: {},
-                    Other_information: {},
-                    Other_results: {},
-                    Uses_and_directions: {},
-                    Warnings_and_limitations: {},
-                  },
-                },
+              initialSeriesSelection={{
+                selectedSeries: series.selectedSeries,
+                studyInstanceUID: series.currentStudyInstanceUID,
               }}
-              initialSeriesSelection={initialSeriesSelection}
             />
           )}
         </>

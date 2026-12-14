@@ -52,7 +52,9 @@ describe('viewer results repository', () => {
 
     const results = await createViewerResultsRepository(http).loadLatestResults(' 1.2.3 ');
 
-    expect(http.get).toHaveBeenCalledWith('/v1/inference/worklist/studies/1.2.3/latest-results');
+    expect(http.get).toHaveBeenCalledWith('/v1/inference/worklist/studies/1.2.3/latest-results', {
+      timeout: 30_000,
+    });
     expect(results).toEqual([
       {
         studyInstanceUID: '1.2.3',
@@ -383,7 +385,9 @@ describe('viewer results repository', () => {
 
     const status = await createViewerResultsRepository(http).loadRunStatus('run 2');
 
-    expect(http.get).toHaveBeenCalledWith('/v1/inference/processing/runs/run%202');
+    expect(http.get).toHaveBeenCalledWith('/v1/inference/processing/runs/run%202', {
+      timeout: 30_000,
+    });
     expect(status).toEqual({
       phase: 'TERMINAL',
       outcome: 'FAILED',

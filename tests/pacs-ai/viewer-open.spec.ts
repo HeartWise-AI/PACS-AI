@@ -38,7 +38,7 @@ async function navigateInApp(page: import('@playwright/test').Page, path: string
 for (const from of ['/', '/ai-predictions']) {
   test(`exam opened from ${from} by in-app navigation shows the viewer, not a blank page`, async ({ page }) => {
     const { study, reason } = await localStudy(page);
-    test.skip(!study, `no reference study available locally: ${reason}`);
+    if (!study) return test.skip(true, `no reference study available locally: ${reason}`);
 
     await page.goto(from);
     await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible({ timeout: 60_000 });
@@ -55,7 +55,7 @@ for (const from of ['/', '/ai-predictions']) {
 
 test('a viewer that fails to render shows the PACS-AI error message with a way out', async ({ page }) => {
   const { study, reason } = await localStudy(page);
-  test.skip(!study, `no reference study available locally: ${reason}`);
+  if (!study) return test.skip(true, `no reference study available locally: ${reason}`);
 
   // Make the study's series metadata unreadable so the viewer layout fails
   // while it builds the study (the moment the reported blank page happened).

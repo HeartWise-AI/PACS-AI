@@ -1,4 +1,5 @@
 {
+  "UploadIncomplete": "Algunos archivos fallaron. Revise el estudio antes de ejecutar la IA.",
   "BasicViewer": "Visor Básico",
   "DICOM Modality": "Modalidad DICOM",
   "OrthancServiceProgress": "Sincronizando Imágenes de Orthanc...",

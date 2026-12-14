@@ -53,6 +53,16 @@ describe('useStudyUploads', () => {
     await waitFor(() => expect(screen.getByTestId('probe').textContent).toBe('hidden||'));
   });
 
+  it('drops all previous uploads as soon as access is cleared', async () => {
+    mockUseUserAccess.mockReturnValue(access([]));
+    mockGetUploads.mockResolvedValue([row('1.1', 'me')]);
+    const ui = render(<Probe />);
+    await waitFor(() => expect(screen.getByTestId('probe').textContent).toContain('available'));
+    mockUseUserAccess.mockReturnValue({ access: null });
+    ui.rerender(<Probe />);
+    expect(screen.getByTestId('probe').textContent).toBe('hidden||');
+  });
+
   it('lists the caller’s uploads; all of them are their own without uploads.view_all', async () => {
     mockUseUserAccess.mockReturnValue(access([]));
     mockGetUploads.mockResolvedValue([row('1.1', 'me')]);

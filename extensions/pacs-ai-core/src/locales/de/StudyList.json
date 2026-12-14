@@ -1,4 +1,5 @@
 {
+  "UploadIncomplete": "Einige Dateien konnten nicht hochgeladen werden. Prüfen Sie die Untersuchung vor dem KI-Start.",
   "AccessionNumber": "Zugangsnummer",
   "BasicViewer": "Basisbetrachter",
   "ClearFilters": "Filter löschen",

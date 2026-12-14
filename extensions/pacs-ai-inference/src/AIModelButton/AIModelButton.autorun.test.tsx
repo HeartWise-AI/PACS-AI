@@ -38,6 +38,11 @@ jest.mock('@pacs-ai/extension-core/src/hooks/useStudyContext', () => ({
     },
   }),
 }));
+jest.mock('./UploadExamType', () => ({
+  __esModule: true,
+  default: () => null,
+  useUploadedStudyUIDs: () => new Set(['2.25.1']),
+}));
 jest.mock('../utils/addSegmentation', () => ({ addSegmentationFromLabelmap: jest.fn() }));
 jest.mock('../studyBrowser/pacsStudies', () => ({
   retrievePacsStudy: jest.fn(),
@@ -50,7 +55,10 @@ jest.mock('../JSONOutputModeModal', () => () => null);
 jest.mock('../WebappOutputModeModal', () => () => null);
 jest.mock('../HTMLOutputModeModal', () => () => null);
 jest.mock('../PDFOutputModeModal', () => () => null);
-jest.mock('@pacs-ai/ui/src/components/SelectSeriesModal', () => () => null);
+jest.mock(
+  '@pacs-ai/ui/src/components/SelectSeriesModal',
+  () => props => props.initialSeriesSelection.studyInstanceUID
+);
 
 const model = {
   modelId: 'scad',
@@ -67,6 +75,7 @@ function viewerResults(access: { canRunManaged: boolean; accessResolved: boolean
   return {
     ...access,
     latestResultsStatus: 'ready',
+    getLatestResultsStatus: jest.fn().mockReturnValue('ready'),
     refreshLatestResults: jest.fn().mockResolvedValue(undefined),
     getLatestResult: jest.fn().mockReturnValue(null),
     getPendingRun: jest.fn().mockReturnValue(null),
@@ -110,9 +119,108 @@ describe('upload auto-run', () => {
     });
   });
 
+  test('a fast sleeping model list waits for the awake models before spending the grant', async () => {
+    const provider = viewerResults({ canRunManaged: true, accessResolved: true });
+    (useViewerModelResults as jest.Mock).mockReturnValue(provider);
+    const alert = jest.fn();
+    const repo = jest.requireMock('@pacs-ai/extension-core/src/api/inferenceRepository').default;
+    repo.GetInferenceAvailableModels.mockResolvedValueOnce({
+      data: [
+        {
+          ...model,
+          modelId: 'sleep',
+          modelName: 'Sleep',
+          containerId: 'sleep',
+          state: 'sleeping',
+          registrationId: 'sleep',
+        },
+      ],
+    });
+    repo.WakeInferenceModel = jest
+      .fn()
+      .mockRejectedValue({ errorCode: 'MODEL_WAKE_NO_GPU_CAPACITY' });
+    const view = (loading: boolean) => (
+      <AlertContext.Provider value={alert}>
+        <AIModelButton
+          servicesManager={{ services: {} }}
+          loading={loading}
+          inferenceAvailableModels={loading ? [] : ([model] as any)}
+        />
+      </AlertContext.Provider>
+    );
+    const ui = render(view(true));
+    await act(async () => {});
+    expect(repo.WakeInferenceModel).not.toHaveBeenCalled();
+    ui.rerender(view(false));
+    await act(async () => {});
+    expect(repo.WakeInferenceModel).toHaveBeenCalledTimes(1);
+    expect(provider.startManagedRun).toHaveBeenCalledTimes(1);
+    expect(provider.startManagedRun).toHaveBeenCalledWith(expect.objectContaining({ model }));
+  });
+
+  test('a correctable upload with no matching models yet keeps the grant until models arrive', async () => {
+    const provider = viewerResults({ canRunManaged: true, accessResolved: true });
+    (useViewerModelResults as jest.Mock).mockReturnValue(provider);
+    const alert = jest.fn();
+    const viewer = models => (
+      <AlertContext.Provider value={alert}>
+        <AIModelButton
+          servicesManager={{ services: {} }}
+          inferenceAvailableModels={models}
+        />
+      </AlertContext.Provider>
+    );
+    const ui = render(viewer([]));
+    expect(alert).not.toHaveBeenCalled();
+    ui.rerender(viewer([model]));
+    await act(async () => {});
+    expect(provider.startManagedRun).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not repeat analysis when only the other exam loaded successfully', async () => {
+    const provider = viewerResults({ canRunManaged: true, accessResolved: true });
+    provider.getLatestResultsStatus.mockImplementation(uid =>
+      uid === '2.25.1' ? 'error' : 'ready'
+    );
+    (useViewerModelResults as jest.Mock).mockReturnValue(provider);
+    const alert = jest.fn();
+    render(
+      <AlertContext.Provider value={alert}>
+        <AIModelButton
+          servicesManager={{ services: {} }}
+          inferenceAvailableModels={[model] as any}
+        />
+      </AlertContext.Provider>
+    );
+    await act(async () => {});
+    expect(provider.startManagedRun).not.toHaveBeenCalled();
+    expect(alert).toHaveBeenCalledWith('AutoRunUnavailable', 'error');
+  });
+
+  test('a gateway without managed runs opens one manual fallback on the uploaded exam', async () => {
+    const provider = viewerResults({ canRunManaged: true, accessResolved: true });
+    provider.startManagedRun.mockResolvedValue('fallback');
+    (useViewerModelResults as jest.Mock).mockReturnValue(provider);
+    const ui = render(
+      <AlertContext.Provider value={jest.fn()}>
+        <AIModelButton
+          servicesManager={{ services: {} }}
+          inferenceAvailableModels={[
+            model,
+            { ...model, modelId: 'two', containerId: 'two', modelName: 'Two' },
+          ]}
+        />
+      </AlertContext.Provider>
+    );
+    await act(async () => {});
+    expect(ui.getByText('2.25.1')).toBeTruthy();
+    expect(provider.startManagedRun).toHaveBeenCalledTimes(1);
+  });
+
   test('a user who may not run models is still told so once access is known', async () => {
     const showAlert = jest.fn();
     const denied = viewerResults({ canRunManaged: false, accessResolved: true });
+    denied.getLatestResultsStatus.mockReturnValue('idle');
     (useViewerModelResults as jest.Mock).mockReturnValue(denied);
     render(
       <AlertContext.Provider value={showAlert}>

@@ -3,6 +3,7 @@ import {
   findDisplaySetsForSelectedView,
   findLatestResultForModel,
   findPendingRunFailure,
+  findResultForPendingRun,
   isResultForPendingRun,
   formatDicomTime,
   resolveFeedbackModel,
@@ -100,6 +101,16 @@ describe('isResultForPendingRun', () => {
     requestedAt: Date.parse('2026-11-13T10:00:00Z'),
     baselineCompletedAt: '2026-11-10T10:00:00Z',
   };
+
+  test('a different execution from the same run is not our report', () => {
+    const other = result({
+      runId: pending.runId,
+      executionId: 'other',
+      completedAt: '2026-11-14T10:00:00Z',
+    });
+    expect(findResultForPendingRun(pending, [other])).toBeNull();
+    expect(isResultForPendingRun({ ...other, runId: null }, pending)).toBe(false);
+  });
 
   test('recognizes the run by execution or run id', () => {
     expect(isResultForPendingRun(result({ executionId: 'execution-2' }), pending)).toBe(true);
@@ -274,6 +285,10 @@ describe('resolveResultSeriesScope', () => {
     expect(scope(undefined)).toBeNull();
   });
 
+  test('repeated dispatch identifiers count only once', () => {
+    expect(scope(['series-1', 'series-1'])).toEqual(scope(['series-1']));
+  });
+
   test('a run without a recorded list covers all series', () => {
     expect(scope(null)).toEqual({ kind: 'all', series: [] });
     expect(scope([])).toEqual({ kind: 'all', series: [] });
@@ -310,8 +325,15 @@ describe('resolveResultSeriesScope', () => {
 });
 
 describe('resolveFeedbackModel', () => {
-  const approve = [{ id: 'q-approve' }];
-  const reject = [{ id: 'q-reject' }];
+  const question = {
+    type: 'TEXT',
+    questionEn: 'Why?',
+    questionFr: 'Pourquoi ?',
+    answerOptionsEn: null,
+    answerOptionsFr: null,
+  };
+  const approve = [{ ...question, id: 'q-approve' }];
+  const reject = [{ ...question, id: 'q-reject' }];
   const models = [
     {
       modelId: 'deepcoro-info',
@@ -389,7 +411,15 @@ describe('resolveFeedbackModel', () => {
       models
     );
 
-    expect(model).toMatchObject({ modelId: 'deepcoro-info', version: '1.2.0' });
+    expect(model).toMatchObject({
+      modelId: 'deepcoro-info',
+      version: '1.2.0',
+      rejectFeedbackQuestionnaires: [],
+    });
+    expect(
+      resolveFeedbackModel(result({ artifactModelId: 'different' }), models)
+        ?.approveFeedbackQuestionnaires
+    ).toEqual([]);
   });
 });
 

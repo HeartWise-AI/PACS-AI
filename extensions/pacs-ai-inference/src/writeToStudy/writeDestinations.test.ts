@@ -31,6 +31,72 @@ describe('resolveWriteDestinations (PACS-184)', () => {
     expect(found).toEqual([{ modalityId: 'MHI_STORE', aet: 'MHI_STORE' }]);
   });
 
+  it.each([
+    ['unlisted receiver', 'STALE', 'STALE', true],
+    ['different AE title', 'MHI_STORE', 'STALE', true],
+    ['disabled link', 'MHI_STORE', 'MHI_STORE', false],
+    ['disabled receiver', 'MHI_PACS', 'MHI_FIND', true],
+  ] as const)(
+    'blocks %s without substituting another PACS',
+    async (_, modalityId, aet, cStoreEnabled) => {
+      const found = await resolveWriteDestinations({
+        studyInstanceUID: '1.2.3',
+        loadModalities: async () => modalities,
+        loadLinked: async () => ({ modalityId, aet, cStoreEnabled }),
+        sessionStorage: remembered('1.2.3', 'MHI_PACS'),
+      });
+      expect(found).toEqual([]);
+    }
+  );
+
+  it('does not rely on a remembered source when the list is unavailable', async () => {
+    const found = await resolveWriteDestinations({
+      studyInstanceUID: '1.2.3',
+      loadModalities: async () => null,
+      loadLinked: async () => ({ modalityId: 'MHI_STORE', aet: 'MHI_STORE', cStoreEnabled: true }),
+      sessionStorage: remembered('1.2.3', 'MHI_PACS'),
+    });
+    expect(found).toEqual([]);
+  });
+
+  it.each([
+    ['a unique registered alias', 't1', false, [{ modalityId: 'MHI_STORE', aet: 'MHI_STORE' }]],
+    ['an alias in another tenant', 't2', false, []],
+    ['an ambiguous alias', 't1', true, []],
+  ] as const)('resolves %s only when verified', async (_, tenantId, duplicate, expected) => {
+    const receiver = { ...modalities.MHI_STORE, modalityId: 'alias', tenantId: 't1' };
+    const found = await resolveWriteDestinations({
+      studyInstanceUID: '1.2.3',
+      loadModalities: async () => ({
+        ...modalities,
+        MHI_STORE: receiver,
+        ...(duplicate ? { OTHER: receiver } : {}),
+      }),
+      loadLinked: async () => ({
+        modalityId: 'alias',
+        aet: 'MHI_STORE',
+        cStoreEnabled: true,
+        tenantId,
+      }),
+      sessionStorage: remembered('1.2.3', 'MHI_PACS'),
+    });
+    expect(found).toEqual(expected);
+  });
+
+  it('does not redirect a disabled receiver to an alias', async () => {
+    const found = await resolveWriteDestinations({
+      studyInstanceUID: '1.2.3',
+      loadModalities: async () => ({
+        ...modalities,
+        MHI_STORE: { ...modalities.MHI_STORE, targetCStoreEnabled: false },
+        OTHER: { ...modalities.MHI_STORE, modalityId: 'MHI_STORE' },
+      }),
+      loadLinked: async () => ({ modalityId: 'MHI_STORE', aet: 'MHI_STORE', cStoreEnabled: true }),
+      sessionStorage: remembered('1.2.3', 'MHI_PACS'),
+    });
+    expect(found).toEqual([]);
+  });
+
   it('has nowhere to write when the PACS has no linked C-STORE modality', async () => {
     const found = await resolveWriteDestinations({
       studyInstanceUID: '1.2.3',

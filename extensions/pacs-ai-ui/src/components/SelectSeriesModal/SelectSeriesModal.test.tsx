@@ -2,14 +2,17 @@ import React from 'react';
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react';
 import SelectSeriesModal from './SelectSeriesModal';
 import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
-import { AlertContext } from '@pacs-ai/extension-core/src/providers/AlertProvider';
 import type { GetInferenceAvailableModelsResponse } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 
-jest.mock('@pacs-ai/extension-core/src/hooks/useStudyContext', () => ({ __esModule: true, default: jest.fn() }));
-jest.mock('@ohif/ui-next', () => ({ Input: 'input' }));
+jest.mock('@pacs-ai/extension-core/src/hooks/useStudyContext', () => ({
+  __esModule: true,
+  default: jest.fn(),
+}));
 // The English strings, interpolated, so the assertions read like the UI.
 jest.mock('react-i18next', () => {
-  const strings = jest.requireActual('@pacs-ai/extension-core/src/locales/en-US/AIModelButton.json');
+  const strings = jest.requireActual(
+    '@pacs-ai/extension-core/src/locales/en-US/AIModelButton.json'
+  );
   const t = (key: string, values: Record<string, unknown> = {}) =>
     String(strings[key] ?? key).replace(/{{(\w+)}}/g, (_, name) => String(values[name]));
   return { useTranslation: () => ({ t }) };
@@ -38,43 +41,26 @@ const model = {
 describe('SelectSeriesModal series count selection', () => {
   let renderer: RenderResult;
   const predict = jest.fn();
-  const alert = jest.fn();
 
-  const single = <T extends Element>(nodes: NodeListOf<T>): T => {
-    expect(nodes).toHaveLength(1);
-    return nodes[0];
-  };
-  // True when `text` is one of the node's direct text children.
-  const hasTextChild = (node: Element, text: string) =>
-    Array.from(node.childNodes).some(
-      child => child.nodeType === Node.TEXT_NODE && child.textContent === text
-    );
-  const all = (selector: string) => Array.from(renderer.container.querySelectorAll(selector));
-  const button = (label: string) =>
-    all('button').find(node => hasTextChild(node, label)) as HTMLButtonElement;
-  const status = () => single(renderer.container.querySelectorAll('[role="status"]')).textContent;
-  const countInput = () =>
-    single(renderer.container.querySelectorAll<HTMLInputElement>('[id="first-series-count"]'));
+  const button = (name: string) => renderer.getByRole('button', { name }) as HTMLButtonElement;
+  const status = () => renderer.getByRole('status').textContent;
+  const countInput = () => renderer.getByRole('spinbutton');
   const chooseCount = (value: string) => {
     fireEvent.change(countInput(), { target: { value } });
     fireEvent.click(button('Select'));
   };
   const mount = (overrides = {}) => {
-    act(() => {
-      renderer = render(
-        <AlertContext.Provider value={alert}>
-          <SelectSeriesModal
-            isOpen
-            onClose={jest.fn()}
-            applyPredictInferenceModel={predict}
-            loading={false}
-            title="JEPA"
-            selectedInferenceModel={model}
-            {...overrides}
-          />
-        </AlertContext.Provider>
-      );
-    });
+    renderer = render(
+      <SelectSeriesModal
+        isOpen
+        onClose={jest.fn()}
+        applyPredictInferenceModel={predict}
+        loading={false}
+        title="JEPA"
+        selectedInferenceModel={model}
+        {...overrides}
+      />
+    );
   };
 
   beforeEach(() => {
@@ -102,9 +88,7 @@ describe('SelectSeriesModal series count selection', () => {
     mount();
     expect(status()).toBe('0 of 2 selected · 3 available');
     expect(countInput().getAttribute('max')).toBe('2');
-    expect(
-      all('h4').filter(node => hasTextChild(node, 'third'))
-    ).toHaveLength(1);
+    expect(renderer.getAllByRole('checkbox', { name: /third/ })).toHaveLength(1);
 
     chooseCount('100');
     expect(status()).toBe('2 of 2 selected · 3 available');
@@ -120,20 +104,17 @@ describe('SelectSeriesModal series count selection', () => {
 
   test('bulk selection respects the maximum and manual clicks cannot exceed it', () => {
     mount();
-    const bulk = all('button').find(node =>
-      Array.from(node.querySelectorAll('span')).some(span => hasTextChild(span, 'Select maximum'))
-    )!;
-    fireEvent.click(bulk);
-    const lastRow = all('h4').find(node => hasTextChild(node, 'first'))!
-      .parentElement!.parentElement!.parentElement!;
+    fireEvent.click(button('Select maximum'));
+    const lastRow = renderer.getByRole('checkbox', { name: /first/ }) as HTMLButtonElement;
     // The limit is stated before the click: the extra row is disabled, no error pops up.
     expect(renderer.container.textContent).toContain('This model uses up to 2 series.');
-    expect(lastRow.getAttribute('aria-disabled')).toBe('true');
-    expect(renderer.container.textContent).toContain('Maximum reached (2). Untick a series to choose another.');
+    expect(lastRow.disabled).toBe(true);
+    expect(renderer.container.textContent).toContain(
+      'Maximum reached (2). Untick a series to choose another.'
+    );
     fireEvent.click(lastRow);
     expect(status()).toBe('2 of 2 selected · 3 available');
-    expect(alert).not.toHaveBeenCalled();
-    fireEvent.click(bulk);
+    fireEvent.click(button('Clear selection'));
     expect(status()).toBe('0 of 2 selected · 3 available');
   });
 
@@ -149,58 +130,109 @@ describe('SelectSeriesModal series count selection', () => {
     expect(button('Run').disabled).toBe(true);
     expect(renderer.container.textContent).toContain('Choose at least 2 series to continue.');
     fireEvent.click(button('Run'));
-    expect(alert).not.toHaveBeenCalled();
     expect(predict).not.toHaveBeenCalled();
     chooseCount('2');
     fireEvent.click(button('Run'));
     expect(predict.mock.calls[0][1]).toEqual(['third', 'second']);
   });
 
+  test('a parent rerender cannot restore the old exam over an edited selection', () => {
+    (useStudyContext as jest.Mock).mockReturnValue({
+      selectedModalities: {
+        XA: {
+          modality: 'XA',
+          displaySets: [series('old'), { ...series('new'), StudyInstanceUID: 'study-2' }],
+        },
+      },
+    });
+    const picker = () => (
+      <SelectSeriesModal
+        isOpen
+        onClose={jest.fn()}
+        applyPredictInferenceModel={predict}
+        loading={false}
+        title="Series"
+        selectedInferenceModel={model}
+        initialSeriesSelection={{ selectedSeries: ['old'], studyInstanceUID: 'study-1' }}
+      />
+    );
+    renderer = render(picker());
+    fireEvent.change(renderer.getByLabelText('Exam'), { target: { value: 'study-2' } });
+    chooseCount('1');
+    renderer.rerender(picker());
+    fireEvent.click(button('Run'));
+    expect(predict).toHaveBeenCalledWith('model-container', ['new'], 'study-2', {}, 'HTML');
+  });
+
+  test('counts and sends only unique eligible series from an initial selection', () => {
+    mount({
+      initialSeriesSelection: {
+        selectedSeries: ['first', 'excluded', 'first', 'third'],
+        studyInstanceUID: 'study-1',
+      },
+    });
+    expect(status()).toBe('2 of 2 selected · 3 available');
+    fireEvent.click(button('Run'));
+    expect(predict.mock.calls[0][1]).toEqual(['first', 'third']);
+  });
+
   test('switches between exams without mixing series or retaining the previous selection', () => {
-    (useStudyContext as jest.Mock).mockReturnValue({ selectedModalities: {
-      exam1: { modality: 'XA', displaySets: [series('old-series')] },
-      exam2: { modality: 'XA', displaySets: [{ ...series('new-series'), StudyInstanceUID: 'study-2', studyDate: '2026-11-12' }] },
-    } });
+    (useStudyContext as jest.Mock).mockReturnValue({
+      selectedModalities: {
+        exam1: { modality: 'XA', displaySets: [series('old-series')] },
+        exam2: {
+          modality: 'XA',
+          displaySets: [
+            { ...series('new-series'), StudyInstanceUID: 'study-2', studyDate: '2026-11-12' },
+          ],
+        },
+      },
+    });
     mount();
     chooseCount('1');
-    const examPicker = () =>
-      single(renderer.container.querySelectorAll<HTMLSelectElement>('[id="ai-exam-selection"]'));
+    const examPicker = () => renderer.getByRole('combobox');
     expect(examPicker().querySelectorAll('option')).toHaveLength(2);
     fireEvent.change(examPicker(), { target: { value: 'study-2' } });
     expect(status()).toBe('0 of 2 selected · 1 available');
-    expect(all('h4').some(node => hasTextChild(node, 'old-series'))).toBe(false);
+    expect(renderer.queryByRole('checkbox', { name: /old-series/ })).toBeNull();
     chooseCount('1');
     fireEvent.click(button('Run'));
     expect(predict).toHaveBeenCalledWith('model-container', ['new-series'], 'study-2', {}, 'HTML');
   });
 
   test('preserves the chosen exam when bulk selection is cleared', () => {
-    (useStudyContext as jest.Mock).mockReturnValue({ selectedModalities: {
-      XA: { modality: 'XA', displaySets: [series('old'), { ...series('new'), StudyInstanceUID: 'study-2' }] },
-    } });
+    (useStudyContext as jest.Mock).mockReturnValue({
+      selectedModalities: {
+        XA: {
+          modality: 'XA',
+          displaySets: [series('old'), { ...series('new'), StudyInstanceUID: 'study-2' }],
+        },
+      },
+    });
     mount({ initialSeriesSelection: { selectedSeries: ['new'], studyInstanceUID: 'study-2' } });
     expect(status()).toBe('1 of 2 selected · 1 available');
-    const bulk = all('button').find(node =>
-      Array.from(node.querySelectorAll('span')).some(span => hasTextChild(span, 'Select all')))!;
-    fireEvent.click(bulk);
-    expect(
-      single(renderer.container.querySelectorAll<HTMLSelectElement>('[id="ai-exam-selection"]')).value
-    ).toBe('study-2');
+    fireEvent.click(button('Clear selection'));
+    expect((renderer.getByRole('combobox') as HTMLSelectElement).value).toBe('study-2');
     expect(status()).toBe('0 of 2 selected · 1 available');
-    fireEvent.click(bulk);
+    fireEvent.click(button('Select all'));
     fireEvent.click(button('Run'));
     expect(predict.mock.calls[0][2]).toBe('study-2');
   });
 
   test('skips report, PDF and still-image series in displayed rows and bulk requests', () => {
-    (useStudyContext as jest.Mock).mockReturnValue({ selectedModalities: {
-      XA: { modality: 'XA', displaySets: [
-        { ...series('rapport'), description: 'RAPPORT', numImageFrames: 20 },
-        { ...series('pdf'), SOPClassUID: '1.2.840.10008.5.1.4.1.1.104.1' },
-        { ...series('still'), numImageFrames: 1 },
-        { ...series('cine'), numInstances: 1, numImageFrames: 40, isMultiFrame: true },
-      ] },
-    } });
+    (useStudyContext as jest.Mock).mockReturnValue({
+      selectedModalities: {
+        XA: {
+          modality: 'XA',
+          displaySets: [
+            { ...series('rapport'), description: 'RAPPORT', numImageFrames: 20 },
+            { ...series('pdf'), SOPClassUID: '1.2.840.10008.5.1.4.1.1.104.1' },
+            { ...series('still'), numImageFrames: 1 },
+            { ...series('cine'), numInstances: 1, numImageFrames: 40, isMultiFrame: true },
+          ],
+        },
+      },
+    });
     mount();
     expect(status()).toBe('0 of 2 selected · 1 available');
     chooseCount('2');
@@ -217,6 +249,88 @@ describe('SelectSeriesModal series count selection', () => {
     }
     chooseCount('10');
     expect(status()).toBe('3 of 10 selected · 3 available');
+  });
+
+  test('an exam still loading cannot silently switch to a loaded prior', () => {
+    mount({ initialSeriesSelection: { studyInstanceUID: 'pending' } });
+    expect(status()).toBe('0 of 2 selected · 0 available');
+    expect(button('Run').disabled).toBe(true);
+    expect(renderer.queryAllByRole('checkbox')).toHaveLength(0);
+  });
+
+  test('chat adds the selected series without running a model', () => {
+    const add = jest.fn();
+    renderer = render(
+      <SelectSeriesModal
+        isOpen
+        onClose={jest.fn()}
+        loading={false}
+        maxSeries={99}
+        onSelect={add}
+      />
+    );
+    fireEvent.click(renderer.getByRole('checkbox', { name: /second/ }));
+    fireEvent.click(button('Add series'));
+    expect(add).toHaveBeenCalledWith(['second'], 'study-1');
+    expect(predict).not.toHaveBeenCalled();
+  });
+
+  test('validates required metadata and keeps one submission path after Back', () => {
+    mount({
+      selectedInferenceModel: {
+        ...model,
+        supportedAdditionalMetadata: [
+          { id: 'label', name: 'Label', type: 'string', required: true },
+          { id: 'flag', name: 'Flag', type: 'boolean', required: false },
+        ],
+      },
+    });
+    chooseCount('1');
+    fireEvent.click(button('Continue'));
+    fireEvent.change(renderer.getByRole('textbox'), { target: { value: '  ' } });
+    expect(button('Run').disabled).toBe(true);
+    fireEvent.change(renderer.getByRole('textbox'), { target: { value: 'test' } });
+    fireEvent.click(button('Back'));
+    fireEvent.click(button('Continue'));
+    fireEvent.click(button('Run'));
+    expect(predict).toHaveBeenCalledTimes(1);
+    expect(predict).toHaveBeenCalledWith(
+      'model-container',
+      ['third'],
+      'study-1',
+      { label: 'test', flag: 'true' },
+      'HTML'
+    );
+  });
+
+  test('a removed series must be confirmed again before submitting metadata', () => {
+    const picker = (
+      <SelectSeriesModal
+        isOpen
+        onClose={jest.fn()}
+        loading={false}
+        title="Test"
+        selectedInferenceModel={{
+          ...model,
+          supportedAdditionalMetadata: [
+            { id: 'flag', name: 'Flag', type: 'boolean', required: false },
+          ],
+        }}
+        applyPredictInferenceModel={predict}
+      />
+    );
+    renderer = render(picker);
+    chooseCount('2');
+    fireEvent.click(button('Continue'));
+    (useStudyContext as jest.Mock).mockReturnValue({
+      selectedModalities: { XA: { modality: 'XA', displaySets: [series('second')] } },
+    });
+    renderer.rerender(React.cloneElement(picker));
+    expect(status()).toBe('1 of 2 selected · 1 available');
+    expect(renderer.queryByRole('button', { name: 'Run' })).toBeNull();
+    fireEvent.click(button('Continue'));
+    fireEvent.click(button('Run'));
+    expect(predict.mock.calls[0][1]).toEqual(['second']);
   });
 
   test('shows the default loading text without a dismiss button', () => {

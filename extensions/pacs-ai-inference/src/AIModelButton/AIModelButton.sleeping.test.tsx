@@ -120,6 +120,34 @@ describe('AIModelButton sleeping models', () => {
     jest.useRealTimers();
   });
 
+  test('overlapping opens share one model request, later opens still refresh', async () => {
+    let resolve: (response: unknown) => void;
+    getModels.mockReturnValueOnce(
+      new Promise(done => {
+        resolve = done;
+      })
+    );
+    await mountAndOpen();
+    const toggle = () => fireEvent.click(all('[data-tour-id="ai-model-button"]')[0]);
+    await act(async () => {
+      toggle();
+    });
+    await act(async () => {
+      toggle();
+    });
+    expect(getModels).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolve!({ data: [sleepingMedGemma] });
+    });
+    await act(async () => {
+      toggle();
+    });
+    await act(async () => {
+      toggle();
+    });
+    expect(getModels).toHaveBeenCalledTimes(2);
+  });
+
   test('an exam whose only model sleeps gets its chip, the model shown as sleeping', async () => {
     await mountAndOpen();
     expect(getModels).toHaveBeenCalledWith({ includeSleeping: true });

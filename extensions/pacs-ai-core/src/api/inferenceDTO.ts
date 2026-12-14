@@ -1,3 +1,5 @@
+import type { FeedbackQuestionnaire } from '../feedback/defaultRejectQuestionnaire';
+
 export interface AddInferenceModelRequest {
   name: string;
   dockerImage: string;
@@ -175,26 +177,8 @@ export interface GetInferenceModelFactsResponse {
 
 export interface GetInferenceAvailableModelsResponse {
   modelId: string;
-  approveFeedbackQuestionnaires: [
-    {
-      answerOptionsEn: [{ answer: string; id: string }] | null;
-      answerOptionsFr: [{ answer: string; id: string }] | null;
-      id: string;
-      questionEn: string;
-      questionFr: string;
-      type: string;
-    },
-  ];
-  rejectFeedbackQuestionnaires: [
-    {
-      answerOptionsEn: [{ answer: string; id: string }] | null;
-      answerOptionsFr: [{ answer: string; id: string }] | null;
-      id: string;
-      questionEn: string;
-      questionFr: string;
-      type: string;
-    },
-  ];
+  approveFeedbackQuestionnaires: FeedbackQuestionnaire[];
+  rejectFeedbackQuestionnaires: FeedbackQuestionnaire[];
   onboardingModelQuestionnaires: [
     {
       answerOptionsEn: [{ answer: string; id: string }] | null;
@@ -236,16 +220,7 @@ export interface GetModelFeedbackByModelIDResponse {
   feedbackType: string;
   id: string;
   inferenceModelId: string;
-  modelFeedbackAnswers:
-    | [
-        {
-          questionnaireId: string;
-          questionnaireQuestion: string;
-          questionnaireAnswerIds: string[];
-          questionnaireAnswers: string[];
-        },
-      ]
-    | null;
+  modelFeedbackAnswers: ModelFeedbackListAnswer[] | null;
   modelId: string;
   tenantId: string;
   userId: string;
@@ -396,16 +371,7 @@ export interface UpdateModelFeedbackRequest {
   inferenceModelId: string;
   modelId: string;
   feedbackType: string;
-  modelFeedbackAnswers:
-    | [
-        {
-          questionnaireId: string;
-          questionnaireQuestion: string;
-          questionnaireAnswerIds: string[];
-          questionnaireAnswers: string[];
-        },
-      ]
-    | null;
+  modelFeedbackAnswers: ModelFeedbackListAnswer[] | null;
   // The report the user was viewing when they set the vote (optional).
   runId?: string | null;
   executionId?: string | null;

@@ -16,24 +16,24 @@ export interface WriteToStudyState {
   blockedBy: WriteToStudyBlock;
 }
 
-const currentStudyInstanceUID = () => {
-  try {
-    return new URLSearchParams(window.location.search).get('StudyInstanceUIDs') || '';
-  } catch (error: unknown) {
-    return '';
-  }
-};
-
-/** Whether this user can write the AI result to the open study, and where. */
-export function useWriteToStudy(): WriteToStudyState {
+export function useWriteToStudy(studyInstanceUID?: string): WriteToStudyState {
   const { access, loading: accessLoading } = useUserAccess();
-  const [destinations, setDestinations] = useState<WriteDestination[] | null>(null);
+  const [resolved, setResolved] = useState<{
+    uid: string;
+    destinations: WriteDestination[];
+  } | null>(null);
+  const destinations = !studyInstanceUID
+    ? []
+    : resolved?.uid === studyInstanceUID
+      ? resolved.destinations
+      : null;
 
   useEffect(() => {
+    if (!studyInstanceUID) return;
     let cancelled = false;
     const repository = createStudyRefreshRepository();
     void resolveWriteDestinations({
-      studyInstanceUID: currentStudyInstanceUID(),
+      studyInstanceUID,
       loadModalities: repository.loadModalities,
       loadLinked: async modalityId =>
         (await orthancRepository.GetLnkedDICOMModalityWithEnabledCStore({ modalityId })).data,
@@ -41,13 +41,13 @@ export function useWriteToStudy(): WriteToStudyState {
       .catch(() => [])
       .then(found => {
         if (!cancelled) {
-          setDestinations(found);
+          setResolved({ uid: studyInstanceUID, destinations: found });
         }
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [studyInstanceUID]);
 
   let blockedBy: WriteToStudyBlock = null;
   if (accessLoading || destinations === null) {

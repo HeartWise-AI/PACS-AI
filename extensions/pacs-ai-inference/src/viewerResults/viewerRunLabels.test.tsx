@@ -19,6 +19,8 @@ import type { ViewerModelResult } from './types';
 
 Object.assign(globalThis, { TextDecoder: globalThis.TextDecoder ?? TextDecoder });
 
+jest.mock('@pacs-ai/ui', () => ({ StoreFileButton: () => null }));
+
 jest.mock('../studyProcessing/useModelExecutionResultViewer', () => ({
   useModelExecutionResultViewer: () => ({
     state: { key: null, selection: null, status: 'idle', result: null, failure: null },
