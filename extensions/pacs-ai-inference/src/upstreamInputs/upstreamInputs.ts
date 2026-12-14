@@ -7,6 +7,7 @@ import type {
   UpstreamInputsSource,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import type { ViewerModelResult } from '../viewerResults/types';
+import { resultDicomModalities } from '../viewerResults/viewerResultsModel';
 import { createViewerResultsRepository } from '../viewerResults/viewerResultsRepository';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -49,7 +50,10 @@ export function upstreamRunsByRole(
         const jobId = run.studyServiceJobId;
         if (!jobId || seen.has(jobId) || !run.completedAt) return false;
         if (!run.artifactModelId || !role.modelIds.includes(run.artifactModelId)) return false;
-        if (modality && run.modality && run.modality.toUpperCase() !== modality) return false;
+        // A run names its modality as the result does ("angiogram"), the
+        // declaration as DICOM does ("XA"); an unknown name is not excluded.
+        const runModalities = resultDicomModalities(run.modality);
+        if (modality && runModalities && !runModalities.includes(modality)) return false;
         seen.add(jobId);
         return true;
       })

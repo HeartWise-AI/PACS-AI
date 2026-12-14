@@ -595,6 +595,11 @@ const RESULT_DICOM_MODALITIES: Record<string, string[]> = {
   mr: ['MR'],
 };
 
+/** DICOM modalities of a result modality ("angiogram" -> XA); null when unknown. */
+export function resultDicomModalities(modality: string | null | undefined): string[] | null {
+  return RESULT_DICOM_MODALITIES[modality?.trim().toLowerCase() ?? ''] ?? null;
+}
+
 interface InputInstance {
   StudyDate?: unknown;
   SeriesDate?: unknown;

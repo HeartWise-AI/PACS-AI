@@ -43,11 +43,12 @@ describe('upstream model inputs', () => {
 
   it('lists per role the completed whitelisted runs of the modality, newest first', () => {
     const older = result({ studyServiceJobId: 'job-old', completedAt: '2026-12-01T12:00:00Z', modelVersion: '1.1.0' });
-    const newer = result({ studyServiceJobId: 'job-new' });
+    // latest-results names the modality as the result does.
+    const newer = result({ studyServiceJobId: 'job-new', modality: 'angiogram' });
     const runs = upstreamRunsByRole(declaration, [
       // The default ("best") run is not always the newest one.
       { ...older, runs: [older, newer] },
-      result({ artifactModelId: 'DeepCORO_JEPA', studyServiceJobId: 'jepa-us', modality: 'US' }),
+      result({ artifactModelId: 'DeepCORO_JEPA', studyServiceJobId: 'jepa-us', modality: 'echo' }),
       result({ artifactModelId: 'DeepCORO_JEPA', studyServiceJobId: null }),
       result({ artifactModelId: 'DeepCORO_JEPA', studyServiceJobId: 'jepa-open', completedAt: null }),
       result({ artifactModelId: 'DeepRV_CLIP', studyServiceJobId: 'not-whitelisted' }),
