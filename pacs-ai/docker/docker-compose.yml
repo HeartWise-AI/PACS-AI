@@ -6,6 +6,7 @@ networks:
 services:
   pacs-ai:
     container_name: pacs-ai
+    restart: unless-stopped
     build:
       context: ../..
       dockerfile: pacs-ai/docker/Dockerfile.pacs-ai
