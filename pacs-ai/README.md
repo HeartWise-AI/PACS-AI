@@ -64,7 +64,17 @@ Before running this repository, you need to have the PACS AI backend up and runn
 
 ## Production Setup
 
-No changes needed anymore! You only needed to setup the environment variables in your environment file. Pick up where you left off in the [PACS AI Backend Repository](https://github.com/HeartWise-AI/pacs-ai-backend/blob/master/api-pacs/README.md).
+The Docker build requires the public Turnstile key explicitly. Pass the configured
+frontend environment file when using Compose so registration cannot be built without
+human verification:
+
+```bash
+docker compose --env-file ../../platform/app/.env build pacs-ai
+docker compose --env-file ../../platform/app/.env up -d pacs-ai
+```
+
+Compose fails before building if `APP_PUBLIC_TURNSTILE_SITE_KEY` is missing or empty.
+Pick up where you left off in the [PACS AI Backend Repository](https://github.com/HeartWise-AI/pacs-ai-backend/blob/master/api-pacs/README.md).
 
 
 ## Local Development Setup
