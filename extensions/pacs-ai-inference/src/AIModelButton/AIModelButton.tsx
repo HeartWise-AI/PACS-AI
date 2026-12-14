@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useContext, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useContext, useCallback, useMemo } from 'react';
 import {
   aiModelMenuSectionKey,
   buildAIModelMenuSections,
@@ -19,6 +19,7 @@ import inferenceRepository from '@pacs-ai/extension-core/src/api/inferenceReposi
 import { consumeAiAutoRunGrant } from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
 import {
   GetInferenceAvailableModelsResponse,
+  InferenceAdditionalMetadata,
   PredictInferenceModelOHIFResponse,
   PredictInferenceModelHTMLResponse,
   PredictInferenceModelJSONResponse,
@@ -39,6 +40,7 @@ import useAvailableModels from '@pacs-ai/extension-core/src/hooks/useAvailableMo
 import { pacsAiModelsService } from '@pacs-ai/extension-core/src/services/PacsAiModelsService';
 import { addSegmentationFromLabelmap } from '../utils/addSegmentation';
 import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvider';
+import { createUpstreamInputsSource } from '../upstreamInputs/upstreamInputs';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
 import type { ViewerModelResult } from '../viewerResults/types';
 import { addWakingModel, endWakingModel } from '../runningJobs/wakingModelsStore';
@@ -174,6 +176,11 @@ const AIModelButton = ({
   const { refreshingAvailableModels } = useAvailableModels();
   // Previous results / managed runs (absent outside the viewer provider).
   const viewerResults = useViewerModelResults();
+  // Stable per model: the pop-up reloads the runs when it changes.
+  const upstreamInputsSource = useMemo(
+    () => createUpstreamInputsSource(selectedInferenceModel),
+    [selectedInferenceModel]
+  );
   const [confirmRunModelKey, setConfirmRunModelKey] = useState<string | null>(null);
   const [waitingFor, setWaitingFor] = useState<typeof seriesPicker>(null);
   const foregroundRunModelName =
@@ -269,7 +276,7 @@ const AIModelButton = ({
     containerId: string,
     seriesInstanceUIDs: string[],
     studyInstanceUID: string,
-    additionalMetadata: { [key: string]: string | null },
+    additionalMetadata: InferenceAdditionalMetadata,
     outputMode: string
   ) => {
     if (!selectedInferenceModel) return;
@@ -441,7 +448,7 @@ const AIModelButton = ({
     containerId: string,
     seriesInstanceUIDs: string[],
     studyInstanceUID: string,
-    additionalMetadata: { [key: string]: string | null },
+    additionalMetadata: InferenceAdditionalMetadata,
     outputMode: string
   ) => {
     const model = selectedInferenceModel;
@@ -1571,6 +1578,7 @@ const AIModelButton = ({
           onDismissLoading={foregroundRunModelName ? dismissForegroundRun : undefined}
           dismissLoadingLabel={t('ViewerRunForegroundDismiss')}
           selectedInferenceModel={selectedInferenceModel}
+          upstreamInputs={upstreamInputsSource}
         />
       )}
     </div>

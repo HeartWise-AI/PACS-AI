@@ -42,5 +42,12 @@
   "SeriesModalLoading": "正在分析并生成结果…",
   "SeriesModalUnavailable": "此检查没有符合条件的序列",
   "SeriesModalLimit": "最多 {{max}} 个序列",
-  "SeriesModalInsufficient": "此检查中符合条件的序列少于 {{min}} 个。"
+  "SeriesModalInsufficient": "此检查中符合条件的序列少于 {{min}} 个。",
+  "UpstreamInputsTitle": "本次检查的 AI 输入值",
+  "UpstreamInputsHelp": "根据本次检查已保存的结果计算的数值。请选择要使用的运行，或直接输入其他数值。",
+  "UpstreamInputsLoading": "正在读取 AI 结果…",
+  "UpstreamInputsNotAvailable": "不可用",
+  "UpstreamInputsError": "无法读取 AI 数值，您可以手动输入。",
+  "UpstreamInputsFrom": "AI · {{source}}",
+  "UpstreamInputsReplaced": "已输入（AI：{{value}}）"
 }

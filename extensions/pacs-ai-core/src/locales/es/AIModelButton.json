@@ -119,5 +119,12 @@
   "SeriesModalLoading": "Analizando y generando resultados…",
   "SeriesModalUnavailable": "No hay series aptas para este examen",
   "SeriesModalLimit": "Hasta {{max}} series",
-  "SeriesModalInsufficient": "Este examen tiene menos de {{min}} series aptas."
+  "SeriesModalInsufficient": "Este examen tiene menos de {{min}} series aptas.",
+  "UpstreamInputsTitle": "Valores de IA de este examen",
+  "UpstreamInputsHelp": "Valores calculados a partir de resultados ya guardados de este examen. Elija la ejecución o escriba otro valor.",
+  "UpstreamInputsLoading": "Leyendo resultados de IA…",
+  "UpstreamInputsNotAvailable": "No disponible",
+  "UpstreamInputsError": "No se pudieron leer los valores de IA. Puede escribirlos.",
+  "UpstreamInputsFrom": "IA · {{source}}",
+  "UpstreamInputsReplaced": "Escrito (IA: {{value}})"
 }
