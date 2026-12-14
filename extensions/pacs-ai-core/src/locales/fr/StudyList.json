@@ -469,5 +469,7 @@
   "UploadDetectedModality": "Images : {{type}} (détecté automatiquement), examen anonyme",
   "UploadExamType": "Type d'examen",
   "UploadExamTypeAuto": "Détecter automatiquement",
-  "UploadChosenModality": "Type d'examen : {{type}} (choisi)"
+  "UploadChosenModality": "Type d'examen : {{type}} (choisi)",
+  "ProcessingEarlierRuns": "Exécutions précédentes ({{count}})",
+  "ProcessingLatestRun": "Dernière exécution IA"
 }
