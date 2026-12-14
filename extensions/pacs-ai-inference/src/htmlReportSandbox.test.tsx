@@ -240,10 +240,6 @@ describe('HTML report iframe sandbox', () => {
           isOpen
           onClose={() => {}}
           data={{ htmlBase64: reportBase64() }}
-          modelName="Example model"
-          modelVersion="1.0.0"
-          target={null}
-          outputMode="HTML"
           loading={false}
           title="Example model"
         />

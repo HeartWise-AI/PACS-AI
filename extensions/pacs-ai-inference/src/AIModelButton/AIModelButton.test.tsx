@@ -653,27 +653,14 @@ describe('AIModelButton runs', () => {
       );
     });
 
-    test('a direct report gets patient metadata from the predicted exam only', async () => {
+    test('a direct prediction cannot supply a patient or PACS write target', async () => {
       mockStudyContext.selectedModalities = twoExams;
-      const displaySetService = {
-        getActiveDisplaySets: () =>
-          ['tte', 'cath'].map(uid => ({
-            StudyInstanceUID: uid,
-            SeriesInstanceUID: 'cine',
-            instances: [{ PatientID: uid, PatientName: { Alphabetic: 'Synthetic ' + uid } }],
-          })),
-      };
-      mountWith(viewerResults({ canRunManaged: false }), [model], {
-        services: { displaySetService },
-      });
+      mountWith(viewerResults({ canRunManaged: false }), [model]);
       chooseSeries();
       await confirmSeries(['cine'], 'cath');
-      expect(mockStubProps.get(all('[data-stub="html-output-modal"]')[0])?.target).toEqual({
-        studyInstanceUID: 'cath',
-        seriesInstanceUIDs: '["cine"]',
-        patientID: 'cath',
-        patientName: 'Synthetic cath',
-      });
+      expect(mockStubProps.get(all('[data-stub="html-output-modal"]')[0])).not.toHaveProperty(
+        'target'
+      );
     });
 
     test('chips are ordered newest exam first', () => {

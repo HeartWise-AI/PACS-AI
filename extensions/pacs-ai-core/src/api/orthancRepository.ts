@@ -158,39 +158,35 @@ const orthancRepository = {
         throw response?.data !== undefined ? response.data : object;
       });
   },
-  /**
-   * Store study custom series
-   *
-   * @return  {void}
-   */
-  async StoreStudyCustomSeries(request: StoreStudyCustomSeriesRequest): Promise<APIResponse<void>> {
-    const formData = new FormData();
-
-    formData.append('file', request.file, 'file.pdf');
-    formData.append('seriesInstanceUIDs', request.seriesInstanceUIDs);
-    formData.append('patientID', request.patientID);
-    formData.append('patientName', request.patientName);
-    formData.append('modelName', request.modelName);
-    formData.append('modelVersion', request.modelVersion);
-
-    return Api()
-      .post(
-        `/v1/orthanc/modality/${request.modalityID}/study/${request.studyInstanceUID}/series/store`,
-        formData,
-        {
-          headers: {
-            'Content-Type': 'multipart/form-data',
-          },
-        }
-      )
-      .then((response: AxiosResponse<APIResponse<void>>) => {
-        const { data } = response;
-        return data;
-      })
-      .catch((error: AxiosError<ErrorAPIResponse>) => {
-        const { response } = error;
-        throw response?.data !== undefined ? response.data : object;
-      });
+  /** The gateway resolves the registered PDF and patient from this execution. */
+  async StoreStudyCustomSeries({
+    modalityID,
+    studyInstanceUID,
+    runId,
+    executionId,
+  }: StoreStudyCustomSeriesRequest): Promise<APIResponse<void>> {
+    if (
+      ![modalityID, studyInstanceUID, runId, executionId].every(id => id?.trim()) ||
+      runId.includes(':') ||
+      executionId.includes(':')
+    ) {
+      throw new Error('Invalid report reference');
+    }
+    const form = new FormData();
+    form.append('executionID', runId + ':' + executionId);
+    try {
+      const { data, status } = await Api().post<APIResponse<void>>(
+        `/v1/orthanc/modality/${encodeURIComponent(modalityID)}/study/${encodeURIComponent(studyInstanceUID)}/series/store`,
+        form,
+        { headers: { 'Content-Type': 'multipart/form-data' } }
+      );
+      if (status !== 201 || data?.success !== true) {
+        throw new Error('The server did not confirm report storage.');
+      }
+      return data;
+    } catch (error) {
+      throw error.response?.data ?? error;
+    }
   },
   /**
    * Trigger DICOM Echo SCU

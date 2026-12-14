@@ -17,6 +17,18 @@ const mockViewerState = {
   failure: null,
 };
 
+jest.mock('@pacs-ai/ui', () => ({
+  StoreFileButton: ({ target }) => (
+    <button data-testid="test-store">{JSON.stringify(target)}</button>
+  ),
+}));
+jest.mock('../writeToStudy/useWriteToStudy', () => ({
+  useWriteToStudy: () => ({
+    destinations: [{ modalityId: 'STORE', aet: 'DEST' }],
+    blockedBy: null,
+  }),
+}));
+
 jest.mock('../studyProcessing/useModelExecutionResultViewer', () => ({
   useModelExecutionResultViewer: () => ({
     state: mockViewerState,
@@ -140,6 +152,40 @@ describe('ViewerModelResultDrawer', () => {
   afterEach(() => {
     renderer?.unmount();
     renderer = null;
+  });
+
+  test('uses the registered run for a PDF even if the report endpoint labels it HTML', async () => {
+    URL.createObjectURL = jest.fn(() => 'blob:report');
+    URL.revokeObjectURL = jest.fn();
+    const load = jest.fn().mockResolvedValue({
+      contentType: 'text/html',
+      htmlBase64: btoa('%PDF-1.7 synthetic'),
+    });
+    await render(result(), repository(load));
+    expect(oneByTestId(renderer!, 'viewer-model-result-report').getAttribute('src')).toBe(
+      'blob:report'
+    );
+    expect(JSON.parse(oneByTestId(renderer!, 'test-store').textContent!)).toEqual({
+      studyInstanceUID: '1.2.3',
+      runId: 'run-1',
+      executionId: 'execution-1',
+    });
+    renderer!.unmount();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:report');
+  });
+
+  test('a job-only PDF is viewable but cannot be sent to PACS', async () => {
+    URL.createObjectURL = jest.fn(() => 'blob:job');
+    URL.revokeObjectURL = jest.fn();
+    const load = jest.fn().mockResolvedValue({ htmlBase64: btoa('%PDF-1.7 synthetic') });
+    await render(
+      result({ runId: null, executionId: null, studyServiceJobId: 'job' }),
+      repository(load)
+    );
+    expect(oneByTestId(renderer!, 'viewer-model-result-report').getAttribute('src')).toBe(
+      'blob:job'
+    );
+    expect(byTestId(renderer!, 'test-store')).toHaveLength(0);
   });
 
   test('states the input series, study date and acquisition time first', async () => {

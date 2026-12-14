@@ -37,8 +37,6 @@ import { AlertContext } from '@pacs-ai/extension-core/src/providers/AlertProvide
 import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
 import useAvailableModels from '@pacs-ai/extension-core/src/hooks/useAvailableModels';
 import { pacsAiModelsService } from '@pacs-ai/extension-core/src/services/PacsAiModelsService';
-import { getActiveDisplaySets } from '@pacs-ai/extension-core/src/ohifCompat/displaySets';
-import type { StudyWriteTarget } from '@pacs-ai/extension-core/src/api/orthancDTO';
 import { addSegmentationFromLabelmap } from '../utils/addSegmentation';
 import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvider';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
@@ -118,45 +116,6 @@ type AIModelButtonProps = {
   loading?: boolean;
 };
 
-// Store only against the source instances of the selected series. The header
-// and the first URL study can both refer to a different open exam.
-function writeTarget(
-  servicesManager: any,
-  studyInstanceUID: string,
-  series: string[]
-): StudyWriteTarget | null {
-  const sets = getActiveDisplaySets(servicesManager?.services?.displaySetService);
-  let target: StudyWriteTarget | null = null;
-  for (const uid of series) {
-    const matching = sets.filter(
-      ds => ds.StudyInstanceUID === studyInstanceUID && ds.SeriesInstanceUID === uid
-    );
-    if (!matching.length) return null;
-    for (const ds of matching) {
-      const instance = ds.instances?.[0] ?? ds.instance ?? ds;
-      const patientID = instance.PatientID;
-      const patientName = instance.PatientName?.Alphabetic ?? instance.PatientName;
-      if (
-        typeof patientID !== 'string' ||
-        !patientID.trim() ||
-        typeof patientName !== 'string' ||
-        !patientName.trim() ||
-        (instance.StudyInstanceUID && instance.StudyInstanceUID !== studyInstanceUID) ||
-        (instance.SeriesInstanceUID && instance.SeriesInstanceUID !== uid) ||
-        (target && (target.patientID !== patientID || target.patientName !== patientName))
-      )
-        return null;
-      target ??= {
-        studyInstanceUID,
-        seriesInstanceUIDs: JSON.stringify(series),
-        patientID,
-        patientName,
-      };
-    }
-  }
-  return target;
-}
-
 function sameModel(a: GetInferenceAvailableModelsResponse, b: GetInferenceAvailableModelsResponse) {
   return (
     a.modelName === b.modelName &&
@@ -191,7 +150,6 @@ const AIModelButton = ({
     mode: string;
     model: GetInferenceAvailableModelsResponse;
     data: unknown;
-    target: StudyWriteTarget | null;
     reportRef?: FeedbackReportRef;
   } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -343,7 +301,6 @@ const AIModelButton = ({
           mode: outputMode,
           model: selectedInferenceModel,
           data,
-          target: writeTarget(servicesManager, studyInstanceUID, seriesInstanceUIDs),
           reportRef: predictionReportRefOf(predictionResultResponse.medlogRunId),
         });
       }
@@ -1410,12 +1367,6 @@ const AIModelButton = ({
     reportRef: prediction.reportRef,
     loading: false,
   };
-  const documentProps = prediction && {
-    modelName: prediction.model.modelName,
-    modelVersion: prediction.model.version,
-    target: prediction.target,
-  };
-
   return (
     <div className="relative flex w-full">
       <button
@@ -1593,15 +1544,12 @@ const AIModelButton = ({
       {prediction?.mode === 'HTML' && (
         <HTMLOutputModeModal
           {...reportProps}
-          {...documentProps}
-          outputMode={prediction.mode}
           data={prediction.data as PredictInferenceModelHTMLResponse}
         />
       )}
       {prediction?.mode === 'PDF' && (
         <PDFOutputModeModal
           {...reportProps}
-          {...documentProps}
           data={prediction.data as PredictInferenceModelPDFResponse}
         />
       )}

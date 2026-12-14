@@ -78,10 +78,6 @@ describe('direct prediction votes name the logged run (MedLog)', () => {
           isOpen
           onClose={() => {}}
           data={{ htmlBase64: btoa('<p>synthetic</p>') }}
-          modelName="Example model"
-          modelVersion="1.0.0"
-          target={null}
-          outputMode="HTML"
           loading={false}
           title="Example model"
           selectedInferenceModel={model}
@@ -96,9 +92,6 @@ describe('direct prediction votes name the logged run (MedLog)', () => {
           isOpen
           onClose={() => {}}
           data={{ pdfBase64: btoa('%PDF-1.4 synthetic') }}
-          modelName="Example model"
-          modelVersion="1.0.0"
-          target={null}
           loading={false}
           title="Example model"
           selectedInferenceModel={model}

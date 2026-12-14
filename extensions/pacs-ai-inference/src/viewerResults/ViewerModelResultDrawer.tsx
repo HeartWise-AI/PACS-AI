@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { decodeBase64HTML, HTML_REPORT_IFRAME_SANDBOX } from '../htmlReport';
+import { StoreFileButton } from '@pacs-ai/ui';
+import { useWriteToStudy } from '../writeToStudy/useWriteToStudy';
+import { decodeReportBytes, pdfBlob, HTML_REPORT_IFRAME_SANDBOX } from '../htmlReport';
 import { ModelResultRenderer } from '../studyProcessing/modelResults/ModelResultRenderer';
 import { useModelExecutionResultViewer } from '../studyProcessing/useModelExecutionResultViewer';
 import {
@@ -81,6 +83,7 @@ export function viewerResultTitle(
 type ReportState =
   | { status: 'loading' }
   | { status: 'ready'; html: string }
+  | { status: 'pdf'; url: string; key: string }
   | { status: 'error' }
   | { status: 'none' };
 
@@ -109,6 +112,18 @@ function canLoadReport(result: ViewerModelResult): boolean {
     result.reportAvailable &&
     !STRUCTURED_FIRST_MODELS.has(result.modelName) &&
     (!!(result.runId && result.executionId) || !!result.studyServiceJobId)
+  );
+}
+
+function RegisteredPdfWrite({ result }: { result: ViewerModelResult }) {
+  const { studyInstanceUID, runId, executionId } = result;
+  const write = useWriteToStudy(studyInstanceUID);
+  if (!runId?.trim() || !executionId?.trim() || !studyInstanceUID.trim()) return null;
+  return (
+    <StoreFileButton
+      target={{ studyInstanceUID, runId, executionId }}
+      {...write}
+    />
   );
 }
 
@@ -172,6 +187,7 @@ export function ViewerModelResultDrawer({
     }
 
     let cancelled = false;
+    let pdfUrl: string | undefined;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     setReport({ status: 'loading' });
     // Network errors and 5xx are retried (1 s, 2 s, 4 s) before the drawer
@@ -184,8 +200,16 @@ export function ViewerModelResultDrawer({
       isCancelled: () => cancelled,
     })
       .then(loaded => {
-        if (!cancelled) {
-          setReport({ status: 'ready', html: decodeBase64HTML(loaded.htmlBase64) });
+        if (cancelled) return;
+        // The report API labels both formats as HTML. Only a registered PDF
+        // can be sent by the gateway to the study's PACS.
+        const bytes = decodeReportBytes(loaded.htmlBase64);
+        const decoder = new TextDecoder();
+        if (decoder.decode(bytes.subarray(0, 5)) === '%PDF-') {
+          pdfUrl = URL.createObjectURL(pdfBlob(bytes));
+          setReport({ status: 'pdf', url: pdfUrl, key: resultKey });
+        } else {
+          setReport({ status: 'ready', html: decoder.decode(bytes) });
         }
       })
       .catch(() => {
@@ -195,6 +219,7 @@ export function ViewerModelResultDrawer({
       });
     return () => {
       cancelled = true;
+      if (pdfUrl) URL.revokeObjectURL(pdfUrl);
       if (retryTimer !== undefined) {
         clearTimeout(retryTimer);
       }
@@ -678,6 +703,24 @@ export function ViewerModelResultDrawer({
               ? t('ViewerReportLoading', { defaultValue: 'Loading report…' })
               : t('ViewerResultLoading', { defaultValue: 'Loading result…' })}
           </p>
+        )}
+        {report.status === 'pdf' && report.key === resultKey && (
+          <>
+            {hasExecution && (
+              <div className="flex justify-end px-4 py-2">
+                <RegisteredPdfWrite
+                  key={resultKey}
+                  result={result}
+                />
+              </div>
+            )}
+            <iframe
+              src={report.url}
+              className="h-full w-full bg-white"
+              title={result.modelName}
+              data-testid="viewer-model-result-report"
+            />
+          </>
         )}
         {report.status === 'ready' && (
           <iframe

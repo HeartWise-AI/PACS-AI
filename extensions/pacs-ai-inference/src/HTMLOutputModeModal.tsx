@@ -1,24 +1,17 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import ReactDOM from 'react-dom';
 import closeIcon from './assets/icons/close-inactive.png';
 import {
   GetInferenceAvailableModelsResponse,
   PredictInferenceModelHTMLResponse,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
-import type { StudyWriteTarget } from '@pacs-ai/extension-core/src/api/orthancDTO';
-import { StoreFileButton } from '@pacs-ai/ui';
 import AddModelFeedback, { type FeedbackReportRef } from './AddModelFeedback';
 import { decodeBase64HTML, HTML_REPORT_IFRAME_SANDBOX } from './htmlReport';
-import { useWriteToStudy } from './writeToStudy/useWriteToStudy';
 
 interface HTMLOutputModeModalProps {
   isOpen: boolean;
   onClose: () => void;
   data: PredictInferenceModelHTMLResponse;
-  modelName: string;
-  modelVersion: string;
-  target?: StudyWriteTarget | null;
-  outputMode: string;
   loading: boolean;
   title: string;
   selectedInferenceModel?: GetInferenceAvailableModelsResponse | null;
@@ -30,10 +23,6 @@ const HTMLOutputModeModal: React.FC<HTMLOutputModeModalProps> = ({
   isOpen = false,
   onClose = () => {},
   data = { htmlBase64: '' },
-  modelName = '',
-  modelVersion = '',
-  outputMode = '',
-  target = null,
   loading = false,
   title = '',
   selectedInferenceModel = null,
@@ -41,11 +30,6 @@ const HTMLOutputModeModal: React.FC<HTMLOutputModeModalProps> = ({
 }) => {
   const [mounted, setMounted] = useState(false);
   const [parsedHTML, setParsedHTML] = useState<string>('');
-  const writeToStudy = useWriteToStudy(target?.studyInstanceUID);
-  // Only used to size the Write to Study snapshot; the report document itself is
-  // in an opaque-origin sandbox and cannot be read from here.
-  const iframeRef = useRef<HTMLIFrameElement>(null);
-
   useEffect(() => {
     setMounted(true);
     return () => setMounted(false);
@@ -120,15 +104,6 @@ const HTMLOutputModeModal: React.FC<HTMLOutputModeModalProps> = ({
                     reportRef={reportRef}
                   />
                 )}
-                <StoreFileButton
-                  html={parsedHTML}
-                  iframeRef={iframeRef}
-                  modelName={modelName}
-                  modelVersion={modelVersion}
-                  destinations={writeToStudy.destinations}
-                  blockedBy={loading || !parsedHTML ? 'loading' : writeToStudy.blockedBy}
-                  target={target}
-                />
               </div>
             </div>
             <div className="h-[calc(100vh-300px)] space-y-4 overflow-y-auto">
@@ -138,7 +113,6 @@ const HTMLOutputModeModal: React.FC<HTMLOutputModeModalProps> = ({
                 </div>
               ) : (
                 <iframe
-                  ref={iframeRef}
                   srcDoc={parsedHTML}
                   className="h-full w-full bg-white"
                   title="HTML Content"
