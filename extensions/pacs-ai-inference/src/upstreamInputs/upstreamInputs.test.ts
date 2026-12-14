@@ -1,0 +1,117 @@
+import type { GetInferenceAvailableModelsResponse } from '@pacs-ai/extension-core/src/api/inferenceDTO';
+import type { ViewerModelResult } from '../viewerResults/types';
+import {
+  createUpstreamInputsSource,
+  mapDerivedUpstreamInputs,
+  upstreamInputsOf,
+  upstreamRunsByRole,
+} from './upstreamInputs';
+
+jest.mock('@pacs-ai/extension-core/src/pacsAPIAxios', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('../viewerResults/viewerResultsRepository', () => ({
+  createViewerResultsRepository: jest.fn(),
+}));
+
+const declaration = {
+  modality: 'XA',
+  roles: [
+    { role: 'cathef', modelIds: ['CathEF_CLIP'], label: 'CathEF-CLIP', fields: ['ai_lvef_pct'] },
+    { role: 'jepa', modelIds: ['DeepCORO_JEPA'], label: 'DeepCORO-JEPA', fields: ['ai_calcif_burden'] },
+  ],
+};
+const result = (overrides: Partial<ViewerModelResult>): ViewerModelResult =>
+  ({
+    studyInstanceUID: 'study-1',
+    modelName: 'CathEF-CLIP',
+    modelVersion: '1.2.0',
+    modality: 'XA',
+    artifactModelId: 'CathEF_CLIP',
+    studyServiceJobId: 'job-1',
+    completedAt: '2026-12-14T12:00:00Z',
+    ...overrides,
+  }) as ViewerModelResult;
+const model = (upstreamInputs: unknown) =>
+  ({ modelId: 'ventric angiogram', upstreamInputs }) as unknown as GetInferenceAvailableModelsResponse;
+
+describe('upstream model inputs', () => {
+  it('reads a declaration and ignores a missing or malformed one', () => {
+    expect(upstreamInputsOf(model(declaration))?.roles).toHaveLength(2);
+    expect(upstreamInputsOf(model(undefined))).toBeNull();
+    expect(upstreamInputsOf(model({ roles: [{ role: 'x' }] }))).toBeNull();
+    expect(upstreamInputsOf(null)).toBeNull();
+  });
+
+  it('lists per role the completed whitelisted runs of the modality, newest first', () => {
+    const older = result({ studyServiceJobId: 'job-old', completedAt: '2026-12-01T12:00:00Z', modelVersion: '1.1.0' });
+    const newer = result({ studyServiceJobId: 'job-new' });
+    const runs = upstreamRunsByRole(declaration, [
+      // The default ("best") run is not always the newest one.
+      { ...older, runs: [older, newer] },
+      result({ artifactModelId: 'DeepCORO_JEPA', studyServiceJobId: 'jepa-us', modality: 'US' }),
+      result({ artifactModelId: 'DeepCORO_JEPA', studyServiceJobId: null }),
+      result({ artifactModelId: 'DeepCORO_JEPA', studyServiceJobId: 'jepa-open', completedAt: null }),
+      result({ artifactModelId: 'DeepRV_CLIP', studyServiceJobId: 'not-whitelisted' }),
+    ]);
+
+    expect(runs.cathef.map(run => run.jobId)).toEqual(['job-new', 'job-old']);
+    expect(runs.cathef[1]).toEqual({
+      jobId: 'job-old',
+      modelName: 'CathEF-CLIP',
+      modelVersion: '1.1.0',
+      completedAt: '2026-12-01T12:00:00Z',
+    });
+    expect(runs.jepa).toEqual([]);
+  });
+
+  it('keeps the values, sources and warnings of a preview answer', () => {
+    const answer = {
+      fields: {
+        ai_lvef_pct: { value: 54.2, source: 'cathef', sameForAllModels: true },
+        ai_calcif_burden: {
+          value: 0.0401,
+          source: 'jepa',
+          sameForAllModels: false,
+          columns: { AKI: 0.0401, 'MACE/HF': 0.0391 },
+        },
+        broken: 'x',
+        nested: { value: { a: 1 } },
+      },
+      warnings: ['one', 2],
+    };
+    const expected = {
+      fields: {
+        ai_lvef_pct: { value: 54.2, source: 'cathef', sameForAllModels: true, columns: {} },
+        ai_calcif_burden: {
+          value: 0.0401,
+          source: 'jepa',
+          sameForAllModels: false,
+          columns: { AKI: 0.0401, 'MACE/HF': 0.0391 },
+        },
+        nested: { value: null, source: null, sameForAllModels: true, columns: {} },
+      },
+      warnings: ['one'],
+    };
+
+    expect(mapDerivedUpstreamInputs(answer)).toEqual(expected);
+    expect(mapDerivedUpstreamInputs({ success: true, data: answer })).toEqual(expected);
+    expect(mapDerivedUpstreamInputs(null)).toEqual({ fields: {}, warnings: [] });
+  });
+
+  it('asks the model for the values of the chosen runs', async () => {
+    const post = jest.fn(async () => ({ data: { success: true, data: { fields: {}, warnings: [] } } }));
+    const loadLatestResults = jest.fn(async () => [result({})]);
+    const source = createUpstreamInputsSource(model(declaration), { client: { post }, loadLatestResults });
+
+    expect(await source?.loadRuns('study-1')).toEqual({
+      cathef: [expect.objectContaining({ jobId: 'job-1' })],
+      jepa: [],
+    });
+    await source?.derive('1.2/3', { cathef: 'job-1' });
+
+    expect(post).toHaveBeenCalledWith(
+      '/v1/inference/worklist/studies/1.2%2F3/models/ventric%20angiogram/derive-inputs',
+      { upstreamRuns: { cathef: 'job-1' } }
+    );
+    expect(createUpstreamInputsSource(model(undefined))).toBeNull();
+  });
+});

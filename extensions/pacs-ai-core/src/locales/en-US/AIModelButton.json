@@ -212,5 +212,12 @@
   "UploadModalityCR": "X-ray (CR)",
   "UploadModalityUS": "Ultrasound / echo (US)",
   "UploadModalityXA": "Angiography (XA)",
-  "UploadModalityOT": "Other (OT)"
+  "UploadModalityOT": "Other (OT)",
+  "UpstreamInputsTitle": "AI inputs from this exam",
+  "UpstreamInputsHelp": "Values computed from results already stored for this exam. Choose the run to use, or type over a value.",
+  "UpstreamInputsLoading": "Reading AI results…",
+  "UpstreamInputsNotAvailable": "Not available",
+  "UpstreamInputsError": "The AI values could not be read. You can type them.",
+  "UpstreamInputsFrom": "from {{source}}",
+  "UpstreamInputsReplaced": "Typed value used. AI value: {{value}} (from {{source}})"
 }

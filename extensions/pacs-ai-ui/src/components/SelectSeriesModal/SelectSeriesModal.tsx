@@ -2,10 +2,18 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
-import type { GetInferenceAvailableModelsResponse } from '@pacs-ai/extension-core/src/api/inferenceDTO';
+import type {
+  GetInferenceAvailableModelsResponse,
+  InferenceAdditionalMetadata,
+  UpstreamInputsSource,
+} from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import { isInferenceSeriesEligible } from './isInferenceSeriesEligible';
+import { useUpstreamInputs } from './useUpstreamInputs';
 
 type Details = Record<string, string | null>;
+
+const shownValue = (value: unknown) => (value === null || value === undefined ? '' : String(value));
+const isTrue = (value: string) => ['true', '1', '1.0'].includes(value.toLowerCase());
 
 type SelectSeriesModalProps = {
   isOpen: boolean;
@@ -23,9 +31,11 @@ type SelectSeriesModalProps = {
         containerId: string,
         series: string[],
         study: string,
-        metadata: Details,
+        metadata: InferenceAdditionalMetadata,
         outputMode: string
       ) => void;
+      // For a model that reads other models' stored results of the exam.
+      upstreamInputs?: UpstreamInputsSource | null;
     }
   | { onSelect: (series: string[], study: string) => void; maxSeries: number }
 );
@@ -87,10 +97,31 @@ function SeriesPicker(props: SelectSeriesModalProps) {
   const [showDetails, setShowDetails] = useState(false);
   // Re-confirm the selection if a series disappears during metadata entry.
   const inDetails = showDetails && canSubmit && chosen.length === count;
+  const upstreamSource = 'upstreamInputs' in props ? props.upstreamInputs : null;
+  const upstreamRoles = upstreamSource?.declaration.roles ?? [];
+  const roleOfField = new Map(
+    upstreamRoles.flatMap(role => role.fields.map(field => [field, role] as const))
+  );
+  // `details` holds what the user typed. A field an upstream model fills
+  // starts empty, so its computed value shows until the user types over it.
   const defaults = (): Details =>
-    Object.fromEntries(fields.map(field => [field.id, field.type === 'boolean' ? 'true' : null]));
+    Object.fromEntries(
+      fields.map(field => [
+        field.id,
+        field.type === 'boolean' && !roleOfField.has(field.id) ? 'true' : null,
+      ])
+    );
   const [details, setDetails] = useState(defaults);
-  const missing = fields.some(field => field.required && !details[field.id]?.trim());
+  const upstream = useUpstreamInputs(upstreamSource, activeStudy, inDetails);
+  const computed = (id: string) => shownValue(upstream.derived?.fields[id]?.value);
+  const missing = fields.some(
+    field => field.required && !details[field.id]?.trim() && !computed(field.id)
+  );
+  const runLabel = (roleName: string, jobId = upstream.chosen[roleName]) => {
+    const role = upstreamRoles.find(item => item.role === roleName);
+    const run = upstream.runs[roleName]?.find(item => item.jobId === jobId);
+    return [role?.label || run?.modelName || roleName, run?.modelVersion].filter(Boolean).join(' ');
+  };
   const select = (uids: string[]) => {
     setStudy(activeStudy);
     setChosen(uids);
@@ -105,7 +136,11 @@ function SeriesPicker(props: SelectSeriesModalProps) {
     }
     if (missing) return;
     const { containerId, outputMode } = props.selectedInferenceModel;
-    props.applyPredictInferenceModel(containerId, selected, activeStudy, details, outputMode);
+    // Typed values only: the model recomputes the others from the chosen runs.
+    const metadata: InferenceAdditionalMetadata = Object.keys(upstream.chosen).length
+      ? { ...details, upstreamRuns: upstream.chosen }
+      : details;
+    props.applyPredictInferenceModel(containerId, selected, activeStudy, metadata, outputMode);
   };
 
   const requirement = !model
@@ -172,11 +207,97 @@ function SeriesPicker(props: SelectSeriesModalProps) {
           <>
             {inDetails ? (
               <div className="space-y-3 overflow-y-auto">
+                {upstreamRoles.length > 0 && (
+                  <section
+                    className="space-y-2 rounded-lg bg-white/5 p-3"
+                    aria-labelledby="upstream-inputs-title"
+                    data-testid="upstream-inputs"
+                  >
+                    <h2
+                      id="upstream-inputs-title"
+                      className="font-semibold"
+                    >
+                      {t('UpstreamInputsTitle')}
+                    </h2>
+                    <p className="text-white/70">{t('UpstreamInputsHelp')}</p>
+                    {upstreamRoles.map(role => {
+                      const runs = upstream.runs[role.role] ?? [];
+                      return (
+                        <label
+                          key={role.role}
+                          className="grid grid-cols-2 items-center gap-2"
+                        >
+                          <span>{role.label || role.role}</span>
+                          {runs.length ? (
+                            <select
+                              value={upstream.chosen[role.role] ?? ''}
+                              className="min-w-0 rounded-lg bg-[#323631] px-3 py-2"
+                              data-testid={`upstream-run-${role.role}`}
+                              onChange={event => upstream.choose(role.role, event.target.value)}
+                            >
+                              {runs.map(run => (
+                                <option
+                                  key={run.jobId}
+                                  value={run.jobId}
+                                >
+                                  {[run.modelVersion, new Date(run.completedAt).toLocaleString()]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span
+                              className="text-white/70"
+                              data-testid={`upstream-run-${role.role}`}
+                            >
+                              {upstream.status === 'loading' && !upstream.derived
+                                ? t('UpstreamInputsLoading')
+                                : t('UpstreamInputsNotAvailable')}
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
+                    {upstream.status === 'loading' && (
+                      <p role="status">{t('UpstreamInputsLoading')}</p>
+                    )}
+                    {upstream.status === 'error' && (
+                      <p
+                        role="alert"
+                        className="text-[#F5C451]"
+                      >
+                        {t('UpstreamInputsError')}
+                      </p>
+                    )}
+                    {upstream.derived?.warnings.map(warning => (
+                      <p
+                        key={warning}
+                        className="text-[#F5C451]"
+                      >
+                        {warning}
+                      </p>
+                    ))}
+                  </section>
+                )}
                 <h2>{t('SeriesModalDetails')}</h2>
                 {fields.map(({ id, name, type, required }) => {
+                  const typed = details[id];
+                  const fromModel = computed(id);
+                  const derivedField = upstream.derived?.fields[id];
+                  const usesModelValue = !typed && !!fromModel;
+                  const source = derivedField?.source ? runLabel(derivedField.source) : '';
+                  const perModel =
+                    derivedField && !derivedField.sameForAllModels
+                      ? Object.entries(derivedField.columns)
+                          .map(([column, value]) => `${column} ${shownValue(value)}`)
+                          .join(' · ')
+                      : '';
+                  const value =
+                    typed ?? (type === 'boolean' && fromModel ? String(isTrue(fromModel)) : fromModel);
                   const input = {
                     required,
-                    value: details[id] ?? '',
+                    value,
                     className: 'rounded-lg bg-[#323631] px-3 py-2',
                     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
                       setDetails({ ...details, [id]: event.target.value || null }),
@@ -190,17 +311,32 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                         {name}
                         {required && ' *'}
                       </span>
-                      {type === 'boolean' ? (
-                        <select {...input}>
-                          <option value="true">True</option>
-                          <option value="false">False</option>
-                        </select>
-                      ) : (
-                        <input
-                          {...input}
-                          type={type === 'number' ? 'number' : 'text'}
-                        />
-                      )}
+                      <span className="flex min-w-0 flex-col gap-1">
+                        {type === 'boolean' ? (
+                          <select {...input}>
+                            {roleOfField.has(id) && <option value="">—</option>}
+                            <option value="true">True</option>
+                            <option value="false">False</option>
+                          </select>
+                        ) : (
+                          <input
+                            {...input}
+                            type={type === 'number' ? 'number' : 'text'}
+                          />
+                        )}
+                        {fromModel && (
+                          <span
+                            className={usesModelValue ? 'text-[#C8F469]' : 'text-white/70'}
+                            data-testid={`upstream-field-${id}`}
+                          >
+                            {t(usesModelValue ? 'UpstreamInputsFrom' : 'UpstreamInputsReplaced', {
+                              source,
+                              value: fromModel,
+                            })}
+                            {perModel && ` (${perModel})`}
+                          </span>
+                        )}
+                      </span>
                     </label>
                   );
                 })}

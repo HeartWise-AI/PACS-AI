@@ -119,5 +119,12 @@
   "SeriesModalLoading": "Analyse läuft und Ergebnisse werden erstellt…",
   "SeriesModalUnavailable": "Keine geeigneten Serien für diese Untersuchung",
   "SeriesModalLimit": "Bis zu {{max}} Serien",
-  "SeriesModalInsufficient": "Diese Untersuchung hat weniger als {{min}} geeignete Serien."
+  "SeriesModalInsufficient": "Diese Untersuchung hat weniger als {{min}} geeignete Serien.",
+  "UpstreamInputsTitle": "KI-Werte dieser Untersuchung",
+  "UpstreamInputsHelp": "Werte aus bereits gespeicherten Ergebnissen dieser Untersuchung. Wählen Sie den Lauf oder überschreiben Sie einen Wert.",
+  "UpstreamInputsLoading": "KI-Ergebnisse werden gelesen…",
+  "UpstreamInputsNotAvailable": "Nicht verfügbar",
+  "UpstreamInputsError": "Die KI-Werte konnten nicht gelesen werden. Sie können sie eingeben.",
+  "UpstreamInputsFrom": "aus {{source}}",
+  "UpstreamInputsReplaced": "Eingegebener Wert wird verwendet. KI-Wert: {{value}} (aus {{source}})"
 }

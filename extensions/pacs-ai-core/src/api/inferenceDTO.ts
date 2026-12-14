@@ -205,6 +205,8 @@ export interface GetInferenceAvailableModelsResponse {
   supportedAdditionalMetadata: InferenceAvailableAdditionalMetadata[];
   supportedDicomTags: string[];
   outputMode: string;
+  // Present when the model reads other models' stored results of the study.
+  upstreamInputs?: UpstreamInputsDeclaration;
   modelFacts: {
     en: ModelDetails;
   };
@@ -291,10 +293,63 @@ export interface ImportInferenceIngestionJobsRequest {
   file: File;
 }
 
+// One model whose stored results another model reads: `modelIds` is the
+// whitelist (model-info modelId), `fields` the form fields it fills.
+export interface UpstreamInputRole {
+  role: string;
+  modelIds: string[];
+  label?: string;
+  fields: string[];
+}
+
+export interface UpstreamInputsDeclaration {
+  modality?: string;
+  roles: UpstreamInputRole[];
+}
+
+export interface UpstreamInputRun {
+  jobId: string;
+  modelName: string;
+  modelVersion: string | null;
+  completedAt: string;
+}
+
+export interface DerivedUpstreamInputs {
+  fields: {
+    [fieldId: string]: {
+      value: number | string | boolean | null;
+      // The role the value comes from.
+      source: string | null;
+      // False when the model computes a different value per outcome model;
+      // `columns` then holds each of them.
+      sameForAllModels: boolean;
+      columns: { [name: string]: unknown };
+    };
+  };
+  warnings: string[];
+}
+
+export interface UpstreamInputsSource {
+  declaration: UpstreamInputsDeclaration;
+  // Completed runs the user may choose per role, newest first.
+  loadRuns: (studyInstanceUID: string) => Promise<{ [role: string]: UpstreamInputRun[] }>;
+  // The values the model computes from the chosen runs (role -> job id).
+  derive: (
+    studyInstanceUID: string,
+    upstreamRuns: { [role: string]: string }
+  ) => Promise<DerivedUpstreamInputs>;
+}
+
+// Form values are strings; `upstreamRuns` (role -> study-service job id)
+// names the stored results the model reads.
+export type InferenceAdditionalMetadata = {
+  [key: string]: string | null | { [role: string]: string };
+};
+
 export interface PredictInferenceModelRequest {
   studyInstanceUID: string;
   seriesInstanceUIDs: string[];
-  additionalMetadata: { [key: string]: string | null };
+  additionalMetadata: InferenceAdditionalMetadata;
 }
 
 export interface PredictInferenceModelJSONResponse {
