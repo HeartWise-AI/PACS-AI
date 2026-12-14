@@ -129,7 +129,7 @@ describe('SelectSeriesModal upstream model inputs', () => {
           value: 0.0401,
           source: 'jepa',
           sameForAllModels: false,
-          columns: { AKI: 0.0401, 'MACE/HF': 0.0391 },
+          columns: { ai_calcif_burden_aki: 0.0401, ai_calcif_burden_macehf: 0.0391 },
         },
         ai_occlusion_any: { value: 0, source: 'jepa', sameForAllModels: true, columns: {} },
       },
@@ -148,7 +148,7 @@ describe('SelectSeriesModal upstream model inputs', () => {
     expect(chip('ai_lvef_pct')?.textContent).toBe('AI · CathEF-CLIP 1.2.0');
     expect(chip('ai_calcif_burden')?.textContent).toBe('AI · DeepCORO-JEPA 2.2.6');
     expect(renderer.getByTestId('upstream-field-ai_calcif_burden').textContent).toBe(
-      'AKI 0.0401 · MACE/HF 0.0391'
+      'AKI 0.0401 · MACEHF 0.0391'
     );
     // A field no model fills carries no chip.
     expect(chip('age')).toBeNull();

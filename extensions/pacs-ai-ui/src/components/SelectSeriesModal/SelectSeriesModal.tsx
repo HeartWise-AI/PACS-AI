@@ -290,7 +290,15 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                   const perModel =
                     derivedField && !derivedField.sameForAllModels
                       ? Object.entries(derivedField.columns)
-                          .map(([column, value]) => `${column} ${shownValue(value)}`)
+                          // "ai_calcif_burden_aki" reads "AKI" beside its own field.
+                          .map(
+                            ([column, value]) =>
+                              `${
+                                column.startsWith(`${id}_`)
+                                  ? column.slice(id.length + 1).toUpperCase()
+                                  : column
+                              } ${shownValue(value)}`
+                          )
                           .join(' · ')
                       : '';
                   const value =
