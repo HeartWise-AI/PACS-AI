@@ -307,9 +307,31 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                       key={id}
                       className="grid grid-cols-2 items-center gap-2"
                     >
-                      <span>
-                        {name}
-                        {required && ' *'}
+                      <span
+                        className="flex flex-wrap items-center gap-x-2 gap-y-1"
+                        data-testid="additional-field-label"
+                      >
+                        <span>
+                          {name}
+                          {required && ' *'}
+                        </span>
+                        {fromModel && (
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                              usesModelValue
+                                ? 'border-[#B79CFF] bg-[#3A2F5C] text-[#E3D8FF]'
+                                : 'border-white/30 text-white/80'
+                            }`}
+                            data-testid="upstream-ai-chip"
+                            data-field={id}
+                            data-state={usesModelValue ? 'ai' : 'typed'}
+                          >
+                            {t(usesModelValue ? 'UpstreamInputsFrom' : 'UpstreamInputsReplaced', {
+                              source,
+                              value: fromModel,
+                            })}
+                          </span>
+                        )}
                       </span>
                       <span className="flex min-w-0 flex-col gap-1">
                         {type === 'boolean' ? (
@@ -324,16 +346,12 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                             type={type === 'number' ? 'number' : 'text'}
                           />
                         )}
-                        {fromModel && (
+                        {perModel && (
                           <span
-                            className={usesModelValue ? 'text-[#C8F469]' : 'text-white/70'}
+                            className="text-white/70"
                             data-testid={`upstream-field-${id}`}
                           >
-                            {t(usesModelValue ? 'UpstreamInputsFrom' : 'UpstreamInputsReplaced', {
-                              source,
-                              value: fromModel,
-                            })}
-                            {perModel && ` (${perModel})`}
+                            {perModel}
                           </span>
                         )}
                       </span>

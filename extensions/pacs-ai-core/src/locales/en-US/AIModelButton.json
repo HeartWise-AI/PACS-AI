@@ -218,6 +218,6 @@
   "UpstreamInputsLoading": "Reading AI results…",
   "UpstreamInputsNotAvailable": "Not available",
   "UpstreamInputsError": "The AI values could not be read. You can type them.",
-  "UpstreamInputsFrom": "from {{source}}",
-  "UpstreamInputsReplaced": "Typed value used. AI value: {{value}} (from {{source}})"
+  "UpstreamInputsFrom": "AI · {{source}}",
+  "UpstreamInputsReplaced": "Typed (AI: {{value}})"
 }

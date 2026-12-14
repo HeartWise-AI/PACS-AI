@@ -48,6 +48,6 @@
   "UpstreamInputsLoading": "正在读取 AI 结果…",
   "UpstreamInputsNotAvailable": "不可用",
   "UpstreamInputsError": "无法读取 AI 数值，您可以手动输入。",
-  "UpstreamInputsFrom": "来自 {{source}}",
-  "UpstreamInputsReplaced": "使用输入的数值。AI 数值：{{value}}（来自 {{source}}）"
+  "UpstreamInputsFrom": "AI · {{source}}",
+  "UpstreamInputsReplaced": "已输入（AI：{{value}}）"
 }

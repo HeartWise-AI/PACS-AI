@@ -218,6 +218,6 @@
   "UpstreamInputsLoading": "Lecture des résultats IA…",
   "UpstreamInputsNotAvailable": "Non disponible",
   "UpstreamInputsError": "Les valeurs IA n'ont pas pu être lues. Vous pouvez les saisir.",
-  "UpstreamInputsFrom": "selon {{source}}",
-  "UpstreamInputsReplaced": "Valeur saisie utilisée. Valeur IA : {{value}} (selon {{source}})"
+  "UpstreamInputsFrom": "IA · {{source}}",
+  "UpstreamInputsReplaced": "Saisi (IA : {{value}})"
 }

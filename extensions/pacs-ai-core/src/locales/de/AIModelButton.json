@@ -125,6 +125,6 @@
   "UpstreamInputsLoading": "KI-Ergebnisse werden gelesen…",
   "UpstreamInputsNotAvailable": "Nicht verfügbar",
   "UpstreamInputsError": "Die KI-Werte konnten nicht gelesen werden. Sie können sie eingeben.",
-  "UpstreamInputsFrom": "aus {{source}}",
-  "UpstreamInputsReplaced": "Eingegebener Wert wird verwendet. KI-Wert: {{value}} (aus {{source}})"
+  "UpstreamInputsFrom": "KI · {{source}}",
+  "UpstreamInputsReplaced": "Eingegeben (KI: {{value}})"
 }

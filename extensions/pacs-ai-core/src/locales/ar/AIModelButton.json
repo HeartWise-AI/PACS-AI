@@ -125,6 +125,6 @@
   "UpstreamInputsLoading": "جارٍ قراءة نتائج الذكاء الاصطناعي…",
   "UpstreamInputsNotAvailable": "غير متوفر",
   "UpstreamInputsError": "تعذرت قراءة قيم الذكاء الاصطناعي. يمكنك كتابتها.",
-  "UpstreamInputsFrom": "من {{source}}",
-  "UpstreamInputsReplaced": "تُستخدم القيمة المكتوبة. قيمة الذكاء الاصطناعي: {{value}} (من {{source}})"
+  "UpstreamInputsFrom": "AI · {{source}}",
+  "UpstreamInputsReplaced": "مكتوب (الذكاء الاصطناعي: {{value}})"
 }

@@ -69,6 +69,8 @@ describe('SelectSeriesModal upstream model inputs', () => {
   const source = (): UpstreamInputsSource => ({ declaration, loadRuns, derive });
   const input = (name: string) =>
     renderer.getByLabelText(new RegExp(`^${name}`)) as HTMLInputElement | HTMLSelectElement;
+  const chip = (id: string) =>
+    renderer.container.querySelector(`[data-testid="upstream-ai-chip"][data-field="${id}"]`);
   const apply = () => renderer.getByTestId('select-series-apply') as HTMLButtonElement;
 
   const openDetails = async (upstreamInputs: UpstreamInputsSource | null = source()) => {
@@ -143,12 +145,14 @@ describe('SelectSeriesModal upstream model inputs', () => {
     expect(loadRuns).toHaveBeenCalledWith('study-1');
     expect(derive).toHaveBeenLastCalledWith('study-1', { cathef: 'cathef-new', jepa: 'jepa-1' });
     expect(input('ai_lvef_pct').value).toBe('54.2');
-    expect(renderer.getByTestId('upstream-field-ai_lvef_pct').textContent).toBe(
-      'from CathEF-CLIP 1.2.0'
-    );
+    expect(chip('ai_lvef_pct')?.textContent).toBe('AI · CathEF-CLIP 1.2.0');
+    expect(chip('ai_calcif_burden')?.textContent).toBe('AI · DeepCORO-JEPA 2.2.6');
     expect(renderer.getByTestId('upstream-field-ai_calcif_burden').textContent).toBe(
-      'from DeepCORO-JEPA 2.2.6 (AKI 0.0401 · MACE/HF 0.0391)'
+      'AKI 0.0401 · MACE/HF 0.0391'
     );
+    // A field no model fills carries no chip.
+    expect(chip('age')).toBeNull();
+    expect(chip('ai_rv_abnormal_prob')).toBeNull();
     expect(input('ai_occlusion_any').value).toBe('false');
     expect(renderer.getByTestId('upstream-run-deeprv').textContent).toBe('Not available');
     expect(input('ai_rv_abnormal_prob').value).toBe('');
@@ -166,9 +170,7 @@ describe('SelectSeriesModal upstream model inputs', () => {
 
     expect(derive).toHaveBeenLastCalledWith('study-1', { cathef: 'cathef-old', jepa: 'jepa-1' });
     expect(input('ai_lvef_pct').value).toBe('48');
-    expect(renderer.getByTestId('upstream-field-ai_lvef_pct').textContent).toBe(
-      'from CathEF-CLIP 1.1.0'
-    );
+    expect(chip('ai_lvef_pct')?.textContent).toBe('AI · CathEF-CLIP 1.1.0');
   });
 
   it('sends the chosen runs and only the values the user typed', async () => {
@@ -179,9 +181,8 @@ describe('SelectSeriesModal upstream model inputs', () => {
     fireEvent.change(input('age'), { target: { value: '71' } });
     expect(apply().disabled).toBe(false);
     fireEvent.change(input('ai_calcif_burden'), { target: { value: '0.2' } });
-    expect(renderer.getByTestId('upstream-field-ai_calcif_burden').textContent).toContain(
-      'Typed value used. AI value: 0.0401 (from DeepCORO-JEPA 2.2.6)'
-    );
+    expect(chip('ai_calcif_burden')?.textContent).toBe('Typed (AI: 0.0401)');
+    expect(chip('ai_calcif_burden')?.getAttribute('data-state')).toBe('typed');
     fireEvent.click(apply());
 
     expect(predict).toHaveBeenCalledWith(
