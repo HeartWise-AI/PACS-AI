@@ -406,7 +406,12 @@ export function ViewerModelResultDrawer({
               data-testid="viewer-model-result-input"
             >
               <span className="font-semibold text-[#3ef1d1]">
-                {t('ViewerResultInputLabel', { defaultValue: 'Input' })}:
+                {input.source === 'views'
+                  ? t('ViewerResultInputLabel', { defaultValue: 'Selected by model' })
+                  : input.source === 'dispatched'
+                    ? t('Sent to model')
+                    : t('Eligible in viewer')}
+                :
               </span>{' '}
               {inputText}
             </p>
@@ -444,7 +449,7 @@ export function ViewerModelResultDrawer({
                     >
                       <span className="mb-1 block font-semibold">
                         {t('ViewerResultSeriesListTitle', {
-                          defaultValue: 'Series used by this run',
+                          defaultValue: 'Series sent to this run',
                         })}
                       </span>
                       {describedSeries.map(series => (

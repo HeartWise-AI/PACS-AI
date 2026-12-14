@@ -171,7 +171,19 @@ export function UploadStudiesButton({
   const filesInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => {
+    if (!allowed) {
+      setItems([]);
+      setStudies([]);
+      setRunning(false);
+      setIsOpen(false);
+      setDragging(false);
+    }
+    return () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+    };
+  }, [allowed]);
 
   const setStatus = useCallback((id: number, status: FileStatus) => {
     setItems(previous => previous.map(item => (item.id === id ? { ...item, status } : item)));
@@ -179,6 +191,9 @@ export function UploadStudiesButton({
 
   const runUpload = useCallback(
     async (files: File[]) => {
+      if (abortRef.current) return;
+      const controller = new AbortController();
+      abortRef.current = controller;
       const hasImages = files.some(isPlainImage);
       const chosen = examTypeRef.current;
       const chosenModality = chosen === 'auto' ? null : chosen;
@@ -188,6 +203,7 @@ export function UploadStudiesButton({
       setBatchExamType(chosen);
       setRunning(true);
       const detected = hasImages ? await detectBatchModality(files, chosenModality) : null;
+      if (controller.signal.aborted) return;
       setImageModality(detected);
       const imageStudy = detected ? newUploadStudy() : null;
       const session = anonymizeRef.current ? newAnonymizationSession() : null;
@@ -203,11 +219,9 @@ export function UploadStudiesButton({
           : {}),
       }));
       setItems(batch);
-      const controller = new AbortController();
-      abortRef.current = controller;
       let next = 0;
       let stored = 0;
-      let failed = 0;
+      let missingStudy = false;
       let forbidden = false;
       const storedStudies: string[] = [];
 
@@ -215,7 +229,6 @@ export function UploadStudiesButton({
         while (next < batch.length && !controller.signal.aborted) {
           const item = batch[next++];
           if (forbidden) {
-            failed += 1;
             setStatus(item.id, { state: 'failed', failure: 'forbidden' });
             continue;
           }
@@ -223,22 +236,21 @@ export function UploadStudiesButton({
             let buffer: ArrayBuffer | null;
             if (item.image) {
               buffer = await convertImage(item.file, item.image);
+              if (controller.signal.aborted) return;
               if (!buffer) {
-                failed += 1;
                 setStatus(item.id, { state: 'failed', failure: 'badImage' });
                 continue;
               }
             } else {
               buffer = await readFile(item.file);
+              if (controller.signal.aborted) return;
               if (!isDicomPart10(buffer)) {
-                failed += 1;
                 setStatus(item.id, { state: 'failed', failure: 'notDicom' });
                 continue;
               }
               if (session || chosenModality) {
                 buffer = prepareDicomOrNull(buffer, session, chosenModality);
                 if (!buffer) {
-                  failed += 1;
                   setStatus(item.id, { state: 'failed', failure: 'anonymizeFailed' });
                   continue;
                 }
@@ -247,10 +259,14 @@ export function UploadStudiesButton({
             setStatus(item.id, { state: 'uploading', percent: 0 });
             await uploadsRepository.StoreDicomFile(buffer, {
               signal: controller.signal,
-              onProgress: percent => setStatus(item.id, { state: 'uploading', percent }),
+              onProgress: percent => {
+                if (!controller.signal.aborted) setStatus(item.id, { state: 'uploading', percent });
+              },
             });
+            if (controller.signal.aborted) return;
             stored += 1;
             const studyUID = item.image?.study.studyInstanceUID ?? readStudyInstanceUID(buffer);
+            if (!studyUID) missingStudy = true;
             if (studyUID && !storedStudies.includes(studyUID)) {
               storedStudies.push(studyUID);
               setStudies([...storedStudies]);
@@ -258,7 +274,6 @@ export function UploadStudiesButton({
             setStatus(item.id, { state: 'done' });
           } catch (error) {
             if (controller.signal.aborted) {
-              setStatus(item.id, { state: 'waiting' });
               return;
             }
             const failure = classifyUploadFailure(error);
@@ -266,36 +281,32 @@ export function UploadStudiesButton({
             if (failure === 'forbidden') {
               forbidden = true;
             }
-            failed += 1;
             setStatus(item.id, { state: 'failed', failure });
           }
         }
       };
 
       await Promise.all(Array.from({ length: Math.min(CONCURRENCY, batch.length) }, worker));
-      const finished = abortRef.current === controller;
-      if (finished) {
-        abortRef.current = null;
-        setRunning(false);
-      }
-      if (stored > 0) {
-        onUploaded?.();
-      }
-      // One study, everything stored: straight to the AI analysis.
+      if (controller.signal.aborted) return;
+      abortRef.current = null;
+      setRunning(false);
+      const { onUploaded, onAnalyse } = callbacks.current;
+      if (stored > 0) onUploaded?.();
       if (
-        finished &&
-        !controller.signal.aborted &&
         onAnalyse &&
         autoAnalyseRef.current &&
         storedStudies.length === 1 &&
-        failed === 0
+        !missingStudy &&
+        stored === batch.length
       ) {
         onAnalyse(storedStudies[0]);
       }
     },
-    [onAnalyse, onUploaded, setStatus]
+    [setStatus]
   );
 
+  const callbacks = useRef({ onUploaded, onAnalyse });
+  callbacks.current = { onUploaded, onAnalyse };
   const autoAnalyseRef = useRef(autoAnalyse);
   autoAnalyseRef.current = autoAnalyse;
 
@@ -349,7 +360,18 @@ export function UploadStudiesButton({
       if (abortRef.current) {
         return; // an upload is running
       }
-      void collectDroppedFiles(event.dataTransfer).then(startUpload);
+      const controller = new AbortController();
+      abortRef.current = controller;
+      void collectDroppedFiles(event.dataTransfer).then(
+        files => {
+          if (controller.signal.aborted) return;
+          abortRef.current = null;
+          startUpload(files);
+        },
+        () => {
+          if (!controller.signal.aborted) abortRef.current = null;
+        }
+      );
     };
     window.addEventListener('dragenter', onEnter);
     window.addEventListener('dragover', onOver);
@@ -468,7 +490,7 @@ export function UploadStudiesButton({
             event.target.value = '';
           }}
         />
-        {items.length === 0 ? (
+        {items.length === 0 && !running ? (
           <div
             className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-white/20 px-4 py-8 text-center"
             data-testid="upload-drop-zone"
@@ -604,6 +626,15 @@ export function UploadStudiesButton({
                 </li>
               ))}
             </ul>
+            {!running &&
+              studies.length > 0 &&
+              items.some(item => item.status.state === 'failed') && (
+                <p role="alert">
+                  {t('UploadIncomplete', {
+                    defaultValue: 'Some files failed. Check the study before running AI.',
+                  })}
+                </p>
+              )}
             {onAnalyse && !running && studies.length > 0 && (
               <ul
                 className="mt-4 flex flex-col gap-2"

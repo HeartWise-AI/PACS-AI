@@ -15,61 +15,59 @@ export interface StudyUploadsState {
   refresh: () => Promise<void>;
 }
 
+const EMPTY_UPLOADS: StudyUpload[] = [];
+
+async function fetchCurrentUserId(): Promise<string | null> {
+  try {
+    const response = await userRepository.GetCurrentUser();
+    return response?.data?.id ?? null;
+  } catch (error) {
+    return null;
+  }
+}
+
 /**
  * Loads `/v1/uploads` once the user is known. Any failure (404 on a gateway
  * without uploads, network, malformed answer) hides the feature silently.
  */
 export function useStudyUploads(): StudyUploadsState {
   const { access } = useUserAccess();
-  const [available, setAvailable] = useState(false);
-  const [uploads, setUploads] = useState<StudyUpload[]>([]);
-  const [userId, setUserId] = useState<string | null>(null);
+  const [snapshot, setSnapshot] = useState<{
+    access: typeof access;
+    uploads: StudyUpload[];
+    userId: string | null;
+  } | null>(null);
   const viewAll = Boolean(access?.isAdmin || access?.permissions.has(Permission.UPLOADS_VIEW_ALL));
+  const activeAccess = useRef(access);
   const generationRef = useRef(0);
 
   const refresh = useCallback(async () => {
+    if (!access || activeAccess.current !== access) return;
     const generation = ++generationRef.current;
     try {
-      const raw = await uploadsRepository.GetUploads();
-      if (generation === generationRef.current) {
-        setUploads(normalizeUploads(raw));
-        setAvailable(true);
-      }
+      const uploads = normalizeUploads(await uploadsRepository.GetUploads());
+      if (generation !== generationRef.current) return;
+      const userId = viewAll ? await fetchCurrentUserId() : null;
+      if (generation === generationRef.current) setSnapshot({ access, uploads, userId });
     } catch (error) {
-      void error;
-      if (generation === generationRef.current) {
-        setUploads([]);
-        setAvailable(false);
-      }
+      if (generation === generationRef.current) setSnapshot(null);
     }
-  }, []);
+  }, [access, viewAll]);
 
   useEffect(() => {
-    if (!access) {
-      return;
-    }
+    activeAccess.current = access;
+    setSnapshot(null);
     void refresh();
-  }, [access, refresh]);
-
-  // With uploads.view_all the list holds everyone's uploads; "My uploads"
-  // needs the caller's id to keep their own.
-  useEffect(() => {
-    if (!viewAll || !available) {
-      return;
-    }
-    let cancelled = false;
-    userRepository
-      .GetCurrentUser()
-      .then(response => {
-        if (!cancelled) {
-          setUserId(response?.data?.id ?? null);
-        }
-      })
-      .catch(() => undefined);
     return () => {
-      cancelled = true;
+      activeAccess.current = null;
+      generationRef.current++;
     };
-  }, [viewAll, available]);
+  }, [refresh]);
+
+  const current = access && snapshot?.access === access ? snapshot : null;
+  const available = Boolean(current);
+  const uploads = current?.uploads ?? EMPTY_UPLOADS;
+  const userId = current?.userId ?? null;
 
   const byStudyUID = useMemo(() => uploadsByStudyUID(uploads), [uploads]);
   const ownStudyUIDs = useMemo(

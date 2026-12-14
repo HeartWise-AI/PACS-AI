@@ -161,7 +161,7 @@ describe('ViewerModelResultDrawer', () => {
     };
     await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], input);
     expect(oneByTestId(renderer!, 'viewer-model-result-input').textContent).toBe(
-      'Input: Series 5 – FL - CTO · Study 2023-01-23 · Acquired 2023-01-23 10:20'
+      'Selected by model: Series 5 – FL - CTO · Study 2023-01-23 · Acquired 2023-01-23 10:20'
     );
   });
 
@@ -182,14 +182,14 @@ describe('ViewerModelResultDrawer', () => {
     };
     await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], input);
     expect(oneByTestId(renderer!, 'viewer-model-result-input').textContent).toBe(
-      'Input: All XA series (3) · Study 2023-01-23 · Acquired 10:02–10:45'
+      'Eligible in viewer: All XA series (3) · Study 2023-01-23 · Acquired 10:02–10:45'
     );
     await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], {
       ...input,
       source: 'dispatched',
     });
     expect(byTestId(renderer!, 'viewer-model-result-input').pop()?.textContent).toBe(
-      'Input: 3 series: 2, 7, 9 · Study 2023-01-23 · Acquired 10:02–10:45'
+      'Sent to model: 3 series: 2, 7, 9 · Study 2023-01-23 · Acquired 10:02–10:45'
     );
   });
 
@@ -468,7 +468,7 @@ describe('ViewerModelResultDrawer', () => {
       expect(list.className).toContain('group-focus:block');
       expect(scope.getAttribute('aria-describedby')).toBe(list.id);
       // The series without a number or description is left out.
-      expect(flat(list)).toBe('Series used by this run2 · LAO cranial4');
+      expect(flat(list)).toBe('Series sent to this run2 · LAO cranial4');
     });
 
     test('reports only the count when the total is unknown', async () => {

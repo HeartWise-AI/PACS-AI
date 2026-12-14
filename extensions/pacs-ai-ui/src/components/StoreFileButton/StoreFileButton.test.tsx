@@ -40,7 +40,12 @@ const renderButton = (props: Record<string, unknown>) =>
       <StoreFileButton
         modelName="Model"
         modelVersion="1.0"
-        seriesInstanceUIDs="[]"
+        target={{
+          studyInstanceUID: '1.2.3',
+          seriesInstanceUIDs: '[]',
+          patientID: 'SYN',
+          patientName: 'Test',
+        }}
         {...props}
       />
     </AlertContext.Provider>
@@ -76,6 +81,31 @@ describe('StoreFileButton Write to Study (PACS-184)', () => {
     expect(wrapper().getAttribute('title')).toBe(
       'No PACS is set up to receive results for this study'
     );
+  });
+
+  it('writes only to the predicted exam even when the URL and header point elsewhere', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/viewer?StudyInstanceUIDs=first&StudyInstanceUIDs=second'
+    );
+    const target = {
+      studyInstanceUID: 'second',
+      seriesInstanceUIDs: '["cine"]',
+      patientID: 'B',
+      patientName: 'Synthetic B',
+    };
+    renderButton({ file: pdf, target, destinations: [{ modalityId: 'B', aet: 'B' }] });
+    fireEvent.click(writeButton());
+    await act(async () => {
+      fireEvent.click(screen.getByText('Confirm'));
+    });
+    expect(store).toHaveBeenCalledWith(expect.objectContaining(target));
+  });
+
+  it('does not guess a destination study when prediction metadata is missing', () => {
+    renderButton({ file: pdf, target: null, destinations: [{ modalityId: 'S', aet: 'S' }] });
+    expect(writeButton().disabled).toBe(true);
   });
 
   it("stores a model's own PDF as it is, without a snapshot", async () => {

@@ -1,4 +1,5 @@
 {
+  "UploadIncomplete": "Certains fichiers ont échoué. Vérifiez l’examen avant de lancer l’IA.",
   "AccessionNumber": "Numéro d'accès",
   "BasicViewer": "Visionneuse de base",
   "ClearFilters": "Effacer les filtres",

@@ -5,6 +5,7 @@ import {
   GetInferenceAvailableModelsResponse,
   PredictInferenceModelHTMLResponse,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
+import type { StudyWriteTarget } from '@pacs-ai/extension-core/src/api/orthancDTO';
 import { StoreFileButton } from '@pacs-ai/ui';
 import AddModelFeedback, { type FeedbackReportRef } from './AddModelFeedback';
 import { decodeBase64HTML, HTML_REPORT_IFRAME_SANDBOX } from './htmlReport';
@@ -16,7 +17,7 @@ interface HTMLOutputModeModalProps {
   data: PredictInferenceModelHTMLResponse;
   modelName: string;
   modelVersion: string;
-  seriesInstanceUIDs: string;
+  target?: StudyWriteTarget | null;
   outputMode: string;
   loading: boolean;
   title: string;
@@ -32,7 +33,7 @@ const HTMLOutputModeModal: React.FC<HTMLOutputModeModalProps> = ({
   modelName = '',
   modelVersion = '',
   outputMode = '',
-  seriesInstanceUIDs = '',
+  target = null,
   loading = false,
   title = '',
   selectedInferenceModel = null,
@@ -40,7 +41,7 @@ const HTMLOutputModeModal: React.FC<HTMLOutputModeModalProps> = ({
 }) => {
   const [mounted, setMounted] = useState(false);
   const [parsedHTML, setParsedHTML] = useState<string>('');
-  const writeToStudy = useWriteToStudy();
+  const writeToStudy = useWriteToStudy(target?.studyInstanceUID);
   // Only used to size the Write to Study snapshot; the report document itself is
   // in an opaque-origin sandbox and cannot be read from here.
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -56,7 +57,7 @@ const HTMLOutputModeModal: React.FC<HTMLOutputModeModalProps> = ({
         setParsedHTML(decodeBase64HTML(data.htmlBase64));
       } catch (error) {
         console.error('Error decoding base64 HTML:', error);
-        setParsedHTML('<div>Error: Unable to decode HTML content</div>');
+        setParsedHTML('');
       }
     } else {
       setParsedHTML(''); // clear content if no data
@@ -122,12 +123,11 @@ const HTMLOutputModeModal: React.FC<HTMLOutputModeModalProps> = ({
                 <StoreFileButton
                   html={parsedHTML}
                   iframeRef={iframeRef}
-                  encodedData={data.htmlBase64}
                   modelName={modelName}
                   modelVersion={modelVersion}
                   destinations={writeToStudy.destinations}
-                  blockedBy={writeToStudy.blockedBy}
-                  seriesInstanceUIDs={seriesInstanceUIDs}
+                  blockedBy={loading || !parsedHTML ? 'loading' : writeToStudy.blockedBy}
+                  target={target}
                 />
               </div>
             </div>

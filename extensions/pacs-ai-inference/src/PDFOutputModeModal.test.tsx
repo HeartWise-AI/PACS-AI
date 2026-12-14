@@ -32,7 +32,7 @@ describe('PDF result window (PACS-184)', () => {
           title="Model"
           modelName="Model"
           modelVersion="1.0"
-          seriesInstanceUIDs="[]"
+          target={null}
         />
       );
     });

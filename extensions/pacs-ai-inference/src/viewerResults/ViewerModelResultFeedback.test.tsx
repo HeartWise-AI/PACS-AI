@@ -226,6 +226,41 @@ describe('ViewerModelResultFeedback', () => {
     expect(inferenceRepository.UpdateModelFeedback).not.toHaveBeenCalled();
   });
 
+  test('a failed vote preserves the reason so the reader can retry', async () => {
+    inferenceRepository.UpdateModelFeedback.mockRejectedValueOnce(new Error('offline'));
+    await mount(result());
+    fireEvent.click(renderer!.getByAltText('Thumbs down icon').closest('button')!);
+    fireEvent.click(renderer!.getByText('Other'));
+    await act(async () => {
+      fireEvent.click(submitButton());
+    });
+    expect(renderer!.getByRole('alert').textContent).toBe('FeedbackSaveFailed');
+    expect(renderer!.getByText('Other').closest('button')!.getAttribute('aria-checked')).toBe(
+      'true'
+    );
+    await act(async () => {
+      fireEvent.click(submitButton());
+    });
+    expect(inferenceRepository.UpdateModelFeedback).toHaveBeenCalledTimes(2);
+  });
+
+  test('a failed removal keeps the current vote for retry', async () => {
+    inferenceRepository.GetModelFeedbackByModelID.mockResolvedValue({
+      data: { id: 'vote', feedbackType: 'APPROVE' },
+    });
+    inferenceRepository.RemoveModelFeedback.mockRejectedValueOnce(new Error('offline'));
+    await mount(result());
+    const button = renderer!.getByAltText('Thumbs up icon').closest('button')!;
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(inferenceRepository.RemoveModelFeedback).toHaveBeenCalledTimes(2);
+    expect(inferenceRepository.UpdateModelFeedback).not.toHaveBeenCalled();
+  });
+
   test('removing a vote is scoped to the report', async () => {
     inferenceRepository.GetModelFeedbackByModelID.mockResolvedValue({
       data: { id: 'vote-1', feedbackType: 'APPROVE' },
@@ -240,6 +275,12 @@ describe('ViewerModelResultFeedback', () => {
       modelId: 'deepcoro-info-1.3.0',
       executionId: 'execution-1',
     });
+  });
+
+  test('does not read a model-wide vote for an unlinked stored report', async () => {
+    await mount(result({ executionId: null }));
+    expect(renderer!.container.innerHTML).toBe('');
+    expect(inferenceRepository.GetModelFeedbackByModelID).not.toHaveBeenCalled();
   });
 
   test('renders nothing when the model cannot be resolved', async () => {

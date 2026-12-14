@@ -5,6 +5,7 @@ import {
   GetInferenceAvailableModelsResponse,
   PredictInferenceModelPDFResponse,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
+import type { StudyWriteTarget } from '@pacs-ai/extension-core/src/api/orthancDTO';
 import { StoreFileButton } from '@pacs-ai/ui';
 import AddModelFeedback, { type FeedbackReportRef } from './AddModelFeedback';
 import { useWriteToStudy } from './writeToStudy/useWriteToStudy';
@@ -17,7 +18,7 @@ interface PDFOutputModeModalProps {
   title: string;
   modelName?: string;
   modelVersion?: string;
-  seriesInstanceUIDs?: string;
+  target?: StudyWriteTarget | null;
   selectedInferenceModel?: GetInferenceAvailableModelsResponse | null;
   // The report shown, so a vote on it is linked to its logged run.
   reportRef?: FeedbackReportRef;
@@ -31,7 +32,7 @@ const PDFOutputModeModal: React.FC<PDFOutputModeModalProps> = ({
   title = '',
   modelName = '',
   modelVersion = '',
-  seriesInstanceUIDs = '',
+  target = null,
   selectedInferenceModel = null,
   reportRef,
 }) => {
@@ -39,7 +40,7 @@ const PDFOutputModeModal: React.FC<PDFOutputModeModalProps> = ({
   const [pdfUrl, setPdfUrl] = useState<string>('');
   // The model's own PDF, written to the study as it is (PACS-184).
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
-  const writeToStudy = useWriteToStudy();
+  const writeToStudy = useWriteToStudy(target?.studyInstanceUID);
 
   useEffect(() => {
     setMounted(true);
@@ -135,7 +136,7 @@ const PDFOutputModeModal: React.FC<PDFOutputModeModalProps> = ({
                   modelVersion={modelVersion}
                   destinations={writeToStudy.destinations}
                   blockedBy={loading || !pdfBlob ? 'loading' : writeToStudy.blockedBy}
-                  seriesInstanceUIDs={seriesInstanceUIDs}
+                  target={target}
                 />
               </div>
             </div>

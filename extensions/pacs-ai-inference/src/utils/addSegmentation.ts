@@ -1,6 +1,7 @@
+import type { PredictInferenceModelOHIFResponse } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import { imageLoader, metaData, Types } from '@cornerstonejs/core';
 import { SegmentationRepresentations } from '@cornerstonejs/tools/enums';
-import { getLabelmapImageIds } from '@cornerstonejs/tools/segmentation';
+import { segmentation as csSegmentation } from '@cornerstonejs/tools';
 import { ServicesManager } from '@ohif/core';
 
 /**
@@ -42,98 +43,88 @@ function generateColorFromIndex(index: number): Types.Color {
   return [r, g, b, 255] as Types.Color;
 }
 
-/**
- * Creates a segmentation from input labelmap data for the active viewport.
- */
 export async function addSegmentationFromLabelmap({
   servicesManager,
-  labelmap,
-  segmentationLabel = 'Inference API Segmentation',
-  segmentations,
+  studyInstanceUID,
+  seriesInstanceUIDs,
+  segmentation,
 }: {
   servicesManager: ServicesManager;
-  labelmap: number[][][]; // 3D array of labelmap data [z][y][x]
-  segmentationLabel?: string;
-  segmentations: { [key: string]: number }; // Dictionary mapping segment labels to labelmap values
+  studyInstanceUID: string;
+  seriesInstanceUIDs: string[];
+  segmentation?: PredictInferenceModelOHIFResponse['segmentation'];
 }): Promise<string> {
   const { viewportGridService, displaySetService, segmentationService } = servicesManager.services;
-  const { viewports, activeViewportId } = viewportGridService.getState();
-  const viewport = viewports.get(activeViewportId);
-
-  if (!viewport || !viewport.displaySetInstanceUIDs?.length) {
-    throw new Error('No active viewport found');
+  const { activeViewportId } = viewportGridService.getState();
+  const currentDisplaySet = () => {
+    const ids = viewportGridService
+      .getState()
+      .viewports.get(activeViewportId)?.displaySetInstanceUIDs;
+    return ids?.length === 1 ? ids[0] : null;
+  };
+  const uid = currentDisplaySet();
+  const displaySet = uid && displaySetService.getDisplaySetByUID(uid);
+  if (
+    !displaySet ||
+    displaySet.StudyInstanceUID !== studyInstanceUID ||
+    seriesInstanceUIDs.length !== 1 ||
+    displaySet.SeriesInstanceUID !== seriesInstanceUIDs[0]
+  ) {
+    throw new Error('Open the selected series in a single viewport to apply annotations.');
   }
-
-  const displaySetInstanceUID = viewport.displaySetInstanceUIDs[0];
-  const displaySet = displaySetService.getDisplaySetByUID(displaySetInstanceUID);
-
-  // Create a new segmentation
+  if (!segmentation) throw new Error('Missing segmentation data.');
+  const { dimensions, segments, labelmap, label } = segmentation;
+  const [depth, height, width] = dimensions;
+  const pixels = atob(labelmap);
+  const size = height * width;
+  const values = new Set(Object.values(segments));
+  if (
+    dimensions.length !== 3 ||
+    dimensions.some(n => !Number.isSafeInteger(n) || n <= 0) ||
+    pixels.length !== depth * size ||
+    !values.size ||
+    [...values].some(n => !Number.isInteger(n) || n < 0 || n > 255)
+  ) {
+    throw new Error('Invalid segmentation data.');
+  }
   const segmentationId = await segmentationService.createLabelmapForDisplaySet(displaySet, {
-    label: segmentationLabel,
+    label: label || 'Inference API Segmentation',
   });
-
-  // Get all segment values and ensure they match what's in the labelmap
-  const segmentValues = Object.values(segmentations);
-  const segmentLabels = Object.keys(segmentations);
-
-  // Set undefined values to 0 in the labelmap
-  for (let z = 0; z < labelmap.length; z++) {
-    for (let y = 0; y < labelmap[z].length; y++) {
-      for (let x = 0; x < labelmap[z][y].length; x++) {
-        const value = labelmap[z][y][x];
-        if (value > 0 && !segmentValues.includes(value)) {
-          // If the value is not in our segmentations dictionary, set it to 0
-          labelmap[z][y][x] = 0;
-        }
+  try {
+    const imageIds = csSegmentation.getLabelmapImageIds(segmentationId);
+    if (!Array.isArray(imageIds) || imageIds.length !== depth)
+      throw new Error('Segmentation depth does not match the series.');
+    for (const [index, id] of imageIds.entries()) {
+      const metadata = metaData.get('imagePixelModule', id);
+      const { voxelManager } = await imageLoader.loadAndCacheImage(id);
+      const data = voxelManager.getScalarData();
+      if (metadata?.columns !== width || metadata?.rows !== height || data.length !== size) {
+        throw new Error('Segmentation dimensions do not match the series.');
       }
+      for (let offset = 0; offset < size; offset++) {
+        const value = pixels.charCodeAt(index * size + offset);
+        data[offset] = values.has(value) ? value : 0;
+      }
+      voxelManager.setScalarData(data);
     }
-  }
-
-  // Add segments in the order they appear in the dictionary
-  segmentLabels.forEach((label, i) => {
-    const segmentIndex = segmentations[label];
-    // Generate color based on the segment index to ensure consistent colors
-    const color = generateColorFromIndex(segmentIndex);
-
-    segmentationService.addSegment(segmentationId, {
-      label,
-      color,
-      visibility: true,
-      segmentIndex,
+    if (currentDisplaySet() !== uid) throw new Error('The displayed series changed.');
+    for (const [name, segmentIndex] of Object.entries(segments)) {
+      if (segmentIndex === 0) continue;
+      segmentationService.addSegment(segmentationId, {
+        label: name,
+        color: generateColorFromIndex(segmentIndex),
+        visibility: true,
+        segmentIndex,
+      });
+    }
+    await segmentationService.addSegmentationRepresentation(activeViewportId, {
+      segmentationId,
+      type: SegmentationRepresentations.Labelmap,
     });
-  });
-
-  // Get the segmentation data
-  const imageIds = getLabelmapImageIds(segmentationId);
-
-  // Get image dimensions from metadata
-  const imageMetadata = metaData.get('imagePixelModule', imageIds[0]);
-  const { columns, rows } = imageMetadata;
-
-  // Apply the labelmap data
-  for (let i = 0; i < imageIds.length && i < labelmap.length; i++) {
-    const image = await imageLoader.loadAndCacheImage(imageIds[i]);
-    const voxelManager = image.voxelManager;
-    const scalarData = voxelManager.getScalarData();
-
-    if (labelmap[i]) {
-      for (let y = 0; y < Math.min(rows, labelmap[i].length); y++) {
-        if (labelmap[i][y]) {
-          for (let x = 0; x < Math.min(columns, labelmap[i][y].length); x++) {
-            scalarData[y * columns + x] = labelmap[i][y][x];
-          }
-        }
-      }
-    }
-
-    voxelManager.setScalarData(scalarData);
+    if (currentDisplaySet() !== uid) throw new Error('The displayed series changed.');
+    return segmentationId;
+  } catch (error) {
+    segmentationService.remove(segmentationId);
+    throw error;
   }
-
-  // Add the segmentation to the viewport
-  await segmentationService.addSegmentationRepresentation(activeViewportId, {
-    segmentationId,
-    type: SegmentationRepresentations.Labelmap,
-  });
-
-  return segmentationId;
 }

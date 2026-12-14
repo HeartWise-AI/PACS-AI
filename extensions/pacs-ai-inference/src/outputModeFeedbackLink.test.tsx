@@ -32,8 +32,7 @@ jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }));
 jest.mock('react-router', () => ({ useNavigate: () => jest.fn() }));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, options: Record<string, unknown> = {}) =>
-      String(options.defaultValue ?? key),
+    t: (key: string, options: Record<string, unknown> = {}) => String(options.defaultValue ?? key),
     i18n: { language: 'en' },
   }),
 }));
@@ -81,7 +80,7 @@ describe('direct prediction votes name the logged run (MedLog)', () => {
           data={{ htmlBase64: btoa('<p>synthetic</p>') }}
           modelName="Example model"
           modelVersion="1.0.0"
-          seriesInstanceUIDs="[]"
+          target={null}
           outputMode="HTML"
           loading={false}
           title="Example model"
@@ -99,7 +98,7 @@ describe('direct prediction votes name the logged run (MedLog)', () => {
           data={{ pdfBase64: btoa('%PDF-1.4 synthetic') }}
           modelName="Example model"
           modelVersion="1.0.0"
-          seriesInstanceUIDs="[]"
+          target={null}
           loading={false}
           title="Example model"
           selectedInferenceModel={model}

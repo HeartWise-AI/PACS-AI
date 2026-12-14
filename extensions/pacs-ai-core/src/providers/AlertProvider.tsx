@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 
-export const AlertContext = React.createContext();
+export const AlertContext = React.createContext<(message: string, variant?: AlertVariant) => void>(null);
 
 type AlertVariant = 'error' | 'success' | 'info' | string;
 

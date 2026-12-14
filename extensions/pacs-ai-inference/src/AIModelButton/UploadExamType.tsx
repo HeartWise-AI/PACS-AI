@@ -37,6 +37,24 @@ function reloadAndAnalyse(studyInstanceUID: string): void {
   window.location.assign(url.toString());
 }
 
+export function useUploadedStudyUIDs(open: boolean) {
+  const [uploads, setUploads] = useState<Set<string> | undefined>();
+  useEffect(() => {
+    if (!open) {
+      setUploads(undefined);
+      return;
+    }
+    let cancelled = false;
+    void fetchUploadedStudyUIDs().then(uids => {
+      if (!cancelled) setUploads(uids);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+  return uploads;
+}
+
 interface UploadExamTypeProps {
   studyInstanceUID: string | null;
   /** Current main modality of the study. */
@@ -57,31 +75,10 @@ export default function UploadExamType({
   onChanged = reloadAndAnalyse,
 }: UploadExamTypeProps) {
   const { t } = useTranslation('AIModelButton');
-  const [uploaded, setUploaded] = useState(false);
   const [choice, setChoice] = useState<UploadModality | ''>('');
   const [state, setState] = useState<'idle' | 'saving' | 'failed'>('idle');
 
-  useEffect(() => {
-    let cancelled = false;
-    setUploaded(false);
-    setChoice('');
-    setState('idle');
-    if (!studyInstanceUID) {
-      return;
-    }
-    void fetchUploadedStudyUIDs().then(uids => {
-      if (!cancelled) {
-        setUploaded(uids.has(studyInstanceUID));
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [studyInstanceUID]);
-
-  if (!uploaded || !studyInstanceUID) {
-    return null;
-  }
+  if (!studyInstanceUID) return null;
   const current = isUploadModality(modality) ? modality : null;
   const selected = choice || current || '';
   const changed = !!choice && choice !== current;

@@ -120,12 +120,15 @@ export interface RemoveDICOMModalityRequest {
   modalityId: string;
 }
 
-export interface StoreStudyCustomSeriesRequest {
-  modalityID: string;
+export interface StudyWriteTarget {
   studyInstanceUID: string;
   seriesInstanceUIDs: string;
   patientID: string;
   patientName: string;
+}
+
+export interface StoreStudyCustomSeriesRequest extends StudyWriteTarget {
+  modalityID: string;
   modelName: string;
   modelVersion: string;
   file: Blob;

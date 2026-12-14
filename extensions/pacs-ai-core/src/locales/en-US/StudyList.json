@@ -1,4 +1,5 @@
 {
+  "UploadIncomplete": "Some files failed. Check the study before running AI.",
   "BasicViewer": "Basic Viewer",
   "DICOM Modality": "DICOM Modality",
   "OrthancServiceProgress": "Syncing Orthanc Images...",

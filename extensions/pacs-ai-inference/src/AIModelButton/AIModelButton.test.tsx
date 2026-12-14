@@ -319,9 +319,7 @@ describe('AIModelButton runs', () => {
     await act(async () => {});
 
     expect(seriesModals()).toHaveLength(0);
-    expect(provider.startManagedRun).toHaveBeenCalledWith(
-      expect.objectContaining({ model })
-    );
+    expect(provider.startManagedRun).toHaveBeenCalledWith(expect.objectContaining({ model }));
     expect(provider.startManagedRun.mock.calls[0][0].seriesInstanceUIDs).toBeUndefined();
     expect(provider.startForegroundRun).not.toHaveBeenCalled();
   });
@@ -370,7 +368,7 @@ describe('AIModelButton runs', () => {
   test('dismissing the pop-up stops waiting and leaves the run to the provider', async () => {
     const run = deferred<{ status: string }>();
     const provider = viewerResults({ startForegroundRun: jest.fn().mockReturnValue(run.promise) });
-    provider.dismissForegroundRun.mockImplementation(() => run.resolve({ status: 'dismissed' }));
+    const nextRun = deferred<{ status: string }>();
     mount(provider);
     chooseSeries();
     await confirmSeries();
@@ -385,6 +383,16 @@ describe('AIModelButton runs', () => {
     // The pop-up is usable again for another run.
     openMenu();
     chooseSeries();
+    expect(seriesModal().props.loading).toBe(false);
+    provider.startForegroundRun.mockReturnValue(nextRun.promise);
+    await confirmSeries();
+    await act(async () => {
+      run.resolve({ status: 'dismissed' });
+    });
+    expect(seriesModal().props.loading).toBe(true);
+    await act(async () => {
+      nextRun.resolve({ status: 'failed' });
+    });
     expect(seriesModal().props.loading).toBe(false);
   });
 
@@ -625,6 +633,47 @@ describe('AIModelButton runs', () => {
       expect(all('[data-testid="ai-menu-active-exam"]')).toHaveLength(1);
       // Modality badge names the imaging modality, not the whole study list key.
       expect(chips[0].textContent).toContain('XA');
+    });
+
+    test('manual runs carry the chosen exam and use its modality, even with US listed first', async () => {
+      mockStudyContext.selectedModalities = twoExams;
+      const both = { ...model, supportedDicomModalities: ['US', 'XA'] };
+      const provider = viewerResults();
+      mountWith(provider, [both], servicesWithActive('tte'));
+      fireEvent.click(all('[data-testid="ai-menu-exam-chip"]')[0]);
+      chooseSeries();
+      expect(seriesModal().props.initialSeriesSelection.studyInstanceUID).toBe('cath');
+      await confirmSeries(['cine'], 'cath');
+      expect(provider.startForegroundRun).toHaveBeenCalledWith(
+        expect.objectContaining({
+          studyInstanceUID: 'cath',
+          modality: 'XA',
+          seriesInstanceUIDs: ['cine'],
+        })
+      );
+    });
+
+    test('a direct report gets patient metadata from the predicted exam only', async () => {
+      mockStudyContext.selectedModalities = twoExams;
+      const displaySetService = {
+        getActiveDisplaySets: () =>
+          ['tte', 'cath'].map(uid => ({
+            StudyInstanceUID: uid,
+            SeriesInstanceUID: 'cine',
+            instances: [{ PatientID: uid, PatientName: { Alphabetic: 'Synthetic ' + uid } }],
+          })),
+      };
+      mountWith(viewerResults({ canRunManaged: false }), [model], {
+        services: { displaySetService },
+      });
+      chooseSeries();
+      await confirmSeries(['cine'], 'cath');
+      expect(mockStubProps.get(all('[data-stub="html-output-modal"]')[0])?.target).toEqual({
+        studyInstanceUID: 'cath',
+        seriesInstanceUIDs: '["cine"]',
+        patientID: 'cath',
+        patientName: 'Synthetic cath',
+      });
     });
 
     test('chips are ordered newest exam first', () => {

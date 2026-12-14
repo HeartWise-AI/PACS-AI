@@ -4,7 +4,7 @@ import Button from '../Button';
 import { Icons } from '@ohif/ui-next';
 import orthancRepository from '@pacs-ai/extension-core/src/api/orthancRepository';
 import { AlertContext } from '@pacs-ai/extension-core/src/providers/AlertProvider';
-import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
+import type { StudyWriteTarget } from '@pacs-ai/extension-core/src/api/orthancDTO';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { useTranslation } from 'react-i18next';
@@ -64,7 +64,6 @@ interface StoreFileButtonProps {
   // Optional: the displayed report frame, used only for its size. Its document is
   // cross-origin (opaque sandbox) and is never read.
   iframeRef?: React.RefObject<HTMLIFrameElement> | null;
-  encodedData?: string;
   modelName?: string;
   modelVersion?: string;
   // Legacy single destination; `destinations` takes precedence.
@@ -72,7 +71,7 @@ interface StoreFileButtonProps {
   // Where the result can go. With several, the user picks one before confirming.
   destinations?: StoreDestination[] | null;
   blockedBy?: StoreBlockedBy;
-  seriesInstanceUIDs?: string;
+  target: StudyWriteTarget | null;
 }
 
 const StoreFileButton = ({
@@ -84,13 +83,12 @@ const StoreFileButton = ({
   modalityId = '',
   destinations = null,
   blockedBy = null,
-  seriesInstanceUIDs = '',
+  target,
 }: StoreFileButtonProps) => {
   const { t } = useTranslation('StoreFileButton');
   const [loading, setLoading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const showAlert = useContext(AlertContext);
-  const { patientInfo } = useStudyContext();
   const choices = destinations ?? (modalityId ? [{ modalityId, aet: modalityId }] : []);
   const [chosenModalityId, setChosenModalityId] = useState('');
   const targetModalityId =
@@ -101,7 +99,7 @@ const StoreFileButton = ({
         : '';
   const disabledReason = blockedBy
     ? t(BLOCKED_MESSAGES[blockedBy])
-    : choices.length === 0
+    : !target || choices.length === 0
       ? t(BLOCKED_MESSAGES.destination)
       : null;
 
@@ -135,7 +133,7 @@ const StoreFileButton = ({
       const canvas = await html2canvas(iframeBody, {
         scale: 2, // Keep high scale for quality
         useCORS: true,
-        logging: true,
+        logging: false,
         scrollX: 0,
         scrollY: 0,
         windowWidth: iframeBody.scrollWidth,
@@ -158,26 +156,20 @@ const StoreFileButton = ({
 
   // handle confirm
   const handleConfirm = async () => {
-    if (!targetModalityId) {
+    if (!target || disabledReason || !targetModalityId || loading) {
       return;
     }
     setLoading(true);
     try {
       const pdfBlob = file || (await snapshotPdf());
 
-      const searchParams = new URLSearchParams(window.location.search);
-      const payload = {
+      await orthancRepository.StoreStudyCustomSeries({
+        ...target,
         modalityID: targetModalityId,
-        studyInstanceUID: searchParams.get('StudyInstanceUIDs'),
-        seriesInstanceUIDs: seriesInstanceUIDs,
-        patientID: patientInfo.PatientID,
-        patientName: patientInfo.PatientName,
-        modelName: modelName,
-        modelVersion: modelVersion,
+        modelName,
+        modelVersion,
         file: pdfBlob,
-      };
-
-      await orthancRepository.StoreStudyCustomSeries(payload);
+      });
 
       showAlert(
         'Successfully stored the AI prediction as a new DICOM file to the study',
@@ -189,7 +181,6 @@ const StoreFileButton = ({
         window.location.reload();
       }, 3000);
     } catch (error) {
-      console.error(error);
       showAlert(error.message, 'error');
     } finally {
       handleClose();
@@ -294,7 +285,7 @@ const StoreFileButton = ({
           <span>{t('Write to Study')}</span>
         </Button>
       </span>
-      {isModalOpen && createPortal(confirmationModal, document.body)}
+      {isModalOpen && !disabledReason && createPortal(confirmationModal, document.body)}
     </div>
   );
 };
