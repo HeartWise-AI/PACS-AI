@@ -163,7 +163,7 @@ describe('ViewerModelResultDrawer', () => {
     });
     await render(result(), repository(load));
     expect(oneByTestId(renderer!, 'viewer-model-result-report').getAttribute('src')).toBe(
-      'blob:report'
+      'blob:report#navpanes=0&view=Fit'
     );
     expect(JSON.parse(oneByTestId(renderer!, 'test-store').textContent!)).toEqual({
       studyInstanceUID: '1.2.3',
@@ -183,7 +183,7 @@ describe('ViewerModelResultDrawer', () => {
       repository(load)
     );
     expect(oneByTestId(renderer!, 'viewer-model-result-report').getAttribute('src')).toBe(
-      'blob:job'
+      'blob:job#navpanes=0&view=Fit'
     );
     expect(byTestId(renderer!, 'test-store')).toHaveLength(0);
   });

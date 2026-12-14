@@ -705,7 +705,7 @@ export function ViewerModelResultDrawer({
           </p>
         )}
         {report.status === 'pdf' && report.key === resultKey && (
-          <>
+          <div className="flex h-full flex-col">
             {hasExecution && (
               <div className="flex justify-end px-4 py-2">
                 <RegisteredPdfWrite
@@ -715,12 +715,12 @@ export function ViewerModelResultDrawer({
               </div>
             )}
             <iframe
-              src={report.url}
-              className="h-full w-full bg-white"
+              src={`${report.url}#navpanes=0&view=Fit`}
+              className="min-h-0 w-full grow bg-white"
               title={result.modelName}
               data-testid="viewer-model-result-report"
             />
-          </>
+          </div>
         )}
         {report.status === 'ready' && (
           <iframe
