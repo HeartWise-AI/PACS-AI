@@ -6,6 +6,8 @@ import { ViewerResultsRequestError, type ViewerResultsRepository } from './viewe
 import type { ViewerModelResult } from './types';
 import { echoSrResultFixtures } from '../studyProcessing/modelResults/echoSrFixtures';
 
+jest.mock('@pacs-ai/ui', () => ({ StoreFileButton: () => null }));
+
 Object.assign(globalThis, { TextDecoder: globalThis.TextDecoder ?? TextDecoder });
 
 jest.mock('../studyProcessing/useModelExecutionResultViewer', () => ({

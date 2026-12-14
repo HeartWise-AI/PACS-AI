@@ -7,5 +7,6 @@
   "Destination": "Destination",
   "Checking where the result can be written": "Vérification de la destination du résultat",
   "You do not have permission to write to the study": "Vous n'avez pas la permission d'écrire dans l'étude",
-  "No PACS is set up to receive results for this study": "Aucun PACS n'est configuré pour recevoir les résultats de cette étude"
+  "No verified PACS destination for this study": "Aucune destination PACS vérifiée pour cette étude",
+  "Unable to write the report to PACS": "Impossible d’envoyer le rapport au PACS"
 }

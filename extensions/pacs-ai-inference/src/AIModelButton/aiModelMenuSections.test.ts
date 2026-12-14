@@ -127,3 +127,10 @@ describe('modelFitsExam', () => {
     expect(modelFitsExam(echo, 'DOC')).toBe(false);
   });
 });
+
+test('an upload with the wrong modality remains reachable to correct its exam type', () => {
+  const studies = ['uploaded', 'other'].map(studyInstanceUID => ({ studyInstanceUID }));
+  expect(
+    buildAIModelMenuSections({ OT: { studies } }, [echoModel], new Set(['uploaded']))
+  ).toMatchObject([{ studyInstanceUID: 'uploaded', modality: 'OT', models: [] }]);
+});

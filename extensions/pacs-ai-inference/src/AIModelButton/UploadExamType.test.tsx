@@ -1,6 +1,11 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import UploadExamType from './UploadExamType';
+import ExamType, { useUploadedStudyUIDs } from './UploadExamType';
+
+function UploadExamType(props: React.ComponentProps<typeof ExamType>) {
+  const uploads = useUploadedStudyUIDs(true);
+  return uploads?.has(props.studyInstanceUID) ? <ExamType {...props} /> : null;
+}
 
 const mockGetUploads = jest.fn();
 const mockChange = jest.fn();

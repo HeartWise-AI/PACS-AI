@@ -120,15 +120,14 @@ export interface RemoveDICOMModalityRequest {
   modalityId: string;
 }
 
-export interface StoreStudyCustomSeriesRequest {
-  modalityID: string;
+export interface StudyWriteTarget {
   studyInstanceUID: string;
-  seriesInstanceUIDs: string;
-  patientID: string;
-  patientName: string;
-  modelName: string;
-  modelVersion: string;
-  file: Blob;
+  runId: string;
+  executionId: string;
+}
+
+export interface StoreStudyCustomSeriesRequest extends StudyWriteTarget {
+  modalityID: string;
 }
 
 export interface TriggerDICOMEchoSCURequest {

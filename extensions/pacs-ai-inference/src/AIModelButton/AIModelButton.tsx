@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useContext } from 'react';
+import React, { useState, useRef, useEffect, useContext, useCallback, useMemo } from 'react';
 import {
   aiModelMenuSectionKey,
   buildAIModelMenuSections,
@@ -19,13 +19,15 @@ import inferenceRepository from '@pacs-ai/extension-core/src/api/inferenceReposi
 import { consumeAiAutoRunGrant } from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
 import {
   GetInferenceAvailableModelsResponse,
+  InferenceAdditionalMetadata,
+  PredictInferenceModelOHIFResponse,
   PredictInferenceModelHTMLResponse,
   PredictInferenceModelJSONResponse,
   PredictInferenceModelPDFResponse,
   PredictInferenceModelWebappResponse,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import JSONOutputModeModal from '../JSONOutputModeModal';
-import UploadExamType from './UploadExamType';
+import UploadExamType, { useUploadedStudyUIDs } from './UploadExamType';
 import WebappOutputModeModal from '../WebappOutputModeModal';
 import HTMLOutputModeModal from '../HTMLOutputModeModal';
 import PDFOutputModeModal from '../PDFOutputModeModal';
@@ -38,6 +40,7 @@ import useAvailableModels from '@pacs-ai/extension-core/src/hooks/useAvailableMo
 import { pacsAiModelsService } from '@pacs-ai/extension-core/src/services/PacsAiModelsService';
 import { addSegmentationFromLabelmap } from '../utils/addSegmentation';
 import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvider';
+import { createUpstreamInputsSource } from '../upstreamInputs/upstreamInputs';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
 import type { ViewerModelResult } from '../viewerResults/types';
 import { addWakingModel, endWakingModel } from '../runningJobs/wakingModelsStore';
@@ -115,6 +118,15 @@ type AIModelButtonProps = {
   loading?: boolean;
 };
 
+function sameModel(a: GetInferenceAvailableModelsResponse, b: GetInferenceAvailableModelsResponse) {
+  return (
+    a.modelName === b.modelName &&
+    (!a.version || !b.version || a.version === b.version) &&
+    (!a.modelId || !b.modelId || a.modelId === b.modelId) &&
+    (!a.registrationId || !b.registrationId || a.registrationId === b.registrationId)
+  );
+}
+
 const AIModelButton = ({
   servicesManager,
   className = '',
@@ -131,17 +143,17 @@ const AIModelButton = ({
   // PACS-AI: retrieval state of the exams that are only on the PACS.
   const pacsRetrievals = usePacsRetrievals();
   const [isOpen, setIsOpen] = useState(false);
-  const [openJSONOutputModeModal, setOpenJSONOutputModeModal] = useState(false);
-  const [openWebappOutputModeModal, setOpenWebappOutputModeModal] = useState(false);
-  const [openHTMLOutputModeModal, setOpenHTMLOutputModeModal] = useState(false);
-  const [openPDFOutputModeModal, setOpenPDFOutputModeModal] = useState(false);
-  const [openSelectSeriesModal, setOpenSelectSeriesModal] = useState(false);
-  const [outputModeTitle, setOutputModeTitle] = useState('');
-  const [outputModeData, setOutputModeData] = useState<unknown>(null);
-  // The MedLog run of the prediction shown, so a vote on it names it.
-  const [predictionReportRef, setPredictionReportRef] = useState<FeedbackReportRef | undefined>(
-    undefined
-  );
+  const [seriesPicker, setSeriesPicker] = useState<{
+    studyInstanceUID: string;
+    model: GetInferenceAvailableModelsResponse;
+  } | null>(null);
+  const selectedInferenceModel = seriesPicker?.model;
+  const [prediction, setPrediction] = useState<{
+    mode: string;
+    model: GetInferenceAvailableModelsResponse;
+    data: unknown;
+    reportRef?: FeedbackReportRef;
+  } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [dropdownPosition, setDropdownPosition] = useState({
@@ -159,18 +171,20 @@ const AIModelButton = ({
   const [launching, setLaunching] = useState(false);
   // Registered models whose container is stopped: listed so the user can wake them.
   const [sleepingModels, setSleepingModels] = useState<GetInferenceAvailableModelsResponse[]>([]);
-  const [containerName, setContainerName] = useState<string>('');
   const { selectedModalities } = useStudyContext();
   // A background refresh runs each time the menu opens (see handleButtonClick).
   const { refreshingAvailableModels } = useAvailableModels();
-  const [selectedInferenceModel, setSelectedInferenceModel] =
-    useState<GetInferenceAvailableModelsResponse | null>(null);
-  const [sortedSeriesInstanceUIDs, setSortedSeriesInstanceUIDs] = useState<string>('');
   // Previous results / managed runs (absent outside the viewer provider).
   const viewerResults = useViewerModelResults();
+  // Stable per model: the pop-up reloads the runs when it changes.
+  const upstreamInputsSource = useMemo(
+    () => createUpstreamInputsSource(selectedInferenceModel),
+    [selectedInferenceModel]
+  );
   const [confirmRunModelKey, setConfirmRunModelKey] = useState<string | null>(null);
-  // Name of the model whose managed run the series pop-up is waiting on.
-  const [foregroundRunModelName, setForegroundRunModelName] = useState<string | null>(null);
+  const [waitingFor, setWaitingFor] = useState<typeof seriesPicker>(null);
+  const foregroundRunModelName =
+    waitingFor && waitingFor === seriesPicker ? t(waitingFor.model.modelName) : null;
 
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
@@ -209,6 +223,23 @@ const AIModelButton = ({
     }
   };
 
+  const sleepingModelsRequestRef = useRef<Promise<void> | null>(null);
+
+  const refreshSleepingModels = useCallback(() => {
+    if (sleepingModelsRequestRef.current) {
+      return sleepingModelsRequestRef.current;
+    }
+    const request = Promise.resolve()
+      .then(() => inferenceRepository.GetInferenceAvailableModels({ includeSleeping: true }))
+      .then(response => setSleepingModels((response?.data ?? []).filter(isSleepingModel)))
+      .catch(() => setSleepingModels([]))
+      .finally(() => {
+        sleepingModelsRequestRef.current = null;
+      });
+    sleepingModelsRequestRef.current = request;
+    return request;
+  }, []);
+
   // handle button click
   const handleButtonClick = e => {
     if (!isOpen) {
@@ -223,10 +254,7 @@ const AIModelButton = ({
       // the list loaded with the viewer can miss one; ask again on every open.
       void pacsAiModelsService.refreshAvailableModels();
       // Sleeping models are fetched apart: only the AI menu offers them.
-      void Promise.resolve()
-        .then(() => inferenceRepository.GetInferenceAvailableModels({ includeSleeping: true }))
-        .then(response => setSleepingModels((response?.data ?? []).filter(isSleepingModel)))
-        .catch(() => setSleepingModels([]));
+      void refreshSleepingModels();
     }
     setIsOpen(!isOpen);
     const buttonRect = e.currentTarget.getBoundingClientRect();
@@ -248,14 +276,13 @@ const AIModelButton = ({
     containerId: string,
     seriesInstanceUIDs: string[],
     studyInstanceUID: string,
-    additionalMetadata: { [key: string]: string | null },
+    additionalMetadata: InferenceAdditionalMetadata,
     outputMode: string
   ) => {
-    console.log('==outputMode==', outputMode);
+    if (!selectedInferenceModel) return;
     setIsLoading(true);
     setIsOpen(false);
-
-    setPredictionReportRef(undefined);
+    setPrediction(null);
 
     try {
       const predictionResultResponse = await inferenceRepository.PredictInferenceModel(
@@ -267,64 +294,43 @@ const AIModelButton = ({
         }
       );
 
-      console.log('==predictionResultResponse==', predictionResultResponse);
-      const responseData = predictionResultResponse.data;
-      setOutputModeData(responseData);
-      setPredictionReportRef(predictionReportRefOf(predictionResultResponse.medlogRunId));
-
-      // stringify series instance uids
-      setSortedSeriesInstanceUIDs(JSON.stringify(seriesInstanceUIDs));
-
-      switch (outputMode) {
-        case 'JSON':
-          setOpenJSONOutputModeModal(true);
-          break;
-        case 'WEB_APP':
-          setOpenWebappOutputModeModal(true);
-          break;
-        case 'HTML':
-          setOpenHTMLOutputModeModal(true);
-          break;
-        case 'PDF':
-          setOpenPDFOutputModeModal(true);
-          break;
-        case 'OHIF_ANNOTATIONS':
-          if (!responseData?.segmentation) {
-            throw new Error('No segmentation data available in the response');
-          }
-          await addSegmentation(responseData);
-          break;
-        default:
-          break;
+      const data = predictionResultResponse.data;
+      if (outputMode === 'OHIF_ANNOTATIONS') {
+        await addSegmentationFromLabelmap({
+          servicesManager,
+          studyInstanceUID,
+          seriesInstanceUIDs,
+          segmentation: (data as PredictInferenceModelOHIFResponse | null)?.segmentation,
+        });
+        showAlert('Successfully applied prediction annotations.', 'success');
+      } else {
+        setPrediction({
+          mode: outputMode,
+          model: selectedInferenceModel,
+          data,
+          reportRef: predictionReportRefOf(predictionResultResponse.medlogRunId),
+        });
       }
-
-      setOpenSelectSeriesModal(false);
-      setIsLoading(false);
+      setSeriesPicker(current => (current === seriesPicker ? null : current));
     } catch (error) {
       if (error.errorCode === Error.UNAUTHORIZED_ACCESS) {
-        showAlert(error.message, 'error');
-
-        setTimeout(() => {
-          logoutUser(navigate, tenantId);
-        }, 3000);
+        setTimeout(() => logoutUser(navigate, tenantId), 3000);
       }
-      console.error('Error fetching prediction data:', error);
       showAlert(error.message, 'error');
-      setOpenJSONOutputModeModal(false);
-      setOpenWebappOutputModeModal(false);
-      setOpenHTMLOutputModeModal(false);
-      setOpenPDFOutputModeModal(false);
+    } finally {
       setIsLoading(false);
     }
   };
 
-  const openRunFlow = (model: GetInferenceAvailableModelsResponse) => {
-    setOutputModeTitle(`${model.modelName} (${model.version}-${model.outputMode})`);
+  const modelLabel = (model: GetInferenceAvailableModelsResponse) =>
+    `${model.modelName} (${model.version}-${model.outputMode})`;
+
+  const outputModeTitle = selectedInferenceModel ? modelLabel(selectedInferenceModel) : '';
+
+  const openRunFlow = (model: GetInferenceAvailableModelsResponse, studyUID: string | null) => {
     setIsOpen(false);
     setConfirmRunModelKey(null);
-    setContainerName(model.containerName);
-    setSelectedInferenceModel(model);
-    setOpenSelectSeriesModal(true);
+    setSeriesPicker(current => current ?? { model, studyInstanceUID: studyUID ?? '' });
   };
 
   // Managed runs are recorded in run history and stored as the study's
@@ -343,13 +349,6 @@ const AIModelButton = ({
     // configured"): they keep the series pop-up and its direct predict.
     model.outputMode !== 'JSON';
 
-  const managedRunModality = (model: GetInferenceAvailableModelsResponse) =>
-    (model.supportedDicomModalities?.length ?? 0) > 1
-      ? (model.supportedDicomModalities.find(modality =>
-          Object.keys(selectedModalities).some(selected => selected.includes(modality))
-        ) ?? null)
-      : null;
-
   // The modality a batch run on one exam is for: that exam's, among the
   // model's supported ones (only sent for models that support several).
   const sectionRunModality = (
@@ -360,6 +359,23 @@ const AIModelButton = ({
       ? (model.supportedDicomModalities.find(modality => sectionModality.includes(modality)) ??
         null)
       : null;
+
+  const queueOrChoose = async (
+    model: GetInferenceAvailableModelsResponse,
+    studyInstanceUID: string | null,
+    sectionModality: string,
+    origin?: 'upload-autorun' | 'wake-run'
+  ) => {
+    const outcome = await viewerResults.startManagedRun({
+      model,
+      studyInstanceUID,
+      modality: sectionRunModality(model, sectionModality),
+      ...(origin ? { origin } : {}),
+      ...(origin === 'upload-autorun' ? { openWhenReady: true } : {}),
+    });
+    if (outcome === 'fallback') openRunFlow(model, studyInstanceUID);
+    return outcome;
+  };
 
   // Wakes a sleeping model (its container starts on a GPU with room), waits
   // until api-pacs lists it as running, then runs it on the exam (managed run,
@@ -398,32 +414,27 @@ const AIModelButton = ({
         const list = await pacsAiModelsService.refreshAvailableModels();
         running =
           (list ?? []).find(
-            candidate => candidate.modelName === model.modelName && !isSleepingModel(candidate)
+            candidate => sameModel(candidate, model) && !isSleepingModel(candidate)
           ) ?? null;
       }
       if (!running) {
         throw new globalThis.Error(t('AIMenuWakeTimeout'));
       }
-      setSleepingModels(current => current.filter(item => item.modelName !== model.modelName));
+      setSleepingModels(current => current.filter(item => !sameModel(item, model)));
       endWakingModel(rowId, 'started');
       if (run && viewerResults) {
         // Models a managed run cannot carry (metadata, JSON, segmentation)
         // keep the series pop-up and its direct predict, as without waking.
         if (!canQueueModel(running)) {
-          openRunFlow(running);
+          openRunFlow(running, studyUID);
           return;
         }
-        const outcome = await viewerResults.startManagedRun({
-          model: running,
-          modality: sectionRunModality(running, sectionModality),
-          studyInstanceUID: studyUID,
-          ...(openWhenReady ? { openWhenReady: true } : {}),
-          // Only the upload auto-run asks to open the result when ready.
-          origin: openWhenReady ? 'upload-autorun' : 'wake-run',
-        });
-        if (outcome === 'fallback') {
-          openRunFlow(running);
-        }
+        await queueOrChoose(
+          running,
+          studyUID,
+          sectionModality,
+          openWhenReady ? 'upload-autorun' : 'wake-run'
+        );
       }
     } catch (error) {
       endWakingModel(rowId, 'failed');
@@ -437,7 +448,7 @@ const AIModelButton = ({
     containerId: string,
     seriesInstanceUIDs: string[],
     studyInstanceUID: string,
-    additionalMetadata: { [key: string]: string | null },
+    additionalMetadata: InferenceAdditionalMetadata,
     outputMode: string
   ) => {
     const model = selectedInferenceModel;
@@ -454,36 +465,40 @@ const AIModelButton = ({
     }
 
     setIsOpen(false);
-    setForegroundRunModelName(t(model.modelName));
+    setWaitingFor(seriesPicker);
     try {
       const outcome = await viewerResults.startForegroundRun({
         model,
-        modality: managedRunModality(model),
+        modality: sectionRunModality(
+          model,
+          menuSections.find(section => section.studyInstanceUID === studyInstanceUID)?.modality ??
+            ''
+        ),
         seriesInstanceUIDs,
         studyInstanceUID,
       });
       if (outcome.status === 'fallback') {
         // Older api-pacs without managed runs: direct predict.
-        setForegroundRunModelName(null);
         return applyPredict();
       }
       if (outcome.status === 'completed') {
         // The provider has opened the result.
-        setOpenSelectSeriesModal(false);
+        setSeriesPicker(current => (current === seriesPicker ? null : current));
       }
       // Failed or timed out: the provider has reported it and the pop-up
       // stays usable. Dismissed: the pop-up is already closed.
     } catch (error) {
       showAlert(error.message, 'error');
     } finally {
-      setForegroundRunModelName(null);
+      setWaitingFor(current => (current === seriesPicker ? null : current));
     }
   };
 
   const dismissForegroundRun = () => {
     // The run continues; its result is offered through the ready notice.
     viewerResults?.dismissForegroundRun();
-    setOpenSelectSeriesModal(false);
+    setWaitingFor(null);
+    setSeriesPicker(null);
   };
 
   const rerunManaged = async (
@@ -493,14 +508,7 @@ const AIModelButton = ({
     setConfirmRunModelKey(null);
     setIsOpen(false);
     try {
-      const outcome = await viewerResults.startManagedRun({
-        model,
-        modality: sectionRunModality(model, selectedInfo?.section.modality ?? ''),
-        studyInstanceUID: studyUID,
-      });
-      if (outcome === 'fallback') {
-        openRunFlow(model);
-      }
+      await queueOrChoose(model, studyUID, selectedInfo?.section.modality ?? '');
     } catch (error) {
       showAlert((error as { message?: string })?.message, 'error');
     }
@@ -532,7 +540,7 @@ const AIModelButton = ({
           <button
             type="button"
             className="rounded px-2 py-1 text-[#C8F03C] hover:bg-white/10"
-            onClick={() => openRunFlow(model)}
+            onClick={() => openRunFlow(model, studyUID)}
             data-testid="ai-model-rerun-choose-series"
           >
             {t('ViewerRerunChooseSeries')}
@@ -556,7 +564,7 @@ const AIModelButton = ({
               void rerunManaged(model, studyUID);
               return;
             }
-            openRunFlow(model);
+            openRunFlow(model, studyUID);
           }}
         >
           {t('ViewerRerunConfirmAction')}
@@ -572,14 +580,13 @@ const AIModelButton = ({
   // The sleeping list is fetched on every open and is authoritative: the
   // cached running list keeps models it saw earlier, even if they stopped since.
   const runningModels = (inferenceAvailableModels as GetInferenceAvailableModelsResponse[]).filter(
-    model =>
-      !isSleepingModel(model) &&
-      !sleepingModels.some(sleeping => sleeping.modelName === model.modelName)
+    model => !isSleepingModel(model) && !sleepingModels.some(sleeping => sameModel(sleeping, model))
   );
-  const offeredSleeping = sleepingModels;
+  const uploads = useUploadedStudyUIDs(isOpen);
   const menuSections = buildAIModelMenuSections(
     selectedModalities as Parameters<typeof buildAIModelMenuSections>[0],
-    [...runningModels, ...offeredSleeping]
+    [...runningModels, ...sleepingModels],
+    uploads
   );
 
   // What each exam has: runs in progress, stored results, models still to run.
@@ -660,6 +667,7 @@ const AIModelButton = ({
         key={`result-${modelKey}`}
         className="flex flex-col gap-1.5 rounded-lg bg-[#262C2E] px-3 py-2.5"
         data-testid="ai-model-previous-result"
+        data-model={modelLabel(model)}
       >
         <div className="flex items-center gap-2">
           <svg
@@ -781,7 +789,7 @@ const AIModelButton = ({
         return;
       }
     }
-    openRunFlow(model);
+    openRunFlow(model, studyUID);
   };
 
   const renderRunnableRow = (
@@ -799,6 +807,7 @@ const AIModelButton = ({
           checked ? 'bg-[#2A3226]' : 'hover:bg-white/5'
         }`}
         data-testid="ai-menu-runnable"
+        data-model={modelLabel(model)}
       >
         <input
           type="checkbox"
@@ -890,15 +899,8 @@ const AIModelButton = ({
         void wakeModel(model, studyUID, selectedInfo.section.modality, true);
       }
       for (const model of models.filter(item => !isSleepingModel(item))) {
-        const outcome = await viewerResults.startManagedRun({
-          model,
-          modality: sectionRunModality(model, selectedInfo.section.modality),
-          studyInstanceUID: studyUID,
-        });
-        if (outcome === 'fallback') {
-          openRunFlow(model);
+        if ((await queueOrChoose(model, studyUID, selectedInfo.section.modality)) === 'fallback')
           return;
-        }
       }
       setCheckedModels({});
       setIsOpen(false);
@@ -920,11 +922,7 @@ const AIModelButton = ({
       return;
     }
     autoRunStudyRef.current = grantedStudyUID;
-    void Promise.resolve()
-      .then(() => inferenceRepository.GetInferenceAvailableModels({ includeSleeping: true }))
-      .then(response => setSleepingModels((response?.data ?? []).filter(isSleepingModel)))
-      .catch(() => setSleepingModels([]))
-      .finally(() => setAutoRunReady(true));
+    void refreshSleepingModels().finally(() => setAutoRunReady(true));
     // No model fits the exam (or the viewer never lists it): say so once.
     const timer = window.setTimeout(() => {
       if (autoRunStudyRef.current) {
@@ -941,7 +939,7 @@ const AIModelButton = ({
 
   useEffect(() => {
     const studyUID = autoRunStudyRef.current;
-    if (!studyUID || !autoRunReady || !viewerResults) {
+    if (!studyUID || !autoRunReady || loading || !viewerResults) {
       return;
     }
     // Wait for the user's access: before it loads, canRunManaged is false for
@@ -949,16 +947,17 @@ const AIModelButton = ({
     if (viewerResults.accessResolved === false) {
       return;
     }
-    // Wait for the exam's stored results: a model that already has one is not re-run.
-    if (viewerResults.latestResultsStatus === 'loading') {
-      return;
-    }
-    const sections = sectionInfo.filter(info => info.section.studyInstanceUID === studyUID);
+    // Another exam may have loaded while the uploaded exam failed or is still loading.
+    const status = viewerResults.getLatestResultsStatus(studyUID);
+    if (viewerResults.canRunManaged && (status === 'loading' || status === 'idle')) return;
+    const sections = sectionInfo.filter(
+      info => info.section.studyInstanceUID === studyUID && info.section.models.length
+    );
     if (!sections.length) {
       return;
     }
     autoRunStudyRef.current = null;
-    if (!viewerResults.canRunManaged) {
+    if (!viewerResults.canRunManaged || status === 'error') {
       showAlert(
         t('AutoRunUnavailable', { defaultValue: 'AI models cannot be run here.' }),
         'error'
@@ -1000,13 +999,8 @@ const AIModelButton = ({
           continue;
         }
         try {
-          await viewerResults.startManagedRun({
-            model,
-            modality: sectionRunModality(model, modality),
-            studyInstanceUID: studyUID,
-            openWhenReady: true,
-            origin: 'upload-autorun',
-          });
+          if ((await queueOrChoose(model, studyUID, modality, 'upload-autorun')) === 'fallback')
+            return;
         } catch (error) {
           showAlert((error as { message?: string })?.message || String(error), 'error');
         }
@@ -1372,76 +1366,14 @@ const AIModelButton = ({
       ).length
     : 0;
 
-  // add segmentation
-  const addSegmentation = async data => {
-    try {
-      if (!data?.segmentation) {
-        throw new Error('No segmentation data available');
-      }
-      console.log('==data==', data);
-
-      // Decompress start time
-      const decompressStartTime = performance.now();
-      // Convert base64 directly to binary array
-      const binaryString = atob(data.segmentation.labelmap);
-      // Decompress end time
-      const decodedData = new Uint8Array(binaryString.length);
-      for (let i = 0; i < binaryString.length; i++) {
-        decodedData[i] = binaryString.charCodeAt(i);
-      }
-      // Create a 3D array from the binary data
-      const [depth, height, width] = data.segmentation.dimensions;
-      const totalSize = depth * height * width;
-      // Pre-allocate arrays for better performance
-      const labelmap = new Array(depth);
-      for (let z = 0; z < depth; z++) {
-        labelmap[z] = new Array(height);
-        for (let y = 0; y < height; y++) {
-          labelmap[z][y] = new Array(width);
-        }
-      }
-      // Fill the arrays in a single pass
-      for (let i = 0; i < totalSize; i++) {
-        const z = Math.floor(i / (width * height));
-        const remainder = i % (width * height);
-        const y = Math.floor(remainder / width);
-        const x = remainder % width;
-        labelmap[z][y][x] = decodedData[i];
-      }
-
-      // Decoding end time
-      const decompressEndTime = performance.now();
-      console.log(`Decoding time: ${(decompressEndTime - decompressStartTime).toFixed(2)}ms`);
-
-      // Segmentation start time
-      const segmentationStartTime = performance.now();
-      const segmentationId = await addSegmentationFromLabelmap({
-        servicesManager,
-        labelmap,
-        segmentationLabel: data.segmentation.label,
-        segmentations: data.segmentation.segments,
-      });
-
-      console.log('segmentation id:', segmentationId);
-
-      const segmentationEndTime = performance.now();
-      console.log(
-        `Segmentation processing time: ${(segmentationEndTime - segmentationStartTime).toFixed(2)}ms`
-      );
-
-      // Handle measurements if they exist
-      if (data.measurements && data.measurements.length > 0) {
-        // TODO: Process measurements when implemented
-        console.log('Measurements received:', data.measurements);
-      }
-
-      showAlert('Successfully applied prediction annotations.', 'success');
-    } catch (error) {
-      console.error('Error occurred while adding segmentation', error);
-      showAlert('Error occurred while adding segmentation', 'error');
-    }
+  const reportProps = prediction && {
+    isOpen: true,
+    onClose: () => setPrediction(null),
+    title: modelLabel(prediction.model),
+    selectedInferenceModel: prediction.model,
+    reportRef: prediction.reportRef,
+    loading: false,
   };
-
   return (
     <div className="relative flex w-full">
       <button
@@ -1480,7 +1412,7 @@ const AIModelButton = ({
             role="dialog"
             aria-label={t('AIMenuTitle')}
             data-testid="ai-menu-panel"
-            className="absolute z-50 flex flex-col rounded-2xl border border-[#383F3E] bg-[#1E2224] text-sm text-[#F2F4F1] shadow-[0_24px_60px_rgba(0,0,0,0.65)]"
+            className="absolute z-[1000] flex flex-col rounded-2xl border border-[#383F3E] bg-[#1E2224] text-sm text-[#F2F4F1] shadow-[0_24px_60px_rgba(0,0,0,0.65)]"
             style={{
               top: dropdownPosition.top,
               left: dropdownPosition.left,
@@ -1530,20 +1462,26 @@ const AIModelButton = ({
               </div>
               {renderExamChips()}
               {renderExamCard()}
-              {selectedInfo && !selectedInfo.section.onPacs && (
-                <UploadExamType
-                  studyInstanceUID={selectedInfo.section.studyInstanceUID}
-                  modality={mainModality(selectedInfo.section.modality)}
-                />
-              )}
+              {selectedInfo &&
+                !selectedInfo.section.onPacs &&
+                uploads?.has(selectedInfo.section.studyInstanceUID) && (
+                  <UploadExamType
+                    key={selectedInfo.key}
+                    studyInstanceUID={selectedInfo.section.studyInstanceUID}
+                    modality={mainModality(selectedInfo.section.modality)}
+                  />
+                )}
             </div>
             <div
               className="min-h-0 flex-1 overflow-y-auto border-t border-[#2E3434] px-2.5 pb-2"
               data-testid="ai-menu-scroll"
             >
-              {selectedInfo ? renderSelectedExam() : null}
+              {selectedInfo &&
+              (selectedInfo.section.models.length > 0 || selectedInfo.studyService.length > 0)
+                ? renderSelectedExam()
+                : null}
               {renderUnlistedStudyServiceResults()}
-              {menuSections.length ? null : (
+              {selectedInfo?.section.models.length ? null : (
                 <div
                   className="flex flex-col gap-1 p-3 text-center text-sm"
                   data-testid="ai-model-menu-empty"
@@ -1597,71 +1535,37 @@ const AIModelButton = ({
           </div>,
           document.body
         )}
-      {openJSONOutputModeModal && (
+      {prediction?.mode === 'JSON' && (
         <JSONOutputModeModal
-          isOpen={openJSONOutputModeModal}
-          onClose={() => {
-            setOpenJSONOutputModeModal(false);
-          }}
-          data={outputModeData as PredictInferenceModelJSONResponse}
-          reportRef={predictionReportRef}
-          title={outputModeTitle}
-          loading={isLoading}
-          selectedInferenceModel={selectedInferenceModel}
+          {...reportProps}
+          data={prediction.data as PredictInferenceModelJSONResponse}
         />
       )}
-      {openWebappOutputModeModal && (
+      {prediction?.mode === 'WEB_APP' && (
         <WebappOutputModeModal
-          isOpen={openWebappOutputModeModal}
-          onClose={() => {
-            setOpenWebappOutputModeModal(false);
-          }}
-          data={outputModeData as PredictInferenceModelWebappResponse}
-          reportRef={predictionReportRef}
-          containerName={containerName}
-          title={outputModeTitle}
-          loading={isLoading}
-          selectedInferenceModel={selectedInferenceModel}
+          {...reportProps}
+          containerName={prediction.model.containerName}
+          data={prediction.data as PredictInferenceModelWebappResponse}
         />
       )}
-      {openHTMLOutputModeModal && (
+      {prediction?.mode === 'HTML' && (
         <HTMLOutputModeModal
-          isOpen={openHTMLOutputModeModal}
-          onClose={() => {
-            setOpenHTMLOutputModeModal(false);
-          }}
-          data={outputModeData as PredictInferenceModelHTMLResponse}
-          reportRef={predictionReportRef}
-          modelName={selectedInferenceModel?.modelName}
-          modelVersion={selectedInferenceModel?.version}
-          outputMode={selectedInferenceModel?.outputMode}
-          seriesInstanceUIDs={sortedSeriesInstanceUIDs}
-          title={outputModeTitle}
-          loading={isLoading}
-          selectedInferenceModel={selectedInferenceModel}
+          {...reportProps}
+          data={prediction.data as PredictInferenceModelHTMLResponse}
         />
       )}
-      {openPDFOutputModeModal && (
+      {prediction?.mode === 'PDF' && (
         <PDFOutputModeModal
-          isOpen={openPDFOutputModeModal}
-          onClose={() => {
-            setOpenPDFOutputModeModal(false);
-          }}
-          data={outputModeData as PredictInferenceModelPDFResponse}
-          reportRef={predictionReportRef}
-          modelName={selectedInferenceModel?.modelName}
-          modelVersion={selectedInferenceModel?.version}
-          seriesInstanceUIDs={sortedSeriesInstanceUIDs}
-          title={outputModeTitle}
-          loading={isLoading}
-          selectedInferenceModel={selectedInferenceModel}
+          {...reportProps}
+          data={prediction.data as PredictInferenceModelPDFResponse}
         />
       )}
-      {openSelectSeriesModal && (
+      {seriesPicker && selectedInferenceModel && (
         <SelectSeriesModal
-          isOpen={openSelectSeriesModal}
+          isOpen
+          initialSeriesSelection={seriesPicker}
           onClose={() => {
-            setOpenSelectSeriesModal(false);
+            setSeriesPicker(null);
           }}
           applyPredictInferenceModel={applySelectedSeries}
           title={outputModeTitle}
@@ -1674,6 +1578,7 @@ const AIModelButton = ({
           onDismissLoading={foregroundRunModelName ? dismissForegroundRun : undefined}
           dismissLoadingLabel={t('ViewerRunForegroundDismiss')}
           selectedInferenceModel={selectedInferenceModel}
+          upstreamInputs={upstreamInputsSource}
         />
       )}
     </div>

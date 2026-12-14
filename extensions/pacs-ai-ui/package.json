@@ -24,9 +24,7 @@
   "dependencies": {
     "@pacs-ai/extension-core": "workspace:*",
     "@pacs-ai/theme": "workspace:*",
-    "classnames": "2.5.1",
-    "html2canvas": "1.4.1",
-    "jspdf": "^4.2.1"
+    "classnames": "2.5.1"
   },
   "devDependencies": {
     "@testing-library/react": "13.4.0"

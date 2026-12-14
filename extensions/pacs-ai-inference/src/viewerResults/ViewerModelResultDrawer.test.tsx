@@ -17,6 +17,18 @@ const mockViewerState = {
   failure: null,
 };
 
+jest.mock('@pacs-ai/ui', () => ({
+  StoreFileButton: ({ target }) => (
+    <button data-testid="test-store">{JSON.stringify(target)}</button>
+  ),
+}));
+jest.mock('../writeToStudy/useWriteToStudy', () => ({
+  useWriteToStudy: () => ({
+    destinations: [{ modalityId: 'STORE', aet: 'DEST' }],
+    blockedBy: null,
+  }),
+}));
+
 jest.mock('../studyProcessing/useModelExecutionResultViewer', () => ({
   useModelExecutionResultViewer: () => ({
     state: mockViewerState,
@@ -142,6 +154,40 @@ describe('ViewerModelResultDrawer', () => {
     renderer = null;
   });
 
+  test('uses the registered run for a PDF even if the report endpoint labels it HTML', async () => {
+    URL.createObjectURL = jest.fn(() => 'blob:report');
+    URL.revokeObjectURL = jest.fn();
+    const load = jest.fn().mockResolvedValue({
+      contentType: 'text/html',
+      htmlBase64: btoa('%PDF-1.7 synthetic'),
+    });
+    await render(result(), repository(load));
+    expect(oneByTestId(renderer!, 'viewer-model-result-report').getAttribute('src')).toBe(
+      'blob:report#navpanes=0&view=Fit'
+    );
+    expect(JSON.parse(oneByTestId(renderer!, 'test-store').textContent!)).toEqual({
+      studyInstanceUID: '1.2.3',
+      runId: 'run-1',
+      executionId: 'execution-1',
+    });
+    renderer!.unmount();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:report');
+  });
+
+  test('a job-only PDF is viewable but cannot be sent to PACS', async () => {
+    URL.createObjectURL = jest.fn(() => 'blob:job');
+    URL.revokeObjectURL = jest.fn();
+    const load = jest.fn().mockResolvedValue({ htmlBase64: btoa('%PDF-1.7 synthetic') });
+    await render(
+      result({ runId: null, executionId: null, studyServiceJobId: 'job' }),
+      repository(load)
+    );
+    expect(oneByTestId(renderer!, 'viewer-model-result-report').getAttribute('src')).toBe(
+      'blob:job#navpanes=0&view=Fit'
+    );
+    expect(byTestId(renderer!, 'test-store')).toHaveLength(0);
+  });
+
   test('states the input series, study date and acquisition time first', async () => {
     const input: ResultInput = {
       source: 'views',
@@ -161,7 +207,7 @@ describe('ViewerModelResultDrawer', () => {
     };
     await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], input);
     expect(oneByTestId(renderer!, 'viewer-model-result-input').textContent).toBe(
-      'Input: Series 5 – FL - CTO · Study 2023-01-23 · Acquired 2023-01-23 10:20'
+      'Selected by model: Series 5 – FL - CTO · Study 2023-01-23 · Acquired 2023-01-23 10:20'
     );
   });
 
@@ -182,14 +228,14 @@ describe('ViewerModelResultDrawer', () => {
     };
     await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], input);
     expect(oneByTestId(renderer!, 'viewer-model-result-input').textContent).toBe(
-      'Input: All XA series (3) · Study 2023-01-23 · Acquired 10:02–10:45'
+      'Eligible in viewer: All XA series (3) · Study 2023-01-23 · Acquired 10:02–10:45'
     );
     await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], {
       ...input,
       source: 'dispatched',
     });
     expect(byTestId(renderer!, 'viewer-model-result-input').pop()?.textContent).toBe(
-      'Input: 3 series: 2, 7, 9 · Study 2023-01-23 · Acquired 10:02–10:45'
+      'Sent to model: 3 series: 2, 7, 9 · Study 2023-01-23 · Acquired 10:02–10:45'
     );
   });
 
@@ -468,7 +514,7 @@ describe('ViewerModelResultDrawer', () => {
       expect(list.className).toContain('group-focus:block');
       expect(scope.getAttribute('aria-describedby')).toBe(list.id);
       // The series without a number or description is left out.
-      expect(flat(list)).toBe('Series used by this run2 · LAO cranial4');
+      expect(flat(list)).toBe('Series sent to this run2 · LAO cranial4');
     });
 
     test('reports only the count when the total is unknown', async () => {
