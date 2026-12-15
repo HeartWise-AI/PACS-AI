@@ -1,0 +1,251 @@
+/**
+ * Synthetic vector ECG PDFs for unit tests (no patient data).
+ * Layout matches the DeepECG 3x4 + lead-II rhythm template closely enough
+ * for acceptEcgPdf structural checks.
+ */
+
+export interface SyntheticEcgOptions {
+  /** Extra page text that is not a lead label or scale (PHI / junk). */
+  extraText?: Array<{ text: string; x: number; y: number }>;
+  /** Info dictionary entries (Author, Title, …). */
+  info?: Record<string, string>;
+  /** Omit the pink grid (raster-like / non-ECG). */
+  omitGrid?: boolean;
+  /** Omit dark traces. */
+  omitTraces?: boolean;
+  /** Wrong lead labels (e.g. swapped). */
+  wrongLabels?: boolean;
+  /** Page with only text (non-ECG). */
+  textOnly?: boolean;
+  /** Sparse traces that leave gaps > 0.02 s. */
+  sparseTraces?: boolean;
+  /** Add a second page that also looks like an ECG. */
+  secondEcgPage?: boolean;
+}
+
+const PT_PER_MM = 2.834;
+const SPEED = 25; // mm/s
+const GAIN = 10; // mm/mV
+const PT_PER_S = SPEED * PT_PER_MM;
+const PAGE_W = 10 * PT_PER_S + 80; // 10 s + margins
+const PAGE_H = 4 * 40 * PT_PER_MM + 80;
+
+const ROWS = [
+  ['I', 'aVR', 'V1', 'V4'],
+  ['II', 'aVL', 'V2', 'V5'],
+  ['III', 'aVF', 'V3', 'V6'],
+] as const;
+
+function escapePdfString(text: string): string {
+  return text.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+}
+
+function buildContent(options: SyntheticEcgOptions): string {
+  if (options.textOnly) {
+    return [
+      'BT /F1 12 Tf 72 720 Td (Not an electrocardiogram) Tj ET',
+      'BT /F1 12 Tf 72 700 Td (Just a report page) Tj ET',
+    ].join('\n');
+  }
+
+  const lines: string[] = [];
+  const originX = 40;
+  const topBaseline = PAGE_H - 60;
+  const rowPitch = 40 * PT_PER_MM;
+  const baselines = [0, 1, 2, 3].map(r => topBaseline - r * rowPitch);
+
+  if (!options.omitGrid) {
+    // Pink/red vertical millimetre grid: major every 5 mm, minor every 1 mm.
+    const gridLeft = originX;
+    const gridRight = originX + 10 * PT_PER_S;
+    const gridBottom = baselines[3] - 15 * PT_PER_MM;
+    const gridTop = baselines[0] + 15 * PT_PER_MM;
+    lines.push('0.85 0.2 0.2 RG');
+    for (let mm = 0; mm <= Math.ceil((gridRight - gridLeft) / PT_PER_MM); mm += 1) {
+      const x = gridLeft + mm * PT_PER_MM;
+      const major = mm % 5 === 0;
+      lines.push(`${major ? 0.6 : 0.3} w`);
+      lines.push(`${x.toFixed(3)} ${gridBottom.toFixed(3)} m`);
+      lines.push(`${x.toFixed(3)} ${gridTop.toFixed(3)} l S`);
+    }
+    // A few horizontal pink lines so the page still looks like a grid visually.
+    for (let mm = 0; mm <= Math.ceil((gridTop - gridBottom) / PT_PER_MM); mm += 5) {
+      const y = gridBottom + mm * PT_PER_MM;
+      lines.push('0.5 w');
+      lines.push(`${gridLeft.toFixed(3)} ${y.toFixed(3)} m`);
+      lines.push(`${gridRight.toFixed(3)} ${y.toFixed(3)} l S`);
+    }
+  }
+
+  if (!options.omitTraces) {
+    lines.push('0 0 0 RG');
+    // Calibration pulses (1 mV step = GAIN mm tall, ~4 mm wide).
+    for (let r = 0; r < 4; r += 1) {
+      const y0 = baselines[r];
+      const y1 = y0 + GAIN * PT_PER_MM;
+      const x0 = originX - 8;
+      const x1 = originX - 2;
+      lines.push('1 w');
+      lines.push(`${x0.toFixed(3)} ${y0.toFixed(3)} m`);
+      lines.push(`${x0.toFixed(3)} ${y1.toFixed(3)} l`);
+      lines.push(`${x1.toFixed(3)} ${y1.toFixed(3)} l`);
+      lines.push(`${x1.toFixed(3)} ${y0.toFixed(3)} l S`);
+    }
+
+    const step = options.sparseTraces ? 0.05 * PT_PER_S : 0.01 * PT_PER_S;
+
+    const wave = (t0: number, t1: number, baseline: number, phase: number) => {
+      const pts: string[] = [];
+      let first = true;
+      for (let x = originX + t0 * PT_PER_S; x <= originX + t1 * PT_PER_S + 1e-6; x += step) {
+        const t = (x - originX) / PT_PER_S;
+        const y = baseline + Math.sin(2 * Math.PI * (t + phase) * 1.2) * 3;
+        pts.push(`${x.toFixed(3)} ${y.toFixed(3)} ${first ? 'm' : 'l'}`);
+        first = false;
+      }
+      lines.push('0.8 w');
+      lines.push(...pts, 'S');
+    };
+
+    for (let r = 0; r < 3; r += 1) {
+      for (let c = 0; c < 4; c += 1) {
+        wave(c * 2.5, (c + 1) * 2.5, baselines[r], r * 0.2 + c * 0.05);
+      }
+    }
+    wave(0, 10, baselines[3], 0.5);
+  }
+
+  // Lead labels
+  const labelRows = options.wrongLabels
+    ? [
+        ['V1', 'V2', 'V3', 'V4'],
+        ['V5', 'V6', 'I', 'II'],
+        ['III', 'aVR', 'aVL', 'aVF'],
+      ]
+    : ROWS;
+  for (let r = 0; r < 3; r += 1) {
+    for (let c = 0; c < 4; c += 1) {
+      const x = originX + c * 2.5 * PT_PER_S + 2;
+      const y = baselines[r] + 8;
+      lines.push('BT /F1 9 Tf');
+      lines.push(`1 0 0 1 ${x.toFixed(3)} ${y.toFixed(3)} Tm`);
+      lines.push(`(${labelRows[r][c]}) Tj ET`);
+    }
+  }
+  lines.push('BT /F1 9 Tf');
+  lines.push(`1 0 0 1 ${(originX + 2).toFixed(3)} ${(baselines[3] + 8).toFixed(3)} Tm`);
+  lines.push('(II) Tj ET');
+
+  // Scale line
+  lines.push('BT /F1 9 Tf');
+  lines.push(`1 0 0 1 40 24 Tm`);
+  lines.push(`(${SPEED} mm/s  ${GAIN} mm/mV) Tj ET`);
+
+  for (const extra of options.extraText ?? []) {
+    lines.push('BT /F1 10 Tf');
+    lines.push(`1 0 0 1 ${extra.x.toFixed(3)} ${extra.y.toFixed(3)} Tm`);
+    lines.push(`(${escapePdfString(extra.text)}) Tj ET`);
+  }
+
+  return lines.join('\n');
+}
+
+function wrapPdf(content: string, options: SyntheticEcgOptions): Uint8Array {
+  const pages: string[] = [content];
+  if (options.secondEcgPage) {
+    pages.push(buildContent({ ...options, secondEcgPage: false, extraText: undefined }));
+  }
+
+  const objs: string[] = [];
+  objs.push('1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n');
+
+  const pageRefs = pages.map((_, i) => `${3 + i * 2} 0 R`).join(' ');
+  objs.push(`2 0 obj<< /Type /Pages /Kids [${pageRefs}] /Count ${pages.length} >>endobj\n`);
+
+  let next = 3;
+  const contentObjNums: number[] = [];
+  for (let p = 0; p < pages.length; p += 1) {
+    const pageObj = next;
+    const contentObj = next + 1;
+    contentObjNums.push(contentObj);
+    objs.push(
+      `${pageObj} 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W.toFixed(2)} ${PAGE_H.toFixed(2)}] /Contents ${contentObj} 0 R /Resources << /Font << /F1 ${3 + pages.length * 2} 0 R >> >> >>endobj\n`
+    );
+    const bytes = new TextEncoder().encode(pages[p]);
+    objs.push(
+      `${contentObj} 0 obj<< /Length ${bytes.byteLength} >>stream\n${pages[p]}\nendstream\nendobj\n`
+    );
+    next += 2;
+  }
+
+  const fontObj = next;
+  objs.push(`${fontObj} 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\n`);
+  next += 1;
+
+  const infoObj = next;
+  const infoEntries = Object.entries(options.info ?? {})
+    .map(([k, v]) => `/${k} (${escapePdfString(v)})`)
+    .join(' ');
+  objs.push(`${infoObj} 0 obj<< ${infoEntries} >>endobj\n`);
+
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  let offset = new TextEncoder().encode(pdf).byteLength;
+  for (const obj of objs) {
+    offsets.push(offset);
+    const chunk = new TextEncoder().encode(obj);
+    pdf += obj;
+    offset += chunk.byteLength;
+  }
+  const xrefPos = offset;
+  const lines = ['xref', `0 ${objs.length + 1}`, '0000000000 65535 f '];
+  for (let i = 1; i <= objs.length; i += 1) {
+    lines.push(`${String(offsets[i]).padStart(10, '0')} 00000 n `);
+  }
+  pdf += `${lines.join('\n')}\n`;
+  pdf += `trailer<< /Size ${objs.length + 1} /Root 1 0 R /Info ${infoObj} 0 R >>\n`;
+  pdf += `startxref\n${xrefPos}\n%%EOF\n`;
+  return new TextEncoder().encode(pdf);
+}
+
+/** Valid 3x4 + II vector ECG PDF (synthetic). */
+export function syntheticValidEcgPdf(options: SyntheticEcgOptions = {}): Uint8Array {
+  return wrapPdf(buildContent(options), options);
+}
+
+/** Minimal non-ECG PDF. */
+export function syntheticNonEcgPdf(): Uint8Array {
+  return wrapPdf(buildContent({ textOnly: true }), { textOnly: true });
+}
+
+/** PDF that looks like a scanned page: no vector grid/traces. */
+export function syntheticRasterLikePdf(): Uint8Array {
+  return wrapPdf(
+    buildContent({
+      omitGrid: true,
+      omitTraces: true,
+      textOnly: false,
+      extraText: [{ text: 'Scanned ECG image placeholder', x: 72, y: 400 }],
+    }),
+    { omitGrid: true, omitTraces: true }
+  );
+}
+
+/** Valid layout but with header PHI text + Info metadata. */
+export function syntheticEcgPdfWithPhi(): Uint8Array {
+  return syntheticValidEcgPdf({
+    extraText: [
+      { text: 'Patient: Jane Q Public', x: 40, y: PAGE_H - 24 },
+      { text: 'MRN: 1234567', x: 300, y: PAGE_H - 24 },
+      { text: 'DOB: 1980-01-01', x: 420, y: PAGE_H - 24 },
+      { text: 'Accession: ACC999', x: 40, y: PAGE_H - 40 },
+      { text: 'Dr. Smith / General Hospital', x: 300, y: PAGE_H - 40 },
+    ],
+    info: {
+      Author: 'Jane Q Public',
+      Title: 'ECG MRN 1234567',
+      Subject: 'Accession ACC999',
+      Creator: 'Hospital ECG Cart',
+    },
+  });
+}

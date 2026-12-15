@@ -6,8 +6,9 @@
  * "ANONYMOUS^UPLOAD" with a random ID; every UID is a random 2.25 UID. PDFs
  * dropped together share one study and one series.
  *
- * Text printed inside the PDF (names, IDs) is not removed — only DICOM tags
- * would be, and these files are created without identifying tags.
+ * DICOM patient tags are anonymous. Identifying text inside the PDF is handled
+ * separately by `ecgPdf` (validate + optional anonymized rebuild) before this
+ * encapsulation runs.
  */
 
 import {

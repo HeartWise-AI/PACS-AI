@@ -11,6 +11,7 @@ import {
 } from './imageToDicom';
 import { encapsulatedPdfFile, isPdfBuffer, isPdfFile } from './pdfToDicom';
 import { anonymizeDicom, newAnonymizationSession } from './anonymizeDicom';
+import { prepareEcgPdfForUpload } from './ecgPdf';
 
 export interface ReuploadResult {
   stored: number;
@@ -80,7 +81,11 @@ export async function reuploadIntoStudy(
       if (!isPdfBuffer(raw)) {
         return false;
       }
-      buffer = encapsulatedPdfFile(raw, {
+      const prepared = await prepareEcgPdfForUpload(raw, true);
+      if (!prepared.ok) {
+        return false;
+      }
+      buffer = encapsulatedPdfFile(prepared.pdf, {
         study: pdfStudy,
         instanceNumber: ++pdfNumber,
       });

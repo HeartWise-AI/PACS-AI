@@ -1,0 +1,43 @@
+# ECG PDF rules: DeepECG `ecg_pdf.py` → browser
+
+Source: pacs-ai-backend `inference-models/DeepECG-CLIP-DINOv3/utils/ecg_pdf.py`
+(and DINOv3 README: vector PDFs only, standard 3×4 + lead-II rhythm strip).
+
+OHIF does **not** bundle pdf.js; this package uses a small classic-xref PDF
+reader + content-stream walker instead of adding a dependency.
+
+## Ported (structural)
+
+| Rule | Notes |
+| --- | --- |
+| `%PDF-` within first 1024 bytes | |
+| Max file size 20 MB | `MAX_PDF_BYTES` |
+| Page count 1…20 | `MAX_PDF_PAGES` |
+| Refuse encrypted PDFs | See below |
+| Exactly one page with pink/red mm grid **and** dark polylines (≥20 pts) | Other pages ignored if neither |
+| ≥60 red grid segments (`GRID_MIN_LINES`) | `_is_grid` colour rule |
+| Grid on a regular 1 mm / 5 mm lattice | |
+| Printed scale: exactly one `mm/s` and one `mm/mV` | |
+| Four 1 mV calibration pulses matching gain | Two-level pulses only |
+| Lead labels = standard 3×4 + rhythm `II` | |
+| Per-lead coverage without gaps > 0.020 s | Also rhythm 0–10 s |
+| No backwards time / overlapping pieces | |
+| Operation / content / text budgets | Same order of magnitude as Python |
+| Forms nested ≤8; only Form/Image XObjects | |
+
+## Intentionally not ported
+
+| Rule | Why |
+| --- | --- |
+| Einthoven / Goldberger / limb / rhythm-vs-II RMS ≤ 0.05 mV | Needs dense resampling (`resample_poly`) and full mV series QC; the model re-checks on the server. Structural layout + coverage already gate uploads. |
+| Empty-password decrypt of owner-only encryption | Browser has no PDF crypto stack; any `/Encrypt` trailer is refused (same user outcome as “could not be opened”). |
+| Cross-reference streams / object streams (PDF 1.5+) | Classic xref only; refuse with `unsupportedStructure`. Typical ECG cart exports and our synthetics use classic xref. |
+| Full ToUnicode / Type0 font maps | Labels/scale on cart PDFs are usually simple encodings; WinAnsi/latin1 decode is enough for structural checks. |
+| `extract_png_from_pdf` / training redraw | Server-side only. |
+
+## Anonymization
+
+When anonymize is on, the accepted page is **rebuilt** from stroked paths plus
+allowlisted text (lead labels + scale). Info dictionary is emptied; XMP/Metadata
+is omitted. Image XObjects → refuse (`anonymizeUnsafe`) rather than risk burned-in PHI.
+Path-drawn “text” (outlines) is a residual limitation: rare on ECG exports.

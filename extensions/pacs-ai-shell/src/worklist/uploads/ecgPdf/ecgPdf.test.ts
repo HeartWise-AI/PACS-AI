@@ -1,0 +1,101 @@
+/**
+ * @jest-environment node
+ */
+import {
+  acceptEcgPdf,
+  anonymizeAcceptedEcgPdf,
+  prepareEcgPdfForUpload,
+  syntheticEcgPdfWithPhi,
+  syntheticNonEcgPdf,
+  syntheticRasterLikePdf,
+  syntheticValidEcgPdf,
+} from './index';
+import { EcgPdfError } from './errors';
+
+const toBuffer = (bytes: Uint8Array): ArrayBuffer =>
+  bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+
+describe('ecgPdf structural acceptance', () => {
+  it('accepts a synthetic 3x4 + II vector ECG', async () => {
+    const pdf = syntheticValidEcgPdf();
+    const accepted = await acceptEcgPdf(pdf);
+    expect(accepted.speedMmS).toBe(25);
+    expect(accepted.gainMmMv).toBe(10);
+    expect(accepted.labels.some(l => l.name === 'V1')).toBe(true);
+  });
+
+  it('rejects a non-ECG PDF', async () => {
+    await expect(acceptEcgPdf(syntheticNonEcgPdf())).rejects.toBeInstanceOf(EcgPdfError);
+  });
+
+  it('rejects a raster-like PDF without vector grid/traces', async () => {
+    await expect(acceptEcgPdf(syntheticRasterLikePdf())).rejects.toBeInstanceOf(EcgPdfError);
+  });
+
+  it('rejects wrong lead layout', async () => {
+    await expect(acceptEcgPdf(syntheticValidEcgPdf({ wrongLabels: true }))).rejects.toThrow(
+      /lead labels|layout/i
+    );
+  });
+
+  it('rejects sparse traces with gaps over 0.020 s', async () => {
+    await expect(acceptEcgPdf(syntheticValidEcgPdf({ sparseTraces: true }))).rejects.toThrow(
+      /gaps/i
+    );
+  });
+
+  it('rejects two ECG-like pages', async () => {
+    await expect(acceptEcgPdf(syntheticValidEcgPdf({ secondEcgPage: true }))).rejects.toThrow(
+      /exactly one ECG page/i
+    );
+  });
+
+  it('rejects a bare %PDF stub', async () => {
+    const stub = new TextEncoder().encode('%PDF-1.4\n%%EOF\n');
+    await expect(acceptEcgPdf(stub)).rejects.toBeInstanceOf(EcgPdfError);
+  });
+});
+
+describe('ecgPdf anonymization', () => {
+  it('strips header PHI text and Info metadata while keeping vectors', async () => {
+    const withPhi = syntheticEcgPdfWithPhi();
+    const before = new TextDecoder('latin1').decode(withPhi);
+    expect(before).toContain('Jane Q Public');
+    expect(before).toContain('MRN: 1234567');
+    expect(before).toContain('/Author');
+
+    const accepted = await acceptEcgPdf(withPhi);
+    const cleaned = anonymizeAcceptedEcgPdf(accepted);
+    const after = new TextDecoder('latin1').decode(cleaned);
+    expect(after).not.toContain('Jane Q Public');
+    expect(after).not.toContain('1234567');
+    expect(after).not.toContain('ACC999');
+    expect(after).not.toContain('General Hospital');
+    expect(after).not.toMatch(/\/Author\s*\(/);
+    expect(after).toContain('25 mm/s');
+    expect(after).toContain('10 mm/mV');
+    expect(after).toContain('(I)');
+    expect(after).toContain('(V1)');
+
+    // Still a valid ECG for the checker.
+    await acceptEcgPdf(cleaned);
+  });
+
+  it('prepareEcgPdfForUpload anonymizes when asked', async () => {
+    const result = await prepareEcgPdfForUpload(toBuffer(syntheticEcgPdfWithPhi()), true);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.anonymized).toBe(true);
+      const text = new TextDecoder('latin1').decode(result.pdf);
+      expect(text).not.toContain('Jane Q Public');
+    }
+  });
+
+  it('prepareEcgPdfForUpload rejects non-ECG before upload', async () => {
+    const result = await prepareEcgPdfForUpload(toBuffer(syntheticNonEcgPdf()), true);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.reason).toBe('notEcgLayout');
+    }
+  });
+});
