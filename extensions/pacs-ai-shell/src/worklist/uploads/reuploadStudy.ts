@@ -5,9 +5,11 @@ import {
   detectImageModality,
   isPlainImage,
   newUploadStudy,
+  randomUid,
   secondaryCaptureFile,
   type ImageModality,
 } from './imageToDicom';
+import { encapsulatedPdfFile, isPdfBuffer, isPdfFile } from './pdfToDicom';
 import { anonymizeDicom, newAnonymizationSession } from './anonymizeDicom';
 
 export interface ReuploadResult {
@@ -50,8 +52,9 @@ async function imagesModality(files: File[]): Promise<ImageModality | null> {
  * Uploads the original files of one of the user's uploads whose images were
  * deleted back INTO the same study: DICOM files are de-identified as on the
  * first upload but keep the study's UID, plain images become Secondary
- * Captures of that study. The gateway accepts it as the continuation of the
- * user's own upload, so the study's AI results open with images again.
+ * Captures of that study, PDFs become Encapsulated PDF (DOC) of that study.
+ * The gateway accepts it as the continuation of the user's own upload, so the
+ * study's AI results open with images again.
  */
 export async function reuploadIntoStudy(
   studyInstanceUID: string,
@@ -60,26 +63,37 @@ export async function reuploadIntoStudy(
 ): Promise<ReuploadResult> {
   const store = options.store ?? (file => uploadsRepository.StoreDicomFile(file));
   const files = fileList.filter(file => file.name.toUpperCase() !== 'DICOMDIR');
-  const modality = await imagesModality(files);
-  const imageStudy = modality ? { ...newUploadStudy(), studyInstanceUID } : null;
+  const modality = await imagesModality(files.filter(file => !isPdfFile(file)));
+  // One patient/study identity for the whole re-upload; each kind gets its own series.
+  const base = { ...newUploadStudy(), studyInstanceUID };
+  const imageStudy = modality ? { ...base, seriesInstanceUID: randomUid() } : null;
+  const pdfStudy = { ...base, seriesInstanceUID: randomUid() };
   const session = newAnonymizationSession();
   let stored = 0;
   let failed = 0;
   let imageNumber = 0;
+  let pdfNumber = 0;
   const storeOne = async (file: File): Promise<boolean> => {
     let buffer: ArrayBuffer;
-    if (imageStudy && modality && isPlainImage(file)) {
+    const raw = await readFile(file);
+    if (isPdfBuffer(raw) || isPdfFile(file)) {
+      if (!isPdfBuffer(raw)) {
+        return false;
+      }
+      buffer = encapsulatedPdfFile(raw, {
+        study: pdfStudy,
+        instanceNumber: ++pdfNumber,
+      });
+    } else if (imageStudy && modality && isPlainImage(file)) {
       buffer = secondaryCaptureFile(await decodeImageFile(file), {
         study: imageStudy,
         instanceNumber: ++imageNumber,
         modality,
         description: file.name,
       });
+    } else if (!isDicomPart10(raw)) {
+      return false;
     } else {
-      const raw = await readFile(file);
-      if (!isDicomPart10(raw)) {
-        return false;
-      }
       buffer = anonymizeDicom(raw, session, { studyInstanceUID });
     }
     await store(buffer);

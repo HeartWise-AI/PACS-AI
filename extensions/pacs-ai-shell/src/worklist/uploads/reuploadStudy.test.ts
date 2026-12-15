@@ -53,4 +53,19 @@ describe('reuploadIntoStudy', () => {
     });
     expect(result).toEqual({ stored: 0, failed: 1 });
   });
+
+  it('stores a PDF as Encapsulated PDF into the given study', async () => {
+    const stored: ArrayBuffer[] = [];
+    const pdf = new TextEncoder().encode('%PDF-1.4\n%%EOF\n');
+    const buffer = pdf.buffer.slice(pdf.byteOffset, pdf.byteOffset + pdf.byteLength);
+    const result = await reuploadIntoStudy(TARGET, [fileOf('ecg.pdf', buffer)], {
+      store: async file => void stored.push(file),
+    });
+    expect(result).toEqual({ stored: 1, failed: 0 });
+    expect(stored.map(readStudyInstanceUID)).toEqual([TARGET]);
+    const text = Buffer.from(stored[0]).toString('latin1');
+    expect(text).toContain('DOC');
+    expect(text).toContain('%PDF-1.4');
+    expect(text).not.toContain('ecg.pdf');
+  });
 });
