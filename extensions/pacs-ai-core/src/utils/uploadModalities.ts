@@ -10,7 +10,7 @@ export const UPLOAD_MODALITY_LABELS: Record<UploadModality, { key: string; defau
     CR: { key: 'UploadModalityCR', defaultValue: 'X-ray (CR)' },
     US: { key: 'UploadModalityUS', defaultValue: 'Ultrasound / echo (US)' },
     XA: { key: 'UploadModalityXA', defaultValue: 'Angiography (XA)' },
-    DOC: { key: 'UploadModalityDOC', defaultValue: 'Document / ECG PDF (DOC)' },
+    DOC: { key: 'UploadModalityDOC', defaultValue: 'Document (DOC)' },
     OT: { key: 'UploadModalityOT', defaultValue: 'Other (OT)' },
   };
 

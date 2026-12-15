@@ -40,7 +40,7 @@ describe('pdfToDicom detection', () => {
 });
 
 describe('encapsulatedPdfFile', () => {
-  it('writes a Part 10 Encapsulated PDF with modality DOC and no patient identifiers', () => {
+  it('writes a Part 10 Encapsulated ECG PDF with modality ECG and no patient identifiers', () => {
     const study = newUploadStudy(new Date(2026, 11, 2, 9, 5, 7));
     const pdf = minimalPdf();
     const file = encapsulatedPdfFile(pdf, {
@@ -51,6 +51,7 @@ describe('encapsulatedPdfFile', () => {
     expect(isDicomPart10(file)).toBe(true);
     const text = ascii(file);
     expect(text).toContain(ENCAPSULATED_PDF_SOP_CLASS);
+    expect(PDF_MODALITY).toBe('ECG');
     expect(text).toContain(study.studyInstanceUID);
     expect(text).toContain('ANONYMOUS^UPLOAD');
     expect(text).toContain(PDF_MODALITY);

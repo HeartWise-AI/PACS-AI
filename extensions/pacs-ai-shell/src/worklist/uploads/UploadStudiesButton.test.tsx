@@ -238,7 +238,7 @@ describe('UploadStudiesButton', () => {
     expect(screen.getByTestId('upload-drop-overlay').textContent).toContain('PDF');
   });
 
-  it('converts a vector ECG PDF to Encapsulated PDF (DOC), anonymizes page text, and opens it with AI', async () => {
+  it('converts a vector ECG PDF to Encapsulated PDF (ECG), anonymizes page text, and opens it with AI', async () => {
     withPermissions(['studies.upload']);
     const onAnalyse = jest.fn();
     const stored: ArrayBuffer[] = [];
@@ -263,7 +263,7 @@ describe('UploadStudiesButton', () => {
     expect(stored).toHaveLength(1);
     const text = Buffer.from(stored[0]).toString('latin1');
     expect(text).toContain('1.2.840.10008.5.1.4.1.1.104.1');
-    expect(text).toContain('DOC');
+    expect(text).toContain('ECG');
     expect(text).toContain('application/pdf');
     expect(text).toContain('%PDF-1.4');
     expect(text).toContain('ANONYMOUS^UPLOAD');
@@ -306,10 +306,10 @@ describe('UploadStudiesButton', () => {
       target: { files: [new File([pdfBytes], 'IM0001', { type: '' })] },
     });
     await waitFor(() => expect(stored).toHaveLength(1), { timeout: 15000 });
-    expect(Buffer.from(stored[0]).toString('latin1')).toContain('DOC');
+    expect(Buffer.from(stored[0]).toString('latin1')).toContain('ECG');
   });
 
-  it('puts signature-only PDFs into one anonymous DOC study and auto-analyses', async () => {
+  it('puts signature-only PDFs into one anonymous ECG study and auto-analyses', async () => {
     withPermissions(['studies.upload']);
     const onAnalyse = jest.fn();
     const stored: ArrayBuffer[] = [];
@@ -338,7 +338,7 @@ describe('UploadStudiesButton', () => {
     stored.forEach(buffer => {
       const text = Buffer.from(buffer).toString('latin1');
       expect(text).toContain(uid);
-      expect(text).toContain('DOC');
+      expect(text).toContain('ECG');
       expect(text).not.toContain('batch-b');
     });
   });
