@@ -56,9 +56,14 @@ allowlisted text (lead labels + scale). Info dictionary is emptied; XMP/Metadata
 is omitted. Image XObjects → refuse (`anonymizeUnsafe`) rather than risk burned-in PHI.
 Path-drawn “text” (outlines) is a residual limitation: rare on ECG exports.
 
-Allowlisted text: lead labels; `mm/s` / `mm/mV` (with value); unit fragments;
-**only** common scale numerics `5|10|20|25|50` when shown alone (not arbitrary
-≤4-digit numbers such as heart rate). If scale pieces are missing after filtering,
-the known accepted speed/gain line is re-emitted. Redrawn text reuses the
-walker’s effective font size (Tf × Tm/CTM scale); if Helvetica would still
-overrun the page, size is shrunk and/or x shifted left.
+Allowlisted text: lead labels; whole runs that are only `mm/s` / `mm/mV` scale
+(with values); unit fragments (`mm/s`, `mm/mV`). Bare numbers are not kept.
+Mixed PHI+scale runs are dropped. If scale is missing after filtering, the
+accepted speed/gain line is re-emitted. Redrawn text reuses the walker’s
+effective font size (Tf × Tm/CTM); if Helvetica would overrun the page, size is
+shrunk and/or x shifted left.
+
+Residual anonymize limits (documented, not fully mitigated): path-drawn
+letterforms; content revealed by ignoring clipping / Form BBox; text that was
+skewed/rotated in user space is redrawn axis-aligned in display space (cart
+ECG labels are horizontal after `/Rotate`).

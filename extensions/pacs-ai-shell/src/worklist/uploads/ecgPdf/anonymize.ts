@@ -32,13 +32,11 @@ function strokeOps(stroke: Stroke): string {
   return lines.join('\n');
 }
 
-/** Common printed scale numerics only — not arbitrary ≤4-digit numbers (HR, etc.). */
-const SCALE_NUMBER = /^(5|10|20|25|50)([.,]0+)?$/;
-
 /**
- * Keep only whole runs that are lead labels or scale-only.
- * A run that mixes scale tokens with other text (e.g. a name + "25 mm/s")
- * is refused so adjacent PHI cannot ride along.
+ * Keep only whole runs that are lead labels or scale-only (`25 mm/s`, `10 mm/mV`,
+ * or unit fragments). Bare numbers are not kept (age/HR could match 25/50);
+ * if scale pieces are missing after filtering, the accepted speed/gain line is
+ * re-emitted. Mixed runs (PHI + scale) are rejected entirely.
  */
 function isAllowlistedText(text: string): boolean {
   const t = text.trim();
@@ -46,9 +44,6 @@ function isAllowlistedText(text: string): boolean {
     return true;
   }
   if (LEAD_LABEL.test(t)) {
-    return true;
-  }
-  if (SCALE_NUMBER.test(t)) {
     return true;
   }
   if (/^mm\s*\/\s*s$/i.test(t) || /^mm\s*\/\s*mV$/i.test(t)) {

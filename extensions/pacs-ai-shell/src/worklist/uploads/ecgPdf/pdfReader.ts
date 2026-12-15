@@ -593,8 +593,19 @@ export class PdfReader {
   private async collectPages(
     node: PdfValue,
     out: PdfPage[],
-    inherited: InheritedPageAttrs = {}
+    inherited: InheritedPageAttrs = {},
+    visited: Set<string> = new Set()
   ): Promise<void> {
+    if (out.length > MAX_PDF_PAGES) {
+      throw new EcgPdfError(`PDF has more than ${MAX_PDF_PAGES} pages`);
+    }
+    const refKey = node instanceof PdfRef ? `${node.num} ${node.gen}` : null;
+    if (refKey) {
+      if (visited.has(refKey)) {
+        throw new EcgPdfError('unsupported PDF structure (page tree cycle)');
+      }
+      visited.add(refKey);
+    }
     const resolved = node instanceof PdfRef ? this.resolve(node) : node;
     const dict = asDict(resolved as PdfValue);
     if (!dict) {
@@ -611,7 +622,7 @@ export class PdfReader {
     if (type === 'Pages') {
       const kids = asArray(dict.Kids) ?? [];
       for (const kid of kids) {
-        await this.collectPages(kid, out, nextInherited);
+        await this.collectPages(kid, out, nextInherited, visited);
       }
       return;
     }
@@ -646,6 +657,9 @@ export class PdfReader {
         resources,
         contents,
       });
+      if (out.length > MAX_PDF_PAGES) {
+        throw new EcgPdfError(`PDF has more than ${MAX_PDF_PAGES} pages`);
+      }
     }
   }
 
@@ -688,7 +702,10 @@ export class PdfReader {
     };
   }
 
-  private async pageHasImage(resources: PdfDict | null): Promise<boolean> {
+  private async pageHasImage(
+    resources: PdfDict | null,
+    visited: Set<string> = new Set()
+  ): Promise<boolean> {
     if (!resources) {
       return false;
     }
@@ -697,7 +714,13 @@ export class PdfReader {
       return false;
     }
     for (const key of Object.keys(xobjects)) {
-      const obj = this.deref(xobjects[key]);
+      const raw = xobjects[key];
+      const refKey = raw instanceof PdfRef ? `${raw.num} ${raw.gen}` : `direct:${key}`;
+      if (visited.has(refKey)) {
+        continue;
+      }
+      visited.add(refKey);
+      const obj = this.deref(raw);
       const dict = asDict(obj as PdfValue) ?? (obj as PdfStream)?.dict;
       if (!dict) {
         continue;
@@ -708,7 +731,7 @@ export class PdfReader {
       }
       if (subtype === 'Form') {
         const formRes = asDict(this.deref(dict.Resources) as PdfValue);
-        if (await this.pageHasImage(formRes)) {
+        if (await this.pageHasImage(formRes, visited)) {
           return true;
         }
       }

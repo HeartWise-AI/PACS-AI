@@ -212,7 +212,7 @@ function cleanDict(dict: Dict, session: AnonymizationSession): void {
 export function anonymizeDicom(
   buffer: ArrayBuffer,
   session: AnonymizationSession,
-  options: { modality?: string; studyInstanceUID?: string } = {}
+  options: { modality?: string; studyInstanceUID?: string; patientID?: string } = {}
 ): ArrayBuffer {
   const dicomDict = dcmjs.data.DicomMessage.readFile(buffer, { ignoreErrors: true });
   const dict = dicomDict.dict as Dict;
@@ -235,7 +235,11 @@ export function anonymizeDicom(
   const originalPatientId = String(dict[PATIENT_ID]?.Value?.[0] ?? '');
   cleanDict(dict, session);
   dict[PATIENT_NAME] = { vr: 'PN', Value: [{ Alphabetic: 'ANONYMOUS^UPLOAD' }] };
-  dict[PATIENT_ID] = { vr: 'LO', Value: [newPatientId(session, originalPatientId)] };
+  const forcedPatientId = options.patientID?.trim();
+  dict[PATIENT_ID] = {
+    vr: 'LO',
+    Value: [forcedPatientId || newPatientId(session, originalPatientId)],
+  };
   if (target) {
     dict[STUDY_INSTANCE_UID] = { vr: 'UI', Value: [target] };
   }

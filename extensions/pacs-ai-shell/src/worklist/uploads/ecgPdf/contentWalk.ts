@@ -129,7 +129,10 @@ export function displayPageSize(page: PdfPage): [number, number] {
 }
 
 /** Tokenize a content stream into operands + operator pairs. */
-export function parseOperations(content: string): Array<{ op: string; operands: PdfValue[] }> {
+export function parseOperations(
+  content: string,
+  onOp?: (opCost: number) => void
+): Array<{ op: string; operands: PdfValue[] }> {
   const ops: Array<{ op: string; operands: PdfValue[] }> = [];
   const stack: PdfValue[] = [];
   let i = 0;
@@ -303,7 +306,9 @@ export function parseOperations(content: string): Array<{ op: string; operands: 
         i = start + 1;
       }
       const op = s.slice(start, i);
-      ops.push({ op, operands: stack.splice(0, stack.length) });
+      const operands = stack.splice(0, stack.length);
+      onOp?.(1 + operands.length);
+      ops.push({ op, operands });
       continue;
     }
     stack.push(readValue());
@@ -387,12 +392,7 @@ export async function walkPage(
       return;
     }
 
-    const operations = parseOperations(content);
-    charge(
-      budget,
-      'operations',
-      operations.length + operations.reduce((n, o) => n + o.operands.length, 0)
-    );
+    const operations = parseOperations(content, cost => charge(budget, 'operations', cost));
 
     const gstack: Array<{
       ctm: number[];

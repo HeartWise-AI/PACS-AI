@@ -29,7 +29,11 @@ describe('pdfToDicom detection', () => {
 
   it('recognises the %PDF signature in the buffer', () => {
     expect(isPdfBuffer(toBuffer(minimalPdf()))).toBe(true);
-    expect(isPdfBuffer(toBuffer(new TextEncoder().encode('%PDF')))).toBe(true);
+    expect(isPdfBuffer(toBuffer(new TextEncoder().encode('%PDF-')))).toBe(true);
+    expect(isPdfBuffer(toBuffer(new TextEncoder().encode('%PDF')))).toBe(false); // needs '-'
+    const withPreamble = new Uint8Array(20);
+    withPreamble.set(new TextEncoder().encode('%PDF-1.4'), 8);
+    expect(isPdfBuffer(toBuffer(withPreamble))).toBe(true);
     expect(isPdfBuffer(toBuffer(new TextEncoder().encode('DICM')))).toBe(false);
     expect(isPdfBuffer(new ArrayBuffer(0))).toBe(false);
   });
