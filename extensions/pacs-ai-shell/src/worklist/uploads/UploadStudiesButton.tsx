@@ -228,7 +228,8 @@ export function UploadStudiesButton({
       }
       setImageModality(detected ?? (hasPdfs ? PDF_MODALITY : null));
       const imageStudy = detected ? newUploadStudy() : null;
-      const pdfStudy = hasPdfs ? newUploadStudy() : null;
+      // Lazily created for signature-only PDFs (no .pdf name / MIME) so they share one study.
+      let pdfStudy = hasPdfs ? newUploadStudy() : null;
       const session = anonymizeRef.current ? newAnonymizationSession() : null;
       let imageNumber = 0;
       let pdfNumber = 0;
@@ -289,13 +290,19 @@ export function UploadStudiesButton({
               }
               if (isPdfBuffer(buffer)) {
                 setBatchHasPdf(true);
-                const study = pdfStudy ?? newUploadStudy();
-                buffer = convertPdf(buffer, { study, instanceNumber: 1 }, item.file.name);
+                if (!pdfStudy) {
+                  pdfStudy = newUploadStudy();
+                }
+                if (!detected) {
+                  setImageModality(PDF_MODALITY);
+                }
+                const instanceNumber = ++pdfNumber;
+                buffer = convertPdf(buffer, { study: pdfStudy, instanceNumber }, item.file.name);
                 if (!buffer) {
                   setStatus(item.id, { state: 'failed', failure: 'badPdf' });
                   continue;
                 }
-                item.pdf = { study, instanceNumber: 1 };
+                item.pdf = { study: pdfStudy, instanceNumber };
               } else if (!isDicomPart10(buffer)) {
                 setStatus(item.id, { state: 'failed', failure: 'notDicom' });
                 continue;

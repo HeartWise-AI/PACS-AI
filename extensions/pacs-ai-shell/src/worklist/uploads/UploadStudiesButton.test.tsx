@@ -288,6 +288,37 @@ describe('UploadStudiesButton', () => {
     expect(Buffer.from(stored[0]).toString('latin1')).toContain('DOC');
   });
 
+  it('puts signature-only PDFs into one anonymous DOC study and auto-analyses', async () => {
+    withPermissions(['studies.upload']);
+    const onAnalyse = jest.fn();
+    const stored: ArrayBuffer[] = [];
+    mockStoreDicomFile.mockImplementation(async (buffer: ArrayBuffer) => {
+      stored.push(buffer);
+    });
+    const pdfA = new TextEncoder().encode('%PDF-1.4\nA\n%%EOF\n');
+    const pdfB = new TextEncoder().encode('%PDF-1.4\nB\n%%EOF\n');
+    render(
+      <UploadStudiesButton
+        appConfig={enabledConfig}
+        onAnalyse={onAnalyse}
+      />
+    );
+    fireEvent.click(screen.getByText('Upload studies'));
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: {
+        files: [new File([pdfA], 'IM0001', { type: '' }), new File([pdfB], 'IM0002', { type: '' })],
+      },
+    });
+    await waitFor(() => expect(onAnalyse).toHaveBeenCalledTimes(1));
+    expect(stored).toHaveLength(2);
+    const uid = onAnalyse.mock.calls[0][0];
+    stored.forEach(buffer => {
+      const text = Buffer.from(buffer).toString('latin1');
+      expect(text).toContain(uid);
+      expect(text).toContain('DOC');
+    });
+  });
+
   it('anonymizes DICOM files before upload by default', async () => {
     withPermissions(['studies.upload']);
     const onAnalyse = jest.fn();
