@@ -65,20 +65,22 @@ export function modelFitsExam(model: MenuModel, modality: string): boolean {
 
 export function buildAIModelMenuSections<Model extends MenuModel>(
   groups: Record<string, ModalityGroup> | null | undefined,
-  models: Model[]
+  models: Model[],
+  uploads?: ReadonlySet<string>
 ): AIModelMenuSection<Model>[] {
   const sections: AIModelMenuSection<Model>[] = [];
   for (const [modality, group] of Object.entries(groups || {})) {
     const sectionModels = models.filter(model => modelFitsExam(model, modality));
-    if (!sectionModels.length) {
+    if (!sectionModels.length && !uploads?.size) {
       continue;
     }
     const studies = groupStudies(group || {});
-    if (!studies.length) {
+    if (!studies.length && sectionModels.length) {
       sections.push({ studyInstanceUID: null, modality, models: sectionModels });
       continue;
     }
     for (const study of studies) {
+      if (!sectionModels.length && !uploads?.has(study.studyInstanceUID)) continue;
       const seriesCount = (group?.displaySets || []).filter(
         displaySet => displaySet?.StudyInstanceUID === study.studyInstanceUID
       ).length;

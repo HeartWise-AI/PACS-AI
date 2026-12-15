@@ -71,6 +71,12 @@ export const STUDY_SERVICE_RESULT_MODELS = new Set([ECHO_SR_MODEL_NAME]);
 
 export type LatestResultsStatus = 'idle' | 'loading' | 'ready' | 'unavailable' | 'error';
 
+interface ExamResults {
+  request: number;
+  status: LatestResultsStatus;
+  results: ViewerModelResult[];
+}
+
 export type ManagedRunOutcome = 'queued' | 'fallback';
 
 export interface StartManagedRunRequest {
@@ -112,6 +118,7 @@ export interface ViewerModelResultsContextValue {
   /** False until the user's access is known; canRunManaged is not final before. */
   accessResolved: boolean;
   latestResultsStatus: LatestResultsStatus;
+  getLatestResultsStatus: (studyUID: string) => LatestResultsStatus;
   refreshLatestResults: () => Promise<void>;
   // studyInstanceUID: one of the open exams; the primary exam when omitted.
   getLatestResult: (
@@ -219,8 +226,24 @@ export function ViewerModelResultsProvider({
     [providedRepository]
   );
 
-  const [latestResultsStatus, setLatestResultsStatus] = useState<LatestResultsStatus>('idle');
-  const [latestResults, setLatestResults] = useState<ViewerModelResult[]>([]);
+  const nextRequest = useRef(0);
+  const [resultsByExam, setResultsByExam] = useState<Map<string, ExamResults>>(() => new Map());
+  const latestResults = useMemo(
+    () => [...resultsByExam.values()].flatMap(exam => exam.results),
+    [resultsByExam]
+  );
+  const getLatestResultsStatus = useCallback(
+    (uid: string): LatestResultsStatus => resultsByExam.get(uid)?.status ?? 'idle',
+    [resultsByExam]
+  );
+  // Citations use the overall state. Automatic runs check their own exam.
+  const latestResultsStatus = useMemo((): LatestResultsStatus => {
+    const statuses = new Set([...resultsByExam.values()].map(exam => exam.status));
+    for (const state of ['ready', 'loading', 'error', 'unavailable'] as const) {
+      if (statuses.has(state)) return state;
+    }
+    return 'idle';
+  }, [resultsByExam]);
   const [pendingRuns, setPendingRuns] = useState<PendingViewerModelRun[]>([]);
   const [readyResults, setReadyResults] = useState<ViewerModelResult[]>([]);
   // Runs completed in this viewer session that the backend does not list (an
@@ -238,7 +261,6 @@ export function ViewerModelResultsProvider({
   openedResultRef.current = openedResult;
   const latestResultsRef = useRef<ViewerModelResult[]>([]);
   const pendingRunsRef = useRef<PendingViewerModelRun[]>([]);
-  const refreshGeneration = useRef(0);
   // The run the user is waiting on in the series pop-up, if any.
   const foregroundRunRef = useRef<{
     run: PendingViewerModelRun;
@@ -291,44 +313,51 @@ export function ViewerModelResultsProvider({
     [openStudyKey]
   );
 
-  const refreshLatestResults = useCallback(async () => {
-    if (!canViewResults || !openStudyUIDs.length) {
-      return;
-    }
+  // Polls and menu refreshes share the same ordering for each study. A slow
+  // response cannot replace a newer read or bring back a closed exam.
+  const loadExam = useCallback(
+    async (uid: string, source: 'menu' | 'poll') => {
+      const request = ++nextRequest.current;
+      if (source === 'menu') {
+        setResultsByExam(current => {
+          const previous = current.get(uid);
+          return new Map(current).set(
+            uid,
+            previous?.status === 'ready'
+              ? { ...previous, request }
+              : { status: 'loading', results: [], request }
+          );
+        });
+      }
+      let exam: ExamResults;
+      try {
+        const results = await repository.loadLatestResults(uid);
+        exam = { status: 'ready', results, request };
+      } catch (error) {
+        if (source === 'poll') return null; // Retry on the next tick.
+        exam = {
+          status: isViewerResultsEndpointMissing(error) ? 'unavailable' : 'error',
+          results: [],
+          request,
+        };
+      }
+      setResultsByExam(current => {
+        const active = current.get(uid);
+        return active && active.request <= request ? new Map(current).set(uid, exam) : current;
+      });
+      return exam.results;
+    },
+    [repository]
+  );
 
-    const generation = ++refreshGeneration.current;
-    setLatestResultsStatus(current => (current === 'ready' ? current : 'loading'));
-    // One request per open exam, in parallel; one exam failing does not hide
-    // the others' results.
-    const outcomes = await Promise.allSettled(
-      openStudyUIDs.map(uid => repository.loadLatestResults(uid))
-    );
-    if (generation !== refreshGeneration.current) {
-      return;
-    }
-    const loaded = outcomes.flatMap(outcome =>
-      outcome.status === 'fulfilled' ? outcome.value : []
-    );
-    const failures = outcomes.flatMap(outcome =>
-      outcome.status === 'rejected' ? [outcome.reason as unknown] : []
-    );
-    setLatestResults(loaded);
-    if (failures.length < outcomes.length) {
-      setLatestResultsStatus('ready');
-    } else {
-      // An older backend without the endpoint behaves as "no stored results".
-      setLatestResultsStatus(
-        failures.every(isViewerResultsEndpointMissing) ? 'unavailable' : 'error'
-      );
-    }
-  }, [canViewResults, repository, openStudyUIDs]);
+  const refreshLatestResults = useCallback(async () => {
+    if (canViewResults) await Promise.all(openStudyUIDs.map(uid => loadExam(uid, 'menu')));
+  }, [canViewResults, loadExam, openStudyUIDs]);
 
   useEffect(() => {
     // Different exams (or losing access) invalidate everything shown; load
     // the new exams' results right away instead of on the first menu open.
-    refreshGeneration.current += 1;
-    setLatestResults([]);
-    setLatestResultsStatus('idle');
+    setResultsByExam(new Map());
     setOpenedResult(null);
     setReadyResults([]);
     setUnlistedRuns([]);
@@ -341,12 +370,9 @@ export function ViewerModelResultsProvider({
         return null;
       }
       const study = forStudyInstanceUID?.trim() || studyInstanceUID?.trim();
-      return findLatestResultForModel(
-        model,
-        latestResults.filter(result => result.studyInstanceUID === study)
-      );
+      return findLatestResultForModel(model, resultsByExam.get(study)?.results ?? []);
     },
-    [canViewResults, latestResults, studyInstanceUID]
+    [canViewResults, resultsByExam, studyInstanceUID]
   );
 
   const getStudyServiceResults = useCallback(
@@ -451,7 +477,12 @@ export function ViewerModelResultsProvider({
           // The newest of the model's runs, not the reported (best) one: the
           // run's result is recognized as the one completed after it.
           baselineCompletedAt: newestCompletedAt(reported),
-          seriesInstanceUIDs: seriesInstanceUIDs?.length ? [...seriesInstanceUIDs] : null,
+          // A 409 identifies someone else's active run, not our requested series.
+          seriesInstanceUIDs: runId
+            ? seriesInstanceUIDs?.length
+              ? [...seriesInstanceUIDs]
+              : null
+            : undefined,
           ...(openWhenReady ? { openWhenReady: true } : {}),
         };
         setPendingRuns(current => [
@@ -522,7 +553,7 @@ export function ViewerModelResultsProvider({
       // The running-jobs card (bottom right) shows the run from now on.
       return 'queued';
     },
-    [alert, beginManagedRun, t]
+    [beginManagedRun]
   );
 
   const startForegroundRun = useCallback(
@@ -537,11 +568,11 @@ export function ViewerModelResultsProvider({
           foregroundRunStarting.current = null;
         }
       }
-      if (!pending) {
-        return { status: 'fallback' };
-      }
       if (starting.dismissed) {
         return { status: 'dismissed' };
+      }
+      if (!pending) {
+        return { status: 'fallback' };
       }
       // Only one run is waited on at a time.
       settleForegroundRun(null, { status: 'dismissed' });
@@ -563,15 +594,10 @@ export function ViewerModelResultsProvider({
     try {
       const studies = [...new Set(pending.map(run => run.studyInstanceUID))];
       const resultsByStudy = new Map<string, ViewerModelResult[]>();
-      const loadStudyResults = (uid: string) =>
-        repository.loadLatestResults(uid).then(
-          results => {
-            resultsByStudy.set(uid, results);
-          },
-          () => {
-            // Transient failures are retried on the next tick.
-          }
-        );
+      const loadStudyResults = async (uid: string) => {
+        const results = await loadExam(uid, 'poll');
+        if (results) resultsByStudy.set(uid, results);
+      };
 
       // The run detail says when a run has ended and how. The latest results
       // cannot: they report the model's best run, which stays an earlier run
@@ -619,17 +645,6 @@ export function ViewerModelResultsProvider({
         )
       );
       await Promise.all(unlisted.map(loadStudyResults));
-
-      // Replace the reloaded open exams' results; keep the other exams' ones.
-      const reloadedOpenStudies = openStudyUIDs.filter(uid => resultsByStudy.has(uid));
-      if (reloadedOpenStudies.length && canViewResults) {
-        refreshGeneration.current += 1;
-        setLatestResults(current => [
-          ...current.filter(result => !reloadedOpenStudies.includes(result.studyInstanceUID)),
-          ...reloadedOpenStudies.flatMap(uid => resultsByStudy.get(uid) ?? []),
-        ]);
-        setLatestResultsStatus('ready');
-      }
 
       const now = Date.now();
       const completed = new Map<PendingViewerModelRun, ViewerModelResult>();
@@ -706,16 +721,14 @@ export function ViewerModelResultsProvider({
 
       const ready: ViewerModelResult[] = [];
       const ended: EndedViewerModelRun[] = [];
+      // A foreground result takes priority regardless of the order of the poll.
+      const waiting = foregroundRunRef.current?.run;
+      let canAutoOpen = !openedResultRef.current && !(waiting && completed.has(waiting));
       completed.forEach((result, run) => {
         const foreground = settleForegroundRun(run, { status: 'completed', result });
-        if (foreground) {
-          // The user is waiting on this run: show its result right away.
+        if (foreground || (run.openWhenReady && canAutoOpen)) {
+          canAutoOpen = false;
           setOpenedResult({ result, minimized: false });
-        } else if (run.openWhenReady && !openedResultRef.current) {
-          // Auto-run after an upload: the first result opens by itself; the
-          // others wait in the ready notice.
-          openedResultRef.current = { result, minimized: false };
-          setOpenedResult(openedResultRef.current);
         } else {
           ready.push(result);
         }
@@ -769,7 +782,7 @@ export function ViewerModelResultsProvider({
     } finally {
       pollInFlight.current = false;
     }
-  }, [alert, canViewResults, maxPendingMs, repository, settleForegroundRun, openStudyUIDs, t]);
+  }, [alert, loadExam, maxPendingMs, repository, settleForegroundRun, t]);
 
   // Poll faster while the user is waiting on a run in the series pop-up.
   const activePollIntervalMs = foregroundRunActive
@@ -804,7 +817,14 @@ export function ViewerModelResultsProvider({
   // A run's labels changed in the drawer: shown at once everywhere the run is
   // listed, without waiting for the next latest-results refresh.
   const handleRunLabelsChanged = useCallback((run: ViewerModelResult, labels: string[]) => {
-    setLatestResults(current => withRunLabels(current, run, labels));
+    setResultsByExam(current => {
+      const exam = current.get(run.studyInstanceUID);
+      if (!exam) return current;
+      return new Map(current).set(run.studyInstanceUID, {
+        ...exam,
+        results: withRunLabels(exam.results, run, labels),
+      });
+    });
     setUnlistedRuns(current => withRunLabels(current, run, labels));
     setOpenedResult(current =>
       current && isSameResultRun(current.result, run)
@@ -987,6 +1007,7 @@ export function ViewerModelResultsProvider({
       canRunManaged,
       accessResolved,
       latestResultsStatus,
+      getLatestResultsStatus,
       refreshLatestResults,
       getLatestResult,
       getResultRuns,
@@ -1008,6 +1029,7 @@ export function ViewerModelResultsProvider({
       canRunManaged,
       accessResolved,
       latestResultsStatus,
+      getLatestResultsStatus,
       refreshLatestResults,
       getLatestResult,
       getResultRuns,

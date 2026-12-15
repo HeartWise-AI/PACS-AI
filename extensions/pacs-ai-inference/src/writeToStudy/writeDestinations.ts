@@ -12,11 +12,10 @@ type LinkedModality =
       modalityId?: string;
       aet?: string;
       cStoreEnabled?: boolean;
+      tenantId?: string;
     }
   | null
   | undefined;
-
-type ListedModality = { aet?: string; targetCStoreEnabled?: boolean } | null | undefined;
 
 export interface ResolveWriteDestinationsOptions {
   studyInstanceUID: string;
@@ -42,40 +41,35 @@ export async function resolveWriteDestinations({
   sessionStorage,
   localStorage,
 }: ResolveWriteDestinationsOptions): Promise<WriteDestination[]> {
-  let modalities: SourceModalities | null = null;
-  const loadOnce = async () => {
-    try {
-      const loaded = await loadModalities();
-      modalities = loaded || null;
-    } catch (error: unknown) {
-      modalities = null;
-    }
-    return modalities;
-  };
+  const modalities = await loadModalities().catch(() => null);
+  if (!modalities) return [];
   const source = await resolveSourceModality({
     studyInstanceUID,
-    loadModalities: loadOnce,
-    ...(sessionStorage !== undefined ? { sessionStorage } : {}),
-    ...(localStorage !== undefined ? { localStorage } : {}),
+    loadModalities: async () => modalities,
+    sessionStorage,
+    localStorage,
   });
 
+  // A source and its storage receiver normally have different IDs. Match
+  // the linked receiver to the active workspace list, never to the source.
+  let ids = Object.keys(modalities);
   if (source) {
-    try {
-      const linked = await loadLinked(source.modalityId);
-      if (linked?.modalityId && linked.cStoreEnabled !== false) {
-        return [{ modalityId: linked.modalityId, aet: linked.aet || linked.modalityId }];
-      }
-    } catch (error: unknown) {
-      // No linked C-STORE modality for this source.
-    }
-    return [];
+    const linked = await loadLinked(source.modalityId).catch(() => null);
+    if (linked?.cStoreEnabled !== true || !linked.modalityId || !linked.aet?.trim()) return [];
+    ids = ids.filter(
+      id => id === linked.modalityId || modalities[id]?.modalityId === linked.modalityId
+    );
+    if (ids.length !== 1) return [];
+    const receiver = modalities[ids[0]];
+    if (receiver?.aet !== linked.aet) return [];
+    if (receiver.tenantId && linked.tenantId && receiver.tenantId !== linked.tenantId) return [];
   }
 
-  const listed = (modalities ?? {}) as Record<string, ListedModality>;
-  return Object.keys(listed)
-    .filter(id => listed[id]?.targetCStoreEnabled === true)
-    .sort()
-    .map(id => ({ modalityId: id, aet: listed[id]?.aet || id }));
+  return ids.sort().flatMap(modalityId => {
+    const entry = modalities[modalityId];
+    if (entry?.targetCStoreEnabled !== true || !modalityId.trim() || !entry.aet?.trim()) return [];
+    return [{ modalityId, aet: entry.aet }];
+  });
 }
 
 /**

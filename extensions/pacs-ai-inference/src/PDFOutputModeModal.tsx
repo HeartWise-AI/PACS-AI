@@ -1,13 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { decodeReportBytes, pdfBlob } from './htmlReport';
 import ReactDOM from 'react-dom';
 import closeIcon from './assets/icons/close-inactive.png';
 import {
   GetInferenceAvailableModelsResponse,
   PredictInferenceModelPDFResponse,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
-import { StoreFileButton } from '@pacs-ai/ui';
 import AddModelFeedback, { type FeedbackReportRef } from './AddModelFeedback';
-import { useWriteToStudy } from './writeToStudy/useWriteToStudy';
 
 interface PDFOutputModeModalProps {
   isOpen: boolean;
@@ -15,9 +14,6 @@ interface PDFOutputModeModalProps {
   data: PredictInferenceModelPDFResponse;
   loading: boolean;
   title: string;
-  modelName?: string;
-  modelVersion?: string;
-  seriesInstanceUIDs?: string;
   selectedInferenceModel?: GetInferenceAvailableModelsResponse | null;
   // The report shown, so a vote on it is linked to its logged run.
   reportRef?: FeedbackReportRef;
@@ -29,50 +25,27 @@ const PDFOutputModeModal: React.FC<PDFOutputModeModalProps> = ({
   data = { pdfBase64: '' },
   loading = false,
   title = '',
-  modelName = '',
-  modelVersion = '',
-  seriesInstanceUIDs = '',
   selectedInferenceModel = null,
   reportRef,
 }) => {
   const [mounted, setMounted] = useState(false);
   const [pdfUrl, setPdfUrl] = useState<string>('');
-  // The model's own PDF, written to the study as it is (PACS-184).
-  const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
-  const writeToStudy = useWriteToStudy();
-
   useEffect(() => {
     setMounted(true);
     return () => setMounted(false);
   }, []);
 
   useEffect(() => {
-    setPdfBlob(null);
-    if (data?.pdfBase64) {
-      try {
-        // convert base64 to Blob
-        const byteCharacters = atob(data.pdfBase64);
-        const byteNumbers = new Array(byteCharacters.length);
-        for (let i = 0; i < byteCharacters.length; i++) {
-          byteNumbers[i] = byteCharacters.charCodeAt(i);
-        }
-        const byteArray = new Uint8Array(byteNumbers);
-        const blob = new Blob([byteArray], { type: 'application/pdf' });
-        setPdfBlob(blob);
-
-        // create URL from Blob
-        const url = URL.createObjectURL(blob);
-        setPdfUrl(url);
-
-        // cleanup function to revoke the URL when component unmounts
-        return () => {
-          URL.revokeObjectURL(url);
-        };
-      } catch (error) {
-        console.error('Error decoding base64 PDF:', error);
-      }
+    setPdfUrl('');
+    if (!data?.pdfBase64) return;
+    try {
+      const url = URL.createObjectURL(pdfBlob(decodeReportBytes(data.pdfBase64)));
+      setPdfUrl(url);
+      return () => URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('Error decoding base64 PDF:', error);
     }
-  }, [data]);
+  }, [data?.pdfBase64]);
 
   const handleClose = useCallback(() => {
     if (onClose) {
@@ -129,14 +102,6 @@ const PDFOutputModeModal: React.FC<PDFOutputModeModalProps> = ({
                     reportRef={reportRef}
                   />
                 )}
-                <StoreFileButton
-                  file={pdfBlob}
-                  modelName={modelName}
-                  modelVersion={modelVersion}
-                  destinations={writeToStudy.destinations}
-                  blockedBy={loading || !pdfBlob ? 'loading' : writeToStudy.blockedBy}
-                  seriesInstanceUIDs={seriesInstanceUIDs}
-                />
               </div>
             </div>
             <div className="h-[calc(100vh-300px)] space-y-4 overflow-y-auto">

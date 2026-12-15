@@ -12,6 +12,10 @@ type ReadStorage = Pick<Storage, 'getItem'>;
 type WriteStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
 export interface SourceModalityEntry {
+  modalityId?: string;
+  tenantId?: string;
+  aet?: string;
+  targetCStoreEnabled?: boolean;
   allowMove?: boolean;
   targetCMoveEnabled?: boolean;
 }

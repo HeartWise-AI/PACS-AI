@@ -11,8 +11,11 @@ interface HTTPResponse<T> {
   data: T;
 }
 
+// A stalled GET must release the shared poll so other exams can progress.
+const pollOptions = { timeout: 30_000 };
+
 export interface ViewerResultsHTTPClient {
-  get<T>(url: string): Promise<HTTPResponse<T>>;
+  get<T>(url: string, options?: { timeout: number }): Promise<HTTPResponse<T>>;
   post<T>(url: string, body?: unknown): Promise<HTTPResponse<T>>;
   delete?<T>(url: string): Promise<HTTPResponse<T>>;
 }
@@ -298,7 +301,8 @@ export function createViewerResultsRepository(
       let body: unknown;
       try {
         const response = await client.get<unknown>(
-          `/v1/inference/worklist/studies/${encodedStudyInstanceUID}/latest-results`
+          `/v1/inference/worklist/studies/${encodedStudyInstanceUID}/latest-results`,
+          pollOptions
         );
         body = unwrap(response.data);
       } catch (error: unknown) {
@@ -429,7 +433,7 @@ export function createViewerResultsRepository(
       const path = `/v1/inference/processing/runs/${encodedIdentifier(runId, 'Processing run ID')}`;
       let body: unknown;
       try {
-        const response = await client.get<unknown>(path);
+        const response = await client.get<unknown>(path, pollOptions);
         body = unwrap(response.data);
       } catch (error: unknown) {
         throw requestError(error, 'Unable to load the model run status.');

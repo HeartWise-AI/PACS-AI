@@ -4,12 +4,12 @@ import { env, referenceStudies, usStudies, xaStudies, type ReferenceStudy } from
 import { ensureStudyLocal } from './support/studies';
 import { apiCall } from './support/api';
 import { firstDifference, goldenRuns, normaliseResultText, type GoldenRun } from './support/golden';
-import { PREVIOUS_RESULT, RESULT_DRAWER, menuModels, openAiMenu, openViewer } from './support/viewer';
+import { chooseModelSeries, modelRow, RESULT_DRAWER, menuModels, openAiMenu, openViewer } from './support/viewer';
 
 /**
  * F5 — run a model from the viewer — and the owner's 1:1 requirement: for each
- * reference study and model, the same clicks as the reference run (Rerun or
- * Apply -> "Select first N" with N = min(model maximum, available) -> Apply)
+ * reference study and model, the same clicks as the reference run (Choose series ->
+ * "Select first N" with N = min(model maximum, available) -> Run)
  * must send the same seriesInstanceUIDs in the same order and render the same
  * result text as the golden output, apart from the run timestamp.
  *
@@ -21,6 +21,8 @@ import { PREVIOUS_RESULT, RESULT_DRAWER, menuModels, openAiMenu, openViewer } fr
 
 const RUN_TIMEOUT_MS = 12 * 60_000;
 const SERIES_DIALOG = '[role="dialog"][aria-labelledby="modal-title"]';
+const SERIES_STATUS = '[data-testid="select-series-status"]';
+const SERIES_APPLY = '[data-testid="select-series-apply"]';
 const CLASSIFIER = /DeepCoro_CLIP_ProcedureViewClassifier/;
 
 const list = (value: string) =>
@@ -54,24 +56,16 @@ async function pauseForGpuGroup(): Promise<void> {
   }
 }
 
-async function openSeriesDialogFor(page: Page, model: { kind: 'rerun' | 'apply'; name: string }): Promise<void> {
-  if (model.kind === 'rerun') {
-    const row = page.locator(PREVIOUS_RESULT).filter({ hasText: model.name }).first();
-    await row.getByRole('button', { name: /^Rerun$/ }).click();
-    // The row turns into "uses quota … Cancel / Rerun".
-    await row.getByRole('button', { name: /^Rerun$/ }).click();
-  } else {
-    await page.locator('li', { has: page.getByText(`Apply ${model.name}`, { exact: true }) }).first().click();
-  }
-  await expect(page.locator(SERIES_DIALOG).getByText(/Maximum: .* available/)).toBeVisible({ timeout: 60_000 });
-}
-
 async function selectionInfo(page: Page) {
-  const text = await page.locator(SERIES_DIALOG).getByText(/Maximum: .* available/).innerText();
-  const m = text.match(/(\d+) selected · Maximum:\s*(\d+|No limit) · (\d+) available/);
-  if (!m) throw new Error(`unexpected selection status "${text}"`);
-  const maximum = m[2] === 'No limit' ? Number.POSITIVE_INFINITY : Number(m[2]);
-  return { selected: Number(m[1]), maximum, available: Number(m[3]) };
+  const status = page.locator(SERIES_DIALOG).locator(SERIES_STATUS);
+  const { maximum, available } = await status.evaluate(node => (node as HTMLElement).dataset);
+  const count = (raw?: string) => {
+    if (!raw || !/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
+      throw new Error('Missing or invalid series count');
+    }
+    return Number(raw);
+  };
+  return { maximum: maximum === '' ? Infinity : count(maximum), available: count(available) };
 }
 
 async function readRenderedResult(page: Page, golden: GoldenRun): Promise<string> {
@@ -79,10 +73,7 @@ async function readRenderedResult(page: Page, golden: GoldenRun): Promise<string
   if (!(await drawer.isVisible().catch(() => false))) {
     // Not opened by the finished run: open the latest result as the reference capture did.
     await openAiMenu(page);
-    await page
-      .locator(PREVIOUS_RESULT)
-      .filter({ hasText: golden.model })
-      .first()
+    await modelRow(page, golden.model)
       .getByRole('button', { name: /^View result/ })
       .click();
   }
@@ -119,7 +110,7 @@ test.describe('model picker and series selection', () => {
     expect(offered.some(m => CLASSIFIER.test(m.name)), 'procedure view classifier offered').toBe(true);
 
     const first = offered.find(m => !CLASSIFIER.test(m.name))!;
-    await openSeriesDialogFor(page, first);
+    await chooseModelSeries(page, first);
     const dialog = page.locator(SERIES_DIALOG);
     await expect(dialog.locator('#first-series-count')).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Select', exact: true })).toBeVisible();
@@ -140,7 +131,7 @@ test.describe('model picker and series selection', () => {
     const offered = await menuModels(page);
     const panEcho = offered.find(m => /^PanEcho /.test(m.name));
     expect(panEcho, 'PanEcho offered for the echo study').toBeTruthy();
-    await openSeriesDialogFor(page, panEcho!);
+    await chooseModelSeries(page, panEcho!);
     await page.locator(SERIES_DIALOG).getByRole('button', { name: 'Cancel', exact: true }).click();
   });
 });
@@ -164,7 +155,7 @@ for (const tag of studiesWithRuns) {
         await openAiMenu(page);
         const model = (await menuModels(page)).find(m => m.name === golden.model);
         expect(model, `${golden.model} offered in the AI menu`).toBeTruthy();
-        await openSeriesDialogFor(page, model!);
+        await chooseModelSeries(page, model!);
 
         const info = await selectionInfo(page);
         if (golden.selection) {
@@ -183,7 +174,7 @@ for (const tag of studiesWithRuns) {
         const dialog = page.locator(SERIES_DIALOG);
         await dialog.locator('#first-series-count').fill(String(n));
         await dialog.getByRole('button', { name: 'Select', exact: true }).click();
-        await expect(dialog.getByText(new RegExp(`^${n} selected · `))).toBeVisible();
+        await expect(dialog.locator(SERIES_STATUS)).toHaveAttribute('data-selected', String(n));
 
         const runUrls: string[] = [];
         page.on('response', r => {
@@ -192,7 +183,9 @@ for (const tag of studiesWithRuns) {
         // The run request is held until its input is checked: a request that
         // differs from the reference is aborted, so no GPU time is spent on
         // a run that could not be compared.
+        const reference = golden.seriesInstanceUIDs;
         let sent: string[] | null = null;
+        let matches = false;
         const runPath = /\/inference\/worklist\/studies\/[^/]+\/models\/[^/]+\/run$/;
         await page.route(
           url => runPath.test(url.pathname),
@@ -203,28 +196,25 @@ for (const tag of studiesWithRuns) {
             // order of the series sent to a model followed network completion
             // and changed from run to run (STATUS.md, P3.3a), so only the set
             // is reproducible. A different set is not run (no GPU time).
-            const reference = golden.seriesInstanceUIDs;
-            const same =
-              !reference ||
-              (!!sent && sent.length === reference.length && sent.every(u => reference.includes(u)));
-            return same ? route.continue() : route.abort('blockedbyclient');
+            const exam = new URL(route.request().url()).pathname.split('/').at(-4);
+            matches = decodeURIComponent(exam ?? '') === study.uid &&
+              !!sent && sent.length === n && new Set(sent).size === n &&
+              (!reference || (sent.length === reference.length && sent.every(uid => reference.includes(uid))));
+            return matches ? route.continue() : route.abort('blockedbyclient');
           }
         );
+        const applyButton = dialog.locator(SERIES_APPLY);
+        await expect(applyButton).toHaveText('Run');
         const runRequest = page.waitForRequest(
           (r: Request) => r.method() === 'POST' && runPath.test(new URL(r.url()).pathname),
           { timeout: 60_000 }
         );
-        await dialog.getByRole('button', { name: 'Apply', exact: true }).click();
+        await applyButton.click();
         const request = await runRequest;
         await expect.poll(() => sent !== null, { timeout: 10_000 }).toBe(true);
-        if (golden.seriesInstanceUIDs) {
-          // Compared without printing the UIDs.
-          const reference = golden.seriesInstanceUIDs;
-          const sentList = sent as string[] | null;
-          const sameSet = !!sentList && sentList.length === reference.length && sentList.every(u => reference.includes(u));
-          expect(sentList?.length, 'number of series sent').toBe(reference.length);
-          expect(sameSet, 'request carries the reference series').toBe(true);
-          if (JSON.stringify(sentList) !== JSON.stringify(reference)) {
+        expect(matches, 'request carries the chosen exam and unique reference series').toBe(true);
+        if (reference) {
+          if (JSON.stringify(sent) !== JSON.stringify(reference)) {
             test.info().annotations.push({
               type: 'note',
               description: 'same series as the reference, in another order (3.11 sent them in network completion order)',

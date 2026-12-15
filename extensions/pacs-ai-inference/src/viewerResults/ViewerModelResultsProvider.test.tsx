@@ -325,6 +325,16 @@ describe('ViewerModelResultsProvider', () => {
       completedAt: '2026-11-13T10:00:00Z',
       trigger: 'VIEWER_REQUEST',
     });
+    // A slower menu refresh must not replace the poll's newer result.
+    let finishRefresh: (rows: ViewerModelResult[]) => void;
+    repo.loadLatestResults.mockReturnValueOnce(
+      new Promise<ViewerModelResult[]>(resolve => {
+        finishRefresh = resolve;
+      })
+    );
+    await act(async () => {
+      void context!.refreshLatestResults();
+    });
     repo.loadLatestResults.mockResolvedValue([newer]);
     await act(async () => {
       jest.advanceTimersByTime(1000);
@@ -332,6 +342,9 @@ describe('ViewerModelResultsProvider', () => {
     await flush();
 
     expect(context!.getPendingRun(model)).toBeNull();
+    await act(async () => {
+      finishRefresh!([result({ runId: 'old' })]);
+    });
     expect(context!.getLatestResult(model)?.runId).toBe('run-2');
     const notice = oneByTestId('viewer-model-result-ready-view');
     await act(async () => {
@@ -339,6 +352,34 @@ describe('ViewerModelResultsProvider', () => {
     });
     expect(context!.openedResult?.result.runId).toBe('run-2');
     expect(oneByTestId('drawer')).toBeTruthy();
+  });
+
+  test('a slow poll cannot overwrite a newer menu refresh', async () => {
+    jest.useFakeTimers();
+    let finishPoll: (rows: ViewerModelResult[]) => void;
+    const repo = repository({
+      runModel: jest.fn().mockResolvedValue({ runId: 'run-2', executionId: 'execution-2' }),
+    });
+    await render(repo);
+    await act(async () => {
+      await context!.startManagedRun({ model });
+    });
+    repo.loadLatestResults.mockReturnValueOnce(
+      new Promise<ViewerModelResult[]>(resolve => {
+        finishPoll = resolve;
+      })
+    );
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+    repo.loadLatestResults.mockResolvedValue([result({ runId: 'newer' })]);
+    await act(async () => {
+      await context!.refreshLatestResults();
+    });
+    await act(async () => {
+      finishPoll!([result({ runId: 'older' })]);
+    });
+    expect(context!.getLatestResult(model)?.runId).toBe('newer');
   });
 
   test('opens, minimizes and closes a result', async () => {
@@ -483,6 +524,49 @@ describe('ViewerModelResultsProvider', () => {
       });
       return () => outcome;
     }
+
+    test('a simultaneous upload result cannot replace the foreground report', async () => {
+      const upload = { ...model, modelName: 'Other', containerId: 'other', modelId: 'other' };
+      const repo = repository({
+        runModel: jest
+          .fn()
+          .mockResolvedValueOnce(startedRun)
+          .mockResolvedValueOnce({
+            ...startedRun,
+            runId: 'auto',
+            executionId: 'auto',
+            modelName: 'Other',
+          }),
+      });
+      await start(repo);
+      await act(async () => {
+        await context!.startManagedRun({ model: upload, openWhenReady: true });
+      });
+      repo.loadLatestResults.mockResolvedValue([
+        newer,
+        { ...newer, runId: 'auto', executionId: 'auto', modelName: 'Other' },
+      ]);
+      await tick(1000);
+      expect(context!.openedResult?.result.executionId).toBe('execution-2');
+      expect(readyNotices()).toHaveLength(1);
+    });
+
+    test('dismiss before an unsupported run response never falls back to direct predict', async () => {
+      let reject: (error: unknown) => void;
+      const repo = repository({
+        runModel: jest.fn().mockReturnValue(
+          new Promise((_, fail) => {
+            reject = fail;
+          })
+        ),
+      });
+      const outcome = await start(repo);
+      act(() => context!.dismissForegroundRun());
+      await act(async () => {
+        reject!(new ViewerResultsRequestError('missing', 404));
+      });
+      expect(outcome()).toEqual({ status: 'dismissed' });
+    });
 
     test('sends the selected series, waits without a toast and opens the result when ready', async () => {
       const repo = repository({ runModel: jest.fn().mockResolvedValue(startedRun) });
@@ -826,6 +910,9 @@ describe('ViewerModelResultsProvider', () => {
 
       expect(context!.latestResultsStatus).toBe('ready');
       expect(context!.getLatestResult(model, '4.5.6')?.runId).toBe('run-2');
+      expect(context!.getLatestResultsStatus('1.2.3')).toBe('error');
+      expect(context!.getLatestResultsStatus('4.5.6')).toBe('ready');
+      expect(context!.getLatestResultsStatus('unknown')).toBe('idle');
     });
 
     it('loads comparison exam results published to study context after the viewer opens', async () => {

@@ -1,4 +1,5 @@
 {
+  "UploadIncomplete": "Some files failed. Check the study before running AI.",
   "BasicViewer": "Basic Viewer",
   "DICOM Modality": "DICOM Modality",
   "OrthancServiceProgress": "Syncing Orthanc Images...",
@@ -479,5 +480,7 @@
   "UploadExamType": "Exam type",
   "UploadExamTypeAuto": "Detect automatically",
   "UploadChosenModality": "Exam type: {{type}} (chosen)",
-  "StudyDetails": "Study details"
+  "StudyDetails": "Study details",
+  "ProcessingEarlierRuns": "Earlier runs ({{count}})",
+  "ProcessingLatestRun": "Latest AI run"
 }

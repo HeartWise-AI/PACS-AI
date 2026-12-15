@@ -308,26 +308,20 @@ const inferenceRepository = {
         throw response?.data !== undefined ? response.data : object;
       });
   },
-  /**
-   * Get model feedback by model ID
-   *
-   * @param   {GetModelFeedbackByModelIDRequest}  request
-   *
-   * @return  {Promise<APIResponse><GetModelFeedbackByModelIDResponse>}
-   */
+  /** Null means the user has not voted yet. Other lookup failures must block edits. */
   async GetModelFeedbackByModelID(
     request: GetModelFeedbackByModelIDRequest
-  ): Promise<APIResponse<GetModelFeedbackByModelIDResponse>> {
+  ): Promise<APIResponse<GetModelFeedbackByModelIDResponse | null>> {
     return Api()
       .get(`/v1/inference/model/${request.modelId}/feedback`, {
         params: request.executionId ? { executionId: request.executionId } : undefined,
       })
-      .then((response: AxiosResponse<APIResponse<GetModelFeedbackByModelIDResponse>>) => {
-        const { data } = response;
-        return data;
-      })
+      .then((response: AxiosResponse<APIResponse<GetModelFeedbackByModelIDResponse>>) => response.data)
       .catch((error: AxiosError<ErrorAPIResponse>) => {
         const { response } = error;
+        if (response?.status === 404 && response.data?.errorCode === 'MISSING_RECORD') {
+          return { success: true, message: '', data: null };
+        }
         throw response?.data !== undefined ? response.data : object;
       });
   },

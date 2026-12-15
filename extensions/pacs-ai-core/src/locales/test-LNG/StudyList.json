@@ -366,5 +366,7 @@
   "OpenStudyRetrieveFailed": "Test OpenStudyRetrieveFailed",
   "OpenStudyTimedOut": "Test OpenStudyTimedOut",
   "OpenStudyTryAgain": "Test OpenStudyTryAgain",
-  "OpenStudyBackToList": "Test OpenStudyBackToList"
+  "OpenStudyBackToList": "Test OpenStudyBackToList",
+  "ProcessingEarlierRuns": "Test Earlier runs ({{count}})",
+  "ProcessingLatestRun": "Test Latest AI run"
 }

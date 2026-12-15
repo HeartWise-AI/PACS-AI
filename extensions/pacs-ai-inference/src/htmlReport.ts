@@ -18,9 +18,14 @@ export const WEBAPP_IFRAME_SANDBOX = [
   'allow-downloads',
 ].join(' ');
 
+export function decodeReportBytes(encoded: string) {
+  return Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+}
+
+export function pdfBlob(bytes: Uint8Array): Blob {
+  return new Blob([bytes], { type: 'application/pdf' });
+}
+
 export function decodeBase64HTML(htmlBase64: string): string {
-  // Decode base64 to binary string, then convert to Uint8Array more efficiently
-  const binaryString = atob(htmlBase64);
-  const bytes = Uint8Array.from(binaryString, char => char.charCodeAt(0));
-  return new TextDecoder('utf-8').decode(bytes);
+  return new TextDecoder().decode(decodeReportBytes(htmlBase64));
 }

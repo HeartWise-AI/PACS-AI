@@ -1462,28 +1462,7 @@ function WorkList() {
                                 }
                                 className="border-primary rounded-bl-lg rounded-br-lg border-l-[3px] px-4 py-4"
                               >
-                                {showStudyProcessing && (
-                                  <StudyProcessingAttention
-                                    studyInstanceUID={row.studyInstanceUID}
-                                  />
-                                )}
-                                {showStudyProcessing && showStudyProcessingRunHistory && (
-                                  <StudyProcessingRunHistoryPanel
-                                    studyInstanceUID={row.studyInstanceUID}
-                                    canReprocessStudy={canReprocessStudy}
-                                    reprocessingDisabled={showStudyProcessingFixtures}
-                                    refreshVisibleStudySnapshot={
-                                      retryVisibleStudyProcessingSnapshot
-                                    }
-                                    runHistoryTransport={
-                                      showStudyProcessingFixtures
-                                        ? undefined
-                                        : restRunHistoryTransport
-                                    }
-                                    onSelectExecutionResult={modelExecutionResultViewer.open}
-                                  />
-                                )}
-                                <div className="mt-4 flex items-center gap-3 border-t border-white/5 pt-4">
+                                <div className="mb-4 flex items-center gap-3 border-b border-white/5 pb-4">
                                   <h1 className="text-lg text-white text-opacity-70">
                                     {t('Tools')}
                                   </h1>
@@ -1521,6 +1500,27 @@ function WorkList() {
                                     {t('Segmentation')}
                                   </Button>
                                 </div>
+                                {showStudyProcessing && (
+                                  <StudyProcessingAttention
+                                    studyInstanceUID={row.studyInstanceUID}
+                                  />
+                                )}
+                                {showStudyProcessing && showStudyProcessingRunHistory && (
+                                  <StudyProcessingRunHistoryPanel
+                                    studyInstanceUID={row.studyInstanceUID}
+                                    canReprocessStudy={canReprocessStudy}
+                                    reprocessingDisabled={showStudyProcessingFixtures}
+                                    refreshVisibleStudySnapshot={
+                                      retryVisibleStudyProcessingSnapshot
+                                    }
+                                    runHistoryTransport={
+                                      showStudyProcessingFixtures
+                                        ? undefined
+                                        : restRunHistoryTransport
+                                    }
+                                    onSelectExecutionResult={modelExecutionResultViewer.open}
+                                  />
+                                )}
                               </td>
                             </tr>
                           )}
