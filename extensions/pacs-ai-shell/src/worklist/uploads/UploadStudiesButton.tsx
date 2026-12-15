@@ -53,7 +53,7 @@ interface UploadItem {
   status: FileStatus;
   /** Set for plain images: converted into this study before upload. */
   image?: { study: UploadStudyIds; instanceNumber: number; modality: string };
-  /** Set for PDFs: converted into an Encapsulated PDF (DOC) study before upload. */
+  /** Set for validated ECG PDFs: converted into an Encapsulated PDF (ECG) study before upload. */
   pdf?: { study: UploadStudyIds; instanceNumber: number };
 }
 
@@ -108,7 +108,7 @@ function prepareDicomOrNull(
  * first image (DX if unreadable).
  */
 async function detectBatchModality(files: File[], chosen: UploadModality | null): Promise<string> {
-  // DOC is for Encapsulated PDFs; Secondary Capture images keep an imaging modality.
+  // DOC is not an imaging modality for generated Secondary Capture instances.
   if (chosen && chosen !== 'DOC') {
     return chosen;
   }
@@ -271,7 +271,7 @@ export function UploadStudiesButton({
       setStudies([]);
       setImageModality(null);
       setBatchHasPdf(hasPdfs);
-      // DOC applies to PDFs/DICOM; for image-only batches fall back to auto-detect display.
+      // DOC applies only to existing document DICOMs; image-only batches fall back to auto-detect.
       setBatchExamType(chosen === 'DOC' && hasImages && !hasPdfs ? 'auto' : chosen);
       setRunning(true);
       const detected = hasImages ? await detectBatchModality(files, chosenModality) : null;
@@ -786,7 +786,7 @@ export function UploadStudiesButton({
                 {batchExamType === 'auto'
                   ? imageModality === PDF_MODALITY
                     ? t('UploadDetectedPdf', {
-                        defaultValue: 'PDF: Encapsulated document (DOC), anonymous study',
+                        defaultValue: 'PDF: Encapsulated ECG document (ECG), anonymous study',
                       })
                     : t('UploadDetectedModality', {
                         type: t(modalityLabel(imageModality).key, {

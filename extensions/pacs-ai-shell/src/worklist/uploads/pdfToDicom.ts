@@ -1,5 +1,5 @@
 /**
- * Turns a PDF into a DICOM Encapsulated PDF Storage file (modality DOC) so it
+ * Turns a validated ECG PDF into a DICOM Encapsulated PDF Storage file (modality ECG) so it
  * can be uploaded like any study. Attributes mirror study-service
  * `pdf_to_dicom()` (cardio-agent): SOP Class Encapsulated PDF, MIME
  * application/pdf, ConversionType WSD, BurnedInAnnotation YES. The patient is
@@ -20,7 +20,7 @@ import {
 } from './imageToDicom';
 
 export const ENCAPSULATED_PDF_SOP_CLASS = '1.2.840.10008.5.1.4.1.1.104.1';
-export const PDF_MODALITY = 'DOC' as const;
+export const PDF_MODALITY = 'ECG' as const;
 
 const IMPLEMENTATION_CLASS_UID = '2.25.92173865319404527718011524634728812001';
 const IMPLEMENTATION_VERSION = 'PACSAI_UPLOAD';

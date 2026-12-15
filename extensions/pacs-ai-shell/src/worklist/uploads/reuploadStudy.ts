@@ -56,7 +56,7 @@ async function imagesModality(files: File[]): Promise<ImageModality | null> {
  * deleted back INTO the same study: DICOM files are de-identified as on the
  * first upload but keep the study's UID, plain images become Secondary
  * Captures of that study, and supported vector ECG PDFs become Encapsulated
- * PDF (DOC) of that study (validated and page-text scrubbed). Other PDFs are
+ * ECG PDF of that study (validated, page-text scrubbed, and encapsulated with modality ECG). Other PDFs are
  * rejected. The gateway accepts it as the continuation of the user's own
  * upload, so the study's AI results open with images again.
  */
