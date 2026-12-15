@@ -252,3 +252,53 @@ describe('ecgPdf /Rotate 90 page geometry', () => {
     await acceptEcgPdf(cleaned);
   });
 });
+
+describe('ecgPdf Codex review hardening', () => {
+  it('does not keep PHI that shares a text run with scale tokens', async () => {
+    const pdf = syntheticValidEcgPdf({
+      extraText: [{ text: 'Synthetic Patient EXAMPLE 25 mm/s 10 mm/mV', x: 40, y: 40 }],
+    });
+    const result = await prepareEcgPdfForUpload(toBuffer(pdf), true);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const after = new TextDecoder('latin1').decode(result.pdf);
+      expect(after).not.toContain('Synthetic Patient');
+      expect(after).not.toContain('EXAMPLE');
+      expect(after).toContain('25 mm/s');
+    }
+  });
+
+  it('inherits /Resources and MediaBox from a parent /Pages node', async () => {
+    const pdf = syntheticValidEcgPdf({ inheritedPageAttrs: true });
+    const text = new TextDecoder('latin1').decode(pdf);
+    expect(text).toMatch(/\/Type\s*\/Pages[\s\S]*?\/Resources/);
+    // Leaf page must not redefine Resources.
+    expect(text).toMatch(/\/Type\s*\/Page\s*\/Parent[\s\S]*?\/Contents/);
+
+    const accepted = await acceptEcgPdf(pdf);
+    expect(accepted.speedMmS).toBe(25);
+    expect(accepted.labels.some(l => l.name === 'V1')).toBe(true);
+  });
+
+  it('samples Bézier traces so anonymize does not flatten to endpoints', async () => {
+    const countDarkPts = (strokes: Awaited<ReturnType<typeof walkPage>>['strokes']) =>
+      strokes.filter(s => Math.max(...s.rgb) <= 0.35).reduce((n, s) => n + s.points.length, 0);
+
+    const lineAccepted = await acceptEcgPdf(syntheticValidEcgPdf());
+    const curvePdf = syntheticValidEcgPdf({ curveTraces: true });
+    expect(new TextDecoder('latin1').decode(curvePdf)).toMatch(/\sc\s/);
+    const curveAccepted = await acceptEcgPdf(curvePdf);
+
+    const linePts = countDarkPts(lineAccepted.strokes);
+    const curvePts = countDarkPts(curveAccepted.strokes);
+    // Endpoint-only would match line density; sampling yields many more points.
+    expect(curvePts).toBeGreaterThan(linePts * 5);
+
+    const cleaned = anonymizeAcceptedEcgPdf(curveAccepted);
+    await acceptEcgPdf(cleaned);
+    const reader = await PdfReader.open(cleaned);
+    const doc = await reader.loadDocument();
+    const { strokes } = await walkPage(reader, doc.pages[0]);
+    expect(countDarkPts(strokes)).toBeGreaterThan(linePts * 5);
+  });
+});

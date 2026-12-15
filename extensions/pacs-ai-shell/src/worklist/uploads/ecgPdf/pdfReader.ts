@@ -373,20 +373,20 @@ function asRef(v: PdfValue | undefined): PdfRef | null {
   return v instanceof PdfRef ? v : null;
 }
 
-function boxOf(
-  dict: PdfDict,
-  key: string,
-  fallback?: [number, number, number, number]
-): [number, number, number, number] {
+function optionalBox(dict: PdfDict, key: string): [number, number, number, number] | undefined {
   const arr = asArray(dict[key]);
   if (arr && arr.length === 4 && arr.every(x => typeof x === 'number')) {
     return arr as [number, number, number, number];
   }
-  if (fallback) {
-    return fallback;
-  }
-  throw new EcgPdfError('page lacks a MediaBox');
+  return undefined;
 }
+
+type InheritedPageAttrs = {
+  mediabox?: [number, number, number, number];
+  cropbox?: [number, number, number, number];
+  rotate?: number;
+  resources?: PdfDict | null;
+};
 
 export class PdfReader {
   private entries: Map<number, XRefEntry>;
@@ -590,26 +590,40 @@ export class PdfReader {
     return value;
   }
 
-  private async collectPages(node: PdfValue, out: PdfPage[]): Promise<void> {
+  private async collectPages(
+    node: PdfValue,
+    out: PdfPage[],
+    inherited: InheritedPageAttrs = {}
+  ): Promise<void> {
     const resolved = node instanceof PdfRef ? this.resolve(node) : node;
     const dict = asDict(resolved as PdfValue);
     if (!dict) {
       return;
     }
     const type = asName(dict.Type);
+    const resourcesHere = asDict(this.deref(dict.Resources) as PdfValue);
+    const nextInherited: InheritedPageAttrs = {
+      mediabox: optionalBox(dict, 'MediaBox') ?? inherited.mediabox,
+      cropbox: optionalBox(dict, 'CropBox') ?? inherited.cropbox,
+      rotate: asNumber(dict.Rotate) ?? inherited.rotate,
+      resources: resourcesHere ?? inherited.resources,
+    };
     if (type === 'Pages') {
       const kids = asArray(dict.Kids) ?? [];
       for (const kid of kids) {
-        await this.collectPages(kid, out);
+        await this.collectPages(kid, out, nextInherited);
       }
       return;
     }
     if (type === 'Page' || dict.Contents !== undefined || dict.MediaBox !== undefined) {
-      const mediabox = boxOf(dict, 'MediaBox', [0, 0, 612, 792]);
-      const cropbox = boxOf(dict, 'CropBox', mediabox);
-      const rotate = asNumber(dict.Rotate) ?? 0;
-      const resourcesRaw = this.deref(dict.Resources);
-      const resources = asDict(resourcesRaw as PdfValue) ?? null;
+      const mediabox =
+        optionalBox(dict, 'MediaBox') ?? inherited.mediabox ?? ([0, 0, 612, 792] as const);
+      const cropbox =
+        optionalBox(dict, 'CropBox') ??
+        inherited.cropbox ??
+        (mediabox as [number, number, number, number]);
+      const rotate = asNumber(dict.Rotate) ?? inherited.rotate ?? 0;
+      const resources = resourcesHere ?? inherited.resources ?? null;
       const contents: PdfStream[] = [];
       const rawContents = this.deref(dict.Contents);
       if (rawContents) {
@@ -624,7 +638,14 @@ export class PdfReader {
           contents.push(rawContents as PdfStream);
         }
       }
-      out.push({ dict, mediabox, cropbox, rotate, resources, contents });
+      out.push({
+        dict,
+        mediabox: mediabox as [number, number, number, number],
+        cropbox,
+        rotate,
+        resources,
+        contents,
+      });
     }
   }
 

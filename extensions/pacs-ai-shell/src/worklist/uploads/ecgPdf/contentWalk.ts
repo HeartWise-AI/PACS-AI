@@ -325,6 +325,28 @@ function numbers(operands: PdfValue[], n: number): number[] | null {
   return vals;
 }
 
+const CURVE_SAMPLES = 12;
+
+/** Sample a cubic Bézier so anonymize can rebuild as polylines without flattening to endpoints. */
+function sampleCubic(
+  p0: [number, number],
+  p1: [number, number],
+  p2: [number, number],
+  p3: [number, number]
+): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (let i = 1; i <= CURVE_SAMPLES; i += 1) {
+    const t = i / CURVE_SAMPLES;
+    const u = 1 - t;
+    const uu = u * u;
+    const tt = t * t;
+    const x = uu * u * p0[0] + 3 * uu * t * p1[0] + 3 * u * tt * p2[0] + tt * t * p3[0];
+    const y = uu * u * p0[1] + 3 * uu * t * p1[1] + 3 * u * tt * p2[1] + tt * t * p3[1];
+    out.push([x, y]);
+  }
+  return out;
+}
+
 export async function walkPage(
   reader: PdfReader,
   page: PdfPage,
@@ -531,7 +553,24 @@ export async function walkPage(
       } else if (op === 'c' || op === 'v' || op === 'y') {
         const values = numbers(operands, op === 'c' ? 6 : 4);
         if (values && cur.length) {
-          cur.push(user(values[values.length - 2], values[values.length - 1]));
+          const p0 = cur[cur.length - 1];
+          let p1: [number, number];
+          let p2: [number, number];
+          let p3: [number, number];
+          if (op === 'c') {
+            p1 = user(values[0], values[1]);
+            p2 = user(values[2], values[3]);
+            p3 = user(values[4], values[5]);
+          } else if (op === 'v') {
+            p1 = p0;
+            p2 = user(values[0], values[1]);
+            p3 = user(values[2], values[3]);
+          } else {
+            p1 = user(values[0], values[1]);
+            p3 = user(values[2], values[3]);
+            p2 = p3;
+          }
+          cur.push(...sampleCubic(p0, p1, p2, p3));
         }
       } else if (op === 'h') {
         if (cur.length > 1) {

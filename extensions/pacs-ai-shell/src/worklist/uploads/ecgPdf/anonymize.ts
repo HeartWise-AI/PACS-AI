@@ -35,6 +35,11 @@ function strokeOps(stroke: Stroke): string {
 /** Common printed scale numerics only — not arbitrary ≤4-digit numbers (HR, etc.). */
 const SCALE_NUMBER = /^(5|10|20|25|50)([.,]0+)?$/;
 
+/**
+ * Keep only whole runs that are lead labels or scale-only.
+ * A run that mixes scale tokens with other text (e.g. a name + "25 mm/s")
+ * is refused so adjacent PHI cannot ride along.
+ */
 function isAllowlistedText(text: string): boolean {
   const t = text.trim();
   if (!t) {
@@ -43,19 +48,24 @@ function isAllowlistedText(text: string): boolean {
   if (LEAD_LABEL.test(t)) {
     return true;
   }
-  SPEED_RE.lastIndex = 0;
-  GAIN_RE.lastIndex = 0;
-  // A scale fragment or full "25 mm/s  10 mm/mV" line.
-  if (SPEED_RE.test(t) || GAIN_RE.test(t)) {
-    return true;
-  }
   if (SCALE_NUMBER.test(t)) {
     return true;
   }
   if (/^mm\s*\/\s*s$/i.test(t) || /^mm\s*\/\s*mV$/i.test(t)) {
     return true;
   }
-  return false;
+  SPEED_RE.lastIndex = 0;
+  GAIN_RE.lastIndex = 0;
+  const hasSpeed = SPEED_RE.test(t);
+  SPEED_RE.lastIndex = 0;
+  const hasGain = GAIN_RE.test(t);
+  SPEED_RE.lastIndex = 0;
+  GAIN_RE.lastIndex = 0;
+  if (!hasSpeed && !hasGain) {
+    return false;
+  }
+  const leftover = t.replace(SPEED_RE, ' ').replace(GAIN_RE, ' ').replace(/\s+/g, ' ').trim();
+  return leftover === '';
 }
 
 /**

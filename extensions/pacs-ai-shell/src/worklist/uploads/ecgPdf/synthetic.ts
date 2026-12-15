@@ -35,6 +35,10 @@ export interface SyntheticEcgOptions {
    * At Helvetica 10 pt the same x would overrun MediaBox (Mortara-style).
    */
   scaleNearRightEdge?: boolean;
+  /** Draw traces with cubic Bézier (`c`) instead of straight `l` segments. */
+  curveTraces?: boolean;
+  /** Put `/Resources` (and geometry) on the parent `/Pages` node only. */
+  inheritedPageAttrs?: boolean;
 }
 
 const PT_PER_MM = 2.834;
@@ -176,12 +180,29 @@ function buildContent(options: SyntheticEcgOptions): string {
 
     const wave = (t0: number, t1: number, baseline: number, phase: number) => {
       const pts: string[] = [];
-      let first = true;
+      const samples: Array<[number, number]> = [];
       for (let x = originX + t0 * PT_PER_S; x <= originX + t1 * PT_PER_S + 1e-6; x += step) {
         const t = (x - originX) / PT_PER_S;
         const y = baseline + Math.sin(2 * Math.PI * (t + phase) * 1.2) * 3;
-        pts.push(`${xy(x, y, rot)} ${first ? 'm' : 'l'}`);
-        first = false;
+        samples.push([x, y]);
+      }
+      if (!samples.length) {
+        return;
+      }
+      pts.push(`${xy(samples[0][0], samples[0][1], rot)} m`);
+      if (options.curveTraces) {
+        // Cubic segments; control points offset so endpoint-only flattening would diverge.
+        for (let i = 1; i < samples.length; i += 1) {
+          const [x0, y0] = samples[i - 1];
+          const [x1, y1] = samples[i];
+          const mx = (x0 + x1) / 2;
+          const bump = 4;
+          pts.push(`${xy(mx, y0 + bump, rot)} ${xy(mx, y1 + bump, rot)} ${xy(x1, y1, rot)} c`);
+        }
+      } else {
+        for (let i = 1; i < samples.length; i += 1) {
+          pts.push(`${xy(samples[i][0], samples[i][1], rot)} l`);
+        }
       }
       lines.push('0.8 w');
       lines.push(...pts, 'S');
@@ -298,17 +319,27 @@ function wrapPdf(content: string, options: SyntheticEcgOptions): Uint8Array {
   objs.push('1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n');
 
   const pageRefs = pages.map((_, i) => `${3 + i * 2} 0 R`).join(' ');
-  objs.push(`2 0 obj<< /Type /Pages /Kids [${pageRefs}] /Count ${pages.length} >>endobj\n`);
+  const inherit = !!options.inheritedPageAttrs;
+  const pagesResources = inherit
+    ? ` /Resources << /Font << /F1 FONTREF 0 R >> >>` +
+      ` /MediaBox [0 0 ${mediaW.toFixed(2)} ${mediaH.toFixed(2)}]${rotateEntry}`
+    : '';
+  objs.push(
+    `2 0 obj<< /Type /Pages /Kids [${pageRefs}] /Count ${pages.length}${pagesResources} >>endobj\n`
+  );
 
   let next = 3;
   for (let p = 0; p < pages.length; p += 1) {
     const pageObj = next;
     const contentObj = next + 1;
     // Font object number filled after the loop (pages * 2 + 3).
+    const pageGeom = inherit
+      ? ''
+      : ` /MediaBox [0 0 ${mediaW.toFixed(2)} ${mediaH.toFixed(2)}]${rotateEntry}` +
+        ` /Resources << /Font << /F1 FONTREF 0 R >> >>`;
     objs.push(
-      `${pageObj} 0 obj<< /Type /Page /Parent 2 0 R ` +
-        `/MediaBox [0 0 ${mediaW.toFixed(2)} ${mediaH.toFixed(2)}]${rotateEntry} ` +
-        `/Contents ${contentObj} 0 R /Resources << /Font << /F1 FONTREF 0 R >> >> >>endobj\n`
+      `${pageObj} 0 obj<< /Type /Page /Parent 2 0 R${pageGeom} ` +
+        `/Contents ${contentObj} 0 R >>endobj\n`
     );
     const bytes = new TextEncoder().encode(pages[p]);
     objs.push(

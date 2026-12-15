@@ -46,6 +46,8 @@ instead of adding a dependency. FlateDecode uses the browser/Node
 | PNG predictors on xref streams | `/DecodeParms /Predictor` 10–15 (and TIFF 2) after FlateDecode |
 | Object streams (`/ObjStm`) | FlateDecode; streams themselves stay outside ObjStm |
 | Page `/Rotate` | Walker uses display space; anonymizer rebuilds at display MediaBox size (`/Rotate` 0) so portrait+90° carts are not clipped |
+| Inherited page attrs | `/MediaBox`, `/CropBox`, `/Rotate`, `/Resources` from parent `/Pages` |
+| Cubic Bézier (`c`/`v`/`y`) | Sampled into polylines for validation and anonymize rebuild |
 
 ## Anonymization
 
