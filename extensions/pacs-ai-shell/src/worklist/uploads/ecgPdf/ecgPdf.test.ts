@@ -5,6 +5,7 @@ import {
   acceptEcgPdf,
   anonymizeAcceptedEcgPdf,
   displayPageSize,
+  estimateHelveticaWidth,
   prepareEcgPdfForUpload,
   syntheticEcgPdfWithPhi,
   syntheticModernEcgPdf,
@@ -223,6 +224,31 @@ describe('ecgPdf /Rotate 90 page geometry', () => {
         expect(y).toBeLessThanOrEqual(pageH + pad);
       }
     }
+    await acceptEcgPdf(cleaned);
+  });
+
+  it('preserves small font size and keeps a right-edge scale line inside MediaBox', async () => {
+    const pdf = syntheticValidEcgPdf({ rotate90: true, scaleNearRightEdge: true });
+    const accepted = await acceptEcgPdf(pdf);
+    const scaleRun = accepted.texts.find(([t]) => /mm\s*\/\s*s/i.test(t));
+    expect(scaleRun).toBeDefined();
+    const [, scaleX, , , scaleSize] = scaleRun!;
+    expect(scaleSize).toBeCloseTo(8, 0);
+    // At Helvetica 10 pt the original x would overrun the page (the bug).
+    const pageW = displayPageSize(accepted.doc.pages[accepted.pageIndex])[0];
+    expect(scaleX + estimateHelveticaWidth(scaleRun![0].trim(), 10)).toBeGreaterThan(pageW);
+
+    const cleaned = anonymizeAcceptedEcgPdf(accepted);
+    const reader = await PdfReader.open(cleaned);
+    const doc = await reader.loadDocument();
+    const [cleanW] = displayPageSize(doc.pages[0]);
+    const { texts } = await walkPage(reader, doc.pages[0]);
+    const redrawn = texts.find(([t]) => /mm\s*\/\s*s/i.test(t));
+    expect(redrawn).toBeDefined();
+    const [text, x, , , size] = redrawn!;
+    expect(size).toBeLessThan(10);
+    expect(size).toBeCloseTo(8, 0);
+    expect(x + estimateHelveticaWidth(text.trim(), size)).toBeLessThanOrEqual(cleanW - 1);
     await acceptEcgPdf(cleaned);
   });
 });

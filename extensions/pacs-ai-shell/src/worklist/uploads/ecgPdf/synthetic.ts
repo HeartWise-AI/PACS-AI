@@ -30,6 +30,11 @@ export interface SyntheticEcgOptions {
   toUnicodeFont?: boolean;
   /** Portrait MediaBox with /Rotate 90; content drawn for landscape display. */
   rotate90?: boolean;
+  /**
+   * Place the scale line near the right edge at a small font size (~8 pt).
+   * At Helvetica 10 pt the same x would overrun MediaBox (Mortara-style).
+   */
+  scaleNearRightEdge?: boolean;
 }
 
 const PT_PER_MM = 2.834;
@@ -211,9 +216,19 @@ function buildContent(options: SyntheticEcgOptions): string {
   lines.push(`(${encodeShownText('II', options)}) Tj ET`);
 
   const scale = `${SPEED} mm/s  ${GAIN} mm/mV`;
-  lines.push('BT /F1 9 Tf');
-  lines.push(`1 0 0 1 ${xy(40, 24, rot)} Tm`);
-  lines.push(`(${encodeShownText(scale, options)}) Tj ET`);
+  if (options.scaleNearRightEdge) {
+    // ~8 pt, left edge chosen so 10 pt Helvetica would clip past PAGE_W.
+    const scaleSize = 8;
+    const approxWidthAt10 = scale.length * 10 * 0.55;
+    const scaleX = PAGE_W - approxWidthAt10 + 20; // overflows at 10 pt, fits at 8 in subset
+    lines.push(`BT /F1 ${scaleSize} Tf`);
+    lines.push(`1 0 0 1 ${xy(scaleX, 24, rot)} Tm`);
+    lines.push(`(${encodeShownText(scale, options)}) Tj ET`);
+  } else {
+    lines.push('BT /F1 9 Tf');
+    lines.push(`1 0 0 1 ${xy(40, 24, rot)} Tm`);
+    lines.push(`(${encodeShownText(scale, options)}) Tj ET`);
+  }
 
   for (const extra of options.extraText ?? []) {
     // Extra PHI stays Helvetica/latin1 so anonymize can still see raw strings in classic fixtures;

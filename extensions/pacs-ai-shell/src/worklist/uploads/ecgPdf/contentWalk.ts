@@ -29,8 +29,20 @@ export interface Stroke {
   width: number;
 }
 
-/** text, x, y, text-object id (display space). */
-export type TextRun = [string, number, number, number];
+/**
+ * text, x, y, text-object id, effective font size (display space).
+ * Size is Tf size × |Tm × CTM| along the text x-axis (90° rotations preserve magnitude).
+ */
+export type TextRun = [string, number, number, number, number];
+
+/** Effective glyph size in user/display space from Tf size + Tm + CTM. */
+export function effectiveTextSize(fontSize: number, tm: number[], ctm: number[]): number {
+  const sx = fontSize * tm[0];
+  const sy = fontSize * tm[1];
+  const ux = ctm[0] * sx + ctm[2] * sy;
+  const uy = ctm[1] * sx + ctm[3] * sy;
+  return Math.hypot(ux, uy);
+}
 
 interface Budget {
   operations: number;
@@ -365,6 +377,7 @@ export async function walkPage(
       strokeRgb: [number, number, number];
       width: number;
       font: FontDecoder | null;
+      fontSize: number;
       leading: number;
     }> = [];
     let subpaths: Array<Array<[number, number]>> = [];
@@ -373,6 +386,7 @@ export async function walkPage(
     let tlm = [1, 0, 0, 1, 0, 0];
     let leading = 0;
     let font: FontDecoder | null = null;
+    let fontSize = 1;
     let positioned = true;
     textObject += 1;
     let currentTextObject = textObject;
@@ -395,8 +409,9 @@ export async function walkPage(
       const [ux, uy] = user(tm[4], tm[5]);
       const [dx, dy] = toDisplay(ux, uy);
       const piece = parts.join('');
+      const size = effectiveTextSize(fontSize, tm, ctm);
       if (positioned || texts.length === 0) {
-        texts.push([piece, dx, dy, currentTextObject]);
+        texts.push([piece, dx, dy, currentTextObject, size]);
       } else {
         texts[texts.length - 1][0] += piece;
       }
@@ -461,12 +476,16 @@ export async function walkPage(
             fontCache
           );
         }
+        if (typeof operands[1] === 'number' && Number.isFinite(operands[1])) {
+          fontSize = operands[1];
+        }
       } else if (op === 'q') {
         gstack.push({
           ctm: ctm.slice(),
           strokeRgb: [...strokeRgb] as [number, number, number],
           width,
           font,
+          fontSize,
           leading,
         });
       } else if (op === 'Q') {
@@ -476,6 +495,7 @@ export async function walkPage(
           strokeRgb = top.strokeRgb;
           width = top.width;
           font = top.font;
+          fontSize = top.fontSize;
           leading = top.leading;
         }
       } else if (op === 'cm') {

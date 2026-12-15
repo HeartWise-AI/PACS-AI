@@ -59,6 +59,48 @@ function isAllowlistedText(text: string): boolean {
 }
 
 /**
+ * Conservative Helvetica advance estimate (average ~0.5 em; 0.55 leaves margin
+ * for wide glyphs like "W" / "m"). Used to keep redrawn text inside MediaBox.
+ */
+export function estimateHelveticaWidth(text: string, size: number): number {
+  return text.length * size * 0.55;
+}
+
+const PAGE_MARGIN = 2;
+const DEFAULT_FONT_SIZE = 9;
+const MIN_FONT_SIZE = 4;
+
+/**
+ * Fit text into [0, pageW] by shrinking then shifting left if Helvetica would
+ * overrun the right edge (subset fonts are often narrower than Helvetica).
+ */
+export function fitTextInPage(
+  text: string,
+  x: number,
+  size: number,
+  pageW: number
+): { x: number; size: number } {
+  let s = Number.isFinite(size) && size > 0 ? size : DEFAULT_FONT_SIZE;
+  let px = x;
+  const maxRight = pageW - PAGE_MARGIN;
+  let width = estimateHelveticaWidth(text, s);
+  if (px + width > maxRight) {
+    const available = Math.max(maxRight - px, 1);
+    if (width > available) {
+      s = Math.max(MIN_FONT_SIZE, s * (available / width));
+      width = estimateHelveticaWidth(text, s);
+    }
+    if (px + width > maxRight) {
+      px = Math.max(PAGE_MARGIN, maxRight - width);
+    }
+  }
+  if (px < 0) {
+    px = 0;
+  }
+  return { x: px, size: s };
+}
+
+/**
  * Rebuild a single-page vector ECG PDF from accepted strokes + allowlisted text.
  * Throws if Image XObjects are present (cannot scrub burned-in text safely).
  */
@@ -77,11 +119,11 @@ export function anonymizeAcceptedEcgPdf(accepted: EcgPdfAccept): Uint8Array {
   }
 
   // Allowlisted text only (lead labels + scale). Anything else is omitted.
-  const kept: Array<{ text: string; x: number; y: number }> = [];
-  for (const [text, x, y] of accepted.texts) {
+  const kept: Array<{ text: string; x: number; y: number; size: number }> = [];
+  for (const [text, x, y, , size] of accepted.texts) {
     if (isAllowlistedText(text)) {
       if (text.trim()) {
-        kept.push({ text: text.trim(), x, y });
+        kept.push({ text: text.trim(), x, y, size });
       }
     }
   }
@@ -96,13 +138,15 @@ export function anonymizeAcceptedEcgPdf(accepted: EcgPdfAccept): Uint8Array {
       text: `${accepted.speedMmS} mm/s  ${accepted.gainMmMv} mm/mV`,
       x: 40,
       y: 20,
+      size: DEFAULT_FONT_SIZE,
     });
   }
 
-  for (const { text, x, y } of kept) {
+  for (const { text, x, y, size } of kept) {
+    const fitted = fitTextInPage(text, x, size, pageW);
     body.push('BT');
-    body.push('/F1 10 Tf');
-    body.push(`1 0 0 1 ${x.toFixed(3)} ${y.toFixed(3)} Tm`);
+    body.push(`/F1 ${fitted.size.toFixed(3)} Tf`);
+    body.push(`1 0 0 1 ${fitted.x.toFixed(3)} ${y.toFixed(3)} Tm`);
     body.push(`(${escapePdfString(text)}) Tj`);
     body.push('ET');
   }

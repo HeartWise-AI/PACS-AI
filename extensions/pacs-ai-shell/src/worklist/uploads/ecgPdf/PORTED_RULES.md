@@ -57,4 +57,6 @@ Path-drawn “text” (outlines) is a residual limitation: rare on ECG exports.
 Allowlisted text: lead labels; `mm/s` / `mm/mV` (with value); unit fragments;
 **only** common scale numerics `5|10|20|25|50` when shown alone (not arbitrary
 ≤4-digit numbers such as heart rate). If scale pieces are missing after filtering,
-the known accepted speed/gain line is re-emitted.
+the known accepted speed/gain line is re-emitted. Redrawn text reuses the
+walker’s effective font size (Tf × Tm/CTM scale); if Helvetica would still
+overrun the page, size is shrunk and/or x shifted left.
