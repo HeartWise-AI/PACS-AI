@@ -234,6 +234,58 @@ describe('UploadStudiesButton', () => {
     expect(screen.getByTestId('upload-drop-overlay').textContent).toContain(
       'Drop to analyse with AI'
     );
+    expect(screen.getByTestId('upload-drop-overlay').textContent).toContain('PDF');
+  });
+
+  it('converts a PDF to Encapsulated PDF (DOC), warns that PDF text is not scrubbed, and opens it with AI', async () => {
+    withPermissions(['studies.upload']);
+    const onAnalyse = jest.fn();
+    const stored: ArrayBuffer[] = [];
+    mockStoreDicomFile.mockImplementation(async (buffer: ArrayBuffer) => {
+      stored.push(buffer);
+    });
+    const pdfBytes = new TextEncoder().encode('%PDF-1.4\n%%EOF\n');
+    render(
+      <UploadStudiesButton
+        appConfig={enabledConfig}
+        onAnalyse={onAnalyse}
+      />
+    );
+    fireEvent.click(screen.getByText('Upload studies'));
+    expect(screen.getByText(/images \(PNG, JPEG\), or PDF/i)).toBeTruthy();
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: {
+        files: [new File([pdfBytes], 'ecg_report.pdf', { type: 'application/pdf' })],
+      },
+    });
+    await waitFor(() => expect(onAnalyse).toHaveBeenCalledTimes(1));
+    expect(stored).toHaveLength(1);
+    const text = Buffer.from(stored[0]).toString('latin1');
+    expect(text).toContain('1.2.840.10008.5.1.4.1.1.104.1');
+    expect(text).toContain('DOC');
+    expect(text).toContain('application/pdf');
+    expect(text).toContain('%PDF-1.4');
+    expect(text).toContain('ANONYMOUS^UPLOAD');
+    expect(screen.getByTestId('upload-detected-modality').textContent).toContain('PDF');
+    expect(screen.getByTestId('upload-pdf-anonymize-warning').textContent).toMatch(
+      /DICOM tags only/i
+    );
+  });
+
+  it('detects a PDF by %PDF signature even without a .pdf name', async () => {
+    withPermissions(['studies.upload']);
+    const stored: ArrayBuffer[] = [];
+    mockStoreDicomFile.mockImplementation(async (buffer: ArrayBuffer) => {
+      stored.push(buffer);
+    });
+    const pdfBytes = new TextEncoder().encode('%PDF-1.4\n%%EOF\n');
+    render(<UploadStudiesButton appConfig={enabledConfig} />);
+    fireEvent.click(screen.getByText('Upload studies'));
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: { files: [new File([pdfBytes], 'IM0001', { type: '' })] },
+    });
+    await waitFor(() => expect(stored).toHaveLength(1));
+    expect(Buffer.from(stored[0]).toString('latin1')).toContain('DOC');
   });
 
   it('anonymizes DICOM files before upload by default', async () => {

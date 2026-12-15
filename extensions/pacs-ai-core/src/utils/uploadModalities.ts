@@ -1,5 +1,5 @@
 /** Exam types an uploaded study can be given (upload dialog, AI menu). */
-export const UPLOAD_MODALITIES = ['DX', 'CR', 'US', 'XA', 'OT'] as const;
+export const UPLOAD_MODALITIES = ['DX', 'CR', 'US', 'XA', 'DOC', 'OT'] as const;
 
 export type UploadModality = (typeof UPLOAD_MODALITIES)[number];
 
@@ -10,6 +10,7 @@ export const UPLOAD_MODALITY_LABELS: Record<UploadModality, { key: string; defau
     CR: { key: 'UploadModalityCR', defaultValue: 'X-ray (CR)' },
     US: { key: 'UploadModalityUS', defaultValue: 'Ultrasound / echo (US)' },
     XA: { key: 'UploadModalityXA', defaultValue: 'Angiography (XA)' },
+    DOC: { key: 'UploadModalityDOC', defaultValue: 'Document / ECG PDF (DOC)' },
     OT: { key: 'UploadModalityOT', defaultValue: 'Other (OT)' },
   };
 

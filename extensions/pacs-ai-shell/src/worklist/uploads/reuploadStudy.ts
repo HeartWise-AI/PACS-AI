@@ -8,6 +8,7 @@ import {
   secondaryCaptureFile,
   type ImageModality,
 } from './imageToDicom';
+import { encapsulatedPdfFile, isPdfBuffer, isPdfFile } from './pdfToDicom';
 import { anonymizeDicom, newAnonymizationSession } from './anonymizeDicom';
 
 export interface ReuploadResult {
@@ -50,8 +51,9 @@ async function imagesModality(files: File[]): Promise<ImageModality | null> {
  * Uploads the original files of one of the user's uploads whose images were
  * deleted back INTO the same study: DICOM files are de-identified as on the
  * first upload but keep the study's UID, plain images become Secondary
- * Captures of that study. The gateway accepts it as the continuation of the
- * user's own upload, so the study's AI results open with images again.
+ * Captures of that study, PDFs become Encapsulated PDF (DOC) of that study.
+ * The gateway accepts it as the continuation of the user's own upload, so the
+ * study's AI results open with images again.
  */
 export async function reuploadIntoStudy(
   studyInstanceUID: string,
@@ -62,10 +64,12 @@ export async function reuploadIntoStudy(
   const files = fileList.filter(file => file.name.toUpperCase() !== 'DICOMDIR');
   const modality = await imagesModality(files);
   const imageStudy = modality ? { ...newUploadStudy(), studyInstanceUID } : null;
+  const pdfStudy = { ...newUploadStudy(), studyInstanceUID };
   const session = newAnonymizationSession();
   let stored = 0;
   let failed = 0;
   let imageNumber = 0;
+  let pdfNumber = 0;
   const storeOne = async (file: File): Promise<boolean> => {
     let buffer: ArrayBuffer;
     if (imageStudy && modality && isPlainImage(file)) {
@@ -77,10 +81,20 @@ export async function reuploadIntoStudy(
       });
     } else {
       const raw = await readFile(file);
-      if (!isDicomPart10(raw)) {
+      if (isPdfFile(file) || isPdfBuffer(raw)) {
+        if (!isPdfBuffer(raw)) {
+          return false;
+        }
+        buffer = encapsulatedPdfFile(raw, {
+          study: pdfStudy,
+          instanceNumber: ++pdfNumber,
+          description: file.name,
+        });
+      } else if (!isDicomPart10(raw)) {
         return false;
+      } else {
+        buffer = anonymizeDicom(raw, session, { studyInstanceUID });
       }
-      buffer = anonymizeDicom(raw, session, { studyInstanceUID });
     }
     await store(buffer);
     return true;
