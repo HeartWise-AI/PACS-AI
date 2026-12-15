@@ -63,7 +63,9 @@ describe('reuploadIntoStudy', () => {
     });
     expect(result).toEqual({ stored: 1, failed: 0 });
     expect(stored.map(readStudyInstanceUID)).toEqual([TARGET]);
-    expect(Buffer.from(stored[0]).toString('latin1')).toContain('DOC');
-    expect(Buffer.from(stored[0]).toString('latin1')).toContain('%PDF-1.4');
+    const text = Buffer.from(stored[0]).toString('latin1');
+    expect(text).toContain('DOC');
+    expect(text).toContain('%PDF-1.4');
+    expect(text).not.toContain('ecg.pdf');
   });
 });

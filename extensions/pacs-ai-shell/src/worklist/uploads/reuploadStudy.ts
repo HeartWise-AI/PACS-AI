@@ -5,6 +5,7 @@ import {
   detectImageModality,
   isPlainImage,
   newUploadStudy,
+  randomUid,
   secondaryCaptureFile,
   type ImageModality,
 } from './imageToDicom';
@@ -62,9 +63,11 @@ export async function reuploadIntoStudy(
 ): Promise<ReuploadResult> {
   const store = options.store ?? (file => uploadsRepository.StoreDicomFile(file));
   const files = fileList.filter(file => file.name.toUpperCase() !== 'DICOMDIR');
-  const modality = await imagesModality(files);
-  const imageStudy = modality ? { ...newUploadStudy(), studyInstanceUID } : null;
-  const pdfStudy = { ...newUploadStudy(), studyInstanceUID };
+  const modality = await imagesModality(files.filter(file => !isPdfFile(file)));
+  // One patient/study identity for the whole re-upload; each kind gets its own series.
+  const base = { ...newUploadStudy(), studyInstanceUID };
+  const imageStudy = modality ? { ...base, seriesInstanceUID: randomUid() } : null;
+  const pdfStudy = { ...base, seriesInstanceUID: randomUid() };
   const session = newAnonymizationSession();
   let stored = 0;
   let failed = 0;
@@ -72,29 +75,26 @@ export async function reuploadIntoStudy(
   let pdfNumber = 0;
   const storeOne = async (file: File): Promise<boolean> => {
     let buffer: ArrayBuffer;
-    if (imageStudy && modality && isPlainImage(file)) {
+    const raw = await readFile(file);
+    if (isPdfBuffer(raw) || isPdfFile(file)) {
+      if (!isPdfBuffer(raw)) {
+        return false;
+      }
+      buffer = encapsulatedPdfFile(raw, {
+        study: pdfStudy,
+        instanceNumber: ++pdfNumber,
+      });
+    } else if (imageStudy && modality && isPlainImage(file)) {
       buffer = secondaryCaptureFile(await decodeImageFile(file), {
         study: imageStudy,
         instanceNumber: ++imageNumber,
         modality,
         description: file.name,
       });
+    } else if (!isDicomPart10(raw)) {
+      return false;
     } else {
-      const raw = await readFile(file);
-      if (isPdfFile(file) || isPdfBuffer(raw)) {
-        if (!isPdfBuffer(raw)) {
-          return false;
-        }
-        buffer = encapsulatedPdfFile(raw, {
-          study: pdfStudy,
-          instanceNumber: ++pdfNumber,
-          description: file.name,
-        });
-      } else if (!isDicomPart10(raw)) {
-        return false;
-      } else {
-        buffer = anonymizeDicom(raw, session, { studyInstanceUID });
-      }
+      buffer = anonymizeDicom(raw, session, { studyInstanceUID });
     }
     await store(buffer);
     return true;

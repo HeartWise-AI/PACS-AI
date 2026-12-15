@@ -266,10 +266,10 @@ describe('UploadStudiesButton', () => {
     expect(text).toContain('application/pdf');
     expect(text).toContain('%PDF-1.4');
     expect(text).toContain('ANONYMOUS^UPLOAD');
+    expect(text).toContain('Uploaded PDF');
+    expect(text).not.toContain('ecg_report.pdf');
     expect(screen.getByTestId('upload-detected-modality').textContent).toContain('PDF');
-    expect(screen.getByTestId('upload-pdf-anonymize-warning').textContent).toMatch(
-      /DICOM tags only/i
-    );
+    expect(screen.getByTestId('upload-pdf-anonymize-warning').textContent).toMatch(/not removed/i);
   });
 
   it('detects a PDF by %PDF signature even without a .pdf name', async () => {

@@ -477,7 +477,7 @@
   "UploadModalityDOC": "Document / ECG PDF (DOC)",
   "UploadModalityOT": "Other (OT)",
   "UploadAnonymize": "Anonymize DICOM files before upload (names and IDs removed, new UIDs)",
-  "UploadPdfAnonymizeWarning": "Anonymization removes DICOM tags only; text printed inside PDF pages (names, IDs) is not removed.",
+  "UploadPdfAnonymizeWarning": "Text printed inside PDF pages (names, IDs) is not removed. Anonymization only scrubs DICOM tags, not the PDF content.",
   "UploadErrorAnonymize": "Could not be anonymized; not uploaded.",
   "UploadDetectedModality": "Images: {{type}} (detected automatically), anonymous study",
   "UploadDetectedPdf": "PDF: Encapsulated document (DOC), anonymous study",

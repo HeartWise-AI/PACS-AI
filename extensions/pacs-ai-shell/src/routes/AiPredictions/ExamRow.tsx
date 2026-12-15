@@ -706,7 +706,7 @@ export function ReuploadAndOpen({
         type="file"
         multiple
         className="hidden"
-        accept=".dcm,application/dicom,image/png,image/jpeg,*"
+        accept=".dcm,application/dicom,image/png,image/jpeg,application/pdf,.pdf,*"
         data-testid="ai-predictions-reupload-input"
         onChange={event => {
           const files = Array.from(event.target.files ?? []);
@@ -717,7 +717,9 @@ export function ReuploadAndOpen({
       <button
         type="button"
         className={OPEN_LINK_CLASS}
-        title={t('Pick the files you uploaded; they go back into this exam with its AI results.')}
+        title={t(
+          'Pick the files you uploaded; they go back into this exam with its AI results. PDF page text is not scrubbed.'
+        )}
         onClick={() => inputRef.current?.click()}
       >
         {t('Upload the exam again')}

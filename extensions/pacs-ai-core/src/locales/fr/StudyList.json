@@ -468,7 +468,7 @@
   "UploadModalityDOC": "Document / ECG PDF (DOC)",
   "UploadModalityOT": "Autre (OT)",
   "UploadAnonymize": "Anonymiser les fichiers DICOM avant le téléversement (noms et identifiants retirés, nouveaux UID)",
-  "UploadPdfAnonymizeWarning": "L'anonymisation retire uniquement les balises DICOM ; le texte imprimé dans les pages PDF (noms, identifiants) n'est pas retiré.",
+  "UploadPdfAnonymizeWarning": "Le texte imprimé dans les pages PDF (noms, identifiants) n'est pas retiré. L'anonymisation ne traite que les balises DICOM, pas le contenu du PDF.",
   "UploadErrorAnonymize": "Anonymisation impossible : fichier non téléversé.",
   "UploadDetectedModality": "Images : {{type}} (détecté automatiquement), examen anonyme",
   "UploadDetectedPdf": "PDF : document encapsulé (DOC), examen anonyme",
