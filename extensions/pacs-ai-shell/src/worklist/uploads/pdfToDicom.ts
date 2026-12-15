@@ -6,8 +6,9 @@
  * "ANONYMOUS^UPLOAD" with a random ID; every UID is a random 2.25 UID. PDFs
  * dropped together share one study and one series.
  *
- * Text printed inside the PDF (names, IDs) is not removed — only DICOM tags
- * would be, and these files are created without identifying tags.
+ * DICOM patient tags are anonymous. Identifying text inside the PDF is handled
+ * separately by `ecgPdf` (validate + optional anonymized rebuild) before this
+ * encapsulation runs.
  */
 
 import {
@@ -37,9 +38,23 @@ function startsWithPdf(bytes: Uint8Array): boolean {
   );
 }
 
-/** %PDF — authoritative PDF detection (matches study-service sniff). */
+const PDF_HEADER_WINDOW = 1024;
+
+/** %PDF- within the first 1024 bytes (matches the ECG PDF reader / PDF spec). */
 export function isPdfBuffer(buffer: ArrayBuffer): boolean {
-  return startsWithPdf(new Uint8Array(buffer, 0, Math.min(4, buffer.byteLength)));
+  const bytes = new Uint8Array(buffer, 0, Math.min(PDF_HEADER_WINDOW, buffer.byteLength));
+  for (let i = 0; i + 4 < bytes.length; i += 1) {
+    if (
+      bytes[i] === 0x25 &&
+      bytes[i + 1] === 0x50 &&
+      bytes[i + 2] === 0x44 &&
+      bytes[i + 3] === 0x46 &&
+      bytes[i + 4] === 0x2d
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Fast path for the file picker / drop list (type or .pdf name). */

@@ -718,7 +718,7 @@ export function ReuploadAndOpen({
         type="button"
         className={OPEN_LINK_CLASS}
         title={t(
-          'Pick the files you uploaded; they go back into this exam with its AI results. PDF page text is not scrubbed.'
+          'Pick the files you uploaded; they go back into this exam with its AI results. Supported vector ECG PDFs are validated and page text is scrubbed.'
         )}
         onClick={() => inputRef.current?.click()}
       >

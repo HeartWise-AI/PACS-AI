@@ -27,6 +27,7 @@ import {
   withDicomModality,
   type AnonymizationSession,
 } from './anonymizeDicom';
+import { prepareEcgPdfForUpload, type EcgPdfRejectReason } from './ecgPdf';
 import {
   UPLOAD_MODALITIES,
   UPLOAD_MODALITY_LABELS,
@@ -34,11 +35,17 @@ import {
 } from '@pacs-ai/extension-core/src/utils/uploadModalities';
 import { collectDroppedFiles, dragHasFiles } from './droppedFiles';
 
+type PdfFailure = 'badPdf' | EcgPdfRejectReason;
+
 type FileStatus =
   | { state: 'waiting' }
   | { state: 'uploading'; percent: number }
   | { state: 'done' }
-  | { state: 'failed'; failure: UploadFailure | 'badImage' | 'badPdf' | 'anonymizeFailed' };
+  | {
+      state: 'failed';
+      failure: UploadFailure | 'badImage' | PdfFailure | 'anonymizeFailed';
+      detail?: string;
+    };
 
 interface UploadItem {
   id: number;
@@ -116,16 +123,27 @@ async function detectBatchModality(files: File[], chosen: UploadModality | null)
   }
 }
 
-/** The PDF as an Encapsulated PDF file; null when it is not a PDF. */
-function convertPdf(buffer: ArrayBuffer, pdf: NonNullable<UploadItem['pdf']>): ArrayBuffer | null {
+/**
+ * Validate ECG layout, optionally scrub PDF text/metadata, then wrap as
+ * Encapsulated PDF. Rejects non-ECG PDFs before upload.
+ * Never puts the source filename in Series Description (ECG PDF names often carry PHI).
+ */
+async function convertPdf(
+  buffer: ArrayBuffer,
+  pdf: NonNullable<UploadItem['pdf']>,
+  anonymizePdf: boolean
+): Promise<{ ok: true; buffer: ArrayBuffer } | { ok: false; failure: PdfFailure; detail: string }> {
+  if (!isPdfBuffer(buffer)) {
+    return { ok: false, failure: 'badPdf', detail: 'Not a PDF file' };
+  }
+  const prepared = await prepareEcgPdfForUpload(buffer, anonymizePdf);
+  if (!prepared.ok) {
+    return { ok: false, failure: prepared.reason, detail: prepared.message };
+  }
   try {
-    if (!isPdfBuffer(buffer)) {
-      return null;
-    }
-    // Never put the source filename in Series Description (ECG PDF names often carry PHI).
-    return encapsulatedPdfFile(buffer, pdf);
+    return { ok: true, buffer: encapsulatedPdfFile(prepared.pdf, pdf) };
   } catch (error) {
-    return null;
+    return { ok: false, failure: 'badPdf', detail: 'This PDF cannot be read.' };
   }
 }
 
@@ -202,6 +220,41 @@ export function UploadStudiesButton({
   const setStatus = useCallback((id: number, status: FileStatus) => {
     setItems(previous => previous.map(item => (item.id === id ? { ...item, status } : item)));
   }, []);
+
+  const pdfFailureText = (failure: PdfFailure, detail?: string): string => {
+    switch (failure) {
+      case 'encrypted':
+        return t('UploadErrorPdfEncrypted', {
+          defaultValue: 'Encrypted PDF; cannot be opened.',
+        });
+      case 'tooLarge':
+        return t('UploadErrorPdfTooLarge', {
+          defaultValue: 'This PDF is too large.',
+        });
+      case 'notPdf':
+        return t('UploadErrorBadPdf', { defaultValue: 'This PDF cannot be read.' });
+      case 'unsupportedStructure':
+        return t('UploadErrorPdfUnsupported', {
+          defaultValue: 'This PDF structure is not supported for ECG upload.',
+        });
+      case 'anonymizeUnsafe':
+        return t('UploadErrorPdfAnonymizeUnsafe', {
+          defaultValue: 'Could not safely remove identifying text from this PDF; not uploaded.',
+        });
+      case 'notEcgLayout':
+        return t('UploadErrorPdfNotEcg', {
+          defaultValue: 'Not a supported vector ECG PDF (need 3×4 leads + lead II rhythm strip).',
+        });
+      case 'badPdf':
+      default:
+        return detail
+          ? t('UploadErrorBadPdfDetail', {
+              detail,
+              defaultValue: 'This PDF cannot be used: {{detail}}',
+            })
+          : t('UploadErrorBadPdf', { defaultValue: 'This PDF cannot be read.' });
+    }
+  };
 
   const runUpload = useCallback(
     async (files: File[]) => {
@@ -286,11 +339,23 @@ export function UploadStudiesButton({
                   setImageModality(PDF_MODALITY);
                 }
                 const instanceNumber = ++pdfNumber;
-                buffer = convertPdf(raw, { study: pdfStudy, instanceNumber });
-                if (!buffer) {
-                  setStatus(item.id, { state: 'failed', failure: 'badPdf' });
+                const converted = await convertPdf(
+                  raw,
+                  { study: pdfStudy, instanceNumber },
+                  Boolean(session)
+                );
+                if (controller.signal.aborted) {
+                  return;
+                }
+                if (!converted.ok) {
+                  setStatus(item.id, {
+                    state: 'failed',
+                    failure: converted.failure,
+                    detail: converted.detail,
+                  });
                   continue;
                 }
+                buffer = converted.buffer;
                 item.pdf = { study: pdfStudy, instanceNumber };
               } else {
                 buffer = await convertImage(item.file, item.image);
@@ -307,11 +372,19 @@ export function UploadStudiesButton({
               if (controller.signal.aborted) {
                 return;
               }
-              buffer = convertPdf(raw, item.pdf);
-              if (!buffer) {
-                setStatus(item.id, { state: 'failed', failure: 'badPdf' });
+              const converted = await convertPdf(raw, item.pdf, Boolean(session));
+              if (controller.signal.aborted) {
+                return;
+              }
+              if (!converted.ok) {
+                setStatus(item.id, {
+                  state: 'failed',
+                  failure: converted.failure,
+                  detail: converted.detail,
+                });
                 continue;
               }
+              buffer = converted.buffer;
             } else {
               buffer = await readFile(item.file);
               if (controller.signal.aborted) {
@@ -326,11 +399,23 @@ export function UploadStudiesButton({
                   setImageModality(PDF_MODALITY);
                 }
                 const instanceNumber = ++pdfNumber;
-                buffer = convertPdf(buffer, { study: pdfStudy, instanceNumber });
-                if (!buffer) {
-                  setStatus(item.id, { state: 'failed', failure: 'badPdf' });
+                const converted = await convertPdf(
+                  buffer,
+                  { study: pdfStudy, instanceNumber },
+                  Boolean(session)
+                );
+                if (controller.signal.aborted) {
+                  return;
+                }
+                if (!converted.ok) {
+                  setStatus(item.id, {
+                    state: 'failed',
+                    failure: converted.failure,
+                    detail: converted.detail,
+                  });
                   continue;
                 }
+                buffer = converted.buffer;
                 item.pdf = { study: pdfStudy, instanceNumber };
               } else if (!isDicomPart10(buffer)) {
                 setStatus(item.id, { state: 'failed', failure: 'notDicom' });
@@ -527,8 +612,16 @@ export function UploadStudiesButton({
         if (status.failure === 'badImage') {
           return t('UploadErrorBadImage', { defaultValue: 'This image cannot be read.' });
         }
-        if (status.failure === 'badPdf') {
-          return t('UploadErrorBadPdf', { defaultValue: 'This PDF cannot be read.' });
+        if (
+          status.failure === 'badPdf' ||
+          status.failure === 'notPdf' ||
+          status.failure === 'tooLarge' ||
+          status.failure === 'encrypted' ||
+          status.failure === 'unsupportedStructure' ||
+          status.failure === 'notEcgLayout' ||
+          status.failure === 'anonymizeUnsafe'
+        ) {
+          return pdfFailureText(status.failure, status.detail);
         }
         if (status.failure === 'anonymizeFailed') {
           return t('UploadErrorAnonymize', {
@@ -722,7 +815,7 @@ export function UploadStudiesButton({
                 })}
               </p>
             )}
-            {batchHasPdf && (
+            {batchHasPdf && anonymize && (
               <p
                 className="mb-2 rounded-lg border border-[#C8F03C]/40 bg-[#C8F03C]/10 p-2 text-xs text-[#C8F03C]"
                 role="note"
@@ -730,7 +823,19 @@ export function UploadStudiesButton({
               >
                 {t('UploadPdfAnonymizeWarning', {
                   defaultValue:
-                    'Text printed inside PDF pages (names, IDs) is not removed. Anonymization only scrubs DICOM tags, not the PDF content.',
+                    'PDF anonymization keeps vector ECG traces and lead/scale labels, removes other page text, and clears PDF metadata. Only standard 3×4 + lead II rhythm ECGs are accepted. If identifying text cannot be removed safely, the file is rejected.',
+                })}
+              </p>
+            )}
+            {batchHasPdf && !anonymize && (
+              <p
+                className="mb-2 rounded-lg border border-[#C8F03C]/40 bg-[#C8F03C]/10 p-2 text-xs text-[#C8F03C]"
+                role="note"
+                data-testid="upload-pdf-no-anonymize-warning"
+              >
+                {t('UploadPdfNoAnonymizeWarning', {
+                  defaultValue:
+                    'Anonymize is off: identifying text inside the PDF (names, IDs, metadata) is uploaded as-is. Only standard vector ECG PDFs are accepted.',
                 })}
               </p>
             )}
