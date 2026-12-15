@@ -471,6 +471,7 @@
   "UploadExamType": "Type d'examen",
   "UploadExamTypeAuto": "Détecter automatiquement",
   "UploadChosenModality": "Type d'examen : {{type}} (choisi)",
+  "StudyDetails": "Détails de l’examen",
   "ProcessingEarlierRuns": "Exécutions précédentes ({{count}})",
   "ProcessingLatestRun": "Dernière exécution IA"
 }

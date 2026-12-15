@@ -480,6 +480,7 @@
   "UploadExamType": "Exam type",
   "UploadExamTypeAuto": "Detect automatically",
   "UploadChosenModality": "Exam type: {{type}} (chosen)",
+  "StudyDetails": "Study details",
   "ProcessingEarlierRuns": "Earlier runs ({{count}})",
   "ProcessingLatestRun": "Latest AI run"
 }
