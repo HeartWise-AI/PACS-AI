@@ -7,4 +7,5 @@ export {
   syntheticNonEcgPdf,
   syntheticRasterLikePdf,
   syntheticEcgPdfWithPhi,
+  syntheticModernEcgPdf,
 } from './synthetic';

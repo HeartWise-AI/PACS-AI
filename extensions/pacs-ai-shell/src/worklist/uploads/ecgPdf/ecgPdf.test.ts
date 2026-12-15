@@ -6,11 +6,13 @@ import {
   anonymizeAcceptedEcgPdf,
   prepareEcgPdfForUpload,
   syntheticEcgPdfWithPhi,
+  syntheticModernEcgPdf,
   syntheticNonEcgPdf,
   syntheticRasterLikePdf,
   syntheticValidEcgPdf,
 } from './index';
 import { EcgPdfError } from './errors';
+import { PdfReader } from './pdfReader';
 
 const toBuffer = (bytes: Uint8Array): ArrayBuffer =>
   bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
@@ -96,6 +98,57 @@ describe('ecgPdf anonymization', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.reason).toBe('notEcgLayout');
+    }
+  });
+});
+
+describe('ecgPdf xref/object streams (modern cart PDFs)', () => {
+  it('opens a PDF with ObjStm + XRef stream + incremental /Prev', async () => {
+    const pdf = await syntheticModernEcgPdf();
+    const text = new TextDecoder('latin1').decode(pdf);
+    expect(text).not.toMatch(/\nxref\n/);
+    expect(text).toContain('/Type /XRef');
+    expect(text).toContain('/Type /ObjStm');
+    expect(text).toContain('/Prev ');
+    expect(text).toContain('/Predictor 12');
+    expect(text).toContain('Jane Q Public'); // Info from incremental update
+
+    const reader = await PdfReader.open(pdf);
+    const doc = await reader.loadDocument();
+    expect(doc.pages).toHaveLength(1);
+    expect(doc.info?.Author).toBe('Jane Q Public');
+  });
+
+  it('accepts a modern vector ECG PDF', async () => {
+    const pdf = await syntheticModernEcgPdf();
+    const accepted = await acceptEcgPdf(pdf);
+    expect(accepted.speedMmS).toBe(25);
+    expect(accepted.labels.some(l => l.name === 'II')).toBe(true);
+  });
+
+  it('anonymizes a modern ECG PDF and round-trips through the validator', async () => {
+    const pdf = await syntheticModernEcgPdf({
+      extraText: [
+        { text: 'Patient: Jane Q Public', x: 40, y: 700 },
+        { text: 'MRN: 1234567', x: 300, y: 700 },
+      ],
+    });
+    const before = new TextDecoder('latin1').decode(pdf);
+    expect(before).toContain('Jane Q Public');
+
+    const accepted = await acceptEcgPdf(pdf);
+    const cleaned = anonymizeAcceptedEcgPdf(accepted);
+    const after = new TextDecoder('latin1').decode(cleaned);
+    expect(after).not.toContain('Jane Q Public');
+    expect(after).not.toContain('1234567');
+    expect(after).not.toMatch(/\/Author\s*\(/);
+
+    // Rebuilt classic PDF must still satisfy structural acceptance.
+    await acceptEcgPdf(cleaned);
+    const prepared = await prepareEcgPdfForUpload(toBuffer(pdf), true);
+    expect(prepared.ok).toBe(true);
+    if (prepared.ok) {
+      await acceptEcgPdf(prepared.pdf);
     }
   });
 });

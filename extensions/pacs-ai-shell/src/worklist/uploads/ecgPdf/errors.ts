@@ -29,12 +29,7 @@ export function rejectReasonFromError(error: unknown): EcgPdfRejectReason {
   if (m.includes('encrypted')) {
     return 'encrypted';
   }
-  if (
-    m.includes('xref') ||
-    m.includes('object stream') ||
-    m.includes('unsupported pdf') ||
-    m.includes('cross-reference')
-  ) {
+  if (m.includes('unsupported pdf') || m.includes('predictor') || m.includes('filter')) {
     return 'unsupportedStructure';
   }
   if (m.includes('image') || m.includes('anonym')) {

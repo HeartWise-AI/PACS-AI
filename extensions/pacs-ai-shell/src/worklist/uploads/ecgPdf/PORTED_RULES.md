@@ -3,8 +3,10 @@
 Source: pacs-ai-backend `inference-models/DeepECG-CLIP-DINOv3/utils/ecg_pdf.py`
 (and DINOv3 README: vector PDFs only, standard 3×4 + lead-II rhythm strip).
 
-OHIF does **not** bundle pdf.js; this package uses a small classic-xref PDF
-reader + content-stream walker instead of adding a dependency.
+OHIF does **not** bundle pdf.js; this package uses a small PDF reader +
+content-stream walker (classic xref, cross-reference streams, object streams)
+instead of adding a dependency. FlateDecode uses the browser/Node
+`DecompressionStream`.
 
 ## Ported (structural)
 
@@ -31,9 +33,17 @@ reader + content-stream walker instead of adding a dependency.
 | --- | --- |
 | Einthoven / Goldberger / limb / rhythm-vs-II RMS ≤ 0.05 mV | Needs dense resampling (`resample_poly`) and full mV series QC; the model re-checks on the server. Structural layout + coverage already gate uploads. |
 | Empty-password decrypt of owner-only encryption | Browser has no PDF crypto stack; any `/Encrypt` trailer is refused (same user outcome as “could not be opened”). |
-| Cross-reference streams / object streams (PDF 1.5+) | Classic xref only; refuse with `unsupportedStructure`. Typical ECG cart exports and our synthetics use classic xref. |
 | Full ToUnicode / Type0 font maps | Labels/scale on cart PDFs are usually simple encodings; WinAnsi/latin1 decode is enough for structural checks. |
 | `extract_png_from_pdf` / training redraw | Server-side only. |
+
+## PDF structure support (cart exports)
+
+| Feature | Notes |
+| --- | --- |
+| Classic `xref` tables | |
+| Cross-reference streams (`/Type /XRef`) | `/W`, `/Index`, `/Prev` chains (incremental updates), hybrid `/XRefStm` |
+| PNG predictors on xref streams | `/DecodeParms /Predictor` 10–15 (and TIFF 2) after FlateDecode |
+| Object streams (`/ObjStm`) | FlateDecode; streams themselves stay outside ObjStm |
 
 ## Anonymization
 

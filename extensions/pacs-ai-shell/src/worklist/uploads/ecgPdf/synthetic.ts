@@ -249,3 +249,215 @@ export function syntheticEcgPdfWithPhi(): Uint8Array {
     },
   });
 }
+
+async function deflateZlib(data: Uint8Array): Promise<Uint8Array> {
+  const stream = new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+function encodePngUp(data: Uint8Array, columns: number): Uint8Array {
+  const rows = data.length / columns;
+  const out = new Uint8Array(rows * (columns + 1));
+  let prev = new Uint8Array(columns);
+  for (let r = 0; r < rows; r += 1) {
+    const base = r * (columns + 1);
+    out[base] = 2; // Up
+    for (let i = 0; i < columns; i += 1) {
+      out[base + 1 + i] = (data[r * columns + i] - prev[i] + 256) & 0xff;
+    }
+    prev = data.subarray(r * columns, (r + 1) * columns);
+  }
+  return out;
+}
+
+function writeUintBE(width: number, value: number): number[] {
+  const out: number[] = [];
+  for (let i = width - 1; i >= 0; i -= 1) {
+    out.push((value >> (8 * i)) & 0xff);
+  }
+  return out;
+}
+
+/**
+ * Valid ECG PDF using /ObjStm + /XRef stream (FlateDecode + PNG predictor),
+ * with an incremental update (/Prev) that adds Info metadata — mirrors District
+ * Médical cart exports (no classic xref table).
+ */
+export async function syntheticModernEcgPdf(
+  options: SyntheticEcgOptions = {}
+): Promise<Uint8Array> {
+  const content = buildContent(options);
+  const contentBytes = new TextEncoder().encode(content);
+  const pageW = PAGE_W.toFixed(2);
+  const pageH = PAGE_H.toFixed(2);
+
+  // Objects in the ObjStm (no streams): 1 Catalog, 2 Pages, 3 Page, 5 Font, 6 Info
+  const objBodies: Array<{ num: number; body: string }> = [
+    { num: 1, body: '<< /Type /Catalog /Pages 2 0 R >>' },
+    { num: 2, body: '<< /Type /Pages /Kids [3 0 R] /Count 1 >>' },
+    {
+      num: 3,
+      body: `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>`,
+    },
+    { num: 5, body: '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>' },
+    { num: 6, body: '<< >>' },
+  ];
+
+  let stmHeader = '';
+  let stmBody = '';
+  const offsets: number[] = [];
+  for (const obj of objBodies) {
+    offsets.push(stmBody.length);
+    stmBody += `${obj.body} `;
+  }
+  for (let i = 0; i < objBodies.length; i += 1) {
+    stmHeader += `${objBodies[i].num} ${offsets[i]} `;
+  }
+  const first = new TextEncoder().encode(stmHeader).byteLength;
+  const objStmRaw = new TextEncoder().encode(stmHeader + stmBody);
+  const objStmDeflated = await deflateZlib(objStmRaw);
+
+  // XRef stream object number 8; Contents (4) and ObjStm (7) stay outside ObjStm.
+  const w = [1, 4, 2];
+  const rowSize = w[0] + w[1] + w[2];
+  // Entries 0..8: free, then compressed/uncompressed as appropriate
+  type Row = { type: number; f2: number; f3: number };
+  const rows: Row[] = [
+    { type: 0, f2: 0, f3: 65535 }, // 0 free
+    { type: 2, f2: 7, f3: 0 }, // 1 in ObjStm index 0
+    { type: 2, f2: 7, f3: 1 }, // 2
+    { type: 2, f2: 7, f3: 2 }, // 3
+    { type: 1, f2: 0, f3: 0 }, // 4 Contents — offset filled below
+    { type: 2, f2: 7, f3: 3 }, // 5 Font
+    { type: 2, f2: 7, f3: 4 }, // 6 Info
+    { type: 1, f2: 0, f3: 0 }, // 7 ObjStm — offset filled below
+    { type: 1, f2: 0, f3: 0 }, // 8 XRef — offset filled below
+  ];
+
+  // Compute offsets of objects 4 and 7 in the assembled prefix.
+  const enc = new TextEncoder();
+  const prefixBefore4 = enc.encode('%PDF-1.5\n%\xE2\xE3\xCF\xD3\n');
+  const obj4Text = `4 0 obj<< /Length ${contentBytes.byteLength} >>stream\n${content}\nendstream\nendobj\n`;
+  const offset4 = prefixBefore4.byteLength;
+  const after4 = offset4 + enc.encode(obj4Text).byteLength;
+  const obj7Header = `7 0 obj<< /Type /ObjStm /N ${objBodies.length} /First ${first} /Filter /FlateDecode /Length ${objStmDeflated.byteLength} >>stream\n`;
+  const offset7 = after4;
+  const after7 =
+    offset7 +
+    enc.encode(obj7Header).byteLength +
+    objStmDeflated.byteLength +
+    enc.encode('\nendstream\nendobj\n').byteLength;
+
+  rows[4].f2 = offset4;
+  rows[7].f2 = offset7;
+
+  // Assemble bytes up to (but not including) xref stream object.
+  const beforeXref = new Uint8Array(after7);
+  beforeXref.set(prefixBefore4, 0);
+  beforeXref.set(enc.encode(obj4Text), offset4);
+  beforeXref.set(enc.encode(obj7Header), offset7);
+  beforeXref.set(objStmDeflated, offset7 + enc.encode(obj7Header).byteLength);
+  beforeXref.set(
+    enc.encode('\nendstream\nendobj\n'),
+    offset7 + enc.encode(obj7Header).byteLength + objStmDeflated.byteLength
+  );
+
+  const offset8 = beforeXref.byteLength;
+  rows[8].f2 = offset8;
+
+  // Encode xref rows
+  const xrefRaw = new Uint8Array(rows.length * rowSize);
+  for (let r = 0; r < rows.length; r += 1) {
+    const base = r * rowSize;
+    xrefRaw.set(writeUintBE(w[0], rows[r].type), base);
+    xrefRaw.set(writeUintBE(w[1], rows[r].f2), base + w[0]);
+    xrefRaw.set(writeUintBE(w[2], rows[r].f3), base + w[0] + w[1]);
+  }
+  const predicted = encodePngUp(xrefRaw, rowSize);
+  const xrefDeflated = await deflateZlib(predicted);
+
+  const xrefDict =
+    `8 0 obj<< /Type /XRef /Index [0 ${rows.length}] /W [${w.join(' ')}] ` +
+    `/Size ${rows.length} /Root 1 0 R /Info 6 0 R /Filter /FlateDecode ` +
+    `/DecodeParms << /Predictor 12 /Columns ${rowSize} >> ` +
+    `/Length ${xrefDeflated.byteLength} >>stream\n`;
+  const xrefTail = '\nendstream\nendobj\n';
+  const startxref1 = offset8;
+  const eof1 = `startxref\n${startxref1}\n%%EOF\n`;
+
+  const basePdf = new Uint8Array(
+    beforeXref.byteLength +
+      enc.encode(xrefDict).byteLength +
+      xrefDeflated.byteLength +
+      enc.encode(xrefTail).byteLength +
+      enc.encode(eof1).byteLength
+  );
+  let o = 0;
+  basePdf.set(beforeXref, o);
+  o += beforeXref.byteLength;
+  basePdf.set(enc.encode(xrefDict), o);
+  o += enc.encode(xrefDict).byteLength;
+  basePdf.set(xrefDeflated, o);
+  o += xrefDeflated.byteLength;
+  basePdf.set(enc.encode(xrefTail), o);
+  o += enc.encode(xrefTail).byteLength;
+  basePdf.set(enc.encode(eof1), o);
+
+  // Incremental update: new Info with PHI + new XRef stream with /Prev.
+  const infoBody =
+    '<< /Author (Jane Q Public) /Title (ECG MRN 1234567) /Subject (Accession ACC999) /Creator (Hospital ECG Cart) >>';
+  const prev = startxref1;
+  const updateStart = basePdf.byteLength;
+  const infoObjNum = 9;
+  const xref2Num = 10;
+  const infoObj = `${infoObjNum} 0 obj${infoBody}endobj\n`;
+  const infoBytes = enc.encode(infoObj);
+  const indexStart = 9;
+  const indexCount = 2;
+  const afterInfo = updateStart + infoBytes.byteLength;
+  const updateRows: Row[] = [
+    { type: 1, f2: updateStart, f3: 0 }, // 9 Info
+    { type: 1, f2: afterInfo, f3: 0 }, // 10 XRef stream
+  ];
+  const rowSize2 = rowSize;
+  const xref2Raw = new Uint8Array(indexCount * rowSize2);
+  for (let r = 0; r < indexCount; r += 1) {
+    const base = r * rowSize2;
+    xref2Raw.set(writeUintBE(w[0], updateRows[r].type), base);
+    xref2Raw.set(writeUintBE(w[1], updateRows[r].f2), base + w[0]);
+    xref2Raw.set(writeUintBE(w[2], updateRows[r].f3), base + w[0] + w[1]);
+  }
+  const predicted2 = encodePngUp(xref2Raw, rowSize2);
+  const xref2Deflated = await deflateZlib(predicted2);
+  const xref2Dict =
+    `${xref2Num} 0 obj<< /Type /XRef /Index [${indexStart} ${indexCount}] /W [${w.join(' ')}] ` +
+    `/Size ${xref2Num + 1} /Root 1 0 R /Info ${infoObjNum} 0 R /Prev ${prev} ` +
+    `/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns ${rowSize2} >> ` +
+    `/Length ${xref2Deflated.byteLength} >>stream\n`;
+  const xref2Tail = '\nendstream\nendobj\n';
+  const startxref2 = afterInfo;
+  const eof2 = `startxref\n${startxref2}\n%%EOF\n`;
+
+  const update = new Uint8Array(
+    infoBytes.byteLength +
+      enc.encode(xref2Dict).byteLength +
+      xref2Deflated.byteLength +
+      enc.encode(xref2Tail).byteLength +
+      enc.encode(eof2).byteLength
+  );
+  let u = 0;
+  update.set(infoBytes, u);
+  u += infoBytes.byteLength;
+  update.set(enc.encode(xref2Dict), u);
+  u += enc.encode(xref2Dict).byteLength;
+  update.set(xref2Deflated, u);
+  u += xref2Deflated.byteLength;
+  update.set(enc.encode(xref2Tail), u);
+  u += enc.encode(xref2Tail).byteLength;
+  update.set(enc.encode(eof2), u);
+
+  const out = new Uint8Array(basePdf.byteLength + update.byteLength);
+  out.set(basePdf, 0);
+  out.set(update, basePdf.byteLength);
+  return out;
+}

@@ -1,11 +1,13 @@
 /**
  * Minimal PDF reader for ECG template checks and anonymized rebuilds.
- * Supports classic xref tables and FlateDecode content streams (no encryption,
- * no object streams / xref streams — those are refused with a clear error).
+ * Supports classic xref tables, cross-reference streams (/Type /XRef, /Prev
+ * chains, /W, /Index, PNG predictors), object streams (/ObjStm), and
+ * FlateDecode. Encrypted PDFs are refused.
  */
 
 import { EcgPdfError } from './errors';
 import { inflateZlib } from './inflate';
+import { applyPredictor } from './predictors';
 import { MAX_PDF_BYTES, MAX_PDF_PAGES, PDF_HEADER_WINDOW } from './constants';
 
 export type PdfValue = null | boolean | number | string | PdfName | PdfRef | PdfValue[] | PdfDict;
@@ -261,52 +263,83 @@ function parseValue(s: string, i: number): [PdfValue, number] {
 }
 
 function findStartXref(bytes: Uint8Array): number {
-  // Search backwards for startxref
-  const tail = ascii(bytes, Math.max(0, bytes.length - 2048));
-  const m = /startxref\s+(\d+)\s*%%EOF/i.exec(tail);
-  if (!m) {
+  // Incremental updates append another startxref/%%EOF; use the last one.
+  const tail = ascii(bytes, Math.max(0, bytes.length - 4096));
+  let match: RegExpExecArray | null = null;
+  const re = /startxref\s+(\d+)\s*%%EOF/gi;
+  for (;;) {
+    const m = re.exec(tail);
+    if (!m) {
+      break;
+    }
+    match = m;
+  }
+  if (!match) {
     throw new EcgPdfError('unsupported PDF structure (no startxref)');
   }
-  return parseInt(m[1], 10);
+  return parseInt(match[1], 10);
 }
 
-type XRefEntry = { offset: number; gen: number; free: boolean };
+/** Free, uncompressed (offset), or compressed (object-stream) xref entry. */
+type XRefEntry =
+  | { kind: 'free'; gen: number }
+  | { kind: 'uncompressed'; offset: number; gen: number }
+  | { kind: 'compressed'; objStm: number; index: number };
 
-function parseXrefTable(
-  s: string,
+function readUintBE(data: Uint8Array, offset: number, width: number): number {
+  let v = 0;
+  for (let i = 0; i < width; i += 1) {
+    v = (v << 8) | data[offset + i];
+  }
+  return v;
+}
+
+function parseXrefTableAt(
+  text: string,
   start: number
-): { entries: Map<number, XRefEntry>; trailerAt: number } {
-  let i = skipWs(s, start);
-  if (!s.startsWith('xref', i)) {
-    throw new EcgPdfError('unsupported PDF structure (cross-reference stream)');
+): { entries: Map<number, XRefEntry>; trailer: PdfDict; prev: number | null } {
+  let i = skipWs(text, start);
+  if (!text.startsWith('xref', i)) {
+    throw new EcgPdfError('unsupported PDF structure (xref)');
   }
   i += 4;
   const entries = new Map<number, XRefEntry>();
   for (;;) {
-    i = skipWs(s, i);
-    if (s.startsWith('trailer', i)) {
-      return { entries, trailerAt: i };
+    i = skipWs(text, i);
+    if (text.startsWith('trailer', i)) {
+      const [trailerVal] = parseValue(text, skipWs(text, i + 7));
+      const trailer = asDict(trailerVal);
+      if (!trailer) {
+        throw new EcgPdfError('unsupported PDF structure (trailer)');
+      }
+      const prev = asNumber(trailer.Prev);
+      return { entries, trailer, prev };
     }
-    const header = /^(\d+)\s+(\d+)/.exec(s.slice(i));
+    const header = /^(\d+)\s+(\d+)/.exec(text.slice(i));
     if (!header) {
       throw new EcgPdfError('unsupported PDF structure (xref)');
     }
     const startObj = parseInt(header[1], 10);
     const count = parseInt(header[2], 10);
     i += header[0].length;
-    i = skipWs(s, i);
+    i = skipWs(text, i);
     for (let n = 0; n < count; n += 1) {
-      const line = /^(\d{10})\s+(\d{5})\s+([nf])/.exec(s.slice(i));
+      const line = /^(\d{10})\s+(\d{5})\s+([nf])/.exec(text.slice(i));
       if (!line) {
         throw new EcgPdfError('unsupported PDF structure (xref entry)');
       }
-      entries.set(startObj + n, {
-        offset: parseInt(line[1], 10),
-        gen: parseInt(line[2], 10),
-        free: line[3] === 'f',
-      });
+      const gen = parseInt(line[2], 10);
+      if (line[3] === 'f') {
+        entries.set(startObj + n, { kind: 'free', gen });
+      } else {
+        entries.set(startObj + n, {
+          kind: 'uncompressed',
+          offset: parseInt(line[1], 10),
+          gen,
+        });
+      }
       i += line[0].length;
-      i = skipWs(s, i);
+      i = skipWs(text, i);
     }
   }
 }
@@ -377,21 +410,75 @@ export class PdfReader {
     findHeader(bytes);
     const text = ascii(bytes);
     const xrefPos = findStartXref(bytes);
-    const { entries, trailerAt } = parseXrefTable(text, xrefPos);
-    const [trailerVal] = parseValue(text, skipWs(text, trailerAt + 7));
-    const trailer = asDict(trailerVal);
-    if (!trailer) {
-      throw new EcgPdfError('unsupported PDF structure (trailer)');
-    }
+    const { entries, trailer } = await loadXRefChain(bytes, text, xrefPos);
     if (trailer.Encrypt) {
-      // Match ecg_pdf.py intent: password-protected files are refused. Empty-password
-      // owner-only decrypt is not implemented in the browser (no PDF crypto).
       throw new EcgPdfError('PDF is encrypted and could not be opened');
     }
-    if (trailer.XRefStm) {
-      throw new EcgPdfError('unsupported PDF structure (cross-reference stream)');
+    const reader = new PdfReader(bytes, entries, trailer);
+    await reader.materializeObjectStreams();
+    return reader;
+  }
+
+  /**
+   * Expand every compressed xref entry by decoding its /ObjStm so later
+   * resolve() stays synchronous for page walks.
+   */
+  private async materializeObjectStreams(): Promise<void> {
+    const byStm = new Map<number, Array<{ objNum: number; index: number }>>();
+    for (const [objNum, entry] of this.entries) {
+      if (entry.kind !== 'compressed') {
+        continue;
+      }
+      const list = byStm.get(entry.objStm) ?? [];
+      list.push({ objNum, index: entry.index });
+      byStm.set(entry.objStm, list);
     }
-    return new PdfReader(bytes, entries, trailer);
+    for (const [stmNum, members] of byStm) {
+      const stmEntry = this.entries.get(stmNum);
+      if (!stmEntry || stmEntry.kind !== 'uncompressed') {
+        throw new EcgPdfError(`object stream ${stmNum} is missing`);
+      }
+      const stmObj = this.parseObjectAt(stmEntry.offset, false);
+      if (!(stmObj as PdfStream).data) {
+        throw new EcgPdfError(`object stream ${stmNum} is not a stream`);
+      }
+      const stream = stmObj as PdfStream;
+      if (asName(stream.dict.Type) !== 'ObjStm') {
+        throw new EcgPdfError(`object ${stmNum} is not an ObjStm`);
+      }
+      const n = asNumber(stream.dict.N);
+      const first = asNumber(stream.dict.First);
+      if (n === null || first === null || n < 1 || first < 0) {
+        throw new EcgPdfError('object stream lacks /N or /First');
+      }
+      const raw = await this.decodeStreamBytes(stream);
+      const headerText = ascii(raw, 0, first);
+      const pairs: Array<{ num: number; offset: number }> = [];
+      let hi = 0;
+      for (let k = 0; k < n; k += 1) {
+        hi = skipWs(headerText, hi);
+        const m = /^(\d+)\s+(\d+)/.exec(headerText.slice(hi));
+        if (!m) {
+          throw new EcgPdfError('object stream header is truncated');
+        }
+        pairs.push({ num: parseInt(m[1], 10), offset: parseInt(m[2], 10) });
+        hi += m[0].length;
+      }
+      for (const { objNum, index } of members) {
+        if (index < 0 || index >= pairs.length) {
+          throw new EcgPdfError(`object stream index out of range for ${objNum}`);
+        }
+        const pair = pairs[index];
+        if (pair.num !== objNum) {
+          // Still accept by index; vendors sometimes reorder — prefer index.
+        }
+        const start = first + pair.offset;
+        const end = index + 1 < pairs.length ? first + pairs[index + 1].offset : raw.length;
+        const slice = ascii(raw, start, end);
+        const [value] = parseValue(slice, skipWs(slice, 0));
+        this.cache.set(`${objNum}.0`, value);
+      }
+    }
   }
 
   resolve(ref: PdfRef): PdfValue | PdfStream {
@@ -399,16 +486,27 @@ export class PdfReader {
     if (this.cache.has(key)) {
       return this.cache.get(key)!;
     }
+    // Compressed objects are cached as gen 0.
+    if (ref.gen === 0 && this.cache.has(`${ref.num}.0`)) {
+      return this.cache.get(`${ref.num}.0`)!;
+    }
     const entry = this.entries.get(ref.num);
-    if (!entry || entry.free) {
+    if (!entry || entry.kind === 'free') {
       throw new EcgPdfError(`missing object ${ref.num}`);
     }
-    const obj = this.parseObjectAt(entry.offset);
+    if (entry.kind === 'compressed') {
+      throw new EcgPdfError(`object stream entry ${ref.num} was not materialised`);
+    }
+    const obj = this.parseObjectAt(entry.offset, true);
     this.cache.set(key, obj);
     return obj;
   }
 
-  private parseObjectAt(offset: number): PdfValue | PdfStream {
+  /**
+   * @param resolveLength when false, /Length must be a direct number (xref/ObjStm
+   * bootstrap before the table is usable for Length refs).
+   */
+  private parseObjectAt(offset: number, resolveLength: boolean): PdfValue | PdfStream {
     let i = skipWs(this.text, offset);
     const header = /^(\d+)\s+(\d+)\s+obj/.exec(this.text.slice(i));
     if (!header) {
@@ -432,6 +530,9 @@ export class PdfReader {
       const lengthVal = dict.Length;
       let length = asNumber(lengthVal);
       if (length === null && lengthVal instanceof PdfRef) {
+        if (!resolveLength) {
+          throw new EcgPdfError('stream length must be direct');
+        }
         const resolved = this.resolve(lengthVal);
         length = asNumber(resolved as PdfValue);
       }
@@ -444,7 +545,7 @@ export class PdfReader {
     return value;
   }
 
-  async getStreamData(stream: PdfStream): Promise<Uint8Array> {
+  private async decodeStreamBytes(stream: PdfStream): Promise<Uint8Array> {
     const filter = stream.dict.Filter;
     const filters: string[] = [];
     if (filter instanceof PdfName) {
@@ -464,7 +565,22 @@ export class PdfReader {
         throw new EcgPdfError(`unsupported PDF filter /${f}`);
       }
     }
+    const parms =
+      asDict(stream.dict.DecodeParms) ??
+      asDict(stream.dict.DP) ??
+      (Array.isArray(stream.dict.DecodeParms)
+        ? asDict(stream.dict.DecodeParms[stream.dict.DecodeParms.length - 1])
+        : null);
+    if (parms) {
+      const predictor = asNumber(parms.Predictor) ?? 1;
+      const columns = asNumber(parms.Columns) ?? 1;
+      data = applyPredictor(data, predictor, columns);
+    }
     return data;
+  }
+
+  async getStreamData(stream: PdfStream): Promise<Uint8Array> {
+    return this.decodeStreamBytes(stream);
   }
 
   deref(value: PdfValue | undefined): PdfValue | PdfStream | undefined {
@@ -607,6 +723,165 @@ export class PdfReader {
     }
     return asDict(this.deref(fonts[name]) as PdfValue);
   }
+}
+
+/**
+ * Walk startxref → xref table or xref stream, then /Prev (and hybrid /XRefStm),
+ * merging entries so newer revisions win.
+ */
+async function loadXRefChain(
+  bytes: Uint8Array,
+  text: string,
+  start: number
+): Promise<{ entries: Map<number, XRefEntry>; trailer: PdfDict }> {
+  const sections: Array<{ entries: Map<number, XRefEntry>; trailer: PdfDict }> = [];
+  let pos: number | null = start;
+  const seen = new Set<number>();
+  while (pos !== null) {
+    if (seen.has(pos)) {
+      throw new EcgPdfError('unsupported PDF structure (xref Prev loop)');
+    }
+    seen.add(pos);
+    const section = await readXRefSection(bytes, text, pos);
+    sections.push(section);
+    const xrefStm = asNumber(section.trailer.XRefStm);
+    if (xrefStm !== null && !seen.has(xrefStm)) {
+      // Hybrid file: classic table also points at an xref stream.
+      const hybrid = await readXRefSection(bytes, text, xrefStm);
+      sections.push(hybrid);
+      seen.add(xrefStm);
+    }
+    pos = asNumber(section.trailer.Prev);
+  }
+  // Oldest first so later sections overwrite.
+  const entries = new Map<number, XRefEntry>();
+  for (let i = sections.length - 1; i >= 0; i -= 1) {
+    for (const [num, entry] of sections[i].entries) {
+      entries.set(num, entry);
+    }
+  }
+  return { entries, trailer: sections[0].trailer };
+}
+
+async function readXRefSection(
+  bytes: Uint8Array,
+  text: string,
+  pos: number
+): Promise<{ entries: Map<number, XRefEntry>; trailer: PdfDict }> {
+  const i = skipWs(text, pos);
+  if (text.startsWith('xref', i)) {
+    return parseXrefTableAt(text, i);
+  }
+  return parseXrefStreamAt(bytes, text, pos);
+}
+
+async function parseXrefStreamAt(
+  bytes: Uint8Array,
+  text: string,
+  offset: number
+): Promise<{ entries: Map<number, XRefEntry>; trailer: PdfDict }> {
+  // Bootstrap: parse the stream object without resolving Length refs.
+  let i = skipWs(text, offset);
+  const header = /^(\d+)\s+(\d+)\s+obj/.exec(text.slice(i));
+  if (!header) {
+    throw new EcgPdfError('unsupported PDF structure (xref stream obj)');
+  }
+  i += header[0].length;
+  const [value, after] = parseValue(text, i);
+  i = skipWs(text, after);
+  if (!text.startsWith('stream', i)) {
+    throw new EcgPdfError('unsupported PDF structure (xref stream)');
+  }
+  i += 6;
+  if (text[i] === '\r') {
+    i += 1;
+  }
+  if (text[i] === '\n') {
+    i += 1;
+  }
+  const dict = asDict(value);
+  if (!dict || asName(dict.Type) !== 'XRef') {
+    throw new EcgPdfError('unsupported PDF structure (not an XRef stream)');
+  }
+  const length = asNumber(dict.Length);
+  if (length === null || length < 0) {
+    throw new EcgPdfError('xref stream length missing');
+  }
+  const rawStream = { dict, data: bytes.subarray(i, i + length) };
+  let data = rawStream.data;
+  const filter = dict.Filter;
+  const filters: string[] = [];
+  if (filter instanceof PdfName) {
+    filters.push(filter.value);
+  } else if (Array.isArray(filter)) {
+    for (const f of filter) {
+      if (f instanceof PdfName) {
+        filters.push(f.value);
+      }
+    }
+  }
+  for (const f of filters) {
+    if (f === 'FlateDecode' || f === 'Fl') {
+      data = await inflateZlib(data);
+    } else {
+      throw new EcgPdfError(`unsupported PDF filter /${f}`);
+    }
+  }
+  const wArr = asArray(dict.W);
+  if (!wArr || wArr.length !== 3 || !wArr.every(v => typeof v === 'number')) {
+    throw new EcgPdfError('xref stream lacks /W');
+  }
+  const w = wArr as number[];
+  const rowSize = w[0] + w[1] + w[2];
+  if (rowSize < 1) {
+    throw new EcgPdfError('xref stream /W is empty');
+  }
+  const parms = asDict(dict.DecodeParms) ?? asDict(dict.DP);
+  if (parms) {
+    const predictor = asNumber(parms.Predictor) ?? 1;
+    const columns = asNumber(parms.Columns) ?? rowSize;
+    data = applyPredictor(data, predictor, columns);
+  }
+  const size = asNumber(dict.Size) ?? 0;
+  const indexArr = asArray(dict.Index);
+  const ranges: Array<[number, number]> = [];
+  if (indexArr && indexArr.length >= 2) {
+    for (let k = 0; k + 1 < indexArr.length; k += 2) {
+      const start = indexArr[k];
+      const count = indexArr[k + 1];
+      if (typeof start !== 'number' || typeof count !== 'number') {
+        throw new EcgPdfError('xref stream /Index is invalid');
+      }
+      ranges.push([start, count]);
+    }
+  } else {
+    ranges.push([0, size]);
+  }
+  const entries = new Map<number, XRefEntry>();
+  let row = 0;
+  for (const [startObj, count] of ranges) {
+    for (let n = 0; n < count; n += 1) {
+      const base = row * rowSize;
+      if (base + rowSize > data.length) {
+        throw new EcgPdfError('xref stream data is truncated');
+      }
+      const type = w[0] === 0 ? 1 : readUintBE(data, base, w[0]);
+      const field2 = w[1] === 0 ? 0 : readUintBE(data, base + w[0], w[1]);
+      const field3 = w[2] === 0 ? 0 : readUintBE(data, base + w[0] + w[1], w[2]);
+      const objNum = startObj + n;
+      if (type === 0) {
+        entries.set(objNum, { kind: 'free', gen: field3 });
+      } else if (type === 1) {
+        entries.set(objNum, { kind: 'uncompressed', offset: field2, gen: field3 });
+      } else if (type === 2) {
+        entries.set(objNum, { kind: 'compressed', objStm: field2, index: field3 });
+      } else {
+        throw new EcgPdfError(`unsupported xref stream entry type ${type}`);
+      }
+      row += 1;
+    }
+  }
+  return { entries, trailer: dict };
 }
 
 export { asDict, asName, asNumber, asArray, asRef };
