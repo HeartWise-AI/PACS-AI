@@ -1,29 +1,15 @@
-import React, { createContext, useEffect, useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState, useCallback } from 'react';
 import PropTypes from 'prop-types';
-import { LoadingIndicatorProgress } from '@ohif/ui';
+
 import { InvestigationalUseDialog } from '@ohif/ui-next';
 import { HangingProtocolService, CommandsManager } from '@ohif/core';
-import Sidebar from '@ohif/app/src/components/Sidebar';
-import HeaderPanel from '@ohif/app/src/components/HeaderPanel';
 import { useAppConfig } from '@state';
 import ViewerHeader from './ViewerHeader';
 import SidePanelWithServices from '../Components/SidePanelWithServices';
-import { useTranslation } from 'react-i18next';
-import inferenceRepository from '@ohif/app/src/api/inferenceRepository';
-import { GetInferenceAvailableModelsResponse } from '@ohif/app/src/api/inferenceDTO';
-import { logoutUser } from '@ohif/app/src/service/userService';
-import { Error } from '@ohif/app/src/api/dto';
 import { Onboarding, ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@ohif/ui-next';
-import useResizablePanels from './ResizablePanelsHook'; // NOTE: This is a PACS changes
-interface AvailableModelsContextType {
-  inferenceAvailableModels: GetInferenceAvailableModelsResponse[];
-  fetchingAvailableModels: boolean;
-}
+import useResizablePanels from './ResizablePanelsHook';
 
-export const AvailableModelsContext = createContext<AvailableModelsContextType | null>(null);
-
-const resizableHandleClassName = 'mt-[1px] bg-white/10'; // NOTE: This is a PACS changes
+const resizableHandleClassName = 'mt-[1px] bg-background';
 
 function ViewerLayout({
   // From Extension Module Params
@@ -44,13 +30,6 @@ function ViewerLayout({
   rightPanelMinimumExpandedWidth,
 }: withAppTypes): React.FunctionComponent {
   const [appConfig] = useAppConfig();
-  const { t } = useTranslation();
-  const navigate = useNavigate();
-  const tenantId = localStorage.getItem('tenantId') || ''; // NOTE: This is a PACS changes
-  const [inferenceAvailableModels, setInferenceAvailableModels] = useState<
-    GetInferenceAvailableModelsResponse[]
-  >([]); // NOTE: This is a PACS changes
-  const [fetchingAvailableModels, setFetchingAvailableModels] = useState(false); // NOTE: This is a PACS changes
 
   const { panelService, hangingProtocolService, customizationService } = servicesManager.services;
   const [showLoadingIndicator, setShowLoadingIndicator] = useState(appConfig.showLoadingIndicator);
@@ -64,10 +43,6 @@ function ViewerLayout({
   const [hasLeftPanels, setHasLeftPanels] = useState(hasPanels('left'));
   const [leftPanelClosedState, setLeftPanelClosed] = useState(leftPanelClosed);
   const [rightPanelClosedState, setRightPanelClosed] = useState(rightPanelClosed);
-  // Set page title
-  useEffect(() => {
-    document.title = 'Viewer - PACS AI';
-  }, []);
 
   const [
     leftPanelProps,
@@ -104,11 +79,11 @@ function ViewerLayout({
    * is sized to our viewport.
    */
   useEffect(() => {
-    document.body.classList.add('bg-black');
+    document.body.classList.add('bg-background');
     document.body.classList.add('overflow-hidden');
 
     return () => {
-      document.body.classList.remove('bg-black');
+      document.body.classList.remove('bg-background');
       document.body.classList.remove('overflow-hidden');
     };
   }, []);
@@ -141,29 +116,6 @@ function ViewerLayout({
       unsubscribe();
     };
   }, [hangingProtocolService]);
-
-  useEffect(() => {
-    const fetchInferenceAvailableModels = async () => {
-      setFetchingAvailableModels(true);
-      try {
-        const response = await inferenceRepository.GetInferenceAvailableModels();
-        setInferenceAvailableModels(response.data);
-      } catch (error) {
-        if (error.errorCode === Error.UNAUTHORIZED_ACCESS) {
-          showAlert(error.message, 'error');
-
-          setTimeout(() => {
-            logoutUser(navigate, tenantId);
-          }, 3000);
-        }
-
-        console.error('Error fetching available inference models:', error);
-      }
-      setFetchingAvailableModels(false);
-    };
-
-    fetchInferenceAvailableModels();
-  }, [inferenceRepository]);
 
   const getViewportComponentData = viewportComponent => {
     const { entry } = getComponent(viewportComponent.namespace);
@@ -198,99 +150,84 @@ function ViewerLayout({
   const viewportComponents = viewports.map(getViewportComponentData);
 
   return (
-    <div className="h-screen w-screen overflow-x-hidden bg-[#151815]">
-      <div className="flex w-full bg-[#151815]">
-        <AvailableModelsContext.Provider
-          value={{ inferenceAvailableModels, fetchingAvailableModels }}
-        >
-          {/* TODO: Added Sidebar component */}
-          <Sidebar />
-          <div className="ohif-scrollbar mr-5 flex grow flex-col overflow-y-auto">
-            {/* TODO: Added HeaderPanel component */}
-            <HeaderPanel title="Viewer" />
-            <ViewerHeader
-              hotkeysManager={hotkeysManager}
-              extensionManager={extensionManager}
-              servicesManager={servicesManager}
-              appConfig={appConfig}
-            />
-            {/* NOTE: This is a PACS changes */}
-            <div
-              className="relative flex w-full flex-row flex-nowrap items-stretch gap-2 overflow-hidden rounded-lg bg-transparent"
-              style={{ height: 'calc(100vh - 152px' }}
-            >
-              <React.Fragment>
-                {showLoadingIndicator && (
-                  <LoadingIndicatorProgress className="h-full w-full bg-white bg-opacity-[5%]" /> // NOTE: This is a PACS changes
-                )}
-                <ResizablePanelGroup {...resizablePanelGroupProps}>
-                  {/* LEFT SIDEPANELS */}
-                  {hasLeftPanels ? (
-                    <>
-                      <ResizablePanel {...resizableLeftPanelProps}>
-                        <SidePanelWithServices
-                          side="left"
-                          isExpanded={!leftPanelClosedState}
-                          servicesManager={servicesManager}
-                          {...leftPanelProps}
-                        />
-                      </ResizablePanel>
-                      <ResizableHandle
-                        onDragging={onHandleDragging}
-                        disabled={!leftPanelResizable}
-                        className={resizableHandleClassName}
-                      />
-                    </>
-                  ) : null}
-                  {/* TOOLBAR + GRID */}
-                  <ResizablePanel {...resizableViewportGridPanelProps}>
-                    <div className="flex h-full flex-1 flex-col">
-                      {/* NOTE: This is a PACS changes */}
-                      <div
-                        className="relative flex h-full flex-1 items-center justify-center overflow-hidden rounded-lg border border-white border-opacity-10 bg-white bg-opacity-[5%] backdrop-blur-lg"
-                        onMouseEnter={handleMouseEnter}
-                      >
-                        <ViewportGridComp
-                          servicesManager={servicesManager}
-                          viewportComponents={viewportComponents}
-                          commandsManager={commandsManager}
-                        />
-                      </div>
-                    </div>
-                  </ResizablePanel>
-                  {hasRightPanels ? (
-                    <>
-                      <ResizableHandle
-                        onDragging={onHandleDragging}
-                        disabled={!rightPanelResizable}
-                        className={resizableHandleClassName}
-                      />
-                      <ResizablePanel {...resizableRightPanelProps}>
-                        <SidePanelWithServices
-                          side="right"
-                          isExpanded={!rightPanelClosedState}
-                          servicesManager={servicesManager}
-                          {...rightPanelProps}
-                        />
-                      </ResizablePanel>
-                    </>
-                  ) : null}
-                </ResizablePanelGroup>
-              </React.Fragment>
-            </div>
-          </div>
-        </AvailableModelsContext.Provider>
+    <div>
+      <ViewerHeader
+        hotkeysManager={hotkeysManager}
+        extensionManager={extensionManager}
+        servicesManager={servicesManager}
+        appConfig={appConfig}
+      />
+      <div
+        className="relative flex w-full flex-row flex-nowrap items-stretch overflow-hidden bg-background"
+        style={{ height: 'calc(100vh - 52px)' }}
+      >
+        <React.Fragment>
+          {showLoadingIndicator && <LoadingIndicatorProgress className="h-full w-full bg-background" />}
+          <ResizablePanelGroup {...resizablePanelGroupProps}>
+            {/* LEFT SIDEPANELS */}
+            {hasLeftPanels ? (
+              <>
+                <ResizablePanel {...resizableLeftPanelProps}>
+                  <SidePanelWithServices
+                    side="left"
+                    isExpanded={!leftPanelClosedState}
+                    servicesManager={servicesManager}
+                    {...leftPanelProps}
+                  />
+                </ResizablePanel>
+                <ResizableHandle
+                  onDragging={onHandleDragging}
+                  disabled={!leftPanelResizable}
+                  className={resizableHandleClassName}
+                />
+              </>
+            ) : null}
+            {/* TOOLBAR + GRID */}
+            <ResizablePanel {...resizableViewportGridPanelProps}>
+              <div className="flex h-full flex-1 flex-col">
+                <div
+                  className="relative flex h-full flex-1 items-center justify-center overflow-hidden bg-background"
+                  onMouseEnter={handleMouseEnter}
+                >
+                  <ViewportGridComp
+                    servicesManager={servicesManager}
+                    viewportComponents={viewportComponents}
+                    commandsManager={commandsManager}
+                  />
+                </div>
+              </div>
+            </ResizablePanel>
+            {hasRightPanels ? (
+              <>
+                <ResizableHandle
+                  onDragging={onHandleDragging}
+                  disabled={!rightPanelResizable}
+                  className={resizableHandleClassName}
+                />
+                <ResizablePanel {...resizableRightPanelProps}>
+                  <SidePanelWithServices
+                    side="right"
+                    isExpanded={!rightPanelClosedState}
+                    servicesManager={servicesManager}
+                    {...rightPanelProps}
+                  />
+                </ResizablePanel>
+              </>
+            ) : null}
+          </ResizablePanelGroup>
+        </React.Fragment>
       </div>
       <Onboarding tours={customizationService.getCustomization('ohif.tours')} />
-      {/* NOTE: This is a PACS changes */}
-      {/* <InvestigationalUseDialog dialogConfiguration={appConfig?.investigationalUseDialog} /> */}
+      <InvestigationalUseDialog dialogConfiguration={appConfig?.investigationalUseDialog} />
     </div>
   );
 }
 
 ViewerLayout.propTypes = {
   // From extension module params
-  extensionManager: PropTypes.shape({ getModuleEntry: PropTypes.func.isRequired }).isRequired,
+  extensionManager: PropTypes.shape({
+    getModuleEntry: PropTypes.func.isRequired,
+  }).isRequired,
   commandsManager: PropTypes.instanceOf(CommandsManager),
   servicesManager: PropTypes.object.isRequired,
   // From modes

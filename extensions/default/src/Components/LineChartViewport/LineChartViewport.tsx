@@ -1,9 +1,15 @@
 import React from 'react';
 import { LineChart } from '@ohif/ui-next';
+import { isValidChartData } from '../../utils/isValidChartData';
 
 const LineChartViewport = ({ displaySets }) => {
-  const displaySet = displaySets[0];
-  const { axis: chartAxis, series: chartSeries } = displaySet.instance.chartData;
+  const chartData = displaySets?.[0]?.instance?.chartData;
+
+  if (!isValidChartData(chartData)) {
+    return null;
+  }
+
+  const { axis: chartAxis, series: chartSeries } = chartData;
 
   return (
     <LineChart

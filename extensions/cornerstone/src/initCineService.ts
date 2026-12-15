@@ -1,7 +1,13 @@
 import { cache, Types } from '@cornerstonejs/core';
 import { utilities } from '@cornerstonejs/tools';
+import { clampCineFrameRate } from './utils/clampCineFrameRate';
 
 function _getVolumeFromViewport(viewport: Types.IBaseVolumeViewport) {
+  // Handle non-volume viewports that don't have getAllVolumeIds
+  if (!viewport?.getAllVolumeIds) {
+    return null;
+  }
+
   const volumeIds = viewport.getAllVolumeIds();
   const volumes = volumeIds.map(id => cache.getVolume(id));
   const dynamicVolume = volumes.find(volume => volume.isDynamicVolume());
@@ -53,7 +59,13 @@ function initCineService(servicesManager: AppTypes.ServicesManager) {
   };
 
   const playClip = (element, playClipOptions) => {
-    return utilities.cine.playClip(element, playClipOptions);
+    if (playClipOptions?.framesPerSecond === undefined) {
+      return utilities.cine.playClip(element, playClipOptions);
+    }
+    return utilities.cine.playClip(element, {
+      ...playClipOptions,
+      framesPerSecond: clampCineFrameRate(playClipOptions.framesPerSecond),
+    });
   };
 
   const stopClip = (element, stopClipOptions) => {

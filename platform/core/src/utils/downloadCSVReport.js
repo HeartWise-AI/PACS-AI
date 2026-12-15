@@ -1,5 +1,7 @@
+import { downloadUrl } from './downloadBlob';
 import { DicomMetadataStore } from '../services/DicomMetadataStore/DicomMetadataStore';
 import formatPN from './formatPN';
+import formatCSVCell from './formatCSVCell';
 
 export default function downloadCSVReport(measurementData) {
   if (measurementData.length === 0) {
@@ -50,7 +52,9 @@ export default function downloadCSVReport(measurementData) {
 
   const results = _mapReportsToRowArray(reportMap, columns);
 
-  let csvContent = 'data:text/csv;charset=utf-8,' + results.map(res => res.join(',')).join('\n');
+  let csvContent =
+    'data:text/csv;charset=utf-8,' +
+    results.map(res => Array.from(res, formatCSVCell).join(',')).join('\n');
 
   _createAndDownloadFile(csvContent);
 }
@@ -97,10 +101,5 @@ function _getCommonRowItems(measurement, seriesMetadata) {
 
 function _createAndDownloadFile(csvContent) {
   const encodedUri = encodeURI(csvContent);
-
-  const link = document.createElement('a');
-  link.setAttribute('href', encodedUri);
-  link.setAttribute('download', 'MeasurementReport.csv');
-  document.body.appendChild(link);
-  link.click();
+  downloadUrl(encodedUri, { filename: 'MeasurementReport.csv' });
 }

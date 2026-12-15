@@ -1,0 +1,18 @@
+networks:
+  default:
+    external: true
+    name: pacs-net
+
+services:
+  pacs-ai:
+    container_name: pacs-ai
+    restart: unless-stopped
+    build:
+      context: ../..
+      dockerfile: pacs-ai/docker/Dockerfile.pacs-ai
+      args:
+        # Registration fails closed when this public build-time key is absent.
+        # Keep it required so a rebuild cannot silently deploy a broken form.
+        APP_PUBLIC_TURNSTILE_SITE_KEY: ${APP_PUBLIC_TURNSTILE_SITE_KEY:?Set APP_PUBLIC_TURNSTILE_SITE_KEY to the public Cloudflare Turnstile site key}
+    expose:
+      - '80'

@@ -1,0 +1,197 @@
+jest.mock('@pacs-ai/extension-core/src/api/orthancRepository', () => ({
+  __esModule: true,
+  default: {},
+}));
+jest.mock('@pacs-ai/extension-core/src/pacsAPIAxios', () => ({
+  __esModule: true,
+  default: jest.fn(),
+}));
+
+import {
+  findPacsOnlyStudies,
+  forgetPacsStudy,
+  isExamStudy,
+  isRetrievablePacsStudy,
+  onPacsStudyStored,
+  registerPacsStudies,
+  resetPacsStudiesStore,
+  retrievePacsStudy,
+  PACS_STUDIES_LIMIT,
+} from './pacsStudies';
+
+const loadModalities = async () => ({ PACS_QUERY: { aet: 'PACS', retrieve: true } as never });
+
+beforeEach(() => {
+  resetPacsStudiesStore();
+  window.sessionStorage.clear();
+  window.localStorage.setItem('selectedDICOMModality', 'PACS_QUERY');
+});
+
+describe('findPacsOnlyStudies', () => {
+  test('lists the PACS exams the local store lacks, newest first, without report-only studies', async () => {
+    const find = jest.fn(async () => [
+      { studyInstanceUID: 'local', studyDate: '20261126', modalitiesInStudy: 'XA' },
+      {
+        studyInstanceUID: 'ct',
+        studyDate: '20261120',
+        modalitiesInStudy: 'CT',
+        studyDescription: '',
+      },
+      {
+        studyInstanceUID: 'echo',
+        studyDate: '20261126',
+        modalitiesInStudy: 'US',
+        numberOfStudyRelatedSeries: '4',
+      },
+      { studyInstanceUID: 'doc', studyDate: '20261127', modalitiesInStudy: 'DOC\\SR' },
+      { studyInstanceUID: 'echo', studyDate: '20261126', modalitiesInStudy: 'US' },
+    ]);
+    const studies = await findPacsOnlyStudies({
+      patientId: ' 123 ',
+      studyInstanceUID: 'local',
+      localStudyInstanceUIDs: ['local'],
+      find,
+      loadModalities,
+    });
+    expect(find).toHaveBeenCalledWith({ modalityId: 'PACS_QUERY', patientId: '123' });
+    expect(studies.map(study => study.studyInstanceUid)).toEqual(['echo', 'ct']);
+    expect(studies[0]).toMatchObject({
+      rawDate: '20261126',
+      numSeries: 4,
+      modalityId: 'PACS_QUERY',
+    });
+  });
+
+  test('keeps at most the newest PACS_STUDIES_LIMIT exams', async () => {
+    const find = async () =>
+      Array.from({ length: PACS_STUDIES_LIMIT + 5 }, (_, i) => ({
+        studyInstanceUID: `s${i}`,
+        studyDate: `2026${String(1 + (i % 12)).padStart(2, '0')}01`,
+        modalitiesInStudy: 'US',
+      }));
+    const studies = await findPacsOnlyStudies({
+      patientId: '1',
+      studyInstanceUID: 'x',
+      localStudyInstanceUIDs: [],
+      find,
+      loadModalities,
+    });
+    expect(studies).toHaveLength(PACS_STUDIES_LIMIT);
+  });
+
+  test('resolves [] without a patient, without a PACS, or when the C-FIND fails', async () => {
+    const find = jest.fn(async () => {
+      throw new Error('down');
+    });
+    expect(
+      await findPacsOnlyStudies({
+        patientId: '',
+        studyInstanceUID: 'x',
+        localStudyInstanceUIDs: [],
+        find,
+        loadModalities,
+      })
+    ).toEqual([]);
+    expect(
+      await findPacsOnlyStudies({
+        patientId: '1',
+        studyInstanceUID: 'x',
+        localStudyInstanceUIDs: [],
+        find,
+        loadModalities,
+      })
+    ).toEqual([]);
+    window.localStorage.clear();
+    expect(
+      await findPacsOnlyStudies({
+        patientId: '1',
+        studyInstanceUID: 'x',
+        localStudyInstanceUIDs: [],
+        find,
+        loadModalities: async () => ({}),
+      })
+    ).toEqual([]);
+  });
+
+  test('isExamStudy needs an imaging modality', () => {
+    expect(isExamStudy('US\\DOC\\SR')).toBe(true);
+    expect(isExamStudy('DOC\\SR')).toBe(false);
+    expect(isExamStudy('')).toBe(false);
+  });
+});
+
+describe('retrievePacsStudy', () => {
+  const study = {
+    studyInstanceUid: 'echo',
+    rawDate: '20261126',
+    description: '',
+    modalities: 'US',
+    numSeries: 4,
+    modalityId: 'PACS_QUERY',
+  };
+
+  test('retrieves once per study, reports progress and announces the stored study', async () => {
+    registerPacsStudies([study]);
+    expect(isRetrievablePacsStudy('echo')).toBe(true);
+    const stored = jest.fn();
+    onPacsStudyStored(stored);
+    const retrieveStudy = jest.fn(async () => ['job-1', 'job-2']);
+    let calls = 0;
+    const loadJobs = jest.fn(async () => {
+      calls += 1;
+      return calls === 1
+        ? [{ progress: 100 }, { progress: 10 }]
+        : [{ progress: 100 }, { progress: 100 }];
+    });
+    const wait = jest.fn(async () => {});
+    const first = retrievePacsStudy('echo', { retrieveStudy, loadJobs, wait });
+    const second = retrievePacsStudy('echo', { retrieveStudy, loadJobs, wait });
+    expect(second).toBe(first);
+    await expect(first).resolves.toBe(true);
+    expect(retrieveStudy).toHaveBeenCalledTimes(1);
+    expect(retrieveStudy).toHaveBeenCalledWith({
+      modalityId: 'PACS_QUERY',
+      studyInstanceUID: 'echo',
+    });
+    expect(stored).toHaveBeenCalledWith('echo');
+    forgetPacsStudy('echo');
+    expect(isRetrievablePacsStudy('echo')).toBe(false);
+  });
+
+  test('a failed retrieval resolves false and can be retried', async () => {
+    registerPacsStudies([study]);
+    const retrieveStudy = jest.fn(async () => {
+      throw new Error('C-MOVE refused');
+    });
+    await expect(retrievePacsStudy('echo', { retrieveStudy })).resolves.toBe(false);
+    await expect(retrievePacsStudy('echo', { retrieveStudy })).resolves.toBe(false);
+    expect(retrieveStudy).toHaveBeenCalledTimes(2);
+  });
+
+  test('an unknown study is not retrieved', async () => {
+    const retrieveStudy = jest.fn();
+    await expect(retrievePacsStudy('nope', { retrieveStudy })).resolves.toBe(false);
+    expect(retrieveStudy).not.toHaveBeenCalled();
+  });
+});
+
+describe('retrieved study import', () => {
+  test('the study stays retrievable until the study browser imported it', async () => {
+    registerPacsStudies([
+      {
+        studyInstanceUid: 'ct',
+        rawDate: '20261120',
+        description: '',
+        modalities: 'CT',
+        numSeries: 3,
+        modalityId: 'PACS_QUERY',
+      },
+    ]);
+    const retrieveStudy = jest.fn(async () => []);
+    await expect(retrievePacsStudy('ct', { retrieveStudy })).resolves.toBe(true);
+    // Import failed (no forget): a second click retrieves (and announces) again.
+    expect(isRetrievablePacsStudy('ct')).toBe(true);
+    forgetPacsStudy('ct');
+    expect(isRetrievablePacsStudy('ct')).toBe(false);
+  });
+});

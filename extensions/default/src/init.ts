@@ -1,8 +1,10 @@
 import { DicomMetadataStore, classes } from '@ohif/core';
 import { calculateSUVScalingFactors } from '@cornerstonejs/calculate-suv';
+import { ActiveThemeProvider } from '@ohif/ui-next';
 
 import getPTImageIdInstanceMetadata from './getPTImageIdInstanceMetadata';
 import { registerHangingProtocolAttributes } from './hangingprotocols';
+import { getNumberOfFrames } from './utils/getNumberOfFrames';
 import { HotkeysManager } from '@ohif/core';
 
 const metadataProvider = classes.MetadataProvider;
@@ -16,7 +18,18 @@ export default function init({
   servicesManager,
   commandsManager,
   hotkeysManager,
+  serviceProvidersManager,
+  appConfig,
 }: withAppTypes): void {
+  const hasThemeModule =
+    Array.isArray(appConfig.customizationService) &&
+    appConfig.customizationService.some(
+      ref => typeof ref === 'string' && ref.includes('customizationModule.theme')
+    );
+
+  if (hasThemeModule) {
+    serviceProvidersManager.registerProvider('activeTheme', ActiveThemeProvider);
+  }
   const { toolbarService, cineService, viewportGridService } = servicesManager.services;
 
   toolbarService.registerEventForToolbarUpdate(cineService, [
@@ -109,7 +122,7 @@ const handleScalingModules = ({ SeriesInstanceUID, StudyInstanceUID }) => {
     const DoseSummation = instances[0].DoseSummation;
     const DoseType = instances[0].DoseType;
     const DoseUnit = instances[0].DoseUnit;
-    const NumberOfFrames = instances[0].NumberOfFrames;
+    const NumberOfFrames = getNumberOfFrames(instances[0]);
     const imageId = imageIds[0];
 
     // add scaling module to the metadata

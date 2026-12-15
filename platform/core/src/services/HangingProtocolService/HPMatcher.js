@@ -1,5 +1,16 @@
 import validate from './lib/validator';
 
+// A custom attribute that cannot be read from one instance must only fail its rule, not abort
+// matching for every other display set.
+const readCustomAttribute = (customAttribute, thisArg, metadata, options) => {
+  try {
+    return customAttribute.callback.call(thisArg, metadata, options);
+  } catch (e) {
+    console.warn('Unable to read custom attribute', customAttribute.name, e);
+    return undefined;
+  }
+};
+
 /**
  * Match a Metadata instance against rules using Validate.js for validation.
  * @param  {InstanceMetadata} metadataInstance Metadata instance object
@@ -41,7 +52,8 @@ const match = (metadataInstance, rules = [], customAttributeRetrievalCallbacks, 
     const { attribute, from = 'metadataInstance' } = rule;
     // Do not use the custom attribute from the metadataInstance since it is subject to change
     if (customAttributeRetrievalCallbacks.hasOwnProperty(attribute)) {
-      readValues[attribute] = customAttributeRetrievalCallbacks[attribute].callback.call(
+      readValues[attribute] = readCustomAttribute(
+        customAttributeRetrievalCallbacks[attribute],
         rule,
         metadataInstance,
         options
@@ -143,7 +155,8 @@ const resolveConstraintAttributes = (
       const attributeFrom = value.from ?? 'metadataInstance';
 
       if (customAttributeRetrievalCallbacks.hasOwnProperty(attributeName)) {
-        const value = customAttributeRetrievalCallbacks[attributeName].callback.call(
+        const value = readCustomAttribute(
+          customAttributeRetrievalCallbacks[attributeName],
           null,
           fromSrc[attributeFrom],
           fromSrc.options

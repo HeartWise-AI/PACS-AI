@@ -1,0 +1,426 @@
+import React, { useRef, useCallback, useState } from 'react';
+import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
+import SelectSeriesModal from '../seriesSelection/SelectSeriesModal';
+
+// Hooks
+import { CHAT_TURN_IN_PROGRESS, useChatBox } from './hooks/useChatBox';
+import type { RestoredChat } from './hooks/useChatBox';
+import { useSeriesSelection } from './hooks/useSeriesSelection';
+import { useDraggable } from './hooks/useDraggable';
+import { useResizable } from './hooks/useResizable';
+import { useChatFeedback } from './hooks/useChatFeedback';
+import { getOpenStudyContext, openStudyMetadata } from './utils/getOpenStudyContext';
+
+// Components
+import { ChatHeader } from './components/ChatHeader';
+import { ChatHistoryPanel } from './components/ChatHistoryPanel';
+import { SeriesCarousel } from './components/SeriesCarousel';
+import { MessageList } from './components/MessageList';
+import { InputArea } from './components/InputArea';
+
+// Styles & Types
+import { chatBoxStyles } from './ChatBox.styles';
+import { isolateChatKeyEvent } from './utils/keyboardIsolation';
+import type { ChatBoxProps, Message, ModalityData } from './types';
+
+const ChatBox: React.FC<ChatBoxProps> = ({
+  servicesManager,
+  isOpen,
+  onClose,
+  messages,
+  onMessagesChange,
+  onClearChat,
+}) => {
+  const { selectedModalities = {} } = useStudyContext();
+  const chatboxRef = useRef<HTMLDivElement>(null);
+
+  // Study open in the viewer, read fresh at thread creation and on every message.
+  const getOpenStudy = useCallback(() => getOpenStudyContext(servicesManager), [servicesManager]);
+
+  // A stored thread restored (latest of the study on open, or picked in the history):
+  // its messages replace the chat box content and its thumbs show as selected.
+  const restoreFeedback = useRef<(entries: RestoredChat['feedback']) => void>(() => {});
+  const handleRestore = useCallback(
+    ({ messages: restored, feedback }: RestoredChat) => {
+      onMessagesChange(restored);
+      restoreFeedback.current(feedback);
+    },
+    [onMessagesChange]
+  );
+
+  // Custom hooks
+  const chat = useChatBox(isOpen, messages.length, getOpenStudy, handleRestore);
+  // Thumbs up/down on answers, saved in the chat backend (PACS-448).
+  const chatFeedback = useChatFeedback(chat.threadId);
+  restoreFeedback.current = chatFeedback.restore;
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const series = useSeriesSelection();
+  const drag = useDraggable(isOpen);
+  const resize = useResizable(isOpen, {
+    minWidth: 320,
+    minHeight: 400,
+    maxWidth: 800,
+    maxHeight: 900,
+    defaultWidth: 400,
+    defaultHeight: 650,
+  });
+
+  // Handle message submission
+  const handleSubmit = useCallback(
+    async (inputValue: string) => {
+      if (inputValue.trim() === '' || chat.isProcessing || chat.historyLoading || !chat.threadId) {
+        return;
+      }
+
+      const savedInput = inputValue.trim();
+
+      // Add user message
+      const userMessage: Message = {
+        id: Date.now().toString(),
+        text: savedInput,
+        sender: 'user',
+        timestamp: new Date(),
+      };
+
+      // Create a thinking message
+      const thinkingId = (Date.now() + 1).toString();
+      const thinkingMessage: Message = {
+        id: thinkingId,
+        text: 'Thinking...',
+        sender: 'assistant',
+        timestamp: new Date(),
+        isThinking: true,
+      };
+
+      // Add the user message and thinking message to the chat
+      const messagesWithThinking = [...messages, userMessage, thinkingMessage];
+      onMessagesChange(messagesWithThinking);
+
+      const threadAtSend = chat.threadId;
+      try {
+        // Explicitly selected series define the study; otherwise the open study.
+        const studyContext =
+          series.selectedSeries.length > 0 && series.currentStudyInstanceUID
+            ? { studyInstanceUID: series.currentStudyInstanceUID }
+            : openStudyMetadata(getOpenStudy());
+
+        // Send the message to the backend
+        const responseData = await chat.sendMessage(
+          threadAtSend,
+          savedInput,
+          series.selectedSeries,
+          studyContext
+        );
+
+        // The user started a new chat (or opened another one) meanwhile: this
+        // answer stays stored in its own thread and is not shown here.
+        if (responseData?.superseded) {
+          return;
+        }
+
+        // Remove thinking message and add the assistant's response
+        if (responseData && responseData.content) {
+          const assistantMessage: Message = {
+            id: responseData.response_id || (Date.now() + 2).toString(),
+            ...(responseData.assistant_message_id
+              ? {
+                  backendMessageId: responseData.assistant_message_id,
+                  backendThreadId: threadAtSend,
+                }
+              : {}),
+            text: responseData.content.trim(),
+            sender: 'assistant',
+            // A turn the chat backend answered with a timeout or an error:
+            // stored (it can be voted on) and the question can be asked again.
+            ...(responseData.status === 'timeout' || responseData.status === 'error'
+              ? { status: 'error' as const, retryText: savedInput }
+              : {}),
+            timestamp: responseData.completed_at ? new Date(responseData.completed_at) : new Date(),
+            ...(responseData.activity?.steps?.length ? { activity: responseData.activity } : {}),
+            ...(responseData.citations?.length ? { citations: responseData.citations } : {}),
+            ...(responseData.response_language
+              ? {
+                  responseLanguage: responseData.response_language,
+                  responseLanguageSource: responseData.response_language_source,
+                }
+              : {}),
+          };
+
+          // Filter out the thinking message and add the real response
+          const updatedMessages = messages
+            .concat(userMessage)
+            .filter(msg => msg.id !== thinkingId)
+            .concat(assistantMessage);
+
+          onMessagesChange(updatedMessages);
+        } else {
+          if (responseData && responseData.error) {
+            throw new Error(responseData.error);
+          } else if (responseData && responseData.status === 'error') {
+            throw new Error('Request failed with error status');
+          } else {
+            throw new Error('No response content received');
+          }
+        }
+      } catch (error: any) {
+        console.error('Error handling message submission:', error);
+
+        let errorText: string;
+        if (error?.errorCode === CHAT_TURN_IN_PROGRESS) {
+          errorText =
+            'The previous answer in this chat is still being written. Wait for it, or start a new chat.';
+        } else {
+          let errorMessage = 'Unknown error';
+          if (error.message) {
+            errorMessage = error.message;
+          } else if (error.response?.data?.message) {
+            errorMessage = error.response.data.message;
+          } else if (error.response?.data?.error) {
+            errorMessage = error.response.data.error;
+          }
+          errorText = /try again/i.test(errorMessage)
+            ? `Error: ${errorMessage}`
+            : `Error: ${errorMessage.replace(/\.$/, '')}. Please try again.`;
+        }
+
+        // Add error message, replacing the thinking message. Nothing was stored
+        // for it in the chat backend, so it offers "Try again" instead of thumbs.
+        const errorMessageObj: Message = {
+          id: (Date.now() + 2).toString(),
+          text: errorText,
+          sender: 'assistant',
+          timestamp: new Date(),
+          status: 'error',
+          retryText: savedInput,
+        };
+
+        // Filter out the thinking message and add the error message
+        const updatedMessages = messages
+          .concat(userMessage)
+          .filter(msg => msg.id !== thinkingId)
+          .concat(errorMessageObj);
+
+        onMessagesChange(updatedMessages);
+      }
+    },
+    [
+      chat,
+      messages,
+      onMessagesChange,
+      series.selectedSeries,
+      series.currentStudyInstanceUID,
+      getOpenStudy,
+    ]
+  );
+
+  // New chat: the current one stays stored and listed in the history.
+  const handleClearChat = useCallback(async () => {
+    setHistoryOpen(false);
+    series.resetSelection();
+    chat.resetThread();
+    chatFeedback.reset();
+    onClearChat();
+  }, [series, chat, chatFeedback, onClearChat]);
+
+  const handleToggleHistory = useCallback(() => {
+    if (!historyOpen) {
+      chat.refreshThreads();
+    }
+    setHistoryOpen(!historyOpen);
+  }, [chat, historyOpen]);
+
+  const handleSelectThread = useCallback(
+    async (storedThreadId: string) => {
+      // The restore replaces the feedback; on failure the current thread keeps its own.
+      if (await chat.openThread(storedThreadId)) {
+        series.resetSelection();
+        setHistoryOpen(false);
+      }
+    },
+    [chat, series]
+  );
+
+  // Handle series selection from modal
+  const handleSeriesSelected = useCallback(
+    async (seriesInstanceUIDs: string[], studyInstanceUID?: string) => {
+      await series.handleSeriesSelected(
+        seriesInstanceUIDs,
+        studyInstanceUID,
+        selectedModalities as Record<string, ModalityData>,
+        chat.threadId,
+        async (threadId, studyUID, seriesUIDs) => {
+          await chat.uploadDicomPayload(
+            threadId,
+            studyUID,
+            seriesUIDs,
+            selectedModalities as Record<string, ModalityData>
+          );
+        }
+      );
+    },
+    [series, chat, selectedModalities]
+  );
+
+  // Handle series removal
+  const handleRemoveSeries = useCallback(
+    (seriesInstanceUID: string) => {
+      series.removeSeries(
+        seriesInstanceUID,
+        chat.threadId,
+        async (threadId, studyUID, seriesUIDs) => {
+          await chat.uploadDicomPayload(
+            threadId,
+            studyUID,
+            seriesUIDs,
+            selectedModalities as Record<string, ModalityData>
+          );
+        }
+      );
+    },
+    [series, chat, selectedModalities]
+  );
+
+  return (
+    <div
+      className={`fixed z-50 flex flex-col rounded-lg bg-[#1E211F] text-white shadow-xl transition-opacity duration-300 ease-in-out ${
+        isOpen ? 'opacity-100' : 'pointer-events-none h-0 w-0 opacity-0'
+      }`}
+      ref={chatboxRef}
+      style={{
+        boxShadow: '0 10px 25px rgba(0, 0, 0, 0.3)',
+        border: '1px solid rgba(255, 255, 255, 0.1)',
+        maxHeight: 'calc(100vh - 100px)',
+        top: 'auto',
+        left: 'auto',
+        bottom: '24px',
+        right: '32px',
+        width: isOpen ? `${resize.size.width}px` : 0,
+        height: isOpen ? `${resize.size.height}px` : 0,
+        transform: isOpen ? `translate(${drag.position.x}px, ${drag.position.y}px)` : 'none',
+        cursor: drag.isDragging ? 'grabbing' : resize.isResizing ? 'nwse-resize' : 'auto',
+      }}
+      onMouseDown={drag.handleMouseDown}
+      // Keys typed in any chat field stay in the chat box (no viewer hotkeys).
+      onKeyDown={isolateChatKeyEvent}
+      onKeyUp={isolateChatKeyEvent}
+      onKeyPress={isolateChatKeyEvent}
+    >
+      {isOpen && (
+        <>
+          <style>{chatBoxStyles}</style>
+
+          {/* Resize handle - top-left corner */}
+          <div
+            className="resize-handle group absolute left-0 top-0 z-10 h-8 w-8 cursor-nwse-resize"
+            onMouseDown={resize.handleResizeMouseDown}
+            title="Drag to resize"
+          >
+            {/* Visual indicator - diagonal lines */}
+            <div
+              className="absolute left-1.5 top-1.5 transition-all duration-200 group-hover:scale-110"
+              style={{
+                width: '14px',
+                height: '14px',
+                opacity: 0.6,
+              }}
+            >
+              <svg
+                viewBox="0 0 14 14"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M1 13L13 1"
+                  stroke="#C8F469"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M5 13L13 5"
+                  stroke="#C8F469"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M9 13L13 9"
+                  stroke="#C8F469"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </div>
+          </div>
+
+          <ChatHeader
+            onAddSeries={() => series.setIsSeriesModalOpen(true)}
+            onClearChat={handleClearChat}
+            onClose={onClose}
+            onToggleHistory={getOpenStudy() ? handleToggleHistory : undefined}
+            historyOpen={historyOpen}
+          />
+
+          {historyOpen && (
+            <ChatHistoryPanel
+              threads={chat.threads}
+              currentThreadId={chat.threadId}
+              loading={chat.historyLoading || chat.threadsLoading}
+              disabled={chat.isProcessing || chat.historyLoading || chat.threadCreationPending}
+              onSelect={handleSelectThread}
+              onNewChat={handleClearChat}
+              onClose={() => setHistoryOpen(false)}
+            />
+          )}
+
+          <SeriesCarousel
+            selectedSeries={series.selectedSeries}
+            selectedSeriesDetails={series.selectedSeriesDetails}
+            carouselPage={series.carouselPage}
+            seriesPerPage={series.seriesPerPage}
+            getCurrentPageItems={series.getCurrentPageItems}
+            goToPrevPage={series.goToPrevPage}
+            goToNextPage={series.goToNextPage}
+            onRemoveSeries={handleRemoveSeries}
+          />
+
+          <MessageList
+            messages={messages}
+            isLoading={chat.isLoading}
+            errorDetails={chat.errorDetails}
+            progress={chat.progress}
+            onRetry={chat.handleRetryThreadCreation}
+            messageFeedback={chatFeedback.feedback}
+            onFeedback={chatFeedback.toggle}
+            onFeedbackDetails={chatFeedback.saveDetails}
+            onRetryMessage={
+              chat.isProcessing || chat.historyLoading || !chat.threadId ? undefined : handleSubmit
+            }
+          />
+
+          <InputArea
+            onSubmit={handleSubmit}
+            disabled={chat.isProcessing || chat.historyLoading || !chat.threadId}
+            isProcessing={chat.isProcessing}
+            threadId={chat.threadId}
+            threadCreationPending={chat.threadCreationPending}
+          />
+
+          {series.isSeriesModalOpen && (
+            <SelectSeriesModal
+              isOpen={series.isSeriesModalOpen}
+              onClose={() => series.setIsSeriesModalOpen(false)}
+              onSelect={handleSeriesSelected}
+              maxSeries={99}
+              loading={chat.isLoading}
+              initialSeriesSelection={{
+                selectedSeries: series.selectedSeries,
+                studyInstanceUID: series.currentStudyInstanceUID,
+              }}
+            />
+          )}
+        </>
+      )}
+    </div>
+  );
+};
+
+export default ChatBox;

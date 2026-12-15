@@ -1,0 +1,12 @@
+{
+  "Write to Study": "Write to Study",
+  "Are you sure you want to save the AI prediction as a new DICOM file to the study": "Are you sure you want to save the AI prediction as a new DICOM file to the study",
+  "Cancel": "Cancel",
+  "Confirm": "Confirm",
+  "Write to which PACS?": "Write to which PACS?",
+  "Destination": "Destination",
+  "Checking where the result can be written": "Checking where the result can be written",
+  "You do not have permission to write to the study": "You do not have permission to write to the study",
+  "No verified PACS destination for this study": "No verified PACS destination for this study",
+  "Unable to write the report to PACS": "Unable to write the report to PACS"
+}

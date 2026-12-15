@@ -1,0 +1,139 @@
+diff --git a/dist/esm/RenderingEngine/GenericViewport/Video/HtmlVideoRenderPath.js b/dist/esm/RenderingEngine/GenericViewport/Video/HtmlVideoRenderPath.js
+index eeefd88a08ed4b6db416cb9492c092e728009709..99fcdbcf3ea755cc1bb2fad5424dcbb79869e522 100644
+--- a/dist/esm/RenderingEngine/GenericViewport/Video/HtmlVideoRenderPath.js
++++ b/dist/esm/RenderingEngine/GenericViewport/Video/HtmlVideoRenderPath.js
+@@ -15,12 +15,22 @@ export class HtmlVideoRenderPath {
+         element.style.top = '0';
+         element.style.transformOrigin = 'top left';
+         element.style.objectFit = 'fill';
+-        await new Promise((resolve) => {
+-            const onLoadedMetadata = () => {
++        await new Promise((resolve, reject) => {
++            const removeListeners = () => {
+                 element.removeEventListener('loadedmetadata', onLoadedMetadata);
++                element.removeEventListener('error', onError);
++            };
++            const onLoadedMetadata = () => {
++                removeListeners();
+                 resolve();
+             };
++            const onError = () => {
++                removeListeners();
++                element.remove();
++                reject(new Error(`Unable to load video: ${element.error?.message || 'media error'}`));
++            };
+             element.addEventListener('loadedmetadata', onLoadedMetadata);
++            element.addEventListener('error', onError);
+             ctx.element.appendChild(element);
+         });
+         const playbackInfo = normalizeVideoPlaybackInfo({
+diff --git a/dist/esm/RenderingEngine/GenericViewport/Video/VideoViewport.js b/dist/esm/RenderingEngine/GenericViewport/Video/VideoViewport.js
+index 321a68d5d3e02b0eb6ad3944011729dc03d5214b..05cd9a5e169ade1b60b56552a6c35541390c9428 100644
+--- a/dist/esm/RenderingEngine/GenericViewport/Video/VideoViewport.js
++++ b/dist/esm/RenderingEngine/GenericViewport/Video/VideoViewport.js
+@@ -407,37 +407,65 @@ async function waitForVideoReady(element) {
+     if (element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+         return;
+     }
+-    await new Promise((resolve) => {
++    if (element.error) {
++        throw new Error(`Unable to load video: ${element.error.message || 'media error'}`);
++    }
++    await new Promise((resolve, reject) => {
+         const onReady = () => {
+             cleanup();
+             resolve();
+         };
++        const onError = () => {
++            cleanup();
++            reject(new Error(`Unable to load video: ${element.error?.message || 'media error'}`));
++        };
+         const cleanup = () => {
+             element.removeEventListener('loadeddata', onReady);
+             element.removeEventListener('canplay', onReady);
++            element.removeEventListener('error', onError);
+         };
+         element.addEventListener('loadeddata', onReady, { once: true });
+         element.addEventListener('canplay', onReady, { once: true });
++        element.addEventListener('error', onError, { once: true });
+     });
+ }
+ async function seekVideoElement(element, timeSeconds) {
+     if (Math.abs((element.currentTime || 0) - timeSeconds) <= 0.001) {
+         return;
+     }
+-    await new Promise((resolve) => {
+-        const onSeeked = () => {
++    if (element.error) {
++        throw new Error(`Unable to load video: ${element.error.message || 'media error'}`);
++    }
++    await new Promise((resolve, reject) => {
++        const cleanup = () => {
+             element.removeEventListener('seeked', onSeeked);
++            element.removeEventListener('error', onError);
++        };
++        const onSeeked = () => {
++            cleanup();
+             resolve();
+         };
++        const onError = () => {
++            cleanup();
++            reject(new Error(`Unable to load video: ${element.error?.message || 'media error'}`));
++        };
+         element.addEventListener('seeked', onSeeked, { once: true });
++        element.addEventListener('error', onError, { once: true });
+         element.currentTime = timeSeconds;
+     });
+ }
+ async function waitForVideoFramePaint(element) {
+     const requestFrameCallback = element.requestVideoFrameCallback;
+     if (requestFrameCallback) {
+-        await new Promise((resolve) => {
+-            requestFrameCallback.call(element, () => resolve());
++        await new Promise((resolve, reject) => {
++            const onError = () => {
++                reject(new Error(`Unable to load video: ${element.error?.message || 'media error'}`));
++            };
++            element.addEventListener('error', onError, { once: true });
++            requestFrameCallback.call(element, () => {
++                element.removeEventListener('error', onError);
++                resolve();
++            });
+         });
+         return;
+     }
+diff --git a/dist/esm/RenderingEngine/VideoViewport.js b/dist/esm/RenderingEngine/VideoViewport.js
+index ed90eb1766779f43ba28836575971ca2f14eb8f4..8468673dbdd637803b116ccfdf6a27795b3b74d0 100644
+--- a/dist/esm/RenderingEngine/VideoViewport.js
++++ b/dist/esm/RenderingEngine/VideoViewport.js
+@@ -246,17 +246,26 @@ class VideoViewport extends Viewport {
+         });
+     }
+     async setVideoURL(videoURL) {
+-        return new Promise((resolve) => {
+-            this.videoElement.src = videoURL;
+-            this.videoElement.preload = 'auto';
++        return new Promise((resolve, reject) => {
++            const removeListeners = () => {
++                this.videoElement.removeEventListener('loadedmetadata', loadedMetadataEventHandler);
++                this.videoElement.removeEventListener('error', errorEventHandler);
++            };
+             const loadedMetadataEventHandler = () => {
++                removeListeners();
+                 this.videoWidth = this.videoElement.videoWidth;
+                 this.videoHeight = this.videoElement.videoHeight;
+-                this.videoElement.removeEventListener('loadedmetadata', loadedMetadataEventHandler);
+                 this.refreshRenderValues();
+                 resolve(true);
+             };
++            const errorEventHandler = () => {
++                removeListeners();
++                reject(new Error(`Unable to load video: ${this.videoElement.error?.message || 'media error'}`));
++            };
+             this.videoElement.addEventListener('loadedmetadata', loadedMetadataEventHandler);
++            this.videoElement.addEventListener('error', errorEventHandler);
++            this.videoElement.src = videoURL;
++            this.videoElement.preload = 'auto';
+         });
+     }
+     getImageIds() {

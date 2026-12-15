@@ -1,8 +1,12 @@
-import * as importedActions from './actions';
 import { utilities, Enums } from '@cornerstonejs/tools';
 import { cache } from '@cornerstonejs/core';
+import { utils } from '@ohif/core';
 
-const LABELMAP = Enums.SegmentationRepresentations.Labelmap;
+import * as importedActions from './actions';
+
+const { downloadCsv, formatCSVCell } = utils;
+
+const toCSVRow = (cells: unknown[]) => cells.map(formatCSVCell).join(',');
 
 const commandsModule = ({ commandsManager, servicesManager }: withAppTypes) => {
   const services = servicesManager.services;
@@ -37,7 +41,7 @@ const commandsModule = ({ commandsManager, servicesManager }: withAppTypes) => {
       });
       return computedDisplaySets;
     },
-    exportTimeReportCSV: ({ segmentations, config, options, summaryStats }) => {
+    exportTimeReportCSV: ({ segmentations, summaryStats, options }) => {
       const dynamic4DDisplaySet = actions.getDynamic4DDisplaySet();
 
       const volumeId = dynamic4DDisplaySet?.displaySetInstanceUID;
@@ -65,11 +69,11 @@ const commandsModule = ({ commandsManager, servicesManager }: withAppTypes) => {
       const csv = [];
 
       // CSV header information with placeholder empty values for the metadata lines
-      csv.push(`Patient ID,${instance.PatientID},`);
-      csv.push(`Study Date,${instance.StudyDate},`);
-      csv.push(`StudyInstanceUID,${instance.StudyInstanceUID},`);
-      csv.push(`StudyDescription,${instance.StudyDescription},`);
-      csv.push(`SeriesInstanceUID,${instance.SeriesInstanceUID},`);
+      csv.push(toCSVRow(['Patient ID', instance.PatientID, '']));
+      csv.push(toCSVRow(['Study Date', instance.StudyDate, '']));
+      csv.push(toCSVRow(['StudyInstanceUID', instance.StudyInstanceUID, '']));
+      csv.push(toCSVRow(['StudyDescription', instance.StudyDescription, '']));
+      csv.push(toCSVRow(['SeriesInstanceUID', instance.SeriesInstanceUID, '']));
 
       // empty line
       csv.push('');
@@ -143,34 +147,11 @@ const commandsModule = ({ commandsManager, servicesManager }: withAppTypes) => {
             std.push(calculateStandardDeviation(voxelValues));
           }
 
-          let row = `Mean,${segmentation.label}`;
           // Generate separate rows for each statistic
-          for (let t = 0; t < maxLength; t++) {
-            row += `,${mean[t]}`;
-          }
-
-          csv.push(row);
-
-          row = `Standard Deviation,${segmentation.label}`;
-          for (let t = 0; t < maxLength; t++) {
-            row += `,${std[t]}`;
-          }
-
-          csv.push(row);
-
-          row = `Min,${segmentation.label}`;
-          for (let t = 0; t < maxLength; t++) {
-            row += `,${min[t]}`;
-          }
-
-          csv.push(row);
-
-          row = `Max,${segmentation.label}`;
-          for (let t = 0; t < maxLength; t++) {
-            row += `,${max[t]}`;
-          }
-
-          csv.push(row);
+          csv.push(toCSVRow(['Mean', segmentation.label, ...mean]));
+          csv.push(toCSVRow(['Standard Deviation', segmentation.label, ...std]));
+          csv.push(toCSVRow(['Min', segmentation.label, ...min]));
+          csv.push(toCSVRow(['Max', segmentation.label, ...max]));
         } else {
           // Adding column headers for pixel identifier and segmentation label ids
           let headers = 'Pixel Identifier (IJK),Segmentation Label ID';
@@ -184,16 +165,7 @@ const commandsModule = ({ commandsManager, servicesManager }: withAppTypes) => {
             // Generate the pixel identifier
             const pixelIdentifier = `${ijkCoords[i][0]}_${ijkCoords[i][1]}_${ijkCoords[i][2]}`;
 
-            // Start a new row for the current pixel
-            let row = `${pixelIdentifier},${segmentation.label}`;
-
-            // Add time data points for this pixel
-            for (let t = 0; t < timeData[i].length; t++) {
-              row += `,${timeData[i][t]}`;
-            }
-
-            // Append the row to the CSV array
-            csv.push(row);
+            csv.push(toCSVRow([pixelIdentifier, segmentation.label, ...timeData[i]]));
           }
         }
       });
@@ -202,16 +174,8 @@ const commandsModule = ({ commandsManager, servicesManager }: withAppTypes) => {
       const csvContent = csv.join('\n');
 
       // Generate filename and trigger download
-      const filename = `${instance.PatientID}.csv`;
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const link = document.createElement('a');
-      const url = URL.createObjectURL(blob);
-      link.setAttribute('href', url);
-      link.setAttribute('download', filename);
-      link.style.visibility = 'hidden';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      const filename = options?.filename ?? (summaryStats ? 'ROIStats.csv' : 'TimeData.csv');
+      downloadCsv(csvContent, { filename });
     },
     swapDynamicWithComputedDisplaySet: ({ displaySet }) => {
       const computedDisplaySet = displaySet;

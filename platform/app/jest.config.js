@@ -4,7 +4,12 @@ const pkg = require('./package');
 module.exports = {
   ...base,
   displayName: pkg.name,
-  setupFilesAfterEnv: ['<rootDir>/src/__tests__/globalSetup.js'],
+  moduleNameMapper: {
+    ...base.moduleNameMapper,
+    '^@ohif/core$': '<rootDir>/../core/src/index.ts',
+    '^@ohif/core/(.*)$': '<rootDir>/../core/src/$1',
+  },
+  setupFilesAfterEnv: [...base.setupFilesAfterEnv, '<rootDir>/src/__tests__/globalSetup.js'],
   // rootDir: "../.."
   // testMatch: [
   //   //`<rootDir>/platform/${pack.name}/**/*.spec.js`

@@ -4,9 +4,9 @@ services:
     logging:
       driver: json-file
       options:
-        max-size: '10m'
+        max-size: "10m"
     ports:
-      - '389:389'
+      - "389:389"
     env_file: docker-compose.env
     volumes:
       - ~/dcm4chee-arc/ldap:/var/lib/ldap
@@ -16,10 +16,12 @@ services:
     logging:
       driver: json-file
       options:
-        max-size: '10m'
-    ports:
-      - '5432:5432'
+        max-size: "10m"
+    # No host port: only the archive (arc) connects, over the compose network.
     env_file: docker-compose.env
+    environment:
+      # Not in the tracked docker-compose.env: set it in an untracked .env.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in your .env}
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - /etc/timezone:/etc/timezone:ro
@@ -29,20 +31,21 @@ services:
     logging:
       driver: json-file
       options:
-        max-size: '10m'
+        max-size: "10m"
     ports:
-      - '8080:8080'
-      - '8443:8443'
-      - '9990:9990'
-      - '9993:9993'
-      - '11112:11112'
-      - '2762:2762'
-      - '2575:2575'
-      - '12575:12575'
+      - "8080:8080"
+      - "8443:8443"
+      - "9990:9990"
+      - "9993:9993"
+      - "11112:11112"
+      - "2762:2762"
+      - "2575:2575"
+      - "12575:12575"
     env_file: docker-compose.env
     environment:
       WILDFLY_CHOWN: /opt/wildfly/standalone /storage
       WILDFLY_WAIT_FOR: ldap:389 db:5432
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in your .env}
     depends_on:
       - ldap
       - db

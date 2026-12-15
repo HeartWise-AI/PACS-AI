@@ -1,0 +1,35 @@
+/*
+ * PACS-AI look and placement of @ohif/ui-next's CinePlayer (see
+ * PacsAiCinePlayer.tsx). The player's root element carries
+ * .pacs-ai-cine-player; its first child is the bar.
+ */
+
+/*
+ * Bottom centre of the viewport, clear of the image's top half and between
+ * the bottom-left and bottom-right overlays. `div.` outranks ui-next's
+ * `top-10` utility on the same element.
+ */
+div.pacs-ai-cine-player {
+  top: auto;
+  bottom: 0.375rem;
+  max-width: calc(100% - 1rem);
+}
+
+.pacs-ai-cine-player > div:first-child {
+  background-color: rgb(24 27 25 / 0.94);
+  gap: 0.25rem;
+  padding: 0.25rem 0.375rem;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.4);
+  opacity: 1;
+}
+
+/* "FPS" next to the frame rate */
+.pacs-ai-cine-player .whitespace-nowrap.text-muted-foreground {
+  color: #fff;
+}
+
+/* label of a dynamic (4D) volume's dimension */
+.pacs-ai-cine-player .max-w-44 > div.text-muted-foreground {
+  color: hsl(var(--foreground) / 0.8);
+}
