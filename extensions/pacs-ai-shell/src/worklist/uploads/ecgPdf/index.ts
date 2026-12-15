@@ -9,3 +9,4 @@ export {
   syntheticEcgPdfWithPhi,
   syntheticModernEcgPdf,
 } from './synthetic';
+export { displayPageSize } from './contentWalk';

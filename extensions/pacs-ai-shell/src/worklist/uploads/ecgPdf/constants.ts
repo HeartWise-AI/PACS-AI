@@ -11,6 +11,8 @@ export const MAX_PDF_OPERATIONS = 2_000_000;
 export const MAX_PDF_CONTENT_BYTES = 20_000_000;
 export const MAX_PDF_TEXT_OPERATIONS = 100_000;
 export const MAX_PDF_TEXT_BYTES = 2_000_000;
+export const MAX_FONT_MAP_BYTES = 1_000_000;
+export const MAX_FONT_MAP_ENTRIES = 65_536;
 export const MAX_FORM_DEPTH = 8;
 
 export const LEAD_ORDER = [

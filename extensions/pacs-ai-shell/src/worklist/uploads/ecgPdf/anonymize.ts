@@ -3,10 +3,15 @@
  * only grid/traces/calibration strokes plus allowlisted lead labels and scale
  * text. Info dictionary and XMP are omitted. Images (possible burned-in PHI)
  * cause refusal rather than a partial scrub.
+ *
+ * Strokes/text from the walker are in display space (after /Rotate). The
+ * rebuilt page uses that display size as MediaBox with /Rotate 0 so nothing
+ * is clipped (portrait carts with /Rotate 90 would otherwise lose the right
+ * columns when MediaBox stayed unrotated).
  */
 
 import { GAIN_RE, LEAD_LABEL, SPEED_RE } from './constants';
-import type { Stroke } from './contentWalk';
+import { displayPageSize, type Stroke } from './contentWalk';
 import { EcgPdfError } from './errors';
 import type { EcgPdfAccept } from './validate';
 
@@ -27,6 +32,9 @@ function strokeOps(stroke: Stroke): string {
   return lines.join('\n');
 }
 
+/** Common printed scale numerics only — not arbitrary ≤4-digit numbers (HR, etc.). */
+const SCALE_NUMBER = /^(5|10|20|25|50)([.,]0+)?$/;
+
 function isAllowlistedText(text: string): boolean {
   const t = text.trim();
   if (!t) {
@@ -41,8 +49,8 @@ function isAllowlistedText(text: string): boolean {
   if (SPEED_RE.test(t) || GAIN_RE.test(t)) {
     return true;
   }
-  if (/^\d{1,4}([.,]\d{1,3})?$/.test(t)) {
-    return true; // numeric half of a split scale
+  if (SCALE_NUMBER.test(t)) {
+    return true;
   }
   if (/^mm\s*\/\s*s$/i.test(t) || /^mm\s*\/\s*mV$/i.test(t)) {
     return true;
@@ -60,9 +68,7 @@ export function anonymizeAcceptedEcgPdf(accepted: EcgPdfAccept): Uint8Array {
   }
 
   const page = accepted.doc.pages[accepted.pageIndex];
-  const [x0, y0, x1, y1] = page.mediabox;
-  const width = x1 - x0;
-  const height = y1 - y0;
+  const [pageW, pageH] = displayPageSize(page);
 
   // Keep vector drawing (grid, traces, calibration). Drop filled/other text.
   const body: string[] = [];
@@ -103,11 +109,6 @@ export function anonymizeAcceptedEcgPdf(accepted: EcgPdfAccept): Uint8Array {
 
   const content = body.join('\n');
   const contentBytes = new TextEncoder().encode(content);
-
-  // Display-space strokes are already relative to crop origin; rebuild page at
-  // the displayed size with identity crop.
-  const pageW = width;
-  const pageH = height;
 
   const objects: string[] = [];
   objects.push('1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n');

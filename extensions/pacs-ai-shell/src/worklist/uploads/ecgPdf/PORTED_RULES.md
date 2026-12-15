@@ -26,6 +26,7 @@ instead of adding a dependency. FlateDecode uses the browser/Node
 | No backwards time / overlapping pieces | |
 | Operation / content / text budgets | Same order of magnitude as Python |
 | Forms nested ≤8; only Form/Image XObjects | |
+| Font string decoding for labels/scale | `/Encoding` base + `/Differences` (`uniXXXX` / `uXXXX[XX]` / AGL names); `/ToUnicode` CMaps (bfchar/bfrange). Mirrors `_Font` / `_glyph_char` / `_parse_to_unicode`. |
 
 ## Intentionally not ported
 
@@ -33,7 +34,7 @@ instead of adding a dependency. FlateDecode uses the browser/Node
 | --- | --- |
 | Einthoven / Goldberger / limb / rhythm-vs-II RMS ≤ 0.05 mV | Needs dense resampling (`resample_poly`) and full mV series QC; the model re-checks on the server. Structural layout + coverage already gate uploads. |
 | Empty-password decrypt of owner-only encryption | Browser has no PDF crypto stack; any `/Encrypt` trailer is refused (same user outcome as “could not be opened”). |
-| Full ToUnicode / Type0 font maps | Labels/scale on cart PDFs are usually simple encodings; WinAnsi/latin1 decode is enough for structural checks. |
+| Full Adobe Glyph List / CID / Type0 composite fonts beyond ToUnicode | Enough for cart label fonts (Differences + ToUnicode). Unmapped simple-encoding bytes fall back to latin1/cp1252 like Python. |
 | `extract_png_from_pdf` / training redraw | Server-side only. |
 
 ## PDF structure support (cart exports)
@@ -44,6 +45,7 @@ instead of adding a dependency. FlateDecode uses the browser/Node
 | Cross-reference streams (`/Type /XRef`) | `/W`, `/Index`, `/Prev` chains (incremental updates), hybrid `/XRefStm` |
 | PNG predictors on xref streams | `/DecodeParms /Predictor` 10–15 (and TIFF 2) after FlateDecode |
 | Object streams (`/ObjStm`) | FlateDecode; streams themselves stay outside ObjStm |
+| Page `/Rotate` | Walker uses display space; anonymizer rebuilds at display MediaBox size (`/Rotate` 0) so portrait+90° carts are not clipped |
 
 ## Anonymization
 
@@ -51,3 +53,8 @@ When anonymize is on, the accepted page is **rebuilt** from stroked paths plus
 allowlisted text (lead labels + scale). Info dictionary is emptied; XMP/Metadata
 is omitted. Image XObjects → refuse (`anonymizeUnsafe`) rather than risk burned-in PHI.
 Path-drawn “text” (outlines) is a residual limitation: rare on ECG exports.
+
+Allowlisted text: lead labels; `mm/s` / `mm/mV` (with value); unit fragments;
+**only** common scale numerics `5|10|20|25|50` when shown alone (not arbitrary
+≤4-digit numbers such as heart rate). If scale pieces are missing after filtering,
+the known accepted speed/gain line is re-emitted.

@@ -4,6 +4,7 @@
 import {
   acceptEcgPdf,
   anonymizeAcceptedEcgPdf,
+  displayPageSize,
   prepareEcgPdfForUpload,
   syntheticEcgPdfWithPhi,
   syntheticModernEcgPdf,
@@ -13,6 +14,7 @@ import {
 } from './index';
 import { EcgPdfError } from './errors';
 import { PdfReader } from './pdfReader';
+import { walkPage } from './contentWalk';
 
 const toBuffer = (bytes: Uint8Array): ArrayBuffer =>
   bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
@@ -150,5 +152,77 @@ describe('ecgPdf xref/object streams (modern cart PDFs)', () => {
     if (prepared.ok) {
       await acceptEcgPdf(prepared.pdf);
     }
+  });
+});
+
+describe('ecgPdf font encoding (Differences / ToUnicode)', () => {
+  it('accepts labels encoded via /Differences uniXXXX glyph names', async () => {
+    const pdf = syntheticValidEcgPdf({ differencesFont: true });
+    const text = new TextDecoder('latin1').decode(pdf);
+    expect(text).toContain('/Differences');
+    expect(text).toContain('/uni0049');
+    expect(text).not.toMatch(/\(II\)/); // shown as custom codes, not ASCII
+
+    const accepted = await acceptEcgPdf(pdf);
+    expect(accepted.labels.some(l => l.name === 'II')).toBe(true);
+    expect(accepted.labels.some(l => l.name === 'aVL')).toBe(true);
+    expect(accepted.speedMmS).toBe(25);
+  });
+
+  it('accepts labels encoded via /ToUnicode CMap', async () => {
+    const pdf = syntheticValidEcgPdf({ toUnicodeFont: true });
+    const text = new TextDecoder('latin1').decode(pdf);
+    expect(text).toContain('/ToUnicode');
+    expect(text).toContain('beginbfchar');
+    expect(text).not.toContain('/Differences');
+
+    const accepted = await acceptEcgPdf(pdf);
+    expect(accepted.labels.some(l => l.name === 'V6')).toBe(true);
+    expect(accepted.gainMmMv).toBe(10);
+  });
+});
+
+describe('ecgPdf /Rotate 90 page geometry', () => {
+  it('accepts a portrait MediaBox with /Rotate 90', async () => {
+    const pdf = syntheticValidEcgPdf({ rotate90: true });
+    const text = new TextDecoder('latin1').decode(pdf);
+    expect(text).toContain('/Rotate 90');
+
+    const reader = await PdfReader.open(pdf);
+    const doc = await reader.loadDocument();
+    expect(doc.pages[0].rotate).toBe(90);
+    const [dw, dh] = displayPageSize(doc.pages[0]);
+    expect(dw).toBeGreaterThan(dh); // landscape display
+
+    const accepted = await acceptEcgPdf(pdf);
+    expect(accepted.labels).toHaveLength(13);
+  });
+
+  it('anonymized output keeps all strokes inside the visible page box', async () => {
+    const pdf = syntheticValidEcgPdf({ rotate90: true });
+    const accepted = await acceptEcgPdf(pdf);
+    const cleaned = anonymizeAcceptedEcgPdf(accepted);
+    const cleanedText = new TextDecoder('latin1').decode(cleaned);
+    expect(cleanedText).not.toContain('/Rotate');
+
+    const reader = await PdfReader.open(cleaned);
+    const doc = await reader.loadDocument();
+    const page = doc.pages[0];
+    expect(page.rotate).toBe(0);
+    const [pageW, pageH] = displayPageSize(page);
+    // Must be display-sized (landscape), not the unrotated portrait box.
+    expect(pageW).toBeGreaterThan(pageH);
+
+    const { strokes } = await walkPage(reader, page);
+    const pad = 1; // floating-point slack
+    for (const stroke of strokes) {
+      for (const [x, y] of stroke.points) {
+        expect(x).toBeGreaterThanOrEqual(-pad);
+        expect(y).toBeGreaterThanOrEqual(-pad);
+        expect(x).toBeLessThanOrEqual(pageW + pad);
+        expect(y).toBeLessThanOrEqual(pageH + pad);
+      }
+    }
+    await acceptEcgPdf(cleaned);
   });
 });

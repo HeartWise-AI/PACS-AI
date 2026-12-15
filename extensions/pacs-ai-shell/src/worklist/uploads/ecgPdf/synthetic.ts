@@ -21,6 +21,15 @@ export interface SyntheticEcgOptions {
   sparseTraces?: boolean;
   /** Add a second page that also looks like an ECG. */
   secondEcgPage?: boolean;
+  /**
+   * Subset TrueType font whose /Encoding /Differences maps custom codes to
+   * /uniXXXX glyph names (Mortara-style labels).
+   */
+  differencesFont?: boolean;
+  /** Same custom codes via /ToUnicode CMap (no /Differences). */
+  toUnicodeFont?: boolean;
+  /** Portrait MediaBox with /Rotate 90; content drawn for landscape display. */
+  rotate90?: boolean;
 }
 
 const PT_PER_MM = 2.834;
@@ -36,15 +45,83 @@ const ROWS = [
   ['III', 'aVF', 'V3', 'V6'],
 ] as const;
 
+/** Custom code → character for Differences / ToUnicode fixtures (not ASCII). */
+const CUSTOM_GLYPHS: Array<{ code: number; ch: string; uni: string }> = (() => {
+  const chars = [
+    'I',
+    'V',
+    'a',
+    'R',
+    'L',
+    'F',
+    '0',
+    '1',
+    '2',
+    '3',
+    '4',
+    '5',
+    '6',
+    '7',
+    '8',
+    '9',
+    ' ',
+    'm',
+    '/',
+    's',
+    '.',
+  ];
+  return chars.map((ch, i) => ({
+    code: i + 1,
+    ch,
+    uni: `uni${ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`,
+  }));
+})();
+
+const CHAR_TO_CODE = new Map(CUSTOM_GLYPHS.map(g => [g.ch, g.code]));
+
 function escapePdfString(text: string): string {
   return text.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 }
 
+function encodeCustomPdfString(text: string): string {
+  let out = '';
+  for (const ch of text) {
+    const code = CHAR_TO_CODE.get(ch);
+    if (code === undefined) {
+      throw new Error(`synthetic custom font missing glyph for ${JSON.stringify(ch)}`);
+    }
+    out += `\\${code.toString(8).padStart(3, '0')}`;
+  }
+  return out;
+}
+
+function encodeShownText(text: string, options: SyntheticEcgOptions): string {
+  if (options.differencesFont || options.toUnicodeFont) {
+    return encodeCustomPdfString(text);
+  }
+  return escapePdfString(text);
+}
+
+/** Display-space (dx,dy) → user-space for optional /Rotate 90 portrait page. */
+function toUser(dx: number, dy: number, rotate90: boolean): [number, number] {
+  if (!rotate90) {
+    return [dx, dy];
+  }
+  // MediaBox [0 0 PAGE_H PAGE_W], Rotate 90 → display (y, PAGE_H - x)
+  return [PAGE_H - dy, dx];
+}
+
+function xy(dx: number, dy: number, rotate90: boolean): string {
+  const [x, y] = toUser(dx, dy, rotate90);
+  return `${x.toFixed(3)} ${y.toFixed(3)}`;
+}
+
 function buildContent(options: SyntheticEcgOptions): string {
+  const rot = !!options.rotate90;
   if (options.textOnly) {
     return [
-      'BT /F1 12 Tf 72 720 Td (Not an electrocardiogram) Tj ET',
-      'BT /F1 12 Tf 72 700 Td (Just a report page) Tj ET',
+      `BT /F1 12 Tf 1 0 0 1 ${xy(72, 400, rot)} Tm (Not an electrocardiogram) Tj ET`,
+      `BT /F1 12 Tf 1 0 0 1 ${xy(72, 380, rot)} Tm (Just a report page) Tj ET`,
     ].join('\n');
   }
 
@@ -65,31 +142,29 @@ function buildContent(options: SyntheticEcgOptions): string {
       const x = gridLeft + mm * PT_PER_MM;
       const major = mm % 5 === 0;
       lines.push(`${major ? 0.6 : 0.3} w`);
-      lines.push(`${x.toFixed(3)} ${gridBottom.toFixed(3)} m`);
-      lines.push(`${x.toFixed(3)} ${gridTop.toFixed(3)} l S`);
+      lines.push(`${xy(x, gridBottom, rot)} m`);
+      lines.push(`${xy(x, gridTop, rot)} l S`);
     }
-    // A few horizontal pink lines so the page still looks like a grid visually.
     for (let mm = 0; mm <= Math.ceil((gridTop - gridBottom) / PT_PER_MM); mm += 5) {
       const y = gridBottom + mm * PT_PER_MM;
       lines.push('0.5 w');
-      lines.push(`${gridLeft.toFixed(3)} ${y.toFixed(3)} m`);
-      lines.push(`${gridRight.toFixed(3)} ${y.toFixed(3)} l S`);
+      lines.push(`${xy(gridLeft, y, rot)} m`);
+      lines.push(`${xy(gridRight, y, rot)} l S`);
     }
   }
 
   if (!options.omitTraces) {
     lines.push('0 0 0 RG');
-    // Calibration pulses (1 mV step = GAIN mm tall, ~4 mm wide).
     for (let r = 0; r < 4; r += 1) {
       const y0 = baselines[r];
       const y1 = y0 + GAIN * PT_PER_MM;
       const x0 = originX - 8;
       const x1 = originX - 2;
       lines.push('1 w');
-      lines.push(`${x0.toFixed(3)} ${y0.toFixed(3)} m`);
-      lines.push(`${x0.toFixed(3)} ${y1.toFixed(3)} l`);
-      lines.push(`${x1.toFixed(3)} ${y1.toFixed(3)} l`);
-      lines.push(`${x1.toFixed(3)} ${y0.toFixed(3)} l S`);
+      lines.push(`${xy(x0, y0, rot)} m`);
+      lines.push(`${xy(x0, y1, rot)} l`);
+      lines.push(`${xy(x1, y1, rot)} l`);
+      lines.push(`${xy(x1, y0, rot)} l S`);
     }
 
     const step = options.sparseTraces ? 0.05 * PT_PER_S : 0.01 * PT_PER_S;
@@ -100,7 +175,7 @@ function buildContent(options: SyntheticEcgOptions): string {
       for (let x = originX + t0 * PT_PER_S; x <= originX + t1 * PT_PER_S + 1e-6; x += step) {
         const t = (x - originX) / PT_PER_S;
         const y = baseline + Math.sin(2 * Math.PI * (t + phase) * 1.2) * 3;
-        pts.push(`${x.toFixed(3)} ${y.toFixed(3)} ${first ? 'm' : 'l'}`);
+        pts.push(`${xy(x, y, rot)} ${first ? 'm' : 'l'}`);
         first = false;
       }
       lines.push('0.8 w');
@@ -115,7 +190,6 @@ function buildContent(options: SyntheticEcgOptions): string {
     wave(0, 10, baselines[3], 0.5);
   }
 
-  // Lead labels
   const labelRows = options.wrongLabels
     ? [
         ['V1', 'V2', 'V3', 'V4'],
@@ -128,26 +202,68 @@ function buildContent(options: SyntheticEcgOptions): string {
       const x = originX + c * 2.5 * PT_PER_S + 2;
       const y = baselines[r] + 8;
       lines.push('BT /F1 9 Tf');
-      lines.push(`1 0 0 1 ${x.toFixed(3)} ${y.toFixed(3)} Tm`);
-      lines.push(`(${labelRows[r][c]}) Tj ET`);
+      lines.push(`1 0 0 1 ${xy(x, y, rot)} Tm`);
+      lines.push(`(${encodeShownText(labelRows[r][c], options)}) Tj ET`);
     }
   }
   lines.push('BT /F1 9 Tf');
-  lines.push(`1 0 0 1 ${(originX + 2).toFixed(3)} ${(baselines[3] + 8).toFixed(3)} Tm`);
-  lines.push('(II) Tj ET');
+  lines.push(`1 0 0 1 ${xy(originX + 2, baselines[3] + 8, rot)} Tm`);
+  lines.push(`(${encodeShownText('II', options)}) Tj ET`);
 
-  // Scale line
+  const scale = `${SPEED} mm/s  ${GAIN} mm/mV`;
   lines.push('BT /F1 9 Tf');
-  lines.push(`1 0 0 1 40 24 Tm`);
-  lines.push(`(${SPEED} mm/s  ${GAIN} mm/mV) Tj ET`);
+  lines.push(`1 0 0 1 ${xy(40, 24, rot)} Tm`);
+  lines.push(`(${encodeShownText(scale, options)}) Tj ET`);
 
   for (const extra of options.extraText ?? []) {
+    // Extra PHI stays Helvetica/latin1 so anonymize can still see raw strings in classic fixtures;
+    // for custom-font fixtures, PHI is omitted from the custom encoding path.
+    if (options.differencesFont || options.toUnicodeFont) {
+      continue;
+    }
     lines.push('BT /F1 10 Tf');
-    lines.push(`1 0 0 1 ${extra.x.toFixed(3)} ${extra.y.toFixed(3)} Tm`);
+    lines.push(`1 0 0 1 ${xy(extra.x, extra.y, rot)} Tm`);
     lines.push(`(${escapePdfString(extra.text)}) Tj ET`);
   }
 
   return lines.join('\n');
+}
+
+function differencesArray(): string {
+  return `[${CUSTOM_GLYPHS[0].code} ${CUSTOM_GLYPHS.map(g => `/${g.uni}`).join(' ')}]`;
+}
+
+function toUnicodeCMap(): string {
+  const bfchars = CUSTOM_GLYPHS.map(g => {
+    const src = g.code.toString(16).toUpperCase().padStart(2, '0');
+    const dst = g.ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
+    return `<${src}> <${dst}>`;
+  }).join('\n');
+  return (
+    `/CIDInit /ProcSet findresource begin\n` +
+    `12 dict begin\nbegincmap\n` +
+    `/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n` +
+    `/CMapName /Adobe-Identity-UCS def\n` +
+    `/CMapType 2 def\n` +
+    `1 begincodespacerange\n<00> <FF>\nendcodespacerange\n` +
+    `${CUSTOM_GLYPHS.length} beginbfchar\n${bfchars}\nendbfchar\n` +
+    `endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n`
+  );
+}
+
+function customFontDict(toUnicodeRef: number | null): string {
+  const first = CUSTOM_GLYPHS[0].code;
+  const last = CUSTOM_GLYPHS[CUSTOM_GLYPHS.length - 1].code;
+  const widths = CUSTOM_GLYPHS.map(() => '600').join(' ');
+  const encoding = toUnicodeRef
+    ? ''
+    : `/Encoding << /Type /Encoding /Differences ${differencesArray()} >> `;
+  const toUnicode = toUnicodeRef !== null ? `/ToUnicode ${toUnicodeRef} 0 R ` : '';
+  return (
+    `<< /Type /Font /Subtype /TrueType /BaseFont /ABCDEF+EcgLabel ` +
+    `/FirstChar ${first} /LastChar ${last} /Widths [${widths}] ` +
+    `${encoding}${toUnicode}>>`
+  );
 }
 
 function wrapPdf(content: string, options: SyntheticEcgOptions): Uint8Array {
@@ -156,6 +272,13 @@ function wrapPdf(content: string, options: SyntheticEcgOptions): Uint8Array {
     pages.push(buildContent({ ...options, secondEcgPage: false, extraText: undefined }));
   }
 
+  const useCustom = !!(options.differencesFont || options.toUnicodeFont);
+  const rotate90 = !!options.rotate90;
+  // Portrait box + Rotate 90 → landscape display PAGE_W × PAGE_H.
+  const mediaW = rotate90 ? PAGE_H : PAGE_W;
+  const mediaH = rotate90 ? PAGE_W : PAGE_H;
+  const rotateEntry = rotate90 ? ' /Rotate 90' : '';
+
   const objs: string[] = [];
   objs.push('1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n');
 
@@ -163,13 +286,14 @@ function wrapPdf(content: string, options: SyntheticEcgOptions): Uint8Array {
   objs.push(`2 0 obj<< /Type /Pages /Kids [${pageRefs}] /Count ${pages.length} >>endobj\n`);
 
   let next = 3;
-  const contentObjNums: number[] = [];
   for (let p = 0; p < pages.length; p += 1) {
     const pageObj = next;
     const contentObj = next + 1;
-    contentObjNums.push(contentObj);
+    // Font object number filled after the loop (pages * 2 + 3).
     objs.push(
-      `${pageObj} 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W.toFixed(2)} ${PAGE_H.toFixed(2)}] /Contents ${contentObj} 0 R /Resources << /Font << /F1 ${3 + pages.length * 2} 0 R >> >> >>endobj\n`
+      `${pageObj} 0 obj<< /Type /Page /Parent 2 0 R ` +
+        `/MediaBox [0 0 ${mediaW.toFixed(2)} ${mediaH.toFixed(2)}]${rotateEntry} ` +
+        `/Contents ${contentObj} 0 R /Resources << /Font << /F1 FONTREF 0 R >> >> >>endobj\n`
     );
     const bytes = new TextEncoder().encode(pages[p]);
     objs.push(
@@ -179,8 +303,29 @@ function wrapPdf(content: string, options: SyntheticEcgOptions): Uint8Array {
   }
 
   const fontObj = next;
-  objs.push(`${fontObj} 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\n`);
-  next += 1;
+  let toUnicodeObj: number | null = null;
+  if (options.toUnicodeFont) {
+    toUnicodeObj = fontObj + 1;
+    objs.push(`${fontObj} 0 obj${customFontDict(toUnicodeObj)}endobj\n`);
+    next = fontObj + 1;
+    const cmap = toUnicodeCMap();
+    const cmapBytes = new TextEncoder().encode(cmap);
+    objs.push(
+      `${next} 0 obj<< /Length ${cmapBytes.byteLength} >>stream\n${cmap}\nendstream\nendobj\n`
+    );
+    next += 1;
+  } else if (useCustom) {
+    objs.push(`${fontObj} 0 obj${customFontDict(null)}endobj\n`);
+    next = fontObj + 1;
+  } else {
+    objs.push(`${fontObj} 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\n`);
+    next = fontObj + 1;
+  }
+
+  // Patch FONTREF placeholders now that fontObj is known.
+  for (let i = 0; i < objs.length; i += 1) {
+    objs[i] = objs[i].replace(/FONTREF/g, String(fontObj));
+  }
 
   const infoObj = next;
   const infoEntries = Object.entries(options.info ?? {})

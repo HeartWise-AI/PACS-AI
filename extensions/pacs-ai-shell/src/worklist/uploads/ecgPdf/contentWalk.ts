@@ -11,6 +11,7 @@ import {
   MAX_PDF_TEXT_OPERATIONS,
 } from './constants';
 import { EcgPdfError } from './errors';
+import { FontDecoder, resolveFontDecoder } from './fontDecode';
 import {
   asDict,
   asName,
@@ -101,6 +102,18 @@ function displayTransform(page: PdfPage): (x: number, y: number) => [number, num
     return (x, y) => [x1 - x, y1 - y];
   }
   return (x, y) => [y1 - y, x - x0];
+}
+
+/** Visible page size in display space (accounts for /Rotate). */
+export function displayPageSize(page: PdfPage): [number, number] {
+  const [x0, y0, x1, y1] = page.cropbox;
+  const w = x1 - x0;
+  const h = y1 - y0;
+  const rot = ((page.rotate % 360) + 360) % 360;
+  if (rot === 90 || rot === 270) {
+    return [h, w];
+  }
+  return [w, h];
 }
 
 /** Tokenize a content stream into operands + operator pairs. */
@@ -300,11 +313,6 @@ function numbers(operands: PdfValue[], n: number): number[] | null {
   return vals;
 }
 
-function decodeFontBytes(data: string): string {
-  // Simple encodings / WinAnsi: treat bytes as latin1 (enough for labels + scale).
-  return data;
-}
-
 export async function walkPage(
   reader: PdfReader,
   page: PdfPage,
@@ -319,6 +327,10 @@ export async function walkPage(
   const strokes: Stroke[] = [];
   const texts: TextRun[] = [];
   let textObject = 0;
+  const fontCache = new WeakMap<object, FontDecoder>();
+  const fontBudget = {
+    chargeContentBytes: (n: number) => charge(budget, 'contentBytes', n),
+  };
 
   const run = async (
     streams: PdfStream[],
@@ -352,7 +364,7 @@ export async function walkPage(
       ctm: number[];
       strokeRgb: [number, number, number];
       width: number;
-      font: string | null;
+      font: FontDecoder | null;
       leading: number;
     }> = [];
     let subpaths: Array<Array<[number, number]>> = [];
@@ -360,7 +372,7 @@ export async function walkPage(
     let tm = [1, 0, 0, 1, 0, 0];
     let tlm = [1, 0, 0, 1, 0, 0];
     let leading = 0;
-    let font: string | null = null;
+    let font: FontDecoder | null = null;
     let positioned = true;
     textObject += 1;
     let currentTextObject = textObject;
@@ -375,7 +387,7 @@ export async function walkPage(
       for (const v of values) {
         if (typeof v === 'string') {
           charge(budget, 'textBytes', v.length);
-          parts.push(decodeFontBytes(v));
+          parts.push(font ? font.decode(v) : '');
         } else if (typeof v === 'number' && v <= -250) {
           parts.push(' ');
         }
@@ -441,7 +453,13 @@ export async function walkPage(
         }
       } else if (op === 'Tf') {
         if (operands[0] instanceof PdfName) {
-          font = operands[0].value;
+          font = await resolveFontDecoder(
+            reader,
+            resources,
+            operands[0].value,
+            fontBudget,
+            fontCache
+          );
         }
       } else if (op === 'q') {
         gstack.push({
@@ -574,7 +592,6 @@ export async function walkPage(
           await run([formStream], formRes, matMul(matrix, ctm), depth + 1, strokeRgb, width);
         }
       }
-      void font;
     }
   };
 
