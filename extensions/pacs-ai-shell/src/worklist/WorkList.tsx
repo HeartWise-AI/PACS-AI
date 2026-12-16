@@ -207,11 +207,34 @@ function WorkList() {
     showStudyProcessingFixtures || (canViewStudyProcessing && canUseStudyProcessingREST);
   const showStudyProcessingRunHistory =
     showStudyProcessingFixtures || canViewStudyProcessingRunHistory;
-  const { getStudyReprocessRequestEntry, getStudySummary } = useStudyProcessing();
-  const sortedListSource = sortWorklistStudies(listSource, worklistSort, study => {
-    const summary = getStudySummary(study.studyInstanceUID);
-    return summary ? { status: summary.phase, updatedAt: summary.updatedAt } : null;
-  });
+  const { getStudyReprocessRequestEntry, getStudySummary, getVisibleSummaries } =
+    useStudyProcessing();
+  const processingSortMetadataByStudyInstanceUID = useMemo(() => {
+    if (worklistSort.key !== 'processingStatus' && worklistSort.key !== 'processingUpdated') {
+      return null;
+    }
+    const summaries = getVisibleSummaries(listSource.map(study => study.studyInstanceUID));
+    return new Map(
+      listSource.map((study, index) => {
+        const summary = summaries[index];
+        return [
+          study.studyInstanceUID,
+          summary ? { status: summary.phase, updatedAt: summary.updatedAt } : null,
+        ] as const;
+      })
+    );
+  }, [getVisibleSummaries, listSource, worklistSort.key]);
+  const sortedListSource = useMemo(
+    () =>
+      sortWorklistStudies(
+        listSource,
+        worklistSort,
+        processingSortMetadataByStudyInstanceUID
+          ? study => processingSortMetadataByStudyInstanceUID.get(study.studyInstanceUID)
+          : undefined
+      ),
+    [listSource, processingSortMetadataByStudyInstanceUID, worklistSort]
+  );
   const totalPages = Math.ceil(sortedListSource.length / itemsPerPage);
   const currentItems = sortedListSource.slice(
     (currentPage - 1) * itemsPerPage,

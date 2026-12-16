@@ -57,6 +57,11 @@ const descendingByDefault = new Set<WorklistSortKey>([
   'processingUpdated',
 ]);
 
+const worklistTextCollator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: 'base',
+});
+
 export function nextWorklistSort(current: WorklistSort, key: WorklistSortKey): WorklistSort {
   if (current.key === key) {
     return { key, direction: current.direction === 'asc' ? 'desc' : 'asc' };
@@ -105,10 +110,7 @@ export function sortWorklistStudies<T extends WorklistStudy>(
     const comparison =
       typeof left === 'number' && typeof right === 'number'
         ? left - right
-        : String(left).localeCompare(String(right), undefined, {
-            numeric: true,
-            sensitivity: 'base',
-          });
+        : worklistTextCollator.compare(String(left), String(right));
     if (comparison !== 0) {
       return sort.direction === 'asc' ? comparison : -comparison;
     }
