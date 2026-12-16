@@ -193,6 +193,30 @@ describe('LoginPage adaptive challenge', () => {
     setInputValue(container.querySelector('#password') as HTMLInputElement, testCredential);
   };
 
+  it('shows and hides the entered password without changing it', () => {
+    const passwordInput = container.querySelector('#password') as HTMLInputElement;
+    setInputValue(passwordInput, testCredential);
+
+    expect(passwordInput.type).toBe('password');
+    const showPassword = container.querySelector(
+      'button[aria-label="Show password"]'
+    ) as HTMLButtonElement;
+    expect(showPassword).not.toBeNull();
+
+    act(() => showPassword.click());
+    expect(passwordInput.type).toBe('text');
+    expect(passwordInput.value).toBe(testCredential);
+
+    const hidePassword = container.querySelector(
+      'button[aria-label="Hide password"]'
+    ) as HTMLButtonElement;
+    expect(hidePassword).not.toBeNull();
+
+    act(() => hidePassword.click());
+    expect(passwordInput.type).toBe('password');
+    expect(passwordInput.value).toBe(testCredential);
+  });
+
   it('uses the ordinary backend path once and preserves tenant navigation', async () => {
     const form = container.querySelector('form') as HTMLFormElement;
     fillCredentials();
