@@ -58,6 +58,18 @@ describe('StudyProcessingStatusCell', () => {
     unmount();
   });
 
+  it('can shrink inside the fixed worklist processing column', () => {
+    render(<StudyProcessingStatusCell summary={studyProcessingSummaryFixtures.processing} />);
+
+    const statusCell = screen.getByTestId('study-processing-status-cell');
+    const progress = screen.getByRole('progressbar');
+
+    expect(statusCell.className).toContain('min-w-0');
+    expect(statusCell.className).not.toContain('min-w-[360px]');
+    expect(progress.className).toContain('flex-1');
+    expect(progress.className).not.toContain('w-[208px]');
+  });
+
   it('shows attention without replacing the run outcome', () => {
     const { unmount } = render(
       <StudyProcessingStatusCell summary={studyProcessingSummaryFixtures.partialSuccess} />
