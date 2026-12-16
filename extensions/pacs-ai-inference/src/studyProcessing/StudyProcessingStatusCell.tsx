@@ -99,13 +99,13 @@ export function StudyProcessingStatusCell({ summary }: StudyProcessingStatusCell
 
   return (
     <div
-      className="min-w-[360px]"
+      className="w-full min-w-0"
       aria-label={`${statusLabel}. ${accessibleProgress}${
         summary.attentionRequired ? `. ${attentionLabel}` : ''
       }`}
       data-testid="study-processing-status-cell"
     >
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span
           className={`inline-flex h-[22px] items-center gap-2 rounded-full border px-3 text-xs font-semibold ${classNames.badge}`}
           data-testid="study-processing-status-badge"
@@ -144,7 +144,7 @@ export function StudyProcessingStatusCell({ summary }: StudyProcessingStatusCell
       <div className="mt-2 flex items-center gap-4">
         {hasModelPlan && (
           <div
-            className="h-[6px] w-[208px] shrink-0 overflow-hidden rounded-full bg-white/10"
+            className="h-[6px] min-w-24 flex-1 overflow-hidden rounded-full bg-white/10"
             role="progressbar"
             aria-label={t('ProcessingCompletedModels', {
               defaultValue: 'Completed models',
@@ -160,7 +160,7 @@ export function StudyProcessingStatusCell({ summary }: StudyProcessingStatusCell
             />
           </div>
         )}
-        <span className="truncate text-xs text-[#b8c0b8]">{activityLabel}</span>
+        <span className="min-w-0 truncate text-xs text-[#b8c0b8]">{activityLabel}</span>
       </div>
     </div>
   );
