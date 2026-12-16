@@ -236,9 +236,9 @@ function WorkList() {
     [listSource, processingSortMetadataByStudyInstanceUID, worklistSort]
   );
   const totalPages = Math.ceil(sortedListSource.length / itemsPerPage);
-  const currentItems = sortedListSource.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
+  const currentItems = useMemo(
+    () => sortedListSource.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage),
+    [currentPage, itemsPerPage, sortedListSource]
   );
   const canBulkReprocessStudies =
     showStudyProcessing && canReprocessStudy && !showStudyProcessingFixtures;
