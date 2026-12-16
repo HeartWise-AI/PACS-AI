@@ -212,6 +212,7 @@
   "UploadModalityCR": "Radiographie (CR)",
   "UploadModalityUS": "Échographie (US)",
   "UploadModalityXA": "Angiographie (XA)",
+  "UploadModalityDOC": "Document (DOC)",
   "UploadModalityOT": "Autre (OT)",
   "UpstreamInputsTitle": "Valeurs IA de cet examen",
   "UpstreamInputsHelp": "Valeurs calculées à partir des résultats déjà enregistrés pour cet examen. Choisissez l'exécution à utiliser ou saisissez une autre valeur.",

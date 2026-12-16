@@ -24,8 +24,9 @@
  *   white/80 over `#151815` (fork `text-foreground/80`).
  *
  * `secondary`/`secondary-foreground` keep the fork's values (not edited by any
- * fork component change); `neutral*`, `destructive*` and the chart colours are
- * upstream's defaults (`platform/ui-next/src/tailwind.css`).
+ * fork component change); `destructive*` and the chart colours are
+ * upstream's defaults (`platform/ui-next/src/tailwind.css`). Neutral tokens
+ * use grayscale so image labels do not imply a clinical annotation colour.
  *
  * pacs-ai-theme.css carries the same values as CSS; a unit test keeps the two
  * equal (upstream keeps its presets' JSON and themes.css equal by hand).
@@ -49,9 +50,9 @@ export const pacsAiTheme: PacsAiThemePreset = {
   cssVars: {
     dark: {
       highlight: '79 86.3% 68.4%',
-      neutral: '213 22% 59%',
-      'neutral-light': '214 69% 81%',
-      'neutral-dark': '214 16% 21%',
+      neutral: '0 0% 65%',
+      'neutral-light': '0 0% 92%',
+      'neutral-dark': '0 0% 21%',
       background: '120 6.7% 8.8%',
       foreground: '0 0% 100%',
       card: '120 6.7% 8.8%',

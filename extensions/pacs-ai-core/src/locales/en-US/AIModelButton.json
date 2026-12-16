@@ -212,6 +212,7 @@
   "UploadModalityCR": "X-ray (CR)",
   "UploadModalityUS": "Ultrasound / echo (US)",
   "UploadModalityXA": "Angiography (XA)",
+  "UploadModalityDOC": "Document (DOC)",
   "UploadModalityOT": "Other (OT)",
   "UpstreamInputsTitle": "AI inputs from this exam",
   "UpstreamInputsHelp": "Values computed from results already stored for this exam. Choose the run to use, or type over a value.",

@@ -9,7 +9,7 @@ module.exports = {
     '^@ohif/core$': '<rootDir>/../core/src/index.ts',
     '^@ohif/core/(.*)$': '<rootDir>/../core/src/$1',
   },
-  setupFilesAfterEnv: ['<rootDir>/src/__tests__/globalSetup.js'],
+  setupFilesAfterEnv: [...base.setupFilesAfterEnv, '<rootDir>/src/__tests__/globalSetup.js'],
   // rootDir: "../.."
   // testMatch: [
   //   //`<rootDir>/platform/${pack.name}/**/*.spec.js`

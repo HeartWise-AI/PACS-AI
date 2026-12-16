@@ -5,6 +5,7 @@ import { normalizeUserAccess } from '@pacs-ai/extension-core/src/access/permissi
 import { TextDecoder, TextEncoder } from 'util';
 import dcmjs from 'dcmjs';
 import { UploadStudiesButton } from './UploadStudiesButton';
+import { syntheticEcgPdfWithPhi, syntheticNonEcgPdf, syntheticValidEcgPdf } from './ecgPdf';
 
 // dcmjs (anonymization) needs them; jsdom has neither.
 Object.assign(global, { TextEncoder, TextDecoder });
@@ -234,6 +235,112 @@ describe('UploadStudiesButton', () => {
     expect(screen.getByTestId('upload-drop-overlay').textContent).toContain(
       'Drop to analyse with AI'
     );
+    expect(screen.getByTestId('upload-drop-overlay').textContent).toContain('PDF');
+  });
+
+  it('converts a vector ECG PDF to Encapsulated PDF (ECG), anonymizes page text, and opens it with AI', async () => {
+    withPermissions(['studies.upload']);
+    const onAnalyse = jest.fn();
+    const stored: ArrayBuffer[] = [];
+    mockStoreDicomFile.mockImplementation(async (buffer: ArrayBuffer) => {
+      stored.push(buffer);
+    });
+    const pdfBytes = syntheticEcgPdfWithPhi();
+    render(
+      <UploadStudiesButton
+        appConfig={enabledConfig}
+        onAnalyse={onAnalyse}
+      />
+    );
+    fireEvent.click(screen.getByText('Upload studies'));
+    expect(screen.getByText(/images \(PNG, JPEG\), or PDF/i)).toBeTruthy();
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: {
+        files: [new File([pdfBytes], 'ecg_report.pdf', { type: 'application/pdf' })],
+      },
+    });
+    await waitFor(() => expect(onAnalyse).toHaveBeenCalledTimes(1), { timeout: 15000 });
+    expect(stored).toHaveLength(1);
+    const text = Buffer.from(stored[0]).toString('latin1');
+    expect(text).toContain('1.2.840.10008.5.1.4.1.1.104.1');
+    expect(text).toContain('ECG');
+    expect(text).toContain('application/pdf');
+    expect(text).toContain('%PDF-1.4');
+    expect(text).toContain('ANONYMOUS^UPLOAD');
+    expect(text).toContain('Uploaded PDF');
+    expect(text).not.toContain('ecg_report.pdf');
+    expect(text).not.toContain('Jane Q Public');
+    expect(text).not.toContain('1234567');
+    expect(screen.getByTestId('upload-detected-modality').textContent).toContain('PDF');
+    expect(screen.getByTestId('upload-pdf-anonymize-warning').textContent).toMatch(
+      /vector ECG traces/i
+    );
+  });
+
+  it('rejects a non-ECG PDF with a clear per-file message before upload', async () => {
+    withPermissions(['studies.upload']);
+    mockStoreDicomFile.mockClear();
+    render(<UploadStudiesButton appConfig={enabledConfig} />);
+    fireEvent.click(screen.getByText('Upload studies'));
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: {
+        files: [new File([syntheticNonEcgPdf()], 'report.pdf', { type: 'application/pdf' })],
+      },
+    });
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/vector ECG/i), {
+      timeout: 15000,
+    });
+    expect(mockStoreDicomFile).not.toHaveBeenCalled();
+  });
+
+  it('detects a PDF by %PDF signature even without a .pdf name', async () => {
+    withPermissions(['studies.upload']);
+    const stored: ArrayBuffer[] = [];
+    mockStoreDicomFile.mockImplementation(async (buffer: ArrayBuffer) => {
+      stored.push(buffer);
+    });
+    const pdfBytes = syntheticValidEcgPdf();
+    render(<UploadStudiesButton appConfig={enabledConfig} />);
+    fireEvent.click(screen.getByText('Upload studies'));
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: { files: [new File([pdfBytes], 'IM0001', { type: '' })] },
+    });
+    await waitFor(() => expect(stored).toHaveLength(1), { timeout: 15000 });
+    expect(Buffer.from(stored[0]).toString('latin1')).toContain('ECG');
+  });
+
+  it('puts signature-only PDFs into one anonymous ECG study and auto-analyses', async () => {
+    withPermissions(['studies.upload']);
+    const onAnalyse = jest.fn();
+    const stored: ArrayBuffer[] = [];
+    mockStoreDicomFile.mockImplementation(async (buffer: ArrayBuffer) => {
+      stored.push(buffer);
+    });
+    const pdfA = syntheticValidEcgPdf();
+    const pdfB = syntheticValidEcgPdf({
+      extraText: [{ text: 'batch-b', x: 40, y: 12 }],
+    });
+    render(
+      <UploadStudiesButton
+        appConfig={enabledConfig}
+        onAnalyse={onAnalyse}
+      />
+    );
+    fireEvent.click(screen.getByText('Upload studies'));
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: {
+        files: [new File([pdfA], 'IM0001', { type: '' }), new File([pdfB], 'IM0002', { type: '' })],
+      },
+    });
+    await waitFor(() => expect(onAnalyse).toHaveBeenCalledTimes(1), { timeout: 20000 });
+    expect(stored).toHaveLength(2);
+    const uid = onAnalyse.mock.calls[0][0];
+    stored.forEach(buffer => {
+      const text = Buffer.from(buffer).toString('latin1');
+      expect(text).toContain(uid);
+      expect(text).toContain('ECG');
+      expect(text).not.toContain('batch-b');
+    });
   });
 
   it('anonymizes DICOM files before upload by default', async () => {

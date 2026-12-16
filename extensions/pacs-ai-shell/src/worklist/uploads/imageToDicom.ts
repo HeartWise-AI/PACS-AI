@@ -68,7 +68,8 @@ export interface DecodedImage {
 export interface SecondaryCaptureOptions {
   study: UploadStudyIds;
   instanceNumber: number;
-  modality: ImageModality;
+  /** DICOM Modality (DX/CR/US/XA/DOC/OT); DOC when the user forced that exam type. */
+  modality: string;
   /** Kept as the series description; not a patient identifier. */
   description?: string;
   sopInstanceUID?: string;

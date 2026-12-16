@@ -17,9 +17,9 @@ import {
   isPlainImage,
   newUploadStudy,
   secondaryCaptureFile,
-  type ImageModality,
   type UploadStudyIds,
 } from './imageToDicom';
+import { encapsulatedPdfFile, isPdfBuffer, isPdfFile, PDF_MODALITY } from './pdfToDicom';
 import { readStudyInstanceUID } from './dicomStudyUid';
 import {
   anonymizeDicom,
@@ -27,24 +27,34 @@ import {
   withDicomModality,
   type AnonymizationSession,
 } from './anonymizeDicom';
+import { prepareEcgPdfForUpload, type EcgPdfRejectReason } from './ecgPdf';
 import {
   UPLOAD_MODALITIES,
   UPLOAD_MODALITY_LABELS,
+  type UploadModality,
 } from '@pacs-ai/extension-core/src/utils/uploadModalities';
 import { collectDroppedFiles, dragHasFiles } from './droppedFiles';
+
+type PdfFailure = 'badPdf' | EcgPdfRejectReason;
 
 type FileStatus =
   | { state: 'waiting' }
   | { state: 'uploading'; percent: number }
   | { state: 'done' }
-  | { state: 'failed'; failure: UploadFailure | 'badImage' | 'anonymizeFailed' };
+  | {
+      state: 'failed';
+      failure: UploadFailure | 'badImage' | PdfFailure | 'anonymizeFailed';
+      detail?: string;
+    };
 
 interface UploadItem {
   id: number;
   file: File;
   status: FileStatus;
   /** Set for plain images: converted into this study before upload. */
-  image?: { study: UploadStudyIds; instanceNumber: number; modality: ImageModality };
+  image?: { study: UploadStudyIds; instanceNumber: number; modality: string };
+  /** Set for validated ECG PDFs: converted into an Encapsulated PDF (ECG) study before upload. */
+  pdf?: { study: UploadStudyIds; instanceNumber: number };
 }
 
 /** Files uploaded at the same time. */
@@ -81,7 +91,7 @@ async function convertImage(
 function prepareDicomOrNull(
   buffer: ArrayBuffer,
   session: AnonymizationSession | null,
-  modality: ImageModality | null
+  modality: UploadModality | null
 ): ArrayBuffer | null {
   try {
     if (session) {
@@ -97,14 +107,12 @@ function prepareDicomOrNull(
  * The exam type of a batch of images: the user's choice, else read from its
  * first image (DX if unreadable).
  */
-async function detectBatchModality(
-  files: File[],
-  chosen: ImageModality | null
-): Promise<ImageModality> {
-  if (chosen) {
+async function detectBatchModality(files: File[], chosen: UploadModality | null): Promise<string> {
+  // DOC is not an imaging modality for generated Secondary Capture instances.
+  if (chosen && chosen !== 'DOC') {
     return chosen;
   }
-  const first = files.find(isPlainImage);
+  const first = files.find(file => isPlainImage(file) && !isPdfFile(file));
   if (!first) {
     return 'OT';
   }
@@ -115,13 +123,36 @@ async function detectBatchModality(
   }
 }
 
+/**
+ * Validate ECG layout, optionally scrub PDF text/metadata, then wrap as
+ * Encapsulated PDF. Rejects non-ECG PDFs before upload.
+ * Never puts the source filename in Series Description (ECG PDF names often carry PHI).
+ */
+async function convertPdf(
+  buffer: ArrayBuffer,
+  pdf: NonNullable<UploadItem['pdf']>,
+  anonymizePdf: boolean
+): Promise<{ ok: true; buffer: ArrayBuffer } | { ok: false; failure: PdfFailure; detail: string }> {
+  if (!isPdfBuffer(buffer)) {
+    return { ok: false, failure: 'badPdf', detail: 'Not a PDF file' };
+  }
+  const prepared = await prepareEcgPdfForUpload(buffer, anonymizePdf);
+  if (!prepared.ok) {
+    return { ok: false, failure: prepared.reason, detail: prepared.message };
+  }
+  try {
+    return { ok: true, buffer: encapsulatedPdfFile(prepared.pdf, pdf) };
+  } catch (error) {
+    return { ok: false, failure: 'badPdf', detail: 'This PDF cannot be read.' };
+  }
+}
+
 const isDicomDirIndex = (file: File) => file.name.toUpperCase() === 'DICOMDIR';
 
-const MODALITY_LABELS: Record<ImageModality, { key: string; defaultValue: string }> =
-  UPLOAD_MODALITY_LABELS;
+const MODALITY_LABELS = UPLOAD_MODALITY_LABELS;
 
 /** Exam type of the upload: detected (default) or chosen by the user. */
-type ExamTypeChoice = 'auto' | ImageModality;
+type ExamTypeChoice = 'auto' | UploadModality;
 
 export interface UploadStudiesButtonProps {
   /** Called once a batch has finished with at least one file stored. */
@@ -155,13 +186,14 @@ export function UploadStudiesButton({
   const [items, setItems] = useState<UploadItem[]>([]);
   const [running, setRunning] = useState(false);
   // Exam type of the batch: detected for images unless the user chose one.
-  const [imageModality, setImageModality] = useState<ImageModality | null>(null);
+  const [imageModality, setImageModality] = useState<string | null>(null);
   const [examType, setExamType] = useState<ExamTypeChoice>('auto');
   const examTypeRef = useRef(examType);
   examTypeRef.current = examType;
   const [batchExamType, setBatchExamType] = useState<ExamTypeChoice>('auto');
   // DICOM files are de-identified in the browser before upload (default).
   const [anonymize, setAnonymize] = useState(true);
+  const [batchHasPdf, setBatchHasPdf] = useState(false);
   const anonymizeRef = useRef(anonymize);
   anonymizeRef.current = anonymize;
   const [studies, setStudies] = useState<string[]>([]);
@@ -189,35 +221,93 @@ export function UploadStudiesButton({
     setItems(previous => previous.map(item => (item.id === id ? { ...item, status } : item)));
   }, []);
 
+  const pdfFailureText = (failure: PdfFailure, detail?: string): string => {
+    switch (failure) {
+      case 'encrypted':
+        return t('UploadErrorPdfEncrypted', {
+          defaultValue: 'Encrypted PDF; cannot be opened.',
+        });
+      case 'tooLarge':
+        return t('UploadErrorPdfTooLarge', {
+          defaultValue: 'This PDF is too large.',
+        });
+      case 'notPdf':
+        return t('UploadErrorBadPdf', { defaultValue: 'This PDF cannot be read.' });
+      case 'unsupportedStructure':
+        return t('UploadErrorPdfUnsupported', {
+          defaultValue: 'This PDF structure is not supported for ECG upload.',
+        });
+      case 'anonymizeUnsafe':
+        return t('UploadErrorPdfAnonymizeUnsafe', {
+          defaultValue: 'Could not safely remove identifying text from this PDF; not uploaded.',
+        });
+      case 'notEcgLayout':
+        return t('UploadErrorPdfNotEcg', {
+          defaultValue: 'Not a supported vector ECG PDF (need 3×4 leads + lead II rhythm strip).',
+        });
+      case 'badPdf':
+      default:
+        return detail
+          ? t('UploadErrorBadPdfDetail', {
+              detail,
+              defaultValue: 'This PDF cannot be used: {{detail}}',
+            })
+          : t('UploadErrorBadPdf', { defaultValue: 'This PDF cannot be read.' });
+    }
+  };
+
   const runUpload = useCallback(
     async (files: File[]) => {
-      if (abortRef.current) return;
+      if (abortRef.current) {
+        return;
+      }
       const controller = new AbortController();
       abortRef.current = controller;
       const hasImages = files.some(isPlainImage);
+      const hasPdfs = files.some(isPdfFile);
       const chosen = examTypeRef.current;
       const chosenModality = chosen === 'auto' ? null : chosen;
       setItems([]);
       setStudies([]);
       setImageModality(null);
-      setBatchExamType(chosen);
+      setBatchHasPdf(hasPdfs);
+      // DOC applies only to existing document DICOMs; image-only batches fall back to auto-detect.
+      setBatchExamType(chosen === 'DOC' && hasImages && !hasPdfs ? 'auto' : chosen);
       setRunning(true);
       const detected = hasImages ? await detectBatchModality(files, chosenModality) : null;
-      if (controller.signal.aborted) return;
-      setImageModality(detected);
+      if (controller.signal.aborted) {
+        return;
+      }
+      setImageModality(detected ?? (hasPdfs ? PDF_MODALITY : null));
       const imageStudy = detected ? newUploadStudy() : null;
+      // Lazily created for signature-only PDFs (no .pdf name / MIME) so they share one study.
+      let pdfStudy = hasPdfs ? newUploadStudy() : null;
       const session = anonymizeRef.current ? newAnonymizationSession() : null;
       let imageNumber = 0;
-      const batch: UploadItem[] = files.map((file, index) => ({
-        id: index,
-        file,
-        status: { state: 'waiting' },
-        ...(imageStudy && detected && isPlainImage(file)
-          ? {
-              image: { study: imageStudy, instanceNumber: ++imageNumber, modality: detected },
-            }
-          : {}),
-      }));
+      let pdfNumber = 0;
+      const batch: UploadItem[] = files.map((file, index) => {
+        const asPdf = Boolean(pdfStudy && isPdfFile(file));
+        const asImage = Boolean(imageStudy && detected && isPlainImage(file) && !isPdfFile(file));
+        return {
+          id: index,
+          file,
+          status: { state: 'waiting' as const },
+          ...(asImage
+            ? {
+                image: {
+                  study: imageStudy!,
+                  instanceNumber: ++imageNumber,
+                  modality: detected!,
+                },
+              }
+            : {}),
+          ...(asPdf
+            ? {
+                pdf: { study: pdfStudy!, instanceNumber: ++pdfNumber },
+              }
+            : {}),
+        };
+      });
       setItems(batch);
       let next = 0;
       let stored = 0;
@@ -235,20 +325,102 @@ export function UploadStudiesButton({
           try {
             let buffer: ArrayBuffer | null;
             if (item.image) {
-              buffer = await convertImage(item.file, item.image);
-              if (controller.signal.aborted) return;
-              if (!buffer) {
-                setStatus(item.id, { state: 'failed', failure: 'badImage' });
+              // A misnamed PDF (e.g. .png) must not take the image path: signature wins.
+              const raw = await readFile(item.file);
+              if (controller.signal.aborted) {
+                return;
+              }
+              if (isPdfBuffer(raw)) {
+                setBatchHasPdf(true);
+                if (!pdfStudy) {
+                  pdfStudy = newUploadStudy();
+                }
+                if (!detected) {
+                  setImageModality(PDF_MODALITY);
+                }
+                const instanceNumber = ++pdfNumber;
+                const converted = await convertPdf(
+                  raw,
+                  { study: pdfStudy, instanceNumber },
+                  Boolean(session)
+                );
+                if (controller.signal.aborted) {
+                  return;
+                }
+                if (!converted.ok) {
+                  setStatus(item.id, {
+                    state: 'failed',
+                    failure: converted.failure,
+                    detail: converted.detail,
+                  });
+                  continue;
+                }
+                buffer = converted.buffer;
+                item.pdf = { study: pdfStudy, instanceNumber };
+              } else {
+                buffer = await convertImage(item.file, item.image);
+                if (controller.signal.aborted) {
+                  return;
+                }
+                if (!buffer) {
+                  setStatus(item.id, { state: 'failed', failure: 'badImage' });
+                  continue;
+                }
+              }
+            } else if (item.pdf) {
+              const raw = await readFile(item.file);
+              if (controller.signal.aborted) {
+                return;
+              }
+              const converted = await convertPdf(raw, item.pdf, Boolean(session));
+              if (controller.signal.aborted) {
+                return;
+              }
+              if (!converted.ok) {
+                setStatus(item.id, {
+                  state: 'failed',
+                  failure: converted.failure,
+                  detail: converted.detail,
+                });
                 continue;
               }
+              buffer = converted.buffer;
             } else {
               buffer = await readFile(item.file);
-              if (controller.signal.aborted) return;
-              if (!isDicomPart10(buffer)) {
+              if (controller.signal.aborted) {
+                return;
+              }
+              if (isPdfBuffer(buffer)) {
+                setBatchHasPdf(true);
+                if (!pdfStudy) {
+                  pdfStudy = newUploadStudy();
+                }
+                if (!detected) {
+                  setImageModality(PDF_MODALITY);
+                }
+                const instanceNumber = ++pdfNumber;
+                const converted = await convertPdf(
+                  buffer,
+                  { study: pdfStudy, instanceNumber },
+                  Boolean(session)
+                );
+                if (controller.signal.aborted) {
+                  return;
+                }
+                if (!converted.ok) {
+                  setStatus(item.id, {
+                    state: 'failed',
+                    failure: converted.failure,
+                    detail: converted.detail,
+                  });
+                  continue;
+                }
+                buffer = converted.buffer;
+                item.pdf = { study: pdfStudy, instanceNumber };
+              } else if (!isDicomPart10(buffer)) {
                 setStatus(item.id, { state: 'failed', failure: 'notDicom' });
                 continue;
-              }
-              if (session || chosenModality) {
+              } else if (session || chosenModality) {
                 buffer = prepareDicomOrNull(buffer, session, chosenModality);
                 if (!buffer) {
                   setStatus(item.id, { state: 'failed', failure: 'anonymizeFailed' });
@@ -260,13 +432,22 @@ export function UploadStudiesButton({
             await uploadsRepository.StoreDicomFile(buffer, {
               signal: controller.signal,
               onProgress: percent => {
-                if (!controller.signal.aborted) setStatus(item.id, { state: 'uploading', percent });
+                if (!controller.signal.aborted) {
+                  setStatus(item.id, { state: 'uploading', percent });
+                }
               },
             });
-            if (controller.signal.aborted) return;
+            if (controller.signal.aborted) {
+              return;
+            }
             stored += 1;
-            const studyUID = item.image?.study.studyInstanceUID ?? readStudyInstanceUID(buffer);
-            if (!studyUID) missingStudy = true;
+            const studyUID =
+              item.image?.study.studyInstanceUID ??
+              item.pdf?.study.studyInstanceUID ??
+              readStudyInstanceUID(buffer);
+            if (!studyUID) {
+              missingStudy = true;
+            }
             if (studyUID && !storedStudies.includes(studyUID)) {
               storedStudies.push(studyUID);
               setStudies([...storedStudies]);
@@ -287,11 +468,15 @@ export function UploadStudiesButton({
       };
 
       await Promise.all(Array.from({ length: Math.min(CONCURRENCY, batch.length) }, worker));
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        return;
+      }
       abortRef.current = null;
       setRunning(false);
       const { onUploaded, onAnalyse } = callbacks.current;
-      if (stored > 0) onUploaded?.();
+      if (stored > 0) {
+        onUploaded?.();
+      }
       if (
         onAnalyse &&
         autoAnalyseRef.current &&
@@ -364,12 +549,16 @@ export function UploadStudiesButton({
       abortRef.current = controller;
       void collectDroppedFiles(event.dataTransfer).then(
         files => {
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted) {
+            return;
+          }
           abortRef.current = null;
           startUpload(files);
         },
         () => {
-          if (!controller.signal.aborted) abortRef.current = null;
+          if (!controller.signal.aborted) {
+            abortRef.current = null;
+          }
         }
       );
     };
@@ -396,8 +585,15 @@ export function UploadStudiesButton({
     setItems([]);
     setStudies([]);
     setImageModality(null);
+    setBatchHasPdf(false);
     setIsOpen(false);
   };
+
+  const modalityLabel = (code: string) =>
+    MODALITY_LABELS[code as UploadModality] ?? {
+      key: `UploadModality${code}`,
+      defaultValue: code,
+    };
 
   const doneCount = items.filter(item => item.status.state === 'done').length;
   const finishedCount = items.filter(
@@ -415,6 +611,17 @@ export function UploadStudiesButton({
       case 'failed':
         if (status.failure === 'badImage') {
           return t('UploadErrorBadImage', { defaultValue: 'This image cannot be read.' });
+        }
+        if (
+          status.failure === 'badPdf' ||
+          status.failure === 'notPdf' ||
+          status.failure === 'tooLarge' ||
+          status.failure === 'encrypted' ||
+          status.failure === 'unsupportedStructure' ||
+          status.failure === 'notEcgLayout' ||
+          status.failure === 'anonymizeUnsafe'
+        ) {
+          return pdfFailureText(status.failure, status.detail);
         }
         if (status.failure === 'anonymizeFailed') {
           return t('UploadErrorAnonymize', {
@@ -444,7 +651,7 @@ export function UploadStudiesButton({
             </p>
             <p className="mt-2 text-sm text-white/70">
               {t('UploadDropHint', {
-                defaultValue: 'DICOM files or folders, or images (PNG, JPEG)',
+                defaultValue: 'DICOM files or folders, images (PNG, JPEG), or PDF',
               })}
             </p>
           </div>
@@ -500,7 +707,7 @@ export function UploadStudiesButton({
             </p>
             <p className="text-xs text-white/60">
               {t('UploadDropHint', {
-                defaultValue: 'DICOM files or folders, or images (PNG, JPEG)',
+                defaultValue: 'DICOM files or folders, images (PNG, JPEG), or PDF',
               })}
             </p>
             <div className="flex flex-wrap justify-center gap-3">
@@ -577,15 +784,19 @@ export function UploadStudiesButton({
                 data-testid="upload-detected-modality"
               >
                 {batchExamType === 'auto'
-                  ? t('UploadDetectedModality', {
-                      type: t(MODALITY_LABELS[imageModality].key, {
-                        defaultValue: MODALITY_LABELS[imageModality].defaultValue,
-                      }),
-                      defaultValue: 'Images: {{type}} (detected automatically), anonymous study',
-                    })
+                  ? imageModality === PDF_MODALITY
+                    ? t('UploadDetectedPdf', {
+                        defaultValue: 'PDF: Encapsulated ECG document (ECG), anonymous study',
+                      })
+                    : t('UploadDetectedModality', {
+                        type: t(modalityLabel(imageModality).key, {
+                          defaultValue: modalityLabel(imageModality).defaultValue,
+                        }),
+                        defaultValue: 'Images: {{type}} (detected automatically), anonymous study',
+                      })
                   : t('UploadChosenModality', {
-                      type: t(MODALITY_LABELS[imageModality].key, {
-                        defaultValue: MODALITY_LABELS[imageModality].defaultValue,
+                      type: t(modalityLabel(imageModality).key, {
+                        defaultValue: modalityLabel(imageModality).defaultValue,
                       }),
                       defaultValue: 'Exam type: {{type}} (chosen)',
                     })}
@@ -597,10 +808,34 @@ export function UploadStudiesButton({
                 data-testid="upload-detected-modality"
               >
                 {t('UploadChosenModality', {
-                  type: t(MODALITY_LABELS[batchExamType].key, {
-                    defaultValue: MODALITY_LABELS[batchExamType].defaultValue,
+                  type: t(modalityLabel(batchExamType).key, {
+                    defaultValue: modalityLabel(batchExamType).defaultValue,
                   }),
                   defaultValue: 'Exam type: {{type}} (chosen)',
+                })}
+              </p>
+            )}
+            {batchHasPdf && anonymize && (
+              <p
+                className="mb-2 rounded-lg border border-[#C8F03C]/40 bg-[#C8F03C]/10 p-2 text-xs text-[#C8F03C]"
+                role="note"
+                data-testid="upload-pdf-anonymize-warning"
+              >
+                {t('UploadPdfAnonymizeWarning', {
+                  defaultValue:
+                    'PDF anonymization keeps vector ECG traces and lead/scale labels, removes other page text, and clears PDF metadata. Only standard 3×4 + lead II rhythm ECGs are accepted. If identifying text cannot be removed safely, the file is rejected.',
+                })}
+              </p>
+            )}
+            {batchHasPdf && !anonymize && (
+              <p
+                className="mb-2 rounded-lg border border-[#C8F03C]/40 bg-[#C8F03C]/10 p-2 text-xs text-[#C8F03C]"
+                role="note"
+                data-testid="upload-pdf-no-anonymize-warning"
+              >
+                {t('UploadPdfNoAnonymizeWarning', {
+                  defaultValue:
+                    'Anonymize is off: identifying text inside the PDF (names, IDs, metadata) is uploaded as-is. Only standard vector ECG PDFs are accepted.',
                 })}
               </p>
             )}
@@ -668,6 +903,8 @@ export function UploadStudiesButton({
                       onClick={() => {
                         setItems([]);
                         setStudies([]);
+                        setImageModality(null);
+                        setBatchHasPdf(false);
                       }}
                     >
                       {t('UploadMore', { defaultValue: 'Upload more' })}
