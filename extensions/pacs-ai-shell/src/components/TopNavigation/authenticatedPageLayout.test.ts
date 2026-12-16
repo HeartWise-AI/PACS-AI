@@ -27,9 +27,10 @@ describe('authenticated page top-navigation layout', () => {
     expect(source).toContain(
       'flex h-screen w-screen max-w-full flex-col overflow-hidden bg-[#151815]'
     );
-    expect(source).toMatch(
-      /<main className="[^"]*min-h-0[^"]*overflow-x-hidden[^"]*overflow-y-auto/
-    );
+    const mainClassName = source.match(/<main className="([^"]*)"/)?.[1] ?? '';
+    expect(mainClassName).toContain('min-h-0');
+    expect(mainClassName).toContain('overflow-x-hidden');
+    expect(mainClassName).toContain('overflow-y-auto');
     expect(source).toContain('w-full min-w-[1120px] table-fixed');
   });
 });
