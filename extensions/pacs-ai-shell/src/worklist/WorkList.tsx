@@ -1069,9 +1069,9 @@ function WorkList() {
   };
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-x-hidden bg-[#151815]">
+    <div className="flex h-screen w-screen max-w-full flex-col overflow-hidden bg-[#151815]">
       <WorklistTopNavigation fixturePreview={showStudyProcessingFixtures} />
-      <main className="ohif-scrollbar mx-auto flex min-h-0 w-full max-w-[1900px] grow flex-col overflow-y-auto px-4 pb-8 sm:px-5 lg:px-7">
+      <main className="ohif-scrollbar mx-auto flex min-h-0 w-full max-w-[1900px] grow flex-col overflow-x-hidden overflow-y-auto px-4 pb-8 sm:px-5 lg:px-7">
           {showStudyProcessingFixtures && (
             <div className="flex items-baseline gap-4 pb-5 pt-6">
               <h1 className="text-2xl font-bold text-white">
@@ -1171,7 +1171,7 @@ function WorkList() {
               />
             </div>
           </div>
-          <div className="mb-5 flex flex-col rounded-xl border border-white border-opacity-10 bg-white bg-opacity-[5%] p-5">
+          <div className="mb-5 flex min-w-0 flex-col rounded-xl border border-white border-opacity-10 bg-white bg-opacity-[5%] p-5">
             {showStudyProcessing && <StudyProcessingConnectionBanner />}
             <div className="flex flex-wrap items-center gap-3">
             {studyUploads.available && (
@@ -1221,7 +1221,7 @@ function WorkList() {
                 />
               </div>
             )}
-            <div className="mx-auto w-full overflow-x-auto">
+            <div className="ohif-scrollbar mx-auto w-full min-w-0 max-w-full overflow-x-auto">
               {tutorialFoundNothing && (
                 <span
                   hidden
@@ -1238,11 +1238,11 @@ function WorkList() {
                   </span>
                 </div>
               ) : (
-                <table className="mb-4 min-w-full rounded-xl border-none bg-transparent">
+                <table className="mb-4 w-full min-w-[1120px] table-fixed rounded-xl border-none bg-transparent">
                   <thead className="bg-transparent">
                     <tr className="bg-transparent">
                       {canBulkReprocessStudies && (
-                        <th className="w-16 px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
+                        <th className="w-[4%] px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
                           <input
                             type="checkbox"
                             ref={element => {
@@ -1268,34 +1268,34 @@ function WorkList() {
                           />
                         </th>
                       )}
-                      <th className="py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
+                      <th className="w-[10%] py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
                         {t('PatientName')}
                       </th>
-                      <th className="px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
+                      <th className="w-[8%] px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
                         {t('MRN')}
                       </th>
-                      <th className="px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
+                      <th className="w-[8%] px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
                         {t('StudyDate')}
                       </th>
-                      <th className="px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
+                      <th className="w-[18%] px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
                         {t('Description')}
                       </th>
-                      <th className="px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
+                      <th className="w-[8%] px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
                         {t('Modality')}
                       </th>
-                      <th className="px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
+                      <th className="w-[10%] px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
                         {t('AccessionNumber')}
                       </th>
-                      <th className="py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
+                      <th className="w-[6%] py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
                         {t('Instances')}
                       </th>
                       {showStudyProcessing && (
-                        <th className="px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
+                        <th className="w-[20%] px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
                           {t('Processing')}
                         </th>
                       )}
                       {showStudyProcessing && (
-                        <th className="px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
+                        <th className="w-[8%] px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
                           {t('ProcessingUpdated', { defaultValue: 'Updated' })}
                         </th>
                       )}
@@ -1376,7 +1376,7 @@ function WorkList() {
                               </td>
                             )}
                             <td
-                              className={`text-md px-4 py-2 font-normal ${
+                              className={`text-md break-words px-4 py-2 font-normal ${
                                 expandedStudyRows[row.studyInstanceUID]
                                   ? 'border-primary rounded-tl-lg border-l-[3px]'
                                   : 'rounded-l-lg'
@@ -1399,19 +1399,19 @@ function WorkList() {
                                   </span>
                                 )}
                             </td>
-                            <td className="text-md px-4 py-2 font-normal">
+                            <td className="text-md break-words px-4 py-2 font-normal">
                               {row.patientId.substring(0, 10)}
                             </td>
-                            <td className="text-md px-4 py-2 font-normal">
+                            <td className="text-md break-words px-4 py-2 font-normal">
                               {formatDate(row.studyDate)}
                             </td>
-                            <td className="text-md px-4 py-2 font-normal">
+                            <td className="text-md break-words px-4 py-2 font-normal">
                               {row.studyDescription}
                             </td>
-                            <td className="text-md px-4 py-2 font-normal">
+                            <td className="text-md break-words px-4 py-2 font-normal">
                               {row.modalitiesInStudy}
                             </td>
-                            <td className="px-4 py-2">{row.accessionNumber}</td>
+                            <td className="break-words px-4 py-2">{row.accessionNumber}</td>
                             <td
                               className={`px-4 py-2 text-sm font-normal ${
                                 showStudyProcessing
@@ -1460,7 +1460,7 @@ function WorkList() {
                                 colSpan={
                                   (showStudyProcessing ? 9 : 7) + (canBulkReprocessStudies ? 1 : 0)
                                 }
-                                className="border-primary rounded-bl-lg rounded-br-lg border-l-[3px] px-4 py-4"
+                                className="border-primary min-w-0 overflow-hidden rounded-bl-lg rounded-br-lg border-l-[3px] px-4 py-4"
                               >
                                 <div className="mb-4 flex items-center gap-3 border-b border-white/5 pb-4">
                                   <h1 className="text-lg text-white text-opacity-70">

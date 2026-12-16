@@ -243,7 +243,10 @@ export function StudyProcessingRunHistoryPanel({
   };
 
   return (
-    <section aria-label={t('ProcessingRunHistory', { defaultValue: 'Processing run history' })}>
+    <section
+      className="min-w-0 max-w-full overflow-hidden"
+      aria-label={t('ProcessingRunHistory', { defaultValue: 'Processing run history' })}
+    >
       <div className="mb-2 flex min-h-[28px] items-center">
         <h2 className="text-primary text-sm font-bold">
           {t('ProcessingLatestRun', { defaultValue: 'Latest AI run' })}
@@ -329,7 +332,7 @@ export function StudyProcessingRunHistoryPanel({
           {t('ProcessingNoRunHistory', { defaultValue: 'No processing runs yet.' })}
         </div>
       ) : history ? (
-        <div className="space-y-2">
+        <div className="min-w-0 max-w-full space-y-2">
           {visibleRuns.map((run, runIndex) => {
             const label = runLabel(run);
             const isExpanded = Boolean(expandedRunIds[run.id]);
@@ -338,14 +341,14 @@ export function StudyProcessingRunHistoryPanel({
             return (
               <React.Fragment key={run.id}>
               <article
-                className={`rounded-lg text-[#d9ded9] ${
+                className={`min-w-0 max-w-full overflow-hidden rounded-lg text-[#d9ded9] ${
                   runIndex === 0 ? 'bg-[#252925]' : 'bg-[#252925]/60'
                 }`}
               >
                 <header title={`${formatDateTime(run.startedAt)} → ${formatDateTime(run.completedAt)}`}>
                   <button
                     type="button"
-                    className={`flex w-full items-center gap-4 px-4 text-left ${
+                    className={`flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 text-left ${
                       runIndex === 0 ? 'min-h-[44px] py-2.5' : 'min-h-[34px] py-1.5'
                     } ${isExpanded ? 'border-b border-[#404640]' : ''}`}
                     onClick={() => toggleRun(run.id)}
@@ -395,7 +398,7 @@ export function StudyProcessingRunHistoryPanel({
                 {isExpanded && (
                   <div
                     id={detailsId}
-                    className="overflow-x-auto px-4 pb-3 pt-1"
+                    className="ohif-scrollbar min-w-0 max-w-full overflow-x-auto px-4 pb-3 pt-1"
                     data-testid={`study-processing-run-details-${run.id}`}
                   >
 
@@ -449,7 +452,7 @@ export function StudyProcessingRunHistoryPanel({
                     )}
 
                     {(run.trigger !== 'LEGACY_IMPORT' || run.modelExecutions.length > 0) && (
-                      <table className="w-full min-w-[560px] bg-transparent text-left">
+                      <table className="w-full min-w-[560px] table-fixed bg-transparent text-left">
                         <thead className="bg-transparent text-[10px] uppercase tracking-wide text-[#aeb6ae]">
                           <tr>
                             <th className="py-2">
