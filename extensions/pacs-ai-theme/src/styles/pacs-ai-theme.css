@@ -27,9 +27,9 @@
 
 .theme-pacs-ai {
   --highlight: 79 86.3% 68.4%;
-  --neutral: 213 22% 59%;
-  --neutral-light: 214 69% 81%;
-  --neutral-dark: 214 16% 21%;
+  --neutral: 0 0% 65%;
+  --neutral-light: 0 0% 92%;
+  --neutral-dark: 0 0% 21%;
   --background: 120 6.7% 8.8%;
   --foreground: 0 0% 100%;
   --card: 120 6.7% 8.8%;
@@ -58,10 +58,10 @@
 
 /* ── 2. Chrome ────────────────────────────────────────────────────────── */
 
-/* Viewport: no black box behind the image; the panel shows through. */
+/* Keep the diagnostic image surround black, independent of shell surfaces. */
 /* @upstream extensions/cornerstone/src/Viewport/OHIFCornerstoneViewport.css :: .cornerstone-viewport-element */
 .theme-pacs-ai .cornerstone-viewport-element {
-  background-color: transparent;
+  background-color: #000;
 }
 
 /* Viewport grid: no border around the grid. */
@@ -70,11 +70,14 @@
   border-color: transparent;
 }
 
-/* Viewport overlay text (patient/study/W-L corners) in lime on dark images. */
+/* Neutral overlays remain readable over both bright and dark image regions. */
 /* @upstream extensions/cornerstone/src/Viewport/Overlays/CustomizableViewportOverlay.tsx :: 'text-neutral-light' */
 /* @upstream platform/ui-next/src/components/Viewport/ViewportOverlay.tsx :: 'overlay-text' */
 .theme-pacs-ai .overlay-text.text-neutral-light {
-  color: hsl(var(--primary));
+  color: #ebebeb;
+  text-shadow:
+    0 1px 2px #000,
+    0 0 4px #000;
 }
 
 /*
@@ -327,7 +330,7 @@
 }
 .theme-pacs-ai .shepherd-button {
   background-color: #c8f469 !important;
-  color: #fff !important;
+  color: #151815 !important;
 }
 .theme-pacs-ai .shepherd-button.shepherd-button-secondary {
   background-color: transparent !important;
@@ -350,4 +353,46 @@
 }
 .theme-pacs-ai svg [fill='#348CFD' i] {
   fill: #c8f469;
+}
+
+/* A thin inset ring marks the active image without painting over its labels. */
+/* @upstream platform/app/src/components/ViewportGrid.tsx :: data-is-active={isActive} */
+.theme-pacs-ai [data-cy='viewport-pane'][data-is-active='true'] {
+  outline: 1px solid hsl(var(--primary) / 0.7);
+  outline-offset: -1px;
+}
+
+.theme-pacs-ai :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 3px;
+}
+
+/* Natural wrapping keeps AI actions reachable when the image tool set grows. */
+.theme-pacs-ai .pacs-ai-viewer-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem 0.75rem;
+}
+.theme-pacs-ai .pacs-ai-viewer-toolbar-tools,
+.theme-pacs-ai .pacs-ai-viewer-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.theme-pacs-ai .pacs-ai-viewer-toolbar-actions {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  border-left: 1px solid rgb(255 255 255 / 0.12);
+  padding-left: 0.75rem;
+}
+@media (max-width: 1100px) {
+  .theme-pacs-ai .pacs-ai-viewer-toolbar-actions {
+    border-left: 0;
+    padding-left: 0;
+  }
 }

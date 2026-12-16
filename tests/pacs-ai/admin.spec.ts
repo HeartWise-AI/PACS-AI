@@ -26,7 +26,7 @@ test('members list loads', async ({ page }) => {
 
 test('Kibana logs page loads', async ({ page }) => {
   await page.goto('/admin/kibana-logs');
-  await expect(page).toHaveTitle('Admin Kibana Logs - PACS AI');
+  await expect(page).toHaveTitle('Audit logs · PACS-AI');
 });
 
 test('every workspace settings section loads', async ({ page }) => {

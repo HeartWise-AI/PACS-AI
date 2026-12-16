@@ -54,6 +54,7 @@ import {
   toggleBulkStudySelection,
 } from './bulkStudySelection';
 import WorklistTopNavigation from './WorklistTopNavigation';
+import StudyRowDisclosure from './StudyRowDisclosure';
 import {
   fetchLocalStudyUIDs,
   isTutorialSearch,
@@ -1318,7 +1319,11 @@ function WorkList() {
                                 ? WORKLIST_STUDY_ROW_TOUR_ID
                                 : undefined
                             }
-                            onClick={() => toggleRow(row.studyInstanceUID)}
+                            onClick={event => {
+                              if (!(event.target as HTMLElement).closest('button, a, input, select')) {
+                                toggleRow(row.studyInstanceUID);
+                              }
+                            }}
                           >
                             {canBulkReprocessStudies && (
                               <td
@@ -1377,7 +1382,13 @@ function WorkList() {
                                   : 'rounded-l-lg'
                               }`}
                             >
-                              {row.patientName}
+                              <StudyRowDisclosure
+                                expanded={Boolean(expandedStudyRows[row.studyInstanceUID])}
+                                controls={`study-details-${row.studyInstanceUID}`}
+                                onToggle={() => toggleRow(row.studyInstanceUID)}
+                              >
+                                {row.patientName}
+                              </StudyRowDisclosure>
                               {studyUploads.available &&
                                 studyUploads.byStudyUID.has(row.studyInstanceUID) && (
                                   <span className="mt-1 block w-fit rounded-full border border-[#8fd14f]/40 bg-[#8fd14f]/10 px-2 py-0.5 text-xs text-[#c9f29b]">
@@ -1441,7 +1452,10 @@ function WorkList() {
                             )}
                           </tr>
                           {expandedStudyRows[row.studyInstanceUID] && (
-                            <tr className="expandable-content mb-5 bg-white bg-opacity-[10%] pb-5">
+                            <tr
+                              id={`study-details-${row.studyInstanceUID}`}
+                              className="expandable-content mb-5 bg-white bg-opacity-[10%] pb-5"
+                            >
                               <td
                                 colSpan={
                                   (showStudyProcessing ? 9 : 7) + (canBulkReprocessStudies ? 1 : 0)
