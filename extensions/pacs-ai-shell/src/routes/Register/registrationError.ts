@@ -4,7 +4,7 @@ import type { RegistrationAPIError } from '@pacs-ai/extension-core/src/api/regis
 type Translate = (key: string, values?: Record<string, unknown>) => string;
 
 const genericDuplicateMessage =
-  'Registration could not be completed. Try signing in or resetting your password, or use different details.';
+  'An account may already exist with these details. Try signing in or resetting your password, or use different details.';
 
 export const getRegistrationErrorMessage = (failure: unknown, t: Translate): string => {
   const error = (failure || {}) as Partial<RegistrationAPIError>;
