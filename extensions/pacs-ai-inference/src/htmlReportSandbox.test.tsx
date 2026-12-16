@@ -105,17 +105,11 @@ function repositoryReturning(htmlBase64: string): ViewerResultsHTTPClient {
   };
 }
 
-// The browser probe needs a real Chrome. CHROME_PATH wins; otherwise the usual
-// install locations are tried. Without one, only the sandbox attribute is checked.
+// The browser probe runs only with the controlled binary explicitly supplied by CI.
+// Without one, the sandbox attribute is still checked without trusting host Chrome.
 function findChrome(): string | null {
-  const candidates = [
-    process.env.CHROME_PATH,
-    '/usr/bin/google-chrome',
-    '/usr/bin/google-chrome-stable',
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-  ].filter(Boolean) as string[];
-  return candidates.find(candidate => existsSync(candidate)) ?? null;
+  const configuredChrome = process.env.CHROME_PATH;
+  return configuredChrome && existsSync(configuredChrome) ? configuredChrome : null;
 }
 
 const CHROME = findChrome();

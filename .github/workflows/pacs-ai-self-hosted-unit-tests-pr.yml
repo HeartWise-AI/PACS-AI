@@ -34,4 +34,6 @@ jobs:
       github.event.action != 'converted_to_draft' &&
       !(github.event.action == 'edited' && !github.event.changes.base) &&
       github.event.pull_request.draft == false
-    uses: HeartWise-AI/PACS-AI/.github/workflows/pacs-ai-self-hosted-unit-tests.yml@main
+    # Resolve the reusable workflow from the same commit as this caller so a PR
+    # can validate changes to the unit-test environment before they reach main.
+    uses: ./.github/workflows/pacs-ai-self-hosted-unit-tests.yml
