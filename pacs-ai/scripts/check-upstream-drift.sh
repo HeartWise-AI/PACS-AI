@@ -17,6 +17,9 @@
 # Options:
 #   --repo DIR          repository to check (default: the one holding this script)
 #   --rev REV           compare commit REV instead of the working tree
+#   --baseline SHA      with --enforce --rev, reject new findings and findings
+#                       in changed files. Ledger and theme errors always fail.
+#   --findings FILE     export file/import findings as NUL-delimited records
 #   --markdown FILE     also write a Markdown summary to FILE (for CI)
 #   --forbid-ohif-ui    also flag imports of @ohif/ui from "ours" (after P2.1)
 #   --allow-theme-heuristic
@@ -110,6 +113,9 @@ export LC_ALL=C
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; }
 die() { echo "check-upstream-drift: $*" >&2; exit 2; }
 
+SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")
+BASELINE=""
+FINDINGS=""
 MODE=report
 REPO=""
 REV=""
@@ -125,6 +131,8 @@ while [[ $# -gt 0 ]]; do
     --enforce) MODE=enforce ;;
     --repo) [[ $# -ge 2 ]] || die "--repo needs a value"; REPO=$2; shift ;;
     --rev) [[ $# -ge 2 ]] || die "--rev needs a value"; REV=$2; shift ;;
+    --baseline) [[ -n ${2:-} ]] || die "--baseline needs a value"; BASELINE=$2; shift ;;
+    --findings) [[ -n ${2:-} ]] || die "--findings needs a value"; FINDINGS=$2; shift ;;
     --markdown) [[ $# -ge 2 ]] || die "--markdown needs a value"; MARKDOWN=$2; shift ;;
     --forbid-ohif-ui) FORBID_OHIF_UI=1 ;;
     --allow-theme-heuristic) ALLOW_THEME_HEURISTIC=1 ;;
@@ -456,6 +464,47 @@ fi
 NLEDGER_ERR=${#LEDGER_ERRORS[@]}
 NTHEME_ERR=${#THEME_ERRORS[@]}
 
+# A lifecycle PR may inherit a finding only when its full identity AND
+# the Git entry for its file are unchanged. Never use totals as a budget.
+# Both scans use this same classifier, pinned upstream and import policy.
+if [[ -n $FINDINGS ]]; then
+  # NUL records avoid treating whitespace or glob characters as delimiters.
+  {
+    for entry in "${C_UNEXPLAINED[@]}"; do printf 'file\t%s\0' "$entry"; done
+    for entry in "${VIOLATIONS[@]}"; do printf 'import\t%s\0' "$entry"; done
+  } >"$FINDINGS"
+fi
+
+REGRESSIONS=()
+if [[ -n $BASELINE ]]; then
+  [[ $MODE == enforce && -n $REV && $ALLOW_THEME_HEURISTIC == 0 ]] ||
+    die "--baseline requires --enforce and --rev without theme exceptions"
+  [[ $BASELINE =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$BASELINE" "$REV" ||
+    die "baseline must be a full ancestor commit SHA"
+  git diff --quiet --no-ext-diff "$BASELINE" "$REV" -- pacs-ai/UPSTREAM_REF ||
+    die "upstream pin changed; use a dedicated upstream upgrade"
+
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  args=(--repo "$REPO" --rev "$BASELINE" --report --findings "$tmp/base")
+  if (( FORBID_OHIF_UI )); then args+=(--forbid-ohif-ui); fi
+  echo "=== PR base ==="
+  bash "$SELF" "${args[@]}" || die "baseline scan failed"
+  echo "=== Proposed merge ==="
+
+  compare_finding() {
+    local kind=$1 entry=$2 path=${2#*$'\t'}
+    if [[ $kind == import ]]; then path=${path%%$'\t'*}; fi
+    if [[ $entry == *$'\n'* ]] ||
+       ! grep -Fzxq -- "$kind"$'\t'"$entry" "$tmp/base" ||
+       ! git --literal-pathspecs diff --quiet --no-ext-diff --no-renames "$BASELINE" "$REV" -- "$path"; then
+      REGRESSIONS+=("$kind"$'\t'"$entry")
+    fi
+  }
+  for entry in "${C_UNEXPLAINED[@]}"; do compare_finding file "$entry"; done
+  for entry in "${VIOLATIONS[@]}"; do compare_finding import "$entry"; done
+fi
+
 print_list() {
   local title=$1; shift
   echo
@@ -490,6 +539,10 @@ print_list "Theme-debt files" "${C_THEME[@]}"
 print_list "Ledger-patched files" "${C_LEDGER[@]}"
 print_list "Expected files" "${C_EXPECTED[@]}"
 
+if [[ -n $BASELINE ]]; then
+  print_list "New findings or findings in changed files" "${REGRESSIONS[@]}"
+fi
+
 if [[ -n $MARKDOWN ]]; then
   md_list() {
     local title=$1; shift
@@ -513,6 +566,11 @@ if [[ -n $MARKDOWN ]]; then
     echo "| Import-direction violations | $NVIOL |"
     echo "| Ledger errors | $NLEDGER_ERR |"
     (( HAVE_THEME_LIST )) && echo "| Theme-list errors | $NTHEME_ERR |"
+    if [[ -n $BASELINE ]]; then
+      echo
+      echo "Compared with PR base \`$BASELINE\`. The full merge report follows."
+      md_list "New findings or findings in changed files" "${REGRESSIONS[@]}"
+    fi
     md_list "Ledger errors" "${LEDGER_ERRORS[@]}"
     (( HAVE_THEME_LIST )) && md_list "Theme-list errors" "${THEME_ERRORS[@]}"
     md_list "Import-direction violations" "${VIOLATIONS[@]}"
@@ -522,6 +580,14 @@ if [[ -n $MARKDOWN ]]; then
 fi
 
 if [[ $MODE == enforce ]]; then
+  if [[ -n $BASELINE ]]; then
+    if (( ${#REGRESSIONS[@]} || NLEDGER_ERR || NTHEME_ERR )); then
+      echo "FAIL: ${#REGRESSIONS[@]} drift regression(s), $NLEDGER_ERR ledger error(s), $NTHEME_ERR theme-list error(s)" >&2
+      exit 1
+    fi
+    echo "OK: no new or modified drift ($UNEXPLAINED unexplained files and $NVIOL import violations inherited)"
+    exit 0
+  fi
   if (( UNEXPLAINED || NVIOL || NLEDGER_ERR || NTHEME_ERR )); then
     echo
     echo "FAIL: $UNEXPLAINED unexplained file(s), $NVIOL import violation(s), $NLEDGER_ERR ledger error(s), $NTHEME_ERR theme-list error(s)" >&2
