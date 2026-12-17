@@ -4,7 +4,8 @@ name: PACS-AI upstream drift
 # fails on any upstream-owned file that differs without a ledger row
 # (pacs-ai/UPSTREAM_PATCHES.md) or
 # being an expected generated file, and on inverted imports. Read-only: it
-# checks out the code and runs a shell script; nothing is built or deployed.
+# checks out the code and runs a shell script. Only lifecycle PRs compare
+# the merge with their exact base to separate inherited OHIF drift.
 
 on:
   pull_request:
@@ -34,9 +35,16 @@ jobs:
         run: bash pacs-ai/scripts/tests/run-tests.sh
 
       - name: Drift guard (enforce)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          set +e
-          bash pacs-ai/scripts/check-upstream-drift.sh --enforce --forbid-ohif-ui --markdown drift-summary.md
-          rc=$?
-          cat drift-summary.md >> "$GITHUB_STEP_SUMMARY"
-          exit $rc
+          args=(--enforce --forbid-ohif-ui --markdown drift-summary.md)
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_BASE_REF" == integration/813-model-lifecycle ]]; then
+            args+=(--baseline "${BASE_SHA:?missing PR base}" --rev "$GITHUB_SHA")
+          fi
+          rc=0
+          bash pacs-ai/scripts/check-upstream-drift.sh "${args[@]}" || rc=$?
+          if [[ -f drift-summary.md ]]; then
+            cat drift-summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$rc"

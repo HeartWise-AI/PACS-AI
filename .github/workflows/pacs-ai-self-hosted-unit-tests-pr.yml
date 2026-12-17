@@ -2,7 +2,7 @@ name: PACS-AI unit tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, integration/813-model-lifecycle]
     types:
       [
         opened,
@@ -17,13 +17,13 @@ on:
 permissions:
   contents: read
 
-# A title or description edit must not cancel a queued or approved test run
-# for the same commit, so such edits get their own group and skip the job.
-# Edits that change the base branch still replace the previous run.
+# Preserve the main-branch edit policy. On the integration branch the
+# newest workflow run must include the required nested test job, even
+# after a bot edits the PR description. Coalesce those runs per PR.
 concurrency:
   group: >-
     pacs-self-hosted-pr-${{ github.event.pull_request.number }}${{
-    (github.event.action == 'edited' && !github.event.changes.base) && format('-edit-{0}', github.run_id) || '' }}
+    (github.base_ref == 'main' && github.event.action == 'edited' && !github.event.changes.base) && format('-edit-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -32,7 +32,7 @@ jobs:
     if: >-
       github.event.action != 'closed' &&
       github.event.action != 'converted_to_draft' &&
-      !(github.event.action == 'edited' && !github.event.changes.base) &&
+      !(github.base_ref == 'main' && github.event.action == 'edited' && !github.event.changes.base) &&
       github.event.pull_request.draft == false
     # Resolve the reusable workflow from the same commit as this caller so a PR
     # can validate changes to the unit-test environment before they reach main.

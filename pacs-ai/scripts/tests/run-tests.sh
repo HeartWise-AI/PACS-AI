@@ -172,6 +172,45 @@ w .github/CODEOWNERS <<'EOF'
 EOF
 git add -A && git commit -q -m fork
 
+# Check inherited drift against immutable commits in a separate fixture.
+echo "# check-upstream-drift.sh: PR baseline"
+BASE_PR=$(git rev-parse HEAD)
+git clone -q --no-tags "$FORK" "$WORK/pr"
+cd "$WORK/pr"
+git update-ref refs/upstream/v1.0.0 "$(git -C "$UP" rev-parse refs/tags/v1.0.0^{commit})"
+check_pr() {
+  local label=$1 expected=$2 rc=0 out
+  git add -A && git commit -q -m "$label"
+  out=$("$DRIFT" --repo "$WORK/pr" --enforce --forbid-ohif-ui \
+    --baseline "$BASE_PR" --rev "$(git rev-parse HEAD)" --markdown "$WORK/summary.md" 2>&1) || rc=$?
+  assert_eq "$label" "$rc" "$expected"
+  if [[ $rc != "$expected" ]]; then printf '%s\n' "$out"; fi
+  git checkout -q --detach "$BASE_PR"
+}
+echo 'documentation' >pacs-ai/notes.md
+check_pr "unchanged inherited drift passes" 0
+assert_contains "no regressions in summary" "$(cat "$WORK/summary.md")" "New findings or findings in changed files (0)"
+echo 'export const x = 3;' >src/logic.ts
+check_pr "editing an unexplained file fails" 1
+git rm -q src/new.ts
+echo 'export const extra = 1;' >src/replacement.ts
+check_pr "same total with a different file fails" 1
+echo '// unrelated edit' >>extensions/pacs-ai-core/src/a.ts
+check_pr "editing a file with an inherited import violation fails" 1
+echo "import bad from '@ohif/ui';" >extensions/pacs-ai-core/src/new.ts
+check_pr "new forbidden import fails" 1
+git rm -q src/new.ts
+check_pr "removing a finding passes" 0
+git rm -q pacs-ai/patches/0001-patched.patch
+check_pr "missing ledger patch fails with a baseline" 1
+git update-ref refs/upstream/v2.0.0 "$(git rev-parse refs/upstream/v1.0.0^{commit})"
+echo v2.0.0 >pacs-ai/UPSTREAM_REF
+check_pr "changing the OHIF pin fails even if both tags resolve to the same tree" 2
+rc=0
+"$DRIFT" --repo "$WORK/pr" --enforce --rev "$BASE_PR" --baseline invalid >/dev/null 2>&1 || rc=$?
+assert_eq "invalid baseline fails closed" "$rc" 2
+cd "$FORK"
+
 # Theme-debt classification without pacs-ai/THEME_DEBT.txt (the pre-P3.4
 # rule) is tested with --allow-theme-heuristic; the default is checked below.
 DRIFT_ARGS=(--repo "$FORK" --allow-theme-heuristic)
