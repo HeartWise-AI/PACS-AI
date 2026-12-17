@@ -2,7 +2,7 @@ name: PACS-AI unit tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, integration/813-model-lifecycle]
     types:
       [
         opened,
