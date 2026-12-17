@@ -203,6 +203,9 @@ git rm -q src/new.ts
 check_pr "removing a finding passes" 0
 git rm -q pacs-ai/patches/0001-patched.patch
 check_pr "missing ledger patch fails with a baseline" 1
+git update-ref refs/upstream/v2.0.0 "$(git rev-parse refs/upstream/v1.0.0^{commit})"
+echo v2.0.0 >pacs-ai/UPSTREAM_REF
+check_pr "changing the OHIF pin fails even if both tags resolve to the same tree" 2
 rc=0
 "$DRIFT" --repo "$WORK/pr" --enforce --rev "$BASE_PR" --baseline invalid >/dev/null 2>&1 || rc=$?
 assert_eq "invalid baseline fails closed" "$rc" 2
