@@ -17,8 +17,9 @@ jest.mock('react-i18next', () => {
   );
   const t = (key: string, values: Record<string, unknown> = {}) =>
     String(strings[key] ?? key).replace(/{{(\w+)}}/g, (_, name) => String(values[name]));
-  return { useTranslation: () => ({ t }) };
+  return { useTranslation: () => ({ t, i18n: { language: mockLanguage.current } }) };
 });
+const mockLanguage = { current: 'en-US' };
 jest.mock('react-dom', () => ({
   ...jest.requireActual('react-dom'),
   createPortal: children => children,
@@ -45,7 +46,12 @@ const declaration = {
   modality: 'XA',
   roles: [
     { role: 'cathef', modelIds: ['CathEF_CLIP'], label: 'CathEF-CLIP', fields: ['ai_lvef_pct'] },
-    { role: 'deeprv', modelIds: ['DeepRV_CLIP'], label: 'DeepRV-CLIP', fields: ['ai_rv_abnormal_prob'] },
+    {
+      role: 'deeprv',
+      modelIds: ['DeepRV_CLIP'],
+      label: 'DeepRV-CLIP',
+      fields: ['ai_rv_abnormal_prob'],
+    },
     {
       role: 'jepa',
       modelIds: ['DeepCORO_JEPA'],
@@ -137,7 +143,10 @@ describe('SelectSeriesModal upstream model inputs', () => {
     }));
   });
 
-  afterEach(() => renderer.unmount());
+  afterEach(() => {
+    renderer.unmount();
+    mockLanguage.current = 'en-US';
+  });
 
   it('chooses the newest run of each role and pre-fills the values the model computes', async () => {
     await openDetails();
@@ -225,5 +234,139 @@ describe('SelectSeriesModal upstream model inputs', () => {
     fireEvent.change(input('ai_lvef_pct'), { target: { value: '50' } });
     fireEvent.click(apply());
     expect(predict.mock.calls[0][3]).not.toHaveProperty('upstreamRuns');
+  });
+  describe('with short labels, groups and options (VENTRIC-AI 1.2.0)', () => {
+    const yesNo = [
+      { value: 1, label: 'Yes' },
+      { value: 0, label: 'No' },
+    ];
+    const clinical = { group: 'clinical', groupLabel: 'Clinical' };
+    const ai = { group: 'ai', groupLabel: 'AI angiography' };
+    const labelled = {
+      ...model,
+      supportedAdditionalMetadata: [
+        {
+          ...field('egfr', 'number', true),
+          name: 'eGFR in mL/min',
+          label: 'eGFR',
+          unit: 'mL/min/1.73 m²',
+          ...clinical,
+        },
+        {
+          ...field('diabetes', 'number', true),
+          name: 'Diabetes (1 = yes, 0 = no)',
+          label: 'Diabetes',
+          unit: '',
+          options: yesNo,
+          ...clinical,
+        },
+        { ...field('ai_calcif_burden'), label: 'Calcification burden', unit: '0–17', ...ai },
+        { ...field('ai_occlusion_any', 'number'), label: 'Occlusion', options: yesNo, ...ai },
+        { ...field('age', 'number'), ...clinical },
+      ],
+    } as unknown as GetInferenceAvailableModelsResponse;
+    const groups = () =>
+      Array.from(renderer.container.querySelectorAll('[data-testid="additional-field-group"]'));
+    const labelsOf = (group: Element) =>
+      Array.from(
+        group.querySelectorAll('[data-testid="additional-field-label"] > span:first-child')
+      ).map(label => label.textContent);
+
+    const openLabelled = async () => {
+      renderer = render(
+        <SelectSeriesModal
+          isOpen
+          onClose={jest.fn()}
+          applyPredictInferenceModel={predict}
+          loading={false}
+          title="VENTRIC-AI"
+          selectedInferenceModel={labelled}
+          upstreamInputs={source()}
+          initialSeriesSelection={{ studyInstanceUID: 'study-1', selectedSeries: ['a'] }}
+        />
+      );
+      await act(async () => {
+        fireEvent.click(apply());
+      });
+    };
+
+    beforeEach(() => {
+      derive.mockResolvedValue({
+        fields: {
+          ai_calcif_burden: {
+            value: 2.99,
+            source: 'jepa',
+            sameForAllModels: true,
+            columns: {},
+            display: {
+              en: '3 of 17 segments significant, sum 2.99',
+              fr: '3 segments significatifs sur 17, somme 2.99',
+            },
+          },
+          ai_occlusion_any: {
+            value: 1.0,
+            source: 'jepa',
+            sameForAllModels: true,
+            columns: {},
+            display: { en: 'Yes (probability 0.63)', fr: 'Oui (probabilité 0.63)' },
+          },
+        },
+        warnings: [],
+      });
+    });
+
+    it('shows short labels with units in collapsible groups, in order of first appearance', async () => {
+      await openLabelled();
+
+      const [first, second] = groups();
+      expect(groups()).toHaveLength(2);
+      expect(first.tagName).toBe('DETAILS');
+      expect(first.hasAttribute('open')).toBe(true);
+      expect(first.querySelector('summary')?.textContent).toBe('Clinical');
+      expect(labelsOf(first)).toEqual(['eGFR (mL/min/1.73 m²) *', 'Diabetes *', 'age']);
+      expect(second.querySelector('summary')?.textContent).toBe('AI angiography');
+      expect(labelsOf(second)).toEqual(['Calcification burden (0–17)', 'Occlusion']);
+    });
+
+    it('offers Yes/No for an option field, selects the computed value and sends the option value', async () => {
+      await openLabelled();
+
+      const diabetes = input('Diabetes') as HTMLSelectElement;
+      expect(diabetes.tagName).toBe('SELECT');
+      expect(Array.from(diabetes.options, option => [option.value, option.text])).toEqual([
+        ['', '—'],
+        ['1', 'Yes'],
+        ['0', 'No'],
+      ]);
+      // Nothing chosen for the user; a required field stays required.
+      expect(diabetes.value).toBe('');
+      expect(diabetes.required).toBe(true);
+      // A computed 1.0 selects "Yes".
+      expect(input('Occlusion').value).toBe('1');
+
+      fireEvent.change(input('eGFR'), { target: { value: '60' } });
+      expect(apply().disabled).toBe(true);
+      fireEvent.change(diabetes, { target: { value: '0' } });
+      expect(apply().disabled).toBe(false);
+      fireEvent.click(apply());
+      expect(predict.mock.calls[0][3]).toMatchObject({ egfr: '60', diabetes: '0' });
+    });
+
+    it('shows the readable AI value in the viewer language', async () => {
+      await openLabelled();
+
+      expect(chip('ai_calcif_burden')?.textContent).toBe(
+        'AI · DeepCORO-JEPA 2.2.6 · 3 of 17 segments significant, sum 2.99'
+      );
+      fireEvent.change(input('Occlusion'), { target: { value: '0' } });
+      expect(chip('ai_occlusion_any')?.textContent).toBe('Typed (AI: Yes (probability 0.63))');
+      renderer.unmount();
+
+      mockLanguage.current = 'fr-CA';
+      await openLabelled();
+      expect(chip('ai_occlusion_any')?.textContent).toBe(
+        'AI · DeepCORO-JEPA 2.2.6 · Oui (probabilité 0.63)'
+      );
+    });
   });
 });
