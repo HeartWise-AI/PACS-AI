@@ -85,6 +85,18 @@ export function mapDerivedUpstreamInputs(body: unknown): DerivedUpstreamInputs {
         sameForAllModels: field.sameForAllModels !== false,
         columns: isRecord(field.columns) ? field.columns : {},
       };
+      // Readable text of the value ("Yes (probability 0.63)"), per language.
+      const texts = isRecord(field.display) ? field.display : {};
+      const display: { en?: string; fr?: string } = {};
+      for (const language of ['en', 'fr'] as const) {
+        const text = texts[language];
+        if (typeof text === 'string' && text.trim()) {
+          display[language] = text;
+        }
+      }
+      if (Object.keys(display).length) {
+        fields[id].display = display;
+      }
     }
   }
   const warnings =

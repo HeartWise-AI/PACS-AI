@@ -282,11 +282,24 @@ export interface ModelDetails {
   Warnings_and_limitations: { [key: string]: string };
 }
 
+export interface InferenceAdditionalMetadataOption {
+  value: number | string;
+  label: string;
+}
+
 export interface InferenceAvailableAdditionalMetadata {
   id: string;
+  // Long text kept for older viewers; `label` (+ `unit`) is shown when present.
   name: string;
   type: string;
   required: boolean;
+  label?: string;
+  unit?: string;
+  // Fields of one group are shown together under `groupLabel`.
+  group?: string;
+  groupLabel?: string;
+  // Choices, e.g. Yes = 1 / No = 0; the option value is submitted.
+  options?: InferenceAdditionalMetadataOption[];
 }
 
 export interface ImportInferenceIngestionJobsRequest {
@@ -324,6 +337,8 @@ export interface DerivedUpstreamInputs {
       // `columns` then holds each of them.
       sameForAllModels: boolean;
       columns: { [name: string]: unknown };
+      // Readable text of the value, per language.
+      display?: { en?: string; fr?: string };
     };
   };
   warnings: string[];
