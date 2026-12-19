@@ -5,6 +5,7 @@ import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
 import type {
   GetInferenceAvailableModelsResponse,
   InferenceAdditionalMetadata,
+  InferenceAvailableAdditionalMetadata,
   UpstreamInputsSource,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import { isInferenceSeriesEligible } from './isInferenceSeriesEligible';
@@ -14,6 +15,20 @@ type Details = Record<string, string | null>;
 
 const shownValue = (value: unknown) => (value === null || value === undefined ? '' : String(value));
 const isTrue = (value: string) => ['true', '1', '1.0'].includes(value.toLowerCase());
+// "eGFR (mL/min/1.73 m²)" when the model gives a short label; else the long name.
+const fieldLabel = ({ label, unit, name }: InferenceAvailableAdditionalMetadata) =>
+  label ? (unit ? `${label} (${unit})` : label) : name;
+// The option a value stands for: a computed 1.0 selects the option of value 1.
+const optionValue = (
+  options: InferenceAvailableAdditionalMetadata['options'] = [],
+  value: string
+) => {
+  const option = options.find(
+    item =>
+      String(item.value) === value || (value.trim() !== '' && Number(item.value) === Number(value))
+  );
+  return option ? String(option.value) : '';
+};
 
 type SelectSeriesModalProps = {
   isOpen: boolean;
@@ -46,7 +61,8 @@ export default function SelectSeriesModal(props: SelectSeriesModalProps) {
 }
 
 function SeriesPicker(props: SelectSeriesModalProps) {
-  const { t } = useTranslation('AIModelButton');
+  const { t, i18n } = useTranslation('AIModelButton');
+  const french = !!i18n?.language?.toLowerCase().startsWith('fr');
   const { selectedModalities } = useStudyContext();
   const model = 'selectedInferenceModel' in props ? props.selectedInferenceModel : undefined;
   const fields = model?.supportedAdditionalMetadata ?? [];
@@ -114,6 +130,11 @@ function SeriesPicker(props: SelectSeriesModalProps) {
   const [details, setDetails] = useState(defaults);
   const upstream = useUpstreamInputs(upstreamSource, activeStudy, inDetails);
   const computed = (id: string) => shownValue(upstream.derived?.fields[id]?.value);
+  // Readable text of a computed value in the viewer language, when given.
+  const computedText = (id: string) => {
+    const display = upstream.derived?.fields[id]?.display;
+    return (french ? display?.fr || display?.en : display?.en || display?.fr) || '';
+  };
   const missing = fields.some(
     field => field.required && !details[field.id]?.trim() && !computed(field.id)
   );
@@ -142,6 +163,127 @@ function SeriesPicker(props: SelectSeriesModalProps) {
       : details;
     props.applyPredictInferenceModel(containerId, selected, activeStudy, metadata, outputMode);
   };
+
+  const renderField = (field: InferenceAvailableAdditionalMetadata) => {
+    const { id, type, required, options } = field;
+    const typed = details[id];
+    const fromModel = computed(id);
+    const derivedField = upstream.derived?.fields[id];
+    const usesModelValue = !typed && !!fromModel;
+    const source = derivedField?.source ? runLabel(derivedField.source) : '';
+    const perModel =
+      derivedField && !derivedField.sameForAllModels
+        ? Object.entries(derivedField.columns)
+            // "ai_calcif_burden_aki" reads "AKI" beside its own field.
+            .map(
+              ([column, value]) =>
+                `${
+                  column.startsWith(`${id}_`) ? column.slice(id.length + 1).toUpperCase() : column
+                } ${shownValue(value)}`
+            )
+            .join(' · ')
+        : '';
+    const fromModelText = computedText(id);
+    const value =
+      typed ??
+      (options?.length
+        ? optionValue(options, fromModel)
+        : type === 'boolean' && fromModel
+          ? String(isTrue(fromModel))
+          : fromModel);
+    const input = {
+      required,
+      value,
+      className: 'rounded-lg bg-[#323631] px-3 py-2',
+      onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+        setDetails({ ...details, [id]: event.target.value || null }),
+    };
+    return (
+      <label
+        key={id}
+        className="grid grid-cols-2 items-center gap-2"
+      >
+        <span
+          className="flex flex-wrap items-center gap-x-2 gap-y-1"
+          data-testid="additional-field-label"
+        >
+          <span>
+            {fieldLabel(field)}
+            {required && ' *'}
+          </span>
+          {fromModel && (
+            <span
+              className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                usesModelValue
+                  ? 'border-[#B79CFF] bg-[#3A2F5C] text-[#E3D8FF]'
+                  : 'border-white/30 text-white/80'
+              }`}
+              data-testid="upstream-ai-chip"
+              data-field={id}
+              data-state={usesModelValue ? 'ai' : 'typed'}
+            >
+              {t(usesModelValue ? 'UpstreamInputsFrom' : 'UpstreamInputsReplaced', {
+                source,
+                value: fromModelText || fromModel,
+              })}
+              {usesModelValue && fromModelText && ` · ${fromModelText}`}
+            </span>
+          )}
+        </span>
+        <span className="flex min-w-0 flex-col gap-1">
+          {options?.length ? (
+            <select {...input}>
+              <option value="">—</option>
+              {options.map(option => (
+                <option
+                  key={String(option.value)}
+                  value={String(option.value)}
+                >
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          ) : type === 'boolean' ? (
+            <select {...input}>
+              {roleOfField.has(id) && <option value="">—</option>}
+              <option value="true">True</option>
+              <option value="false">False</option>
+            </select>
+          ) : (
+            <input
+              {...input}
+              type={type === 'number' ? 'number' : 'text'}
+            />
+          )}
+          {perModel && (
+            <span
+              className="text-white/70"
+              data-testid={`upstream-field-${id}`}
+            >
+              {perModel}
+            </span>
+          )}
+        </span>
+      </label>
+    );
+  };
+  // Fields in groups ("Clinical", "AI angiography") in order of first
+  // appearance; a form without groups keeps one plain list.
+  const groups: {
+    group: string;
+    label: string;
+    members: InferenceAvailableAdditionalMetadata[];
+  }[] = [];
+  const grouped = fields.some(field => field.group);
+  for (const field of fields) {
+    const group = grouped ? field.group || '' : '';
+    const last = groups.find(item => item.group === group);
+    if (last) {
+      last.members.push(field);
+    } else {
+      groups.push({ group, label: field.groupLabel || group, members: [field] });
+    }
+  }
 
   const requirement = !model
     ? t('SeriesModalLimit', { max: maximum })
@@ -281,91 +423,22 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                   </section>
                 )}
                 <h2>{t('SeriesModalDetails')}</h2>
-                {fields.map(({ id, name, type, required }) => {
-                  const typed = details[id];
-                  const fromModel = computed(id);
-                  const derivedField = upstream.derived?.fields[id];
-                  const usesModelValue = !typed && !!fromModel;
-                  const source = derivedField?.source ? runLabel(derivedField.source) : '';
-                  const perModel =
-                    derivedField && !derivedField.sameForAllModels
-                      ? Object.entries(derivedField.columns)
-                          // "ai_calcif_burden_aki" reads "AKI" beside its own field.
-                          .map(
-                            ([column, value]) =>
-                              `${
-                                column.startsWith(`${id}_`)
-                                  ? column.slice(id.length + 1).toUpperCase()
-                                  : column
-                              } ${shownValue(value)}`
-                          )
-                          .join(' · ')
-                      : '';
-                  const value =
-                    typed ?? (type === 'boolean' && fromModel ? String(isTrue(fromModel)) : fromModel);
-                  const input = {
-                    required,
-                    value,
-                    className: 'rounded-lg bg-[#323631] px-3 py-2',
-                    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-                      setDetails({ ...details, [id]: event.target.value || null }),
-                  };
-                  return (
-                    <label
-                      key={id}
-                      className="grid grid-cols-2 items-center gap-2"
+                {groups.map(({ group, label, members }) =>
+                  group ? (
+                    <details
+                      key={group}
+                      open
+                      className="rounded-lg border border-[#3a403a] bg-[#1f231f] p-3"
+                      data-testid="additional-field-group"
+                      data-group={group}
                     >
-                      <span
-                        className="flex flex-wrap items-center gap-x-2 gap-y-1"
-                        data-testid="additional-field-label"
-                      >
-                        <span>
-                          {name}
-                          {required && ' *'}
-                        </span>
-                        {fromModel && (
-                          <span
-                            className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${
-                              usesModelValue
-                                ? 'border-[#B79CFF] bg-[#3A2F5C] text-[#E3D8FF]'
-                                : 'border-white/30 text-white/80'
-                            }`}
-                            data-testid="upstream-ai-chip"
-                            data-field={id}
-                            data-state={usesModelValue ? 'ai' : 'typed'}
-                          >
-                            {t(usesModelValue ? 'UpstreamInputsFrom' : 'UpstreamInputsReplaced', {
-                              source,
-                              value: fromModel,
-                            })}
-                          </span>
-                        )}
-                      </span>
-                      <span className="flex min-w-0 flex-col gap-1">
-                        {type === 'boolean' ? (
-                          <select {...input}>
-                            {roleOfField.has(id) && <option value="">—</option>}
-                            <option value="true">True</option>
-                            <option value="false">False</option>
-                          </select>
-                        ) : (
-                          <input
-                            {...input}
-                            type={type === 'number' ? 'number' : 'text'}
-                          />
-                        )}
-                        {perModel && (
-                          <span
-                            className="text-white/70"
-                            data-testid={`upstream-field-${id}`}
-                          >
-                            {perModel}
-                          </span>
-                        )}
-                      </span>
-                    </label>
-                  );
-                })}
+                      <summary className="cursor-pointer font-semibold">{label}</summary>
+                      <div className="mt-3 space-y-3">{members.map(renderField)}</div>
+                    </details>
+                  ) : (
+                    <React.Fragment key="">{members.map(renderField)}</React.Fragment>
+                  )
+                )}
               </div>
             ) : (
               <>
