@@ -164,6 +164,7 @@
   "AIMenuSleepingHint": "Starts when you run it (1–2 min)",
   "AIMenuWake": "Wake",
   "AIMenuWaking": "Starting…",
+  "AIMenuLastRunFailed": "The last run failed",
   "AIMenuWakeFailed": "The model could not be started",
   "AIMenuWakeNoGpu": "No GPU has enough free memory to start this model now. Try again later.",
   "AIMenuWakeTimeout": "The model did not start in time",
