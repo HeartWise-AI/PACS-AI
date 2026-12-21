@@ -1,6 +1,7 @@
 import { Error } from '../api/dto';
 import { clearAuthenticatedSession } from '../utils/authenticatedSession';
 import { isSafeReturnPath } from './policyAcceptanceSession';
+import { isSigningOut } from './signOut';
 
 export const SESSION_EXPIRED_REDIRECT_REASON = 'session_expired';
 export const SESSION_EXPIRED_REDIRECT_PENDING_KEY = 'sessionExpiredRedirectPending';
@@ -121,6 +122,11 @@ export const handleSessionExpiredError = (
     isPublicAuthRequest(error.config?.url)
   ) {
     return false;
+  }
+
+  if (isSigningOut()) {
+    // The user is leaving: the sign-out brings them to the login page.
+    return true;
   }
 
   const storage = options.storage ?? window.localStorage;
