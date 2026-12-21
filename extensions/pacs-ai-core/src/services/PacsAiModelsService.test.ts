@@ -80,6 +80,51 @@ describe('pacsAiModelsService', () => {
     expect(pacsAiModelsService.getState().listedModels).toEqual([]);
   });
 
+  test('loading the running models does not discard a listed read in flight', async () => {
+    let answer: (value: unknown) => void;
+    getModels
+      .mockReturnValueOnce(new Promise(resolve => (answer = resolve)))
+      .mockResolvedValueOnce({ data: [{ id: 'up' }] });
+    // The viewer mounts: the AI menu asks first, then the layout loads.
+    const listed = pacsAiModelsService.refreshListedModels();
+    await Promise.resolve();
+    const load = pacsAiModelsService.loadAvailableModels();
+    answer!({ data: [{ id: 'asleep', state: 'sleeping' }] });
+    expect(await listed).toEqual([{ id: 'asleep', state: 'sleeping' }]);
+    await load;
+    expect(pacsAiModelsService.getState()).toMatchObject({
+      inferenceAvailableModels: [{ id: 'up' }],
+      listedModels: [{ id: 'asleep', state: 'sleeping' }],
+    });
+  });
+
+  test.each(['refreshListedModels', 'refreshAvailableModels'] as const)(
+    '%s in flight for one tenant never reaches the next one',
+    async refresh => {
+      const list = refresh === 'refreshListedModels' ? 'listedModels' : 'inferenceAvailableModels';
+      localStorage.setItem('tenantId', 'tenant-a');
+      let answerA: (value: unknown) => void;
+      getModels
+        .mockReturnValueOnce(new Promise(resolve => (answerA = resolve)))
+        .mockResolvedValueOnce({ data: [{ id: 'tenant-b-model' }] });
+      const forA = pacsAiModelsService[refresh]();
+      await Promise.resolve();
+
+      // Without clearAuthenticatedSession, as in the test below.
+      localStorage.setItem('tenantId', 'tenant-b');
+      const forB = pacsAiModelsService[refresh]();
+      await Promise.resolve();
+      expect(getModels).toHaveBeenCalledTimes(2);
+      expect(await forB).toEqual([{ id: 'tenant-b-model' }]);
+      answerA!({ data: [{ id: 'tenant-a-model' }] });
+      await forA;
+      expect(pacsAiModelsService.getState()).toEqual({
+        ...empty,
+        [list]: [{ id: 'tenant-b-model' }],
+      });
+    }
+  );
+
   test('starts from an empty list and rejects with the repository error', async () => {
     getModels.mockResolvedValueOnce({ data: [{ id: 'model-1' }] });
     await pacsAiModelsService.loadAvailableModels();

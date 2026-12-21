@@ -80,10 +80,10 @@ export default class PacsAiModelsService {
 
   private refreshInFlight: Promise<GetInferenceAvailableModelsResponse[]> | null = null;
 
-  private listInFlight: {
-    generation: number;
-    request: Promise<GetInferenceAvailableModelsResponse[]>;
-  } | null = null;
+  /** Of listedModels: loading the running models does not make it stale. */
+  private listGeneration = 0;
+
+  private listInFlight: Promise<GetInferenceAvailableModelsResponse[]> | null = null;
 
   private sessionKey = currentSessionKey();
 
@@ -100,8 +100,8 @@ export default class PacsAiModelsService {
    * UNAUTHORIZED_ACCESS; the list then stays empty.
    */
   loadAvailableModels = async (): Promise<GetInferenceAvailableModelsResponse[]> => {
-    const generation = ++this.loadGeneration;
     this.syncSession();
+    const generation = ++this.loadGeneration;
     this.store.setState({ inferenceAvailableModels: [], fetchingAvailableModels: true });
     try {
       const response = await inferenceRepository.GetInferenceAvailableModels();
@@ -124,6 +124,7 @@ export default class PacsAiModelsService {
    * swallowed: the menu keeps what it has.
    */
   refreshAvailableModels = (): Promise<GetInferenceAvailableModelsResponse[]> => {
+    this.syncSession();
     if (this.store.getState().fetchingAvailableModels) {
       return Promise.resolve(this.getState().inferenceAvailableModels);
     }
@@ -131,9 +132,8 @@ export default class PacsAiModelsService {
       return this.refreshInFlight;
     }
     const generation = this.loadGeneration;
-    this.syncSession();
     this.store.setState({ refreshingAvailableModels: true });
-    this.refreshInFlight = Promise.resolve()
+    const request = Promise.resolve()
       .then(() => inferenceRepository.GetInferenceAvailableModels())
       .then(response => {
         if (generation === this.loadGeneration) {
@@ -146,10 +146,13 @@ export default class PacsAiModelsService {
         return this.getState().inferenceAvailableModels;
       })
       .finally(() => {
-        this.refreshInFlight = null;
-        this.store.setState({ refreshingAvailableModels: false });
+        if (this.refreshInFlight === request) {
+          this.refreshInFlight = null;
+          this.store.setState({ refreshingAvailableModels: false });
+        }
       });
-    return this.refreshInFlight;
+    this.refreshInFlight = request;
+    return request;
   };
 
   /**
@@ -159,14 +162,14 @@ export default class PacsAiModelsService {
    */
   refreshListedModels = (): Promise<GetInferenceAvailableModelsResponse[]> => {
     this.syncSession();
-    const generation = this.loadGeneration;
-    if (this.listInFlight?.generation === generation) {
-      return this.listInFlight.request;
+    if (this.listInFlight) {
+      return this.listInFlight;
     }
+    const generation = this.listGeneration;
     const request = Promise.resolve()
       .then(() => inferenceRepository.GetInferenceAvailableModels({ includeSleeping: true }))
       .then(response => {
-        if (generation === this.loadGeneration) {
+        if (generation === this.listGeneration) {
           this.store.setState({ listedModels: response?.data ?? [] });
         }
       })
@@ -174,18 +177,21 @@ export default class PacsAiModelsService {
         console.warn('Refreshing the models and their power failed:', error);
       })
       .then(() => {
-        if (this.listInFlight?.request === request) {
+        if (this.listInFlight === request) {
           this.listInFlight = null;
         }
         return this.getState().listedModels;
       });
-    this.listInFlight = { generation, request };
+    this.listInFlight = request;
     return request;
   };
 
-  /** Empties the list and discards any load in flight. */
+  /** Empties the lists and discards every request in flight. */
   reset = (): void => {
     this.loadGeneration++;
+    this.listGeneration++;
+    this.refreshInFlight = null;
+    this.listInFlight = null;
     this.sessionKey = currentSessionKey();
     this.known.clear();
     this.store.setState({ ...EMPTY_STATE });
@@ -193,11 +199,8 @@ export default class PacsAiModelsService {
 
   /** A list belongs to one session: a new token or tenant starts from nothing. */
   private syncSession(): void {
-    const key = currentSessionKey();
-    if (key !== this.sessionKey) {
-      this.known.clear();
-      this.sessionKey = key;
-      this.store.setState({ listedModels: [] });
+    if (currentSessionKey() !== this.sessionKey) {
+      this.reset();
     }
   }
 
