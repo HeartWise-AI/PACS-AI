@@ -1,3 +1,4 @@
+import type { ModelPower } from '../runStatus/modelPower';
 import type { FeedbackQuestionnaire } from '../feedback/defaultRejectQuestionnaire';
 
 export interface AddInferenceModelRequest {
@@ -196,6 +197,9 @@ export interface GetInferenceAvailableModelsResponse {
   // Only with includeSleeping: 'sleeping' = registered, container stopped
   // (the AI menu can wake it); 'waking' = its container is starting.
   state?: 'running' | 'sleeping' | 'waking';
+  // Only with includeSleeping, from the api-pacs that has model power states:
+  // the full state, which `state` rounds to three values. See modelPowerOf().
+  power?: ModelPower;
   modelName: string;
   version: string;
   dicomTargetLevel: string;

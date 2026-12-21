@@ -33,7 +33,7 @@ export interface UseStudyProcessingRunPollOptions {
   refreshKey?: unknown;
 }
 
-const IDLE: StudyProcessingRunPollState = { run: null, seenAt: null, endedAt: null };
+export const IDLE: StudyProcessingRunPollState = { run: null, seenAt: null, endedAt: null };
 
 function isActive(run: Pick<ProcessingRun, 'phase'> | null): boolean {
   return !!run && (run.phase === 'QUEUED' || run.phase === 'PROCESSING');
@@ -83,133 +83,183 @@ function usePageVisible(): boolean {
   return visible;
 }
 
+const NO_RUNS: ReadonlyMap<string, StudyProcessingRunPollState> = new Map();
+// Studies one status request may ask for.
+const MAX_STUDIES = 100;
+const DEFAULT_PAGE_SIZE = 25;
+
+/** What is known of a study's run after a check that found `run`. */
+function nextState(
+  previous: StudyProcessingRunPollState,
+  found: ProcessingRun | null
+): StudyProcessingRunPollState {
+  const sameRun = !!found && previous.run?.id === found.id;
+  // The study's status carries no executions: keep the ones last read.
+  const run =
+    found && sameRun && !found.modelExecutions.length
+      ? { ...found, modelExecutions: previous.run?.modelExecutions ?? [] }
+      : found;
+  if (run && isActive(run)) {
+    return { run, seenAt: sameRun ? previous.seenAt : Date.now(), endedAt: null };
+  }
+  // Only a run that was seen active is shown as finished.
+  if (run && sameRun) {
+    return isActive(previous.run)
+      ? { run, seenAt: previous.seenAt, endedAt: Date.now() }
+      : previous;
+  }
+  // The study moved on: what was known of an earlier run no longer holds.
+  return previous.run ? IDLE : previous;
+}
+
+export interface UseStudyProcessingRunsOptions
+  extends Omit<UseStudyProcessingRunPollOptions, 'studyInstanceUID'> {
+  studyInstanceUIDs: readonly string[];
+}
+
 /**
- * Follows the server processing run of the study open in the viewer, where
- * the work list's live status stream is not connected. The study's status is
- * read once (again when the tab becomes visible or `refreshKey` changes);
- * only while a run is queued or processing is its detail polled, and never
- * while the tab is hidden.
+ * Follows the server processing runs of the studies open in the viewer, where
+ * the work list's live status stream is not connected. The studies' status is
+ * read once, in one request (again when the tab becomes visible or
+ * `refreshKey` changes); only runs that are queued or processing are then
+ * polled, and never while the tab is hidden.
  */
-export function useStudyProcessingRunPoll({
-  studyInstanceUID,
+export function useStudyProcessingRuns({
+  studyInstanceUIDs,
   enabled,
   repository: providedRepository,
   pollIntervalMs = STUDY_PROCESSING_RUN_POLL_INTERVAL_MS,
   refreshKey,
-}: UseStudyProcessingRunPollOptions): StudyProcessingRunPollState {
+}: UseStudyProcessingRunsOptions): ReadonlyMap<string, StudyProcessingRunPollState> {
   const repository = useMemo(
     () => (enabled ? (providedRepository ?? createStudyProcessingRESTRepository()) : null),
     [enabled, providedRepository]
   );
-  const uid = studyInstanceUID?.trim() || null;
+  const studiesKey = [...new Set(studyInstanceUIDs.map(uid => uid.trim()).filter(Boolean))]
+    .slice(0, MAX_STUDIES)
+    .join('\n');
   const visible = usePageVisible();
-  const [state, setState] = useState<StudyProcessingRunPollState>(IDLE);
-  // Consecutive failed checks; a failed check is retried (with backoff) even
-  // when no active run is known, since the study's run is then unknown.
+  const [states, setStates] = useState(NO_RUNS);
+  // Consecutive failed full checks. One is retried (with backoff) until it
+  // succeeds: what the studies without a known active run compute is unknown.
   const [failedChecks, setFailedChecks] = useState(0);
-  const stateRef = useRef(state);
+  const statesRef = useRef(states);
   const generation = useRef(0);
-  // Generation of the check in flight; one of a previous study does not count.
+  // Generation of the check in flight; one of other studies does not count.
   const inFlight = useRef<number | null>(null);
-  stateRef.current = state;
+  // A full check was asked for during another check.
+  const fullCheckWanted = useRef(false);
+  statesRef.current = states;
 
-  const check = useCallback(async () => {
-    const requestGeneration = generation.current;
-    if (!uid || !repository || inFlight.current === requestGeneration) {
-      return;
-    }
-    inFlight.current = requestGeneration;
-    try {
-      const current = stateRef.current;
-      let run: ProcessingRun | null = null;
-
-      // A run detail that cannot be loaded falls back to the study's status,
-      // whose counts are enough to show the run.
-      const loadDetail = (runId: string) =>
-        repository.loadProcessingRunDetail(runId).catch(() => null);
-
-      if (current.run && isActive(current.run)) {
-        run = await loadDetail(current.run.id);
+  // `full` reads the status of every study; otherwise only known active runs
+  // are looked at.
+  const check = useCallback(
+    async (full: boolean) => {
+      const requestGeneration = generation.current;
+      if (!studiesKey || !repository) {
+        return;
       }
+      if (inFlight.current === requestGeneration) {
+        fullCheckWanted.current = fullCheckWanted.current || full;
+        return;
+      }
+      inFlight.current = requestGeneration;
+      const uids = studiesKey.split('\n');
+      try {
+        // A run detail that cannot be loaded falls back to the study's status,
+        // whose counts are enough to show the run.
+        const loadDetail = (runId: string) =>
+          repository.loadProcessingRunDetail(runId).catch(() => null);
 
-      if (!run) {
-        const { summaries } = await repository.loadWorklistStudyStatuses({
-          studyInstanceUIDs: [uid],
+        const found = new Map<string, ProcessingRun | null>();
+        const activeUids = uids.filter(uid => isActive(statesRef.current.get(uid)?.run ?? null));
+        await Promise.all(
+          activeUids.map(async uid => {
+            const detail = await loadDetail(statesRef.current.get(uid)?.run?.id ?? '');
+            if (detail) {
+              found.set(uid, detail);
+            }
+          })
+        );
+
+        const unknown = (full ? uids : activeUids).filter(uid => !found.has(uid));
+        if (unknown.length) {
+          const { summaries } = await repository.loadWorklistStudyStatuses({
+            studyInstanceUIDs: unknown,
+            ...(unknown.length > DEFAULT_PAGE_SIZE ? { limit: unknown.length } : {}),
+          });
+          await Promise.all(
+            unknown.map(async uid => {
+              const summary = summaries.find(item => item.studyInstanceUID === uid);
+              const run = summary ? runFromSummary(summary) : null;
+              const detail = run && isActive(run) ? await loadDetail(run.id) : null;
+              found.set(uid, detail ?? run);
+            })
+          );
+        }
+
+        if (requestGeneration !== generation.current) {
+          return;
+        }
+        if (full) {
+          setFailedChecks(0);
+        }
+        setStates(previous => {
+          const next = new Map(previous);
+          found.forEach((run, uid) => next.set(uid, nextState(previous.get(uid) ?? IDLE, run)));
+          return next;
         });
-        const summary = summaries.find(item => item.studyInstanceUID === uid);
-        run = summary ? runFromSummary(summary) : null;
-        if (run && isActive(run)) {
-          const detail = await loadDetail(run.id);
-          if (detail) {
-            run = detail;
+      } catch (error: unknown) {
+        // The poll looks at the active runs again; a full check is retried below.
+        if (full && requestGeneration === generation.current) {
+          setFailedChecks(count => count + 1);
+        }
+      } finally {
+        if (inFlight.current === requestGeneration) {
+          inFlight.current = null;
+          if (fullCheckWanted.current) {
+            fullCheckWanted.current = false;
+            void check(true);
           }
         }
       }
-
-      if (requestGeneration !== generation.current) {
-        return;
-      }
-
-      setFailedChecks(0);
-      setState(previous => {
-        if (run && isActive(run)) {
-          return {
-            run,
-            seenAt: previous.run?.id === run.id ? previous.seenAt : Date.now(),
-            endedAt: null,
-          };
-        }
-        // Only a run that was seen active is shown as finished.
-        if (run && previous.run?.id === run.id) {
-          return isActive(previous.run)
-            ? { run, seenAt: previous.seenAt, endedAt: Date.now() }
-            : previous;
-        }
-        if (previous.run && isActive(previous.run)) {
-          // The study moved on without reporting how the run ended.
-          return IDLE;
-        }
-        return previous;
-      });
-    } catch (error: unknown) {
-      // Transient failures are retried: by the poll while a run is active,
-      // otherwise by the retry below.
-      if (requestGeneration === generation.current) {
-        setFailedChecks(count => count + 1);
-      }
-    } finally {
-      if (inFlight.current === requestGeneration) {
-        inFlight.current = null;
-      }
-    }
-  }, [repository, uid]);
+    },
+    [repository, studiesKey]
+  );
 
   useEffect(() => {
     generation.current += 1;
-    stateRef.current = IDLE;
-    setState(IDLE);
+    fullCheckWanted.current = false;
+    // Another exam opened: what is known of the ones still open stays.
+    const open = new Set(enabled ? studiesKey.split('\n') : []);
+    const kept = new Map([...statesRef.current].filter(([uid]) => open.has(uid)));
+    statesRef.current = kept;
+    setStates(kept);
     setFailedChecks(0);
-  }, [uid, enabled]);
+    return () => {
+      generation.current += 1;
+    };
+  }, [studiesKey, enabled]);
 
   useEffect(() => {
-    if (enabled && uid && visible) {
-      void check();
+    if (enabled && studiesKey && visible) {
+      void check(true);
     }
-  }, [check, enabled, uid, visible, refreshKey]);
+  }, [check, enabled, studiesKey, visible, refreshKey]);
 
-  const active = isActive(state.run);
+  const active = [...states.values()].some(state => isActive(state.run));
   useEffect(() => {
-    if (!enabled || !uid || !visible || !active) {
+    if (!enabled || !studiesKey || !visible || !active) {
       return undefined;
     }
     const interval = window.setInterval(() => {
-      void check();
+      void check(false);
     }, pollIntervalMs);
     return () => window.clearInterval(interval);
-  }, [active, check, enabled, pollIntervalMs, uid, visible]);
+  }, [active, check, enabled, pollIntervalMs, studiesKey, visible]);
 
   useEffect(() => {
-    if (!enabled || !uid || !visible || active || failedChecks === 0) {
+    if (!enabled || !studiesKey || !visible || failedChecks === 0) {
       return undefined;
     }
     const delay = Math.min(
@@ -217,10 +267,20 @@ export function useStudyProcessingRunPoll({
       Math.max(pollIntervalMs, STUDY_PROCESSING_RUN_RETRY_MAX_MS)
     );
     const timer = window.setTimeout(() => {
-      void check();
+      void check(true);
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [active, check, enabled, failedChecks, pollIntervalMs, uid, visible]);
+  }, [check, enabled, failedChecks, pollIntervalMs, studiesKey, visible]);
 
-  return enabled && uid ? state : IDLE;
+  return enabled && studiesKey ? states : NO_RUNS;
+}
+
+/** The same for one study. */
+export function useStudyProcessingRunPoll({
+  studyInstanceUID,
+  ...options
+}: UseStudyProcessingRunPollOptions): StudyProcessingRunPollState {
+  const uid = studyInstanceUID?.trim() || null;
+  const states = useStudyProcessingRuns({ ...options, studyInstanceUIDs: uid ? [uid] : [] });
+  return (uid && states.get(uid)) || IDLE;
 }
