@@ -284,6 +284,61 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
     ).toEqual({ status: 'cancelled' });
     expect(repo.loadJobs).not.toHaveBeenCalled();
   });
+
+  it('reports unreadable progress as unavailable when nothing is stored', async () => {
+    const blind = repository({
+      retrieveStudy: jest.fn(async () => [{ id: 'a', order: 0 }]),
+      loadJobs: jest.fn(async () => {
+        throw new Error('502');
+      }),
+    });
+    expect(
+      await prepareStudyForViewer({
+        studyInstanceUID: UID,
+        repository: blind,
+        wait: noWait,
+        sessionStorage: memory(),
+        localStorage: memory(),
+      })
+    ).toEqual({ status: 'failed', reason: 'unavailable' });
+    expect(blind.loadJobs).toHaveBeenCalledTimes(3);
+  });
+
+  it('sends no further request once cancelled', async () => {
+    let cancelled = false;
+    const polling = repository({
+      retrieveStudy: jest.fn(async () => [{ id: 'a', order: 0 }]),
+      loadJobs: jest.fn(async () => [{ id: 'a', progress: 10, state: 'Running' }]),
+    });
+    const options = {
+      studyInstanceUID: UID,
+      isCancelled: () => cancelled,
+      sessionStorage: memory(),
+      localStorage: memory(),
+    };
+    expect(
+      await prepareStudyForViewer({
+        ...options,
+        repository: polling,
+        wait: async () => {
+          cancelled = true;
+        },
+      })
+    ).toEqual({ status: 'cancelled' });
+    expect(polling.loadJobs).toHaveBeenCalledTimes(1);
+
+    cancelled = false;
+    const aborted = repository({
+      retrieveStudy: jest.fn(async () => {
+        cancelled = true;
+        throw new Error('aborted');
+      }),
+    });
+    expect(await prepareStudyForViewer({ ...options, repository: aborted })).toEqual({
+      status: 'cancelled',
+    });
+    expect(aborted.isStored).not.toHaveBeenCalled();
+  });
 });
 
 describe('the api-pacs calls', () => {
@@ -306,6 +361,26 @@ describe('the api-pacs calls', () => {
     await expect(repo.retrieveStudy({ modalityId: 'A', studyInstanceUID: UID })).rejects.toEqual({
       errorCode: 'MODALITY_ERROR',
     });
+  });
+
+  it('bounds every request in time and passes the abort signal on', async () => {
+    const api = {
+      GetDICOMModalities: jest.fn(async () => ({ data: { modalities: {} } })),
+      RetrieveModalityStudy: jest.fn(async () => ({ data: [] })),
+      GetJobsInfo: jest.fn(async () => ({ data: [] })),
+    };
+    const { signal } = new AbortController();
+    const repo = createOpenStudyRepository(api as never, async () => true, signal);
+    await repo.loadModalities();
+    await repo.retrieveStudy({ modalityId: 'A', studyInstanceUID: UID });
+    await repo.loadJobs(['j1']);
+    const bounded = { signal, timeout: expect.any(Number) };
+    expect(api.GetDICOMModalities).toHaveBeenCalledWith(bounded);
+    expect(api.RetrieveModalityStudy).toHaveBeenCalledWith(
+      { modalityId: 'A', studyInstanceUID: UID },
+      bounded
+    );
+    expect(api.GetJobsInfo).toHaveBeenCalledWith({ jobIds: ['j1'] }, bounded);
   });
 
   it('asks the local store with a study-level QIDO and needs the exact UID back', async () => {

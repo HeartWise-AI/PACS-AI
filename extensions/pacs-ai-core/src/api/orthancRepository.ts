@@ -1,4 +1,4 @@
-import type { AxiosResponse, AxiosError } from 'axios';
+import type { AxiosResponse, AxiosError, AxiosRequestConfig } from 'axios';
 import { object } from 'prop-types';
 import { APIResponse, ErrorAPIResponse } from './dto';
 import Api from '../pacsAPIAxios';
@@ -19,6 +19,9 @@ import {
   GetLnkedDICOMModalityWithEnabledCStoreRequest,
   GetLnkedDICOMModalityWithEnabledCStoreResponse,
 } from './orthancDTO';
+
+// Lets a caller abort a request (signal) or bound it in time (timeout, ms).
+export type OrthancRequestConfig = Pick<AxiosRequestConfig, 'signal' | 'timeout'>;
 
 const orthancRepository = {
   /**
@@ -64,9 +67,13 @@ const orthancRepository = {
    *
    * @return  {GetJobInfoResponse}
    */
-  async GetJobsInfo(request: GetJobInfoRequest): Promise<APIResponse<GetJobInfoResponse>> {
+  async GetJobsInfo(
+    request: GetJobInfoRequest,
+    config: OrthancRequestConfig = {}
+  ): Promise<APIResponse<GetJobInfoResponse>> {
     return Api()
       .get(`/v1/orthanc/jobs`, {
+        ...config,
         params: { jobIds: request.jobIds },
         paramsSerializer: {
           serialize: params => params.jobIds.map(id => `jobIds=${id}`).join('&'),
@@ -86,9 +93,11 @@ const orthancRepository = {
    *
    * @return  {Promise<APIResponse><GetDICOMModalitiesResponse>}
    */
-  async GetDICOMModalities(): Promise<APIResponse<GetDICOMModalitiesResponse>> {
+  async GetDICOMModalities(
+    config: OrthancRequestConfig = {}
+  ): Promise<APIResponse<GetDICOMModalitiesResponse>> {
     return Api()
-      .get(`/v1/orthanc/modalities/list`)
+      .get(`/v1/orthanc/modalities/list`, config)
       .then((response: AxiosResponse<APIResponse<GetDICOMModalitiesResponse>>) => {
         const { data } = response;
         return data;
@@ -125,13 +134,18 @@ const orthancRepository = {
    * @return  {RetrieveModalityStudyResponse[]}
    */
   async RetrieveModalityStudy(
-    request: RetrieveModalityStudyRequest
+    request: RetrieveModalityStudyRequest,
+    config: OrthancRequestConfig = {}
   ): Promise<APIResponse<RetrieveModalityStudyResponse[]>> {
     return Api()
-      .post(`/v1/orthanc/modality/retrieve`, {
-        modalityId: request.modalityId,
-        studyInstanceUID: request.studyInstanceUID,
-      })
+      .post(
+        `/v1/orthanc/modality/retrieve`,
+        {
+          modalityId: request.modalityId,
+          studyInstanceUID: request.studyInstanceUID,
+        },
+        config
+      )
       .then((response: AxiosResponse<APIResponse<RetrieveModalityStudyResponse[]>>) => {
         const { data } = response;
         return data;

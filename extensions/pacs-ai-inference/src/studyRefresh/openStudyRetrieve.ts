@@ -66,19 +66,32 @@ export async function isStudyInLocalStore(
   );
 }
 
-/** The api-pacs calls of the work list's "open": retrieve, job status, QIDO. */
+// A request that never answers must not hold the wait open for ever.
+const STATUS_REQUEST_TIMEOUT_MS = 30_000;
+// api-pacs itself waits at most 5 minutes for Orthanc.
+const RETRIEVE_REQUEST_TIMEOUT_MS = 5 * 60_000;
+
+/**
+ * The api-pacs calls of the work list's "open": retrieve, job status, QIDO.
+ * Aborting `signal` aborts the request in flight.
+ */
 export function createOpenStudyRepository(
   api = orthancRepository,
-  isStored: OpenStudyRepository['isStored'] = uid => isStudyInLocalStore(uid)
+  isStored?: OpenStudyRepository['isStored'],
+  signal?: AbortSignal
 ): OpenStudyRepository {
+  const statusConfig = { signal, timeout: STATUS_REQUEST_TIMEOUT_MS };
   return {
     loadModalities: async () => {
-      const response = await api.GetDICOMModalities();
+      const response = await api.GetDICOMModalities(statusConfig);
       return response.data?.modalities ?? null;
     },
     retrieveStudy: async request => {
       try {
-        const response = await api.RetrieveModalityStudy(request);
+        const response = await api.RetrieveModalityStudy(request, {
+          signal,
+          timeout: RETRIEVE_REQUEST_TIMEOUT_MS,
+        });
         return (response.data ?? []).filter(job => !!job?.id);
       } catch (error: unknown) {
         // "Duplicate": the local copy already has every series of the PACS.
@@ -89,11 +102,13 @@ export function createOpenStudyRepository(
       }
     },
     loadJobs: async jobIds => {
-      const response = await api.GetJobsInfo({ jobIds });
+      const response = await api.GetJobsInfo({ jobIds }, statusConfig);
       const jobs = response.data as unknown;
       return Array.isArray(jobs) ? jobs : [];
     },
-    isStored,
+    isStored:
+      isStored ??
+      (uid => isStudyInLocalStore(uid, (url, config) => Api().get(url, { ...config, signal }))),
   };
 }
 
@@ -102,6 +117,8 @@ export type OpenStudyFailure =
   | 'noSource'
   // The PACS refused or could not be reached, and the local store does not have it.
   | 'retrieveFailed'
+  // The progress of the retrieve could not be read.
+  | 'unavailable'
   | 'timedOut';
 
 export type OpenStudyOutcome =
@@ -154,6 +171,9 @@ export async function prepareStudyForViewer({
     reason: OpenStudyFailure,
     remainingJobIds: string[] = []
   ): Promise<OpenStudyOutcome> => {
+    if (isCancelled()) {
+      return { status: 'cancelled' };
+    }
     let stored = false;
     try {
       stored = await repository.isStored(studyInstanceUID);
@@ -218,7 +238,7 @@ export async function prepareStudyForViewer({
     } catch (error: unknown) {
       statusFailures += 1;
       if (statusFailures >= MAX_STATUS_FAILURES) {
-        return storedFallback('retrieveFailed', unfinished);
+        return storedFallback('unavailable', unfinished);
       }
     }
     if (isCancelled()) {
@@ -254,5 +274,8 @@ export async function prepareStudyForViewer({
       return storedFallback('timedOut', unfinished);
     }
     await wait(intervalMs);
+    if (isCancelled()) {
+      return { status: 'cancelled' };
+    }
   }
 }
