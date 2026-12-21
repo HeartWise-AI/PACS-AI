@@ -1,4 +1,4 @@
-import type { CreatedStudyProcessingRun } from './types';
+import type { CreatedStudyProcessingRun, StudyProcessingSummary } from './types';
 
 export type StudyReprocessRequestStatus = 'idle' | 'submitting' | 'success' | 'error';
 
@@ -66,4 +66,18 @@ export function studyReprocessRequestReducer(
       [action.studyInstanceUID]: nextEntry,
     },
   };
+}
+
+/**
+ * Whether a reprocess request was accepted and the study's status does not
+ * describe its run yet. Once it does, the status alone says where the run is.
+ */
+export function awaitsRequestedRun(
+  entry: StudyReprocessRequestEntry | null | undefined,
+  summary: Pick<StudyProcessingSummary, 'runNumber'> | null | undefined
+): boolean {
+  return (
+    entry?.status === 'success' &&
+    !(entry.createdRun && (summary?.runNumber ?? 0) >= entry.createdRun.runNumber)
+  );
 }

@@ -491,6 +491,9 @@ export function createViewerResultsRepository(
             completedAt: optionalString(execution.completedAt),
           };
         }),
+        ...(isRecord(body) && typeof body.cancelledAt === 'string'
+          ? { cancelledAt: body.cancelledAt }
+          : {}),
         ...(isRecord(body) && typeof body.cancellable === 'boolean'
           ? { cancellable: body.cancellable }
           : {}),

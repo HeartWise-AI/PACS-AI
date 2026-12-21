@@ -18,6 +18,7 @@ import type {
   ViewerResultModelIdentity,
 } from '../viewerResults/types';
 import {
+  endedRunStatus,
   isSameResultRun,
   listResultRuns,
   newestCompletedAt,
@@ -78,7 +79,7 @@ function viewerRunOf(
     return null;
   }
   return {
-    status: ended.outcome === 'completed' ? 'done' : ended.outcome,
+    status: endedRunStatus(ended),
     endedAt: ended.endedAt,
   };
 }

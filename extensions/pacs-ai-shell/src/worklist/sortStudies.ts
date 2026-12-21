@@ -21,7 +21,8 @@ export interface WorklistSort {
 }
 
 export interface WorklistProcessingSortMetadata {
-  status?: string | null;
+  // Rank of the status shown in the row (studyRunRank).
+  statusRank?: number | null;
   updatedAt?: string | null;
 }
 
@@ -79,7 +80,7 @@ function sortableValue<T extends WorklistStudy>(
     return value || null;
   }
   if (key === 'processingStatus') {
-    return getProcessingMetadata?.(study)?.status?.trim() || null;
+    return getProcessingMetadata?.(study)?.statusRank ?? null;
   }
   if (key === 'processingUpdated') {
     return getProcessingMetadata?.(study)?.updatedAt?.trim() || null;

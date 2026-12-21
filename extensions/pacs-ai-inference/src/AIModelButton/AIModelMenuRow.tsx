@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   modelRowAllows,
+  RUN_STATUS_LABELS,
   type ModelRowSection,
   type ModelRowState,
 } from '@pacs-ai/extension-core/src/runStatus';
@@ -71,8 +72,8 @@ export interface AIModelMenuRowProps {
 // Shown instead of the controls while the state offers none.
 const STATE_TEXT: Partial<Record<ModelRowState, string>> = {
   waking: 'AIMenuWaking',
-  queued: 'RunningJobsStateQueued',
-  running: 'ViewerRunInProgress',
+  queued: RUN_STATUS_LABELS.queued.key,
+  running: RUN_STATUS_LABELS.running.key,
   idle_stopping: 'AIMenuGoingToSleep',
   unavailable: 'AIMenuUnavailable',
 };

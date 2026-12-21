@@ -291,8 +291,8 @@ describe('AI menu rows', () => {
         node.querySelector('[role="status"]')!.textContent,
       ])
     ).toEqual([
-      ['running', 'ViewerRunInProgress'],
-      ['queued', 'RunningJobsStateQueued'],
+      ['running', 'RunStatus:running'],
+      ['queued', 'RunStatus:queued'],
     ]);
     expect(all('[data-testid="ai-menu-running-count"]')[0].textContent).toBe('2');
   });
@@ -381,8 +381,7 @@ describe('AI menu rows', () => {
 
     // Texts only the rows ask for.
     const rowRenders = () =>
-      mockT.mock.calls.filter(([key]) => ['AIMenuSeries', 'RunningJobsStateQueued'].includes(key))
-        .length;
+      mockT.mock.calls.filter(([key]) => ['AIMenuSeries', 'RunStatus:queued'].includes(key)).length;
     // The card shows the queued text too: leave it out by closing it.
     await click(all('[data-testid="running-jobs-close"]')[0]);
     const polls = results.loadRunStatus.mock.calls.length;

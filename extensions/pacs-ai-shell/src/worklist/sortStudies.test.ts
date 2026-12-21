@@ -94,8 +94,8 @@ describe('sortWorklistStudies', () => {
 
   it('sorts processing status and updated time through supplied metadata', () => {
     const processing = {
-      'study-a': { status: 'SUCCESS', updatedAt: '2026-12-01T12:00:00Z' },
-      'study-b': { status: 'FAILED', updatedAt: '2026-12-02T12:00:00Z' },
+      'study-a': { statusRank: 90, updatedAt: '2026-12-01T12:00:00Z' },
+      'study-b': { statusRank: 40, updatedAt: '2026-12-02T12:00:00Z' },
       'study-c': null,
     };
     const metadata = study => processing[study.studyInstanceUID];

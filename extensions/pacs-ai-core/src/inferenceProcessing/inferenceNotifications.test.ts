@@ -24,12 +24,12 @@ const terminalTransition: StudyProcessingNotificationTransition = {
 
 describe('inference notifications', () => {
   test.each([
-    ['SUCCESS', 'ProcessingStatusSuccess', 'success'],
-    ['SUCCESS_WITH_SKIPS', 'ProcessingStatusSuccessWithSkips', 'success'],
-    ['PARTIAL_SUCCESS', 'ProcessingStatusPartialSuccess', 'info'],
-    ['NO_RESULT', 'ProcessingStatusNoResult', 'info'],
-    ['FAILED', 'ProcessingStatusFailed', 'error'],
-    ['CANCELLED', 'ProcessingStatusCancelled', 'info'],
+    ['SUCCESS', 'RunStatus:done', 'success'],
+    ['SUCCESS_WITH_SKIPS', 'RunStatus:done_with_skips', 'success'],
+    ['PARTIAL_SUCCESS', 'RunStatus:partial', 'info'],
+    ['NO_RESULT', 'RunStatus:skipped', 'info'],
+    ['FAILED', 'RunStatus:failed', 'error'],
+    ['CANCELLED', 'RunStatus:cancelled', 'info'],
   ] as const)('presents the %s terminal outcome', (outcome, labelKey, tone) => {
     const notification = createStudyEventInferenceNotification(
       {
@@ -148,7 +148,7 @@ describe('inference notifications', () => {
       false
     );
 
-    expect(getInferenceNotificationPresentation(terminal).labelKey).toBe('ProcessingStatusSuccess');
+    expect(getInferenceNotificationPresentation(terminal).labelKey).toBe('RunStatus:done');
     expect(getInferenceNotificationPresentation(attention).labelKey).toBe(
       'ProcessingRequiresAttention'
     );

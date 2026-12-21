@@ -1,4 +1,5 @@
 import type { ModelPower } from '../runStatus/modelPower';
+import type { ProcessingRunOutcome } from '../studyProcessing/types';
 import type { FeedbackQuestionnaire } from '../feedback/defaultRejectQuestionnaire';
 
 export interface AddInferenceModelRequest {
@@ -562,6 +563,8 @@ export interface GetInferenceIngestionCandidatesResponse {
   modalitiesInStudy: string;
   processingStatus: CandidateProcessingStatus;
   processingStatusAt: number;
+  // Of the candidate's latest run; absent from a backend that does not send it.
+  outcome?: ProcessingRunOutcome | null;
   ingestionJobId: string;
   updatedAt: number;
 }

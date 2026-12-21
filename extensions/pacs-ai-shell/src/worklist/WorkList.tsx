@@ -32,6 +32,8 @@ import {
   useStudyProcessingRealtime,
   useVisibleStudyProcessingSnapshot,
 } from '@pacs-ai/extension-inference/src/studyProcessing';
+import { isActiveRun, RUN_STATUS_LABELS } from '@pacs-ai/extension-core/src/runStatus';
+import { awaitsRequestedRun } from '@pacs-ai/extension-core/src/studyProcessing/reprocessReducer';
 import { useInferenceProcessing } from '@pacs-ai/extension-core/src/inferenceProcessing/InferenceProcessingProvider';
 import {
   findProcessingNotificationStudyPage,
@@ -54,6 +56,7 @@ import {
   type WorklistColumnKey,
   type WorklistItemsPerPage,
 } from './worklistViewPreferences';
+import { processingSortMetadata, type ProcessingSortMetadata } from './processingSort';
 import { getWorklistPaginationItems } from './worklistPagination';
 import { WorklistColumnVisibilityMenu, WorklistSortableHeader } from './WorklistTableControls';
 import {
@@ -195,20 +198,15 @@ function WorkList() {
     showStudyProcessingFixtures || canViewStudyProcessingRunHistory;
   const { getStudyReprocessRequestEntry, getStudySummary, getVisibleSummaries } =
     useStudyProcessing();
+  const processingSortMetadataRef = useRef<ProcessingSortMetadata | null>(null);
   const processingSortMetadataByStudyInstanceUID = useMemo(() => {
-    if (worklistSort.key !== 'processingStatus' && worklistSort.key !== 'processingUpdated') {
-      return null;
-    }
-    const summaries = getVisibleSummaries(listSource.map(study => study.studyInstanceUID));
-    return new Map(
-      listSource.map((study, index) => {
-        const summary = summaries[index];
-        return [
-          study.studyInstanceUID,
-          summary ? { status: summary.phase, updatedAt: summary.updatedAt } : null,
-        ] as const;
-      })
+    processingSortMetadataRef.current = processingSortMetadata(
+      worklistSort.key,
+      listSource.map(study => study.studyInstanceUID),
+      getVisibleSummaries,
+      processingSortMetadataRef.current
     );
+    return processingSortMetadataRef.current;
   }, [getVisibleSummaries, listSource, worklistSort.key]);
   const sortedListSource = useMemo(
     () =>
@@ -272,10 +270,7 @@ function WorkList() {
   );
   const eligibleVisibleStudyInstanceUIDs = canBulkReprocessStudies
     ? currentItems
-        .filter(study => {
-          const phase = getStudySummary(study.studyInstanceUID)?.phase;
-          return phase !== 'QUEUED' && phase !== 'PROCESSING';
-        })
+        .filter(study => !isActiveRun(getStudySummary(study.studyInstanceUID)))
         .map(study => study.studyInstanceUID)
     : [];
   const eligibleVisibleStudyInstanceUIDsRef = useRef(eligibleVisibleStudyInstanceUIDs);
@@ -1459,8 +1454,7 @@ function WorkList() {
                     {currentItems.map(row => {
                       const summary = getStudySummary(row.studyInstanceUID);
                       const requestEntry = getStudyReprocessRequestEntry(row.studyInstanceUID);
-                      const hasActiveRun =
-                        summary?.phase === 'QUEUED' || summary?.phase === 'PROCESSING';
+                      const hasActiveRun = isActiveRun(summary);
                       const selected = selectedStudyInstanceUIDs.includes(row.studyInstanceUID);
 
                       return (
@@ -1511,12 +1505,14 @@ function WorkList() {
                                       })}
                                     </span>
                                   )}
-                                  {requestEntry.status === 'success' && (
+                                  {awaitsRequestedRun(requestEntry, summary) && (
                                     <span
                                       className="text-[10px] font-semibold text-[#5bea8f]"
                                       role="status"
                                     >
-                                      {t('ProcessingBulkQueuedShort', { defaultValue: 'Queued' })}
+                                      {t(RUN_STATUS_LABELS.queued.key, {
+                                        defaultValue: RUN_STATUS_LABELS.queued.defaultValue,
+                                      })}
                                     </span>
                                   )}
                                   {requestEntry.status === 'error' && (

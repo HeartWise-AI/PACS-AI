@@ -1,6 +1,7 @@
 import {
   createIdleStudyReprocessRequestEntry,
   initialStudyReprocessRequestState,
+  awaitsRequestedRun,
   studyReprocessRequestReducer,
 } from './reprocessReducer';
 
@@ -68,5 +69,24 @@ describe('studyReprocessRequestReducer', () => {
       initialStudyReprocessRequestState
     );
     expect(createIdleStudyReprocessRequestEntry().status).toBe('idle');
+  });
+});
+
+describe('awaitsRequestedRun', () => {
+  const entry = { status: 'success' as const, createdRun, error: null };
+
+  it('holds until the study status describes the created run or a later one', () => {
+    const at = (runNumber: number | null) => awaitsRequestedRun(entry, { runNumber });
+    expect(awaitsRequestedRun(entry, undefined)).toBe(true);
+    expect(at(null)).toBe(true);
+    expect(at(createdRun.runNumber - 1)).toBe(true);
+    expect(at(createdRun.runNumber)).toBe(false);
+    expect(at(createdRun.runNumber + 1)).toBe(false);
+  });
+
+  it('does not hold without an accepted request', () => {
+    expect(awaitsRequestedRun(undefined, undefined)).toBe(false);
+    expect(awaitsRequestedRun({ ...entry, status: 'submitting' }, undefined)).toBe(false);
+    expect(awaitsRequestedRun({ ...entry, status: 'error' }, undefined)).toBe(false);
   });
 });

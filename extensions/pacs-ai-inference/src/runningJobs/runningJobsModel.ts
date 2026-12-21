@@ -3,7 +3,13 @@ import type {
   PendingViewerModelRun,
   ViewerModelRunStatus,
 } from '../viewerResults/types';
-import type { ActiveRunStatus } from '@pacs-ai/extension-core/src/runStatus';
+import {
+  isActiveRun,
+  runStatus,
+  runStatusFromExecution,
+  type ActiveRunStatus,
+} from '@pacs-ai/extension-core/src/runStatus';
+import { endedRunStatus } from '../viewerResults/viewerResultsModel';
 import type { ProcessingRun } from '@pacs-ai/extension-core/src/studyProcessing/types';
 import type {
   RunningJobRow,
@@ -78,27 +84,20 @@ export function pendingRunState(
       ? status.executions[0]
       : undefined;
 
-  switch (execution?.status?.toLowerCase()) {
-    case 'pending':
-    case 'queued':
-      return 'queued';
-    case 'running':
-      return 'running';
-    case 'completed':
-      // The model is done; its result is being stored.
-      return 'finishing';
-    default:
-      break;
+  const ownStatus = runStatusFromExecution(execution?.status);
+  if (ownStatus === 'queued' || ownStatus === 'running') {
+    return ownStatus;
+  }
+  if (ownStatus === 'done') {
+    // The model is done; its result is being stored.
+    return 'finishing';
   }
 
-  switch (status.phase?.toUpperCase()) {
-    case 'QUEUED':
-      return 'queued';
-    case 'TERMINAL':
-      return 'finishing';
-    default:
-      return 'running';
+  const wholeRun = runStatus(status);
+  if (wholeRun === null || wholeRun === 'running') {
+    return 'running';
   }
+  return wholeRun === 'queued' ? 'queued' : 'finishing';
 }
 
 /** The same, in the shared run vocabulary: storing the result is still running. */
@@ -139,24 +138,9 @@ export function processingRunEndedModels(run: ProcessingRunCounts): number {
 }
 
 export function processingRunState(run: ProcessingRunCounts): RunningJobState {
-  if (run.phase === 'TERMINAL') {
-    if (run.cancelledAt) {
-      // Cancelled by a user, whatever the models that had already finished.
-      return 'cancelled';
-    }
-    switch (run.outcome) {
-      case 'FAILED':
-      case 'CANCELLED':
-        return 'failed';
-      case 'NO_RESULT':
-        return 'skipped';
-      default:
-        return 'done';
-    }
-  }
-
-  if (run.phase === 'QUEUED') {
-    return 'queued';
+  const status = runStatus(run) ?? 'running';
+  if (status !== 'running') {
+    return status;
   }
 
   const expected = count(run.expectedModels);
@@ -171,7 +155,7 @@ export function processingRunState(run: ProcessingRunCounts): RunningJobState {
  * model running is never waiting, whatever is reported.
  */
 export function processingRunWaiting(run: ProcessingRunCounts): RunningJobWaiting | undefined {
-  if (run.phase === 'TERMINAL' || count(run.runningModels) > 0) {
+  if (!isActiveRun(run) || count(run.runningModels) > 0) {
     return undefined;
   }
   switch (run.waitingReason) {
@@ -257,14 +241,7 @@ export function selectRunningJobs({
         kind: 'model',
         modelName: ended.run.modelName,
         trigger: 'VIEWER_REQUEST',
-        state:
-          ended.outcome === 'completed'
-            ? 'done'
-            : ended.outcome === 'skipped'
-              ? 'skipped'
-              : ended.outcome === 'cancelled'
-                ? 'cancelled'
-                : 'failed',
+        state: endedRunStatus(ended),
         active: false,
         startedAt: ended.run.requestedAt,
         endedAt: ended.endedAt,

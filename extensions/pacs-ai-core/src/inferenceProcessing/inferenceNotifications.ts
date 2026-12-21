@@ -1,3 +1,4 @@
+import { RUN_STATUS_LABELS, runOutcome } from '../runStatus/runStatus';
 import type { ProcessingTransitionEvent } from '../hooks/useCandidateProcessingPoll';
 import type {
   StudyProcessingNotificationKind,
@@ -46,32 +47,32 @@ export interface InferenceNotificationPresentation {
 
 const OUTCOME_PRESENTATION: Record<ProcessingRunOutcome, InferenceNotificationPresentation> = {
   SUCCESS: {
-    labelKey: 'ProcessingStatusSuccess',
+    labelKey: RUN_STATUS_LABELS.done.key,
     titleKey: 'ProcessingNotificationTitle.SUCCESS',
     tone: 'success',
   },
   SUCCESS_WITH_SKIPS: {
-    labelKey: 'ProcessingStatusSuccessWithSkips',
+    labelKey: RUN_STATUS_LABELS.done_with_skips.key,
     titleKey: 'ProcessingNotificationTitle.SUCCESS_WITH_SKIPS',
     tone: 'success',
   },
   PARTIAL_SUCCESS: {
-    labelKey: 'ProcessingStatusPartialSuccess',
+    labelKey: RUN_STATUS_LABELS.partial.key,
     titleKey: 'ProcessingNotificationTitle.PARTIAL_SUCCESS',
     tone: 'info',
   },
   NO_RESULT: {
-    labelKey: 'ProcessingStatusNoResult',
+    labelKey: RUN_STATUS_LABELS.skipped.key,
     titleKey: 'ProcessingNotificationTitle.NO_RESULT',
     tone: 'info',
   },
   FAILED: {
-    labelKey: 'ProcessingStatusFailed',
+    labelKey: RUN_STATUS_LABELS.failed.key,
     titleKey: 'ProcessingNotificationTitle.FAILED',
     tone: 'error',
   },
   CANCELLED: {
-    labelKey: 'ProcessingStatusCancelled',
+    labelKey: RUN_STATUS_LABELS.cancelled.key,
     titleKey: 'ProcessingNotificationTitle.CANCELLED',
     tone: 'info',
   },
@@ -91,7 +92,7 @@ export function createStudyEventInferenceNotification(
     kind: transition.kind,
     modalitiesInStudy: metadata?.modalitiesInStudy ?? null,
     occurredAt: summary.updatedAt,
-    outcome: summary.outcome,
+    outcome: runOutcome(summary),
     patientName: metadata?.patientName ?? null,
     read,
     runId: summary.runId,
@@ -104,7 +105,12 @@ export function createStudyEventInferenceNotification(
   };
 }
 
+// Without the run's outcome (an older backend) the candidate's coarser status is
+// all there is: it reads "completed" when every model was skipped.
 function candidateOutcome(event: ProcessingTransitionEvent): ProcessingRunOutcome {
+  if (event.outcome) {
+    return event.outcome;
+  }
   switch (event.processingStatus) {
     case 'completed':
       return 'SUCCESS';
@@ -180,7 +186,7 @@ export function getInferenceNotificationPresentation(
   return notification.outcome
     ? OUTCOME_PRESENTATION[notification.outcome]
     : {
-        labelKey: 'ProcessingStatusFinished',
+        labelKey: 'ProcessingNotificationTitle.UNKNOWN',
         titleKey: 'ProcessingNotificationTitle.UNKNOWN',
         tone: 'info',
       };

@@ -233,7 +233,7 @@ describe('findPendingRunEnd', () => {
       'cancelled'
     );
     expect(findPendingRunEnd(status(null, 'TERMINAL', 'NO_RESULT'), pending())?.kind).toBe(
-      'failed'
+      'skipped'
     );
     expect(findPendingRunEnd(status(null, 'TERMINAL', 'FAILED'), pending())?.kind).toBe('failed');
   });

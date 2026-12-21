@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isActiveRun } from '@pacs-ai/extension-core/src/runStatus';
 import type { StudyProcessingRunHistoryTransport } from '@pacs-ai/extension-core/src/studyProcessing/runHistoryTransport';
 import { StudyReprocessError } from '@pacs-ai/extension-core/src/studyProcessing/reprocessTransport';
 import { useStudyProcessing } from '@pacs-ai/extension-core/src/studyProcessing/StudyProcessingProvider';
@@ -73,7 +74,7 @@ export function StudyReprocessAction({
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const summary = getStudySummary(studyInstanceUID);
   const requestEntry = getStudyReprocessRequestEntry(studyInstanceUID);
-  const activeRun = summary?.phase === 'QUEUED' || summary?.phase === 'PROCESSING';
+  const activeRun = isActiveRun(summary);
   const submitting = requestEntry.status === 'submitting';
   const errorPresentation = getStudyReprocessErrorPresentation(requestEntry.error);
 

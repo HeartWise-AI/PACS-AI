@@ -1,5 +1,9 @@
 import { useSyncExternalStore } from 'react';
-import { isActiveRunStatus, runStatusFromExecution } from '@pacs-ai/extension-core/src/runStatus';
+import {
+  isActiveRun,
+  isActiveRunStatus,
+  runStatusFromExecution,
+} from '@pacs-ai/extension-core/src/runStatus';
 import type { ProcessingRun } from '@pacs-ai/extension-core/src/studyProcessing/types';
 
 // The server processing run (automatic, or another user's) of each open exam,
@@ -36,7 +40,7 @@ function toServerRun(run: ProcessingRun): ServerRun {
   return {
     studyInstanceUID: run.studyInstanceUID,
     runId: run.id,
-    active: run.phase !== 'TERMINAL',
+    active: isActiveRun(run),
     models: (run.modelExecutions ?? []).map(execution => ({
       executionId: execution.id,
       modelName: execution.modelName,

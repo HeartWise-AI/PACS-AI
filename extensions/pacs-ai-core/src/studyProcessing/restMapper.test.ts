@@ -142,6 +142,14 @@ describe('study processing REST mapper', () => {
     });
   });
 
+  test('carries the sort rank only when the backend sends one', () => {
+    expect(mapWorklistStudyStatus(retrievalStatus())).not.toHaveProperty('outcomeRank');
+    expect(mapWorklistStudyStatus(retrievalStatus({ outcomeRank: null }))).not.toHaveProperty(
+      'outcomeRank'
+    );
+    expect(mapWorklistStudyStatus(retrievalStatus({ outcomeRank: 10 })).outcomeRank).toBe(10);
+  });
+
   test('preserves run trigger and timestamps in the canonical summary', () => {
     const summary = mapWorklistStudyStatus(
       retrievalStatus({

@@ -59,7 +59,11 @@ export interface StudyProcessingStatusCellProps {
   summary: StudyProcessingSummary;
 }
 
-export function StudyProcessingStatusCell({ summary }: StudyProcessingStatusCellProps) {
+// A summary keeps its identity until its study changes, so an event about one
+// study does not render the cells of the others.
+export const StudyProcessingStatusCell = React.memo(function StudyProcessingStatusCell({
+  summary,
+}: StudyProcessingStatusCellProps) {
   const { t } = useTranslation('StudyList');
   const presentation = getStudyProcessingStatusPresentation(summary);
   const statusLabel = t(presentation.translationKey, {
@@ -144,7 +148,7 @@ export function StudyProcessingStatusCell({ summary }: StudyProcessingStatusCell
       <div className="mt-2 flex items-center gap-4">
         {hasModelPlan && (
           <div
-            className="h-[6px] min-w-24 flex-1 overflow-hidden rounded-full bg-white/10"
+            className="min-w-24 h-[6px] flex-1 overflow-hidden rounded-full bg-white/10"
             role="progressbar"
             aria-label={t('ProcessingCompletedModels', {
               defaultValue: 'Completed models',
@@ -164,6 +168,6 @@ export function StudyProcessingStatusCell({ summary }: StudyProcessingStatusCell
       </div>
     </div>
   );
-}
+});
 
 export default StudyProcessingStatusCell;

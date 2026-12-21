@@ -284,9 +284,7 @@ describe('StudyProcessingRunHistoryPanel', () => {
 
     expect(loadRunHistory).toHaveBeenCalledTimes(2);
     expect(
-      screen
-        .getByTestId(`study-processing-run-toggle-${newRun.id}`)
-        .getAttribute('aria-expanded')
+      screen.getByTestId(`study-processing-run-toggle-${newRun.id}`).getAttribute('aria-expanded')
     ).toBe('true');
     showEarlierRuns();
     expect(renderer?.container.querySelectorAll('article')).toHaveLength(
@@ -905,6 +903,8 @@ describe('StudyProcessingRunHistoryPanel', () => {
     });
 
     const renderedPanel = getRenderedText(renderer!.container);
-    statuses.forEach(status => expect(renderedPanel).toContain(status));
+    ['Queued', 'Running', 'Completed', 'Failed', 'Skipped', 'Cancelled'].forEach(label =>
+      expect(renderedPanel).toContain(label)
+    );
   });
 });

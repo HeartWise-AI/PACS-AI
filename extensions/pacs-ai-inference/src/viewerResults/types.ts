@@ -110,6 +110,7 @@ export interface ViewerModelRunExecution {
 export interface ViewerModelRunStatus {
   phase: string | null;
   outcome: string | null;
+  cancelledAt?: string;
   executions: ViewerModelRunExecution[];
   // True while the run can still be cancelled; absent when the backend does
   // not report it.

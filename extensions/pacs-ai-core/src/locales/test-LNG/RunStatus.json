@@ -1,0 +1,12 @@
+{
+  "waiting": "Test Waiting",
+  "retrieving": "Test Retrieving",
+  "queued": "Test Queued",
+  "running": "Test Running",
+  "done": "Test Completed",
+  "done_with_skips": "Test Completed, models skipped",
+  "partial": "Test Partial",
+  "failed": "Test Failed",
+  "skipped": "Test Skipped",
+  "cancelled": "Test Cancelled"
+}

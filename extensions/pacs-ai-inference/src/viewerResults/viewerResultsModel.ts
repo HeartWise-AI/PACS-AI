@@ -1,6 +1,12 @@
 import type { FeedbackQuestionnaire } from '@pacs-ai/extension-core/src/feedback/defaultRejectQuestionnaire';
 import { isInferenceSeriesEligible } from '@pacs-ai/ui/src/components/SelectSeriesModal/isInferenceSeriesEligible';
+import {
+  runStatus,
+  runStatusFromExecution,
+  type ExecutionRunStatus,
+} from '@pacs-ai/extension-core/src/runStatus';
 import type {
+  EndedViewerModelRun,
   PendingRunEnd,
   PendingRunFailure,
   PendingViewerModelRun,
@@ -251,9 +257,6 @@ export function isModelNotConfiguredReason(reason: string | null | undefined): b
   return !!reason && /is not configured/i.test(reason);
 }
 
-const FAILED_RUN_OUTCOMES = ['FAILED', 'NO_RESULT'];
-const SUCCESSFUL_RUN_OUTCOMES = ['SUCCESS', 'SUCCESS_WITH_SKIPS', 'PARTIAL_SUCCESS'];
-
 function reasonText(value: string | null | undefined): string | null {
   const text = value?.trim();
   if (!text) {
@@ -280,37 +283,42 @@ export function findPendingRunEnd(
       ? status.executions[0]
       : undefined;
 
-  switch (execution?.status?.toLowerCase()) {
-    case 'completed':
-      return { kind: 'completed', completedAt: execution.completedAt ?? null };
+  switch (runStatusFromExecution(execution?.status)) {
+    case 'done':
+      return { kind: 'completed', completedAt: execution?.completedAt ?? null };
     case 'skipped':
       return {
         kind: 'skipped',
-        reason: reasonText(execution.skipReasonMessage) ?? reasonText(execution.skipReasonCode),
+        reason: reasonText(execution?.skipReasonMessage) ?? reasonText(execution?.skipReasonCode),
       };
     case 'failed':
-      return { kind: 'failed', reason: reasonText(execution.errorMessage) };
+      return { kind: 'failed', reason: reasonText(execution?.errorMessage) };
     case 'cancelled':
       return { kind: 'cancelled', reason: null };
     default:
       break;
   }
 
-  if (status.phase?.toUpperCase() !== 'TERMINAL') {
-    return null;
+  const wholeRun = runStatus(status);
+  switch (wholeRun) {
+    case 'cancelled':
+    case 'skipped':
+    case 'failed':
+      return { kind: wholeRun, reason: null };
+    case 'done':
+    case 'done_with_skips':
+    case 'partial':
+      // A finished run whose execution is not listed: its result, if any, is
+      // looked up by run id.
+      return { kind: 'completed', completedAt: null };
+    default:
+      return null;
   }
-  const outcome = status.outcome?.toUpperCase() ?? '';
-  if (outcome === 'CANCELLED') {
-    return { kind: 'cancelled', reason: null };
-  }
-  if (FAILED_RUN_OUTCOMES.includes(outcome)) {
-    return { kind: 'failed', reason: null };
-  }
-  // A finished run whose execution is not listed: its result, if any, is
-  // looked up by run id.
-  return SUCCESSFUL_RUN_OUTCOMES.includes(outcome)
-    ? { kind: 'completed', completedAt: null }
-    : null;
+}
+
+/** Status of a run requested from this viewer that has ended. */
+export function endedRunStatus(ended: Pick<EndedViewerModelRun, 'outcome'>): ExecutionRunStatus {
+  return ended.outcome === 'completed' ? 'done' : ended.outcome;
 }
 
 /**

@@ -75,6 +75,10 @@ function mapAttentionReason(reason: ProcessingAttentionReasonDTO): ProcessingAtt
   };
 }
 
+function mapOutcomeRank(run: { outcomeRank?: number | null }): { outcomeRank?: number } {
+  return typeof run.outcomeRank === 'number' ? { outcomeRank: run.outcomeRank } : {};
+}
+
 function mapLifecycle(status: WorklistStudyStatusDTO): StudyProcessingLifecycle {
   if (status.phase) {
     return status.phase;
@@ -105,6 +109,7 @@ export function mapWorklistStudyStatus(status: WorklistStudyStatusDTO): StudyPro
     lifecycle: mapLifecycle(status),
     phase: status.phase,
     outcome: status.outcome,
+    ...mapOutcomeRank(status),
     attentionRequired: status.attentionRequired,
     attentionReasons: status.attentionReasons.map(mapAttentionReason),
     expectedModels: status.expectedModels,
@@ -189,6 +194,7 @@ export function mapProcessingRun(run: ProcessingRunDetailDTO): ProcessingRun {
     trigger: run.trigger,
     phase: run.phase,
     outcome: run.outcome,
+    ...mapOutcomeRank(run),
     attentionRequired: run.attentionRequired,
     attentionReasons: run.attentionReasons.map(mapAttentionReason),
     expectedModels: run.expectedModels,
