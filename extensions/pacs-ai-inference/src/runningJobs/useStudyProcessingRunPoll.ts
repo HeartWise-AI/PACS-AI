@@ -140,8 +140,8 @@ export function useStudyProcessingRuns({
     .join('\n');
   const visible = usePageVisible();
   const [states, setStates] = useState(NO_RUNS);
-  // Consecutive failed checks; a failed check is retried (with backoff) even
-  // when no active run is known, since the studies' runs are then unknown.
+  // Consecutive failed full checks. One is retried (with backoff) until it
+  // succeeds: what the studies without a known active run compute is unknown.
   const [failedChecks, setFailedChecks] = useState(0);
   const statesRef = useRef(states);
   const generation = useRef(0);
@@ -201,16 +201,17 @@ export function useStudyProcessingRuns({
         if (requestGeneration !== generation.current) {
           return;
         }
-        setFailedChecks(0);
+        if (full) {
+          setFailedChecks(0);
+        }
         setStates(previous => {
           const next = new Map(previous);
           found.forEach((run, uid) => next.set(uid, nextState(previous.get(uid) ?? IDLE, run)));
           return next;
         });
       } catch (error: unknown) {
-        // Transient failures are retried: by the poll while a run is active,
-        // otherwise by the retry below.
-        if (requestGeneration === generation.current) {
+        // The poll looks at the active runs again; a full check is retried below.
+        if (full && requestGeneration === generation.current) {
           setFailedChecks(count => count + 1);
         }
       } finally {
@@ -258,7 +259,7 @@ export function useStudyProcessingRuns({
   }, [active, check, enabled, pollIntervalMs, studiesKey, visible]);
 
   useEffect(() => {
-    if (!enabled || !studiesKey || !visible || active || failedChecks === 0) {
+    if (!enabled || !studiesKey || !visible || failedChecks === 0) {
       return undefined;
     }
     const delay = Math.min(
@@ -269,7 +270,7 @@ export function useStudyProcessingRuns({
       void check(true);
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [active, check, enabled, failedChecks, pollIntervalMs, studiesKey, visible]);
+  }, [check, enabled, failedChecks, pollIntervalMs, studiesKey, visible]);
 
   return enabled && studiesKey ? states : NO_RUNS;
 }

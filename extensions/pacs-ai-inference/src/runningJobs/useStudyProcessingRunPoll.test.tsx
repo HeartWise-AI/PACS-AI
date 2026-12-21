@@ -301,6 +301,51 @@ describe('useStudyProcessingRunPoll', () => {
     expect(jest.getTimerCount()).toBe(1);
   });
 
+  test('a study whose status failed is retried while another one has an active run', async () => {
+    const repo = repository([summary({ studyInstanceUID: '1', runId: 'run-1' })]);
+    repo.loadProcessingRunDetail.mockImplementation(async id =>
+      processingRun({ id, studyInstanceUID: id.replace('run-', '') })
+    );
+    let runs: ReadonlyMap<string, StudyProcessingRunPollState> = new Map();
+    function Studies({ uids }: { uids: string[] }) {
+      runs = useStudyProcessingRuns({
+        studyInstanceUIDs: uids,
+        enabled: true,
+        repository: repo,
+        pollIntervalMs: 5000,
+      });
+      return null;
+    }
+    await act(async () => {
+      renderer = rtlRender(<Studies uids={['1']} />);
+    });
+    await flush();
+    expect(runs.get('1')?.run?.id).toBe('run-1');
+
+    // Another exam opens and its first status read fails.
+    repo.loadWorklistStudyStatuses.mockRejectedValueOnce(new Error('offline'));
+    repo.loadWorklistStudyStatuses.mockResolvedValue({
+      summaries: [summary({ studyInstanceUID: '2', runId: 'run-2' })],
+      limit: 25,
+      offset: 0,
+      hasMore: false,
+    });
+    await act(async () => {
+      renderer!.rerender(<Studies uids={['1', '2']} />);
+    });
+    await flush();
+    expect(runs.get('2')?.run ?? null).toBeNull();
+    await advance(5000);
+    await advance(5000);
+    expect(runs.get('2')?.run?.id).toBe('run-2');
+    expect(runs.get('1')?.run?.id).toBe('run-1');
+    // Read again only until it succeeded.
+    const reads = repo.loadWorklistStudyStatuses.mock.calls.length;
+    await advance(5000);
+    await advance(5000);
+    expect(repo.loadWorklistStudyStatuses).toHaveBeenCalledTimes(reads);
+  });
+
   test('retries a failed initial status check with backoff until it succeeds', async () => {
     const repo = repository([summary()]);
     repo.loadWorklistStudyStatuses
