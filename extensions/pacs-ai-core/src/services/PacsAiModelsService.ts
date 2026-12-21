@@ -9,12 +9,19 @@ export interface AvailableModelsState {
   fetchingAvailableModels: boolean;
   /** A background refresh (refreshAvailableModels) is in flight; the list stays shown. */
   refreshingAvailableModels: boolean;
+  /**
+   * The last answer that includes the models that are not running, each with
+   * its power (refreshListedModels). Unlike the list above it is replaced as a
+   * whole: what it says about a model is what api-pacs last said.
+   */
+  listedModels: GetInferenceAvailableModelsResponse[];
 }
 
 const EMPTY_STATE: AvailableModelsState = Object.freeze({
   inferenceAvailableModels: [],
   fetchingAvailableModels: false,
   refreshingAvailableModels: false,
+  listedModels: [],
 }) as AvailableModelsState;
 
 /**
@@ -72,6 +79,11 @@ export default class PacsAiModelsService {
   private known = new Map<string, GetInferenceAvailableModelsResponse>();
 
   private refreshInFlight: Promise<GetInferenceAvailableModelsResponse[]> | null = null;
+
+  private listInFlight: {
+    generation: number;
+    request: Promise<GetInferenceAvailableModelsResponse[]>;
+  } | null = null;
 
   private sessionKey = currentSessionKey();
 
@@ -140,6 +152,37 @@ export default class PacsAiModelsService {
     return this.refreshInFlight;
   };
 
+  /**
+   * Reads the models with their power, sleeping ones included. Overlapping
+   * calls share one request, so answers are applied in the order they were
+   * asked for. A failed read keeps the previous answer.
+   */
+  refreshListedModels = (): Promise<GetInferenceAvailableModelsResponse[]> => {
+    this.syncSession();
+    const generation = this.loadGeneration;
+    if (this.listInFlight?.generation === generation) {
+      return this.listInFlight.request;
+    }
+    const request = Promise.resolve()
+      .then(() => inferenceRepository.GetInferenceAvailableModels({ includeSleeping: true }))
+      .then(response => {
+        if (generation === this.loadGeneration) {
+          this.store.setState({ listedModels: response?.data ?? [] });
+        }
+      })
+      .catch(error => {
+        console.warn('Refreshing the models and their power failed:', error);
+      })
+      .then(() => {
+        if (this.listInFlight?.request === request) {
+          this.listInFlight = null;
+        }
+        return this.getState().listedModels;
+      });
+    this.listInFlight = { generation, request };
+    return request;
+  };
+
   /** Empties the list and discards any load in flight. */
   reset = (): void => {
     this.loadGeneration++;
@@ -154,6 +197,7 @@ export default class PacsAiModelsService {
     if (key !== this.sessionKey) {
       this.known.clear();
       this.sessionKey = key;
+      this.store.setState({ listedModels: [] });
     }
   }
 
