@@ -4,8 +4,6 @@ import { UserRole } from '@pacs-ai/extension-core/src/api/userDTO';
 import { normalizeUserAccess } from '@pacs-ai/extension-core/src/access/permissions';
 import { TextDecoder, TextEncoder } from 'util';
 import dcmjs from 'dcmjs';
-import { clearAuthenticatedSession } from '@pacs-ai/extension-core/src/utils/authenticatedSession';
-import { useIncompleteUploads } from './incompleteUploads';
 import { UploadStudiesButton } from './UploadStudiesButton';
 import { syntheticEcgPdfWithPhi, syntheticNonEcgPdf, syntheticValidEcgPdf } from './ecgPdf';
 
@@ -428,95 +426,51 @@ describe('cancelling an upload', () => {
     names.map(name => new File(['x'], `${name}.png`, { type: 'image/png' }));
   const choose = (files: File[]) =>
     fireEvent.change(screen.getByTestId('upload-files-input'), { target: { files } });
-  const Marks = () => (
-    <output data-testid="marks">{[...useIncompleteUploads().keys()].join()}</output>
-  );
-  const marks = () => screen.getByTestId('marks').textContent;
   const never = () => new Promise(() => undefined);
 
-  function mount() {
+  function open() {
     withPermissions(['studies.upload']);
     const onUploaded = jest.fn();
     const onAnalyse = jest.fn();
-    const ui = render(
-      <>
-        <Marks />
-        <UploadStudiesButton
-          appConfig={enabledConfig}
-          onUploaded={onUploaded}
-          onAnalyse={onAnalyse}
-        />
-      </>
+    render(
+      <UploadStudiesButton
+        appConfig={enabledConfig}
+        onUploaded={onUploaded}
+        onAnalyse={onAnalyse}
+      />
     );
     fireEvent.click(screen.getByText('Upload studies'));
-    return { ...ui, onUploaded, onAnalyse };
+    return { onUploaded, onAnalyse };
   }
 
-  beforeEach(() => {
-    mockStoreDicomFile.mockReset();
-    localStorage.setItem('sessionToken', 'test');
-  });
-  afterEach(() => act(() => clearAuthenticatedSession()));
+  beforeEach(() => mockStoreDicomFile.mockReset());
 
-  it('refreshes the list, says the study is incomplete and marks it', async () => {
+  it('refreshes the list and says that a study may be incomplete', async () => {
     mockStoreDicomFile.mockResolvedValueOnce(undefined).mockImplementation(never);
-    const { onUploaded, onAnalyse } = mount();
+    const { onUploaded, onAnalyse } = open();
     choose(images('a', 'b'));
     await screen.findByText('1 of 2 files uploaded');
     fireEvent.click(screen.getByText('Cancel'));
 
     expect(onUploaded).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('alert').textContent).toContain(
-      '1 of 2 files were uploaded. The study is incomplete.'
+    expect(screen.getByRole('alert').textContent).toMatch(
+      /1 of 2 files were uploaded.*may be incomplete/
     );
     expect(screen.queryByText('Analyse with AI')).toBeNull();
     expect(onAnalyse).not.toHaveBeenCalled();
-    expect(marks()).toMatch(/^2\.25\.\d+$/);
     expect(mockStoreDicomFile.mock.calls[1][1].signal.aborted).toBe(true);
 
     fireEvent.click(screen.getByText('Upload more'));
     expect(screen.getByText('Choose files')).toBeTruthy();
   });
 
-  it('before any file is stored it closes, and refreshes for the file on its way', async () => {
+  it('says so too when the first file was still on its way', async () => {
     mockStoreDicomFile.mockImplementation(never);
-    const { onUploaded } = mount();
+    const { onUploaded } = open();
     choose(images('a'));
     await waitFor(() => expect(mockStoreDicomFile).toHaveBeenCalled());
     fireEvent.click(screen.getByText('Cancel'));
-    expect(screen.queryByTestId('upload-cancelled')).toBeNull();
-    expect(screen.queryByText('Choose files')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toMatch(/0 of 1 files were uploaded/);
     expect(onUploaded).toHaveBeenCalledTimes(1);
-    expect(marks()).not.toBe('');
-  });
-
-  it('leaving the work list during an upload marks the study too', async () => {
-    mockStoreDicomFile.mockResolvedValueOnce(undefined).mockImplementation(never);
-    const { unmount } = mount();
-    choose(images('a', 'b'));
-    await screen.findByText('1 of 2 files uploaded');
-    unmount();
-    render(<Marks />);
-    expect(marks()).not.toBe('');
-  });
-
-  it('signing out during an upload leaves no mark for the next user', async () => {
-    mockStoreDicomFile.mockImplementation(never);
-    const { unmount } = mount();
-    choose(images('a'));
-    await waitFor(() => expect(mockStoreDicomFile).toHaveBeenCalled());
-    act(() => clearAuthenticatedSession());
-    unmount();
-    render(<Marks />);
-    expect(marks()).toBe('');
-  });
-
-  it('a complete upload marks nothing', async () => {
-    mockStoreDicomFile.mockResolvedValue(undefined);
-    const { onUploaded, onAnalyse } = mount();
-    choose(images('a', 'b'));
-    await waitFor(() => expect(onAnalyse).toHaveBeenCalledTimes(1));
-    expect(onUploaded).toHaveBeenCalledTimes(1);
-    expect(marks()).toBe('');
   });
 });

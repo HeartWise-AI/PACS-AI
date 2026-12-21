@@ -1,5 +1,5 @@
 import {
-  interruptedUpload,
+  hasSentFiles,
   storedStudies,
   uploadBatchTransition,
   type FileStatus,
@@ -25,7 +25,8 @@ const STATES: Record<string, UploadBatchState> = {
   collectingClosed: { phase: 'collecting', open: false },
   collectingOpen: { phase: 'collecting', open: true },
   detecting: { phase: 'detecting', options, hasPdf: false },
-  uploadingNone: { phase: 'uploading', ...files(item(1, 'uploading', 'A'), item(2, 'waiting')) },
+  uploadingNone: { phase: 'uploading', ...files(item(1, 'waiting'), item(2, 'waiting')) },
+  uploadingFirst: { phase: 'uploading', ...files(item(1, 'uploading', 'A'), item(2, 'waiting')) },
   uploadingSome: { phase: 'uploading', ...files(item(1, 'done', 'A'), item(2, 'uploading', 'A')) },
   uploadingAll: { phase: 'uploading', ...files(item(1, 'done', 'A'), item(2, 'failed')) },
   finished: { phase: 'finished', ...files(item(1, 'done', 'A')) },
@@ -60,11 +61,12 @@ const ALLOWED: Record<string, Partial<Record<UploadBatchEvent['type'], string>>>
   collectingOpen: { nothing: 'choosing', start: 'detecting', close: 'closed', reset: 'closed' },
   detecting: { detected: 'uploading', close: 'closed', reset: 'closed' },
   uploadingNone: { file: 'uploading', pdfFound: 'uploading', close: 'closed', reset: 'closed' },
+  uploadingFirst: { file: 'uploading', pdfFound: 'uploading', close: 'cancelled', reset: 'closed' },
   uploadingSome: { pdfFound: 'uploading', close: 'cancelled', reset: 'closed' },
   uploadingAll: {
     pdfFound: 'uploading',
     finish: 'finished',
-    close: 'cancelled',
+    close: 'finished',
     reset: 'closed',
   },
   finished: { drop: 'collecting', more: 'choosing', close: 'closed', reset: 'closed' },
@@ -107,32 +109,45 @@ test('a drop keeps the dialog open or closed while its files are listed', () => 
   );
 });
 
-test('a cancel counts what was stored and names the studies cut short', () => {
+test('a cancel tells how many files were stored', () => {
   expect(uploadBatchTransition(STATES.uploadingSome, EVENTS.close)).toEqual({
     phase: 'cancelled',
     stored: 1,
     total: 2,
   });
-  const batch: UploadBatchState = {
-    phase: 'uploading',
-    ...files(
+  // The server may keep a file that was on its way.
+  expect(uploadBatchTransition(STATES.uploadingFirst, EVENTS.close)).toEqual({
+    phase: 'cancelled',
+    stored: 0,
+    total: 2,
+  });
+});
+
+test('a cancel after the last file has ended shows the batch as finished', () => {
+  expect(uploadBatchTransition(STATES.uploadingAll, EVENTS.close)).toEqual(
+    uploadBatchTransition(STATES.uploadingAll, EVENTS.finish)
+  );
+});
+
+test('files sent, and the studies that hold one', () => {
+  expect(Object.keys(STATES).filter(name => hasSentFiles(STATES[name]))).toEqual([
+    'uploadingFirst',
+    'uploadingSome',
+    'uploadingAll',
+  ]);
+  expect(
+    storedStudies([
       item(1, 'done', 'A'),
       item(2, 'uploading', 'B'),
       item(3, 'failed', 'C'),
       item(4, 'done', 'A'),
-      item(5, 'waiting')
-    ),
-  };
-  expect(interruptedUpload(batch)).toEqual({ studyInstanceUIDs: ['A', 'B'], fileCount: 5 });
-  expect(storedStudies(batch.phase === 'uploading' ? batch.items : [])).toEqual(['A']);
-  expect(interruptedUpload(STATES.finished)).toBeNull();
-  expect(
-    interruptedUpload({ phase: 'uploading', ...files(item(1, 'waiting'), item(2, 'failed')) })
-  ).toBeNull();
+      item(5, 'done', 'D'),
+    ])
+  ).toEqual(['A', 'D']);
 });
 
 test('a file status changes one file, and an ended file no more', () => {
-  const next = uploadBatchTransition(STATES.uploadingNone, {
+  const next = uploadBatchTransition(STATES.uploadingFirst, {
     type: 'file',
     id: 2,
     status: { state: 'uploading', percent: 0 },

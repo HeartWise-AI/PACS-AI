@@ -52,7 +52,7 @@ export type UploadBatchState =
   | { phase: 'detecting'; options: UploadBatchOptions; hasPdf: boolean }
   | ({ phase: 'uploading' } & BatchFiles)
   | ({ phase: 'finished' } & BatchFiles)
-  // Cancelled after some files were stored: their studies are incomplete.
+  // Cancelled after a file was sent: a study may be incomplete on the server.
   | { phase: 'cancelled'; stored: number; total: number };
 
 export type UploadBatchEvent =
@@ -161,9 +161,11 @@ export function uploadBatchTransition(
         case 'finish':
           return state.items.every(isFinal) ? { ...state, phase: 'finished' } : state;
         case 'close': {
-          const stored = storedCount(state.items);
-          return stored > 0
-            ? { phase: 'cancelled', stored, total: state.items.length }
+          if (state.items.every(isFinal)) {
+            return { ...state, phase: 'finished' }; // nothing left to cancel
+          }
+          return hasSentFiles(state)
+            ? { phase: 'cancelled', stored: storedCount(state.items), total: state.items.length }
             : CLOSED_BATCH;
         }
         default:
@@ -193,26 +195,10 @@ export function storedStudies(items: UploadBatchItem[]): string[] {
   return uniqueStudies(items.filter(item => item.status.state === 'done'));
 }
 
-export interface InterruptedUpload {
-  /** Without the files whose study could not be read from them. */
-  studyInstanceUIDs: string[];
-  /** Files of the whole batch. */
-  fileCount: number;
-}
-
-/**
- * What stopping the batch now leaves incomplete: the studies with a file
- * stored, or on its way (the server may keep it although the request is
- * aborted). Null when nothing was sent.
- */
-export function interruptedUpload(state: UploadBatchState): InterruptedUpload | null {
-  if (state.phase !== 'uploading') {
-    return null;
-  }
-  const sent = state.items.filter(
-    ({ status }) => status.state === 'done' || status.state === 'uploading'
+/** Whether the server may hold files of the batch: stored, or on their way. */
+export function hasSentFiles(state: UploadBatchState): boolean {
+  return (
+    state.phase === 'uploading' &&
+    state.items.some(({ status }) => status.state === 'done' || status.state === 'uploading')
   );
-  return sent.length > 0
-    ? { studyInstanceUIDs: uniqueStudies(sent), fileCount: state.items.length }
-    : null;
 }

@@ -35,7 +35,7 @@ import {
 import { collectDroppedFiles, dragHasFiles } from './droppedFiles';
 import {
   CLOSED_BATCH,
-  interruptedUpload,
+  hasSentFiles,
   storedStudies,
   uploadBatchTransition,
   type ExamTypeChoice,
@@ -44,7 +44,6 @@ import {
   type UploadBatchEvent,
   type UploadBatchState,
 } from './uploadBatch';
-import { markUploadsComplete, markUploadsIncomplete } from './incompleteUploads';
 
 /** One file of the batch and how to convert it; its status is in the batch state. */
 interface UploadItem {
@@ -211,12 +210,11 @@ export function UploadStudiesButton({
   /** Leaves the current state; files already sent stay on the server. */
   const stop = useCallback(
     (event: { type: 'close' } | { type: 'reset' }) => {
-      const interrupted = interruptedUpload(batchRef.current);
+      const sent = hasSentFiles(batchRef.current);
       workRef.current?.abort();
       workRef.current = null;
       send(event);
-      if (interrupted) {
-        markUploadsIncomplete(interrupted.studyInstanceUIDs, interrupted.fileCount);
+      if (sent) {
         callbacks.current.onUploaded?.();
       }
     },
@@ -437,7 +435,6 @@ export function UploadStudiesButton({
                 }
               }
             }
-            // Known before the file is sent: a cancel must name the studies it cuts short.
             const studyInstanceUID =
               item.pdf?.study.studyInstanceUID ??
               item.image?.study.studyInstanceUID ??
@@ -486,9 +483,6 @@ export function UploadStudiesButton({
       const stored = finished.items.filter(item => item.status.state === 'done');
       const studies = storedStudies(finished.items);
       const { onUploaded, onAnalyse } = callbacks.current;
-      if (stored.length === finished.items.length) {
-        markUploadsComplete(studies, stored.length);
-      }
       if (stored.length > 0) {
         onUploaded?.();
       }
@@ -721,7 +715,7 @@ export function UploadStudiesButton({
                 done: batch.stored,
                 total: batch.total,
                 defaultValue:
-                  'Upload cancelled: {{done}} of {{total}} files were uploaded. The study is incomplete. Do not read it or analyse it with AI; upload all its files again.',
+                  'Upload cancelled: {{done}} of {{total}} files were uploaded. A study from this upload may be incomplete: do not read it or analyse it with AI. Upload all its files again.',
               })}
             </p>
             <div className="mt-4 flex justify-end gap-3">
