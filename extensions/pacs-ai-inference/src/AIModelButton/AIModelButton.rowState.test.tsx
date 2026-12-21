@@ -128,7 +128,7 @@ describe('AI menu rows', () => {
     loadReport: jest.fn(),
     runModel: jest.fn(),
     loadRunStatus: jest.fn(),
-    findModelRun: jest.fn(),
+    findModelRuns: jest.fn(),
   };
 
   const all = (selector: string) =>
@@ -159,18 +159,26 @@ describe('AI menu rows', () => {
 
   // The menu as the toolbar mounts it, on the real list of models.
   function Menu() {
-    const { inferenceAvailableModels } = useAvailableModels();
+    const { inferenceAvailableModels, fetchingAvailableModels } = useAvailableModels();
     return (
       <AIModelButton
         servicesManager={{}}
         inferenceAvailableModels={inferenceAvailableModels}
+        loading={fetchingAvailableModels}
       />
     );
   }
 
+  // As the viewer layout does: the models load once everything has mounted.
+  function Layout({ children }: { children: React.ReactNode }) {
+    React.useEffect(() => {
+      void pacsAiModelsService.loadAvailableModels();
+    }, []);
+    return <>{children}</>;
+  }
+
   const mount = async (models: unknown[]) => {
     running = models;
-    await pacsAiModelsService.loadAvailableModels();
     renderer = render(
       <AlertContext.Provider value={showAlert as never}>
         <ViewerModelResultsProvider
@@ -178,7 +186,9 @@ describe('AI menu rows', () => {
           servicesManager={{ services: {} } as never}
           repository={results as never}
         >
-          <Menu />
+          <Layout>
+            <Menu />
+          </Layout>
         </ViewerModelResultsProvider>
       </AlertContext.Provider>
     );
@@ -212,7 +222,7 @@ describe('AI menu rows', () => {
     pacsAiModelsService.reset();
     mockStudyContext.selectedModalities = { XA: exam(STUDY_UID, 'CORO') };
     pacsAiStudyContextService.reset();
-    results.findModelRun.mockResolvedValue(null);
+    results.findModelRuns.mockResolvedValue(new Map());
     wake.mockResolvedValue({ data: { state: 'waking' } });
     mockProcessing.loadWorklistStudyStatuses.mockResolvedValue({ summaries: [] });
     results.loadLatestResults.mockResolvedValue([]);
@@ -550,7 +560,9 @@ describe('AI menu rows', () => {
 
   test('a run that was already active is followed to its end, also when it fails', async () => {
     results.runModel.mockRejectedValue(conflict());
-    results.findModelRun.mockResolvedValue({ runId: 'auto-9', executionId: 'execution-Active' });
+    results.findModelRuns.mockResolvedValue(
+      new Map([['Active', { runId: 'auto-9', executionId: 'execution-Active' }]])
+    );
     results.loadRunStatus.mockResolvedValue({
       phase: 'PROCESSING',
       outcome: null,
@@ -576,7 +588,54 @@ describe('AI menu rows', () => {
     await advance(10_000);
     expect(row('Active').dataset.state).toBe('failed');
     // Its run was looked up once.
-    expect(results.findModelRun).toHaveBeenCalledTimes(1);
+    expect(results.findModelRuns).toHaveBeenCalledTimes(1);
+  });
+
+  test('"Analyse with AI" wakes the sleeping models although the viewer is still loading its own', async () => {
+    mockAutoRun.studyUID = STUDY_UID;
+    listed = [menuModel('Sleepy', { state: 'sleeping' }), menuModel('Up', { state: 'running' })];
+    await mount([menuModel('Up')]);
+    await flush();
+    expect(wake.mock.calls).toEqual([['reg-Sleepy']]);
+    expect(results.runModel).toHaveBeenCalledTimes(1);
+  });
+
+  test('several models adopted from one run cost one request each time', async () => {
+    const names = ['One', 'Two', 'Three'];
+    results.runModel.mockRejectedValue(conflict());
+    results.loadRunStatus.mockResolvedValue({
+      phase: 'PROCESSING',
+      outcome: null,
+      executions: names.map(name => ({ executionId: `execution-${name}`, status: 'running' })),
+    });
+    await mount(names.map(name => menuModel(name)));
+    await toggleMenu();
+    await click(all('[data-testid="ai-menu-select-all"]')[0]);
+    await click(all('[data-testid="ai-menu-run-selected"]')[0]);
+
+    // Not listed yet: one look for the study.
+    await advance(10_000);
+    expect(results.findModelRuns.mock.calls).toEqual([[STUDY_UID, names]]);
+    results.findModelRuns.mockResolvedValue(
+      new Map(names.map(name => [name, { runId: 'auto-9', executionId: `execution-${name}` }]))
+    );
+    await advance(10_000);
+    expect(results.findModelRuns).toHaveBeenCalledTimes(2);
+    expect(results.loadRunStatus.mock.calls).toEqual([['auto-9']]);
+    expect(names.map(name => row(name).dataset.state)).toEqual(names.map(() => 'running'));
+
+    // Each model still ends on its own.
+    results.loadRunStatus.mockResolvedValue({
+      phase: 'PROCESSING',
+      outcome: null,
+      executions: names.map(name => ({
+        executionId: `execution-${name}`,
+        status: name === 'Two' ? 'failed' : 'running',
+      })),
+    });
+    await advance(10_000);
+    expect(results.loadRunStatus).toHaveBeenCalledTimes(2);
+    expect(names.map(name => row(name).dataset.state)).toEqual(['running', 'failed', 'running']);
   });
 
   test('every open exam shows the runs the server computes for it', async () => {

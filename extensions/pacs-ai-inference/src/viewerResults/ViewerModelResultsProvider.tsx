@@ -625,18 +625,25 @@ export function ViewerModelResultsProvider({
   // out. Returns the pending runs as they now are.
   const identifyAdoptedRuns = useCallback(async () => {
     const identified = new Map<PendingViewerModelRun, PendingViewerModelRun>();
+    const unidentified = pendingRunsRef.current.filter(run => !run.runId);
+    // One request per study, however many of its models were adopted.
     await Promise.all(
-      pendingRunsRef.current
-        .filter(run => !run.runId)
-        .map(async run => {
-          // Not found or not readable this time: tried again on the next poll.
-          const found = await repository
-            .findModelRun?.(run.studyInstanceUID, run.modelName)
-            .catch(() => null);
-          if (found) {
-            identified.set(run, { ...run, ...found });
+      [...new Set(unidentified.map(run => run.studyInstanceUID))].map(async uid => {
+        const adopted = unidentified.filter(run => run.studyInstanceUID === uid);
+        // Not found or not readable this time: tried again on the next poll.
+        const found = await repository
+          .findModelRuns?.(
+            uid,
+            adopted.map(run => run.modelName)
+          )
+          .catch(() => null);
+        adopted.forEach(run => {
+          const ids = found?.get(run.modelName);
+          if (ids) {
+            identified.set(run, { ...run, ...ids });
           }
-        })
+        });
+      })
     );
     if (identified.size) {
       const replace = (runs: PendingViewerModelRun[]) =>
@@ -667,12 +674,19 @@ export function ViewerModelResultsProvider({
       // when that one used more videos than the run just requested.
       const statuses = new Map<PendingViewerModelRun, ViewerModelRunStatus>();
       const ends = new Map<PendingViewerModelRun, PendingRunEnd>();
+      // Several models can belong to one run: its status is read once.
+      const statusRequests = new Map<string, Promise<ViewerModelRunStatus>>();
+      const loadStatus = (runId: string) => {
+        const request = statusRequests.get(runId) ?? repository.loadRunStatus(runId);
+        statusRequests.set(runId, request);
+        return request;
+      };
       await Promise.all([
         ...studies.map(loadStudyResults),
         ...pending
           .filter(run => run.runId)
           .map(run =>
-            repository.loadRunStatus(run.runId as string).then(
+            loadStatus(run.runId as string).then(
               status => {
                 statuses.set(run, status);
                 const end = findPendingRunEnd(status, run);

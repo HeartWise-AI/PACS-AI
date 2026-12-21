@@ -435,7 +435,7 @@ describe('viewer results repository', () => {
     );
   });
 
-  test('finds the newest run of the study that computes a model', async () => {
+  test('finds the newest run of the study that computes each model', async () => {
     const http = client();
     const run = (runNumber: number, modelName: string) => ({
       runId: `run-${runNumber}`,
@@ -452,15 +452,17 @@ describe('viewer results repository', () => {
       },
     });
     const repository = createViewerResultsRepository(http);
-    expect(await repository.findModelRun!('1.2.3', 'DeepCORO')).toEqual({
-      runId: 'run-3',
-      executionId: 'execution-3',
-    });
+    expect(await repository.findModelRuns!('1.2.3', ['DeepCORO', 'PanEcho', 'Unknown'])).toEqual(
+      new Map([
+        ['DeepCORO', { runId: 'run-3', executionId: 'execution-3' }],
+        ['PanEcho', { runId: 'run-4', executionId: 'execution-4' }],
+      ])
+    );
+    expect(http.get).toHaveBeenCalledTimes(1);
     expect(http.get).toHaveBeenCalledWith(
       '/v1/inference/worklist/studies/1.2.3/runs?limit=25&offset=0',
       { timeout: 30_000 }
     );
-    expect(await repository.findModelRun!('1.2.3', 'Unknown')).toBeNull();
   });
 
   test('reports run status request failures with their status', async () => {
