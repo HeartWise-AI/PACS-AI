@@ -4,7 +4,6 @@
   "DICOM Modality": "Modalidad DICOM",
   "OrthancServiceProgress": "Sincronizando Imágenes de Orthanc...",
   "OrthancServiceInfo": "Actualmente estamos sincronizando este estudio. La primera sincronización puede tardar unos segundos o minutos.",
-  "OrthancServiceProgressMessage": "El trabajo encontró un problema. Por favor, inténtelo de nuevo más tarde.",
   "Okay": "De acuerdo",
   "No data found": "No se encontraron datos",
   "ResultsPerPage": "Resultados por página",

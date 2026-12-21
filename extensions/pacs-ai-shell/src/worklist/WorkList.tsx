@@ -8,19 +8,10 @@ import moment from 'moment';
 import { Button, Input } from '@pacs-ai/ui';
 import { modalityOptions as studyModalityFilterOptions } from './modalityOptions';
 import orthancRepository from '@pacs-ai/extension-core/src/api/orthancRepository';
-import { summarizeRetrieveJobs } from '@pacs-ai/extension-inference/src/studyRefresh/retrieveJobs';
-import {
-  firstSeriesJobIds,
-  isReadyToOpen,
-  rememberPendingRetrieve,
-} from '@pacs-ai/extension-inference/src/studyRefresh/progressiveRetrieve';
-import { rememberStudySourceModality } from '@pacs-ai/extension-inference/src/studyRefresh/sourceModality';
-import Modal from '../components/Modal';
-import { JobState } from '@pacs-ai/extension-core/src/api/orthancDTO';
+import { rememberPendingRetrieve } from '@pacs-ai/extension-inference/src/studyRefresh/progressiveRetrieve';
 import { Error } from '@pacs-ai/extension-core/src/api/dto';
 import { AlertContext } from '../alerts';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
-import circularLoading from '../assets/pacs/icons/circular-loading.png';
 import closeInactive from '../assets/pacs/icons/close-inactive.png';
 import chevronLefttIcon from '../assets/pacs/icons/chevron-left.png';
 import chevronRightIcon from '../assets/pacs/icons/chevron-right.png';
@@ -72,6 +63,8 @@ import {
 } from './bulkStudySelection';
 import WorklistTopNavigation from './WorklistTopNavigation';
 import StudyRowDisclosure from './StudyRowDisclosure';
+import StudyRetrieveModal from './studyRetrieve/StudyRetrieveModal';
+import { useStudyRetrieve } from './studyRetrieve/useStudyRetrieve';
 import {
   fetchLocalStudyUIDs,
   isTutorialSearch,
@@ -102,7 +95,7 @@ function WorkList() {
   const { t } = useTranslation('StudyList');
   const navigate = useNavigate();
   const showAlert = useContext(AlertContext);
-  const [isOpenOrthancServiceModal, setIsOpenOrthancServiceModal] = useState<boolean>(false);
+  const studyRetrieve = useStudyRetrieve();
   const [isStudyListDataLoading, setIsStudyListDataLoading] = useState<boolean>(false);
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [modalityOptions, setModalityOptions] = useState<string[]>([]);
@@ -128,13 +121,6 @@ function WorkList() {
   const listSource = myUploadsActive ? uploadRows : tableDataSource;
   const [expandedStudyRows, setExpandedStudyRows] = useState<ExpandedStudyRows>({});
   const [selectedStudyInstanceUIDs, setSelectedStudyInstanceUIDs] = useState<string[]>([]);
-  const [jobInfo, setJobInfo] = useState({
-    id: '',
-    priority: 0,
-    progress: 0,
-    state: JobState.RUNNING,
-  });
-  const [syncingStudyProgress, setSyncingStudyProgress] = useState(0);
   const [studyQueryId, setStudyQueryId] = useState('');
   const [focusedInput, setFocusedInput] = useState(null);
   const ownUploadKey = useMemo(
@@ -969,103 +955,35 @@ function WorkList() {
    * @param type
    * @param studyInstanceUID
    */
-  const viewStudy = async (type, studyInstanceUID, modalitiesInStudy, alreadyStored = false) => {
+  const viewStudy = (type, studyInstanceUID, modalitiesInStudy, alreadyStored = false) => {
     if (alreadyStored) {
       // An upload is already in PACS-AI: nothing to retrieve from the hospital PACS.
       const search = viewerSearchForStudy(studyInstanceUID, studyListFilter);
       navigate(`/${type === 'segmentation' ? 'segmentation' : 'viewer'}?${search}`);
       return;
     }
-    setIsOpenOrthancServiceModal(true);
-
-    let jobInfoResponse;
     // The viewer URL carries the study and non-identifying filters only (no
     // patientId/patientName: they ended up in browser history and, through the
     // Referer, in server logs). The search itself is kept in session storage.
     const viewerSearch = viewerSearchForStudy(studyInstanceUID, studyListFilter);
 
-    // the viewer's "Refresh study from PACS" retrieves from the same modality
-    rememberStudySourceModality(studyInstanceUID, selectedDICOMModality?.value);
-
-    try {
-      // retrieve modality study
-      const modalityStudyResponse = await orthancRepository.RetrieveModalityStudy({
-        modalityId: selectedDICOMModality.value,
-        studyInstanceUID,
-      });
-
-      // extract job IDs from the response
-      const jobIds = modalityStudyResponse.data.map(item => item.id);
+    studyRetrieve.start({
+      studyInstanceUID,
+      modalityId: selectedDICOMModality?.value,
       // The viewer opens once the first series is stored; it shows the other
       // series as they arrive (see progressiveRetrieve).
-      const firstIds = firstSeriesJobIds(modalityStudyResponse.data);
-      let opened = false;
-
-      const openViewer = (remainingJobIds: string[]) => {
+      onOpen: remainingJobIds => {
         rememberPendingRetrieve(studyInstanceUID, remainingJobIds);
-        if (type === 'viewer') {
-          navigate(`/viewer?${viewerSearch}`);
-        }
-        if (type === 'segmentation') {
-          navigate(`/segmentation?${viewerSearch}`);
-        }
-      };
-
-      // get job info every second
-      const intervalId = setInterval(async () => {
-        if (opened) {
-          return;
-        }
-        jobInfoResponse = await orthancRepository.GetJobsInfo({
-          jobIds: jobIds,
-        });
-        if (opened) {
-          return;
-        }
-
-        // overall progress: share of the jobs that have completed (progress
-        // is 100%), rounded down to nearest integer
-        const { overallProgress } = summarizeRetrieveJobs(jobInfoResponse.data);
-        const ready = overallProgress === 100 || isReadyToOpen(jobInfoResponse.data, firstIds);
-
-        setSyncingStudyProgress(overallProgress);
-
-        // set job info
-        setJobInfo({
-          id: jobInfoResponse.data[0].id,
-          priority: jobInfoResponse.data[0].priority,
-          progress: overallProgress,
-          state: ready ? JobState.SUCCESS : JobState.RUNNING,
-        });
-
-        // open as soon as the first series is in, with no extra pause
-        if (ready) {
-          opened = true;
-          clearInterval(intervalId);
-          const remaining = jobInfoResponse.data
-            .filter(job => !(job.progress === 100 && job.state === JobState.SUCCESS))
-            .map(job => job.id);
-          openViewer(overallProgress === 100 ? [] : remaining);
-        }
-      }, 1000);
-    } catch (error) {
-      if (error.errorCode === Error.DUPLICATE_RECORD) {
-        if (type === 'viewer') {
-          navigate(`/viewer?${viewerSearch}`);
-        }
-        if (type === 'segmentation') {
-          navigate(`/segmentation?${viewerSearch}`);
-        }
-      }
-
-      if (error.errorCode === Error.UNAUTHORIZED_ACCESS) {
+        navigate(`/${type === 'segmentation' ? 'segmentation' : 'viewer'}?${viewerSearch}`);
+      },
+      onUnauthorized: message => {
         setTimeout(() => {
           logoutUser(navigate, tenantId);
         }, 3000);
 
-        showAlert(error.message, 'error');
-      }
-    }
+        showAlert(message, 'error');
+      },
+    });
   };
 
   /**
@@ -1874,54 +1792,11 @@ function WorkList() {
         onClose={modelExecutionResultViewer.close}
         onRetry={modelExecutionResultViewer.retry}
       />
-      <Modal
-        isOpen={isOpenOrthancServiceModal}
-        size="w-[400px]"
-        isCloseable={false}
-      >
-        {(JobState.PENDING === jobInfo.state || JobState.RUNNING === jobInfo.state) && (
-          <div
-            role="status"
-            className="mb-3"
-          >
-            <img
-              src={circularLoading}
-              alt="Circular loading"
-              className="mx-auto w-8 animate-spin"
-            />
-          </div>
-        )}
-        <h1 className="mb-4 text-center text-xl text-white">{t('OrthancServiceProgress')}</h1>
-        <div className="h-2.5 w-full rounded-full bg-gray-500">
-          <div
-            className={`bg-primary h-2.5 rounded-full`}
-            style={{ width: `${syncingStudyProgress}%` }}
-          ></div>
-        </div>
-        <h2 className="mt-4 text-base text-white">{t('OrthancServiceInfo')}</h2>
-        <h3 className="mt-4 text-white">
-          <span className="text-white text-opacity-70">{t('Status')}:</span> {jobInfo.state}
-        </h3>
-        {(jobInfo.state === JobState.PAUSED ||
-          jobInfo.state === JobState.RETRY ||
-          jobInfo.state === JobState.FAILURE) && (
-          <div className="mt-2">
-            <h1 className="text-white">{t('OrthancServiceProgressMessage')}</h1>
-            <div className="mt-6 flex justify-end">
-              <Button
-                className="block h-5 w-11"
-                onClick={() => {
-                  setIsOpenOrthancServiceModal(false);
-                  setJobInfo({ id: '', priority: 0, progress: 0, state: JobState.RUNNING });
-                  setSyncingStudyProgress(0);
-                }}
-              >
-                {t('Okay')}
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <StudyRetrieveModal
+        phase={studyRetrieve.phase}
+        onCancel={studyRetrieve.cancel}
+        onClose={studyRetrieve.close}
+      />
     </div>
   );
 }

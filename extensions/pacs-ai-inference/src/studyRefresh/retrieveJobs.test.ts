@@ -30,6 +30,14 @@ describe('summarizeRetrieveJobs', () => {
   });
 });
 
+describe('a job at progress 100 that did not succeed', () => {
+  it.each(['Failure', 'Paused', 'Running', 'Pending', 'Retry'])('%s is not complete', state => {
+    const summary = summarizeRetrieveJobs([{ progress: 100, state }]);
+    expect(summary).toMatchObject({ completed: 0, overallProgress: 0, done: false });
+    expect(summary.failed).toBe(state === 'Failure');
+  });
+});
+
 describe('pollRetrieveJobs', () => {
   it('polls until every job is complete and reports the progress', async () => {
     const loadJobs = jest

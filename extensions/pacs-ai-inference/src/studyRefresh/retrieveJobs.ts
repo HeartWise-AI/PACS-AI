@@ -19,11 +19,25 @@ export interface RetrieveJobsSummary {
   done: boolean;
 }
 
+const SUCCESS_STATE = 'Success';
 const FAILURE_STATE = 'Failure';
+
+/**
+ * True once the job has moved its series. Progress alone does not tell: a job
+ * whose images did not all arrive ends at progress 100 with state Failure.
+ */
+export function isRetrieveJobComplete(job: RetrieveJobInfo): boolean {
+  return job.progress === 100 && (!job.state || job.state === SUCCESS_STATE);
+}
+
+/** True for a job that will not move any more series: succeeded or failed. */
+export function isRetrieveJobFinished(job: RetrieveJobInfo): boolean {
+  return job.state === SUCCESS_STATE || job.state === FAILURE_STATE || isRetrieveJobComplete(job);
+}
 
 export function summarizeRetrieveJobs(jobs: readonly RetrieveJobInfo[]): RetrieveJobsSummary {
   const total = jobs.length;
-  const completed = jobs.filter(job => job.progress === 100).length;
+  const completed = jobs.filter(isRetrieveJobComplete).length;
   const sum = jobs.reduce(
     (acc, job) => acc + Math.min(100, Math.max(0, Number(job.progress) || 0)),
     0
