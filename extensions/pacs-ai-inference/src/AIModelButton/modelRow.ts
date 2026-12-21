@@ -1,14 +1,16 @@
 import {
   isActiveRunStatus,
+  latestRun,
+  modelPowerOf,
   modelRowSection,
   modelRowState,
   runStatusFromExecution,
+  type KnownRun,
   type ModelRowSection,
   type ModelRowState,
-  type RunStatus,
 } from '@pacs-ai/extension-core/src/runStatus';
-import type { ServerRun } from '../runningJobs/serverRunStore';
-import { isModelWaking, wakingModelKey, type WakingModel } from '../runningJobs/wakingModelsStore';
+import type { ServerRun, ServerRuns } from '../runningJobs/serverRunStore';
+import { isModelWaking, type WakingModel } from '../runningJobs/wakingModelsStore';
 import type { ViewerModelResultsContextValue } from '../viewerResults/ViewerModelResultsProvider';
 import type {
   EndedViewerModelRun,
@@ -25,16 +27,24 @@ import {
 export interface MenuModel extends ViewerResultModelIdentity {
   registrationId?: string;
   state?: string;
+  power?: string;
 }
 
 /** The stores a row is read from. */
 export interface ModelRowSources {
-  viewerResults: Pick<
-    ViewerModelResultsContextValue,
-    'getLatestResult' | 'getPendingRun' | 'getResultRuns' | 'getPendingRunStatus' | 'getLastRunEnd'
-  > | null;
+  viewerResults:
+    | (Pick<
+        ViewerModelResultsContextValue,
+        | 'getLatestResult'
+        | 'getPendingRun'
+        | 'getResultRuns'
+        | 'getPendingRunStatus'
+        | 'getLastRunEnd'
+      > &
+        Partial<Pick<ViewerModelResultsContextValue, 'canViewResults'>>)
+    | null;
   waking: WakingModel[];
-  serverRun: ServerRun | null;
+  serverRuns: ServerRuns;
 }
 
 export interface ModelRow<Model> {
@@ -59,55 +69,59 @@ function isNewer(time: string | null | undefined, than: string | null | undefine
   return !Number.isNaN(left) && (Number.isNaN(right) || left > right);
 }
 
-/** How the last viewer run ended, unless a newer result has replaced it. */
-function endedRunStatus(
+/** The run requested from this viewer, unless a newer result has replaced it. */
+function viewerRunOf(
   ended: EndedViewerModelRun | null,
   newestResultAt: string | null
-): RunStatus | null {
+): KnownRun | null {
   if (!ended || isNewer(newestResultAt, ended.run.baselineCompletedAt)) {
     return null;
   }
-  return ended.outcome === 'completed' ? 'done' : ended.outcome;
+  return {
+    status: ended.outcome === 'completed' ? 'done' : ended.outcome,
+    endedAt: ended.endedAt,
+  };
 }
 
-function serverRunStatus(
+/** What the exam's server run (automatic, or another user's) says of the model. */
+function serverRunOf(
   model: MenuModel,
-  studyUID: string | null,
   serverRun: ServerRun | null,
   ended: EndedViewerModelRun | null,
-  latest: ViewerModelResult | null
-): RunStatus | null {
-  if (
-    !serverRun ||
-    serverRun.studyInstanceUID !== studyUID ||
-    // This viewer's own run, already seen to end: that poll is behind.
-    ended?.run.runId === serverRun.runId
-  ) {
+  latest: ViewerModelResult | null,
+  canViewResults: boolean
+): KnownRun | null {
+  // This viewer's own run, already seen to end: that poll is behind.
+  if (!serverRun || ended?.run.runId === serverRun.runId) {
     return null;
   }
   const execution = serverRun.models.find(item => item.modelName.trim() === model.modelName.trim());
   const status = runStatusFromExecution(execution?.status);
-  if (!execution || !status) {
-    return null;
-  }
-  if (listResultRuns(latest).some(run => run.executionId === execution.executionId)) {
+  if (
+    !execution ||
+    !status ||
     // Its result is already listed.
+    listResultRuns(latest).some(run => run.executionId === execution.executionId)
+  ) {
     return null;
   }
   if (isActiveRunStatus(status)) {
     // The backend refuses a second run by model name, whatever the version.
-    return serverRun.active ? status : null;
+    return serverRun.active ? { status, endedAt: null } : null;
   }
   const otherVersion =
     !!execution.modelVersion && !!model.version && execution.modelVersion !== model.version;
-  return otherVersion || isNewer(newestCompletedAt(latest), execution.completedAt) ? null : status;
+  const replaced = !!execution.endedAt && isNewer(newestCompletedAt(latest), execution.endedAt);
+  // A user who may not see results would get a finished row with nothing to open.
+  const hidden = status === 'done' && !canViewResults;
+  return otherVersion || replaced || hidden ? null : { status, endedAt: execution.endedAt };
 }
 
 /** One (model, exam) row of the AI menu, from the stores the menu reads. */
 export function describeModelRow<Model extends MenuModel>(
   model: Model,
   studyUID: string | null,
-  { viewerResults, waking, serverRun }: ModelRowSources
+  { viewerResults, waking, serverRuns }: ModelRowSources
 ): ModelRow<Model> {
   const stored = viewerResults?.getLatestResult(model, studyUID) ?? null;
   const pending = viewerResults?.getPendingRun(model, studyUID) ?? null;
@@ -116,24 +130,28 @@ export function describeModelRow<Model extends MenuModel>(
   const latest = stored ?? (ended?.outcome === 'completed' ? ended.result : null);
   const newest = viewerResults?.getResultRuns?.(model, studyUID)?.[0] ?? null;
 
-  const server = serverRunStatus(model, studyUID, serverRun, ended, stored);
-  let viewerRun: RunStatus | null;
+  const server = serverRunOf(
+    model,
+    (studyUID && serverRuns.get(studyUID)) || null,
+    ended,
+    stored,
+    viewerResults?.canViewResults !== false
+  );
+  let viewerRun = viewerRunOf(ended, newestCompletedAt(stored));
   if (pending) {
-    // A run that was already active when requested (409) has no ids to follow:
-    // the study's server run knows more about it.
-    viewerRun =
-      !pending.runId && isActiveRunStatus(server)
-        ? server
+    // Until a run that was already active (409) is identified, the exam's
+    // server run knows more about it.
+    const status =
+      !pending.runId && server && isActiveRunStatus(server.status)
+        ? server.status
         : (viewerResults?.getPendingRunStatus?.(model, studyUID) ?? 'running');
-  } else {
-    viewerRun = endedRunStatus(ended, newestCompletedAt(stored));
+    viewerRun = { status, endedAt: null };
   }
 
   const state = modelRowState({
-    power: model.state === 'sleeping' || model.state === 'waking' ? model.state : 'running',
-    wakingHere: isModelWaking(waking, wakingModelKey(model)),
-    viewerRun,
-    serverRun: server,
+    power: modelPowerOf(model),
+    wakingHere: isModelWaking(waking, model),
+    run: latestRun(viewerRun, server),
     hasResult: !!latest,
   });
   return {

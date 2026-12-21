@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useContext, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useContext, useMemo } from 'react';
 import {
   aiModelMenuSectionKey,
   buildAIModelMenuSections,
@@ -42,11 +42,15 @@ import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvid
 import { createUpstreamInputsSource } from '../upstreamInputs/upstreamInputs';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
 import type { ViewerModelResult } from '../viewerResults/types';
-import { useWakingModels, wakeModelOnce, wakingModelKey } from '../runningJobs/wakingModelsStore';
-import { requestServerRunCheck, useServerRun } from '../runningJobs/serverRunStore';
+import { isSameModel, useWakingModels, wakeModelOnce } from '../runningJobs/wakingModelsStore';
+import { requestServerRunCheck, useServerRuns } from '../runningJobs/serverRunStore';
 import { formatRunDateTime, viewerModelKey } from '../viewerResults/viewerResultsModel';
 import { VIEWER_RESULTS_ERROR_CODES } from '../viewerResults/viewerResultsRepository';
-import { isActiveRunStatus, modelRowAllows } from '@pacs-ai/extension-core/src/runStatus';
+import {
+  isActiveRunStatus,
+  modelPowerOf,
+  modelRowAllows,
+} from '@pacs-ai/extension-core/src/runStatus';
 import AIModelMenuRow, { Spinner, type ModelRowActions } from './AIModelMenuRow';
 import { describeModelRow, type ModelRow } from './modelRow';
 
@@ -77,13 +81,22 @@ const CloudIcon = () => (
     <path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1 9z" />
   </svg>
 );
-// A registered model whose container is stopped (or starting): the menu can wake it.
-export const isSleepingModel = (model: { state?: string }) =>
-  model.state === 'sleeping' || model.state === 'waking';
-// Waking: how often the running list is asked again, and how long to wait at most.
+// The model's container does not run (yet): a run has to wake it first.
+const needsWake = (model: { power?: string; state?: string }) =>
+  ['sleeping', 'waking'].includes(modelPowerOf(model));
+// Why api-pacs refused to wake a model, in the user's words.
+const WAKE_REFUSALS: Record<string, string> = {
+  MODEL_WAKE_NO_GPU_CAPACITY: 'AIMenuWakeNoGpu',
+  MODEL_GOING_TO_SLEEP: 'AIMenuWakeGoingToSleep',
+  INFERENCE_MODEL_UNAVAILABLE: 'AIMenuWakeUnavailable',
+  MODEL_WAKE_RATE_LIMITED: 'AIMenuWakeRateLimited',
+};
+// Waking: how often the model's power is asked again, and how long to wait at most.
 const WAKE_POLL_MS = 5_000;
 // How long "Analyse with AI" waits for the exam to show in the AI menu.
 const AUTO_RUN_WAIT_MS = 60_000;
+// A model has finished but its result is not listed yet: when to ask again.
+const MISSING_RESULT_RETRY_MS = [1_000, 5_000, 15_000];
 const WAKE_TIMEOUT_MS = 6 * 60_000;
 const backgroundClass = 'bg-gradient-to-r from-[rgba(108,105,244,1)] to-[rgba(62,241,209,1)]';
 const textColor = 'text-white';
@@ -97,15 +110,6 @@ type AIModelButtonProps = {
   inferenceAvailableModels: any[];
   loading?: boolean;
 };
-
-function sameModel(a: GetInferenceAvailableModelsResponse, b: GetInferenceAvailableModelsResponse) {
-  return (
-    a.modelName === b.modelName &&
-    (!a.version || !b.version || a.version === b.version) &&
-    (!a.modelId || !b.modelId || a.modelId === b.modelId) &&
-    (!a.registrationId || !b.registrationId || a.registrationId === b.registrationId)
-  );
-}
 
 // How a request to queue one model ended. 'active': the backend refused it
 // (409) because the model is already queued or running on the exam; the
@@ -158,17 +162,17 @@ const AIModelButton = ({
   const [modelFilter, setModelFilter] = useState('');
   const [showMoreExams, setShowMoreExams] = useState(false);
   const [launching, setLaunching] = useState(false);
-  // Registered models whose container is stopped: listed so the user can wake them.
-  const [sleepingModels, setSleepingModels] = useState<GetInferenceAvailableModelsResponse[]>([]);
   const { selectedModalities } = useStudyContext();
   // A background refresh runs each time the menu opens (see handleButtonClick).
-  const { refreshingAvailableModels } = useAvailableModels();
+  // listedModels also has the registered models that are not running, with
+  // their power, so the user can wake them.
+  const { refreshingAvailableModels, listedModels } = useAvailableModels();
   // Previous results / managed runs (absent outside the viewer provider).
   const viewerResults = useViewerModelResults();
   // The other two stores a row is read from: models this tab is waking, and
-  // the models the exam's server run is computing.
+  // the models the exams' server runs are computing.
   const waking = useWakingModels();
-  const serverRun = useServerRun();
+  const serverRuns = useServerRuns();
   // Stable per model: the pop-up reloads the runs when it changes.
   const upstreamInputsSource = useMemo(
     () => createUpstreamInputsSource(selectedInferenceModel),
@@ -216,23 +220,6 @@ const AIModelButton = ({
     }
   };
 
-  const sleepingModelsRequestRef = useRef<Promise<void> | null>(null);
-
-  const refreshSleepingModels = useCallback(() => {
-    if (sleepingModelsRequestRef.current) {
-      return sleepingModelsRequestRef.current;
-    }
-    const request = Promise.resolve()
-      .then(() => inferenceRepository.GetInferenceAvailableModels({ includeSleeping: true }))
-      .then(response => setSleepingModels((response?.data ?? []).filter(isSleepingModel)))
-      .catch(() => setSleepingModels([]))
-      .finally(() => {
-        sleepingModelsRequestRef.current = null;
-      });
-    sleepingModelsRequestRef.current = request;
-    return request;
-  }, []);
-
   // handle button click
   const handleButtonClick = e => {
     if (!isOpen) {
@@ -247,7 +234,7 @@ const AIModelButton = ({
       // the list loaded with the viewer can miss one; ask again on every open.
       void pacsAiModelsService.refreshAvailableModels();
       // Sleeping models are fetched apart: only the AI menu offers them.
-      void refreshSleepingModels();
+      void pacsAiModelsService.refreshListedModels();
       requestServerRunCheck();
     }
     setIsOpen(!isOpen);
@@ -387,6 +374,7 @@ const AIModelButton = ({
   // Wakes a sleeping model (its container starts on a GPU with room), waits
   // until api-pacs lists it as running, then runs it on the exam (managed run,
   // series chosen server-side). The bottom-right card shows "starting" meanwhile.
+  // Every refusal ends as a message and a row that shows the model's power.
   const wakeModel = async (
     model: GetInferenceAvailableModelsResponse,
     studyUID: string | null,
@@ -394,79 +382,83 @@ const AIModelButton = ({
     run: boolean,
     openWhenReady = false
   ) => {
-    const start = async (): Promise<GetInferenceAvailableModelsResponse> => {
+    const readModel = async () =>
+      (await pacsAiModelsService.refreshListedModels()).find(item => isSameModel(item, model));
+
+    const start = async (signal: AbortSignal): Promise<GetInferenceAvailableModelsResponse> => {
       if (!model.registrationId) {
         throw new globalThis.Error(t('AIMenuWakeFailed'));
       }
-      const wakeError: unknown = await inferenceRepository
+      const refusal: { errorCode?: string; message?: string } | null = await inferenceRepository
         .WakeInferenceModel(model.registrationId)
         .then(
           () => null,
           error => error ?? {}
         );
-      const wakeCode = (wakeError as { errorCode?: string } | null)?.errorCode;
-      // Asked a moment ago (from another tab): it is starting.
-      if (wakeError && wakeCode !== 'MODEL_WAKE_RATE_LIMITED') {
-        throw new globalThis.Error(
-          wakeCode === 'MODEL_WAKE_NO_GPU_CAPACITY'
-            ? t('AIMenuWakeNoGpu')
-            : (wakeError as { message?: string })?.message || t('AIMenuWakeFailed')
-        );
+      // Rate limited: someone asked a moment ago. An api-pacs without model
+      // power answers this for a model that is starting, which is no refusal.
+      let starting = false;
+      if (refusal?.errorCode === 'MODEL_WAKE_RATE_LIMITED' && !signal.aborted) {
+        const listed = await readModel();
+        starting = !listed || ['waking', 'running'].includes(modelPowerOf(listed));
+      }
+      if (refusal && !starting) {
+        const text = WAKE_REFUSALS[refusal.errorCode ?? ''];
+        throw new globalThis.Error(text ? t(text) : refusal.message || t('AIMenuWakeFailed'));
       }
       const deadline = Date.now() + WAKE_TIMEOUT_MS;
-      let running: GetInferenceAvailableModelsResponse | null = null;
-      while (!running && Date.now() < deadline) {
+      while (Date.now() < deadline) {
         await new Promise(resolve => setTimeout(resolve, WAKE_POLL_MS));
-        const list = await pacsAiModelsService.refreshAvailableModels();
-        running =
-          (list ?? []).find(
-            candidate => sameModel(candidate, model) && !isSleepingModel(candidate)
-          ) ?? null;
+        if (signal.aborted) {
+          break;
+        }
+        // Not the list of running models: that one keeps models it saw earlier,
+        // so a model that went to sleep since would look up at once.
+        const listed = await readModel();
+        if (listed && modelPowerOf(listed) === 'running') {
+          // The rest of the viewer reads that list, though.
+          void pacsAiModelsService.refreshAvailableModels();
+          return listed;
+        }
+        if (listed && modelPowerOf(listed) === 'unavailable') {
+          throw new globalThis.Error(t('AIMenuWakeFailed'));
+        }
       }
-      if (!running) {
-        throw new globalThis.Error(t('AIMenuWakeTimeout'));
-      }
-      setSleepingModels(current => current.filter(item => !sameModel(item, model)));
-      return running;
+      throw new globalThis.Error(t('AIMenuWakeTimeout'));
     };
-    const wake = wakeModelOnce(
-      wakingModelKey(model),
-      t(model.modelName),
-      start,
-      run ? (studyUID ?? '') : null
-    );
-    if (!wake) {
-      // Already starting, and nothing new to run once it is up.
-      return;
-    }
-    let running: GetInferenceAvailableModelsResponse;
-    try {
-      running = await wake.promise;
-    } catch (error) {
-      if (!wake.joined) {
-        showAlert((error as { message?: string })?.message || t('AIMenuWakeFailed'), 'error');
-        // The list may still say "waking" from an open during the attempt.
-        void refreshSleepingModels();
+
+    const runWhenUp = async (running: GetInferenceAvailableModelsResponse) => {
+      // Models a managed run cannot carry (metadata, JSON, segmentation)
+      // keep the series pop-up and its direct predict, as without waking.
+      if (!canQueueModel(running)) {
+        openRunFlow(running, studyUID);
+        return;
       }
-      return;
-    }
-    if (!run || !viewerResults) {
-      return;
-    }
-    // Models a managed run cannot carry (metadata, JSON, segmentation)
-    // keep the series pop-up and its direct predict, as without waking.
-    if (!canQueueModel(running)) {
-      openRunFlow(running, studyUID);
-      return;
-    }
-    const outcome = await tryToQueue(
-      running,
-      studyUID,
-      sectionModality,
-      openWhenReady ? 'upload-autorun' : 'wake-run'
-    );
-    if (outcome.kind === 'refused') {
-      showAlert(outcome.message, 'error');
+      const outcome = await tryToQueue(
+        running,
+        studyUID,
+        sectionModality,
+        openWhenReady ? 'upload-autorun' : 'wake-run'
+      );
+      if (outcome.kind === 'refused') {
+        showAlert(outcome.message, 'error');
+      }
+      // The viewer may have been left and opened again during the wake: the
+      // one now open finds the run through the exam's server run.
+      requestServerRunCheck();
+    };
+
+    try {
+      await wakeModelOnce({
+        model,
+        label: t(model.modelName),
+        start,
+        ...(run && viewerResults ? { run: { key: studyUID ?? '', onUp: runWhenUp } } : {}),
+      });
+    } catch (error) {
+      showAlert((error as { message?: string })?.message || t('AIMenuWakeFailed'), 'error');
+      // The list may still say "waking" from an open during the attempt.
+      void pacsAiModelsService.refreshListedModels();
     }
   };
 
@@ -546,15 +538,22 @@ const AIModelButton = ({
   const formatResultDate = (completedAt: string | null) => formatRunDateTime(completedAt);
 
   // One entry per open exam, each offering only the models of its modality.
-  // The sleeping list is fetched on every open and is authoritative: the
-  // cached running list keeps models it saw earlier, even if they stopped since.
-  const runningModels = (inferenceAvailableModels as GetInferenceAvailableModelsResponse[]).filter(
-    model => !isSleepingModel(model) && !sleepingModels.some(sleeping => sameModel(sleeping, model))
-  );
+  // The list with the models' power is read on every open and is authoritative:
+  // the cached running list keeps models it saw earlier, even if they stopped
+  // since. A model only the cache knows is busy, and stays offered.
+  const knownModels = [
+    ...new Set<GetInferenceAvailableModelsResponse>([
+      ...(inferenceAvailableModels as GetInferenceAvailableModelsResponse[]).map(
+        model => listedModels.find(listed => isSameModel(listed, model)) ?? model
+      ),
+      ...listedModels,
+    ]),
+  ];
+  const isUp = (model: GetInferenceAvailableModelsResponse) => modelPowerOf(model) === 'running';
   const uploads = useUploadedStudyUIDs(isOpen);
   const menuSections = buildAIModelMenuSections(
     selectedModalities as Parameters<typeof buildAIModelMenuSections>[0],
-    [...runningModels, ...sleepingModels],
+    [...knownModels.filter(isUp), ...knownModels.filter(model => !isUp(model))],
     uploads
   );
 
@@ -563,7 +562,7 @@ const AIModelButton = ({
   const describeSection = (section: AIModelMenuSection<GetInferenceAvailableModelsResponse>) => {
     const studyUID = section.studyInstanceUID;
     const rows = section.models.map(model =>
-      describeModelRow(model, studyUID, { viewerResults, waking, serverRun })
+      describeModelRow(model, studyUID, { viewerResults, waking, serverRuns })
     );
     const studyService = viewerResults?.getStudyServiceResults?.(studyUID) ?? [];
     return {
@@ -612,18 +611,24 @@ const AIModelButton = ({
     row.section === 'run' && canQueueModel(row.model) && modelRowAllows(row.state, 'run');
   const isTicked = (row: MenuModelRow) => isTickable(row) && !!checkedModels[row.key];
 
-  // A model of the server run has just finished: its result is read once, so
-  // the row can offer it. (Runs of this viewer are followed by the provider.)
+  // A model of a server run has finished and its result is not listed yet (the
+  // two are stored one after the other): ask again a few times, so the row can
+  // offer it. Runs of this viewer are followed by the provider.
   const finishedWithoutResult = sectionInfo
     .flatMap(info => info.rows)
     .filter(row => row.state === 'done' && !row.latest)
     .map(row => row.key)
     .join('\n');
+  const refreshLatestResultsRef = useRef(viewerResults?.refreshLatestResults);
+  refreshLatestResultsRef.current = viewerResults?.refreshLatestResults;
   useEffect(() => {
-    if (isOpen && finishedWithoutResult) {
-      void viewerResults?.refreshLatestResults();
+    if (!isOpen || !finishedWithoutResult) {
+      return undefined;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const timers = MISSING_RESULT_RETRY_MS.map(delay =>
+      window.setTimeout(() => void refreshLatestResultsRef.current?.(), delay)
+    );
+    return () => timers.forEach(timer => window.clearTimeout(timer));
   }, [isOpen, finishedWithoutResult]);
 
   // The series pop-up lists the exam's loaded series: an exam only on the PACS
@@ -662,7 +667,7 @@ const AIModelButton = ({
     viewNewestRun: onRow(row => openRowResult(row.newer)),
     askRerun: rowKey => setConfirmRunModelKey(rowKey),
     confirmRerun: onRow(({ model, studyUID }) => {
-      if (isSleepingModel(model)) {
+      if (needsWake(model)) {
         setConfirmRunModelKey(null);
         setIsOpen(false);
         void wakeModel(model, studyUID, selectedInfo?.section.modality ?? '', true);
@@ -712,7 +717,7 @@ const AIModelButton = ({
         version={model.version}
         outputMode={model.outputMode}
         queueable={canQueueModel(model)}
-        asleep={isSleepingModel(model)}
+        asleep={needsWake(model)}
         checked={isTicked(row)}
         confirming={confirmRunModelKey === row.key}
         hasLatest={!!latest}
@@ -749,30 +754,36 @@ const AIModelButton = ({
           return;
         }
       }
-      for (const model of models.filter(isSleepingModel)) {
+      for (const model of models.filter(needsWake)) {
         void wakeModel(model, studyUID, selectedInfo.section.modality, true);
       }
       // Each model is tried: one that is refused never stops the others.
-      const failedKeys: Record<string, boolean> = {};
+      const handled = new Set(ticked.filter(row => needsWake(row.model)).map(row => row.key));
       const messages = new Set<string>();
-      let alreadyActive = false;
-      for (const { model, key } of ticked.filter(row => !isSleepingModel(row.model))) {
+      let stayOpen = false;
+      for (const { model, key } of ticked.filter(row => !needsWake(row.model))) {
         const outcome = await tryToQueue(model, studyUID, selectedInfo.section.modality);
-        if (outcome.kind === 'fallback') {
-          return;
-        }
-        if (outcome.kind === 'active') {
-          alreadyActive = true;
-        } else if (outcome.kind === 'refused') {
-          failedKeys[key] = true;
+        if (outcome.kind === 'refused') {
           messages.add(outcome.message);
+          stayOpen = true;
+          continue;
         }
+        handled.add(key);
+        if (outcome.kind === 'fallback') {
+          // The series pop-up has opened for this model; the others wait.
+          stayOpen = false;
+          break;
+        }
+        stayOpen = stayOpen || outcome.kind === 'active';
       }
       messages.forEach(message => showAlert(message, 'error'));
-      // A model that could not be started stays ticked. One that was already
-      // running shows it on its row, so the menu stays open for both.
-      setCheckedModels(failedKeys);
-      if (!alreadyActive && !messages.size) {
+      // A model that could not be started stays ticked, and so do the ticks on
+      // other exams. One that was already running shows it on its row, so the
+      // menu stays open for both.
+      setCheckedModels(current =>
+        Object.fromEntries(Object.entries(current).filter(([key]) => !handled.has(key)))
+      );
+      if (!stayOpen) {
         setIsOpen(false);
       }
     } catch (error) {
@@ -793,7 +804,7 @@ const AIModelButton = ({
       return;
     }
     autoRunStudyRef.current = grantedStudyUID;
-    void refreshSleepingModels().finally(() => setAutoRunReady(true));
+    void pacsAiModelsService.refreshListedModels().finally(() => setAutoRunReady(true));
     // No model fits the exam (or the viewer never lists it): say so once.
     const timer = window.setTimeout(() => {
       if (autoRunStudyRef.current) {
@@ -838,6 +849,8 @@ const AIModelButton = ({
     const seen = new Set<string>();
     const runs = sections.flatMap(info =>
       info.runnable
+        // A model someone else is waking joins that wake.
+        .filter(row => modelRowAllows(row.state, 'run') || row.state === 'waking')
         .map(row => row.model)
         .filter(model => canQueueModel(model))
         .filter(model => {
@@ -870,7 +883,7 @@ const AIModelButton = ({
     );
     void (async () => {
       for (const { model, modality } of runs) {
-        if (isSleepingModel(model)) {
+        if (needsWake(model)) {
           void wakeModel(model, studyUID, modality, true, true);
           continue;
         }

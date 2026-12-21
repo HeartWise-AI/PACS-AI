@@ -68,10 +68,13 @@ export interface AIModelMenuRowProps {
   actions: ModelRowActions;
 }
 
-const PROGRESS_TEXT: Partial<Record<ModelRowState, string>> = {
+// Shown instead of the controls while the state offers none.
+const STATE_TEXT: Partial<Record<ModelRowState, string>> = {
   waking: 'AIMenuWaking',
   queued: 'RunningJobsStateQueued',
   running: 'ViewerRunInProgress',
+  idle_stopping: 'AIMenuGoingToSleep',
+  unavailable: 'AIMenuUnavailable',
 };
 
 function AIModelMenuRow({
@@ -95,7 +98,9 @@ function AIModelMenuRow({
   const { t } = useTranslation('AIModelButton');
   const label = `${modelName} (${version}-${outputMode})`;
   const canRun = modelRowAllows(state, 'run');
-  const progress = PROGRESS_TEXT[state];
+  const stateText = STATE_TEXT[state];
+  // Something is happening that will end by itself.
+  const busy = state !== 'unavailable' && state !== 'idle_stopping';
   const title = (
     <span className="flex min-w-0 items-center gap-1.5">
       <span className="truncate text-[13px] font-semibold">{t(modelName)}</span>
@@ -126,7 +131,7 @@ function AIModelMenuRow({
           className="ml-auto whitespace-nowrap text-xs text-[#B8CCEA]"
           role="status"
         >
-          {progress && t(progress)}
+          {stateText && t(stateText)}
         </span>
       </li>
     );
@@ -231,6 +236,14 @@ function AIModelMenuRow({
                 {t('ViewerViewLatestRun', { date: formatRunDateTime(newerCompletedAt) })}
               </button>
             )}
+            {state === 'done' && !hasLatest && (
+              <span
+                className="py-1 text-xs text-[#B8CCEA]"
+                data-testid="ai-menu-result-pending"
+              >
+                {t('AIMenuResultPending')}
+              </span>
+            )}
             {canRun ? (
               <button
                 type="button"
@@ -244,8 +257,8 @@ function AIModelMenuRow({
                 className="flex items-center gap-1.5 whitespace-nowrap px-1 py-1 text-xs text-[#B8CCEA]"
                 role="status"
               >
-                <Spinner />
-                {progress && t(progress)}
+                {busy && <Spinner />}
+                {stateText && t(stateText)}
               </span>
             )}
           </div>
@@ -256,7 +269,6 @@ function AIModelMenuRow({
 
   // A compatible model without a result: tick it to run with the others, or
   // choose its series first (the series pop-up).
-  const waking = state === 'waking';
   return (
     <li
       className={`flex min-h-[40px] items-center gap-2.5 rounded-lg px-3 ${
@@ -277,14 +289,14 @@ function AIModelMenuRow({
       <span className="min-w-0 flex-1">
         {title}
         {lastRunFailed}
-        {waking ? (
+        {stateText ? (
           <span
             className="flex items-center gap-1 text-[11px] text-[#B8C4E8]"
             role="status"
-            data-testid="ai-menu-waking"
+            data-testid={`ai-menu-${state}`}
           >
-            <Spinner />
-            {t('AIMenuWaking')}
+            {busy && <Spinner />}
+            {t(stateText)}
           </span>
         ) : state === 'sleeping' ? (
           <span
@@ -302,7 +314,7 @@ function AIModelMenuRow({
         )}
       </span>
       <span className="shrink-0 text-[10px] text-[#8E968D]">{outputMode}</span>
-      {waking || state === 'sleeping' ? (
+      {!canRun || state === 'sleeping' ? (
         <button
           type="button"
           className="flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#3D5275] px-2 text-xs text-[#C9D8F2] hover:bg-white/10 disabled:opacity-30"

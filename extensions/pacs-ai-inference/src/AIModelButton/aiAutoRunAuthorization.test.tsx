@@ -453,6 +453,7 @@ test('an armed link wakes a sleeping model and then queues it; aiAutoRun=1 does 
   await act(async () => {
     await jest.advanceTimersByTimeAsync(0);
   });
+  mockHttp.sleepingModels = mockHttp.runningAfterWake;
   await act(async () => {
     await jest.advanceTimersByTimeAsync(5_000);
   });

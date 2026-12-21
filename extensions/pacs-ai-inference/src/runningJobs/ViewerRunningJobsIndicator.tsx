@@ -13,7 +13,7 @@ import {
 import { publishStudyGrowing } from '../studyRefresh/studyGrowingStore';
 import { RunningJobsIndicator } from './RunningJobsIndicator';
 import { pendingRunRowId, RUNNING_JOBS_LINGER_MS, selectRunningJobs } from './runningJobsModel';
-import { publishServerRun, useServerRunCheckRequests } from './serverRunStore';
+import { publishServerRuns, useServerRunCheckRequests } from './serverRunStore';
 import { useWakingModels, wakingModelRows } from './wakingModelsStore';
 import type { RunningJobRow } from './types';
 import {
@@ -23,12 +23,16 @@ import {
 } from './useRunningJobsCancel';
 import { useRunningJobsCardState } from './useRunningJobsCardState';
 import {
-  useStudyProcessingRunPoll,
+  IDLE,
+  useStudyProcessingRuns,
   type StudyProcessingRunPollRepository,
 } from './useStudyProcessingRunPoll';
 
 export interface ViewerRunningJobsIndicatorProps {
   studyInstanceUID: string | null;
+  // Every open exam, the one above included: the AI menu lists them all. The
+  // card itself shows the server run of `studyInstanceUID` only.
+  studyInstanceUIDs?: readonly string[];
   pendingRuns: PendingViewerModelRun[];
   pendingRunStatuses?: ReadonlyMap<PendingViewerModelRun, ViewerModelRunStatus>;
   endedRuns?: EndedViewerModelRun[];
@@ -68,6 +72,7 @@ function useSecondTick(active: boolean): void {
  */
 export function ViewerRunningJobsIndicator({
   studyInstanceUID,
+  studyInstanceUIDs,
   pendingRuns,
   pendingRunStatuses,
   endedRuns,
@@ -84,8 +89,11 @@ export function ViewerRunningJobsIndicator({
   const inferenceProcessing = useOptionalInferenceProcessing();
   const [cancelAttempts, setCancelAttempts] = useState(0);
   const menuChecks = useServerRunCheckRequests();
-  const processing = useStudyProcessingRunPoll({
-    studyInstanceUID,
+  const processingRuns = useStudyProcessingRuns({
+    studyInstanceUIDs: [
+      ...(studyInstanceUID ? [studyInstanceUID] : []),
+      ...(studyInstanceUIDs ?? []),
+    ],
     enabled:
       !!inferenceProcessing?.canViewStudyProcessing &&
       !!inferenceProcessing?.canUseStudyProcessingREST,
@@ -96,6 +104,8 @@ export function ViewerRunningJobsIndicator({
     // the AI menu opens.
     refreshKey: `${pendingRuns.filter(run => !run.runId).length}:${cancelAttempts}:${menuChecks}`,
   });
+
+  const processing = processingRuns.get(studyInstanceUID?.trim() ?? '') ?? IDLE;
 
   // The study browser's refresh button hints that images may still be
   // arriving; it reads this instead of polling anything itself.
@@ -109,9 +119,12 @@ export function ViewerRunningJobsIndicator({
     return () => publishStudyGrowing(studyInstanceUID, false);
   }, [studyInstanceUID, studyGrowing]);
 
-  // The AI menu shows the models this run computes; it reads them from here.
-  useEffect(() => publishServerRun(processing.run), [processing.run]);
-  useEffect(() => () => publishServerRun(null), []);
+  // The AI menu shows the models these runs compute; it reads them from here.
+  useEffect(
+    () => publishServerRuns([...processingRuns.values()].flatMap(({ run }) => (run ? [run] : []))),
+    [processingRuns]
+  );
+  useEffect(() => () => publishServerRuns([]), []);
 
   const waking = useWakingModels();
   const now = Date.now();

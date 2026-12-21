@@ -435,6 +435,34 @@ describe('viewer results repository', () => {
     );
   });
 
+  test('finds the newest run of the study that computes a model', async () => {
+    const http = client();
+    const run = (runNumber: number, modelName: string) => ({
+      runId: `run-${runNumber}`,
+      runNumber,
+      executions: [
+        { executionId: `other-${runNumber}`, modelName: 'Other' },
+        { executionId: `execution-${runNumber}`, modelName },
+      ],
+    });
+    http.get.mockResolvedValue({
+      data: {
+        success: true,
+        data: { runs: [run(1, 'DeepCORO'), run(3, 'DeepCORO'), run(4, 'PanEcho')] },
+      },
+    });
+    const repository = createViewerResultsRepository(http);
+    expect(await repository.findModelRun!('1.2.3', 'DeepCORO')).toEqual({
+      runId: 'run-3',
+      executionId: 'execution-3',
+    });
+    expect(http.get).toHaveBeenCalledWith(
+      '/v1/inference/worklist/studies/1.2.3/runs?limit=25&offset=0',
+      { timeout: 30_000 }
+    );
+    expect(await repository.findModelRun!('1.2.3', 'Unknown')).toBeNull();
+  });
+
   test('reports run status request failures with their status', async () => {
     const http = client();
     http.get.mockRejectedValue(httpError(404, 'MISSING_RECORD'));

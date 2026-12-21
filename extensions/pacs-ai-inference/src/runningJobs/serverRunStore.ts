@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from 'react';
+import { isActiveRunStatus, runStatusFromExecution } from '@pacs-ai/extension-core/src/runStatus';
 import type { ProcessingRun } from '@pacs-ai/extension-core/src/studyProcessing/types';
 
-// The study's server processing run (automatic, or another user's), model by
-// model. The running-jobs indicator already polls that run and publishes it
-// here, so the AI menu can show which models it is computing without polling
-// anything itself. Listeners hear about real changes only, not every poll.
+// The server processing run (automatic, or another user's) of each open exam,
+// model by model. The running-jobs indicator already polls those runs and
+// publishes them here, so the AI menu can show which models they compute
+// without polling anything itself. Listeners hear about real changes only,
+// not every poll.
 
 export interface ServerModelRun {
   executionId: string;
@@ -12,7 +14,8 @@ export interface ServerModelRun {
   modelVersion: string | null;
   // The backend's execution status.
   status: string;
-  completedAt: string | null;
+  // When it ended; null while it has not, or when the backend does not say.
+  endedAt: string | null;
 }
 
 export interface ServerRun {
@@ -22,22 +25,15 @@ export interface ServerRun {
   models: ServerModelRun[];
 }
 
-let current: { run: ServerRun; signature: string } | null = null;
+// By study instance UID.
+export type ServerRuns = ReadonlyMap<string, ServerRun>;
+
+let current: ServerRuns = new Map();
+let signature = '[]';
 const listeners = new Set<() => void>();
 
-function emit() {
-  listeners.forEach(listener => listener());
-}
-
-export function publishServerRun(run: ProcessingRun | null | undefined): void {
-  if (!run) {
-    if (current) {
-      current = null;
-      emit();
-    }
-    return;
-  }
-  const next: ServerRun = {
+function toServerRun(run: ProcessingRun): ServerRun {
+  return {
     studyInstanceUID: run.studyInstanceUID,
     runId: run.id,
     active: run.phase !== 'TERMINAL',
@@ -46,19 +42,27 @@ export function publishServerRun(run: ProcessingRun | null | undefined): void {
       modelName: execution.modelName,
       modelVersion: execution.modelVersion ?? null,
       status: execution.status,
-      completedAt: execution.completedAt ?? null,
+      // A failed execution often carries no completion time.
+      endedAt: isActiveRunStatus(runStatusFromExecution(execution.status))
+        ? null
+        : (execution.completedAt ?? execution.updatedAt ?? null),
     })),
   };
-  const signature = JSON.stringify(next);
-  if (current?.signature === signature) {
-    return;
-  }
-  current = { run: next, signature };
-  emit();
 }
 
-export function getServerRun(): ServerRun | null {
-  return current?.run ?? null;
+export function publishServerRuns(runs: ProcessingRun[]): void {
+  const next = runs.map(toServerRun);
+  const nextSignature = JSON.stringify(next);
+  if (nextSignature === signature) {
+    return;
+  }
+  signature = nextSignature;
+  current = new Map(next.map(run => [run.studyInstanceUID, run]));
+  listeners.forEach(listener => listener());
+}
+
+export function getServerRuns(): ServerRuns {
+  return current;
 }
 
 function subscribe(listener: () => void): () => void {
@@ -66,11 +70,11 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function useServerRun(): ServerRun | null {
-  return useSyncExternalStore(subscribe, getServerRun, getServerRun);
+export function useServerRuns(): ServerRuns {
+  return useSyncExternalStore(subscribe, getServerRuns, getServerRuns);
 }
 
-// Opening the AI menu asks the indicator for one more look at the study's run:
+// Opening the AI menu asks the indicator for one more look at the exams' runs:
 // it only polls while it knows of an active one, so a run that started after
 // the viewer opened would otherwise stay unknown.
 let checkRequests = 0;

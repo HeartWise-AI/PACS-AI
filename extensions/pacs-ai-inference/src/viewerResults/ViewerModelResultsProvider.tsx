@@ -517,6 +517,7 @@ export function ViewerModelResultsProvider({
               ? [...seriesInstanceUIDs]
               : null
             : undefined,
+          ...(runId ? {} : { adopted: true }),
           ...(openWhenReady ? { openWhenReady: true } : {}),
         };
         setPendingRuns(current => [
@@ -618,14 +619,42 @@ export function ViewerModelResultsProvider({
     [beginManagedRun, settleForegroundRun]
   );
 
+  // A run that was already active when it was requested (409) comes without
+  // ids. Its ids are looked up once, so it is followed to its end like any
+  // other: otherwise a failed or skipped one would look active until it times
+  // out. Returns the pending runs as they now are.
+  const identifyAdoptedRuns = useCallback(async () => {
+    const identified = new Map<PendingViewerModelRun, PendingViewerModelRun>();
+    await Promise.all(
+      pendingRunsRef.current
+        .filter(run => !run.runId)
+        .map(async run => {
+          // Not found or not readable this time: tried again on the next poll.
+          const found = await repository
+            .findModelRun?.(run.studyInstanceUID, run.modelName)
+            .catch(() => null);
+          if (found) {
+            identified.set(run, { ...run, ...found });
+          }
+        })
+    );
+    if (identified.size) {
+      const replace = (runs: PendingViewerModelRun[]) =>
+        runs.map(run => identified.get(run) ?? run);
+      pendingRunsRef.current = replace(pendingRunsRef.current);
+      setPendingRuns(replace);
+    }
+    return pendingRunsRef.current;
+  }, [repository]);
+
   const pollPendingRuns = useCallback(async () => {
-    const pending = pendingRunsRef.current;
-    if (!pending.length || pollInFlight.current) {
+    if (!pendingRunsRef.current.length || pollInFlight.current) {
       return;
     }
 
     pollInFlight.current = true;
     try {
+      const pending = await identifyAdoptedRuns();
       const studies = [...new Set(pending.map(run => run.studyInstanceUID))];
       const resultsByStudy = new Map<string, ViewerModelResult[]>();
       const loadStudyResults = async (uid: string) => {
@@ -816,7 +845,7 @@ export function ViewerModelResultsProvider({
     } finally {
       pollInFlight.current = false;
     }
-  }, [alert, loadExam, maxPendingMs, repository, settleForegroundRun, t]);
+  }, [alert, identifyAdoptedRuns, loadExam, maxPendingMs, repository, settleForegroundRun, t]);
 
   // Poll faster while the user is waiting on a run in the series pop-up.
   const activePollIntervalMs = foregroundRunActive
@@ -1133,6 +1162,7 @@ export function ViewerModelResultsProvider({
       )}
       <ViewerRunningJobsIndicator
         studyInstanceUID={studyInstanceUID}
+        studyInstanceUIDs={openStudyUIDs}
         pendingRuns={pendingRuns}
         pendingRunStatuses={pendingRunStatuses}
         endedRuns={endedRuns}

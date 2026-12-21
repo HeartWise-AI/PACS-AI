@@ -293,7 +293,8 @@ export function selectRunningJobs({
         runningModelNames: [],
         result: null,
         // Never offered once the model is computing, whatever is reported.
-        ...(run.runId && state === 'queued' && status?.cancellable === true
+        // An adopted run is someone else's and may compute other models too.
+        ...(run.runId && !run.adopted && state === 'queued' && status?.cancellable === true
           ? { cancelRunId: run.runId }
           : {}),
       });
@@ -310,7 +311,9 @@ export function selectRunningJobs({
     // once, as its model row. A viewer run whose ids are unknown (it was
     // already active) is the study's single-model viewer run.
     const shownAsModelRow =
-      viewerRunIds.includes(processingRun.id) ||
+      (viewerRunIds.includes(processingRun.id) &&
+        // One model of an automatic run can be followed as a viewer run too.
+        (processingRun.trigger === 'VIEWER_REQUEST' || processingRun.expectedModels <= 1)) ||
       (processingRun.trigger === 'VIEWER_REQUEST' &&
         studyPendingRuns.some(run => !run.runId) &&
         processingRun.expectedModels <= 1);

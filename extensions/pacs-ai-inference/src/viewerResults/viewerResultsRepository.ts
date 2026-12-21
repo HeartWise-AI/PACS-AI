@@ -47,6 +47,12 @@ export interface ViewerResultsRepository {
   loadJobResult?(result: ViewerModelResult): Promise<ModelExecutionResult>;
   runModel(request: RunViewerModelRequest): Promise<ViewerModelRun>;
   loadRunStatus(runId: string): Promise<ViewerModelRunStatus>;
+  // The newest run of the study that computes the model, whoever asked for it;
+  // null when none is listed. Optional so that older test doubles keep working.
+  findModelRun?(
+    studyInstanceUID: string,
+    modelName: string
+  ): Promise<{ runId: string; executionId: string } | null>;
   // Run labels (PACS-447). Each returns the run's labels after the change.
   // Optional so that older test doubles and backends keep working.
   addRunLabel?(run: ViewerModelResult, label: string): Promise<string[]>;
@@ -427,6 +433,34 @@ export function createViewerResultsRepository(
         throw requestError(error, 'Unable to load the labels.');
       }
       return mapRunLabels(isRecord(body) ? body.labels : null) ?? [];
+    },
+
+    async findModelRun(studyInstanceUID: string, modelName: string) {
+      const uid = encodedIdentifier(studyInstanceUID, 'Study Instance UID');
+      let body: unknown;
+      try {
+        const response = await client.get<unknown>(
+          `/v1/inference/worklist/studies/${uid}/runs?limit=25&offset=0`,
+          pollOptions
+        );
+        body = unwrap(response.data);
+      } catch (error: unknown) {
+        throw requestError(error, 'Unable to load the runs of the study.');
+      }
+      const runs = isRecord(body) && Array.isArray(body.runs) ? body.runs.filter(isRecord) : [];
+      const matches = runs.flatMap(run => {
+        const executions = Array.isArray(run.executions) ? run.executions.filter(isRecord) : [];
+        const execution = executions.find(
+          item => optionalString(item.modelName)?.trim() === modelName.trim()
+        );
+        const runId = optionalString(run.runId);
+        const executionId = optionalString(execution?.executionId);
+        return runId && executionId
+          ? [{ runId, executionId, runNumber: Number(run.runNumber) || 0 }]
+          : [];
+      });
+      const newest = matches.sort((left, right) => right.runNumber - left.runNumber)[0];
+      return newest ? { runId: newest.runId, executionId: newest.executionId } : null;
     },
 
     async loadRunStatus(runId: string): Promise<ViewerModelRunStatus> {
