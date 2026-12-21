@@ -119,6 +119,24 @@ describe('useStudyRetrieve', () => {
       0,
       'retrieveFailed',
     ],
+    [
+      'the job failed at progress 100',
+      { loadJobs: async () => [{ id: 'a', progress: 100, state: 'Failure' }] },
+      'PACS',
+      0,
+      'retrieveFailed',
+    ],
+    [
+      'the PACS sources cannot be listed',
+      {
+        loadModalities: async () => {
+          throw {};
+        },
+      },
+      null,
+      0,
+      'unavailable',
+    ],
     ['no modality is selected', {}, null, 0, 'noSource'],
     [
       'the job status cannot be read',
@@ -214,16 +232,22 @@ describe('useStudyRetrieve', () => {
     expect(h.onOpen).not.toHaveBeenCalled();
   });
 
-  test('a refused session is reported and never opens the viewer', async () => {
-    const h = setup({
-      retrieveStudy: async () => {
-        throw { errorCode: 'UNAUTHORIZED_ACCESS', message: 'Unauthorized' };
-      },
-      isStored: async () => true,
+  test.each<[string, string | null]>([
+    ['loadModalities', null],
+    ['retrieveStudy', 'PACS'],
+    ['loadJobs', 'PACS'],
+  ])('a session refused by %s is reported and never opens the viewer', async (call, modalityId) => {
+    const refuse = jest.fn(async () => {
+      throw { errorCode: 'UNAUTHORIZED_ACCESS', message: 'Unauthorized' };
     });
+    const h = setup({ [call]: refuse, isStored: async () => true }, modalityId);
     await h.start();
+    await elapse(5_000);
+    expect(refuse).toHaveBeenCalledTimes(1);
+    expect(h.onUnauthorized).toHaveBeenCalledTimes(1);
     expect(h.onUnauthorized).toHaveBeenCalledWith('Unauthorized');
     expect(h.result.current.phase).toEqual({ status: 'failed', reason: 'retrieveFailed' });
     expect(h.onOpen).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(0);
   });
 });

@@ -82,33 +82,33 @@ export function useStudyRetrieve(
         // The viewer's "Refresh study from PACS" retrieves from the same modality.
         rememberStudySourceModality(studyInstanceUID, modalityId);
         const api = createRepositoryRef.current(signal);
+        // A refused session ends the run, whichever request it answers.
+        const guarded = async <T>(request: Promise<T>): Promise<T> => {
+          try {
+            return await request;
+          } catch (error: unknown) {
+            const { errorCode, message } = (error ?? {}) as {
+              errorCode?: string;
+              message?: string;
+            };
+            if (!signal.aborted && errorCode === APIErrorCode.UNAUTHORIZED_ACCESS) {
+              controller.abort();
+              fail({ type: 'fail', reason: 'retrieveFailed' });
+              onUnauthorized(message ?? '');
+            }
+            throw error;
+          }
+        };
         const outcome = await prepareStudyForViewer({
           studyInstanceUID,
           repository: {
-            ...api,
             // The selected modality is the source: no need to list them.
             loadModalities: modalityId
               ? async () => ({ [modalityId]: {} })
-              : () => api.loadModalities(),
-            retrieveStudy: async request => {
-              try {
-                return await api.retrieveStudy(request);
-              } catch (error: unknown) {
-                const { errorCode, message } = (error ?? {}) as {
-                  errorCode?: string;
-                  message?: string;
-                };
-                if (!signal.aborted && errorCode === APIErrorCode.UNAUTHORIZED_ACCESS) {
-                  controller.abort();
-                  fail({ type: 'fail', reason: 'retrieveFailed' });
-                  onUnauthorized(message ?? '');
-                }
-                throw error;
-              }
-            },
-            // When the store cannot be asked either, say so here rather than
-            // open a viewer that cannot load the study.
-            isStored: uid => api.isStored(uid).catch(() => false),
+              : () => guarded(api.loadModalities()),
+            retrieveStudy: request => guarded(api.retrieveStudy(request)),
+            loadJobs: jobIds => guarded(api.loadJobs(jobIds)),
+            isStored: uid => api.isStored(uid),
           },
           onProgress: percent => {
             if (!signal.aborted) {

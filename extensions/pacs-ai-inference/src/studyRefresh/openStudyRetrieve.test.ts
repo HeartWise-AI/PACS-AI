@@ -1,3 +1,4 @@
+import Api from '@pacs-ai/extension-core/src/pacsAPIAxios';
 import {
   createOpenStudyRepository,
   isStudyInLocalStore,
@@ -5,6 +6,8 @@ import {
   type OpenStudyRepository,
 } from './openStudyRetrieve';
 import { STUDY_SOURCE_MODALITY_STORAGE_KEY } from './sourceModality';
+
+jest.mock('@pacs-ai/extension-core/src/pacsAPIAxios');
 
 const UID = '1.2.840.10008.1';
 
@@ -304,6 +307,79 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
     expect(blind.loadJobs).toHaveBeenCalledTimes(3);
   });
 
+  it.each([true, false])(
+    'a job that failed at progress 100 is a failure (openOnFirstSeries %s)',
+    async openOnFirstSeries => {
+      const failed = repository({
+        retrieveStudy: jest.fn(async () => [{ id: 'a', order: 0 }]),
+        loadJobs: jest.fn(async () => [{ id: 'a', progress: 100, state: 'Failure' }]),
+      });
+      expect(
+        await prepareStudyForViewer({
+          studyInstanceUID: UID,
+          repository: failed,
+          openOnFirstSeries,
+          wait: noWait,
+          sessionStorage: memory(),
+          localStorage: memory(),
+        })
+      ).toEqual({ status: 'failed', reason: 'retrieveFailed' });
+      expect(failed.isStored).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('waits for success at progress 100 and hands over only the jobs still moving', async () => {
+    const first = (state: string) => [
+      { id: 'a', progress: 100, state },
+      { id: 'b', progress: 100, state: 'Failure' },
+      { id: 'c', progress: 100, state: 'Running' },
+    ];
+    const repo = repository({
+      retrieveStudy: jest.fn(async () => [
+        { id: 'a', order: 0 },
+        { id: 'b', order: 1 },
+        { id: 'c', order: 2 },
+      ]),
+      loadJobs: jest
+        .fn()
+        .mockResolvedValueOnce(first('Running'))
+        .mockResolvedValueOnce(first('Paused'))
+        .mockResolvedValue(first('Success')),
+    });
+    expect(
+      await prepareStudyForViewer({
+        studyInstanceUID: UID,
+        repository: repo,
+        wait: noWait,
+        sessionStorage: memory(),
+        localStorage: memory(),
+      })
+    ).toEqual({ status: 'open', remainingJobIds: ['c'], modalityId: 'PACS_QUERY' });
+    expect(repo.loadJobs).toHaveBeenCalledTimes(3);
+  });
+
+  it('an outage ends in unavailable, not in a viewer that cannot load the study', async () => {
+    const down = jest.fn(async () => {
+      throw new Error('502');
+    });
+    const open = (overrides: Partial<OpenStudyRepository>) =>
+      prepareStudyForViewer({
+        studyInstanceUID: UID,
+        repository: repository({ isStored: down, ...overrides }),
+        wait: noWait,
+        sessionStorage: memory(),
+        localStorage: memory(),
+      });
+    expect(
+      await open({ retrieveStudy: async () => [{ id: 'a', order: 0 }], loadJobs: down })
+    ).toEqual({ status: 'failed', reason: 'unavailable' });
+    // The PACS sources cannot be listed: that is not "no source is set up".
+    expect(await open({ loadModalities: down })).toEqual({
+      status: 'failed',
+      reason: 'unavailable',
+    });
+  });
+
   it('sends no further request once cancelled', async () => {
     let cancelled = false;
     const polling = repository({
@@ -370,7 +446,9 @@ describe('the api-pacs calls', () => {
       GetJobsInfo: jest.fn(async () => ({ data: [] })),
     };
     const { signal } = new AbortController();
-    const repo = createOpenStudyRepository(api as never, async () => true, signal);
+    const get = jest.fn(async () => ({ data: [] }));
+    (Api as jest.Mock).mockReturnValue({ get });
+    const repo = createOpenStudyRepository(api as never, undefined, signal);
     await repo.loadModalities();
     await repo.retrieveStudy({ modalityId: 'A', studyInstanceUID: UID });
     await repo.loadJobs(['j1']);
@@ -381,6 +459,9 @@ describe('the api-pacs calls', () => {
       bounded
     );
     expect(api.GetJobsInfo).toHaveBeenCalledWith({ jobIds: ['j1'] }, bounded);
+    // The default local store lookup.
+    expect(await repo.isStored(UID)).toBe(false);
+    expect(get).toHaveBeenCalledWith(expect.any(String), expect.objectContaining(bounded));
   });
 
   it('asks the local store with a study-level QIDO and needs the exact UID back', async () => {

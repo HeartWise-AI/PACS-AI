@@ -8,6 +8,7 @@
 import {
   RETRIEVE_JOBS_POLL_INTERVAL_MS,
   RETRIEVE_JOBS_TIMEOUT_MS,
+  isRetrieveJobFinished,
   summarizeRetrieveJobs,
   type RetrieveJobInfo,
 } from './retrieveJobs';
@@ -18,12 +19,6 @@ export interface RetrieveJobRef {
 }
 
 const SUCCESS_STATE = 'Success';
-const FAILURE_STATE = 'Failure';
-
-// A job that will not move any more series: succeeded or failed.
-function isJobFinished(job: RetrieveJobInfo): boolean {
-  return job.state === FAILURE_STATE || job.state === SUCCESS_STATE || job.progress === 100;
-}
 
 /**
  * The jobs that must finish before the viewer can open: the first series.
@@ -227,7 +222,7 @@ export async function followPendingRetrieve({
       const summary = summarizeRetrieveJobs(jobs);
       // A failed job does not stop the others: follow them until every job
       // has ended, then show what arrived.
-      if (summary.done || (jobs.length > 0 && jobs.every(isJobFinished))) {
+      if (summary.done || (jobs.length > 0 && jobs.every(isRetrieveJobFinished))) {
         await safeReload();
         return summary.failed ? 'failed' : 'done';
       }

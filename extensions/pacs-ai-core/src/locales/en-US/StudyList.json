@@ -382,7 +382,7 @@
   "OpenStudyNoSource": "This study is no longer stored on this server and no PACS source is set up to retrieve it. Choose a DICOM modality in the study list, then try again.",
   "OpenStudyRetrieveFailed": "The study could not be retrieved from the PACS.",
   "OpenStudyTimedOut": "Retrieving the study from the PACS is taking too long.",
-  "OpenStudyUnavailable": "PACS-AI could not check the progress of the retrieval. Please try again in a moment.",
+  "OpenStudyUnavailable": "PACS-AI did not get an answer from the server. Please try again in a moment.",
   "RetrieveStudyFailed": "The study was not opened",
   "RetrieveStudyCancel": "Cancel",
   "RetrieveStudyClose": "Close",

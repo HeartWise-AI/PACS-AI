@@ -373,7 +373,7 @@
   "OpenStudyNoSource": "Cette étude n'est plus stockée sur ce serveur et aucune source PACS n'est configurée pour la récupérer. Choisissez une modalité DICOM dans la liste des études, puis réessayez.",
   "OpenStudyRetrieveFailed": "L'étude n'a pas pu être récupérée depuis le PACS.",
   "OpenStudyTimedOut": "La récupération de l'étude depuis le PACS prend trop de temps.",
-  "OpenStudyUnavailable": "PACS-AI n'a pas pu vérifier la progression de la récupération. Veuillez réessayer dans un instant.",
+  "OpenStudyUnavailable": "PACS-AI n'a pas reçu de réponse du serveur. Veuillez réessayer dans un instant.",
   "RetrieveStudyFailed": "L'étude n'a pas été ouverte",
   "RetrieveStudyCancel": "Annuler",
   "RetrieveStudyClose": "Fermer",

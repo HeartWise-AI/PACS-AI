@@ -16,6 +16,7 @@ import { Error as APIErrorCode } from '@pacs-ai/extension-core/src/api/dto';
 import {
   RETRIEVE_JOBS_POLL_INTERVAL_MS,
   RETRIEVE_JOBS_TIMEOUT_MS,
+  isRetrieveJobFinished,
   summarizeRetrieveJobs,
   type RetrieveJobInfo,
 } from './retrieveJobs';
@@ -117,7 +118,7 @@ export type OpenStudyFailure =
   | 'noSource'
   // The PACS refused or could not be reached, and the local store does not have it.
   | 'retrieveFailed'
-  // The progress of the retrieve could not be read.
+  // The PACS sources or the progress of the retrieve could not be read.
   | 'unavailable'
   | 'timedOut';
 
@@ -178,8 +179,8 @@ export async function prepareStudyForViewer({
     try {
       stored = await repository.isStored(studyInstanceUID);
     } catch (error: unknown) {
-      // Cannot tell: let the viewer try, it shows its own message if needed.
-      stored = true;
+      // The viewer loads the study from the same store: it could not open it.
+      stored = false;
     }
     if (isCancelled()) {
       return { status: 'cancelled' };
@@ -189,9 +190,17 @@ export async function prepareStudyForViewer({
       : { status: 'failed', reason };
   };
 
+  let modalitiesUnreadable = false;
   const resolved = await resolveSourceModality({
     studyInstanceUID,
-    loadModalities: repository.loadModalities,
+    loadModalities: async () => {
+      try {
+        return await repository.loadModalities();
+      } catch (error: unknown) {
+        modalitiesUnreadable = true;
+        throw error;
+      }
+    },
     ...(sessionStorage !== undefined ? { sessionStorage } : {}),
     ...(localStorage !== undefined ? { localStorage } : {}),
   });
@@ -199,7 +208,7 @@ export async function prepareStudyForViewer({
     return { status: 'cancelled' };
   }
   if (!resolved) {
-    return storedFallback('noSource');
+    return storedFallback(modalitiesUnreadable ? 'unavailable' : 'noSource');
   }
   const { modalityId } = resolved;
   // The viewer's "Refresh study from PACS" then uses the same source.
@@ -226,7 +235,7 @@ export async function prepareStudyForViewer({
   let unfinished = jobIds;
   const stillMoving = (infos: readonly RetrieveJobInfo[]) =>
     infos
-      .filter(job => job.state !== 'Success' && job.state !== 'Failure' && job.progress !== 100)
+      .filter(job => !isRetrieveJobFinished(job))
       .map(job => job.id)
       .filter((id): id is string => !!id);
   onProgress?.(0);
@@ -250,20 +259,12 @@ export async function prepareStudyForViewer({
       onProgress?.(summary.overallProgress);
       // Waiting for every series: a job that failed will not move any more.
       const allFinished =
-        !openOnFirstSeries &&
-        infos.length > 0 &&
-        infos.every(job => job.progress === 100 || job.state === 'Success' || job.state === 'Failure');
+        !openOnFirstSeries && infos.length > 0 && infos.every(isRetrieveJobFinished);
       if (allFinished && !summary.done) {
         return storedFallback('retrieveFailed');
       }
       if (summary.done || (openOnFirstSeries && isReadyToOpen(infos, firstIds))) {
-        const remainingJobIds = summary.done
-          ? []
-          : infos
-              .filter(job => !(job.progress === 100 && job.state === 'Success'))
-              .map(job => job.id)
-              .filter((id): id is string => !!id);
-        return { status: 'open', remainingJobIds, modalityId };
+        return { status: 'open', remainingJobIds: unfinished, modalityId };
       }
       // The first series will not arrive: open what the store has, if anything.
       if (infos.some(job => firstIds.includes(job.id as string) && job.state === 'Failure')) {
