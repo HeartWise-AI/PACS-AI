@@ -4,6 +4,11 @@ import type { WorklistProcessingSortMetadata, WorklistSortKey } from './sortStud
 
 export type ProcessingSortMetadata = ReadonlyMap<string, WorklistProcessingSortMetadata | null>;
 
+/** The columns filled by processing summaries, which are loaded apart from the list. */
+export function isProcessingSort(key: WorklistSortKey): boolean {
+  return key === 'processingStatus' || key === 'processingUpdated';
+}
+
 /**
  * What a processing column sorts by, per study; null for the other columns.
  * Status sorts by the rank of the status shown in the row. `previous` is
@@ -16,7 +21,7 @@ export function processingSortMetadata(
   getSummaries: (studyInstanceUIDs: string[]) => Array<StudyProcessingSummary | undefined>,
   previous: ProcessingSortMetadata | null
 ): ProcessingSortMetadata | null {
-  if (key !== 'processingStatus' && key !== 'processingUpdated') {
+  if (!isProcessingSort(key)) {
     return null;
   }
   const summaries = getSummaries(studyInstanceUIDs);

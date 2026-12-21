@@ -2,6 +2,10 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isActiveRun } from '@pacs-ai/extension-core/src/runStatus';
 import type { StudyProcessingRunHistoryTransport } from '@pacs-ai/extension-core/src/studyProcessing/runHistoryTransport';
+import {
+  awaitsRequestedRun,
+  isReprocessBlocked,
+} from '@pacs-ai/extension-core/src/studyProcessing/reprocessReducer';
 import { StudyReprocessError } from '@pacs-ai/extension-core/src/studyProcessing/reprocessTransport';
 import { useStudyProcessing } from '@pacs-ai/extension-core/src/studyProcessing/StudyProcessingProvider';
 
@@ -74,7 +78,11 @@ export function StudyReprocessAction({
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const summary = getStudySummary(studyInstanceUID);
   const requestEntry = getStudyReprocessRequestEntry(studyInstanceUID);
-  const activeRun = isActiveRun(summary);
+  const awaitingRun = awaitsRequestedRun(requestEntry, summary);
+  const activeRun = isActiveRun(summary) || awaitingRun;
+  const createdRunIsCurrent =
+    awaitingRun ||
+    (summary?.runNumber === requestEntry.createdRun?.runNumber && isActiveRun(summary));
   const submitting = requestEntry.status === 'submitting';
   const errorPresentation = getStudyReprocessErrorPresentation(requestEntry.error);
 
@@ -82,7 +90,7 @@ export function StudyReprocessAction({
     return null;
   }
 
-  const actionDisabled = disabled || activeRun || submitting;
+  const actionDisabled = disabled || isReprocessBlocked(requestEntry, summary);
   const openConfirmation = () => {
     dismissStudyReprocessResult(studyInstanceUID);
     setConfirmationOpen(true);
@@ -119,7 +127,8 @@ export function StudyReprocessAction({
           : t('ProcessingReprocessStudy', { defaultValue: 'Reprocess study' })}
       </button>
 
-      {requestEntry.status === 'success' && requestEntry.createdRun && (
+      {/* Until that run has ended: the status of the row says the rest. */}
+      {requestEntry.status === 'success' && requestEntry.createdRun && createdRunIsCurrent && (
         <span
           className="text-xs font-semibold text-[#5bea8f]"
           role="status"

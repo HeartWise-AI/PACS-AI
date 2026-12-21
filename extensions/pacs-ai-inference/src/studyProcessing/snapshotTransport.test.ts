@@ -28,6 +28,32 @@ describe('study processing snapshot transport', () => {
     });
   });
 
+  test('loads a long list in several requests, one after the other', async () => {
+    let running = 0;
+    const loadWorklistStudyStatuses = jest.fn(async ({ studyInstanceUIDs, limit }) => {
+      expect(++running).toBe(1);
+      await Promise.resolve();
+      running--;
+      expect(limit).toBe(studyInstanceUIDs.length);
+      return {
+        summaries: studyInstanceUIDs.map((studyInstanceUID: string) => ({
+          ...studyProcessingSummaryFixtures.success,
+          studyInstanceUID,
+        })),
+      };
+    });
+    const transport = createRESTStudyProcessingSnapshotTransport({
+      loadWorklistStudyStatuses,
+    } as unknown as StudyProcessingRESTRepository);
+    const uids = Array.from({ length: 120 }, (_, index) => `1.2.${index}`);
+
+    const summaries = await transport.loadVisibleStudySnapshot(uids);
+    expect(summaries.map(summary => summary.studyInstanceUID)).toEqual(uids);
+    expect(loadWorklistStudyStatuses.mock.calls.map(([request]) => request.limit)).toEqual([
+      50, 50, 20,
+    ]);
+  });
+
   test('does not make a full-tenant REST request when no studies are visible', async () => {
     const loadWorklistStudyStatuses = jest.fn();
     const repository = {

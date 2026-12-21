@@ -9,7 +9,7 @@ import {
   runStatusFromExecution,
   type ActiveRunStatus,
 } from '@pacs-ai/extension-core/src/runStatus';
-import { endedRunStatus } from '../viewerResults/viewerResultsModel';
+import { endedRunStatus, pendingRunExecution } from '../viewerResults/viewerResultsModel';
 import type { ProcessingRun } from '@pacs-ai/extension-core/src/studyProcessing/types';
 import type {
   RunningJobRow,
@@ -71,25 +71,21 @@ export function rowElapsedMs(row: Pick<RunningJobRow, 'startedAt' | 'endedAt'>, 
  * (queued), or was already active when requested (running, ids unknown).
  */
 export function pendingRunState(
-  run: Pick<PendingViewerModelRun, 'runId' | 'executionId'>,
+  run: Pick<PendingViewerModelRun, 'runId' | 'executionId' | 'modelName'>,
   status: ViewerModelRunStatus | null | undefined
 ): RunningJobState {
   if (!status) {
     return run.runId ? 'queued' : 'running';
   }
 
-  const execution = run.executionId
-    ? status.executions.find(item => item.executionId === run.executionId)
-    : status.executions.length === 1
-      ? status.executions[0]
-      : undefined;
+  const execution = pendingRunExecution(status, run);
 
   const ownStatus = runStatusFromExecution(execution?.status);
   if (ownStatus === 'queued' || ownStatus === 'running') {
     return ownStatus;
   }
-  if (ownStatus === 'done') {
-    // The model is done; its result is being stored.
+  if (ownStatus) {
+    // The model has ended, whatever the others do; its end is being recorded.
     return 'finishing';
   }
 
@@ -102,7 +98,7 @@ export function pendingRunState(
 
 /** The same, in the shared run vocabulary: storing the result is still running. */
 export function pendingRunStatus(
-  run: Pick<PendingViewerModelRun, 'runId' | 'executionId'>,
+  run: Pick<PendingViewerModelRun, 'runId' | 'executionId' | 'modelName'>,
   status: ViewerModelRunStatus | null | undefined
 ): ActiveRunStatus {
   return pendingRunState(run, status) === 'queued' ? 'queued' : 'running';

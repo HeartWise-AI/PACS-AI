@@ -70,6 +70,7 @@ export interface RunFacts {
   cancelledModels?: number;
   // Read when the payload carries no counts.
   executions?: ReadonlyArray<{ status: string | null }>;
+  modelExecutions?: ReadonlyArray<{ status: string | null }>;
 }
 
 const OUTCOME_STATUS: Record<ProcessingRunOutcome, RunStatus> = {
@@ -91,7 +92,9 @@ function endedModels(run: RunFacts) {
       cancelled: run.cancelledModels ?? 0,
     };
   }
-  const statuses = (run.executions ?? []).map(item => runStatusFromExecution(item.status));
+  const statuses = (run.executions ?? run.modelExecutions ?? []).map(item =>
+    runStatusFromExecution(item.status)
+  );
   const count = (wanted: RunStatus) => statuses.filter(status => status === wanted).length;
   return {
     expected: statuses.length,
@@ -110,7 +113,9 @@ function endedModels(run: RunFacts) {
  */
 export function deriveRunOutcome(run: RunFacts): ProcessingRunOutcome {
   const { expected, completed, failed, skipped, cancelled } = endedModels(run);
-  if (cancelled > 0 && (cancelled === expected || (!!run.cancelledAt && completed === 0))) {
+  // Models cancelled without a user cancelling the run count as failed. Runs of
+  // before the cancel button are the exception, and always carry their outcome.
+  if (run.cancelledAt && cancelled > 0 && completed === 0) {
     return 'CANCELLED';
   }
   if (expected > 0 && completed === expected) {
@@ -128,13 +133,18 @@ export function deriveRunOutcome(run: RunFacts): ProcessingRunOutcome {
   return 'FAILED';
 }
 
+/** The outcome in a payload; null when there is none or it is not one this viewer knows. */
+export function knownRunOutcome(outcome: string | null | undefined): ProcessingRunOutcome | null {
+  const sent = outcome?.trim().toUpperCase();
+  return PROCESSING_RUN_OUTCOMES.find(known => known === sent) ?? null;
+}
+
 /** How the run ended; null while it is active, or when there is no run. */
 export function runOutcome(run: RunFacts): ProcessingRunOutcome | null {
   if (run.phase?.trim().toUpperCase() !== 'TERMINAL') {
     return null;
   }
-  const sent = run.outcome?.trim().toUpperCase();
-  return PROCESSING_RUN_OUTCOMES.find(outcome => outcome === sent) ?? deriveRunOutcome(run);
+  return knownRunOutcome(run.outcome) ?? deriveRunOutcome(run);
 }
 
 /** The one place that decides the status of a run; null when there is no run. */
@@ -183,7 +193,10 @@ export const RUN_STATUS_RANK: Readonly<Record<StudyRunStatus, number>> = {
 };
 
 export function studyRunRank(study: RunFacts & { lifecycle: string }): number {
-  return Number.isInteger(study.outcomeRank)
+  // The rank sent for an ended run without a usable outcome (40) does not know
+  // the outcome derived here: the row must sort by the status it shows.
+  const derived = runOutcome(study) !== null && knownRunOutcome(study.outcome) === null;
+  return Number.isInteger(study.outcomeRank) && !derived
     ? (study.outcomeRank as number)
     : RUN_STATUS_RANK[studyRunStatus(study)];
 }

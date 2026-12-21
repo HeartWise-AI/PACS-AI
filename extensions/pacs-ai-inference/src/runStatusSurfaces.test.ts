@@ -47,6 +47,8 @@ function runOf({ outcome, execution }: Pick<Case, 'outcome' | 'execution'>) {
   return processingRun({
     phase: 'TERMINAL',
     outcome,
+    // Only a run cancelled by a user reads cancelled.
+    ...(execution === 'cancelled' ? { cancelledAt: '2026-11-10T10:00:30Z' } : {}),
     expectedModels: 1,
     queuedModels: 0,
     runningModels: 0,
@@ -101,6 +103,7 @@ describe.each(CASES)('$execution, outcome $outcome', testCase => {
         {
           phase: run.phase,
           outcome: run.outcome,
+          cancelledAt: run.cancelledAt ?? undefined,
           executions: [{ executionId, status: testCase.execution }] as never,
         },
         pendingRun({ executionId: 'execution-1' })

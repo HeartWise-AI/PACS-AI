@@ -99,6 +99,7 @@ export type ResultSeriesScope =
 // ended without producing a result.
 export interface ViewerModelRunExecution {
   executionId: string | null;
+  modelName?: string;
   status: string | null;
   // Why the execution produced no result, when the backend says so.
   errorMessage?: string | null;

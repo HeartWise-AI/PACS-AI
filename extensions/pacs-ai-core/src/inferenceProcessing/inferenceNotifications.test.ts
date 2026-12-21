@@ -154,6 +154,29 @@ describe('inference notifications', () => {
     );
   });
 
+  it.each([
+    ['NO_RESULT', 'RunStatus:skipped'],
+    ['success_with_skips', 'RunStatus:done_with_skips'],
+    // Not known to this viewer: the coarser status is used.
+    ['NEW_OUTCOME', 'RunStatus:done'],
+    [null, 'RunStatus:done'],
+  ])('reads the outcome %s of a polled candidate', (outcome, labelKey) => {
+    const notification = createCandidatePollInferenceNotification(
+      {
+        candidateId: 'candidate-1',
+        studyInstanceUID: 'study-1',
+        patientId: '',
+        modalitiesInStudy: 'XA',
+        processingStatus: 'completed',
+        processingStatusAt: 1,
+        outcome: outcome as never,
+      },
+      1000,
+      false
+    );
+    expect(getInferenceNotificationPresentation(notification).labelKey).toBe(labelKey);
+  });
+
   it('adapts candidate polling only as a temporary rollback source', () => {
     const notification = createCandidatePollInferenceNotification(
       {

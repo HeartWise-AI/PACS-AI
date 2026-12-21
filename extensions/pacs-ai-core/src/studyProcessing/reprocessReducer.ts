@@ -1,3 +1,4 @@
+import { isActiveRun } from '../runStatus/runStatus';
 import type { CreatedStudyProcessingRun, StudyProcessingSummary } from './types';
 
 export type StudyReprocessRequestStatus = 'idle' | 'submitting' | 'success' | 'error';
@@ -78,6 +79,17 @@ export function awaitsRequestedRun(
 ): boolean {
   return (
     entry?.status === 'success' &&
-    !(entry.createdRun && (summary?.runNumber ?? 0) >= entry.createdRun.runNumber)
+    !!entry.createdRun &&
+    (summary?.runNumber ?? 0) < entry.createdRun.runNumber
+  );
+}
+
+/** Whether a run is active, or was just asked for: no other can be started. */
+export function isReprocessBlocked(
+  entry: StudyReprocessRequestEntry | null | undefined,
+  summary: StudyProcessingSummary | null | undefined
+): boolean {
+  return (
+    isActiveRun(summary) || entry?.status === 'submitting' || awaitsRequestedRun(entry, summary)
   );
 }

@@ -6,11 +6,11 @@ import { QueryClient, QueryClientProvider } from 'react-query';
 import { MemoryRouter } from 'react-router-dom';
 import orthancRepository from '@pacs-ai/extension-core/src/api/orthancRepository';
 import { studyProcessingSummaryFixtures as fixtures } from '@pacs-ai/extension-core/src/studyProcessing/fixtures';
-import { markUploadsComplete, markUploadsIncomplete } from './uploads/incompleteUploads';
 import WorkList from './WorkList';
 
 const mockSummaries: Record<string, unknown> = {};
 const mockRequests: Record<string, unknown> = {};
+const mockSnapshotUIDs: { current: string[] } = { current: [] };
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -73,7 +73,10 @@ jest.mock('@pacs-ai/extension-inference/src/studyProcessing', () => {
       getVisibleSummaries: (uids: string[]) => uids.map(uid => mockSummaries[uid]),
     }),
     useStudyProcessingRealtime: () => ({}),
-    useVisibleStudyProcessingSnapshot: () => none,
+    useVisibleStudyProcessingSnapshot: ({ studyInstanceUIDs }) => {
+      mockSnapshotUIDs.current = studyInstanceUIDs;
+      return none;
+    },
   };
 });
 
@@ -165,15 +168,26 @@ test('the Status column sorts by the status shown', async () => {
   ]);
 });
 
-test('a study whose upload was cancelled is marked incomplete until it is uploaded again', async () => {
-  await openWorkList(['cut-short', 'other']);
-  expect(screen.queryByText('Incomplete')).toBeNull();
-  localStorage.setItem('sessionToken', 'test');
-  act(() => markUploadsIncomplete(['cut-short'], 3));
-  expect(screen.getAllByText('Incomplete')).toHaveLength(1);
-  // Fewer files than the cancelled upload had: still incomplete.
-  act(() => markUploadsComplete(['cut-short'], 2));
-  expect(screen.getAllByText('Incomplete')).toHaveLength(1);
-  act(() => markUploadsComplete(['cut-short'], 3));
-  expect(screen.queryByText('Incomplete')).toBeNull();
+test('a study labelled Queued cannot be selected again', async () => {
+  mockSummaries.study = { ...fixtures.failed, runNumber: 1 };
+  mockRequests.study = { status: 'success', createdRun: { runNumber: 2 }, error: null };
+  await openWorkList(['study']);
+  expect(screen.queryByText('Queued')).toBeTruthy();
+  expect(checkbox().disabled).toBe(true);
+  const selectAll = screen.getByLabelText(/all eligible/) as HTMLInputElement;
+  expect(selectAll.disabled).toBe(true);
+});
+
+test('sorting by status loads the status of the studies of every page', async () => {
+  const uids = Array.from({ length: 25 }, (_, index) => `study-${index}`);
+  await openWorkList(uids);
+  expect(mockSnapshotUIDs.current).toHaveLength(10);
+  fireEvent.click(screen.getByRole('button', { name: 'Processing' }));
+  await elapse(0);
+  expect([...mockSnapshotUIDs.current].sort()).toEqual([...uids].sort());
+  // Once: the pages of a sorted list do not load it again.
+  const loaded = mockSnapshotUIDs.current;
+  fireEvent.click(screen.getByText('2', { selector: 'button' }));
+  await elapse(0);
+  expect(mockSnapshotUIDs.current).toBe(loaded);
 });

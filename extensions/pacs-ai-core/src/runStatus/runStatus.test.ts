@@ -75,7 +75,7 @@ describe('without an outcome: the rules of the Go aggregate', () => {
     ['completed + skipped + failed', counts(1, 1, 1, 0), 'partial'],
     ['all failed', counts(0, 3, 0, 0), 'failed'],
     ['failed + skipped', counts(0, 1, 2, 0), 'failed'],
-    ['all cancelled, without cancelledAt', counts(0, 0, 0, 3), 'cancelled'],
+    ['all cancelled, without cancelledAt', counts(0, 0, 0, 3), 'failed'],
     ['all cancelled, with cancelledAt', { ...counts(0, 0, 0, 3), cancelledAt: 'x' }, 'cancelled'],
     ['cancelled + skipped, without cancelledAt', counts(0, 0, 1, 2), 'failed'],
     [
@@ -104,7 +104,16 @@ describe('without an outcome: the rules of the Go aggregate', () => {
     expect(deriveRunOutcome(run('completed', 'skipped'))).toBe('SUCCESS_WITH_SKIPS');
     expect(deriveRunOutcome(run('skipped'))).toBe('NO_RESULT');
     expect(deriveRunOutcome(run('completed', 'failed'))).toBe('PARTIAL_SUCCESS');
-    expect(deriveRunOutcome(run('cancelled'))).toBe('CANCELLED');
+    expect(deriveRunOutcome(run('cancelled'))).toBe('FAILED');
+    expect(deriveRunOutcome({ ...run('cancelled'), cancelledAt: 'x' })).toBe('CANCELLED');
+    // The run history and the jobs card carry them under another name.
+    expect(
+      runStatus({
+        phase: 'TERMINAL',
+        expectedModels: 0,
+        modelExecutions: run('completed', 'completed').executions,
+      })
+    ).toBe('done');
   });
 });
 
@@ -121,6 +130,19 @@ describe('a study on the work list', () => {
     expect(studyRunRank({ phase: 'QUEUED', lifecycle: 'QUEUED' })).toBe(20);
     expect(studyRunRank({ phase: 'PROCESSING', lifecycle: 'PROCESSING' })).toBe(30);
     expect(studyRunRank({ phase: null, lifecycle: 'WAITING' })).toBe(0);
+  });
+
+  test('an ended run without an outcome sorts by the status derived for it', () => {
+    const study = {
+      phase: 'TERMINAL',
+      outcomeRank: 40,
+      lifecycle: 'TERMINAL',
+      ...counts(2, 0, 0, 0),
+    };
+    ['NEW_OUTCOME', null].forEach(outcome => {
+      expect(studyRunStatus({ ...study, outcome })).toBe('done');
+      expect(studyRunRank({ ...study, outcome })).toBe(90);
+    });
   });
 
   test('every status has its own rank', () => {

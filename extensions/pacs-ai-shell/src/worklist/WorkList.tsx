@@ -33,7 +33,10 @@ import {
   useVisibleStudyProcessingSnapshot,
 } from '@pacs-ai/extension-inference/src/studyProcessing';
 import { isActiveRun, RUN_STATUS_LABELS } from '@pacs-ai/extension-core/src/runStatus';
-import { awaitsRequestedRun } from '@pacs-ai/extension-core/src/studyProcessing/reprocessReducer';
+import {
+  awaitsRequestedRun,
+  isReprocessBlocked,
+} from '@pacs-ai/extension-core/src/studyProcessing/reprocessReducer';
 import { useInferenceProcessing } from '@pacs-ai/extension-core/src/inferenceProcessing/InferenceProcessingProvider';
 import {
   findProcessingNotificationStudyPage,
@@ -56,7 +59,11 @@ import {
   type WorklistColumnKey,
   type WorklistItemsPerPage,
 } from './worklistViewPreferences';
-import { processingSortMetadata, type ProcessingSortMetadata } from './processingSort';
+import {
+  isProcessingSort,
+  processingSortMetadata,
+  type ProcessingSortMetadata,
+} from './processingSort';
 import { getWorklistPaginationItems } from './worklistPagination';
 import { WorklistColumnVisibilityMenu, WorklistSortableHeader } from './WorklistTableControls';
 import {
@@ -93,7 +100,6 @@ import UploadStudiesButton from './uploads/UploadStudiesButton';
 import { useStudyUploads } from './uploads/useStudyUploads';
 import { fetchUploadedStudyRows } from './uploads/uploadedStudyRows';
 import { uploadChipLabel } from './uploads/uploadsModel';
-import { useIncompleteUploads } from './uploads/incompleteUploads';
 
 function WorkList() {
   const { t } = useTranslation('StudyList');
@@ -116,7 +122,6 @@ function WorkList() {
     ...DEFAULT_WORKLIST_VIEW_PREFERENCES.visibleColumns,
   ]);
   const studyUploads = useStudyUploads();
-  const incompleteUploads = useIncompleteUploads();
   // "My uploads": the user's uploaded studies, read from PACS-AI's own store,
   // in place of the hospital PACS search results.
   const [showMyUploads, setShowMyUploads] = useState(false);
@@ -270,9 +275,22 @@ function WorkList() {
     () => currentItems.map(study => study.studyInstanceUID),
     [currentItems]
   );
+  // Sorting by a processing column needs the status of every study of the list:
+  // otherwise a row would change page when its own page loads.
+  const sortsByProcessing = isProcessingSort(worklistSort.key);
+  const listStudyInstanceUIDs = useMemo(
+    () => listSource.map(study => study.studyInstanceUID),
+    [listSource]
+  );
   const eligibleVisibleStudyInstanceUIDs = canBulkReprocessStudies
     ? currentItems
-        .filter(study => !isActiveRun(getStudySummary(study.studyInstanceUID)))
+        .filter(
+          study =>
+            !isReprocessBlocked(
+              getStudyReprocessRequestEntry(study.studyInstanceUID),
+              getStudySummary(study.studyInstanceUID)
+            )
+        )
         .map(study => study.studyInstanceUID)
     : [];
   const eligibleVisibleStudyInstanceUIDsRef = useRef(eligibleVisibleStudyInstanceUIDs);
@@ -311,7 +329,7 @@ function WorkList() {
   const retryVisibleStudyProcessingSnapshot = useVisibleStudyProcessingSnapshot({
     enabled: showStudyProcessingFixtures || canUseStudyProcessingREST,
     fixtureMode: showStudyProcessingFixtures,
-    studyInstanceUIDs: visibleStudyInstanceUIDs,
+    studyInstanceUIDs: sortsByProcessing ? listStudyInstanceUIDs : visibleStudyInstanceUIDs,
     transport: studyProcessingSnapshotTransport,
   });
   useStudyProcessingRealtime({
@@ -1456,7 +1474,8 @@ function WorkList() {
                     {currentItems.map(row => {
                       const summary = getStudySummary(row.studyInstanceUID);
                       const requestEntry = getStudyReprocessRequestEntry(row.studyInstanceUID);
-                      const hasActiveRun = isActiveRun(summary);
+                      const hasActiveRun =
+                        isActiveRun(summary) || awaitsRequestedRun(requestEntry, summary);
                       const selected = selectedStudyInstanceUIDs.includes(row.studyInstanceUID);
 
                       return (
@@ -1478,7 +1497,7 @@ function WorkList() {
                                   <input
                                     type="checkbox"
                                     checked={selected}
-                                    disabled={hasActiveRun || requestEntry.status === 'submitting'}
+                                    disabled={isReprocessBlocked(requestEntry, summary)}
                                     onChange={() =>
                                       setSelectedStudyInstanceUIDs(previous =>
                                         toggleBulkStudySelection(previous, row.studyInstanceUID)
@@ -1557,20 +1576,6 @@ function WorkList() {
                                         t,
                                         studyUploads.byStudyUID.get(row.studyInstanceUID)
                                       )}
-                                    </span>
-                                  )}
-                                {incompleteUploads.has(row.studyInstanceUID) &&
-                                  // Not an upload: the cancelled files were refused.
-                                  (!studyUploads.available ||
-                                    studyUploads.byStudyUID.has(row.studyInstanceUID)) && (
-                                    <span
-                                      className="mt-1 block w-fit rounded-full border border-amber-300/40 bg-amber-300/10 px-2 py-0.5 text-xs text-amber-200"
-                                      title={t('UploadIncompleteChipHint', {
-                                        defaultValue:
-                                          'The upload of this study was cancelled: some of its files are missing.',
-                                      })}
-                                    >
-                                      {t('UploadIncompleteChip', { defaultValue: 'Incomplete' })}
                                     </span>
                                   )}
                               </td>

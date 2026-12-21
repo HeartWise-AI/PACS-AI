@@ -1,7 +1,9 @@
+import { studyProcessingSummaryFixtures } from './fixtures';
 import {
   createIdleStudyReprocessRequestEntry,
   initialStudyReprocessRequestState,
   awaitsRequestedRun,
+  isReprocessBlocked,
   studyReprocessRequestReducer,
 } from './reprocessReducer';
 
@@ -82,6 +84,18 @@ describe('awaitsRequestedRun', () => {
     expect(at(createdRun.runNumber - 1)).toBe(true);
     expect(at(createdRun.runNumber)).toBe(false);
     expect(at(createdRun.runNumber + 1)).toBe(false);
+  });
+
+  it('blocks another request from the click until the run has ended', () => {
+    const terminal = { ...studyProcessingSummaryFixtures.success };
+    const before = { ...terminal, runNumber: createdRun.runNumber - 1 };
+    const created = { ...terminal, runNumber: createdRun.runNumber };
+    expect(isReprocessBlocked(undefined, before)).toBe(false);
+    expect(isReprocessBlocked({ ...entry, status: 'submitting' }, before)).toBe(true);
+    expect(isReprocessBlocked(entry, before)).toBe(true);
+    expect(isReprocessBlocked(entry, { ...created, phase: 'QUEUED', outcome: null })).toBe(true);
+    expect(isReprocessBlocked(entry, created)).toBe(false);
+    expect(isReprocessBlocked({ ...entry, status: 'error' }, before)).toBe(false);
   });
 
   it('does not hold without an accepted request', () => {

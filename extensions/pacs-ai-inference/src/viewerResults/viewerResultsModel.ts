@@ -267,6 +267,26 @@ function reasonText(value: string | null | undefined): string | null {
 }
 
 /**
+ * The execution of the pending run's model. A run that was already active when
+ * it was requested has no execution id: its model's name finds it, if unique.
+ */
+export function pendingRunExecution(
+  status: Pick<ViewerModelRunStatus, 'executions'>,
+  pending: Pick<PendingViewerModelRun, 'executionId' | 'modelName'>
+): ViewerModelRunStatus['executions'][number] | undefined {
+  const { executions } = status;
+  if (pending.executionId) {
+    return executions.find(item => item.executionId === pending.executionId);
+  }
+  if (executions.length === 1) {
+    return executions[0];
+  }
+  const name = pending.modelName?.trim();
+  const sameModel = name ? executions.filter(item => item.modelName?.trim() === name) : [];
+  return sameModel.length === 1 ? sameModel[0] : undefined;
+}
+
+/**
  * How the pending run ended according to its run detail, or null while it is
  * still running. The run's own execution decides when it can be identified;
  * otherwise the outcome of the terminal run does. A completed run is reported
@@ -277,11 +297,7 @@ export function findPendingRunEnd(
   status: ViewerModelRunStatus,
   pending: PendingViewerModelRun
 ): PendingRunEnd | null {
-  const execution = pending.executionId
-    ? status.executions.find(item => item.executionId === pending.executionId)
-    : status.executions.length === 1
-      ? status.executions[0]
-      : undefined;
+  const execution = pendingRunExecution(status, pending);
 
   switch (runStatusFromExecution(execution?.status)) {
     case 'done':

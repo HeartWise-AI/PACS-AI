@@ -148,6 +148,11 @@ describe('study processing REST mapper', () => {
       'outcomeRank'
     );
     expect(mapWorklistStudyStatus(retrievalStatus({ outcomeRank: 10 })).outcomeRank).toBe(10);
+    [NaN, 40.5, '40'].forEach(outcomeRank =>
+      expect(
+        mapWorklistStudyStatus(retrievalStatus({ outcomeRank: outcomeRank as number }))
+      ).not.toHaveProperty('outcomeRank')
+    );
   });
 
   test('preserves run trigger and timestamps in the canonical summary', () => {

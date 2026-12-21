@@ -1,4 +1,4 @@
-import { RUN_STATUS_LABELS, runOutcome } from '../runStatus/runStatus';
+import { knownRunOutcome, RUN_STATUS_LABELS, runOutcome } from '../runStatus/runStatus';
 import type { ProcessingTransitionEvent } from '../hooks/useCandidateProcessingPoll';
 import type {
   StudyProcessingNotificationKind,
@@ -108,8 +108,9 @@ export function createStudyEventInferenceNotification(
 // Without the run's outcome (an older backend) the candidate's coarser status is
 // all there is: it reads "completed" when every model was skipped.
 function candidateOutcome(event: ProcessingTransitionEvent): ProcessingRunOutcome {
-  if (event.outcome) {
-    return event.outcome;
+  const outcome = knownRunOutcome(event.outcome);
+  if (outcome) {
+    return outcome;
   }
   switch (event.processingStatus) {
     case 'completed':
@@ -183,8 +184,9 @@ export function getInferenceNotificationPresentation(
     };
   }
 
-  return notification.outcome
-    ? OUTCOME_PRESENTATION[notification.outcome]
+  const outcome = knownRunOutcome(notification.outcome);
+  return outcome
+    ? OUTCOME_PRESENTATION[outcome]
     : {
         labelKey: 'ProcessingNotificationTitle.UNKNOWN',
         titleKey: 'ProcessingNotificationTitle.UNKNOWN',

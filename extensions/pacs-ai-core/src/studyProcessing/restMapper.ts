@@ -76,7 +76,7 @@ function mapAttentionReason(reason: ProcessingAttentionReasonDTO): ProcessingAtt
 }
 
 function mapOutcomeRank(run: { outcomeRank?: number | null }): { outcomeRank?: number } {
-  return typeof run.outcomeRank === 'number' ? { outcomeRank: run.outcomeRank } : {};
+  return Number.isInteger(run.outcomeRank) ? { outcomeRank: run.outcomeRank as number } : {};
 }
 
 function mapLifecycle(status: WorklistStudyStatusDTO): StudyProcessingLifecycle {
