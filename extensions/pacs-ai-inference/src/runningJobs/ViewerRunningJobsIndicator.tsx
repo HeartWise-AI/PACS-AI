@@ -13,6 +13,7 @@ import {
 import { publishStudyGrowing } from '../studyRefresh/studyGrowingStore';
 import { RunningJobsIndicator } from './RunningJobsIndicator';
 import { pendingRunRowId, RUNNING_JOBS_LINGER_MS, selectRunningJobs } from './runningJobsModel';
+import { publishServerRun, useServerRunCheckRequests } from './serverRunStore';
 import { useWakingModels, wakingModelRows } from './wakingModelsStore';
 import type { RunningJobRow } from './types';
 import {
@@ -82,6 +83,7 @@ export function ViewerRunningJobsIndicator({
 }: ViewerRunningJobsIndicatorProps) {
   const inferenceProcessing = useOptionalInferenceProcessing();
   const [cancelAttempts, setCancelAttempts] = useState(0);
+  const menuChecks = useServerRunCheckRequests();
   const processing = useStudyProcessingRunPoll({
     studyInstanceUID,
     enabled:
@@ -90,8 +92,9 @@ export function ViewerRunningJobsIndicator({
     repository: processingRepository,
     pollIntervalMs: processingPollIntervalMs,
     // A run that was "already active" when requested is worth looking up,
-    // and so is the study's run after a cancellation was attempted.
-    refreshKey: `${pendingRuns.filter(run => !run.runId).length}:${cancelAttempts}`,
+    // and so is the study's run after a cancellation was attempted, or when
+    // the AI menu opens.
+    refreshKey: `${pendingRuns.filter(run => !run.runId).length}:${cancelAttempts}:${menuChecks}`,
   });
 
   // The study browser's refresh button hints that images may still be
@@ -105,6 +108,10 @@ export function ViewerRunningJobsIndicator({
     publishStudyGrowing(studyInstanceUID, studyGrowing);
     return () => publishStudyGrowing(studyInstanceUID, false);
   }, [studyInstanceUID, studyGrowing]);
+
+  // The AI menu shows the models this run computes; it reads them from here.
+  useEffect(() => publishServerRun(processing.run), [processing.run]);
+  useEffect(() => () => publishServerRun(null), []);
 
   const waking = useWakingModels();
   const now = Date.now();

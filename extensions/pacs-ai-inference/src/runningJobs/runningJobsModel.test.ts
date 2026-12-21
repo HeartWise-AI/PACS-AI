@@ -377,23 +377,63 @@ describe('selectRunningJobs', () => {
 describe('waking model rows', () => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const store = require('./wakingModelsStore');
+  const deferred = () => {
+    let resolve: (value?: unknown) => void = () => {};
+    let reject: (error: unknown) => void = () => {};
+    const promise = new Promise((onResolve, onReject) => {
+      resolve = onResolve;
+      reject = onReject;
+    });
+    return { promise, resolve, reject };
+  };
   beforeEach(() => store.resetWakingModels());
 
-  test('a starting model is an active row; a failed one lingers, then goes', () => {
-    const id = store.addWakingModel('MedGemma', 1_000);
-    let rows = store.wakingModelRows(store.getWakingModels(), 2_000, 6_000);
-    expect(rows).toEqual([
+  test('a starting model is an active row; a failed one lingers, then goes', async () => {
+    const start = deferred();
+    const wake = store.wakeModelOnce('reg-1', 'MedGemma', () => start.promise);
+    const { id, startedAt } = store.getWakingModels()[0];
+    expect(store.wakingModelRows(store.getWakingModels(), startedAt + 1_000, 6_000)).toEqual([
       expect.objectContaining({ id, state: 'starting', active: true, modelName: 'MedGemma' }),
     ]);
-    store.endWakingModel(id, 'failed', 3_000);
-    rows = store.wakingModelRows(store.getWakingModels(), 4_000, 6_000);
-    expect(rows).toEqual([expect.objectContaining({ state: 'failed', active: false })]);
-    expect(store.wakingModelRows(store.getWakingModels(), 10_000, 6_000)).toEqual([]);
+    start.reject(new Error('no GPU'));
+    await expect(wake.promise).rejects.toThrow('no GPU');
+    const { endedAt } = store.getWakingModels()[0];
+    expect(store.wakingModelRows(store.getWakingModels(), endedAt + 1_000, 6_000)).toEqual([
+      expect.objectContaining({ state: 'failed', active: false }),
+    ]);
+    expect(store.wakingModelRows(store.getWakingModels(), endedAt + 7_000, 6_000)).toEqual([]);
   });
 
-  test('a started model leaves the card (its run row takes over)', () => {
-    const id = store.addWakingModel('MedGemma');
-    store.endWakingModel(id, 'started');
+  test('a started model leaves the card (its run row takes over)', async () => {
+    await store.wakeModelOnce('reg-1', 'MedGemma', async () => 'up').promise;
     expect(store.getWakingModels()).toEqual([]);
+  });
+
+  test('a second wake of a model that is starting is a no-op; a new run joins it', async () => {
+    const wakeUp = deferred();
+    const start = jest.fn(() => wakeUp.promise);
+    const first = store.wakeModelOnce('reg-1', 'MedGemma', start);
+    expect(store.wakeModelOnce('reg-1', 'MedGemma', start)).toBeNull();
+
+    const run = store.wakeModelOnce('reg-1', 'MedGemma', start, 'exam-1');
+    expect(run).toEqual({ promise: first.promise, joined: true });
+    expect(store.wakeModelOnce('reg-1', 'MedGemma', start, 'exam-1')).toBeNull();
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(store.getWakingModels()).toHaveLength(1);
+
+    // Another model has its own wake.
+    store.wakeModelOnce('reg-2', 'Other', start);
+    expect(start).toHaveBeenCalledTimes(2);
+    wakeUp.resolve('up');
+    await first.promise;
+  });
+
+  test('a failed wake can be tried again and replaces the failed row', async () => {
+    await store
+      .wakeModelOnce('reg-1', 'MedGemma', () => Promise.reject(new Error('x')))
+      .promise.catch(() => null);
+    const again = deferred();
+    expect(store.wakeModelOnce('reg-1', 'MedGemma', () => again.promise)).not.toBeNull();
+    expect(store.getWakingModels()).toEqual([expect.objectContaining({ state: 'starting' })]);
   });
 });

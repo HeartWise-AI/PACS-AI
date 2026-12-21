@@ -3,6 +3,7 @@ import type {
   PendingViewerModelRun,
   ViewerModelRunStatus,
 } from '../viewerResults/types';
+import type { ActiveRunStatus } from '@pacs-ai/extension-core/src/runStatus';
 import type { ProcessingRun } from '@pacs-ai/extension-core/src/studyProcessing/types';
 import type {
   RunningJobRow,
@@ -98,6 +99,14 @@ export function pendingRunState(
     default:
       return 'running';
   }
+}
+
+/** The same, in the shared run vocabulary: storing the result is still running. */
+export function pendingRunStatus(
+  run: Pick<PendingViewerModelRun, 'runId' | 'executionId'>,
+  status: ViewerModelRunStatus | null | undefined
+): ActiveRunStatus {
+  return pendingRunState(run, status) === 'queued' ? 'queued' : 'running';
 }
 
 type ProcessingRunCounts = Pick<

@@ -65,6 +65,8 @@ import { isModelNotConfiguredReason } from './viewerResultsModel';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
 import ViewerModelResultReadyNotice from './ViewerModelResultReadyNotice';
 import { ViewerRunningJobsIndicator } from '../runningJobs/ViewerRunningJobsIndicator';
+import { pendingRunStatus } from '../runningJobs/runningJobsModel';
+import type { ActiveRunStatus } from '@pacs-ai/extension-core/src/runStatus';
 
 // Results study-service computes itself, listed apart from the models.
 export const STUDY_SERVICE_RESULT_MODELS = new Set([ECHO_SR_MODEL_NAME]);
@@ -138,6 +140,17 @@ export interface ViewerModelResultsContextValue {
     model: ViewerResultModelIdentity,
     studyInstanceUID?: string | null
   ) => PendingViewerModelRun | null;
+  // Whether the pending run waits or computes; null when there is none.
+  // Optional, like getLastRunEnd, so that test doubles keep working.
+  getPendingRunStatus?: (
+    model: ViewerResultModelIdentity,
+    studyInstanceUID?: string | null
+  ) => ActiveRunStatus | null;
+  // How the last run requested from this viewer ended, if one did.
+  getLastRunEnd?: (
+    model: ViewerResultModelIdentity,
+    studyInstanceUID?: string | null
+  ) => EndedViewerModelRun | null;
   startManagedRun: (request: StartManagedRunRequest) => Promise<ManagedRunOutcome>;
   // Starts a managed run and resolves when it ends or is dismissed. Rejects
   // like startManagedRun when the run cannot be started.
@@ -413,6 +426,27 @@ export function ViewerModelResultsProvider({
       );
     },
     [pendingRuns, studyInstanceUID]
+  );
+
+  const getPendingRunStatus = useCallback(
+    (model: ViewerResultModelIdentity, forStudyInstanceUID?: string | null) => {
+      const run = getPendingRun(model, forStudyInstanceUID);
+      return run ? pendingRunStatus(run, pendingRunStatuses.get(run)) : null;
+    },
+    [getPendingRun, pendingRunStatuses]
+  );
+
+  const getLastRunEnd = useCallback(
+    (model: ViewerResultModelIdentity, forStudyInstanceUID?: string | null) => {
+      const study = forStudyInstanceUID?.trim() || studyInstanceUID?.trim();
+      const key = viewerModelKey(model);
+      return (
+        [...endedRuns]
+          .reverse()
+          .find(ended => ended.run.key === key && ended.run.studyInstanceUID === study) ?? null
+      );
+    },
+    [endedRuns, studyInstanceUID]
   );
 
   // Resolves the foreground wait when `run` is the run being waited on.
@@ -1013,6 +1047,8 @@ export function ViewerModelResultsProvider({
       getResultRuns,
       getResultSeriesScope,
       getPendingRun,
+      getPendingRunStatus,
+      getLastRunEnd,
       startManagedRun,
       startForegroundRun,
       dismissForegroundRun,
@@ -1035,6 +1071,8 @@ export function ViewerModelResultsProvider({
       getResultRuns,
       getResultSeriesScope,
       getPendingRun,
+      getPendingRunStatus,
+      getLastRunEnd,
       startManagedRun,
       startForegroundRun,
       dismissForegroundRun,
