@@ -9,7 +9,6 @@ import {
   classifyUploadFailure,
   isDicomPart10,
   uploadFailureMessage,
-  type UploadFailure,
 } from './uploadsModel';
 import {
   decodeImageFile,
@@ -27,30 +26,30 @@ import {
   withDicomModality,
   type AnonymizationSession,
 } from './anonymizeDicom';
-import { prepareEcgPdfForUpload, type EcgPdfRejectReason } from './ecgPdf';
+import { prepareEcgPdfForUpload } from './ecgPdf';
 import {
   UPLOAD_MODALITIES,
   UPLOAD_MODALITY_LABELS,
   type UploadModality,
 } from '@pacs-ai/extension-core/src/utils/uploadModalities';
 import { collectDroppedFiles, dragHasFiles } from './droppedFiles';
+import {
+  CLOSED_BATCH,
+  interruptedUpload,
+  storedStudies,
+  uploadBatchTransition,
+  type ExamTypeChoice,
+  type FileStatus,
+  type PdfFailure,
+  type UploadBatchEvent,
+  type UploadBatchState,
+} from './uploadBatch';
+import { markUploadsComplete, markUploadsIncomplete } from './incompleteUploads';
 
-type PdfFailure = 'badPdf' | EcgPdfRejectReason;
-
-type FileStatus =
-  | { state: 'waiting' }
-  | { state: 'uploading'; percent: number }
-  | { state: 'done' }
-  | {
-      state: 'failed';
-      failure: UploadFailure | 'badImage' | PdfFailure | 'anonymizeFailed';
-      detail?: string;
-    };
-
+/** One file of the batch and how to convert it; its status is in the batch state. */
 interface UploadItem {
   id: number;
   file: File;
-  status: FileStatus;
   /** Set for plain images: converted into this study before upload. */
   image?: { study: UploadStudyIds; instanceNumber: number; modality: string };
   /** Set for validated ECG PDFs: converted into an Encapsulated PDF (ECG) study before upload. */
@@ -151,11 +150,8 @@ const isDicomDirIndex = (file: File) => file.name.toUpperCase() === 'DICOMDIR';
 
 const MODALITY_LABELS = UPLOAD_MODALITY_LABELS;
 
-/** Exam type of the upload: detected (default) or chosen by the user. */
-type ExamTypeChoice = 'auto' | UploadModality;
-
 export interface UploadStudiesButtonProps {
-  /** Called once a batch has finished with at least one file stored. */
+  /** Called when a batch has finished or was cancelled and may have stored a file. */
   onUploaded?: () => void;
   /** Opens a stored study in the viewer and analyses it with AI. */
   onAnalyse?: (studyInstanceUID: string) => void;
@@ -182,44 +178,57 @@ export function UploadStudiesButton({
   const { t } = useTranslation('StudyList');
   const { access } = useUserAccess();
   const allowed = canUploadStudies(access, appConfig);
-  const [isOpen, setIsOpen] = useState(false);
-  const [items, setItems] = useState<UploadItem[]>([]);
-  const [running, setRunning] = useState(false);
-  // Exam type of the batch: detected for images unless the user chose one.
-  const [imageModality, setImageModality] = useState<string | null>(null);
+  // The dialog and its batch: one state, changed only by send().
+  const [batch, setBatch] = useState<UploadBatchState>(CLOSED_BATCH);
+  const batchRef = useRef(batch);
+  const send = useCallback((event: UploadBatchEvent): UploadBatchState => {
+    const next = uploadBatchTransition(batchRef.current, event);
+    if (next !== batchRef.current) {
+      batchRef.current = next;
+      setBatch(next);
+    }
+    return next;
+  }, []);
+  // The choices of the dialog; a batch keeps those it started with.
   const [examType, setExamType] = useState<ExamTypeChoice>('auto');
   const examTypeRef = useRef(examType);
   examTypeRef.current = examType;
-  const [batchExamType, setBatchExamType] = useState<ExamTypeChoice>('auto');
   // DICOM files are de-identified in the browser before upload (default).
   const [anonymize, setAnonymize] = useState(true);
-  const [batchHasPdf, setBatchHasPdf] = useState(false);
   const anonymizeRef = useRef(anonymize);
   anonymizeRef.current = anonymize;
-  const [studies, setStudies] = useState<string[]>([]);
   const [autoAnalyse, setAutoAnalyse] = useState(true);
+  const autoAnalyseRef = useRef(autoAnalyse);
+  autoAnalyseRef.current = autoAnalyse;
+  const callbacks = useRef({ onUploaded, onAnalyse });
+  callbacks.current = { onUploaded, onAnalyse };
   const [dragging, setDragging] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
+  // Stops the work of the current batch (listing, reading, sending).
+  const workRef = useRef<AbortController | null>(null);
   const filesInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
+  /** Leaves the current state; files already sent stay on the server. */
+  const stop = useCallback(
+    (event: { type: 'close' } | { type: 'reset' }) => {
+      const interrupted = interruptedUpload(batchRef.current);
+      workRef.current?.abort();
+      workRef.current = null;
+      send(event);
+      if (interrupted) {
+        markUploadsIncomplete(interrupted.studyInstanceUIDs, interrupted.fileCount);
+        callbacks.current.onUploaded?.();
+      }
+    },
+    [send]
+  );
+
   useEffect(() => {
     if (!allowed) {
-      setItems([]);
-      setStudies([]);
-      setRunning(false);
-      setIsOpen(false);
       setDragging(false);
     }
-    return () => {
-      abortRef.current?.abort();
-      abortRef.current = null;
-    };
-  }, [allowed]);
-
-  const setStatus = useCallback((id: number, status: FileStatus) => {
-    setItems(previous => previous.map(item => (item.id === id ? { ...item, status } : item)));
-  }, []);
+    return () => stop({ type: 'reset' });
+  }, [allowed, stop]);
 
   const pdfFailureText = (failure: PdfFailure, detail?: string): string => {
     switch (failure) {
@@ -258,40 +267,40 @@ export function UploadStudiesButton({
 
   const runUpload = useCallback(
     async (files: File[]) => {
-      if (abortRef.current) {
-        return;
-      }
-      const controller = new AbortController();
-      abortRef.current = controller;
       const hasImages = files.some(isPlainImage);
       const hasPdfs = files.some(isPdfFile);
       const chosen = examTypeRef.current;
       const chosenModality = chosen === 'auto' ? null : chosen;
-      setItems([]);
-      setStudies([]);
-      setImageModality(null);
-      setBatchHasPdf(hasPdfs);
-      // DOC applies only to existing document DICOMs; image-only batches fall back to auto-detect.
-      setBatchExamType(chosen === 'DOC' && hasImages && !hasPdfs ? 'auto' : chosen);
-      setRunning(true);
+      const started = send({
+        type: 'start',
+        options: {
+          // DOC applies only to existing document DICOMs; image-only batches fall back to auto-detect.
+          examType: chosen === 'DOC' && hasImages && !hasPdfs ? 'auto' : chosen,
+          anonymize: anonymizeRef.current,
+        },
+        hasPdf: hasPdfs,
+      });
+      if (started.phase !== 'detecting') {
+        return; // a batch is running
+      }
+      const controller = new AbortController();
+      workRef.current = controller;
       const detected = hasImages ? await detectBatchModality(files, chosenModality) : null;
       if (controller.signal.aborted) {
         return;
       }
-      setImageModality(detected ?? (hasPdfs ? PDF_MODALITY : null));
       const imageStudy = detected ? newUploadStudy() : null;
       // Lazily created for signature-only PDFs (no .pdf name / MIME) so they share one study.
       let pdfStudy = hasPdfs ? newUploadStudy() : null;
-      const session = anonymizeRef.current ? newAnonymizationSession() : null;
+      const session = started.options.anonymize ? newAnonymizationSession() : null;
       let imageNumber = 0;
       let pdfNumber = 0;
-      const batch: UploadItem[] = files.map((file, index) => {
+      const queue: UploadItem[] = files.map((file, index) => {
         const asPdf = Boolean(pdfStudy && isPdfFile(file));
         const asImage = Boolean(imageStudy && detected && isPlainImage(file) && !isPdfFile(file));
         return {
           id: index,
           file,
-          status: { state: 'waiting' as const },
           ...(asImage
             ? {
                 image: {
@@ -308,16 +317,22 @@ export function UploadStudiesButton({
             : {}),
         };
       });
-      setItems(batch);
+      send({
+        type: 'detected',
+        modality: detected ?? (hasPdfs ? PDF_MODALITY : null),
+        items: queue.map(({ id, file }) => ({
+          id,
+          name: file.name,
+          status: { state: 'waiting' },
+        })),
+      });
+      const setStatus = (id: number, status: FileStatus) => send({ type: 'file', id, status });
       let next = 0;
-      let stored = 0;
-      let missingStudy = false;
       let forbidden = false;
-      const storedStudies: string[] = [];
 
       const worker = async () => {
-        while (next < batch.length && !controller.signal.aborted) {
-          const item = batch[next++];
+        while (next < queue.length && !controller.signal.aborted) {
+          const item = queue[next++];
           if (forbidden) {
             setStatus(item.id, { state: 'failed', failure: 'forbidden' });
             continue;
@@ -331,12 +346,9 @@ export function UploadStudiesButton({
                 return;
               }
               if (isPdfBuffer(raw)) {
-                setBatchHasPdf(true);
+                send({ type: 'pdfFound', modality: PDF_MODALITY });
                 if (!pdfStudy) {
                   pdfStudy = newUploadStudy();
-                }
-                if (!detected) {
-                  setImageModality(PDF_MODALITY);
                 }
                 const instanceNumber = ++pdfNumber;
                 const converted = await convertPdf(
@@ -391,12 +403,9 @@ export function UploadStudiesButton({
                 return;
               }
               if (isPdfBuffer(buffer)) {
-                setBatchHasPdf(true);
+                send({ type: 'pdfFound', modality: PDF_MODALITY });
                 if (!pdfStudy) {
                   pdfStudy = newUploadStudy();
-                }
-                if (!detected) {
-                  setImageModality(PDF_MODALITY);
                 }
                 const instanceNumber = ++pdfNumber;
                 const converted = await convertPdf(
@@ -428,7 +437,17 @@ export function UploadStudiesButton({
                 }
               }
             }
-            setStatus(item.id, { state: 'uploading', percent: 0 });
+            // Known before the file is sent: a cancel must name the studies it cuts short.
+            const studyInstanceUID =
+              item.pdf?.study.studyInstanceUID ??
+              item.image?.study.studyInstanceUID ??
+              readStudyInstanceUID(buffer);
+            send({
+              type: 'file',
+              id: item.id,
+              status: { state: 'uploading', percent: 0 },
+              studyInstanceUID,
+            });
             await uploadsRepository.StoreDicomFile(buffer, {
               signal: controller.signal,
               onProgress: percent => {
@@ -439,18 +458,6 @@ export function UploadStudiesButton({
             });
             if (controller.signal.aborted) {
               return;
-            }
-            stored += 1;
-            const studyUID =
-              item.image?.study.studyInstanceUID ??
-              item.pdf?.study.studyInstanceUID ??
-              readStudyInstanceUID(buffer);
-            if (!studyUID) {
-              missingStudy = true;
-            }
-            if (studyUID && !storedStudies.includes(studyUID)) {
-              storedStudies.push(studyUID);
-              setStudies([...storedStudies]);
             }
             setStatus(item.id, { state: 'done' });
           } catch (error) {
@@ -467,45 +474,48 @@ export function UploadStudiesButton({
         }
       };
 
-      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, batch.length) }, worker));
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
       if (controller.signal.aborted) {
         return;
       }
-      abortRef.current = null;
-      setRunning(false);
+      workRef.current = null;
+      const finished = send({ type: 'finish' });
+      if (finished.phase !== 'finished') {
+        return;
+      }
+      const stored = finished.items.filter(item => item.status.state === 'done');
+      const studies = storedStudies(finished.items);
       const { onUploaded, onAnalyse } = callbacks.current;
-      if (stored > 0) {
+      if (stored.length === finished.items.length) {
+        markUploadsComplete(studies, stored.length);
+      }
+      if (stored.length > 0) {
         onUploaded?.();
       }
       if (
         onAnalyse &&
         autoAnalyseRef.current &&
-        storedStudies.length === 1 &&
-        !missingStudy &&
-        stored === batch.length
+        studies.length === 1 &&
+        stored.length === finished.items.length &&
+        stored.every(item => item.studyInstanceUID)
       ) {
-        onAnalyse(storedStudies[0]);
+        onAnalyse(studies[0]);
       }
     },
-    [setStatus]
+    [send]
   );
-
-  const callbacks = useRef({ onUploaded, onAnalyse });
-  callbacks.current = { onUploaded, onAnalyse };
-  const autoAnalyseRef = useRef(autoAnalyse);
-  autoAnalyseRef.current = autoAnalyse;
 
   /** Starts an upload; the exam type of plain images is detected, not asked. */
   const startUpload = useCallback(
     (fileList: FileList | File[] | null) => {
       const files = Array.from(fileList ?? []).filter(file => !isDicomDirIndex(file));
       if (files.length === 0) {
+        send({ type: 'nothing' });
         return;
       }
-      setIsOpen(true);
       void runUpload(files);
     },
-    [runUpload]
+    [runUpload, send]
   );
 
   // Files dropped anywhere on the work list open the dialog with them.
@@ -542,22 +552,21 @@ export function UploadStudiesButton({
         return;
       }
       event.preventDefault();
-      if (abortRef.current) {
+      const before = batchRef.current;
+      if (send({ type: 'drop' }) === before) {
         return; // an upload is running
       }
       const controller = new AbortController();
-      abortRef.current = controller;
+      workRef.current = controller;
       void collectDroppedFiles(event.dataTransfer).then(
         files => {
-          if (controller.signal.aborted) {
-            return;
+          if (!controller.signal.aborted) {
+            startUpload(files);
           }
-          abortRef.current = null;
-          startUpload(files);
         },
         () => {
           if (!controller.signal.aborted) {
-            abortRef.current = null;
+            send({ type: 'nothing' });
           }
         }
       );
@@ -572,22 +581,22 @@ export function UploadStudiesButton({
       window.removeEventListener('dragleave', onLeave);
       window.removeEventListener('drop', onDrop);
     };
-  }, [allowed, startUpload]);
+  }, [allowed, send, startUpload]);
 
   if (!allowed) {
     return null;
   }
 
-  const close = () => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setRunning(false);
-    setItems([]);
-    setStudies([]);
-    setImageModality(null);
-    setBatchHasPdf(false);
-    setIsOpen(false);
-  };
+  const close = () => stop({ type: 'close' });
+  const isOpen = batch.phase === 'collecting' ? batch.open : batch.phase !== 'closed';
+  const running = batch.phase === 'detecting' || batch.phase === 'uploading';
+  const files = batch.phase === 'uploading' || batch.phase === 'finished' ? batch : null;
+  const items = files?.items ?? [];
+  const studies = storedStudies(items);
+  const imageModality = files?.modality ?? null;
+  const options = running || batch.phase === 'finished' ? batch.options : null;
+  const batchExamType = options?.examType ?? 'auto';
+  const batchHasPdf = (running || batch.phase === 'finished') && batch.hasPdf;
 
   const modalityLabel = (code: string) =>
     MODALITY_LABELS[code as UploadModality] ?? {
@@ -596,10 +605,6 @@ export function UploadStudiesButton({
     };
 
   const doneCount = items.filter(item => item.status.state === 'done').length;
-  const finishedCount = items.filter(
-    item => item.status.state === 'done' || item.status.state === 'failed'
-  ).length;
-
   const statusText = (status: FileStatus): string => {
     switch (status.state) {
       case 'waiting':
@@ -636,7 +641,7 @@ export function UploadStudiesButton({
     <>
       <Button
         className="h-[51px] w-full rounded-lg !px-5 md:w-auto"
-        onClick={() => setIsOpen(true)}
+        onClick={() => send({ type: 'open' })}
       >
         {t('UploadStudies', { defaultValue: 'Upload studies' })}
       </Button>
@@ -697,7 +702,37 @@ export function UploadStudiesButton({
             event.target.value = '';
           }}
         />
-        {items.length === 0 && !running ? (
+        {batch.phase === 'collecting' && (
+          <p
+            className="py-8 text-center text-sm text-white/70"
+            role="status"
+          >
+            {t('UploadReadingFiles', { defaultValue: 'Reading the dropped files…' })}
+          </p>
+        )}
+        {batch.phase === 'cancelled' && (
+          <>
+            <p
+              className="rounded-lg border border-amber-300/40 bg-amber-300/10 p-3 text-sm text-amber-200"
+              role="alert"
+              data-testid="upload-cancelled"
+            >
+              {t('UploadCancelledIncomplete', {
+                done: batch.stored,
+                total: batch.total,
+                defaultValue:
+                  'Upload cancelled: {{done}} of {{total}} files were uploaded. The study is incomplete. Do not read it or analyse it with AI; upload all its files again.',
+              })}
+            </p>
+            <div className="mt-4 flex justify-end gap-3">
+              <Button onClick={() => send({ type: 'more' })}>
+                {t('UploadMore', { defaultValue: 'Upload more' })}
+              </Button>
+              <Button onClick={close}>{t('UploadClose', { defaultValue: 'Close' })}</Button>
+            </div>
+          </>
+        )}
+        {batch.phase === 'choosing' && (
           <div
             className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-white/20 px-4 py-8 text-center"
             data-testid="upload-drop-zone"
@@ -766,7 +801,8 @@ export function UploadStudiesButton({
               </label>
             )}
           </div>
-        ) : (
+        )}
+        {(running || batch.phase === 'finished') && (
           <>
             <p
               className="mb-2 text-sm text-white/70"
@@ -815,7 +851,7 @@ export function UploadStudiesButton({
                 })}
               </p>
             )}
-            {batchHasPdf && anonymize && (
+            {batchHasPdf && options?.anonymize && (
               <p
                 className="mb-2 rounded-lg border border-[#C8F03C]/40 bg-[#C8F03C]/10 p-2 text-xs text-[#C8F03C]"
                 role="note"
@@ -827,7 +863,7 @@ export function UploadStudiesButton({
                 })}
               </p>
             )}
-            {batchHasPdf && !anonymize && (
+            {batchHasPdf && !options?.anonymize && (
               <p
                 className="mb-2 rounded-lg border border-[#C8F03C]/40 bg-[#C8F03C]/10 p-2 text-xs text-[#C8F03C]"
                 role="note"
@@ -845,7 +881,7 @@ export function UploadStudiesButton({
                   key={item.id}
                   className="flex items-center justify-between gap-3 border-b border-white/5 px-3 py-2 text-sm last:border-b-0"
                 >
-                  <span className="min-w-0 truncate text-white/80">{item.file.name}</span>
+                  <span className="min-w-0 truncate text-white/80">{item.name}</span>
                   <span
                     className={`shrink-0 text-right ${
                       item.status.state === 'failed'
@@ -898,18 +934,9 @@ export function UploadStudiesButton({
                 <Button onClick={close}>{t('UploadCancel', { defaultValue: 'Cancel' })}</Button>
               ) : (
                 <>
-                  {finishedCount === items.length && (
-                    <Button
-                      onClick={() => {
-                        setItems([]);
-                        setStudies([]);
-                        setImageModality(null);
-                        setBatchHasPdf(false);
-                      }}
-                    >
-                      {t('UploadMore', { defaultValue: 'Upload more' })}
-                    </Button>
-                  )}
+                  <Button onClick={() => send({ type: 'more' })}>
+                    {t('UploadMore', { defaultValue: 'Upload more' })}
+                  </Button>
                   <Button onClick={close}>{t('UploadClose', { defaultValue: 'Close' })}</Button>
                 </>
               )}

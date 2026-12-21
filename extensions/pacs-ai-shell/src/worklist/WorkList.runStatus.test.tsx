@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from 'react-query';
 import { MemoryRouter } from 'react-router-dom';
 import orthancRepository from '@pacs-ai/extension-core/src/api/orthancRepository';
 import { studyProcessingSummaryFixtures as fixtures } from '@pacs-ai/extension-core/src/studyProcessing/fixtures';
+import { markUploadsComplete, markUploadsIncomplete } from './uploads/incompleteUploads';
 import WorkList from './WorkList';
 
 const mockSummaries: Record<string, unknown> = {};
@@ -162,4 +163,17 @@ test('the Status column sorts by the status shown', async () => {
     'partialSuccess',
     'success',
   ]);
+});
+
+test('a study whose upload was cancelled is marked incomplete until it is uploaded again', async () => {
+  await openWorkList(['cut-short', 'other']);
+  expect(screen.queryByText('Incomplete')).toBeNull();
+  localStorage.setItem('sessionToken', 'test');
+  act(() => markUploadsIncomplete(['cut-short'], 3));
+  expect(screen.getAllByText('Incomplete')).toHaveLength(1);
+  // Fewer files than the cancelled upload had: still incomplete.
+  act(() => markUploadsComplete(['cut-short'], 2));
+  expect(screen.getAllByText('Incomplete')).toHaveLength(1);
+  act(() => markUploadsComplete(['cut-short'], 3));
+  expect(screen.queryByText('Incomplete')).toBeNull();
 });

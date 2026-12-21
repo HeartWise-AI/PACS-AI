@@ -4,6 +4,8 @@ import { UserRole } from '@pacs-ai/extension-core/src/api/userDTO';
 import { normalizeUserAccess } from '@pacs-ai/extension-core/src/access/permissions';
 import { TextDecoder, TextEncoder } from 'util';
 import dcmjs from 'dcmjs';
+import { clearAuthenticatedSession } from '@pacs-ai/extension-core/src/utils/authenticatedSession';
+import { useIncompleteUploads } from './incompleteUploads';
 import { UploadStudiesButton } from './UploadStudiesButton';
 import { syntheticEcgPdfWithPhi, syntheticNonEcgPdf, syntheticValidEcgPdf } from './ecgPdf';
 
@@ -420,3 +422,101 @@ describe('UploadStudiesButton', () => {
 // Synthetic ultrasound file with made-up identifiers (see anonymizeDicom.test.ts).
 const FAKE_PHI =
   'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABESUNNAgAAAFVMBACqAAAAAgABAE9CAAACAAAAAAECAAIAVUkcADEuMi44NDAuMTAwMDguNS4xLjQuMS4xLjYuMQACAAMAVUkMADEuMi4zLjEwMC4zAAIAEABVSRQAMS4yLjg0MC4xMDAwOC4xLjIuMQACABIAVUkcADEuMi44MjYuMC4xLjM2ODAwNDMuOC40OTguMQACABMAU0gOAFBZRElDT00gMi40LjIgAgAWAEFFBgBGQUtFQUUIABYAVUkcADEuMi44NDAuMTAwMDguNS4xLjQuMS4xLjYuMQAIABgAVUkMADEuMi4zLjEwMC4zAAgAIABEQQgAMjAyNjAxMTUIAFAAU0gGAEFDQzk5OQgAYABDUwIAVVMIAIAATE8OAEZBS0UgSE9TUElUQUwgCACQAFBODABGQUtFXkRPQ1RPUiAIAHAQUE4OAEZBS0VeT1BFUkFUT1IgCABAEVNRAABAAAAA/v8A4DgAAAAIAFARVUkcADEuMi44NDAuMTAwMDguNS4xLjQuMS4xLjYuMQAIAFURVUkMADEuMi4zLjEwMC40AAkAEABMTwoARkFLRVZFTkRPUgkAARBMTwwARkFLRSBTRUNSRVQgEAAQAFBODABGQUtFXlBBVElFTlQQACAATE8IAEZBS0UxMjMgEAAwAERBCAAxOTUwMDEwMRAAQABDUwIARiAQABAQQVMEADA3NlkgAA0AVUkKADEuMi4zLjEwMAAgAA4AVUkMADEuMi4zLjEwMC4yACAAEABTSAIAUzEgAFIAVUkMADEuMi4zLjEwMC45ACgAAgBVUwIAAQAoAAQAQ1MMAE1PTk9DSFJPTUUyICgAEABVUwIAAgAoABEAVVMCAAIAKAAAAVVTAgAIACgAAQFVUwIACAAoAAIBVVMCAAcAKAADAVVTAgAAAEAAMKdTUQAAGgAAAP7/AOASAAAAQAAjoVBOCgBGQUtFXk5VUlNF4H8QAE9CAAAEAAAAAQIDBA==';
+
+describe('cancelling an upload', () => {
+  const images = (...names: string[]) =>
+    names.map(name => new File(['x'], `${name}.png`, { type: 'image/png' }));
+  const choose = (files: File[]) =>
+    fireEvent.change(screen.getByTestId('upload-files-input'), { target: { files } });
+  const Marks = () => (
+    <output data-testid="marks">{[...useIncompleteUploads().keys()].join()}</output>
+  );
+  const marks = () => screen.getByTestId('marks').textContent;
+  const never = () => new Promise(() => undefined);
+
+  function mount() {
+    withPermissions(['studies.upload']);
+    const onUploaded = jest.fn();
+    const onAnalyse = jest.fn();
+    const ui = render(
+      <>
+        <Marks />
+        <UploadStudiesButton
+          appConfig={enabledConfig}
+          onUploaded={onUploaded}
+          onAnalyse={onAnalyse}
+        />
+      </>
+    );
+    fireEvent.click(screen.getByText('Upload studies'));
+    return { ...ui, onUploaded, onAnalyse };
+  }
+
+  beforeEach(() => {
+    mockStoreDicomFile.mockReset();
+    localStorage.setItem('sessionToken', 'test');
+  });
+  afterEach(() => act(() => clearAuthenticatedSession()));
+
+  it('refreshes the list, says the study is incomplete and marks it', async () => {
+    mockStoreDicomFile.mockResolvedValueOnce(undefined).mockImplementation(never);
+    const { onUploaded, onAnalyse } = mount();
+    choose(images('a', 'b'));
+    await screen.findByText('1 of 2 files uploaded');
+    fireEvent.click(screen.getByText('Cancel'));
+
+    expect(onUploaded).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert').textContent).toContain(
+      '1 of 2 files were uploaded. The study is incomplete.'
+    );
+    expect(screen.queryByText('Analyse with AI')).toBeNull();
+    expect(onAnalyse).not.toHaveBeenCalled();
+    expect(marks()).toMatch(/^2\.25\.\d+$/);
+    expect(mockStoreDicomFile.mock.calls[1][1].signal.aborted).toBe(true);
+
+    fireEvent.click(screen.getByText('Upload more'));
+    expect(screen.getByText('Choose files')).toBeTruthy();
+  });
+
+  it('before any file is stored it closes, and refreshes for the file on its way', async () => {
+    mockStoreDicomFile.mockImplementation(never);
+    const { onUploaded } = mount();
+    choose(images('a'));
+    await waitFor(() => expect(mockStoreDicomFile).toHaveBeenCalled());
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(screen.queryByTestId('upload-cancelled')).toBeNull();
+    expect(screen.queryByText('Choose files')).toBeNull();
+    expect(onUploaded).toHaveBeenCalledTimes(1);
+    expect(marks()).not.toBe('');
+  });
+
+  it('leaving the work list during an upload marks the study too', async () => {
+    mockStoreDicomFile.mockResolvedValueOnce(undefined).mockImplementation(never);
+    const { unmount } = mount();
+    choose(images('a', 'b'));
+    await screen.findByText('1 of 2 files uploaded');
+    unmount();
+    render(<Marks />);
+    expect(marks()).not.toBe('');
+  });
+
+  it('signing out during an upload leaves no mark for the next user', async () => {
+    mockStoreDicomFile.mockImplementation(never);
+    const { unmount } = mount();
+    choose(images('a'));
+    await waitFor(() => expect(mockStoreDicomFile).toHaveBeenCalled());
+    act(() => clearAuthenticatedSession());
+    unmount();
+    render(<Marks />);
+    expect(marks()).toBe('');
+  });
+
+  it('a complete upload marks nothing', async () => {
+    mockStoreDicomFile.mockResolvedValue(undefined);
+    const { onUploaded, onAnalyse } = mount();
+    choose(images('a', 'b'));
+    await waitFor(() => expect(onAnalyse).toHaveBeenCalledTimes(1));
+    expect(onUploaded).toHaveBeenCalledTimes(1);
+    expect(marks()).toBe('');
+  });
+});

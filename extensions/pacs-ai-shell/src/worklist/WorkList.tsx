@@ -93,6 +93,7 @@ import UploadStudiesButton from './uploads/UploadStudiesButton';
 import { useStudyUploads } from './uploads/useStudyUploads';
 import { fetchUploadedStudyRows } from './uploads/uploadedStudyRows';
 import { uploadChipLabel } from './uploads/uploadsModel';
+import { useIncompleteUploads } from './uploads/incompleteUploads';
 
 function WorkList() {
   const { t } = useTranslation('StudyList');
@@ -115,6 +116,7 @@ function WorkList() {
     ...DEFAULT_WORKLIST_VIEW_PREFERENCES.visibleColumns,
   ]);
   const studyUploads = useStudyUploads();
+  const incompleteUploads = useIncompleteUploads();
   // "My uploads": the user's uploaded studies, read from PACS-AI's own store,
   // in place of the hospital PACS search results.
   const [showMyUploads, setShowMyUploads] = useState(false);
@@ -1555,6 +1557,20 @@ function WorkList() {
                                         t,
                                         studyUploads.byStudyUID.get(row.studyInstanceUID)
                                       )}
+                                    </span>
+                                  )}
+                                {incompleteUploads.has(row.studyInstanceUID) &&
+                                  // Not an upload: the cancelled files were refused.
+                                  (!studyUploads.available ||
+                                    studyUploads.byStudyUID.has(row.studyInstanceUID)) && (
+                                    <span
+                                      className="mt-1 block w-fit rounded-full border border-amber-300/40 bg-amber-300/10 px-2 py-0.5 text-xs text-amber-200"
+                                      title={t('UploadIncompleteChipHint', {
+                                        defaultValue:
+                                          'The upload of this study was cancelled: some of its files are missing.',
+                                      })}
+                                    >
+                                      {t('UploadIncompleteChip', { defaultValue: 'Incomplete' })}
                                     </span>
                                   )}
                               </td>
