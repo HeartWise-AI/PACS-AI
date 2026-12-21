@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import closeIcon from '../assets/pacs/icons/close-inactive.png';
 
 type ModalProps = {
@@ -7,14 +7,29 @@ type ModalProps = {
   isOpen?: boolean;
   onClose?: () => void;
   isCloseable?: boolean;
+  // When set, Escape and a click on the backdrop call it.
+  onDismiss?: () => void;
 };
 
-const Modal = ({ children, isOpen, onClose, size, isCloseable }: ModalProps) => {
+const Modal = ({ children, isOpen, onClose, size, isCloseable, onDismiss }: ModalProps) => {
   const handleClose = useCallback(() => {
     if (onClose) {
       onClose();
     }
   }, [onClose]);
+
+  useEffect(() => {
+    if (!isOpen || !onDismiss) {
+      return undefined;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onDismiss();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onDismiss]);
 
   return (
     <React.Fragment>
@@ -30,6 +45,8 @@ const Modal = ({ children, isOpen, onClose, size, isCloseable }: ModalProps) => 
             <div
               className="fixed inset-0 bg-gray-900 bg-opacity-50 transition-opacity"
               aria-hidden="true"
+              data-cy="modal-backdrop"
+              onClick={onDismiss}
             ></div>
             <span
               className="hidden sm:inline-block sm:h-screen sm:align-middle"
