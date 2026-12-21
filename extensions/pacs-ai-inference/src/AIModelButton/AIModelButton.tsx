@@ -14,7 +14,6 @@ import { Error } from '@pacs-ai/extension-core/src/api/dto';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
 import { useTranslation } from 'react-i18next';
 import aiModelsIcon from '../assets/icons/ai-models-white.png';
-import playerPlayIcon from '../assets/icons/player-play-gradient.png';
 import inferenceRepository from '@pacs-ai/extension-core/src/api/inferenceRepository';
 import { consumeAiAutoRunGrant } from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
 import {
@@ -43,12 +42,13 @@ import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvid
 import { createUpstreamInputsSource } from '../upstreamInputs/upstreamInputs';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
 import type { ViewerModelResult } from '../viewerResults/types';
-import { addWakingModel, endWakingModel } from '../runningJobs/wakingModelsStore';
-import {
-  formatRunDateTime,
-  isSameResultRun,
-  viewerModelKey,
-} from '../viewerResults/viewerResultsModel';
+import { useWakingModels, wakeModelOnce, wakingModelKey } from '../runningJobs/wakingModelsStore';
+import { requestServerRunCheck, useServerRun } from '../runningJobs/serverRunStore';
+import { formatRunDateTime, viewerModelKey } from '../viewerResults/viewerResultsModel';
+import { VIEWER_RESULTS_ERROR_CODES } from '../viewerResults/viewerResultsRepository';
+import { isActiveRunStatus, modelRowAllows } from '@pacs-ai/extension-core/src/runStatus';
+import AIModelMenuRow, { Spinner, type ModelRowActions } from './AIModelMenuRow';
+import { describeModelRow, type ModelRow } from './modelRow';
 
 const baseClasses = 'relative overflow-hidden rounded-lg p-1 ml-2';
 const MENU_WIDTH = 488;
@@ -64,13 +64,6 @@ const modalityBadgeClass = (modality: string) =>
   `shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wide ${
     MODALITY_BADGE[modality] ?? 'bg-white/10 text-white/80'
   }`;
-const Spinner = ({ size = 10 }: { size?: number }) => (
-  <span
-    aria-hidden="true"
-    className="inline-block shrink-0 animate-spin rounded-full border-2 border-[#6EA8FF] border-t-transparent"
-    style={{ width: size, height: size }}
-  />
-);
 const CloudIcon = () => (
   <svg
     width="12"
@@ -82,19 +75,6 @@ const CloudIcon = () => (
     aria-hidden="true"
   >
     <path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1 9z" />
-  </svg>
-);
-const MoonIcon = () => (
-  <svg
-    width="14"
-    height="14"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    aria-hidden="true"
-  >
-    <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
   </svg>
 );
 // A registered model whose container is stopped (or starting): the menu can wake it.
@@ -126,6 +106,15 @@ function sameModel(a: GetInferenceAvailableModelsResponse, b: GetInferenceAvaila
     (!a.registrationId || !b.registrationId || a.registrationId === b.registrationId)
   );
 }
+
+// How a request to queue one model ended. 'active': the backend refused it
+// (409) because the model is already queued or running on the exam; the
+// provider then tracks that run, so the row shows it.
+type QueueOutcome =
+  | { kind: 'queued' | 'fallback' | 'active' }
+  | { kind: 'refused'; message: string };
+
+type MenuModelRow = ModelRow<GetInferenceAvailableModelsResponse>;
 
 const AIModelButton = ({
   servicesManager,
@@ -176,6 +165,10 @@ const AIModelButton = ({
   const { refreshingAvailableModels } = useAvailableModels();
   // Previous results / managed runs (absent outside the viewer provider).
   const viewerResults = useViewerModelResults();
+  // The other two stores a row is read from: models this tab is waking, and
+  // the models the exam's server run is computing.
+  const waking = useWakingModels();
+  const serverRun = useServerRun();
   // Stable per model: the pop-up reloads the runs when it changes.
   const upstreamInputsSource = useMemo(
     () => createUpstreamInputsSource(selectedInferenceModel),
@@ -255,6 +248,7 @@ const AIModelButton = ({
       void pacsAiModelsService.refreshAvailableModels();
       // Sleeping models are fetched apart: only the AI menu offers them.
       void refreshSleepingModels();
+      requestServerRunCheck();
     }
     setIsOpen(!isOpen);
     const buttonRect = e.currentTarget.getBoundingClientRect();
@@ -377,6 +371,19 @@ const AIModelButton = ({
     return outcome;
   };
 
+  // queueOrChoose for a model that is one of several, or that no one is waiting
+  // on: a refusal is an outcome, never an exception that stops the others.
+  const tryToQueue = async (...args: Parameters<typeof queueOrChoose>): Promise<QueueOutcome> => {
+    try {
+      return { kind: (await queueOrChoose(...args)) === 'fallback' ? 'fallback' : 'queued' };
+    } catch (error) {
+      const { errorCode, message } = (error ?? {}) as { errorCode?: string; message?: string };
+      return errorCode === VIEWER_RESULTS_ERROR_CODES.runAlreadyActive
+        ? { kind: 'active' }
+        : { kind: 'refused', message: message || t('ViewerRunFailed') };
+    }
+  };
+
   // Wakes a sleeping model (its container starts on a GPU with room), waits
   // until api-pacs lists it as running, then runs it on the exam (managed run,
   // series chosen server-side). The bottom-right card shows "starting" meanwhile.
@@ -387,8 +394,7 @@ const AIModelButton = ({
     run: boolean,
     openWhenReady = false
   ) => {
-    const rowId = addWakingModel(t(model.modelName));
-    try {
+    const start = async (): Promise<GetInferenceAvailableModelsResponse> => {
       if (!model.registrationId) {
         throw new globalThis.Error(t('AIMenuWakeFailed'));
       }
@@ -399,7 +405,7 @@ const AIModelButton = ({
           error => error ?? {}
         );
       const wakeCode = (wakeError as { errorCode?: string } | null)?.errorCode;
-      // Asked a moment ago (another tick of the same model): it is starting.
+      // Asked a moment ago (from another tab): it is starting.
       if (wakeError && wakeCode !== 'MODEL_WAKE_RATE_LIMITED') {
         throw new globalThis.Error(
           wakeCode === 'MODEL_WAKE_NO_GPU_CAPACITY'
@@ -421,24 +427,46 @@ const AIModelButton = ({
         throw new globalThis.Error(t('AIMenuWakeTimeout'));
       }
       setSleepingModels(current => current.filter(item => !sameModel(item, model)));
-      endWakingModel(rowId, 'started');
-      if (run && viewerResults) {
-        // Models a managed run cannot carry (metadata, JSON, segmentation)
-        // keep the series pop-up and its direct predict, as without waking.
-        if (!canQueueModel(running)) {
-          openRunFlow(running, studyUID);
-          return;
-        }
-        await queueOrChoose(
-          running,
-          studyUID,
-          sectionModality,
-          openWhenReady ? 'upload-autorun' : 'wake-run'
-        );
-      }
+      return running;
+    };
+    const wake = wakeModelOnce(
+      wakingModelKey(model),
+      t(model.modelName),
+      start,
+      run ? (studyUID ?? '') : null
+    );
+    if (!wake) {
+      // Already starting, and nothing new to run once it is up.
+      return;
+    }
+    let running: GetInferenceAvailableModelsResponse;
+    try {
+      running = await wake.promise;
     } catch (error) {
-      endWakingModel(rowId, 'failed');
-      showAlert((error as { message?: string })?.message || t('AIMenuWakeFailed'), 'error');
+      if (!wake.joined) {
+        showAlert((error as { message?: string })?.message || t('AIMenuWakeFailed'), 'error');
+        // The list may still say "waking" from an open during the attempt.
+        void refreshSleepingModels();
+      }
+      return;
+    }
+    if (!run || !viewerResults) {
+      return;
+    }
+    // Models a managed run cannot carry (metadata, JSON, segmentation)
+    // keep the series pop-up and its direct predict, as without waking.
+    if (!canQueueModel(running)) {
+      openRunFlow(running, studyUID);
+      return;
+    }
+    const outcome = await tryToQueue(
+      running,
+      studyUID,
+      sectionModality,
+      openWhenReady ? 'upload-autorun' : 'wake-run'
+    );
+    if (outcome.kind === 'refused') {
+      showAlert(outcome.message, 'error');
     }
   };
 
@@ -514,65 +542,6 @@ const AIModelButton = ({
     }
   };
 
-  const renderRerunConfirmation = (
-    model: GetInferenceAvailableModelsResponse,
-    studyUID: string | null = null
-  ) => (
-    <div className="flex flex-col gap-1 rounded bg-black/20 p-2 text-xs">
-      <p>{t('ViewerRerunConfirm')}</p>
-      {canQueueModel(model) && !!viewerResults && (
-        <p
-          className="text-[#B8C2B5]"
-          data-testid="ai-model-rerun-auto-series"
-        >
-          {t('ViewerRerunAutoSeries')}
-        </p>
-      )}
-      <div className="flex flex-wrap justify-end gap-2">
-        <button
-          type="button"
-          className="rounded px-2 py-1 hover:bg-white/10"
-          onClick={() => setConfirmRunModelKey(null)}
-        >
-          {t('ViewerRerunCancel')}
-        </button>
-        {canQueueModel(model) && !!viewerResults && !isSleepingModel(model) && (
-          <button
-            type="button"
-            className="rounded px-2 py-1 text-[#C8F03C] hover:bg-white/10"
-            onClick={() => openRunFlow(model, studyUID)}
-            data-testid="ai-model-rerun-choose-series"
-          >
-            {t('ViewerRerunChooseSeries')}
-          </button>
-        )}
-        <button
-          type="button"
-          className="rounded bg-[#C8F03C] px-2 py-1 font-bold text-[#0B0D0C] hover:bg-[#D6F76A]"
-          data-testid="ai-model-rerun-confirm"
-          onClick={() => {
-            if (isSleepingModel(model)) {
-              setConfirmRunModelKey(null);
-              setIsOpen(false);
-              void wakeModel(model, studyUID, selectedInfo?.section.modality ?? '', true);
-              return;
-            }
-            // Rerun like the first run: study-service picks the series, so the
-            // model's series limits never have to be met by hand. "Choose
-            // series…" keeps the pop-up for a rerun on chosen series.
-            if (canQueueModel(model) && viewerResults) {
-              void rerunManaged(model, studyUID);
-              return;
-            }
-            openRunFlow(model, studyUID);
-          }}
-        >
-          {t('ViewerRerunConfirmAction')}
-        </button>
-      </div>
-    </div>
-  );
-
   // Date and time: a study often has several runs of a model on the same day.
   const formatResultDate = (completedAt: string | null) => formatRunDateTime(completedAt);
 
@@ -589,26 +558,22 @@ const AIModelButton = ({
     uploads
   );
 
-  // What each exam has: runs in progress, stored results, models still to run.
+  // What each exam has, one row per model; each row's state decides its section
+  // and its controls (modelRowState).
   const describeSection = (section: AIModelMenuSection<GetInferenceAvailableModelsResponse>) => {
     const studyUID = section.studyInstanceUID;
-    const running: GetInferenceAvailableModelsResponse[] = [];
-    const withResult: GetInferenceAvailableModelsResponse[] = [];
-    const runnable: GetInferenceAvailableModelsResponse[] = [];
-    for (const model of section.models) {
-      const latest = viewerResults?.getLatestResult(model, studyUID) ?? null;
-      const pending = viewerResults?.getPendingRun(model, studyUID) ?? null;
-      if (pending) {
-        running.push(model);
-      }
-      if (latest) {
-        withResult.push(model);
-      } else if (!pending) {
-        runnable.push(model);
-      }
-    }
+    const rows = section.models.map(model =>
+      describeModelRow(model, studyUID, { viewerResults, waking, serverRun })
+    );
     const studyService = viewerResults?.getStudyServiceResults?.(studyUID) ?? [];
-    return { running, withResult, runnable, studyService };
+    return {
+      rows,
+      active: rows.filter(row => isActiveRunStatus(row.state)),
+      running: rows.filter(row => row.section === 'running'),
+      withResult: rows.filter(row => row.section === 'results'),
+      runnable: rows.filter(row => row.section === 'run'),
+      studyService,
+    };
   };
   // Newest exam first (unknown dates keep their order, last).
   const sectionInfo = menuSections
@@ -621,9 +586,10 @@ const AIModelButton = ({
     .sort(
       (a, b) => examDateValue(b.section.date) - examDateValue(a.section.date) || a.order - b.order
     );
-  const runningTotal = sectionInfo.reduce((sum, info) => sum + info.running.length, 0);
+  const runningTotal = sectionInfo.reduce((sum, info) => sum + info.active.length, 0);
   const resultsTotal = sectionInfo.reduce(
-    (sum, info) => sum + info.withResult.length + info.studyService.length,
+    (sum, info) =>
+      sum + info.withResult.filter(row => row.latest).length + info.studyService.length,
     0
   );
   const selectedInfo =
@@ -640,142 +606,26 @@ const AIModelButton = ({
       .filter(Boolean)
       .join(' · ');
 
-  const modelTitle = (model: GetInferenceAvailableModelsResponse) => (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <span className="truncate text-[13px] font-semibold">{t(model.modelName)}</span>
-      <span className="shrink-0 text-[11px] text-[#A9B0A8]">{model.version}</span>
-    </span>
-  );
+  // A tick counts only while the row can be run: a model that started waking or
+  // running in the meantime drops out by itself.
+  const isTickable = (row: MenuModelRow) =>
+    row.section === 'run' && canQueueModel(row.model) && modelRowAllows(row.state, 'run');
+  const isTicked = (row: MenuModelRow) => isTickable(row) && !!checkedModels[row.key];
 
-  // A model with a stored result: View (default run), the newest run when it
-  // is another one, and Rerun (with confirmation) unless a run is in progress.
-  const renderResultRow = (model: GetInferenceAvailableModelsResponse, studyUID: string | null) => {
-    const latestResult = viewerResults?.getLatestResult(model, studyUID) ?? null;
-    const pendingRun = viewerResults?.getPendingRun(model, studyUID) ?? null;
-    const latestScope = latestResult
-      ? (viewerResults?.getResultSeriesScope?.(latestResult) ?? null)
-      : null;
-    // "View result" opens the default (best) run. When a newer run exists,
-    // typically the user's own rerun on fewer series, it gets its own button.
-    const newestRun = viewerResults?.getResultRuns?.(model, studyUID)?.[0] ?? null;
-    const newerRun =
-      latestResult && newestRun && !isSameResultRun(newestRun, latestResult) ? newestRun : null;
-    const modelKey = `${studyUID ?? ''}|${viewerModelKey(model)}`;
+  // A model of the server run has just finished: its result is read once, so
+  // the row can offer it. (Runs of this viewer are followed by the provider.)
+  const finishedWithoutResult = sectionInfo
+    .flatMap(info => info.rows)
+    .filter(row => row.state === 'done' && !row.latest)
+    .map(row => row.key)
+    .join('\n');
+  useEffect(() => {
+    if (isOpen && finishedWithoutResult) {
+      void viewerResults?.refreshLatestResults();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, finishedWithoutResult]);
 
-    return (
-      <li
-        key={`result-${modelKey}`}
-        className="flex flex-col gap-1.5 rounded-lg bg-[#262C2E] px-3 py-2.5"
-        data-testid="ai-model-previous-result"
-        data-model={modelLabel(model)}
-      >
-        <div className="flex items-center gap-2">
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#7FD48B"
-            strokeWidth="2.2"
-            aria-hidden="true"
-            className="shrink-0"
-          >
-            <circle
-              cx="12"
-              cy="12"
-              r="9"
-            />
-            <path d="M8 12l3 3 5-6" />
-          </svg>
-          {modelTitle(model)}
-        </div>
-        {confirmRunModelKey === modelKey ? (
-          renderRerunConfirmation(model, studyUID)
-        ) : (
-          <div className="flex flex-wrap items-center gap-2 pl-6">
-            {latestResult && (
-              <button
-                type="button"
-                className="whitespace-nowrap rounded-md bg-[#C8F03C] px-2.5 py-1 text-xs font-bold text-[#0B0D0C] hover:bg-[#D9FF66]"
-                onClick={() => {
-                  setIsOpen(false);
-                  viewerResults?.openResult(latestResult);
-                }}
-              >
-                {t('ViewerViewResult', {
-                  date: formatResultDate(latestResult.completedAt),
-                })}
-                {latestScope?.kind === 'subset' && (
-                  <span
-                    className="font-semibold"
-                    data-testid="ai-model-result-subset"
-                  >
-                    {` · ${t('ViewerResultSeriesCount', { used: latestScope.used })}`}
-                  </span>
-                )}
-              </button>
-            )}
-            {newerRun && (
-              <button
-                type="button"
-                className="whitespace-nowrap rounded-md bg-white/10 px-2.5 py-1 text-xs hover:bg-white/20"
-                onClick={() => {
-                  setIsOpen(false);
-                  viewerResults?.openResult(newerRun);
-                }}
-                data-testid="ai-model-latest-run"
-              >
-                {t('ViewerViewLatestRun', {
-                  date: formatResultDate(newerRun.completedAt),
-                })}
-              </button>
-            )}
-            {pendingRun ? (
-              <span
-                className="flex items-center gap-1.5 whitespace-nowrap px-1 py-1 text-xs text-[#B8CCEA]"
-                role="status"
-              >
-                <Spinner />
-                {t('ViewerRunInProgress')}
-              </span>
-            ) : (
-              <button
-                type="button"
-                className="flex items-center gap-1 whitespace-nowrap rounded-md border border-[#454D4C] px-2.5 py-1 text-xs hover:bg-white/10"
-                onClick={() => setConfirmRunModelKey(modelKey)}
-              >
-                {t('ViewerRerun')}
-              </button>
-            )}
-          </div>
-        )}
-      </li>
-    );
-  };
-
-  // A model whose run is in progress and has no stored result yet.
-  const renderRunningRow = (
-    model: GetInferenceAvailableModelsResponse,
-    studyUID: string | null
-  ) => (
-    <li
-      key={`running-${studyUID ?? ''}|${viewerModelKey(model)}`}
-      className="flex items-center gap-2 rounded-lg bg-[#1F2A3A] px-3 py-2.5"
-      data-testid="ai-menu-running-row"
-    >
-      <Spinner size={14} />
-      {modelTitle(model)}
-      <span
-        className="ml-auto whitespace-nowrap text-xs text-[#B8CCEA]"
-        role="status"
-      >
-        {t('ViewerRunInProgress')}
-      </span>
-    </li>
-  );
-
-  // A compatible model without a result: tick it to run with the others, or
-  // choose its series first (the series pop-up, as before).
   // The series pop-up lists the exam's loaded series: an exam only on the PACS
   // is retrieved first (its series then load like the others).
   const chooseSeries = async (
@@ -792,81 +642,86 @@ const AIModelButton = ({
     openRunFlow(model, studyUID);
   };
 
-  const renderRunnableRow = (
-    model: GetInferenceAvailableModelsResponse,
-    studyUID: string | null
-  ) => {
-    const key = `${studyUID ?? ''}|${viewerModelKey(model)}`;
-    const sleeping = isSleepingModel(model);
-    const queueable = canQueueModel(model);
-    const checked = queueable && !!checkedModels[key];
+  // The rows are memoized: their handlers keep one identity and look up the
+  // current row when they are used.
+  const rowHandlersRef = useRef<ModelRowActions | null>(null);
+  const onRow = (use: (row: MenuModelRow) => void) => (rowKey: string) => {
+    const row = selectedInfo?.rows.find(item => item.key === rowKey);
+    if (row) {
+      use(row);
+    }
+  };
+  const openRowResult = (result: ViewerModelResult | null) => {
+    if (result) {
+      setIsOpen(false);
+      viewerResults?.openResult(result);
+    }
+  };
+  rowHandlersRef.current = {
+    viewResult: onRow(row => openRowResult(row.latest)),
+    viewNewestRun: onRow(row => openRowResult(row.newer)),
+    askRerun: rowKey => setConfirmRunModelKey(rowKey),
+    confirmRerun: onRow(({ model, studyUID }) => {
+      if (isSleepingModel(model)) {
+        setConfirmRunModelKey(null);
+        setIsOpen(false);
+        void wakeModel(model, studyUID, selectedInfo?.section.modality ?? '', true);
+        return;
+      }
+      // Rerun like the first run: study-service picks the series, so the
+      // model's series limits never have to be met by hand. "Choose
+      // series…" keeps the pop-up for a rerun on chosen series.
+      if (canQueueModel(model)) {
+        void rerunManaged(model, studyUID);
+        return;
+      }
+      openRunFlow(model, studyUID);
+    }),
+    openSeriesPicker: onRow(row => openRunFlow(row.model, row.studyUID)),
+    chooseSeries: onRow(row => void chooseSeries(row.model, row.studyUID)),
+    toggle: rowKey => setCheckedModels(current => ({ ...current, [rowKey]: !current[rowKey] })),
+    wake: onRow(row => {
+      setIsOpen(false);
+      void wakeModel(row.model, row.studyUID, selectedInfo?.section.modality ?? '', false);
+    }),
+  };
+  const rowActions = useMemo<ModelRowActions>(
+    () => ({
+      viewResult: rowKey => rowHandlersRef.current?.viewResult(rowKey),
+      viewNewestRun: rowKey => rowHandlersRef.current?.viewNewestRun(rowKey),
+      askRerun: rowKey => rowHandlersRef.current?.askRerun(rowKey),
+      confirmRerun: rowKey => rowHandlersRef.current?.confirmRerun(rowKey),
+      openSeriesPicker: rowKey => rowHandlersRef.current?.openSeriesPicker(rowKey),
+      chooseSeries: rowKey => rowHandlersRef.current?.chooseSeries(rowKey),
+      toggle: rowKey => rowHandlersRef.current?.toggle(rowKey),
+      wake: rowKey => rowHandlersRef.current?.wake(rowKey),
+    }),
+    []
+  );
+
+  const renderRow = (row: MenuModelRow) => {
+    const { model, latest, newer } = row;
+    const scope = latest ? (viewerResults?.getResultSeriesScope?.(latest) ?? null) : null;
     return (
-      <li
-        key={`run-${key}`}
-        className={`flex min-h-[40px] items-center gap-2.5 rounded-lg px-3 ${
-          checked ? 'bg-[#2A3226]' : 'hover:bg-white/5'
-        }`}
-        data-testid="ai-menu-runnable"
-        data-model={modelLabel(model)}
-      >
-        <input
-          type="checkbox"
-          aria-label={t(model.modelName)}
-          className="h-4 w-4 shrink-0 accent-[#C8F03C] disabled:opacity-30"
-          checked={checked}
-          disabled={!queueable}
-          onChange={() => setCheckedModels(current => ({ ...current, [key]: !current[key] }))}
-        />
-        <span className="min-w-0 flex-1">
-          {modelTitle(model)}
-          {sleeping ? (
-            <span
-              className="flex items-center gap-1 text-[11px] text-[#B8C4E8]"
-              data-testid="ai-menu-sleeping"
-            >
-              <MoonIcon />
-              {model.state === 'waking' ? t('AIMenuWaking') : t('AIMenuSleeping')}
-              <span className="text-[#8E968D]">· {t('AIMenuSleepingHint')}</span>
-            </span>
-          ) : (
-            !queueable && (
-              <span className="block text-[11px] text-[#A9B0A8]">{t('AIMenuNeedsSeries')}</span>
-            )
-          )}
-        </span>
-        <span className="shrink-0 text-[10px] text-[#8E968D]">{model.outputMode}</span>
-        {sleeping ? (
-          <button
-            type="button"
-            className="flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#3D5275] px-2 text-xs text-[#C9D8F2] hover:bg-white/10"
-            onClick={() => {
-              setIsOpen(false);
-              void wakeModel(model, studyUID, selectedInfo?.section.modality ?? '', false);
-            }}
-            aria-label={`${t('AIMenuWake')} · ${t(model.modelName)}`}
-            data-testid="ai-menu-wake"
-          >
-            <MoonIcon />
-            {t('AIMenuWake')}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="flex h-8 shrink-0 items-center gap-1 rounded-md border border-[#454D4C] px-2 text-xs hover:bg-white/10"
-            onClick={() => void chooseSeries(model, studyUID)}
-            title={t('AIMenuChooseSeries')}
-            aria-label={`${t('AIMenuChooseSeries')} · ${t(model.modelName)}`}
-            data-testid="ai-menu-choose-series"
-          >
-            <img
-              src={playerPlayIcon}
-              alt=""
-              className="w-4"
-            />
-            {t('AIMenuSeries')}
-          </button>
-        )}
-      </li>
+      <AIModelMenuRow
+        key={row.key}
+        rowKey={row.key}
+        state={row.state}
+        section={row.section}
+        modelName={model.modelName}
+        version={model.version}
+        outputMode={model.outputMode}
+        queueable={canQueueModel(model)}
+        asleep={isSleepingModel(model)}
+        checked={isTicked(row)}
+        confirming={confirmRunModelKey === row.key}
+        hasLatest={!!latest}
+        latestCompletedAt={latest?.completedAt ?? null}
+        latestSubset={scope?.kind === 'subset' ? scope.used : null}
+        hasNewer={!!newer}
+        newerCompletedAt={newer?.completedAt ?? null}
+        actions={rowActions}
+      />
     );
   };
 
@@ -878,9 +733,8 @@ const AIModelButton = ({
       return;
     }
     const studyUID = selectedInfo.section.studyInstanceUID;
-    const models = selectedInfo.runnable.filter(
-      model => canQueueModel(model) && checkedModels[`${studyUID ?? ''}|${viewerModelKey(model)}`]
-    );
+    const ticked = selectedInfo.runnable.filter(isTicked);
+    const models = ticked.map(row => row.model);
     if (!models.length || !viewerResults) {
       return;
     }
@@ -898,12 +752,29 @@ const AIModelButton = ({
       for (const model of models.filter(isSleepingModel)) {
         void wakeModel(model, studyUID, selectedInfo.section.modality, true);
       }
-      for (const model of models.filter(item => !isSleepingModel(item))) {
-        if ((await queueOrChoose(model, studyUID, selectedInfo.section.modality)) === 'fallback')
+      // Each model is tried: one that is refused never stops the others.
+      const failedKeys: Record<string, boolean> = {};
+      const messages = new Set<string>();
+      let alreadyActive = false;
+      for (const { model, key } of ticked.filter(row => !isSleepingModel(row.model))) {
+        const outcome = await tryToQueue(model, studyUID, selectedInfo.section.modality);
+        if (outcome.kind === 'fallback') {
           return;
+        }
+        if (outcome.kind === 'active') {
+          alreadyActive = true;
+        } else if (outcome.kind === 'refused') {
+          failedKeys[key] = true;
+          messages.add(outcome.message);
+        }
       }
-      setCheckedModels({});
-      setIsOpen(false);
+      messages.forEach(message => showAlert(message, 'error'));
+      // A model that could not be started stays ticked. One that was already
+      // running shows it on its row, so the menu stays open for both.
+      setCheckedModels(failedKeys);
+      if (!alreadyActive && !messages.size) {
+        setIsOpen(false);
+      }
     } catch (error) {
       showAlert(error.message, 'error');
     } finally {
@@ -967,6 +838,7 @@ const AIModelButton = ({
     const seen = new Set<string>();
     const runs = sections.flatMap(info =>
       info.runnable
+        .map(row => row.model)
         .filter(model => canQueueModel(model))
         .filter(model => {
           const key = viewerModelKey(model);
@@ -978,7 +850,11 @@ const AIModelButton = ({
         })
         .map(model => ({ model, modality: info.section.modality }))
     );
-    if (!runs.length) {
+    // Models the server is already computing count as part of the analysis.
+    const active = new Set(
+      sections.flatMap(info => info.active.map(row => viewerModelKey(row.model)))
+    ).size;
+    if (!runs.length && !active) {
       showAlert(
         t('AutoRunNoModel', { defaultValue: 'No AI model is available for this exam.' }),
         'info'
@@ -987,7 +863,7 @@ const AIModelButton = ({
     }
     showAlert(
       t('AutoRunStarted', {
-        count: runs.length,
+        count: runs.length + active,
         defaultValue: 'Analysing the exam with {{count}} AI model(s)…',
       }),
       'info'
@@ -998,11 +874,12 @@ const AIModelButton = ({
           void wakeModel(model, studyUID, modality, true, true);
           continue;
         }
-        try {
-          if ((await queueOrChoose(model, studyUID, modality, 'upload-autorun')) === 'fallback')
-            return;
-        } catch (error) {
-          showAlert((error as { message?: string })?.message || String(error), 'error');
+        const outcome = await tryToQueue(model, studyUID, modality, 'upload-autorun');
+        if (outcome.kind === 'fallback') {
+          return;
+        }
+        if (outcome.kind === 'refused') {
+          showAlert(outcome.message, 'error');
         }
       }
     })();
@@ -1096,7 +973,8 @@ const AIModelButton = ({
           {visible.map(info => {
             const selected = info === selectedInfo;
             const modality = mainModality(info.section.modality);
-            const done = info.withResult.length + info.studyService.length;
+            const done =
+              info.withResult.filter(row => row.latest).length + info.studyService.length;
             return (
               <button
                 key={info.key}
@@ -1131,7 +1009,7 @@ const AIModelButton = ({
                         <CloudIcon />
                       )}
                     </span>
-                  ) : info.running.length ? (
+                  ) : info.active.length ? (
                     <span
                       className="flex items-center"
                       title={t('ViewerRunInProgress')}
@@ -1278,34 +1156,28 @@ const AIModelButton = ({
     if (!selectedInfo) {
       return null;
     }
-    const studyUID = selectedInfo.section.studyInstanceUID;
-    const runningOnly = selectedInfo.running.filter(
-      model => !selectedInfo.withResult.includes(model)
-    );
     const filter = modelFilter.trim().toLowerCase();
     const runnable = selectedInfo.runnable.filter(
-      model =>
+      ({ model }) =>
         !filter ||
         t(model.modelName).toLowerCase().includes(filter) ||
         model.modelName.toLowerCase().includes(filter)
     );
-    const queueable = selectedInfo.runnable.filter(canQueueModel);
+    const queueable = selectedInfo.runnable.filter(isTickable);
     const hasResults = selectedInfo.withResult.length + selectedInfo.studyService.length > 0;
     return (
       <>
-        {runningOnly.length > 0 && (
+        {selectedInfo.running.length > 0 && (
           <>
             {sectionLabel(t('AIMenuSectionRunning'), 'ai-menu-section-running')}
-            <ul className="flex flex-col gap-1">
-              {runningOnly.map(model => renderRunningRow(model, studyUID))}
-            </ul>
+            <ul className="flex flex-col gap-1">{selectedInfo.running.map(renderRow)}</ul>
           </>
         )}
         {sectionLabel(t('AIMenuSectionResults'), 'ai-menu-section-results')}
         {hasResults ? (
           <ul className="flex flex-col gap-1">
             {studyServiceRows(selectedInfo.studyService)}
-            {selectedInfo.withResult.map(model => renderResultRow(model, studyUID))}
+            {selectedInfo.withResult.map(renderRow)}
           </ul>
         ) : (
           <p className="rounded-lg border border-dashed border-[#3A4140] px-3 py-2.5 text-xs text-[#A9B0A8]">
@@ -1334,8 +1206,8 @@ const AIModelButton = ({
                   onClick={() =>
                     setCheckedModels(current => {
                       const next = { ...current };
-                      queueable.forEach(model => {
-                        next[`${studyUID ?? ''}|${viewerModelKey(model)}`] = true;
+                      queueable.forEach(row => {
+                        next[row.key] = true;
                       });
                       return next;
                     })
@@ -1348,9 +1220,7 @@ const AIModelButton = ({
           ) : null
         )}
         {selectedInfo.runnable.length ? (
-          <ul className="flex flex-col gap-0.5">
-            {runnable.map(model => renderRunnableRow(model, studyUID))}
-          </ul>
+          <ul className="flex flex-col gap-0.5">{runnable.map(renderRow)}</ul>
         ) : (
           <p className="px-3 py-2 text-xs text-[#A9B0A8]">{t('AIMenuAllRun')}</p>
         )}
@@ -1358,13 +1228,7 @@ const AIModelButton = ({
     );
   };
 
-  const checkedCount = selectedInfo
-    ? selectedInfo.runnable.filter(
-        model =>
-          canQueueModel(model) &&
-          checkedModels[`${selectedInfo.section.studyInstanceUID ?? ''}|${viewerModelKey(model)}`]
-      ).length
-    : 0;
+  const checkedCount = selectedInfo ? selectedInfo.runnable.filter(isTicked).length : 0;
 
   const reportProps = prediction && {
     isOpen: true,
