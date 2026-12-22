@@ -20,9 +20,10 @@ The PanEcho (1.1.x / 1.2.x) and EchoAlign (0.1.x) drawers show one structured ec
    finding: "No significant abnormality detected (measured + AI)".
    The percentage of a PanEcho line is the probability of the class its text names: "Moderate or severe LV
    dilation" without the mild class. The Python engine still sums every positive class there; the parity
-   tests list these lines (`__fixtures__/enginePercentages.ts`). The percentage of a graded EchoAlign line is
-   the sum of all its positive grades, as in the Python engine, pending a clinical decision: the named grade
-   comes from the expected grade and may be less probable than a worse one. Whether a line appears depends
+   tests list these lines (`__fixtures__/enginePercentages.ts`). The percentage of a graded EchoAlign line
+   sums the grades it names, as in the Python engine (`percentages` of the rule): "P(moderate or severe)" for
+   a moderate or a severe grade, "P(mild, moderate or severe)" for a mild one. The named grade comes from the
+   expected grade and may be less probable than a worse one. Whether a line appears depends
    on the class or grade the model called, not on that percentage.
    The aortic stenosis line gives P(any AS), named as such: PanEcho has one class for mild and moderate.
 
@@ -32,7 +33,7 @@ English. An SR term it does not have is shown as the echo machine wrote it.
 
 ## Source of truth
 
-`echoReport/echo_report_thresholds.json` (schema `echo-report-thresholds/1`, version **2026-11-28.1**) is a
+`echoReport/echo_report_thresholds.json` (schema `echo-report-thresholds/1`, version **2026-12-22.1**) is a
 verbatim copy of `pacs-ai-backend/model-examples/PanEcho/data/echo_report_thresholds.json`; the same file is
 used by the PanEcho / EchoAlign HTML reports and CardioAgent's chat summary. `echoReport/echoReport.ts` is a
 port of `echo_report.py`; `echoReport.parity.test.ts` checks it against the Python output

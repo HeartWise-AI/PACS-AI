@@ -267,7 +267,7 @@
   "sex": "M",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-30.1",
+   "thresholdsVersion": "2026-12-22.1",
    "model": "PanEcho",
    "sex": "male",
    "sexUnknown": false,
@@ -1119,7 +1119,7 @@
   "sex": null,
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-30.1",
+   "thresholdsVersion": "2026-12-22.1",
    "model": "PanEcho",
    "sex": null,
    "sexUnknown": true,
@@ -1984,7 +1984,7 @@
   "sex": "F",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-30.1",
+   "thresholdsVersion": "2026-12-22.1",
    "model": "PanEcho",
    "sex": "female",
    "sexUnknown": false,
@@ -3100,7 +3100,7 @@
   "sex": "F",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-30.1",
+   "thresholdsVersion": "2026-12-22.1",
    "model": "PanEcho",
    "sex": "female",
    "sexUnknown": false,
@@ -4098,7 +4098,7 @@
   "sex": "male",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-30.1",
+   "thresholdsVersion": "2026-12-22.1",
    "model": "PanEcho",
    "sex": "male",
    "sexUnknown": false,
@@ -5033,7 +5033,7 @@
   "sex": null,
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-30.1",
+   "thresholdsVersion": "2026-12-22.1",
    "model": "PanEcho",
    "sex": null,
    "sexUnknown": true,
@@ -6354,7 +6354,7 @@
   "sex": "F",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-30.1",
+   "thresholdsVersion": "2026-12-22.1",
    "model": "EchoAlign",
    "sex": "female",
    "sexUnknown": false,
@@ -7639,7 +7639,7 @@
   "sex": "M",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-30.1",
+   "thresholdsVersion": "2026-12-22.1",
    "model": "EchoAlign",
    "sex": "male",
    "sexUnknown": false,
@@ -8010,8 +8010,8 @@
      ],
      "notes": [
       {
-       "en": "AI estimate flags it (Moderate LA enlargement (AI estimate, 90 %)) but the measured values are normal (LAVI 25 mL/m²): discordant, the measured values prevail",
-       "fr": "l'estimation IA le signale (Dilatation OG modérée (estimation IA, 90 %)) mais les valeurs mesurées sont normales (VOGi 25 mL/m²) : discordant, les mesures prévalent"
+       "en": "AI estimate flags it (Moderate LA enlargement (AI estimate, P(moderate or severe) 70 %)) but the measured values are normal (LAVI 25 mL/m²): discordant, the measured values prevail",
+       "fr": "l'estimation IA le signale (Dilatation OG modérée (estimation IA, P(modérée ou sévère) 70 %)) mais les valeurs mesurées sont normales (VOGi 25 mL/m²) : discordant, les mesures prévalent"
       }
      ]
     },
@@ -8813,7 +8813,7 @@
   "sex": null,
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-30.1",
+   "thresholdsVersion": "2026-12-22.1",
    "model": "EchoAlign",
    "sex": null,
    "sexUnknown": true,
@@ -9377,17 +9377,17 @@
      "concept": "laSize",
      "source": "ai",
      "text": {
-      "en": "Moderate LA enlargement (AI estimate, 90 %)",
-      "fr": "Dilatation OG modérée (estimation IA, 90 %)"
+      "en": "Moderate LA enlargement (AI estimate, P(moderate or severe) 70 %)",
+      "fr": "Dilatation OG modérée (estimation IA, P(modérée ou sévère) 70 %)"
      },
-     "probability": 0.9,
+     "probability": 0.7,
      "structureLabel": {
       "en": "Left atrium",
       "fr": "Oreillette gauche"
      },
      "line": {
-      "en": "Left atrium — Moderate LA enlargement (AI estimate, 90 %)",
-      "fr": "Oreillette gauche — Dilatation OG modérée (estimation IA, 90 %)"
+      "en": "Left atrium — Moderate LA enlargement (AI estimate, P(moderate or severe) 70 %)",
+      "fr": "Oreillette gauche — Dilatation OG modérée (estimation IA, P(modérée ou sévère) 70 %)"
      }
     },
     {
@@ -9603,7 +9603,7 @@
   "sex": "M",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-30.1",
+   "thresholdsVersion": "2026-12-22.1",
    "model": null,
    "sex": "male",
    "sexUnknown": false,
@@ -10248,7 +10248,7 @@
   "sex": "M",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-30.1",
+   "thresholdsVersion": "2026-12-22.1",
    "model": "PanEcho",
    "sex": "male",
    "sexUnknown": false,
@@ -11031,7 +11031,7 @@
   "sex": "F",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-30.1",
+   "thresholdsVersion": "2026-12-22.1",
    "model": "EchoAlign",
    "sex": "female",
    "sexUnknown": false,
@@ -11235,7 +11235,7 @@
   "sex": "F",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-30.1",
+   "thresholdsVersion": "2026-12-22.1",
    "model": "EchoAlign",
    "sex": "female",
    "sexUnknown": false,
@@ -11614,7 +11614,7 @@
   "sex": null,
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-30.1",
+   "thresholdsVersion": "2026-12-22.1",
    "model": "PanEcho",
    "sex": null,
    "sexUnknown": true,
@@ -12289,7 +12289,7 @@
   "sex": null,
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-30.1",
+   "thresholdsVersion": "2026-12-22.1",
    "model": "PanEcho",
    "sex": null,
    "sexUnknown": true,
@@ -13428,7 +13428,7 @@
   "sex": "F",
   "expected": {
    "schema": "echo-structured-report/1",
-   "thresholdsVersion": "2026-11-30.1",
+   "thresholdsVersion": "2026-12-22.1",
    "model": "EchoAlign",
    "sex": "female",
    "sexUnknown": false,

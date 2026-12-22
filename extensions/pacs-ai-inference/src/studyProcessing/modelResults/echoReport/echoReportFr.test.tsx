@@ -226,11 +226,20 @@ describe('structured echo report in French', () => {
   });
 
   test('every grade EchoAlign can call', () => {
+    const rules = ECHO_REPORT_CONFIG.aiRules.EchoAlign;
     for (const [key, grades] of Object.entries(ECHO_ALIGN_GRADES)) {
+      const probabilities = Object.fromEntries(grades.map(grade => [grade, 1 / grades.length]));
+      const percentages = rules.find((r: { key: string }) => r.key === key)?.percentages ?? {};
       for (const grade of grades) {
-        expectFrench(
-          showEchoAlign({ predictions: { allHeads: { [key]: { type: 'ordinal', grade } } } })
-        );
+        const head = { type: 'ordinal', grade, probabilities };
+        const container = showEchoAlign({ predictions: { allHeads: { [key]: head } } });
+        expectFrench(container);
+        const conclusion = container.querySelector('[data-testid="echo-report-conclusion"]');
+        if (percentages[grade]) {
+          expect(conclusion?.textContent).toContain(`(estimation IA, P(${percentages[grade].fr}) `);
+        } else {
+          expect(conclusion?.textContent).not.toContain('P(');
+        }
       }
     }
   });

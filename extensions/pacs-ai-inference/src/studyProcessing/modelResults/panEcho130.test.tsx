@@ -7,6 +7,7 @@ import { parseEchoSrResultPayload } from './echoSrContract';
 import { echoSrResultFixtures } from './echoSrFixtures';
 // What the JSON handler of the PanEcho 1.3.0 image answers for synthetic head
 // outputs and synthetic clip headers; no patient, no weights.
+import { ECHO_REPORT_CONFIG } from './echoReport/echoReport';
 import results from './panEcho130Fixtures.json';
 import { withNamedClassPercentages } from './echoReport/__fixtures__/enginePercentages';
 
@@ -81,7 +82,11 @@ describe('PanEcho 1.3.0', () => {
       line('rvSize', 'Moderate or severe RV dilation', 'Dilatation VD modérée ou sévère'),
       line('laSize', 'Mild LA enlargement', 'Dilatation OG légère'),
     ]);
-    expect(withoutNulls(buildPanEchoReport(payload))).toEqual(withoutNulls(expected));
+    // The stored result keeps the version of the rules it was made with; the later ones change
+    // EchoAlign lines only.
+    expect(withoutNulls(buildPanEchoReport(payload))).toEqual(
+      withoutNulls({ ...expected, thresholdsVersion: ECHO_REPORT_CONFIG.version })
+    );
   });
 
   test('every output of the model is shown', () => {

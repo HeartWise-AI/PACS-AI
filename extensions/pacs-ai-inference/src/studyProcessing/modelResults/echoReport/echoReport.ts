@@ -514,6 +514,9 @@ function calibratedAsLabel(
   return null;
 }
 
+/** The grades a percentage sums, and what the line calls them. */
+type GradeSum = Partial<Bilingual> & { sumOf?: string[] };
+
 export interface AiFinding {
   key: string;
   kind: string;
@@ -522,6 +525,8 @@ export interface AiFinding {
   positive: boolean;
   text: Bilingual | null;
   probability?: number | null;
+  /** What the probability is of, when the line has to say it. */
+  probabilityOf?: Partial<Bilingual>;
   threshold?: number | null;
   called?: string;
   calibrated?: boolean;
@@ -644,13 +649,24 @@ export function aiFindings(
         const grade = String(head.grade ?? '');
         const probs = isRecord(head.probabilities) ? head.probabilities : {};
         const positiveMap = rule.positive as Record<string, Bilingual>;
-        // Of any positive grade, not of the one the text names: the grade comes from the expected
-        // grade, so its own probability can be low beside a worse one. Pending a clinical decision.
-        const probability = Object.keys(probs).length
-          ? Object.keys(positiveMap).reduce((sum, g) => sum + Number(probs[g] || 0), 0)
-          : null;
         const positive = Object.prototype.hasOwnProperty.call(positiveMap, grade);
-        out.push({ ...base, positive, text: positive ? positiveMap[grade] : null, probability, called: grade });
+        // The grade comes from the expected grade, so its own probability can be low beside a worse
+        // one: the percentage is of several grades, and the line names them. No percentage without
+        // both (thresholds before 2026-12-22.1 have none).
+        const percentages = rule.percentages as Record<string, GradeSum | null> | undefined;
+        const percentage: GradeSum = (positive && percentages?.[grade]) || {};
+        const parts = (percentage.sumOf ?? []).map(g => finite(probs[g]));
+        const probability = parts.length
+          ? parts.reduce((sum, p) => (sum === null || p === null ? null : sum + p), 0)
+          : null;
+        out.push({
+          ...base,
+          positive,
+          text: positive ? positiveMap[grade] : null,
+          probability,
+          probabilityOf: percentage,
+          called: grade,
+        });
       } else if (kind === 'regression' && head.type === 'regression') {
         const value = finite(head.value);
         if (value === null) continue;
@@ -849,7 +865,13 @@ function aiText(finding: AiFinding, cfg: EchoReportConfig, lang: Lang): string {
     return `${label} (${parts.join(', ')})`;
   }
   const parts = [ai];
-  if (pct) parts.push(pct);
+  const named = finding.probabilityOf;
+  if (pct && !named) {
+    parts.push(pct);
+  } else if (pct && named?.[lang]) {
+    // Never a sum that does not say what it is of.
+    parts.push(`P(${named[lang]}) ${pct}`);
+  }
   if (finding.threshold !== null && finding.threshold !== undefined) {
     parts.push(`${strings.threshold[lang]} ${formatPercent(finding.threshold)}`);
   }
