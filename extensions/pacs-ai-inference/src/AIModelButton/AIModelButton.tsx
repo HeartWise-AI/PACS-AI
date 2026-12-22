@@ -42,7 +42,12 @@ import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvid
 import { createUpstreamInputsSource } from '../upstreamInputs/upstreamInputs';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
 import type { ViewerModelResult } from '../viewerResults/types';
-import { isSameModel, useWakingModels, wakeModelOnce } from '../runningJobs/wakingModelsStore';
+import {
+  isModelWaking,
+  isSameModel,
+  useWakingModels,
+  wakeModelOnce,
+} from '../runningJobs/wakingModelsStore';
 import { requestServerRunCheck, useServerRuns } from '../runningJobs/serverRunStore';
 import { formatRunDateTime, viewerModelKey } from '../viewerResults/viewerResultsModel';
 import { VIEWER_RESULTS_ERROR_CODES } from '../viewerResults/viewerResultsRepository';
@@ -84,6 +89,9 @@ const CloudIcon = () => (
 // The model's container does not run (yet): a run has to wake it first.
 const needsWake = (model: { power?: string; state?: string }) =>
   ['sleeping', 'waking'].includes(modelPowerOf(model));
+// The model's container is starting or being stopped: its power changes soon.
+const powerIsChanging = (model: { power?: string; state?: string }) =>
+  ['waking', 'idle_stopping'].includes(modelPowerOf(model));
 // Why api-pacs refused to wake a model, in the user's words.
 const WAKE_REFUSALS: Record<string, string> = {
   MODEL_WAKE_NO_GPU_CAPACITY: 'AIMenuWakeNoGpu',
@@ -630,6 +638,23 @@ const AIModelButton = ({
     );
     return () => timers.forEach(timer => window.clearTimeout(timer));
   }, [isOpen, finishedWithoutResult]);
+
+  // While the menu shows a model that is starting or going to sleep, its power is
+  // asked again: another tab or user, or its idle time, made it change. A model
+  // this tab is waking is already followed by wakeModel.
+  const followsPower =
+    isOpen && listedModels.some(model => powerIsChanging(model) && !isModelWaking(waking, model));
+  useEffect(() => {
+    if (!followsPower) {
+      return undefined;
+    }
+    // Overlapping reads share one request.
+    const timer = window.setInterval(
+      () => void pacsAiModelsService.refreshListedModels(),
+      WAKE_POLL_MS
+    );
+    return () => window.clearInterval(timer);
+  }, [followsPower]);
 
   // The series pop-up lists the exam's loaded series: an exam only on the PACS
   // is retrieved first (its series then load like the others).

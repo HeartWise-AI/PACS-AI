@@ -234,4 +234,53 @@ describe('AIModelButton sleeping models', () => {
     expect(results.startManagedRun).not.toHaveBeenCalled();
     expect(getWakingModels()).toHaveLength(0);
   });
+
+  describe('a model whose power changes elsewhere', () => {
+    const list = (power: string) => ({ data: [{ ...sleepingMedGemma, state: undefined, power }] });
+    const pass = (ms: number) =>
+      act(async () => {
+        await jest.advanceTimersByTimeAsync(ms);
+      });
+
+    test.each(['waking', 'idle_stopping'])(
+      '%s: is asked again until it has changed, then no more',
+      async power => {
+        getModels.mockResolvedValue(list(power));
+        await mountAndOpen();
+        expect(getModels).toHaveBeenCalledTimes(1);
+        expect(all('[data-testid="ai-menu-choose-series"]')).toHaveLength(0);
+        await pass(4_900);
+        expect(getModels).toHaveBeenCalledTimes(1);
+        await pass(100);
+        expect(getModels).toHaveBeenCalledTimes(2);
+        getModels.mockResolvedValue(list('running'));
+        await pass(5_000);
+        expect(getModels).toHaveBeenCalledTimes(3);
+        expect(all('[data-testid="ai-menu-choose-series"]')).toHaveLength(1);
+        await pass(60_000);
+        expect(getModels).toHaveBeenCalledTimes(3);
+        expect(wake).not.toHaveBeenCalled();
+      }
+    );
+
+    test('is not asked again once the menu is closed', async () => {
+      getModels.mockResolvedValue(list('waking'));
+      await mountAndOpen();
+      await act(async () => {
+        fireEvent.click(all('[data-tour-id="ai-model-button"]')[0]);
+      });
+      await pass(60_000);
+      expect(getModels).toHaveBeenCalledTimes(1);
+    });
+
+    test.each(['sleeping', 'running', 'unavailable'])(
+      '%s: no request while the menu stays open',
+      async power => {
+        getModels.mockResolvedValue(list(power));
+        await mountAndOpen();
+        await pass(60_000);
+        expect(getModels).toHaveBeenCalledTimes(1);
+      }
+    );
+  });
 });
