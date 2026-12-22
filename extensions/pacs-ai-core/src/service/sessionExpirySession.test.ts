@@ -19,7 +19,7 @@ const createStorage = (values: Record<string, string>) => ({
 });
 
 const expiredError = (url = '/v1/orchestrator/threads/thread-1/chat') => ({
-  config: { url },
+  config: { url, headers: { Authorization: 'Bearer expired-token' as string | undefined } },
   response: { status: 401, data: { errorCode: 'UNAUTHORIZED_ACCESS' } },
 });
 
@@ -65,6 +65,21 @@ describe('expired session handling', () => {
     expect(storage.removeItem).not.toHaveBeenCalledWith('sessionToken');
     expect(redirect).not.toHaveBeenCalled();
   });
+
+  test.each(['Bearer older-token', undefined])(
+    'ignores the late refusal of a request sent with %s',
+    authorization => {
+      const values = { tenantId: 'tenant-a', sessionToken: 'new-token' };
+      const storage = createStorage(values);
+      const redirect = jest.fn();
+      const error = expiredError();
+      error.config.headers.Authorization = authorization;
+
+      expect(handleSessionExpiredError(error, { storage, redirect })).toBe(false);
+      expect(values).toEqual({ tenantId: 'tenant-a', sessionToken: 'new-token' });
+      expect(redirect).not.toHaveBeenCalled();
+    }
+  );
 
   test('ignores unauthorized responses without an authenticated session', () => {
     const storage = createStorage({ tenantId: 'tenant-a' });

@@ -160,6 +160,19 @@ describe('requests of the session being ended', () => {
     expect(localStorage.getItem('sessionExpiredRedirectPending')).toBeNull();
   });
 
+  test('refused after a new sign-in in another tab, the new session stays', async () => {
+    // Not a session this tab signed out of.
+    localStorage.setItem('sessionToken', 'session-of-both-tabs');
+    const late = refused();
+    await tick();
+    // The other tab signs out and in again.
+    localStorage.setItem('sessionToken', 'session-of-the-other-tab');
+    late.refuse();
+    expect(await late.answered).toBe('SESSION_ENDED');
+    expect(token()).toBe('session-of-the-other-tab');
+    expect(localStorage.getItem('sessionExpiredRedirectPending')).toBeNull();
+  });
+
   test('a request of the next session is still reported', async () => {
     localStorage.setItem('sessionToken', 'other-session-token');
     const request = refused();
