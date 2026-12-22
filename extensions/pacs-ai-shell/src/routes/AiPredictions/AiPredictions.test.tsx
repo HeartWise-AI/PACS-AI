@@ -289,6 +289,21 @@ describe('AI Predictions page', () => {
     await screen.findByText('A new run was started.');
   });
 
+  test.each([
+    [403, 'You are not allowed to cancel this analysis.'],
+    [409, 'This analysis can no longer be cancelled.'],
+    [503, 'The models could not be cancelled.'],
+  ])('a cancellation refused with %s says: %s', async (status, message) => {
+    setup({ cancelRun: jest.fn(() => Promise.reject(Object.assign(new Error('x'), { status }))) });
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' })
+    );
+    const cathEF = screen.getByTestId('ai-predictions-model-CathEF-CLIP');
+    fireEvent.click(within(cathEF).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(cathEF).getByRole('button', { name: 'Cancel these models' }));
+    expect((await within(cathEF).findByRole('alert')).textContent).toBe(message);
+  });
+
   test('earlier runs fold out and compare with the latest', async () => {
     const { repository } = setup();
     fireEvent.click(

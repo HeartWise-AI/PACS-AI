@@ -51,8 +51,9 @@ export interface RunningJobRow {
 // Where the inline cancellation of a row stands.
 export interface RunningJobCancelState {
   phase: 'confirming' | 'submitting' | 'error' | 'cancelled';
-  // With 'error': 'tooLate' when the run started computing meanwhile.
-  error?: 'failed' | 'tooLate';
+  // With 'error': 'tooLate' when nothing can be cancelled any more,
+  // 'forbidden' when this user may not cancel it.
+  error?: 'failed' | 'tooLate' | 'forbidden';
   // With 'cancelled': epoch milliseconds the cancellation was confirmed.
   at?: number;
 }

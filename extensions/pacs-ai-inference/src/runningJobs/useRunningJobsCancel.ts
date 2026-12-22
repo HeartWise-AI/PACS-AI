@@ -9,7 +9,7 @@ export type RunningJobCancelStates = Readonly<Record<string, RunningJobCancelSta
 
 export interface UseRunningJobsCancelOptions {
   // Cancels the row's run. A rejection whose `status` is 409 means the run
-  // started computing and can no longer be cancelled.
+  // can no longer be cancelled, 403 that this user may not cancel it.
   cancel: (row: RunningJobRow) => Promise<RunningJobCancelOutcome>;
 }
 
@@ -22,8 +22,15 @@ export interface RunningJobsCancel {
   confirm: (row: RunningJobRow) => void;
 }
 
-function isConflict(error: unknown): boolean {
-  return !!error && typeof error === 'object' && (error as { status?: unknown }).status === 409;
+function cancelErrorKind(error: unknown): NonNullable<RunningJobCancelState['error']> {
+  switch ((error as { status?: unknown } | null | undefined)?.status) {
+    case 409:
+      return 'tooLate';
+    case 403:
+      return 'forbidden';
+    default:
+      return 'failed';
+  }
 }
 
 /** Inline cancellation of indicator rows: confirm, submit, report. */
@@ -80,7 +87,7 @@ export function useRunningJobsCancel({ cancel }: UseRunningJobsCancelOptions): R
           setRowState(row.id, outcome === 'ended' ? { phase: 'cancelled', at: Date.now() } : null);
         },
         (error: unknown) => {
-          setRowState(row.id, { phase: 'error', error: isConflict(error) ? 'tooLate' : 'failed' });
+          setRowState(row.id, { phase: 'error', error: cancelErrorKind(error) });
         }
       );
     },
