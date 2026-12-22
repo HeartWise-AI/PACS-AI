@@ -142,6 +142,7 @@
   "The result could not be loaded.": "Le résultat n’a pas pu être chargé.",
   "The results could not be loaded.": "Les résultats n’ont pas pu être chargés.",
   "The run could not be closed.": "L’exécution n’a pas pu être fermée.",
+  "This analysis can no longer be cancelled.": "Cette analyse ne peut plus être annulée.",
   "This cancels every model of this run that has not started {{models}}": "Cela annule tous les modèles de cette exécution qui n’ont pas commencé : {{models}}.",
   "This exam is no longer stored on this server": "Cet examen n’est plus stocké sur ce serveur",
   "This run never started and will not start by itself. Closing it marks the run as cancelled; models that have not started are closed {{models}}": "Cette exécution n’a jamais commencé et ne commencera pas d’elle-même. La fermer la marque comme annulée ; les modèles qui n’ont pas commencé sont fermés : {{models}}.",

@@ -194,7 +194,7 @@ type ActionPhase =
   | { status: 'confirm' }
   | { status: 'submitting' }
   | { status: 'done' }
-  | { status: 'error'; forbidden?: boolean };
+  | { status: 'error'; httpStatus?: unknown };
 
 export function ModelRunRow({
   exam,
@@ -260,7 +260,7 @@ export function ModelRunRow({
       (error: unknown) =>
         setCancelPhase({
           status: 'error',
-          forbidden: (error as { status?: unknown } | null | undefined)?.status === 403,
+          httpStatus: (error as { status?: unknown } | null | undefined)?.status,
         })
     );
   };
@@ -409,11 +409,13 @@ export function ModelRunRow({
               ? t('Closed. The run is marked as cancelled.')
               : t('Cancelled. Models already computing will finish.'))}
           {cancelPhase.status === 'error' &&
-            (cancelPhase.forbidden
+            (cancelPhase.httpStatus === 403
               ? t('You are not allowed to cancel this analysis.')
-              : closes
-                ? t('The run could not be closed.')
-                : t('The models could not be cancelled.'))}
+              : cancelPhase.httpStatus === 409
+                ? t('This analysis can no longer be cancelled.')
+                : closes
+                  ? t('The run could not be closed.')
+                  : t('The models could not be cancelled.'))}
         </p>
       )}
       {(runPhase.status === 'done' || runPhase.status === 'error') && (

@@ -291,7 +291,7 @@ describe('AI Predictions page', () => {
 
   test.each([
     [403, 'You are not allowed to cancel this analysis.'],
-    [409, 'The models could not be cancelled.'],
+    [409, 'This analysis can no longer be cancelled.'],
     [503, 'The models could not be cancelled.'],
   ])('a cancellation refused with %s says: %s', async (status, message) => {
     setup({ cancelRun: jest.fn(() => Promise.reject(Object.assign(new Error('x'), { status }))) });

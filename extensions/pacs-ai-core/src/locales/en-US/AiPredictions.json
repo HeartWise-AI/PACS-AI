@@ -142,6 +142,7 @@
   "The result could not be loaded.": "The result could not be loaded.",
   "The results could not be loaded.": "The results could not be loaded.",
   "The run could not be closed.": "The run could not be closed.",
+  "This analysis can no longer be cancelled.": "This analysis can no longer be cancelled.",
   "This cancels every model of this run that has not started {{models}}": "This cancels every model of this run that has not started: {{models}}.",
   "This exam is no longer stored on this server": "This exam is no longer stored on this server",
   "This run never started and will not start by itself. Closing it marks the run as cancelled; models that have not started are closed {{models}}": "This run never started and will not start by itself. Closing it marks the run as cancelled; models that have not started are closed: {{models}}.",
