@@ -31,7 +31,10 @@ interface HTTPResponse<T> {
 }
 
 export interface StudyProcessingHTTPClient {
-  get<T>(url: string, config?: { params?: URLSearchParams }): Promise<HTTPResponse<T>>;
+  get<T>(
+    url: string,
+    config?: { params?: URLSearchParams; signal?: AbortSignal }
+  ): Promise<HTTPResponse<T>>;
   post<T>(url: string, data?: unknown): Promise<HTTPResponse<T>>;
 }
 
@@ -64,7 +67,8 @@ export interface StudyProcessingRunHistoryResult {
 
 export interface StudyProcessingRESTRepository {
   loadWorklistStudyStatuses(
-    request: WorklistStudyStatusRequest
+    request: WorklistStudyStatusRequest,
+    signal?: AbortSignal
   ): Promise<WorklistStudyStatusResult>;
   loadStudyProcessingRunHistory(
     request: StudyProcessingRunHistoryRequest
@@ -235,12 +239,13 @@ function safeCancelRESTError(error: unknown): StudyProcessingRESTError {
 async function getResponseData<T>(
   client: StudyProcessingHTTPClient,
   path: string,
-  params?: URLSearchParams
+  params?: URLSearchParams,
+  signal?: AbortSignal
 ): Promise<T> {
   try {
     const response = await client.get<WorklistAPIResponse<T>>(
       path,
-      params ? { params } : undefined
+      params ? { params, ...(signal ? { signal } : {}) } : undefined
     );
 
     if (!response.data.success) {
@@ -290,7 +295,8 @@ export function createStudyProcessingRESTRepository(
 ): StudyProcessingRESTRepository {
   return {
     async loadWorklistStudyStatuses(
-      request: WorklistStudyStatusRequest
+      request: WorklistStudyStatusRequest,
+      signal?: AbortSignal
     ): Promise<WorklistStudyStatusResult> {
       const params = createPaginationParams(request);
       normalizeVisibleStudyInstanceUIDs(request.studyInstanceUIDs).forEach(studyInstanceUID => {
@@ -300,7 +306,8 @@ export function createStudyProcessingRESTRepository(
       const page = await getResponseData<WorklistStudyStatusPageDTO>(
         client,
         '/v1/inference/worklist/status',
-        params
+        params,
+        signal
       );
       return mapWorklistStudyStatusPage(page);
     },

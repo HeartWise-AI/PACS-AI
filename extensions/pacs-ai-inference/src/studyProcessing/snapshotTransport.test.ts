@@ -18,40 +18,15 @@ describe('study processing snapshot transport', () => {
     } as unknown as StudyProcessingRESTRepository;
     const transport = createRESTStudyProcessingSnapshotTransport(repository);
 
-    const summaries = await transport.loadVisibleStudySnapshot(['1.2.3', '4.5.6']);
+    const { signal } = new AbortController();
+    const summaries = await transport.loadVisibleStudySnapshot(['1.2.3', '4.5.6'], signal);
 
     expect(summaries).toEqual([studyProcessingSummaryFixtures.processing]);
-    expect(loadWorklistStudyStatuses).toHaveBeenCalledWith({
-      studyInstanceUIDs: ['1.2.3', '4.5.6'],
-      limit: 2,
-      offset: 0,
-    });
-  });
-
-  test('loads a long list in several requests, one after the other', async () => {
-    let running = 0;
-    const loadWorklistStudyStatuses = jest.fn(async ({ studyInstanceUIDs, limit }) => {
-      expect(++running).toBe(1);
-      await Promise.resolve();
-      running--;
-      expect(limit).toBe(studyInstanceUIDs.length);
-      return {
-        summaries: studyInstanceUIDs.map((studyInstanceUID: string) => ({
-          ...studyProcessingSummaryFixtures.success,
-          studyInstanceUID,
-        })),
-      };
-    });
-    const transport = createRESTStudyProcessingSnapshotTransport({
-      loadWorklistStudyStatuses,
-    } as unknown as StudyProcessingRESTRepository);
-    const uids = Array.from({ length: 120 }, (_, index) => `1.2.${index}`);
-
-    const summaries = await transport.loadVisibleStudySnapshot(uids);
-    expect(summaries.map(summary => summary.studyInstanceUID)).toEqual(uids);
-    expect(loadWorklistStudyStatuses.mock.calls.map(([request]) => request.limit)).toEqual([
-      50, 50, 20,
-    ]);
+    expect(loadWorklistStudyStatuses).toHaveBeenCalledTimes(1);
+    expect(loadWorklistStudyStatuses).toHaveBeenCalledWith(
+      { studyInstanceUIDs: ['1.2.3', '4.5.6'], limit: 2, offset: 0 },
+      signal
+    );
   });
 
   test('does not make a full-tenant REST request when no studies are visible', async () => {

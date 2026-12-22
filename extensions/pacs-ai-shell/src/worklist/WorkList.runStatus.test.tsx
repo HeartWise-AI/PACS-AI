@@ -178,16 +178,45 @@ test('a study labelled Queued cannot be selected again', async () => {
   expect(selectAll.disabled).toBe(true);
 });
 
-test('sorting by status loads the status of the studies of every page', async () => {
+describe('sorting a list of several pages by a processing column', () => {
   const uids = Array.from({ length: 25 }, (_, index) => `study-${index}`);
-  await openWorkList(uids);
-  expect(mockSnapshotUIDs.current).toHaveLength(10);
-  fireEvent.click(screen.getByRole('button', { name: 'Processing' }));
-  await elapse(0);
-  expect([...mockSnapshotUIDs.current].sort()).toEqual([...uids].sort());
-  // Once: the pages of a sorted list do not load it again.
-  const loaded = mockSnapshotUIDs.current;
-  fireEvent.click(screen.getByText('2', { selector: 'button' }));
-  await elapse(0);
-  expect(mockSnapshotUIDs.current).toBe(loaded);
+  const rows = () => screen.getAllByTestId('row-status').map(node => node.textContent);
+  const sortBy = async (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name }));
+    await elapse(0);
+  };
+
+  test('asks for no other study, whatever the page, and sorts the rows in view', async () => {
+    const statuses = ['success', 'failed', 'cancelled', 'noResult', 'partialSuccess'] as const;
+    // The second page is loaded too; its rows must stay there.
+    uids.forEach((uid, index) => (mockSummaries[uid] = fixtures[statuses[index % 5]]));
+    await openWorkList(uids);
+    fireEvent.click(screen.getByText('2', { selector: 'button' }));
+    await elapse(0);
+    const page = rows();
+    const asked = mockSnapshotUIDs.current;
+    expect(asked).toHaveLength(10);
+
+    const ranks = () => rows().map(uid => statuses[uids.indexOf(uid as string) % statuses.length]);
+    const ascending = ['failed', 'cancelled', 'noResult', 'partialSuccess', 'success'].flatMap(
+      status => [status, status]
+    );
+    await sortBy('Processing');
+    expect(ranks()).toEqual(ascending);
+    await sortBy('Processing');
+    expect(ranks()).toEqual([...ascending].reverse());
+    await sortBy('Updated');
+    expect([...rows()].sort()).toEqual([...page].sort());
+    // The same array: the snapshot hook starts a request only for another one.
+    expect(mockSnapshotUIDs.current).toBe(asked);
+  });
+
+  test('on one page no sort at all asks again', async () => {
+    await openWorkList(uids.slice(0, 5));
+    const asked = mockSnapshotUIDs.current;
+    for (const name of ['Processing', 'PatientName', 'PatientName', 'Processing']) {
+      await sortBy(name);
+    }
+    expect(mockSnapshotUIDs.current).toBe(asked);
+  });
 });

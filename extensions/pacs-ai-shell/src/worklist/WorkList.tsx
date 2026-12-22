@@ -205,31 +205,42 @@ function WorkList() {
     showStudyProcessingFixtures || canViewStudyProcessingRunHistory;
   const { getStudyReprocessRequestEntry, getStudySummary, getVisibleSummaries } =
     useStudyProcessing();
+  // Processing summaries are loaded for the rows of the page only. A processing
+  // column therefore sorts the rows of each page, whose content stays that of the
+  // last other sort: sorting never changes which studies must be loaded.
+  const sortsByProcessing = isProcessingSort(worklistSort.key);
+  const pageSortRef = useRef<WorklistSort>(DEFAULT_WORKLIST_VIEW_PREFERENCES.sort);
+  if (!sortsByProcessing) {
+    pageSortRef.current = worklistSort;
+  }
+  const pageSort = pageSortRef.current;
+  const sortedListSource = useMemo(
+    () => sortWorklistStudies(listSource, pageSort),
+    [listSource, pageSort]
+  );
+  const totalPages = Math.ceil(sortedListSource.length / itemsPerPage);
+  const pageItems = useMemo(
+    () => sortedListSource.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage),
+    [currentPage, itemsPerPage, sortedListSource]
+  );
   const processingSortMetadataRef = useRef<ProcessingSortMetadata | null>(null);
   const processingSortMetadataByStudyInstanceUID = useMemo(() => {
     processingSortMetadataRef.current = processingSortMetadata(
       worklistSort.key,
-      listSource.map(study => study.studyInstanceUID),
+      pageItems.map(study => study.studyInstanceUID),
       getVisibleSummaries,
       processingSortMetadataRef.current
     );
     return processingSortMetadataRef.current;
-  }, [getVisibleSummaries, listSource, worklistSort.key]);
-  const sortedListSource = useMemo(
-    () =>
-      sortWorklistStudies(
-        listSource,
-        worklistSort,
-        processingSortMetadataByStudyInstanceUID
-          ? study => processingSortMetadataByStudyInstanceUID.get(study.studyInstanceUID)
-          : undefined
-      ),
-    [listSource, processingSortMetadataByStudyInstanceUID, worklistSort]
-  );
-  const totalPages = Math.ceil(sortedListSource.length / itemsPerPage);
+  }, [getVisibleSummaries, pageItems, worklistSort.key]);
   const currentItems = useMemo(
-    () => sortedListSource.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage),
-    [currentPage, itemsPerPage, sortedListSource]
+    () =>
+      processingSortMetadataByStudyInstanceUID
+        ? sortWorklistStudies(pageItems, worklistSort, study =>
+            processingSortMetadataByStudyInstanceUID.get(study.studyInstanceUID)
+          )
+        : pageItems,
+    [pageItems, processingSortMetadataByStudyInstanceUID, worklistSort]
   );
   const canBulkReprocessStudies =
     showStudyProcessing && canReprocessStudy && !showStudyProcessingFixtures;
@@ -271,16 +282,15 @@ function WorkList() {
   const studyProcessingSnapshotTransport = showStudyProcessingFixtures
     ? fixtureStudyProcessingSnapshotTransport
     : restStudyProcessingSnapshotTransport;
+  // The studies of the page whatever their order; a new search asks again.
+  const visibleStudyInstanceUIDKey = pageItems
+    .map(study => study.studyInstanceUID)
+    .sort()
+    .join('\u0000');
   const visibleStudyInstanceUIDs = useMemo(
-    () => currentItems.map(study => study.studyInstanceUID),
-    [currentItems]
-  );
-  // Sorting by a processing column needs the status of every study of the list:
-  // otherwise a row would change page when its own page loads.
-  const sortsByProcessing = isProcessingSort(worklistSort.key);
-  const listStudyInstanceUIDs = useMemo(
-    () => listSource.map(study => study.studyInstanceUID),
-    [listSource]
+    () => (visibleStudyInstanceUIDKey ? visibleStudyInstanceUIDKey.split('\u0000') : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [listSource, visibleStudyInstanceUIDKey]
   );
   const eligibleVisibleStudyInstanceUIDs = canBulkReprocessStudies
     ? currentItems
@@ -328,8 +338,9 @@ function WorkList() {
   }, [currentItems, setVisibleStudyNotificationMetadata]);
   const retryVisibleStudyProcessingSnapshot = useVisibleStudyProcessingSnapshot({
     enabled: showStudyProcessingFixtures || canUseStudyProcessingREST,
+    authenticatedIdentity: studyProcessingAuthIdentity,
     fixtureMode: showStudyProcessingFixtures,
-    studyInstanceUIDs: sortsByProcessing ? listStudyInstanceUIDs : visibleStudyInstanceUIDs,
+    studyInstanceUIDs: visibleStudyInstanceUIDs,
     transport: studyProcessingSnapshotTransport,
   });
   useStudyProcessingRealtime({
@@ -833,6 +844,10 @@ function WorkList() {
   const handleSortChange = (column: WorklistSortKey) => {
     setWorklistSort(currentSort => nextWorklistSort(currentSort, column));
     setSelectedStudyInstanceUIDs([]);
+    // A processing column sorts the page in view.
+    if (isProcessingSort(column)) {
+      return;
+    }
     setCurrentPage(1);
     if (studyProcessingAuthIdentity) {
       updateSubmittedWorklistSearchPage(studyProcessingAuthIdentity, 1);

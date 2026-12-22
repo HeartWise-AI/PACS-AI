@@ -13,7 +13,7 @@ test('memoizes the current page to prevent a processing metadata render loop aft
   const source = readFileSync(resolve(__dirname, 'WorkList.tsx'), 'utf8');
 
   expect(source).toMatch(
-    /const currentItems = useMemo\([\s\S]*?sortedListSource\.slice\([\s\S]*?\[currentPage, itemsPerPage, sortedListSource\]/
+    /const pageItems = useMemo\([\s\S]*?sortedListSource\.slice\([\s\S]*?\[currentPage, itemsPerPage, sortedListSource\]/
   );
   expect(source).not.toMatch(/const currentItems = sortedListSource\.slice\(/);
 });

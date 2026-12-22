@@ -10,6 +10,7 @@ import { studyProcessingSummaryFixtures } from '@pacs-ai/extension-core/src/stud
 import { StudyProcessingRESTError } from '@pacs-ai/extension-core/src/studyProcessing/restRepository';
 import type { StudyProcessingRolloutTelemetry } from '@pacs-ai/extension-core/src/studyProcessing/rolloutTelemetry';
 import type { StudyProcessingSummary } from '@pacs-ai/extension-core/src/studyProcessing/types';
+import { clearAuthenticatedSession } from '@pacs-ai/extension-core/src/utils/authenticatedSession';
 import { useVisibleStudyProcessingSnapshot } from './useVisibleStudyProcessingSnapshot';
 
 let contextValue: StudyProcessingContextValue;
@@ -23,6 +24,7 @@ const silentTelemetry: StudyProcessingRolloutTelemetry = {
 
 interface HarnessProps {
   enabled: boolean;
+  authenticatedIdentity?: string | null;
   fixtureMode?: boolean;
   studyInstanceUIDs: string[];
   telemetry?: StudyProcessingRolloutTelemetry;
@@ -31,6 +33,7 @@ interface HarnessProps {
 
 function Harness({
   enabled,
+  authenticatedIdentity,
   fixtureMode = false,
   studyInstanceUIDs,
   telemetry = silentTelemetry,
@@ -38,6 +41,7 @@ function Harness({
 }: HarnessProps) {
   retryVisibleSnapshot = useVisibleStudyProcessingSnapshot({
     enabled,
+    authenticatedIdentity,
     fixtureMode,
     studyInstanceUIDs,
     telemetry,
@@ -86,7 +90,10 @@ describe('useVisibleStudyProcessingSnapshot', () => {
       await Promise.resolve();
     });
 
-    expect(loadVisibleStudySnapshot).toHaveBeenCalledWith(['1.2.840.processing']);
+    expect(loadVisibleStudySnapshot).toHaveBeenCalledWith(
+      ['1.2.840.processing'],
+      expect.any(AbortSignal)
+    );
     expect(contextValue.initialSnapshotStatus).toBe('ready');
     expect(
       contextValue.getStudySummary(studyProcessingSummaryFixtures.processing.studyInstanceUID)
@@ -166,7 +173,7 @@ describe('useVisibleStudyProcessingSnapshot', () => {
     });
 
     expect(loadVisibleStudySnapshot).toHaveBeenCalledTimes(2);
-    expect(loadVisibleStudySnapshot).toHaveBeenLastCalledWith(['1.2.3']);
+    expect(loadVisibleStudySnapshot).toHaveBeenLastCalledWith(['1.2.3'], expect.any(AbortSignal));
     expect(contextValue.initialSnapshotStatus).toBe('ready');
   });
 
@@ -214,10 +221,78 @@ describe('useVisibleStudyProcessingSnapshot', () => {
       await firstPage.promise;
     });
 
-    expect(loadVisibleStudySnapshot).toHaveBeenNthCalledWith(1, ['first-page-study']);
-    expect(loadVisibleStudySnapshot).toHaveBeenNthCalledWith(2, ['second-page-study']);
+    expect(loadVisibleStudySnapshot).toHaveBeenNthCalledWith(
+      1,
+      ['first-page-study'],
+      expect.any(AbortSignal)
+    );
+    expect(loadVisibleStudySnapshot).toHaveBeenNthCalledWith(
+      2,
+      ['second-page-study'],
+      expect.any(AbortSignal)
+    );
     expect(contextValue.getStudySummary('first-page-study')).toBeUndefined();
     expect(contextValue.getStudySummary('second-page-study')).toBe(secondPageSummary);
+  });
+
+  describe('a request in flight', () => {
+    const uids = ['study-of-a'];
+    const summary = { ...studyProcessingSummaryFixtures.processing, studyInstanceUID: uids[0] };
+
+    async function start() {
+      const answer = deferred<StudyProcessingSummary[]>();
+      const load = jest.fn().mockReturnValueOnce(answer.promise).mockResolvedValue([]);
+      const props = {
+        enabled: true,
+        authenticatedIdentity: 'user-a',
+        studyInstanceUIDs: uids,
+        transport: { loadVisibleStudySnapshot: load },
+      };
+      await act(async () => renderHarness(props));
+      const signal: AbortSignal = load.mock.calls[0][1];
+      expect(signal.aborted).toBe(false);
+      const rerender = (next: Partial<HarnessProps>) =>
+        act(async () => renderer.rerender(providerWithHarness({ ...props, ...next })));
+      const settle = () =>
+        act(async () => {
+          answer.resolve([summary]);
+          await answer.promise;
+        });
+      return { load, signal, rerender, settle };
+    }
+
+    test('is dropped on a user change, and the list is not asked for as the next user', async () => {
+      const { load, signal, rerender, settle } = await start();
+      await rerender({ authenticatedIdentity: 'user-b' });
+      expect(signal.aborted).toBe(true);
+      await settle();
+      expect(contextValue.getStudySummary(uids[0])).toBeUndefined();
+      expect(load).toHaveBeenCalledTimes(1);
+
+      await rerender({ authenticatedIdentity: 'user-b', studyInstanceUIDs: ['study-of-b'] });
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(load.mock.calls[1][0]).toEqual(['study-of-b']);
+    });
+
+    test('is dropped when the session is cleared', async () => {
+      const { signal, settle } = await start();
+      act(() => clearAuthenticatedSession());
+      expect(signal.aborted).toBe(true);
+      await settle();
+      expect(contextValue.getStudySummary(uids[0])).toBeUndefined();
+    });
+
+    test('is dropped when the list changes', async () => {
+      const { signal, rerender } = await start();
+      await rerender({ studyInstanceUIDs: [] });
+      expect(signal.aborted).toBe(true);
+    });
+
+    test('is dropped when the list is left', async () => {
+      const { signal } = await start();
+      act(() => renderer.unmount());
+      expect(signal.aborted).toBe(true);
+    });
   });
 
   test('does not request protected processing data when access is disabled', async () => {
