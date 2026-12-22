@@ -45,6 +45,23 @@ function unwrap<T>(promise: Promise<AxiosResponse<APIResponse<T>>>): Promise<API
     });
 }
 
+/** The error code of a password change that failed before its request was sent. */
+export const PASSWORD_CHANGE_NOT_SENT = 'PASSWORD_CHANGE_NOT_SENT';
+
+/** A password change ends every session of the user; the answer brings this tab's new one. */
+function storeChangedSession(sentToken: string | null, newToken?: string): void {
+  try {
+    // Not over a sign-out, or a sign-in in another tab, made meanwhile.
+    if (newToken && localStorage.getItem('sessionToken') === sentToken) {
+      localStorage.setItem('sessionToken', newToken);
+    }
+  } catch (error) {
+    void error;
+    // The password is changed all the same; the next request asks to sign in again.
+    console.warn('The new session could not be stored.');
+  }
+}
+
 const userRepository = {
   /** Effective permissions and model access of the signed-in user. */
   async GetMyAccess(): Promise<APIResponse<UserAccessResponse>> {
@@ -481,17 +498,23 @@ const userRepository = {
    * @return  {Promise<APIResponse><>>>}
    */
   async UpdatePassword(request: ChangePasswordRequest): Promise<APIResponse<object>> {
-    return Api()
-      .put(`/v1/user/password/update`, request)
-      .then((response: AxiosResponse<APIResponse<object>>) => {
-        const { data } = response;
-
-        return data;
-      })
-      .catch((error: AxiosError<ErrorAPIResponse>) => {
-        const { response } = error;
-        throw response?.data !== undefined ? response.data : object;
-      });
+    let sentToken: string | null;
+    try {
+      sentToken = localStorage.getItem('sessionToken');
+    } catch (error) {
+      void error;
+      // Blocked storage: nothing was sent, so the password is certainly unchanged.
+      throw { success: false, message: '', errorCode: PASSWORD_CHANGE_NOT_SENT };
+    }
+    let data: APIResponse<{ sessionToken?: string }>;
+    try {
+      ({ data } = await Api().put(`/v1/user/password/update`, request));
+    } catch (error) {
+      // The status and the wait: a 403 is a wrong current password, not the end of the session.
+      throw createLoginAPIError(error);
+    }
+    storeChangedSession(sentToken, data?.data?.sessionToken);
+    return data;
   },
   /**
    * Update tenant user
