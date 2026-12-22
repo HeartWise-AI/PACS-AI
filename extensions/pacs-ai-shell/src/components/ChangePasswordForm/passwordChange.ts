@@ -19,12 +19,26 @@ export const getNewPasswordProblems = (value: string, t: Translate): string[] =>
   }
   const rules: [boolean, string][] = [
     [value.length >= 8, 'Minimum 8 characters required'],
+    [value.length <= 128, 'Maximum 128 characters allowed'],
     [patterns.uppercase.test(value), 'At least one uppercase letter required'],
     [patterns.lowercase.test(value), 'At least one lowercase letter required'],
     [/\d/.test(value), 'At least one number required'],
     [patterns.special.test(value), 'At least one special character required'],
   ];
   return rules.filter(([met]) => !met).map(([, problem]) => t(problem));
+};
+
+/**
+ * Whether only a new sign-in helps: the session is over, or too many wrong passwords
+ * ask for the verification that the login page has.
+ */
+export const mustSignInAgain = (failure: unknown): boolean => {
+  const error = (failure || {}) as Partial<LoginAPIError>;
+  return (
+    error.status === 401 ||
+    error.errorCode === Error.LOGIN_CHALLENGE_REQUIRED ||
+    error.errorCode === Error.TURNSTILE_INVALID
+  );
 };
 
 /** Says no more than the API's own answer does. */
@@ -43,12 +57,14 @@ export const getPasswordChangeErrorMessage = (failure: unknown, t: Translate): s
       : t('Too many attempts. Please try again later.');
   }
 
+  // Whatever its code: a 401 is about the session, a 403 about the password.
+  if (error.status === 401) {
+    return t(SESSION_OVER.includes(error.message) ? error.message : 'Please sign in again.');
+  }
+
   switch (error.errorCode) {
     case Error.UNAUTHORIZED_ACCESS:
-      // A 403 is about the password; the session is over only on a 401.
-      return error.status === 403
-        ? t('Current password is incorrect.')
-        : t(SESSION_OVER.includes(error.message) ? error.message : 'Please sign in again.');
+      return t('Current password is incorrect.');
     case Error.LOGIN_CHALLENGE_REQUIRED:
     case Error.TURNSTILE_INVALID:
       return t('Too many failed attempts. Sign in again to change your password.');

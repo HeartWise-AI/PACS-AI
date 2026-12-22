@@ -519,6 +519,26 @@ describe('LoginPage adaptive challenge', () => {
     );
   });
 
+  it('says that the password was changed when that ended the session', async () => {
+    act(() => root.unmount());
+    mockLocationSearch = '?t=tenant-a&reason=password_changed';
+    root = createRoot(container);
+
+    await act(async () => {
+      root.render(React.createElement(LoginPage));
+    });
+    await flushPromises();
+
+    expect(mockShowAlert).toHaveBeenCalledWith(
+      'Your password was changed. Please sign in again.',
+      'success'
+    );
+    expect(mockNavigate).toHaveBeenCalledWith(
+      { pathname: '/login', search: '?t=tenant-a' },
+      { replace: true }
+    );
+  });
+
   it('explains an expired session and returns to the previous safe route after login', async () => {
     act(() => root.unmount());
     mockLocationSearch =

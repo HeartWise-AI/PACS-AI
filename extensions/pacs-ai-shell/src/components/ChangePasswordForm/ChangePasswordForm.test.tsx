@@ -1,4 +1,5 @@
 import React from 'react';
+import { inspect } from 'util';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import axios from 'axios';
@@ -6,6 +7,8 @@ import english from '@pacs-ai/extension-core/src/locales/en-US/Settings.json';
 import englishOnboarding from '@pacs-ai/extension-core/src/locales/en-US/Onboarding.json';
 import french from '@pacs-ai/extension-core/src/locales/fr/Settings.json';
 import frenchOnboarding from '@pacs-ai/extension-core/src/locales/fr/Onboarding.json';
+import { page } from '@pacs-ai/extension-core/src/service/leavePage';
+import { storeSession } from '@pacs-ai/extension-core/src/service/pageSession';
 import { AlertContext } from '../../alerts';
 import ChangePasswordPage from '../../routes/ChangePassword/ChangePassword';
 import { getRegistrationValidationMessage } from '../../routes/Register/registrationValidation';
@@ -40,6 +43,26 @@ jest.mock('react-i18next', () => ({
     t: (mockTranslations[namespace] = mockTranslations[namespace] ?? mockTranslate(namespace)),
   }),
 }));
+/** Where the pages navigated to, also after they are gone. */
+const mockNavigated: unknown[] = [];
+const mockRecorders = new Map();
+const mockRecorded = navigate => {
+  // One function for a navigate, as the router gives.
+  if (!mockRecorders.has(navigate)) {
+    mockRecorders.set(navigate, (...to) => {
+      mockNavigated.push(to[0]);
+      navigate(...to);
+    });
+  }
+  return mockRecorders.get(navigate);
+};
+jest.mock('react-router', () => {
+  const router = jest.requireActual('react-router');
+  return {
+    ...router,
+    useNavigate: () => mockRecorded(router.useNavigate()),
+  };
+});
 // The test Babel setup cannot compile all of ui-next.
 jest.mock('@ohif/ui-next', () => ({
   cn: (...names: unknown[]) => names.filter(Boolean).join(' '),
@@ -74,6 +97,12 @@ const CHANGED: Answer = {
 
 const adapterBefore = axios.defaults.adapter;
 const showAlert = jest.fn();
+const replace = jest.spyOn(page, 'replace').mockImplementation(() => undefined);
+const reload = jest.spyOn(page, 'reload').mockImplementation(() => undefined);
+/** The sessions the server accepts. */
+let valid: string[];
+/** Whether the server still answers who is signed in, once the password is changed. */
+let userStatus: number;
 let consoles: jest.SpyInstance[];
 let answer: Answer | null;
 let changes: { body: unknown; token: string }[];
@@ -81,19 +110,26 @@ let verified: boolean;
 /** Held back until this is done, when set. */
 let changeGate: Promise<void> | null;
 let userGate: Promise<void> | null;
+let policyGate: Promise<void> | null;
 
 beforeEach(() => {
   mockTexts = english;
   mockMissing.length = 0;
   localStorage.clear();
   localStorage.setItem('tenantId', 'tenant');
-  localStorage.setItem('sessionToken', OLD_TOKEN);
+  page.leaving = false;
+  storeSession(OLD_TOKEN);
+  valid = [OLD_TOKEN];
+  userStatus = 200;
+  replace.mockClear();
+  reload.mockClear();
   showAlert.mockClear();
   answer = CHANGED;
   changes = [];
   verified = false;
   changeGate = null;
   userGate = null;
+  policyGate = null;
   consoles = (['log', 'info', 'warn', 'error', 'debug'] as const).map(name =>
     jest.spyOn(console, name).mockImplementation(() => undefined)
   );
@@ -111,11 +147,23 @@ beforeEach(() => {
       if (!answer) {
         return Promise.reject({ config, code: 'ERR_NETWORK' });
       }
-      verified = verified || answer.status === 200;
+      if (answer.status === 200) {
+        verified = true;
+        valid = [NEW_TOKEN];
+      }
       return reply(answer);
+    }
+    if (!valid.includes(String(config.headers.get('Authorization')).replace('Bearer ', ''))) {
+      return reply(refusal(401, 'UNAUTHORIZED_ACCESS', 'Unauthorized access.'));
     }
     if (config.url === '/v1/user/me' && verified) {
       await userGate;
+      if (userStatus !== 200) {
+        return reply(refusal(userStatus, 'DATABASE_ERROR'));
+      }
+    }
+    if (config.url?.includes('polic')) {
+      await policyGate;
     }
     const data = config.url?.includes('polic')
       ? { acceptanceRequired: false }
@@ -130,12 +178,18 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  const logged = JSON.stringify(consoles.map(spy => spy.mock.calls.map(call => call.map(String))));
+  // Whole objects and errors, with what is nested or not enumerable in them.
+  const logged = inspect(
+    consoles.map(spy => spy.mock.calls),
+    { depth: null, showHidden: true, maxArrayLength: null, maxStringLength: null }
+  );
   consoles.forEach(spy => spy.mockRestore());
   axios.defaults.adapter = adapterBefore;
   jest.useRealTimers();
   expect(logged).not.toContain(CURRENT);
   expect(logged).not.toContain(NEXT);
+  expect(logged).not.toContain(OLD_TOKEN);
+  expect(logged).not.toContain(NEW_TOKEN);
   expect(mockMissing).toEqual([]);
 });
 
@@ -148,7 +202,7 @@ const fill = (current: string, next: string, confirmation = next) => {
 const confirm = () => fireEvent.click(screen.getByRole('button', { name: mockTexts.Confirm }));
 
 const show = async (path: string) => {
-  const page = render(
+  const shown = render(
     <AlertContext.Provider value={showAlert}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
@@ -159,6 +213,14 @@ const show = async (path: string) => {
           <Route
             path="/settings"
             element={<SettingsPage />}
+          />
+          <Route
+            path="/login"
+            element={<div>login</div>}
+          />
+          <Route
+            path="/policies/accept"
+            element={<div>policies</div>}
           />
           <Route
             path="/"
@@ -172,7 +234,7 @@ const show = async (path: string) => {
   if (path === '/settings') {
     fireEvent.click(screen.getByRole('button', { name: mockTexts['Change Password'] }));
   }
-  return page;
+  return shown;
 };
 const gate = () => {
   let open: () => void;
@@ -239,6 +301,7 @@ describe.each([
       'Minimum 8 characters required, At least one uppercase letter required, At least one number required, At least one special character required',
     ],
     [CURRENT, NEXT, `${NEXT}x`, 'Passwords do not match'],
+    [CURRENT, NEXT.repeat(8), NEXT.repeat(8), 'Maximum 128 characters allowed'],
   ])('sends nothing while the fields are not right (%#)', async (current, next, again, text) => {
     await show(path);
     fill(current, next, again);
@@ -313,7 +376,7 @@ test.each<[string, Answer | null, string, string]>([
   }
 });
 
-test('when the session was revoked during the change, the user signs in again', async () => {
+test('when the change was made but the session revoked, the login page says so', async () => {
   answer = refusal(401, 'UNAUTHORIZED_ACCESS', 'Your password was changed. Please sign in again.');
   mockTexts = french;
   await show('/change-password');
@@ -323,16 +386,58 @@ test('when the session was revoked during the change, the user signs in again', 
     'Votre mot de passe a été changé. Veuillez vous reconnecter.'
   );
   expect(localStorage.getItem('sessionToken')).toBeNull();
-  expect(localStorage.getItem('sessionExpiredRedirectPending')).toBe('true');
+  expect(replace.mock.calls).toEqual([['/login?t=tenant&reason=password_changed']]);
+});
+
+test('a session that is over ends at once, and no timer is left', async () => {
+  answer = refusal(401, 'UNAUTHORIZED_ACCESS', 'Unauthorized access.');
+  await show('/change-password');
+  jest.useFakeTimers();
+  fill(CURRENT, NEXT);
+  confirm();
+  await act(() => (jest as unknown as Timers).advanceTimersByTimeAsync(0));
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Your session has ended. Please sign in again.'
+  );
+  expect(localStorage.getItem('sessionToken')).toBeNull();
+  expect(replace).toHaveBeenCalledTimes(1);
+  expect(replace.mock.calls[0][0]).toContain('reason=session_expired');
+  // The user has signed in again.
+  page.leaving = false;
+  storeSession('synthetic-token-later');
+  await (jest as unknown as Timers).advanceTimersByTimeAsync(10_000);
+  expect(localStorage.getItem('sessionToken')).toBe('synthetic-token-later');
+});
+
+test.each([
+  ['a lockout', refusal(403, 'LOGIN_CHALLENGE_REQUIRED'), 'Too many failed attempts.'],
+  ['a refused verification', refusal(403, 'TURNSTILE_INVALID'), 'Too many failed attempts.'],
+  ['a 401 of something else than the API', refusal(401, undefined), 'Please sign in again.'],
+])('after %s the user can sign in again', async (_name, given, text) => {
+  answer = given;
+  await show('/change-password');
+  const signOut = jest.spyOn(axios, 'post').mockResolvedValue({ status: 200 });
+  expect(screen.queryByText('Sign in again')).toBeNull();
+  fill(CURRENT, NEXT);
+  confirm();
+  expect((await screen.findByRole('alert')).textContent).toContain(text);
+  expect(localStorage.getItem('sessionToken')).toBe(OLD_TOKEN);
+
+  fireEvent.click(screen.getByText('Sign in again'));
+  await waitFor(() => expect(screen.queryByText('login')).not.toBeNull());
+  // Ended on the server too, or the login page would send back here.
+  expect(signOut.mock.calls[0][0]).toBe('/v1/iam/logout');
+  expect(localStorage.getItem('sessionToken')).toBeNull();
+  signOut.mockRestore();
 });
 
 test('nothing happens when the page is left before the answer', async () => {
   const change = gate();
   changeGate = change.promise;
-  const page = await show('/change-password');
+  const shown = await show('/change-password');
   fill(CURRENT, NEXT);
   confirm();
-  page.unmount();
+  shown.unmount();
   change.open();
   await waitFor(() => expect(localStorage.getItem('sessionToken')).toBe(NEW_TOKEN));
   await act(async () => undefined);
@@ -356,51 +461,90 @@ test('the old password is not sent again while the next page loads', async () =>
   expect(changes).toHaveLength(1);
 });
 
-test('the sign-out after a revoked session is dropped with the page', async () => {
-  answer = refusal(401, 'UNAUTHORIZED_ACCESS');
-  const page = await show('/change-password');
-  jest.useFakeTimers();
-  fill(CURRENT, NEXT);
-  confirm();
-  await act(() => (jest as unknown as Timers).advanceTimersByTimeAsync(0));
-  page.unmount();
-  // The user has signed in again.
-  localStorage.setItem('sessionToken', 'synthetic-token-later');
-  await (jest as unknown as Timers).advanceTimersByTimeAsync(10_000);
-  expect(localStorage.getItem('sessionToken')).toBe('synthetic-token-later');
-});
-
-test.each([
-  ['signed out', null],
-  ['signed in again', 'synthetic-token-other'],
-])('the new session is not stored when the user %s meanwhile', async (_name, token) => {
-  const change = gate();
-  changeGate = change.promise;
-  await show('/settings');
-  fill(CURRENT, NEXT);
-  confirm();
-  await waitFor(() => expect(changes).toHaveLength(1));
-  if (token) {
-    localStorage.setItem('sessionToken', token);
-  } else {
-    localStorage.removeItem('sessionToken');
+test.each(['the user is loaded', 'the next step is looked up'])(
+  'the next page is not replaced when this one is left while %s',
+  async step => {
+    const held = gate();
+    if (step === 'the user is loaded') {
+      userGate = held.promise;
+    } else {
+      policyGate = held.promise;
+    }
+    const shown = await show('/change-password');
+    fill(CURRENT, NEXT);
+    confirm();
+    await waitFor(() => expect(showAlert).toHaveBeenCalledTimes(1));
+    await act(async () => new Promise(resolve => setTimeout(resolve, 20)));
+    mockNavigated.length = 0;
+    shown.unmount();
+    held.open();
+    await act(async () => new Promise(resolve => setTimeout(resolve, 20)));
+    expect(mockNavigated).toEqual([]);
   }
-  change.open();
-  await waitFor(() => expect(showAlert).toHaveBeenCalledTimes(1));
-  expect(localStorage.getItem('sessionToken')).toBe(token);
+);
+
+test('the onboarding steps are not skipped when the user cannot be loaded', async () => {
+  userStatus = 503;
+  await show('/change-password');
+  fill(CURRENT, NEXT);
+  confirm();
+  await waitFor(() => expect(screen.queryByText('policies')).not.toBeNull());
+  expect(screen.queryByText('worklist')).toBeNull();
+  expect(localStorage.getItem('sessionToken')).toBe(NEW_TOKEN);
 });
 
-test('a full storage does not hide that the password was changed', async () => {
-  await show('/settings');
-  fill(CURRENT, NEXT);
-  const full = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-    throw new DOMException('full', 'QuotaExceededError');
+describe.each(['/settings', '/change-password'])('on %s', path => {
+  test.each([
+    ['signed out', null],
+    ['signed in again', 'synthetic-token-other'],
+  ])('the page is left when another tab %s meanwhile', async (_name, token) => {
+    const change = gate();
+    changeGate = change.promise;
+    await show(path);
+    fill(CURRENT, NEXT);
+    confirm();
+    await waitFor(() => expect(changes).toHaveLength(1));
+    if (token) {
+      localStorage.setItem('sessionToken', token);
+      valid.push(token);
+    } else {
+      localStorage.removeItem('sessionToken');
+    }
+    mockNavigated.length = 0;
+    change.open();
+    await screen.findByRole('alert');
+    expect(localStorage.getItem('sessionToken')).toBe(token);
+    expect([replace.mock.calls.length, reload.mock.calls.length]).toEqual(token ? [0, 1] : [1, 0]);
+    expect(showAlert).not.toHaveBeenCalled();
+    expect(mockNavigated).toEqual([]);
   });
-  confirm();
-  await waitFor(() => expect(showAlert).toHaveBeenCalledTimes(1));
-  full.mockRestore();
-  expect(changes).toHaveLength(1);
-  expect(showAlert.mock.calls[0][1]).toBe('success');
+
+  test.each(['a full storage', 'an answer without a session'])(
+    'after %s the user signs in with the new password',
+    async reason => {
+      await show(path);
+      fill(CURRENT, NEXT);
+      const full = jest.spyOn(Storage.prototype, 'setItem');
+      if (reason === 'a full storage') {
+        full.mockImplementation(() => {
+          throw new DOMException('full', 'QuotaExceededError');
+        });
+      } else {
+        answer = { status: 200, data: { success: true, data: {} } };
+      }
+      mockNavigated.length = 0;
+      confirm();
+      const text = (await screen.findByRole('alert')).textContent;
+      full.mockRestore();
+      expect(text).toBe('Your password was changed. Please sign in again.');
+      expect(changes).toHaveLength(1);
+      expect(localStorage.getItem('sessionToken')).toBeNull();
+      expect(replace.mock.calls).toEqual([['/login?t=tenant&reason=password_changed']]);
+      // Not that only the other sessions are signed out.
+      expect(showAlert).not.toHaveBeenCalled();
+      expect(mockNavigated).toEqual([]);
+    }
+  );
 });
 
 test('with a blocked storage nothing is sent, and the form does not say otherwise', async () => {

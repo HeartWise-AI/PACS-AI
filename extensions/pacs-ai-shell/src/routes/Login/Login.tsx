@@ -23,6 +23,7 @@ import {
   consumeSessionExpiredRedirect,
   getSessionExpiredReturnPath,
 } from '@pacs-ai/extension-core/src/service/sessionExpirySession';
+import { consumePasswordChangedRedirect } from '@pacs-ai/extension-core/src/service/passwordChangeSession';
 import TurnstileWidget, { type VerificationStatus } from '../../components/auth/TurnstileWidget';
 import type { LoginAPIError } from '@pacs-ai/extension-core/src/api/loginAPIError';
 import {
@@ -118,6 +119,16 @@ const LoginPage = () => {
 
     showAlert(t('Your session expired. Please sign in again.'), 'error');
     navigate({ pathname: '/login', search: expiredRedirect.nextSearch }, { replace: true });
+  }, [location.search, navigate, showAlert, t]);
+
+  useEffect(() => {
+    const search = consumePasswordChangedRedirect(location.search);
+    if (search === null) {
+      return;
+    }
+
+    showAlert(t('Your password was changed. Please sign in again.'), 'success');
+    navigate({ pathname: '/login', search }, { replace: true });
   }, [location.search, navigate, showAlert, t]);
 
   useEffect(() => {

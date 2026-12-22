@@ -3,15 +3,17 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Button, Input } from '@pacs-ai/ui';
 import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
-import { Error } from '@pacs-ai/extension-core/src/api/dto';
-import type { LoginAPIError } from '@pacs-ai/extension-core/src/api/loginAPIError';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
-import { getNewPasswordProblems, getPasswordChangeErrorMessage } from './passwordChange';
+import {
+  getNewPasswordProblems,
+  getPasswordChangeErrorMessage,
+  mustSignInAgain,
+} from './passwordChange';
 
 type ChangePasswordFormProps = {
   /**
-   * Called once the password is changed; this tab is then on its new session. The
-   * form stays disabled until it is done. Not called when the form is gone.
+   * Called once the password is changed and this tab is on its new session. The form
+   * stays disabled until it is done. Not called when the form is gone.
    */
   onChanged: () => void | Promise<void>;
   buttonClassName?: string;
@@ -29,17 +31,16 @@ const ChangePasswordForm = ({ onChanged, buttonClassName }: ChangePasswordFormPr
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [problem, setProblem] = useState('');
+  const [needsSignIn, setNeedsSignIn] = useState(false);
   const [isChanging, setIsChanging] = useState(false);
   const isChangingRef = useRef(false);
   const currentPasswordRef = useRef<HTMLInputElement>(null);
   const mountedRef = useRef(true);
-  const signOutTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      clearTimeout(signOutTimerRef.current);
     };
   }, []);
 
@@ -61,6 +62,7 @@ const ChangePasswordForm = ({ onChanged, buttonClassName }: ChangePasswordFormPr
     }
     const found = findProblem();
     setProblem(found);
+    setNeedsSignIn(false);
     if (found) {
       return;
     }
@@ -69,21 +71,15 @@ const ChangePasswordForm = ({ onChanged, buttonClassName }: ChangePasswordFormPr
     setIsChanging(true);
     try {
       await userRepository.UpdatePassword({ currentPassword, newPassword });
-    } catch (failure) {
-      const error = (failure || {}) as Partial<LoginAPIError>;
+    } catch (error) {
       if (!mountedRef.current) {
         return;
-      }
-      // The session is over; a 403 is only about the password.
-      if (error.errorCode === Error.UNAUTHORIZED_ACCESS && error.status === 401) {
-        signOutTimerRef.current = setTimeout(() => {
-          logoutUser(navigate, localStorage.getItem('tenantId') || '');
-        }, 3000);
       }
       isChangingRef.current = false;
       setIsChanging(false);
       setCurrentPassword('');
       setProblem(getPasswordChangeErrorMessage(error, t));
+      setNeedsSignIn(mustSignInAgain(error));
       currentPasswordRef.current?.focus();
       return;
     }
@@ -149,8 +145,18 @@ const ChangePasswordForm = ({ onChanged, buttonClassName }: ChangePasswordFormPr
           {problem}
         </p>
       )}
+      {needsSignIn && (
+        // The first sign-in page has no other way out: the login page sends back to it.
+        <button
+          type="button"
+          className="mb-4 text-sm text-white underline"
+          onClick={() => logoutUser(navigate, localStorage.getItem('tenantId') || '', false)}
+        >
+          {t('Sign in again')}
+        </button>
+      )}
       <div className="mt-2 flex w-full justify-end">
-        {/* The only button of the form, so it submits it. */}
+        {/* Without a type, so it submits the form. */}
         <Button
           disabled={isChanging}
           className={buttonClassName}

@@ -1,4 +1,4 @@
-import React, { useContext, useEffect } from 'react';
+import React, { useContext, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Typography } from '@pacs-ai/ui';
@@ -6,6 +6,9 @@ import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
 import loginBG from '../../assets/pacs/bg/login-bg.png';
 import { AlertContext } from '../../alerts';
 import ChangePasswordForm from '../../components/ChangePasswordForm';
+import type { UserResponse } from '@pacs-ai/extension-core/src/api/userDTO';
+import { page } from '@pacs-ai/extension-core/src/service/leavePage';
+import { getPolicyAcceptanceURL } from '@pacs-ai/extension-core/src/service/policyAcceptanceSession';
 import { navigateAfterAuth } from '@pacs-ai/extension-core/src/service/userService';
 
 const ChangePasswordPage = () => {
@@ -14,14 +17,26 @@ const ChangePasswordPage = () => {
   const showAlert = useContext(AlertContext);
   const navigate = useNavigate();
 
+  const mountedRef = useRef(true);
+
+  const continueOnboarding = async (user: UserResponse) => {
+    // The user may leave this page while the next step is looked up.
+    await navigateAfterAuth((...to: Parameters<typeof navigate>) => {
+      if (mountedRef.current) {
+        navigate(...to);
+      }
+    }, user);
+  };
+
   useEffect(() => {
+    mountedRef.current = true;
     const fetchCurrentUser = async () => {
       try {
         const response = await userRepository.GetCurrentUser();
 
         // already verified? leave the change-password page and continue onboarding/worklist
-        if (response.data.isEmailVerified) {
-          navigateAfterAuth(navigate, response.data);
+        if (mountedRef.current && response.data.isEmailVerified) {
+          await continueOnboarding(response.data);
         }
       } catch (error) {
         console.error(error);
@@ -29,6 +44,9 @@ const ChangePasswordPage = () => {
     };
 
     fetchCurrentUser();
+    return () => {
+      mountedRef.current = false;
+    };
   }, [userRepository]);
 
   // The change also verifies the e-mail address: go on to the next onboarding step.
@@ -39,10 +57,15 @@ const ChangePasswordPage = () => {
     );
     try {
       const response = await userRepository.GetCurrentUser();
-      await navigateAfterAuth(navigate, response.data);
+      if (mountedRef.current) {
+        await continueOnboarding(response.data);
+      }
     } catch (error) {
       void error;
-      navigate(`/`);
+      if (mountedRef.current && !page.leaving) {
+        // Not past the onboarding steps: this page asks again which are left.
+        navigate(getPolicyAcceptanceURL(), { replace: true });
+      }
     }
   };
 
