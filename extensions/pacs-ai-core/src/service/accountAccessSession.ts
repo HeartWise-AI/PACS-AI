@@ -1,7 +1,7 @@
 import { clearSessionIfStored } from '../utils/authenticatedSession';
 import { storedSuspension, storedTenantId, storedToken } from '../utils/sessionStore';
 import { leaveTo } from './leavePage';
-import { isPublicAuthRequest, isRefusedSession } from './sessionExpirySession';
+import { isPublicAuthRequest, isRefusedSession, isStuckOnLoginPage } from './sessionExpirySession';
 
 export const ACCOUNT_SUSPENDED_ERROR_CODE = 'ACCOUNT_SUSPENDED';
 export const ACCOUNT_SUSPENDED_REDIRECT_REASON = 'account_suspended';
@@ -77,6 +77,9 @@ export const handleAccountSuspendedError = (
   // not keep the session.
   storedSuspension.write('true');
   clearSessionIfStored(token);
+  if (isStuckOnLoginPage(token)) {
+    return true;
+  }
   redirect(getSuspendedAccountLoginURL(tenantId));
   return true;
 };

@@ -18,11 +18,11 @@ const entry = (key: string) => ({
       return undefined;
     }
   },
-  /** False when it could not be stored (blocked or full). */
+  /** False when it is not stored (blocked, full, or silently ignored). */
   write(value: string): boolean {
     try {
       window.localStorage.setItem(key, value);
-      return true;
+      return window.localStorage.getItem(key) === value;
     } catch (error) {
       void error;
       return false;

@@ -27,8 +27,8 @@ const PUBLIC_PAGES =
   /^\/(login|register|reset-password|auth\/handoff(\/.*)?|tenantnotfound|notfoundstudy|notfoundserver)\/?$/;
 const LINK_PAGE = '/auth/link';
 
-/** The session of this document, null until there is one. */
-let pageToken = storedToken.read() ?? null;
+/** The session of this document: null without one, undefined until the storage was readable. */
+let pageToken = storedToken.read();
 /** Whether this document has worked with another session before. */
 let replacedSession = false;
 
@@ -36,7 +36,7 @@ onAuthenticatedSessionCleared(() => {
   pageToken = null;
 });
 
-export const getPageToken = (): string | null => pageToken;
+export const getPageToken = (): string | null => pageToken ?? null;
 
 /** What was loaded for the previous session is still in this document's memory. */
 export const hasReplacedSession = (): boolean => replacedSession;
@@ -44,7 +44,7 @@ export const hasReplacedSession = (): boolean => replacedSession;
 /** Whether this document may go on: its session is still the stored one. */
 export function isPageSessionStored(): boolean {
   checkStoredSession();
-  return !page.leaving && storedToken.read() === pageToken;
+  return !page.leaving && storedToken.read() === getPageToken();
 }
 
 /** Goes on with the stored session: this tab has just stored it itself. */
@@ -101,6 +101,12 @@ export function checkStoredSession(): void {
   if (page.leaving || stored === undefined || stored === pageToken || isSigningOut()) {
     return;
   }
+  if (pageToken === undefined) {
+    // Not another session, but the first one this document can see. Loaded again, it
+    // might not be readable at the start again, and so on.
+    pageToken = stored;
+    return;
+  }
   if (!PUBLIC_PAGES.test(getPagePath())) {
     leaveForStoredSession();
   } else if (pageToken) {
@@ -131,7 +137,10 @@ export function getRequestToken(): string | null | undefined {
     return undefined;
   }
   // A public page without a session goes on without one.
-  return !pageToken || storedToken.read() === pageToken ? pageToken : undefined;
+  if (!pageToken) {
+    return null;
+  }
+  return storedToken.read() === pageToken ? pageToken : undefined;
 }
 
 let watching = false;

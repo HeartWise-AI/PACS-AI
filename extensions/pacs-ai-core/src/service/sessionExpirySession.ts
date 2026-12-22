@@ -121,6 +121,14 @@ export const isRefusedSession = (
   return !!stored && (sent === undefined || sent === stored);
 };
 
+/**
+ * Whether this is the login page and the refused session is still stored: the browser
+ * does not let it be cleared. Loaded again, the page would find it again, and so on, so
+ * it stays, without a session.
+ */
+export const isStuckOnLoginPage = (token: string): boolean =>
+  /^\/login\/?$/.test(routerPathname(window.location.pathname)) && storedToken.read() === token;
+
 export const handleSessionExpiredError = (
   error: SessionExpiredAPIError,
   options: SessionExpiredRedirectOptions = {}
@@ -154,6 +162,9 @@ export const handleSessionExpiredError = (
   storedExpiry.write('true');
   storedExpiryReturnTo.write(returnTo);
   clearSessionIfStored(token);
+  if (isStuckOnLoginPage(token)) {
+    return true;
+  }
 
   const redirect = options.redirect ?? leaveTo;
   redirect(getSessionExpiredLoginURL(tenantId, returnTo));
