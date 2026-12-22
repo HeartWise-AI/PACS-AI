@@ -138,6 +138,7 @@
   "The model does not apply to this exam": "The model does not apply to this exam",
   "The model is disabled": "The model is disabled",
   "The models could not be cancelled.": "The models could not be cancelled.",
+  "You are not allowed to cancel this analysis.": "You are not allowed to cancel this analysis.",
   "The result could not be loaded.": "The result could not be loaded.",
   "The results could not be loaded.": "The results could not be loaded.",
   "The run could not be closed.": "The run could not be closed.",

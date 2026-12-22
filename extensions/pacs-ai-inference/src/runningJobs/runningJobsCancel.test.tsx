@@ -420,6 +420,21 @@ describe('cancelling from the running-jobs card', () => {
     expect(byTestId('running-jobs-row')[0].getAttribute('data-state')).toBe('cancelled');
   });
 
+  test('says that the user may not cancel instead of asking for another try', async () => {
+    const repo = repository();
+    repo.cancelProcessingRun.mockRejectedValue(new StudyProcessingRESTError('x', 403));
+    await render({ processingRepository: repo });
+
+    await click('running-jobs-cancel');
+    await click('running-jobs-cancel-yes');
+    await settle();
+
+    expect(byTestId('running-jobs-cancel-error')[0].textContent).toBe(
+      'You are not allowed to cancel this analysis.'
+    );
+    expect(byTestId('running-jobs-row')[0].getAttribute('data-state')).toBe('queued');
+  });
+
   test('a backend without the endpoint leaves an error, not a broken card', async () => {
     const repo = repository();
     repo.cancelProcessingRun.mockRejectedValue(new StudyProcessingRESTError('x', 404));
@@ -455,7 +470,7 @@ describe('cancelling from the running-jobs card', () => {
     await click('running-jobs-cancel-yes');
     await settle();
 
-    expect(rendered()).toContain('Already computing: it can no longer be cancelled.');
+    expect(rendered()).toContain('This analysis can no longer be cancelled.');
     // The attempt triggered another look at the run without waiting for the poll.
     expect(repo.loadProcessingRunDetail.mock.calls.length).toBeGreaterThan(detailCalls);
     expect(byTestId('running-jobs-row')[0].getAttribute('data-state')).toBe('running');

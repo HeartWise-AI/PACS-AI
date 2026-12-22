@@ -49,6 +49,12 @@ const WAITING_LABEL_KEYS: Record<RunningJobWaiting, string> = {
   stale: 'RunningJobsStateStale',
 };
 
+const CANCEL_ERROR_KEYS: Record<NonNullable<RunningJobCancelState['error']>, string> = {
+  tooLate: 'RunningJobsCancelTooLate',
+  forbidden: 'RunningJobsCancelForbidden',
+  failed: 'RunningJobsCancelError',
+};
+
 const WAITING_TEXT_CLASSES: Record<RunningJobWaiting, string> = {
   exam: 'text-white/70',
   stale: 'text-orange-300',
@@ -403,11 +409,7 @@ export function RunningJobsIndicator({
                   className="mt-1 pl-[22px] text-[11px] text-red-400"
                   data-testid="running-jobs-cancel-error"
                 >
-                  {t(
-                    cancelState.error === 'tooLate'
-                      ? 'RunningJobsCancelTooLate'
-                      : 'RunningJobsCancelError'
-                  )}
+                  {t(CANCEL_ERROR_KEYS[cancelState.error ?? 'failed'])}
                 </p>
               )}
             </>

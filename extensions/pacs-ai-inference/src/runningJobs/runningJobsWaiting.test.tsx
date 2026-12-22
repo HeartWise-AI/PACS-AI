@@ -355,6 +355,8 @@ describe('RunningJobsIndicator: waiting runs', () => {
       RunningJobsCancelConfirmYes: 'Oui, annuler',
       RunningJobsCancelConfirmNo: 'Non',
       RunningJobsCancelling: 'Annulation…',
+      RunningJobsCancelTooLate: 'Cette analyse ne peut plus être annulée.',
+      RunningJobsCancelForbidden: "Vous n'êtes pas autorisé à annuler cette analyse.",
     };
     Object.entries(expected).forEach(([key, value]) => {
       expect((french as Record<string, string>)[key]).toBe(value);
@@ -364,13 +366,16 @@ describe('RunningJobsIndicator: waiting runs', () => {
       'Waiting for the exam to finish'
     );
     expect((english as Record<string, string>).RunningJobsCancel).toBe('Cancel analysis');
-    ['RunningJobsCancelKeepsResults', 'RunningJobsCancelError', 'RunningJobsCancelTooLate'].forEach(
-      key => {
-        expect((french as Record<string, string>)[key]).toBeTruthy();
-        expect((french as Record<string, string>)[key]).not.toBe(
-          (english as Record<string, string>)[key]
-        );
-      }
-    );
+    [
+      'RunningJobsCancelKeepsResults',
+      'RunningJobsCancelError',
+      'RunningJobsCancelTooLate',
+      'RunningJobsCancelForbidden',
+    ].forEach(key => {
+      expect((french as Record<string, string>)[key]).toBeTruthy();
+      expect((french as Record<string, string>)[key]).not.toBe(
+        (english as Record<string, string>)[key]
+      );
+    });
   });
 });

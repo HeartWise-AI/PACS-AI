@@ -366,7 +366,8 @@ describe('study processing REST repository', () => {
 
     test.each([
       [404, 'The analysis was not found.'],
-      [409, 'The analysis is already computing and can no longer be cancelled.'],
+      [403, 'You do not have permission to cancel this analysis.'],
+      [409, 'This analysis can no longer be cancelled.'],
       [503, 'The processing service is temporarily unavailable.'],
       [418, 'Unable to cancel this analysis.'],
     ])('reports status %s with a safe message', async (status, message) => {

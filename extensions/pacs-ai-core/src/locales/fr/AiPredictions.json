@@ -138,6 +138,7 @@
   "The model does not apply to this exam": "Le modèle ne s’applique pas à cet examen",
   "The model is disabled": "Le modèle est désactivé",
   "The models could not be cancelled.": "Les modèles n’ont pas pu être annulés.",
+  "You are not allowed to cancel this analysis.": "Vous n’êtes pas autorisé à annuler cette analyse.",
   "The result could not be loaded.": "Le résultat n’a pas pu être chargé.",
   "The results could not be loaded.": "Les résultats n’ont pas pu être chargés.",
   "The run could not be closed.": "L’exécution n’a pas pu être fermée.",
