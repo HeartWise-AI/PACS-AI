@@ -117,4 +117,74 @@ describe('PanEcho 1.3.0', () => {
       'aucune coupe transthoracique standard'
     );
   });
+
+  test.each([
+    ['no diagnosis', { predictions: {}, diagnosis: null }],
+    ['an empty diagnosis', { predictions: {}, diagnosis: '{}' }],
+    ['another error text', { predictions: {}, diagnosis: 'Error: CUDA out of memory' }],
+    ['only unknown outputs', { predictions: { 'Future output': 1 }, diagnosis: '{}' }],
+    ['only empty outputs', { predictions: { 'LV size': null }, diagnosis: '{}' }],
+  ])('%s is not a study without abnormality', (_name, result) => {
+    // The measured values of a study whose ejection fraction is normal.
+    const normalSr = {
+      summary: { lvef: { value: 60, unit: '%' } },
+      measurements: [
+        {
+          site: 'Left Ventricle',
+          measurement: 'Left Ventricular Ejection Fraction',
+          value: 60,
+          unit: '%',
+        },
+      ],
+    };
+    const payload = parsePanEchoResultPayload(result)!;
+    for (const measured of [null, normalSr]) {
+      const report = buildPanEchoReport(payload, measured as never);
+      expect(report.noAbnormality).toBe(false);
+      expect(report.noAbnormalityText.en).toContain('the model returned no estimate');
+    }
+    expect(show(result).text('panecho-not-run')).toBe(
+      'No PanEcho estimates: the model returned no estimate.'
+    );
+  });
+
+  test('ignores a blank skip code and impossible clip counts', () => {
+    const { completed } = results;
+    const withSelection = (selection: Record<string, unknown>) =>
+      show({ ...completed, viewSelection: { ...completed.viewSelection, ...selection } });
+    const blank = withSelection({ skipReason: ' ', usedViewCounts: { A4C: 2, PLAX: 0, X: null } });
+    expect(blank.text('panecho-not-run')).toBeNull();
+    expect(blank.text('panecho-clips-used')).toBe('Clips used: 4 of 5 (A4C 2)');
+    expect(withSelection({ clipsUsed: NaN }).text('panecho-clips-used')).toBeNull();
+  });
+
+  test('yes/no outputs are worded; missing ones and measurements of 0 or 1 are not', () => {
+    const { container } = show({
+      diagnosis: JSON.stringify({
+        'Elevated LV outflow tract pressure': '1.0',
+        'Elevated RA pressure': '0.0',
+      }),
+      predictions: { 'LV size': null, "E/e' ratio": 1, 'LV stroke volume': 0 },
+    });
+    const rows = Object.fromEntries(
+      Array.from(container.querySelectorAll('[data-testid="echo-report-ai-row"]')).map(row => [
+        row.querySelector('dt')?.textContent,
+        row.querySelector('dd')?.firstChild?.textContent,
+      ])
+    );
+    expect(rows).toEqual({
+      'Elevated LV outflow tract gradient': 'Flagged',
+      'Elevated RA pressure': 'Not flagged',
+      'LV size': '—',
+      "E/e' ratio": '1.0',
+      'LV stroke volume': '0.0 mL',
+    });
+  });
+
+  test.each(['1.1.5', '1.2.0', '1.3.0', '1.3.4'])('%s has the structured report', modelVersion => {
+    expect(
+      resolveModelResultRenderer({ modelName: 'PanEcho', modelVersion, result: results.completed })
+        .kind
+    ).toBe('panecho');
+  });
 });

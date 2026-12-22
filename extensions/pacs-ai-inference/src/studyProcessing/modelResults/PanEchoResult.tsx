@@ -7,6 +7,7 @@ import {
 import {
   PAN_ECHO_MODEL_ERROR,
   PAN_ECHO_MODEL_NAME,
+  PAN_ECHO_NO_ESTIMATES,
   getPanEchoClipsUsed,
   getPanEchoNotRunCode,
   type PanEchoResultPayload,
@@ -14,6 +15,8 @@ import {
 import type { EchoSrResultPayload } from './echoSrContract';
 import {
   ECHO_REPORT_CONFIG,
+  aiRows,
+  asScreening,
   buildReport,
   languageOf,
   type EchoStructuredReport,
@@ -43,15 +46,25 @@ const PAN_ECHO_REPORT_CONFIG = {
         en: 'the model reported an error',
         fr: 'le modèle a signalé une erreur',
       },
+      [PAN_ECHO_NO_ESTIMATES]: {
+        en: 'the model returned no estimate',
+        fr: "le modèle n'a retourné aucune estimation",
+      },
     },
   },
 };
+
+// Whether the report has a value of the model to show.
+const hasEstimates = (raw: Record<string, unknown>) =>
+  aiRows(PAN_ECHO_MODEL_NAME, raw).some(row => row.display !== '—') ||
+  asScreening(PAN_ECHO_MODEL_NAME, raw) !== null;
 
 // The stored result as returned; tests and older callers may pass only the parsed fields.
 // The report reads the skip code at the top level, PanEcho puts it in its view selection.
 function rawResult(payload: PanEchoResultPayload): Record<string, unknown> {
   const raw = payload.raw ?? { diagnosis: payload.diagnosis, predictions: payload.predictions };
-  const skipReason = getPanEchoNotRunCode(payload);
+  const skipReason =
+    getPanEchoNotRunCode(payload) ?? (hasEstimates(raw) ? null : PAN_ECHO_NO_ESTIMATES);
   return skipReason ? { ...raw, skipReason } : raw;
 }
 

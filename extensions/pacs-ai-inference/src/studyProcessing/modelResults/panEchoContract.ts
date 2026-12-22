@@ -312,6 +312,7 @@ export function parsePanEchoResultPayload(value: unknown): PanEchoResultPayload 
 // PanEcho answers with this diagnosis and no predictions when it failed.
 const MODEL_ERROR_DIAGNOSIS = /^Error in /;
 export const PAN_ECHO_MODEL_ERROR = 'MODEL_ERROR';
+export const PAN_ECHO_NO_ESTIMATES = 'NO_AI_ESTIMATES';
 
 /**
  * Why PanEcho has no predictions for the study: the skip code of its view
@@ -320,8 +321,11 @@ export const PAN_ECHO_MODEL_ERROR = 'MODEL_ERROR';
  */
 export function getPanEchoNotRunCode(payload: PanEchoResultPayload): string | null {
   const selection = payload.raw?.viewSelection;
-  if (isRecord(selection) && typeof selection.skipReason === 'string' && selection.skipReason) {
-    return selection.skipReason;
+  if (isRecord(selection) && typeof selection.skipReason === 'string') {
+    const code = selection.skipReason.trim();
+    if (code) {
+      return code;
+    }
   }
   return Object.keys(payload.predictions).length === 0 &&
     MODEL_ERROR_DIAGNOSIS.test(payload.diagnosis ?? '')
@@ -341,16 +345,17 @@ export function getPanEchoClipsUsed(payload: PanEchoResultPayload): PanEchoClips
   const selection = payload.raw?.viewSelection;
   if (
     !isRecord(selection) ||
-    typeof selection.clipsUsed !== 'number' ||
-    typeof selection.totalClips !== 'number'
+    !Number.isFinite(selection.clipsUsed) ||
+    !Number.isFinite(selection.totalClips)
   ) {
     return null;
   }
   const views = isRecord(selection.usedViewCounts) ? selection.usedViewCounts : {};
   return {
-    used: selection.clipsUsed,
-    total: selection.totalClips,
+    used: Number(selection.clipsUsed),
+    total: Number(selection.totalClips),
     views: Object.entries(views)
+      .filter(([, count]) => Number(count) > 0)
       .map(([view, count]) => `${view} ${count}`)
       .join(', '),
   };
