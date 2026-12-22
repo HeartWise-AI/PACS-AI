@@ -393,7 +393,38 @@ describe('LoginPage adaptive challenge', () => {
     );
   });
 
-  it('drops a stored session if post-login user loading fails', async () => {
+  it.each([
+    ['an aborted request or network error', () => undefined],
+    ['a 503', { success: false, message: 'Unavailable', errorCode: 'INTERNAL_ERROR' }],
+  ])('keeps the new session and asks again after %s', async (_label, failure) => {
+    jest.useFakeTimers();
+    const form = container.querySelector('form') as HTMLFormElement;
+    fillCredentials();
+    mockLogin.mockResolvedValue({
+      success: true,
+      message: 'Signed in.',
+      data: { sessionToken: 'new-session-token' },
+    });
+    mockGetCurrentUser.mockRejectedValueOnce(failure).mockResolvedValueOnce({
+      success: true,
+      data: { isEmailVerified: true, isConsentSigned: true },
+    });
+
+    submit(form);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(0);
+    });
+    expect(localStorage.getItem('sessionToken')).toBe('new-session-token');
+
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(1000);
+    });
+    expect(localStorage.getItem('sessionToken')).toBe('new-session-token');
+    expect(mockNavigateAfterAuth).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a stored session if post-login user loading keeps failing', async () => {
+    jest.useFakeTimers();
     const form = container.querySelector('form') as HTMLFormElement;
     fillCredentials();
     mockLogin.mockResolvedValue({
@@ -401,11 +432,11 @@ describe('LoginPage adaptive challenge', () => {
       message: 'Signed in.',
       data: { sessionToken: 'orphan-session-token' },
     });
-    mockGetCurrentUser.mockRejectedValueOnce(new Error('request failed'));
+    mockGetCurrentUser.mockRejectedValue(new Error('request failed'));
 
+    submit(form);
     await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-      await new Promise(resolve => window.setTimeout(resolve, 0));
+      await jest.advanceTimersByTimeAsync(7000);
     });
 
     expect(localStorage.getItem('sessionToken')).toBeNull();

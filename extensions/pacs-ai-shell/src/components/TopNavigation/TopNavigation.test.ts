@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { UserRole } from '@pacs-ai/extension-core/src/api/userDTO';
 import TopNavigation from './TopNavigation';
@@ -93,7 +93,10 @@ describe('TopNavigation', () => {
   afterEach(() => localStorage.clear());
 
   test('shows stable clinical destinations and identifies the active route', async () => {
-    renderNavigation('/viewer?StudyInstanceUIDs=1.2.3&PatientName=Smith&modalitiesInStudy=XA', 'Viewer');
+    renderNavigation(
+      '/viewer?StudyInstanceUIDs=1.2.3&PatientName=Smith&modalitiesInStudy=XA',
+      'Viewer'
+    );
     await screen.findByText('Ada Clinician');
 
     const desktopNavigation = screen.getByTestId('desktop-navigation');
@@ -221,5 +224,93 @@ describe('TopNavigation', () => {
     await waitFor(() =>
       expect(screen.getByTestId('location').textContent).toContain('/user/consent')
     );
+  });
+
+  describe('when the current user cannot be loaded', () => {
+    // What userRepository rejects with: the response body, or a bare function when
+    // there was no answer (aborted request, network error).
+    const failures: [string, unknown][] = [
+      ['an aborted request', () => undefined],
+      ['a network error', new Error('Network Error')],
+      ['a 500', { success: false, message: 'Internal error', errorCode: 'INTERNAL_SERVER_ERROR' }],
+      ['a 503', { success: false, message: 'Session store unavailable' }],
+    ];
+    const advance = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      localStorage.setItem('sessionToken', 'session-token');
+    });
+    afterEach(() => jest.useRealTimers());
+
+    test.each(failures)('keeps the session and asks again after %s', async (_label, failure) => {
+      mockGetCurrentUser.mockRejectedValueOnce(failure);
+      renderNavigation('/');
+
+      await advance(0);
+      expect(mockLogoutUser).not.toHaveBeenCalled();
+      expect(screen.getByText('User')).not.toBeNull();
+
+      await advance(1000);
+      expect(mockGetCurrentUser).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('Ada Clinician')).not.toBeNull();
+      expect(mockLogoutUser).not.toHaveBeenCalled();
+    });
+
+    test('waits longer between tries, up to 30 s, and stops once unmounted', async () => {
+      mockGetCurrentUser.mockRejectedValue(new Error('Network Error'));
+      const { unmount } = renderNavigation('/');
+
+      await advance(0);
+      let calls = 1;
+      for (const seconds of [1, 2, 4, 8, 16, 30, 30]) {
+        await advance(seconds * 1000 - 1);
+        expect(mockGetCurrentUser).toHaveBeenCalledTimes(calls);
+        await advance(1);
+        calls += 1;
+        expect(mockGetCurrentUser).toHaveBeenCalledTimes(calls);
+      }
+
+      unmount();
+      await advance(120_000);
+      expect(mockGetCurrentUser).toHaveBeenCalledTimes(calls);
+      expect(mockLogoutUser).not.toHaveBeenCalled();
+    });
+
+    test('uses the tenant settings of the try that succeeds for the consent redirect', async () => {
+      mockGetCurrentUser
+        .mockRejectedValueOnce(new Error('Network Error'))
+        .mockResolvedValue({ data: user(UserRole.USER, false) });
+      mockGetTenantInfo
+        .mockRejectedValueOnce(new Error('Network Error'))
+        .mockResolvedValue({ data: { id: 'tenant-1', onboardingEnableConsent: false } });
+      renderNavigation('/');
+
+      await advance(1000);
+      expect(screen.getByText('Ada Clinician')).not.toBeNull();
+      expect(screen.getByTestId('location').textContent).toBe('/');
+    });
+
+    test.each(['UNAUTHORIZED_ACCESS', 'ACCOUNT_SUSPENDED'])(
+      'signs out at once on %s',
+      async errorCode => {
+        mockGetCurrentUser.mockRejectedValue({ success: false, message: 'Refused', errorCode });
+        renderNavigation('/');
+
+        await advance(60_000);
+        expect(mockLogoutUser).toHaveBeenCalledTimes(1);
+        expect(mockLogoutUser).toHaveBeenCalledWith(expect.any(Function), 'tenant-1');
+        expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    test('leaves a required policy to the redirect of the API client', async () => {
+      mockGetCurrentUser.mockRejectedValue({ errorCode: 'POLICY_ACCEPTANCE_REQUIRED' });
+      renderNavigation('/');
+
+      await advance(60_000);
+      expect(mockLogoutUser).not.toHaveBeenCalled();
+      expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
+    });
   });
 });

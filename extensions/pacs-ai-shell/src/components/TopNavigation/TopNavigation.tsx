@@ -8,6 +8,10 @@ import type { UserResponse } from '@pacs-ai/extension-core/src/api/userDTO';
 import type { GetTenantInfoResponse } from '@pacs-ai/extension-core/src/api/tenantDTO';
 import type { GetAPIInfoResponse } from '@pacs-ai/extension-core/src/api/dto';
 import { FrontendVersionContext } from '@pacs-ai/extension-core/src/frontendVersion';
+import {
+  isSessionRefused,
+  retryWhileSessionUnknown,
+} from '@pacs-ai/extension-core/src/service/sessionRetry';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
 import { useUserAccess } from '@pacs-ai/extension-core/src/hooks/useUserAccess';
 import { pacsAiIconLogo as logoIcon } from '@pacs-ai/theme';
@@ -176,15 +180,21 @@ export function TopNavigation({ title, accessory }: TopNavigationProps) {
   const tenantId = localStorage.getItem('tenantId') || '';
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
 
-    Promise.all([
-      userRepository.GetCurrentUser(),
-      tenantRepository.GetTenantInfo().catch(() => null),
-      repository.GetAPIInfo().catch(() => null),
-    ])
+    // The tenant is asked again with the user: the consent redirect needs both.
+    retryWhileSessionUnknown(
+      () =>
+        Promise.all([
+          userRepository.GetCurrentUser(),
+          tenantRepository.GetTenantInfo().catch(() => null),
+          repository.GetAPIInfo().catch(() => null),
+        ]),
+      { signal }
+    )
       .then(([userResponse, tenantResponse, apiResponse]) => {
-        if (cancelled) {
+        if (signal.aborted) {
           return;
         }
 
@@ -205,15 +215,13 @@ export function TopNavigation({ title, accessory }: TopNavigationProps) {
           navigate('/user/consent', { replace: true });
         }
       })
-      .catch(() => {
-        if (!cancelled) {
+      .catch(error => {
+        if (!signal.aborted && isSessionRefused(error)) {
           logoutUser(navigate, tenantId);
         }
       });
 
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [location.pathname, navigate, tenantId]);
 
   useEffect(() => {

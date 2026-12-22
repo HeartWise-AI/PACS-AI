@@ -1,10 +1,12 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import UserConsentPage from './Consent';
 
+// One function for all renders, as react-i18next gives.
+const mockT = (key: string) => key;
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: mockT }),
 }));
 
 jest.mock('@pacs-ai/ui', () => ({
@@ -22,8 +24,9 @@ jest.mock('@pacs-ai/ui', () => ({
 
 jest.mock('../../../components/TopNavigation', () => () => null);
 
+const mockLogoutUser = jest.fn();
 jest.mock('@pacs-ai/extension-core/src/service/userService', () => ({
-  logoutUser: jest.fn(),
+  logoutUser: (...args) => mockLogoutUser(...args),
 }));
 
 const mockGetCurrentUser = jest.fn();
@@ -155,5 +158,78 @@ describe('consent link placeholder substitution', () => {
     tenantConsentLink(link);
 
     expect(await renderConsentPage()).toBe('');
+  });
+});
+
+describe('when the current user cannot be loaded', () => {
+  // What userRepository rejects with: the response body, or a bare function when
+  // there was no answer (aborted request, network error).
+  const failures: [string, unknown][] = [
+    ['an aborted request', () => undefined],
+    ['a network error', new Error('Network Error')],
+    ['a 500', { success: false, message: 'Internal error', errorCode: 'INTERNAL_SERVER_ERROR' }],
+    ['a 503', { success: false, message: 'Session store unavailable' }],
+  ];
+  const advance = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
+  const renderPage = () =>
+    render(
+      <MemoryRouter>
+        <UserConsentPage />
+      </MemoryRouter>
+    );
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockLogoutUser.mockReset();
+    tenantConsentLink(CONSENT_TEMPLATE);
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it.each(failures)('keeps the session and asks again after %s', async (_label, failure) => {
+    signedInUser('Ada Lovelace');
+    mockGetCurrentUser.mockRejectedValueOnce(failure);
+    renderPage();
+
+    await advance(0);
+    expect(mockLogoutUser).not.toHaveBeenCalled();
+    expect(screen.queryByRole('heading')).toBeNull();
+
+    await advance(1000);
+    expect(screen.getByRole('heading', { name: 'Informed Consent' })).not.toBeNull();
+    expect(mockGetCurrentUser).toHaveBeenCalledTimes(2);
+    expect(mockLogoutUser).not.toHaveBeenCalled();
+  });
+
+  it('stops asking once unmounted', async () => {
+    mockGetCurrentUser.mockRejectedValue(new Error('Network Error'));
+    const { unmount } = renderPage();
+    await advance(0);
+
+    unmount();
+    await advance(120_000);
+    expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
+    expect(mockLogoutUser).not.toHaveBeenCalled();
+  });
+
+  it.each(['UNAUTHORIZED_ACCESS', 'ACCOUNT_SUSPENDED'])(
+    'signs out at once on %s',
+    async errorCode => {
+      mockGetCurrentUser.mockRejectedValue({ success: false, message: 'Refused', errorCode });
+      renderPage();
+
+      await advance(60_000);
+      expect(mockLogoutUser).toHaveBeenCalledTimes(1);
+      expect(mockLogoutUser).toHaveBeenCalledWith(expect.any(Function), 'tenant-a');
+      expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('leaves a required policy to the redirect of the API client', async () => {
+    mockGetCurrentUser.mockRejectedValue({ errorCode: 'POLICY_ACCEPTANCE_REQUIRED' });
+    renderPage();
+
+    await advance(60_000);
+    expect(mockLogoutUser).not.toHaveBeenCalled();
+    expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
   });
 });

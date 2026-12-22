@@ -6,6 +6,10 @@ import TopNavigation from '../../../components/TopNavigation';
 import { Error } from '@pacs-ai/extension-core/src/api/dto';
 import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
 import tenantRepository from '@pacs-ai/extension-core/src/api/tenantRepository';
+import {
+  isSessionRefused,
+  retryWhileSessionUnknown,
+} from '@pacs-ai/extension-core/src/service/sessionRetry';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
 import { AlertContext } from '../../../alerts';
 
@@ -67,8 +71,10 @@ const UserConsentPage = () => {
       return;
     }
 
-    userRepository
-      .GetCurrentUser()
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    retryWhileSessionUnknown(() => userRepository.GetCurrentUser(), { signal })
       .then(userRes => {
         const user = userRes.data;
         return tenantRepository
@@ -76,6 +82,9 @@ const UserConsentPage = () => {
           .then(tenantRes => tenantRes.data)
           .catch(() => undefined)
           .then(tenantData => {
+            if (signal.aborted) {
+              return;
+            }
             let consentLink = '';
             const link = tenantData?.onboardingConsentLink;
             if (link?.trim()) {
@@ -90,9 +99,13 @@ const UserConsentPage = () => {
             setAuthReady(true);
           });
       })
-      .catch(() => {
-        logoutUser(navigate, tid);
+      .catch(error => {
+        if (!signal.aborted && isSessionRefused(error)) {
+          logoutUser(navigate, tid);
+        }
       });
+
+    return () => controller.abort();
   }, [navigate, t]);
 
   /**
