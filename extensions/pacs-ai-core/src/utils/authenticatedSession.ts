@@ -1,3 +1,4 @@
+import { storedToken } from './sessionStore';
 import { clearSubmittedWorklistSearch } from './worklistSearchSession';
 
 const sessionClearedListeners = new Set<() => void>();
@@ -18,13 +19,13 @@ export function dropSessionState(): void {
 }
 
 export function clearAuthenticatedSession(): void {
-  localStorage.removeItem('sessionToken');
+  storedToken.remove();
   dropSessionState();
 }
 
 /** Clears the session only while it is the stored one: another tab may have a new one. */
 export function clearSessionIfStored(token: string | null): boolean {
-  if (!token || localStorage.getItem('sessionToken') !== token) {
+  if (!token || storedToken.read() !== token) {
     return false;
   }
   clearAuthenticatedSession();

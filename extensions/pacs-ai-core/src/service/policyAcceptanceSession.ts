@@ -1,4 +1,5 @@
 import { Error } from '../api/dto';
+import { storedToken } from '../utils/sessionStore';
 import { routerPathname } from '../utils/viewerUrl';
 import { leaveTo } from './leavePage';
 
@@ -21,7 +22,6 @@ interface BrowserLocation {
 interface PolicyAcceptanceRedirectOptions {
   location?: BrowserLocation;
   redirect?: (url: string) => void;
-  storage?: Pick<Storage, 'getItem'>;
 }
 
 export const isSafeReturnPath = (value: string | null): value is string =>
@@ -58,10 +58,9 @@ export const handlePolicyAcceptanceRequiredError = (
     return false;
   }
 
-  const storage = options.storage ?? window.localStorage;
   // Public registration uses this domain error too. Only an authenticated
   // session belongs on the existing-user recovery route.
-  if (!storage.getItem('sessionToken')) {
+  if (!storedToken.read()) {
     return false;
   }
 

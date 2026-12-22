@@ -2,7 +2,8 @@ import tenantRepository from '../api/tenantRepository';
 import userRepository from '../api/userRepository';
 import type { UserResponse } from '../api/userDTO';
 import { clearUserAccess } from '../access/userAccessService';
-import { clearAuthenticatedSession } from '../utils/authenticatedSession';
+import { clearSessionIfStored, dropSessionState } from '../utils/authenticatedSession';
+import { storedToken } from '../utils/sessionStore';
 import { getPendingAccountSuspendedLoginURL } from './accountAccessSession';
 import { leaveTo, page } from './leavePage';
 import {
@@ -92,7 +93,12 @@ export const logoutUser = (_navigate, tenantId, forcedLogout = true): Promise<vo
     // abort the call that ends the session.
     return;
   }
-  if (!forcedLogout) {
+  if (forcedLogout) {
+    if (storedToken.read() === undefined) {
+      // Not known whether the session is over; only the user signs out then.
+      return;
+    }
+  } else {
     // A page of a session that another tab replaced is left, that session is not ended.
     checkStoredSession();
     if (page.leaving) {
@@ -109,13 +115,16 @@ export const logoutUser = (_navigate, tenantId, forcedLogout = true): Promise<vo
 };
 
 const leaveSession = (token: string | null, tenantId) => {
-  const stored = localStorage.getItem('sessionToken');
+  const stored = storedToken.read();
   if (stored && stored !== token) {
     // Another tab has signed in since: that session stays.
     leaveForStoredSession();
     return;
   }
-  clearAuthenticatedSession();
+  if (!clearSessionIfStored(token)) {
+    // Nothing stored, or a storage that is blocked: the page is left all the same.
+    dropSessionState();
+  }
 
   // The interceptor or another tab stored why the session ended. Without a session
   // here, what is stored is about someone else.

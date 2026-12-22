@@ -6,6 +6,9 @@ import {
 } from './policyAcceptanceSession';
 
 describe('policy acceptance session handling', () => {
+  beforeEach(() => localStorage.setItem('sessionToken', 'session-token'));
+  afterEach(() => localStorage.clear());
+
   test('redirects a blocked request while preserving its internal destination', () => {
     const redirect = jest.fn();
 
@@ -15,7 +18,6 @@ describe('policy acceptance session handling', () => {
         {
           location: { pathname: '/viewer', search: '?study=1', hash: '#image' },
           redirect,
-          storage: { getItem: () => 'session-token' },
         }
       )
     ).toBe(true);
@@ -33,7 +35,6 @@ describe('policy acceptance session handling', () => {
         {
           location: { pathname: '/policies/accept', search: '', hash: '' },
           redirect,
-          storage: { getItem: () => 'session-token' },
         }
       )
     ).toBe(true);
@@ -48,7 +49,6 @@ describe('policy acceptance session handling', () => {
         {
           location: { pathname: '/', search: '', hash: '' },
           redirect,
-          storage: { getItem: () => 'session-token' },
         }
       )
     ).toBe(false);
@@ -56,6 +56,7 @@ describe('policy acceptance session handling', () => {
   });
 
   test('does not redirect an unauthenticated registration failure', () => {
+    localStorage.clear();
     const redirect = jest.fn();
     expect(
       handlePolicyAcceptanceRequiredError(
@@ -63,7 +64,6 @@ describe('policy acceptance session handling', () => {
         {
           location: { pathname: '/register', search: '?t=demo', hash: '' },
           redirect,
-          storage: { getItem: () => null },
         }
       )
     ).toBe(false);

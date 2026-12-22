@@ -49,15 +49,12 @@ describe('PACS API client interceptors', () => {
     localStorage.clear();
   });
 
-  test('keeps the bearer configuration and installs the response interceptor', () => {
+  test('installs the interceptors', () => {
     pacsAPIAxios();
 
+    // The token is not a default of the client: every request gets the current one.
     expect(mockedAxios.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        headers: expect.objectContaining({
-          Authorization: 'Bearer session-token',
-        }),
-      })
+      expect.objectContaining({ headers: { 'Content-Type': 'application/json' } })
     );
     expect(requestInterceptorUse).toHaveBeenCalledTimes(1);
     expect(responseInterceptorUse).toHaveBeenCalledTimes(1);

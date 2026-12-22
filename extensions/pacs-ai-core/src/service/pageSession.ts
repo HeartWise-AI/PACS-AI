@@ -1,13 +1,15 @@
 import { dropSessionState, onAuthenticatedSessionCleared } from '../utils/authenticatedSession';
-import { routerPathname } from '../utils/viewerUrl';
 import {
-  ACCOUNT_SUSPENDED_REDIRECT_PENDING_KEY,
-  getPendingAccountSuspendedLoginURL,
-} from './accountAccessSession';
+  storedExpiry,
+  storedExpiryReturnTo,
+  storedSuspension,
+  storedTenantId,
+  storedToken,
+} from '../utils/sessionStore';
+import { routerPathname } from '../utils/viewerUrl';
+import { getPendingAccountSuspendedLoginURL } from './accountAccessSession';
 import { leavePage, leaveTo, page } from './leavePage';
 import {
-  SESSION_EXPIRED_REDIRECT_PENDING_KEY,
-  SESSION_EXPIRED_RETURN_TO_KEY,
   getPendingSessionExpiredLoginURL,
   getSessionExpiredLoginURL,
 } from './sessionExpirySession';
@@ -25,18 +27,8 @@ const PUBLIC_PAGES =
   /^\/(login|register|reset-password|auth\/handoff(\/.*)?|tenantnotfound|notfoundstudy|notfoundserver)\/?$/;
 const LINK_PAGE = '/auth/link';
 
-/** Undefined when the storage cannot be read, which says nothing about the session. */
-function readStoredToken(): string | null | undefined {
-  try {
-    return localStorage.getItem('sessionToken') || null;
-  } catch (error) {
-    void error;
-    return undefined;
-  }
-}
-
 /** The session of this document, null until there is one. */
-let pageToken = readStoredToken() ?? null;
+let pageToken = storedToken.read() ?? null;
 /** Whether this document has worked with another session before. */
 let replacedSession = false;
 
@@ -52,25 +44,33 @@ export const hasReplacedSession = (): boolean => replacedSession;
 /** Whether this document may go on: its session is still the stored one. */
 export function isPageSessionStored(): boolean {
   checkStoredSession();
-  return !page.leaving && readStoredToken() === pageToken;
+  return !page.leaving && storedToken.read() === pageToken;
 }
 
 /** Goes on with the stored session: this tab has just stored it itself. */
 export function adoptStoredSession(): void {
-  pageToken = readStoredToken() ?? null;
+  const stored = storedToken.read();
+  if (stored !== undefined) {
+    pageToken = stored;
+  }
 }
 
-/** Stores the session of a sign-in, and drops what a previous one left. */
+/**
+ * Stores the session of a sign-in, and drops what a previous one left. Throws when it
+ * cannot be stored: the sign-in has then failed.
+ */
 export function storeSession(token: string): void {
   // Kept, these would give a wrong reason when this session ends.
-  localStorage.removeItem(SESSION_EXPIRED_REDIRECT_PENDING_KEY);
-  localStorage.removeItem(SESSION_EXPIRED_RETURN_TO_KEY);
-  localStorage.removeItem(ACCOUNT_SUSPENDED_REDIRECT_PENDING_KEY);
+  storedExpiry.remove();
+  storedExpiryReturnTo.remove();
+  storedSuspension.remove();
   if (pageToken && pageToken !== token) {
     replacedSession = true;
     dropSessionState();
   }
-  localStorage.setItem('sessionToken', token);
+  if (!storedToken.write(token)) {
+    throw new Error('The session could not be stored.');
+  }
   adoptStoredSession();
 }
 
@@ -78,7 +78,7 @@ const getPagePath = (): string => routerPathname(window.location.pathname);
 
 /** Where to go when another tab ended the session, for the reason it stored. */
 function getLoginURL(): string {
-  const tenantId = localStorage.getItem('tenantId');
+  const tenantId = storedTenantId.read();
   const { search, hash } = window.location;
   const suspendedLoginURL = getPendingAccountSuspendedLoginURL();
   if (suspendedLoginURL) {
@@ -97,7 +97,7 @@ function getLoginURL(): string {
 export function checkStoredSession(): void {
   // While signing out, leaving would abort the call that ends the session on the
   // server; logoutUser looks at the stored session when that is done.
-  const stored = readStoredToken();
+  const stored = storedToken.read();
   if (page.leaving || stored === undefined || stored === pageToken || isSigningOut()) {
     return;
   }
@@ -111,7 +111,7 @@ export function checkStoredSession(): void {
 }
 
 export function leaveForStoredSession(): void {
-  if (readStoredToken()) {
+  if (storedToken.read()) {
     leavePage(page.reload);
   } else {
     leaveTo(getLoginURL());
@@ -131,7 +131,7 @@ export function getRequestToken(): string | null | undefined {
     return undefined;
   }
   // A public page without a session goes on without one.
-  return !pageToken || readStoredToken() === pageToken ? pageToken : undefined;
+  return !pageToken || storedToken.read() === pageToken ? pageToken : undefined;
 }
 
 let watching = false;
@@ -143,7 +143,7 @@ export function watchStoredSession(): void {
   watching = true;
   window.addEventListener('storage', event => {
     // The key is null when the whole storage was cleared.
-    if (event.key === 'sessionToken' || event.key === null) {
+    if (event.key === storedToken.key || event.key === null) {
       checkStoredSession();
     }
   });

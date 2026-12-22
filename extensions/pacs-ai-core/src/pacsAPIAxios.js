@@ -8,12 +8,10 @@ import { markEndedSessionError } from './service/signOut';
 
 const pacsAPIAxios = () => {
   const apiUrl = process.env.APP_PUBLIC_API_URL;
-  const token = localStorage.getItem('sessionToken');
 
   const api = axios.create({
     baseURL: apiUrl,
     headers: {
-      Authorization: token ? `Bearer ${token}` : null,
       'Content-Type': 'application/json',
     },
   });
@@ -33,9 +31,7 @@ const pacsAPIAxios = () => {
       delete config.headers.Authorization;
     }
     // The answer counts for this session only, whatever is stored when it arrives.
-    config.sentToken = token;
-
-    return config;
+    return Object.assign(config, { sentToken: token });
   });
 
   api.interceptors.response.use(

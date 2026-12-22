@@ -26,14 +26,16 @@ export function checkSessionOnServer(): void {
   void loadCurrentUser(
     () => Promise.all([userRepository.GetCurrentUser()]),
     new AbortController().signal
-  ).then(() => {
-    setTimeout(() => {
-      running = false;
-      if (askedAgain) {
-        checkSessionOnServer();
-      }
-    }, CHECK_INTERVAL_MS);
-  });
+  )
+    .catch(error => console.warn('The session could not be checked.', error))
+    .finally(() => {
+      setTimeout(() => {
+        running = false;
+        if (askedAgain) {
+          checkSessionOnServer();
+        }
+      }, CHECK_INTERVAL_MS);
+    });
 }
 
 type HTTPErrorHandler = (error?: { status?: number }) => void;

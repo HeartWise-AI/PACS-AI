@@ -1,5 +1,6 @@
 import userRepository from '../api/userRepository';
 import { onAuthenticatedSessionCleared } from '../utils/authenticatedSession';
+import { storedToken } from '../utils/sessionStore';
 import { accessForRole, normalizeUserAccess, type UserAccess } from './permissions';
 
 /**
@@ -23,6 +24,12 @@ let generation = 0;
 /** The session `current` or `pending` belongs to. */
 let loadedToken: string | null = null;
 const listeners = new Set<Listener>();
+
+/** The stored session. While it cannot be read, the known one stays. */
+function getSessionToken(): string | null {
+  const stored = storedToken.read();
+  return stored === undefined ? loadedToken : stored;
+}
 
 function publish(access: UserAccess | null, fallback = false): void {
   current = access;
@@ -59,12 +66,12 @@ function fallbackExpired(): boolean {
 }
 
 export function getCachedUserAccess(): UserAccess | null {
-  return localStorage.getItem('sessionToken') === loadedToken ? current : null;
+  return getSessionToken() === loadedToken ? current : null;
 }
 
 /** Returns cached access, loading it the first time (or after `refresh`). */
 export function loadUserAccess(options?: { refresh?: boolean }): Promise<UserAccess | null> {
-  const token = localStorage.getItem('sessionToken');
+  const token = getSessionToken();
   if (!options?.refresh && token === loadedToken) {
     // Access that is being loaded again is not served from the cache meanwhile.
     if (pending) {
@@ -86,7 +93,7 @@ export function loadUserAccess(options?: { refresh?: boolean }): Promise<UserAcc
       return token === loadedToken ? (pending ?? current) : null;
     }
     pending = null;
-    publish(localStorage.getItem('sessionToken') === token ? access : null, fallback);
+    publish(getSessionToken() === token ? access : null, fallback);
     return current;
   });
   pending = request;

@@ -9,6 +9,7 @@ import { clearSessionIfStored } from '@pacs-ai/extension-core/src/utils/authenti
 import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
 import { navigateAfterAuth } from '@pacs-ai/extension-core/src/service/userService';
 import { isSafeReturnPath } from '@pacs-ai/extension-core/src/service/policyAcceptanceSession';
+import { storedToken } from '@pacs-ai/extension-core/src/utils/sessionStore';
 
 /**
  * Sign-in handoff from CardioAgent (CA-268).
@@ -193,7 +194,7 @@ export const HandoffPage = ({ mode }: HandoffPageProps) => {
       fail(t('This link is not valid. Open PACS-AI again from CardioAgent.'));
       return;
     }
-    if (!localStorage.getItem('sessionToken')) {
+    if (storedToken.read() === null) {
       const search = new URLSearchParams();
       const tenantId = localStorage.getItem('tenantId') || process.env.APP_PUBLIC_DEFAULT_TENANT;
       if (tenantId) {

@@ -185,4 +185,28 @@ describe('userAccessService', () => {
     await request;
     expect(getCachedUserAccess()).toBeNull();
   });
+
+  it('keeps the known access while the storage cannot be read', async () => {
+    localStorage.setItem('sessionToken', 'synthetic-token');
+    repo.GetMyAccess.mockResolvedValue({
+      data: { role: 'USER', permissions: [], allModels: true, modelIds: [], customRole: null },
+    });
+    const access = await loadUserAccess();
+    const blocked = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    let cached: unknown;
+    let loaded: unknown;
+    try {
+      cached = getCachedUserAccess();
+      loaded = await loadUserAccess();
+    } finally {
+      blocked.mockRestore();
+      localStorage.clear();
+    }
+    expect(access).not.toBeNull();
+    expect(cached).toBe(access);
+    expect(loaded).toBe(access);
+    expect(repo.GetMyAccess).toHaveBeenCalledTimes(1);
+  });
 });

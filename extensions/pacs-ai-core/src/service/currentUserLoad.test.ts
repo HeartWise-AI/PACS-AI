@@ -147,3 +147,22 @@ test('without a stored session, a failure signs out', async () => {
   expect(outcome).toBe('signed-out');
   expect(load).toHaveBeenCalledTimes(1);
 });
+
+test('a storage that cannot be read does not sign out', async () => {
+  const block = () =>
+    jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+  load.mockRejectedValue(down);
+  const atTheStart = block();
+  await start();
+  atTheStart.mockRestore();
+  expect(outcome).toBe('stopped');
+
+  await start();
+  expect(outcome).toBeUndefined();
+  const betweenTwoTries = block();
+  await advance(2_000);
+  betweenTwoTries.mockRestore();
+  expect(outcome).toBe('stopped');
+});

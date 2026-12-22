@@ -1,16 +1,15 @@
 import { clearSessionIfStored } from '../utils/authenticatedSession';
+import { storedSuspension, storedTenantId, storedToken } from '../utils/sessionStore';
 import { leaveTo } from './leavePage';
-import { isPublicAuthRequest } from './sessionExpirySession';
+import { isPublicAuthRequest, isRefusedSession } from './sessionExpirySession';
 
 export const ACCOUNT_SUSPENDED_ERROR_CODE = 'ACCOUNT_SUSPENDED';
 export const ACCOUNT_SUSPENDED_REDIRECT_REASON = 'account_suspended';
-export const ACCOUNT_SUSPENDED_REDIRECT_PENDING_KEY = 'accountSuspendedRedirectPending';
-
-type AccountAccessStorage = Pick<Storage, 'getItem' | 'removeItem' | 'setItem'>;
 
 export interface AccountSuspendedAPIError {
   config?: {
     url?: string;
+    sentToken?: string | null;
   };
   response?: {
     data?: {
@@ -20,7 +19,6 @@ export interface AccountSuspendedAPIError {
 }
 
 export interface AccountSuspendedRedirectOptions {
-  storage?: AccountAccessStorage;
   redirect?: (url: string) => void;
 }
 
@@ -50,15 +48,8 @@ export const consumeAccountSuspendedRedirect = (
   return { suspended, nextSearch: nextSearch ? `?${nextSearch}` : '' };
 };
 
-export const getPendingAccountSuspendedLoginURL = (
-  storage: Pick<Storage, 'getItem'> = window.localStorage
-): string | null => {
-  if (storage.getItem(ACCOUNT_SUSPENDED_REDIRECT_PENDING_KEY) !== 'true') {
-    return null;
-  }
-
-  return getSuspendedAccountLoginURL(storage.getItem('tenantId'));
-};
+export const getPendingAccountSuspendedLoginURL = (): string | null =>
+  storedSuspension.read() === 'true' ? getSuspendedAccountLoginURL(storedTenantId.read()) : null;
 
 export const handleAccountSuspendedError = (
   error: AccountSuspendedAPIError,
@@ -72,26 +63,20 @@ export const handleAccountSuspendedError = (
     return false;
   }
 
-  const storage = options.storage ?? window.localStorage;
   const redirect = options.redirect ?? leaveTo;
-  const tenantId = storage.getItem('tenantId');
+  const tenantId = storedTenantId.read();
 
-  const token = storage.getItem('sessionToken');
-  if (!token) {
-    return storage.getItem(ACCOUNT_SUSPENDED_REDIRECT_PENDING_KEY) === 'true';
+  const token = storedToken.read();
+  if (token === null) {
+    return storedSuspension.read() === 'true';
   }
-  try {
-    // Before the token goes: the other tabs then read why it went.
-    storage.setItem(ACCOUNT_SUSPENDED_REDIRECT_PENDING_KEY, 'true');
-  } catch (storageError) {
-    // A full storage must not keep the session.
-    void storageError;
+  if (!isRefusedSession(error, token)) {
+    return false;
   }
-  if (options.storage) {
-    storage.removeItem('sessionToken');
-  } else {
-    clearSessionIfStored(token);
-  }
+  // Before the token goes: the other tabs then read why it went. A full storage must
+  // not keep the session.
+  storedSuspension.write('true');
+  clearSessionIfStored(token);
   redirect(getSuspendedAccountLoginURL(tenantId));
   return true;
 };

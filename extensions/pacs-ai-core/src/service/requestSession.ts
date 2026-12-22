@@ -1,4 +1,5 @@
 import { Error as ApiError } from '../api/dto';
+import { storedToken } from '../utils/sessionStore';
 import { isPublicAuthRequest } from './sessionExpirySession';
 
 /** What a request of a session that is not the current one is refused with. */
@@ -28,15 +29,17 @@ export const isSessionError = (error?: RefusedRequest | null): boolean =>
 /**
  * Whether the refusal is about another session than the stored one. A request
  * whose token is unknown counts as one of the stored session, so a real expiry is
- * never taken for an old answer.
+ * never taken for an old answer; while the storage cannot be read, nothing is known.
  */
 export function isOtherSessionError(error?: RefusedRequest | null): boolean {
   const sent = error?.config?.sentToken;
+  const stored = storedToken.read();
   return (
     isSessionError(error) &&
     !isPublicAuthRequest(error?.config?.url) &&
     sent !== undefined &&
-    sent !== localStorage.getItem('sessionToken')
+    stored !== undefined &&
+    sent !== stored
   );
 }
 

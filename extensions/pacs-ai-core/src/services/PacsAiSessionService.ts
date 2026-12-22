@@ -2,9 +2,7 @@ import { getRequestToken } from '../service/pageSession';
 import { SESSION_ENDED_ERROR_CODE } from '../service/requestSession';
 import { checkSessionOnServer } from '../service/sessionCheck';
 import { clearAuthenticatedSession } from '../utils/authenticatedSession';
-
-const SESSION_TOKEN_KEY = 'sessionToken';
-const TENANT_ID_KEY = 'tenantId';
+import { storedTenantId, storedToken } from '../utils/sessionStore';
 
 type AuthorizationHeader = { Authorization: string };
 
@@ -19,14 +17,6 @@ type UserAuthenticationServiceLike = {
 /** Marks a userAuthenticationService already connected to the session. */
 const SESSION_AUTH_CONNECTED = '__pacsAiSessionAuthConnected';
 
-function readStorage(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key);
-  } catch (error) {
-    return null;
-  }
-}
-
 /**
  * OHIF service `pacsAiSessionService`: the PACS-AI session as the rest of the
  * viewer sees it. The token lives in localStorage (written by the login page);
@@ -40,11 +30,11 @@ export default class PacsAiSessionService {
   };
 
   getSessionToken(): string | null {
-    return readStorage(SESSION_TOKEN_KEY) || null;
+    return storedToken.read() ?? null;
   }
 
   getTenantId(): string {
-    return readStorage(TENANT_ID_KEY) || '';
+    return storedTenantId.read() ?? '';
   }
 
   isAuthenticated(): boolean {

@@ -1,6 +1,4 @@
 import {
-  SESSION_EXPIRED_REDIRECT_PENDING_KEY,
-  SESSION_EXPIRED_RETURN_TO_KEY,
   consumeSessionExpiredRedirect,
   getPendingSessionExpiredLoginURL,
   getSessionExpiredReturnPath,
@@ -8,15 +6,12 @@ import {
   isPublicAuthRequest,
 } from './sessionExpirySession';
 
-const createStorage = (values: Record<string, string>) => ({
-  getItem: jest.fn((key: string) => values[key] ?? null),
-  removeItem: jest.fn((key: string) => {
-    delete values[key];
-  }),
-  setItem: jest.fn((key: string, value: string) => {
-    values[key] = value;
-  }),
-});
+/** What the browser stores before the test. */
+const store = (values: Record<string, string>) =>
+  Object.entries(values).forEach(([key, value]) => localStorage.setItem(key, value));
+const stored = () => ({ ...localStorage });
+
+beforeEach(() => localStorage.clear());
 
 const expiredError = (url = '/v1/orchestrator/threads/thread-1/chat') => ({
   config: { url },
@@ -25,13 +20,11 @@ const expiredError = (url = '/v1/orchestrator/threads/thread-1/chat') => ({
 
 describe('expired session handling', () => {
   test('clears the session and redirects to tenant login with a safe return path', () => {
-    const values = { tenantId: 'tenant / east', sessionToken: 'expired-token' };
-    const storage = createStorage(values);
+    store({ tenantId: 'tenant / east', sessionToken: 'expired-token' });
     const redirect = jest.fn();
 
     expect(
       handleSessionExpiredError(expiredError(), {
-        storage,
         redirect,
         location: {
           pathname: '/viewer',
@@ -41,10 +34,10 @@ describe('expired session handling', () => {
       })
     ).toBe(true);
 
-    expect(values).not.toHaveProperty('sessionToken');
-    expect(values).toHaveProperty(SESSION_EXPIRED_REDIRECT_PENDING_KEY, 'true');
-    expect(values).toHaveProperty(
-      SESSION_EXPIRED_RETURN_TO_KEY,
+    expect(stored()).not.toHaveProperty('sessionToken');
+    expect(stored()).toHaveProperty('sessionExpiredRedirectPending', 'true');
+    expect(stored()).toHaveProperty(
+      'sessionExpiredReturnTo',
       '/viewer?StudyInstanceUIDs=1.2.3#measurements'
     );
     expect(redirect).toHaveBeenCalledWith(
@@ -53,38 +46,34 @@ describe('expired session handling', () => {
   });
 
   test('deduplicates concurrent unauthorized responses', () => {
-    const values = {
+    store({
       tenantId: 'tenant-a',
-      [SESSION_EXPIRED_REDIRECT_PENDING_KEY]: 'true',
-    };
-    const storage = createStorage(values);
+      sessionExpiredRedirectPending: 'true',
+    });
     const redirect = jest.fn();
 
-    expect(handleSessionExpiredError(expiredError(), { storage, redirect })).toBe(true);
-    expect(storage.removeItem).not.toHaveBeenCalledWith('sessionToken');
+    expect(handleSessionExpiredError(expiredError(), { redirect })).toBe(true);
     expect(redirect).not.toHaveBeenCalled();
   });
 
   test('a redirect left pending by an earlier session does not hide the end of this one', () => {
-    const values = {
+    store({
       tenantId: 'tenant-a',
       sessionToken: 'expired-token',
-      [SESSION_EXPIRED_REDIRECT_PENDING_KEY]: 'true',
-    };
+      sessionExpiredRedirectPending: 'true',
+    });
     const redirect = jest.fn();
 
-    expect(
-      handleSessionExpiredError(expiredError(), { storage: createStorage(values), redirect })
-    ).toBe(true);
-    expect(values).not.toHaveProperty('sessionToken');
+    expect(handleSessionExpiredError(expiredError(), { redirect })).toBe(true);
+    expect(stored()).not.toHaveProperty('sessionToken');
     expect(redirect).toHaveBeenCalledTimes(1);
   });
 
   test('ignores unauthorized responses without an authenticated session', () => {
-    const storage = createStorage({ tenantId: 'tenant-a' });
+    store({ tenantId: 'tenant-a' });
     const redirect = jest.fn();
 
-    expect(handleSessionExpiredError(expiredError(), { storage, redirect })).toBe(false);
+    expect(handleSessionExpiredError(expiredError(), { redirect })).toBe(false);
     expect(redirect).not.toHaveBeenCalled();
   });
 
@@ -93,17 +82,17 @@ describe('expired session handling', () => {
     '/v1/iam/forgot-password',
     'https://demo.pacsai.co/v1/tenant/public?tenantId=tenant-a',
   ])('does not treat public endpoint %s as an expired session', url => {
-    const storage = createStorage({ sessionToken: 'existing-token' });
+    store({ sessionToken: 'existing-token' });
     const redirect = jest.fn();
 
-    expect(handleSessionExpiredError(expiredError(url), { storage, redirect })).toBe(false);
-    expect(storage.removeItem).not.toHaveBeenCalled();
+    expect(handleSessionExpiredError(expiredError(url), { redirect })).toBe(false);
+    expect(stored()).toEqual({ sessionToken: 'existing-token' });
     expect(redirect).not.toHaveBeenCalled();
     expect(isPublicAuthRequest(url)).toBe(true);
   });
 
   test('requires both HTTP 401 and the unauthorized error code', () => {
-    const storage = createStorage({ sessionToken: 'keep-me' });
+    store({ sessionToken: 'keep-me' });
     const redirect = jest.fn();
 
     expect(
@@ -112,7 +101,7 @@ describe('expired session handling', () => {
           config: { url: '/v1/orchestrator/threads' },
           response: { status: 403, data: { errorCode: 'UNAUTHORIZED_ACCESS' } },
         },
-        { storage, redirect }
+        { redirect }
       )
     ).toBe(false);
     expect(
@@ -121,25 +110,25 @@ describe('expired session handling', () => {
           config: { url: '/v1/orchestrator/threads' },
           response: { status: 401, data: { errorCode: 'ACCOUNT_SUSPENDED' } },
         },
-        { storage, redirect }
+        { redirect }
       )
     ).toBe(false);
   });
 
   test('preserves the pending expired-session redirect for downstream logout handlers', () => {
-    const storage = createStorage({
+    store({
       tenantId: 'tenant-a',
-      [SESSION_EXPIRED_REDIRECT_PENDING_KEY]: 'true',
-      [SESSION_EXPIRED_RETURN_TO_KEY]: '/viewer?study=1',
+      sessionExpiredRedirectPending: 'true',
+      sessionExpiredReturnTo: '/viewer?study=1',
     });
 
-    expect(getPendingSessionExpiredLoginURL(storage)).toBe(
+    expect(getPendingSessionExpiredLoginURL()).toBe(
       '/login?t=tenant-a&reason=session_expired&returnTo=%2Fviewer%3Fstudy%3D1'
     );
   });
 
   test('consumes the reason of the URL and validates the post-login destination', () => {
-    localStorage.setItem(SESSION_EXPIRED_REDIRECT_PENDING_KEY, 'true');
+    localStorage.setItem('sessionExpiredRedirectPending', 'true');
 
     expect(
       consumeSessionExpiredRedirect(
@@ -151,7 +140,7 @@ describe('expired session handling', () => {
       returnTo: '/viewer?study=1',
     });
     // A tab that was frozen meanwhile still reads why the session ended.
-    expect(localStorage.getItem(SESSION_EXPIRED_REDIRECT_PENDING_KEY)).toBe('true');
+    expect(localStorage.getItem('sessionExpiredRedirectPending')).toBe('true');
     localStorage.clear();
     expect(getSessionExpiredReturnPath('?returnTo=https%3A%2F%2Fevil.example')).toBe('/');
     expect(getSessionExpiredReturnPath('?returnTo=%2F%2Fevil.example')).toBe('/');

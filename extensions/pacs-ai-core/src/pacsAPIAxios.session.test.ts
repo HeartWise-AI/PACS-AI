@@ -442,24 +442,25 @@ describe('a session ended by another tab', () => {
     end();
     spy.mockRestore();
   };
-  const otherTab = {
-    storage: localStorage,
-    location: { pathname: '/of-the-other-tab', search: '', hash: '' },
-    redirect: jest.fn(),
+  /** What the other tab stores, as the handlers do (see 'another tab reads why'). */
+  const expireElsewhere = () => {
+    localStorage.setItem('sessionExpiredRedirectPending', 'true');
+    localStorage.setItem('sessionExpiredReturnTo', '/of-the-other-tab');
+    localStorage.removeItem('sessionToken');
+  };
+  const suspendElsewhere = () => {
+    localStorage.setItem('accountSuspendedRedirectPending', 'true');
+    localStorage.removeItem('sessionToken');
   };
 
   test.each<[string, () => void, string]>([
     ['signed out', () => localStorage.removeItem('sessionToken'), '/login?t=tenant'],
     [
       'expired: back to the page of this tab',
-      () => handleSessionExpiredError(refusal(401, 'UNAUTHORIZED_ACCESS'), otherTab),
+      expireElsewhere,
       '/login?t=tenant&reason=session_expired&returnTo=%2Fviewer%3FStudyInstanceUIDs%3D1.2.3',
     ],
-    [
-      'suspended',
-      () => handleAccountSuspendedError(refusal(403, 'ACCOUNT_SUSPENDED'), otherTab),
-      '/login?t=tenant&reason=account_suspended',
-    ],
+    ['suspended', suspendElsewhere, '/login?t=tenant&reason=account_suspended'],
   ])('%s', (_name, end, url) => {
     endElsewhere(end);
     expect(replace.mock.calls).toEqual([[url]]);
@@ -485,7 +486,7 @@ describe('a session ended by another tab', () => {
   test('under a base path: the login page there, and back without the base path', () => {
     (window as any).config = { routerBasename: '/pacs/' };
     window.history.replaceState(null, '', `/pacs${VIEWER}`);
-    endElsewhere(() => handleSessionExpiredError(refusal(401, 'UNAUTHORIZED_ACCESS'), otherTab));
+    endElsewhere(expireElsewhere);
     delete (window as any).config;
     expect(replace.mock.calls).toEqual([
       [
@@ -606,4 +607,119 @@ test('a sign-in here over a previous session drops what that one left', () => {
   storeSession(NEW);
   expect(cleared).toHaveBeenCalledTimes(1);
   expect(localStorage.getItem('accountSuspendedRedirectPending')).toBeNull();
+});
+
+test('a refusal ends the session it was sent with, never the stored one of another tab', () => {
+  localStorage.setItem('sessionToken', NEW);
+  for (const [status, code, handle] of [
+    [401, 'UNAUTHORIZED_ACCESS', handleSessionExpiredError],
+    [403, 'ACCOUNT_SUSPENDED', handleAccountSuspendedError],
+  ] as const) {
+    expect(handle({ ...refusal(status, code), config: { sentToken: OLD } })).toBe(false);
+  }
+  expect(stored()).toBe(NEW);
+  expect(localStorage.getItem('sessionExpiredRedirectPending')).toBeNull();
+  expect(localStorage.getItem('accountSuspendedRedirectPending')).toBeNull();
+  expect(replace).not.toHaveBeenCalled();
+});
+
+test.each<[string, () => boolean, string]>([
+  [
+    'expired',
+    () => handleSessionExpiredError(refusal(401, 'UNAUTHORIZED_ACCESS')),
+    'sessionExpiredRedirectPending',
+  ],
+  [
+    'suspended',
+    () => handleAccountSuspendedError(refusal(403, 'ACCOUNT_SUSPENDED')),
+    'accountSuspendedRedirectPending',
+  ],
+])('another tab reads why the session went at the moment it goes (%s)', (_name, end, key) => {
+  const reasons: (string | null)[] = [];
+  const removeItem = Storage.prototype.removeItem;
+  const spy = jest.spyOn(Storage.prototype, 'removeItem').mockImplementation(function (name) {
+    removeItem.call(this, name);
+    if (name === 'sessionToken') {
+      reasons.push(localStorage.getItem(key));
+    }
+  });
+  end();
+  spy.mockRestore();
+  expect(reasons).toEqual(['true']);
+});
+
+describe('while the storage is blocked', () => {
+  let blocked: jest.SpyInstance[];
+  const block = () => {
+    blocked = (['getItem', 'setItem', 'removeItem'] as const).map(method =>
+      jest.spyOn(Storage.prototype, method).mockImplementation(() => {
+        throw new DOMException('blocked', 'SecurityError');
+      })
+    );
+  };
+  const unblock = () => blocked.forEach(spy => spy.mockRestore());
+  afterEach(() => unblock());
+
+  test('a request is refused here, with the code that signs nobody out', async () => {
+    block();
+    let request: Promise<unknown>;
+    expect(() => {
+      request = read();
+    }).not.toThrow();
+    expect(await request).toBe('SESSION_ENDED');
+    expect(sent).toHaveLength(0);
+  });
+
+  test.each([
+    [401, 'UNAUTHORIZED_ACCESS'],
+    [403, 'ACCOUNT_SUSPENDED'],
+    [428, 'POLICY_ACCEPTANCE_REQUIRED'],
+  ])('a %i %s keeps its answer and does not leave the page', async (status, code) => {
+    const request = read();
+    await settle();
+    block();
+    await sent[0].refuse(status, code);
+    expect(await request).toBe(code);
+    // What the pages do on such an error.
+    logoutUser(null, 'tenant');
+    unblock();
+    expect(stored()).toBe(OLD);
+    expect(replace).not.toHaveBeenCalled();
+    expect(cleared).not.toHaveBeenCalled();
+  });
+
+  test('a sign-out goes on to the login page', async () => {
+    block();
+    const left = logoutUser(null, 'tenant', false);
+    await settle();
+    expect(sent.map(({ config, token }) => [config.url, token])).toEqual([['/v1/iam/logout', OLD]]);
+    await sent[0].answer();
+    await left;
+    expect(replace.mock.calls).toEqual([['/login?t=tenant']]);
+    expect(page.leaving).toBe(true);
+    expect(cleared).toHaveBeenCalledTimes(1);
+  });
+
+  test('a session check does not keep the later ones from running', async () => {
+    jest.useFakeTimers();
+    try {
+      // The interval of a check made by an earlier test.
+      jest.advanceTimersByTime(10_000);
+      block();
+      appConfig.httpErrorHandler({ status: 401 });
+      await settle();
+      unblock();
+      expect(sent).toHaveLength(0);
+      jest.advanceTimersByTime(10_000);
+      appConfig.httpErrorHandler({ status: 401 });
+      await settle();
+      expect(sent.map(({ config }) => config.url)).toEqual(['/v1/user/me']);
+      await sent[0].refuse(401);
+      expect(stored()).toBeNull();
+      expect(replace).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(10_000);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
