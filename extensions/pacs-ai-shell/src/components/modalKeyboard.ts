@@ -10,6 +10,28 @@ const POPUP_SELECTOR =
   '[role="menu"], [role="listbox"], [role="dialog"]:not([aria-modal="true"]), ' +
   '[aria-haspopup][aria-expanded="true"], [role="combobox"][aria-expanded="true"]';
 
+let lastClicked: Element | null = null;
+
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'click',
+    ({ target }) => {
+      lastClicked = target instanceof Element ? target.closest(FOCUSABLE_SELECTOR) : null;
+    },
+    true
+  );
+}
+
+/**
+ * The control that opens a dialog, to give the focus back to: the focused one,
+ * or the one last clicked when the focus is on none. Our Button drops the focus
+ * on a click, before its onClick can open a dialog.
+ */
+export function modalOpener(): Element | null {
+  const focused = document.activeElement;
+  return focused && focused !== document.body ? focused : lastClicked;
+}
+
 /** The open modal dialogs and drawers, in page order; none without a page. */
 export function openModals(): HTMLElement[] {
   return typeof document === 'undefined'
