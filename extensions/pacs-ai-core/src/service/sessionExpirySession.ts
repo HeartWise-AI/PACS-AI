@@ -28,7 +28,6 @@ interface SessionExpiryLocation {
 export interface SessionExpiredAPIError {
   config?: {
     url?: string;
-    headers?: { Authorization?: unknown };
   };
   response?: {
     status?: number;
@@ -112,26 +111,6 @@ export const getPendingSessionExpiredLoginURL = (
   );
 };
 
-/**
- * Whether an unauthorized answer belongs to another session than the stored
- * one: the request left before a new sign-in, possibly in another tab. It says
- * nothing about the session that is open now.
- */
-export const isReplacedSessionError = (
-  error: SessionExpiredAPIError | null | undefined,
-  storage: Pick<Storage, 'getItem'> = window.localStorage
-): boolean => {
-  if (
-    error?.response?.status !== 401 ||
-    error.response.data?.errorCode !== Error.UNAUTHORIZED_ACCESS ||
-    isPublicAuthRequest(error.config?.url)
-  ) {
-    return false;
-  }
-  const storedToken = storage.getItem('sessionToken');
-  return !!storedToken && error.config?.headers?.Authorization !== `Bearer ${storedToken}`;
-};
-
 export const handleSessionExpiredError = (
   error: SessionExpiredAPIError,
   options: SessionExpiredRedirectOptions = {}
@@ -148,7 +127,7 @@ export const handleSessionExpiredError = (
   if (storage.getItem(SESSION_EXPIRED_REDIRECT_PENDING_KEY) === 'true') {
     return true;
   }
-  if (!storage.getItem('sessionToken') || isReplacedSessionError(error, storage)) {
+  if (!storage.getItem('sessionToken')) {
     return false;
   }
 
