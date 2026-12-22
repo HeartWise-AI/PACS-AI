@@ -21,6 +21,7 @@ export interface ChangeTenantUserAccessResponse {
 }
 
 export interface ChangePasswordRequest {
+  currentPassword: string;
   newPassword: string;
 }
 

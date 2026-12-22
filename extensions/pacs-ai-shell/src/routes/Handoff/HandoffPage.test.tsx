@@ -274,3 +274,17 @@ test('cancelling a link forgets the code', async () => {
   expect(sessionStorage.getItem(LINK_CODE_STORAGE_KEY)).toBeNull();
   expect(mockLink).not.toHaveBeenCalled();
 });
+
+test('a handoff that cannot be confirmed leaves a session stored meanwhile alone', async () => {
+  mockExchange.mockResolvedValue({ sessionToken: 's-1', tenantId: 't1', returnPath: '/' });
+  mockGetCurrentUser.mockImplementation(() => {
+    localStorage.setItem('sessionToken', 'of-another-tab');
+    return Promise.reject(new Error('unavailable'));
+  });
+  startedHere();
+
+  renderPage('handoff', STARTED_HASH);
+
+  expect((await screen.findByRole('alert')).textContent).toContain('temporarily unavailable');
+  expect(localStorage.getItem('sessionToken')).toBe('of-another-tab');
+});

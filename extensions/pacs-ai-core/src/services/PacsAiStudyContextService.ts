@@ -1,4 +1,5 @@
 import createStore, { STATE_CHANGED } from './createStore';
+import { onAuthenticatedSessionCleared } from '../utils/authenticatedSession';
 
 export type SelectedModalities = { [key: string]: { modality: string; displaySets: any } };
 export type PatientInfo = { PatientID: string; PatientName: string };
@@ -56,3 +57,6 @@ export default class PacsAiStudyContextService {
 }
 
 export const pacsAiStudyContextService = new PacsAiStudyContextService();
+
+// The patient of one user must not be there for the next one.
+onAuthenticatedSessionCleared(pacsAiStudyContextService.reset);

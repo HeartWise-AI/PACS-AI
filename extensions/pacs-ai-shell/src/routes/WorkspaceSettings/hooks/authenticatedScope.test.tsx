@@ -35,3 +35,20 @@ test('direct scope checks cannot consume a session-change notification', () => {
   expect(jest.getTimerCount()).toBe(0);
   jest.useRealTimers();
 });
+
+test('a storage that cannot be read does not change the scope', () => {
+  localStorage.setItem('tenantId', 'tenant-a');
+  localStorage.setItem('sessionToken', 'secret-d');
+  const scope = getAuthenticatedScope();
+  const blocked = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new DOMException('blocked', 'SecurityError');
+  });
+  let during: unknown;
+  try {
+    during = getAuthenticatedScope();
+  } finally {
+    blocked.mockRestore();
+  }
+  expect(during).toBe(scope);
+  expect(scope.authenticated).toBe(true);
+});

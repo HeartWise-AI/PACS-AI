@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { storedTenantId, storedToken } from '@pacs-ai/extension-core/src/utils/sessionStore';
 
 type AuthenticatedScope = { key: string; tenantId: string; authenticated: boolean };
 let previousToken: string | null = null;
@@ -11,8 +12,12 @@ let timer: ReturnType<typeof setInterval> | undefined;
 // The credential is compared only in memory. It never becomes a scope key,
 // persistent deployment key, URL, log field, or rendered value.
 export function getAuthenticatedScope(): AuthenticatedScope {
-  const tenantId = localStorage.getItem('tenantId') || '';
-  const token = localStorage.getItem('sessionToken');
+  const token = storedToken.read();
+  if (token === undefined) {
+    // Unreadable: the scope is not known to have changed.
+    return snapshot;
+  }
+  const tenantId = storedTenantId.read() ?? '';
   if (tenantId !== snapshot.tenantId || token !== previousToken) {
     previousToken = token;
     snapshot = {

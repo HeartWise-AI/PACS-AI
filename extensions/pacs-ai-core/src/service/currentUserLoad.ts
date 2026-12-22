@@ -1,4 +1,6 @@
 import { Error as ApiError } from '../api/dto';
+import { storedToken } from '../utils/sessionStore';
+import { SESSION_ENDED_ERROR_CODE } from './requestSession';
 import { isSigningOut } from './signOut';
 
 /** The waits between the six tries, about a minute in all. */
@@ -13,7 +15,7 @@ export type CurrentUserLoad<T> =
   | { outcome: 'loaded'; answers: T }
   /** The session is over, or cannot be confirmed: sign out. */
   | { outcome: 'signed-out' }
-  /** Unmounted, signing out, or another session took over: change nothing. */
+  /** Unmounted, signing out, another session, or an unreadable one: change nothing. */
   | { outcome: 'stopped' };
 
 const FINAL_ERROR_CODES: unknown[] = [
@@ -57,17 +59,18 @@ export async function loadCurrentUser<T extends readonly [UserAnswer, ...unknown
   load: () => Promise<T>,
   signal: AbortSignal
 ): Promise<CurrentUserLoad<T>> {
-  const token = localStorage.getItem('sessionToken');
+  const token = storedToken.read();
   /** Set when the session `load` was started for is not the stored one any more. */
   const interrupted = (): CurrentUserLoad<T> | null => {
     if (signal.aborted || isSigningOut()) {
       return { outcome: 'stopped' };
     }
-    const stored = localStorage.getItem('sessionToken');
-    if (!stored) {
+    const stored = storedToken.read();
+    if (stored === null) {
       return { outcome: 'signed-out' };
     }
-    return stored === token ? null : { outcome: 'stopped' };
+    // Unreadable: not known to be over, and nothing is sent.
+    return stored && stored === token ? null : { outcome: 'stopped' };
   };
 
   for (let attempt = 0; ; attempt++) {
@@ -81,6 +84,10 @@ export async function loadCurrentUser<T extends readonly [UserAnswer, ...unknown
       const end = interrupted();
       if (end) {
         return end;
+      }
+      if ((error as { errorCode?: unknown })?.errorCode === SESSION_ENDED_ERROR_CODE) {
+        // Refused by the client: whoever ends or replaces the session does the rest.
+        return { outcome: 'stopped' };
       }
       if (!isPassingFailure(error) || attempt >= CURRENT_USER_RETRY_WAITS_MS.length) {
         return { outcome: 'signed-out' };

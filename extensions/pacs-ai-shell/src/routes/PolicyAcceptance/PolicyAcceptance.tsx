@@ -13,6 +13,7 @@ import {
 } from '../Register/registrationPolicies';
 import { getPolicyAcceptanceReturnPath } from '@pacs-ai/extension-core/src/service/policyAcceptanceSession';
 import { logoutUser, navigateAfterAuth } from '@pacs-ai/extension-core/src/service/userService';
+import { storedToken } from '@pacs-ai/extension-core/src/utils/sessionStore';
 
 type LoadingStatus = 'loading' | 'ready' | 'error';
 
@@ -38,7 +39,7 @@ const PolicyAcceptancePage = () => {
   };
 
   const loadPolicyStatus = async () => {
-    if (!localStorage.getItem('sessionToken')) {
+    if (storedToken.read() === null) {
       logoutUser(navigate, tenantId, false);
       return;
     }

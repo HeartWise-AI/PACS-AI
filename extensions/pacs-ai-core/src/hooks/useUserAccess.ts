@@ -10,6 +10,7 @@ import {
   loadUserAccessForRole,
   subscribeUserAccess,
 } from '../access/userAccessService';
+import { storedToken } from '../utils/sessionStore';
 
 export interface UseUserAccessResult {
   /** null while loading or when the user is signed out. */
@@ -36,7 +37,7 @@ export function useUserAccess(roleHint?: string | null): UseUserAccessResult {
         setLoading(false);
       }
     });
-    if (!roleHint && !localStorage.getItem('sessionToken')) {
+    if (!roleHint && !storedToken.read()) {
       setLoading(false);
       return () => {
         mounted = false;

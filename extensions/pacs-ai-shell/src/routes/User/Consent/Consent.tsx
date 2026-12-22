@@ -9,6 +9,7 @@ import tenantRepository from '@pacs-ai/extension-core/src/api/tenantRepository';
 import { loadCurrentUser } from '@pacs-ai/extension-core/src/service/currentUserLoad';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
 import { AlertContext } from '../../../alerts';
+import { storedToken } from '@pacs-ai/extension-core/src/utils/sessionStore';
 
 function parseHttpsUrl(value: string): URL | undefined {
   try {
@@ -62,8 +63,7 @@ const UserConsentPage = () => {
 
   useEffect(() => {
     const tid = localStorage.getItem('tenantId') || '';
-    const token = localStorage.getItem('sessionToken');
-    if (!token) {
+    if (storedToken.read() === null) {
       navigate(`/login?t=${tid}`, { replace: true });
       return;
     }

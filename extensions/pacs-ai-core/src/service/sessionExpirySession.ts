@@ -1,10 +1,16 @@
 import { Error } from '../api/dto';
-import { clearAuthenticatedSession } from '../utils/authenticatedSession';
+import { clearSessionIfStored } from '../utils/authenticatedSession';
+import {
+  storedExpiry,
+  storedExpiryReturnTo,
+  storedTenantId,
+  storedToken,
+} from '../utils/sessionStore';
+import { routerPathname } from '../utils/viewerUrl';
+import { leaveTo } from './leavePage';
 import { isSafeReturnPath } from './policyAcceptanceSession';
 
 export const SESSION_EXPIRED_REDIRECT_REASON = 'session_expired';
-export const SESSION_EXPIRED_REDIRECT_PENDING_KEY = 'sessionExpiredRedirectPending';
-export const SESSION_EXPIRED_RETURN_TO_KEY = 'sessionExpiredReturnTo';
 
 const PUBLIC_AUTH_PATHS = new Set([
   '/v1/iam/login',
@@ -17,8 +23,6 @@ const PUBLIC_AUTH_PATHS = new Set([
   '/v1/tenant/public',
 ]);
 
-type SessionExpiryStorage = Pick<Storage, 'getItem' | 'removeItem' | 'setItem'>;
-
 interface SessionExpiryLocation {
   pathname: string;
   search: string;
@@ -28,6 +32,7 @@ interface SessionExpiryLocation {
 export interface SessionExpiredAPIError {
   config?: {
     url?: string;
+    sentToken?: string | null;
   };
   response?: {
     status?: number;
@@ -40,7 +45,6 @@ export interface SessionExpiredAPIError {
 export interface SessionExpiredRedirectOptions {
   location?: SessionExpiryLocation;
   redirect?: (url: string) => void;
-  storage?: SessionExpiryStorage;
 }
 
 export interface SessionExpiredRedirectState {
@@ -83,9 +87,12 @@ export const getSessionExpiredLoginURL = (tenantId?: string | null, returnTo = '
   return `/login?${search.toString()}`;
 };
 
+/**
+ * The stored reason stays until the next sign-in (storeSession): a tab that was
+ * frozen when the session ended still reads it.
+ */
 export const consumeSessionExpiredRedirect = (
-  currentSearch: string,
-  storage: Pick<Storage, 'removeItem'> = window.localStorage
+  currentSearch: string
 ): SessionExpiredRedirectState => {
   const search = new URLSearchParams(currentSearch);
   const expired = search.get('reason') === SESSION_EXPIRED_REDIRECT_REASON;
@@ -93,23 +100,34 @@ export const consumeSessionExpiredRedirect = (
   if (expired) {
     search.delete('reason');
   }
-  storage.removeItem(SESSION_EXPIRED_REDIRECT_PENDING_KEY);
-  storage.removeItem(SESSION_EXPIRED_RETURN_TO_KEY);
   const nextSearch = search.toString();
   return { expired, nextSearch: nextSearch ? `?${nextSearch}` : '', returnTo };
 };
 
-export const getPendingSessionExpiredLoginURL = (
-  storage: Pick<Storage, 'getItem'> = window.localStorage
-): string | null => {
-  if (storage.getItem(SESSION_EXPIRED_REDIRECT_PENDING_KEY) !== 'true') {
-    return null;
-  }
-  return getSessionExpiredLoginURL(
-    storage.getItem('tenantId'),
-    storage.getItem(SESSION_EXPIRED_RETURN_TO_KEY) || '/'
-  );
+export const getPendingSessionExpiredLoginURL = (): string | null =>
+  storedExpiry.read() === 'true'
+    ? getSessionExpiredLoginURL(storedTenantId.read(), storedExpiryReturnTo.read() ?? '/')
+    : null;
+
+/**
+ * Whether the refusal is about the stored session. Not known (false) while the storage
+ * cannot be read; a request without a recorded token counts as one of that session.
+ */
+export const isRefusedSession = (
+  error: { config?: { sentToken?: string | null } },
+  stored: string | null | undefined
+): boolean => {
+  const sent = error.config?.sentToken;
+  return !!stored && (sent === undefined || sent === stored);
 };
+
+/**
+ * Whether this is the login page and the refused session is still stored: the browser
+ * does not let it be cleared. Loaded again, the page would find it again, and so on, so
+ * it stays, without a session.
+ */
+export const isStuckOnLoginPage = (token: string): boolean =>
+  /^\/login\/?$/.test(routerPathname(window.location.pathname)) && storedToken.read() === token;
 
 export const handleSessionExpiredError = (
   error: SessionExpiredAPIError,
@@ -123,29 +141,32 @@ export const handleSessionExpiredError = (
     return false;
   }
 
-  const storage = options.storage ?? window.localStorage;
-  if (storage.getItem(SESSION_EXPIRED_REDIRECT_PENDING_KEY) === 'true') {
-    return true;
+  const token = storedToken.read();
+  if (token === null) {
+    // Nothing left to end. With a session stored, a pending redirect is a leftover
+    // of an earlier one and must not hide the end of this one.
+    return storedExpiry.read() === 'true';
   }
-  if (!storage.getItem('sessionToken')) {
+  if (!isRefusedSession(error, token)) {
     return false;
   }
 
   const location = options.location ?? window.location;
-  const currentPath = `${location.pathname}${location.search}${location.hash}`;
+  const currentPath = `${routerPathname(location.pathname)}${location.search}${location.hash}`;
   const returnTo =
     isSafeReturnPath(currentPath) && !currentPath.startsWith('/login') ? currentPath : '/';
-  const tenantId = storage.getItem('tenantId');
+  const tenantId = storedTenantId.read();
 
-  if (options.storage) {
-    storage.removeItem('sessionToken');
-  } else {
-    clearAuthenticatedSession();
+  // Before the token goes: the other tabs then read why it went. A full storage must
+  // not keep the session.
+  storedExpiry.write('true');
+  storedExpiryReturnTo.write(returnTo);
+  clearSessionIfStored(token);
+  if (isStuckOnLoginPage(token)) {
+    return true;
   }
-  storage.setItem(SESSION_EXPIRED_REDIRECT_PENDING_KEY, 'true');
-  storage.setItem(SESSION_EXPIRED_RETURN_TO_KEY, returnTo);
 
-  const redirect = options.redirect ?? (url => window.location.replace(url));
+  const redirect = options.redirect ?? leaveTo;
   redirect(getSessionExpiredLoginURL(tenantId, returnTo));
   return true;
 };

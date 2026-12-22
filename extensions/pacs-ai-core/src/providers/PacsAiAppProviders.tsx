@@ -3,9 +3,12 @@ import { QueryClient, QueryClientProvider } from 'react-query';
 import { AlertProvider } from './AlertProvider';
 import StudyProcessingProvider from '../studyProcessing/StudyProcessingProvider';
 import InferenceProcessingProvider from '../inferenceProcessing/InferenceProcessingProvider';
+import { onAuthenticatedSessionCleared } from '../utils/authenticatedSession';
 import FrontendUpdateMonitor from '../updateMonitor/FrontendUpdateMonitor';
 
 const queryClient = new QueryClient();
+// The next user of this tab must not get the answers of this one.
+onAuthenticatedSessionCleared(() => queryClient.clear());
 
 /**
  * App-wide PACS-AI providers, registered with OHIF's serviceProvidersManager
