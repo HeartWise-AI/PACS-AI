@@ -83,6 +83,9 @@ export default class PacsAiModelsService {
   /** Of listedModels: loading the running models does not make it stale. */
   private listGeneration = 0;
 
+  /** Reads of listedModels that failed since the last one that succeeded. */
+  private listFailures = 0;
+
   private listInFlight: Promise<GetInferenceAvailableModelsResponse[]> | null = null;
 
   private sessionKey = currentSessionKey();
@@ -155,6 +158,8 @@ export default class PacsAiModelsService {
     return request;
   };
 
+  getListFailures = (): number => this.listFailures;
+
   /**
    * Reads the models with their power, sleeping ones included. Overlapping
    * calls share one request, so answers are applied in the order they were
@@ -170,10 +175,14 @@ export default class PacsAiModelsService {
       .then(() => inferenceRepository.GetInferenceAvailableModels({ includeSleeping: true }))
       .then(response => {
         if (generation === this.listGeneration) {
+          this.listFailures = 0;
           this.store.setState({ listedModels: response?.data ?? [] });
         }
       })
       .catch(error => {
+        if (generation === this.listGeneration) {
+          this.listFailures++;
+        }
         console.warn('Refreshing the models and their power failed:', error);
       })
       .then(() => {
@@ -190,6 +199,7 @@ export default class PacsAiModelsService {
   reset = (): void => {
     this.loadGeneration++;
     this.listGeneration++;
+    this.listFailures = 0;
     this.refreshInFlight = null;
     this.listInFlight = null;
     this.sessionKey = currentSessionKey();

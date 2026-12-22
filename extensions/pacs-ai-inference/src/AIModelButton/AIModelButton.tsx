@@ -43,6 +43,7 @@ import { createUpstreamInputsSource } from '../upstreamInputs/upstreamInputs';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
 import type { ViewerModelResult } from '../viewerResults/types';
 import { isSameModel, useWakingModels, wakeModelOnce } from '../runningJobs/wakingModelsStore';
+import { usePowerFollowing, WAKE_POLL_MS, WAKE_TIMEOUT_MS } from './usePowerFollowing';
 import { requestServerRunCheck, useServerRuns } from '../runningJobs/serverRunStore';
 import { formatRunDateTime, viewerModelKey } from '../viewerResults/viewerResultsModel';
 import { VIEWER_RESULTS_ERROR_CODES } from '../viewerResults/viewerResultsRepository';
@@ -84,6 +85,9 @@ const CloudIcon = () => (
 // The model's container does not run (yet): a run has to wake it first.
 const needsWake = (model: { power?: string; state?: string }) =>
   ['sleeping', 'waking'].includes(modelPowerOf(model));
+// The model's container is starting or being stopped: its power changes soon.
+const powerIsChanging = (model: { power?: string; state?: string }) =>
+  ['waking', 'idle_stopping'].includes(modelPowerOf(model));
 // Why api-pacs refused to wake a model, in the user's words.
 const WAKE_REFUSALS: Record<string, string> = {
   MODEL_WAKE_NO_GPU_CAPACITY: 'AIMenuWakeNoGpu',
@@ -91,13 +95,10 @@ const WAKE_REFUSALS: Record<string, string> = {
   INFERENCE_MODEL_UNAVAILABLE: 'AIMenuWakeUnavailable',
   MODEL_WAKE_RATE_LIMITED: 'AIMenuWakeRateLimited',
 };
-// Waking: how often the model's power is asked again, and how long to wait at most.
-const WAKE_POLL_MS = 5_000;
 // How long "Analyse with AI" waits for the exam to show in the AI menu.
 const AUTO_RUN_WAIT_MS = 60_000;
 // A model has finished but its result is not listed yet: when to ask again.
 const MISSING_RESULT_RETRY_MS = [1_000, 5_000, 15_000];
-const WAKE_TIMEOUT_MS = 6 * 60_000;
 const backgroundClass = 'bg-gradient-to-r from-[rgba(108,105,244,1)] to-[rgba(62,241,209,1)]';
 const textColor = 'text-white';
 
@@ -630,6 +631,21 @@ const AIModelButton = ({
     );
     return () => timers.forEach(timer => window.clearTimeout(timer));
   }, [isOpen, finishedWithoutResult]);
+
+  // While the menu shows a model that is starting or going to sleep, its power is
+  // asked again: another tab or user, or its idle time, made it change. While
+  // this tab wakes a model, wakeModel already reads the same list.
+  const wakesModel = waking.some(item => item.state === 'starting');
+  const changingPower =
+    isOpen && !wakesModel
+      ? menuSections
+          .flatMap(section => section.models)
+          .filter(powerIsChanging)
+          .map(model => `${viewerModelKey(model)} ${modelPowerOf(model)}`)
+          .sort()
+          .join('\n')
+      : '';
+  usePowerFollowing(changingPower);
 
   // The series pop-up lists the exam's loaded series: an exam only on the PACS
   // is retrieved first (its series then load like the others).

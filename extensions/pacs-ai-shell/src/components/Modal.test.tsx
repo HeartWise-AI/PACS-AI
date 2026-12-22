@@ -1,6 +1,10 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
+import Button from '@pacs-ai/ui/src/components/Button/Button';
 import Modal from './Modal';
+
+// Only its icon tooltips, and not loadable here.
+jest.mock('@ohif/ui-next', () => ({}));
 
 const page = (isOpen: boolean, children: React.ReactNode, onDismiss?: () => void) => (
   <div
@@ -34,6 +38,65 @@ test('takes the focus when it opens and gives it back when it closes', () => {
   expect(document.activeElement).toBe(screen.getByRole('dialog'));
   rerender(page(false, 'Content'));
   expect(document.activeElement).toBe(opener);
+});
+
+test('gives the focus back to a Button, which drops it before its onClick', () => {
+  const Page = () => {
+    const [isOpen, setIsOpen] = React.useState(false);
+    return (
+      <>
+        <button>Other</button>
+        <Button onClick={() => setIsOpen(true)}>Upload studies</Button>
+        <Modal isOpen={isOpen}>
+          <Button onClick={() => setIsOpen(false)}>Done</Button>
+        </Modal>
+      </>
+    );
+  };
+  render(<Page />);
+  const opener = screen.getByText('Upload studies');
+  opener.focus();
+  fireEvent.click(opener);
+  expect(document.activeElement).toBe(screen.getByRole('dialog'));
+  screen.getByText('Done').focus();
+  fireEvent.click(screen.getByText('Done'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(opener);
+});
+
+test('gives the focus back to the button whose svg icon was clicked', () => {
+  const Page = () => {
+    const [isOpen, setIsOpen] = React.useState(false);
+    return (
+      <>
+        <Button onClick={() => setIsOpen(true)}>
+          <svg>
+            <use
+              href="#icon"
+              data-testid="icon"
+            />
+          </svg>
+        </Button>
+        <Modal
+          isOpen={isOpen}
+          onDismiss={() => setIsOpen(false)}
+        />
+      </>
+    );
+  };
+  render(<Page />);
+  fireEvent.click(screen.getByTestId('icon'));
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(document.activeElement).toBe(screen.getByRole('button'));
+});
+
+test('a dialog that no click opened does not give the focus to an earlier click', async () => {
+  const { rerender } = render(page(false, 'Content'));
+  fireEvent.click(screen.getByText('Open'));
+  await new Promise(resolve => setTimeout(resolve, 5));
+  rerender(page(true, 'Content'));
+  rerender(page(false, 'Content'));
+  expect(document.activeElement).toBe(document.body);
 });
 
 test('leaves the focus on the field its content chose, also when it renders again', () => {

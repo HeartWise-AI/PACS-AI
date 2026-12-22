@@ -1,7 +1,7 @@
 const MODAL_SELECTOR = '[aria-modal="true"]';
 
 const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), summary, [href], input:not([disabled]):not([type="hidden"]), ' +
+  'button:not([disabled]), summary, a[href], area[href], input:not([disabled]):not([type="hidden"]), ' +
   'select:not([disabled]), textarea:not([disabled]), iframe, [contenteditable="true"], ' +
   '[tabindex]:not([tabindex="-1"])';
 
@@ -9,6 +9,35 @@ const FOCUSABLE_SELECTOR =
 const POPUP_SELECTOR =
   '[role="menu"], [role="listbox"], [role="dialog"]:not([aria-modal="true"]), ' +
   '[aria-haspopup][aria-expanded="true"], [role="combobox"][aria-expanded="true"]';
+
+// The control of the click being handled; forgotten once it has been.
+let clicked: Element | null = null;
+
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'click',
+    ({ target }) => {
+      const control = target instanceof Element ? target.closest(FOCUSABLE_SELECTOR) : null;
+      clicked = control;
+      window.setTimeout(() => {
+        if (clicked === control) {
+          clicked = null;
+        }
+      });
+    },
+    true
+  );
+}
+
+/**
+ * The control that opens a dialog, to give the focus back to: the focused one,
+ * or, when the focus is on none, the one whose click is being handled: our
+ * Button drops the focus on a click, before its onClick can open a dialog.
+ */
+export function modalOpener(): Element | null {
+  const focused = document.activeElement;
+  return focused && focused !== document.body ? focused : clicked;
+}
 
 /** The open modal dialogs and drawers, in page order; none without a page. */
 export function openModals(): HTMLElement[] {
