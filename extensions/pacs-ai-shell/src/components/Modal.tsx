@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { isInPopup, isTopmostModal, trapTab } from './modalKeyboard';
 import closeIcon from '../assets/pacs/icons/close-inactive.png';
 
 type ModalProps = {
@@ -8,7 +9,7 @@ type ModalProps = {
   isOpen?: boolean;
   onClose?: () => void;
   isCloseable?: boolean;
-  // When set, Escape and a click on the backdrop call it.
+  // When set, Escape (in the topmost dialog) and a click on the backdrop call it.
   onDismiss?: () => void;
 };
 
@@ -46,11 +47,23 @@ const ModalDialog = ({
   }, [opener]);
 
   useEffect(() => {
-    if (!onDismiss) {
-      return undefined;
-    }
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      const dialog = dialogRef.current;
+      if (
+        !dialog ||
+        event.defaultPrevented ||
+        (event.key !== 'Escape' && event.key !== 'Tab') ||
+        !isTopmostModal(dialog, event.target) ||
+        isInPopup(event.target)
+      ) {
+        return;
+      }
+      if (event.key === 'Tab') {
+        trapTab(event, dialog);
+      } else if (onDismiss) {
+        event.preventDefault();
+        // The other listeners are on the document too.
+        event.stopImmediatePropagation();
         onDismiss();
       }
     };
@@ -111,6 +124,8 @@ const ModalDialog = ({
  * transform would otherwise hold the `fixed` dialog inside its own box.
  */
 const Modal = ({ isOpen, ...dialog }: ModalProps) =>
-  isOpen ? createPortal(<ModalDialog {...dialog} />, document.body) : null;
+  isOpen && typeof document !== 'undefined'
+    ? createPortal(<ModalDialog {...dialog} />, document.body)
+    : null;
 
 export default Modal;
