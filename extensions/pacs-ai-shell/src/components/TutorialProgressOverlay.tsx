@@ -23,7 +23,10 @@ import { Button } from '@pacs-ai/ui';
 import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
 import tenantRepository from '@pacs-ai/extension-core/src/api/tenantRepository';
 import inferenceRepository from '@pacs-ai/extension-core/src/api/inferenceRepository';
-import { AddOnboardingQuestionnaireAnswersRequest, GetTenantInfoResponse } from '@pacs-ai/extension-core/src/api/tenantDTO';
+import {
+  AddOnboardingQuestionnaireAnswersRequest,
+  GetTenantInfoResponse,
+} from '@pacs-ai/extension-core/src/api/tenantDTO';
 import { UserResponse } from '@pacs-ai/extension-core/src/api/userDTO';
 import {
   AddOnboardingModelQuestionnaireAnswersRequest,
@@ -1173,7 +1176,6 @@ const TutorialProgressOverlay: React.FC = () => {
     startTourForStep(stepId);
   };
 
-
   // only show tutorial if user is logged in or user response exists
   if (userLoading || !currentUser || (!currentUser.id && !currentUser.email) || !progressLoaded) {
     return null;
@@ -1514,7 +1516,7 @@ const TutorialProgressOverlay: React.FC = () => {
                           <p className="text-sm font-medium text-white">{questionText}</p>
                           <textarea
                             rows={4}
-                            className="w-full rounded-md border border-[#2A2E2A] bg-[#111311] p-2 text-sm text-white outline-none focus:border-emerald-500"
+                            className="w-full rounded-md border border-[#2A2E2A] bg-[#111311] p-2 text-sm text-white outline-none focus:border-green-500"
                             value={
                               typeof surveyAnswers[q.id] === 'string' ? surveyAnswers[q.id] : ''
                             }
@@ -1562,7 +1564,7 @@ const TutorialProgressOverlay: React.FC = () => {
                                     alt={isSelected ? 'selected' : 'unselected'}
                                     className="h-[20px] min-w-[20px]"
                                   />
-                                  <span className={isSelected ? 'text-emerald-400' : ''}>
+                                  <span className={isSelected ? 'text-green-400' : ''}>
                                     {label}
                                   </span>
                                 </button>
@@ -1609,9 +1611,7 @@ const TutorialProgressOverlay: React.FC = () => {
                                     alt={isChecked ? 'check' : 'uncheck'}
                                     className="h-[18px] min-w-[18px]"
                                   />
-                                  <span className={isChecked ? 'text-emerald-400' : ''}>
-                                    {label}
-                                  </span>
+                                  <span className={isChecked ? 'text-green-400' : ''}>{label}</span>
                                 </button>
                               );
                             })}
@@ -1723,7 +1723,7 @@ const TutorialProgressOverlay: React.FC = () => {
                             <p className="text-sm font-medium text-white">{questionText}</p>
                             <textarea
                               rows={4}
-                              className="w-full rounded-md border border-[#2A2E2A] bg-[#111311] p-2 text-sm text-white outline-none focus:border-emerald-500"
+                              className="w-full rounded-md border border-[#2A2E2A] bg-[#111311] p-2 text-sm text-white outline-none focus:border-green-500"
                               value={
                                 typeof modelQuestionnaireAnswers[q.id] === 'string'
                                   ? (modelQuestionnaireAnswers[q.id] as string)
@@ -1783,7 +1783,7 @@ const TutorialProgressOverlay: React.FC = () => {
                                       alt={isSelected ? 'selected' : 'unselected'}
                                       className="h-[20px] min-w-[20px]"
                                     />
-                                    <span className={isSelected ? 'text-emerald-400' : ''}>
+                                    <span className={isSelected ? 'text-green-400' : ''}>
                                       {label}
                                     </span>
                                   </button>
@@ -1831,7 +1831,7 @@ const TutorialProgressOverlay: React.FC = () => {
                                       alt={isChecked ? 'check' : 'uncheck'}
                                       className="h-[18px] min-w-[18px]"
                                     />
-                                    <span className={isChecked ? 'text-emerald-400' : ''}>
+                                    <span className={isChecked ? 'text-green-400' : ''}>
                                       {label}
                                     </span>
                                   </button>

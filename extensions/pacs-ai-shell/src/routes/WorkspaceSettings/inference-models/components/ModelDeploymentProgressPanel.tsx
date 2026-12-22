@@ -18,8 +18,8 @@ const statusStyles = {
   RUNNING: 'bg-blue-400 bg-opacity-15 text-blue-200',
   COMPLETED: 'bg-[#C8F469] bg-opacity-15 text-[#C8F469]',
   FAILED: 'bg-red-500 bg-opacity-15 text-red-300',
-  ROLLED_BACK: 'bg-amber-400 bg-opacity-15 text-amber-200',
-  INTERRUPTED: 'bg-amber-400 bg-opacity-15 text-amber-200',
+  ROLLED_BACK: 'bg-orange-400 bg-opacity-15 text-orange-200',
+  INTERRUPTED: 'bg-orange-400 bg-opacity-15 text-orange-200',
 };
 
 const ModelDeploymentProgressPanel = ({ deployment }: ModelDeploymentProgressPanelProps) => {

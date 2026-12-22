@@ -23,7 +23,7 @@ describe('member access confirmation dialog', () => {
     ['suspend', 'Suspend access for Alex Admin?', 'revokes all active sessions', 'Suspend access'],
     ['reactivate', 'Reactivate access for Alex Admin?', 'restores sign-in', 'Reactivate access'],
   ] as const)('renders the %s effect and target identity', (action, title, effect, submitLabel) => {
-    const { container } = render(
+    const { baseElement } = render(
       React.createElement(MemberAccessConfirmationDialog, {
         action,
         target: { name: 'Alex Admin', email: 'alex@example.com' },
@@ -35,20 +35,20 @@ describe('member access confirmation dialog', () => {
       })
     );
 
-    expect(single(container.querySelectorAll('[id="modal-title"]')).textContent).toContain(title);
+    expect(single(baseElement.querySelectorAll('[id="modal-title"]')).textContent).toContain(title);
     expect(
-      Array.from(container.querySelectorAll('p')).some(node =>
+      Array.from(baseElement.querySelectorAll('p')).some(node =>
         (node.textContent ?? '').includes(effect)
       )
     ).toBe(true);
-    expect(single(container.querySelectorAll('[type="submit"]')).textContent).toBe(submitLabel);
+    expect(single(baseElement.querySelectorAll('[type="submit"]')).textContent).toBe(submitLabel);
   });
 
   test('limits the optional reason and forwards reason, cancel, and confirm events', () => {
     const onReasonChange = jest.fn();
     const onCancel = jest.fn();
     const onConfirm = jest.fn();
-    const { container } = render(
+    const { baseElement } = render(
       React.createElement(MemberAccessConfirmationDialog, {
         action: 'suspend',
         target: { name: '', email: 'target@example.com' },
@@ -59,12 +59,12 @@ describe('member access confirmation dialog', () => {
         onConfirm,
       })
     );
-    const textarea = single(container.querySelectorAll('textarea'));
+    const textarea = single(baseElement.querySelectorAll('textarea'));
 
     expect(textarea.maxLength).toBe(MEMBER_ACCESS_REASON_MAX_LENGTH);
     fireEvent.change(textarea, { target: { value: 'Updated reason' } });
-    fireEvent.click(single(container.querySelectorAll('[type="button"]')));
-    fireEvent.submit(single(container.querySelectorAll('form')));
+    fireEvent.click(single(baseElement.querySelectorAll('[type="button"]')));
+    fireEvent.submit(single(baseElement.querySelectorAll('form')));
 
     expect(onReasonChange).toHaveBeenCalledWith('Updated reason');
     expect(onCancel).toHaveBeenCalledTimes(1);

@@ -201,6 +201,19 @@ export function studyRunRank(study: RunFacts & { lifecycle: string }): number {
     : RUN_STATUS_RANK[studyRunStatus(study)];
 }
 
+/**
+ * The statuses of ended runs, worst first. Not RUN_STATUS_RANK, which sorts by
+ * how much result there is: a partial run had a failure, a skipped one had none.
+ */
+export const ENDED_RUN_STATUSES_WORST_FIRST: readonly RunStatus[] = [
+  'failed',
+  'partial',
+  'cancelled',
+  'skipped',
+  'done_with_skips',
+  'done',
+];
+
 /** Translation key (namespace included) and English text of each status. */
 export const RUN_STATUS_LABELS: Readonly<
   Record<StudyRunStatus, { key: string; defaultValue: string }>

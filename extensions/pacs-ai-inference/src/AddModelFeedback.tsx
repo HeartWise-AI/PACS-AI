@@ -292,7 +292,7 @@ function Feedback({
                           >
                             <span
                               aria-hidden="true"
-                              className={`h-4 w-4 shrink-0 border ${radio ? 'rounded-full' : 'rounded'} ${checked ? 'border-emerald-400 bg-emerald-400 ring-2 ring-inset ring-[#151815]' : 'border-gray-400'}`}
+                              className={`h-4 w-4 shrink-0 border ${radio ? 'rounded-full' : 'rounded'} ${checked ? 'border-green-400 bg-green-400 ring-2 ring-inset ring-[#151815]' : 'border-gray-400'}`}
                             />
                             {translated || answer}
                           </button>

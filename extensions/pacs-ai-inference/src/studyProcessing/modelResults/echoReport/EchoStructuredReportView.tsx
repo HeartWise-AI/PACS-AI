@@ -29,11 +29,11 @@ function gradeTone(grade: string | null): string {
     case 'severe':
       return 'border-red-400/60 bg-red-500/15 text-red-200';
     case 'moderate':
-      return 'border-amber-400/60 bg-amber-500/15 text-amber-100';
+      return 'border-orange-400/60 bg-orange-500/15 text-orange-100';
     case 'mild':
       return 'border-yellow-300/50 bg-yellow-400/10 text-yellow-100';
     default:
-      return 'border-emerald-400/50 bg-emerald-500/10 text-emerald-100';
+      return 'border-green-400/50 bg-green-500/10 text-green-100';
   }
 }
 
@@ -116,10 +116,10 @@ function AsScreeningBlock({ screening, model }: { screening: AsScreening; model:
   const calibrated = screening.calibratedLabel;
   return (
     <div
-      className="my-2 rounded-lg border border-amber-400/40 bg-amber-500/[0.06] px-3 py-2"
+      className="my-2 rounded-lg border border-orange-400/40 bg-orange-500/[0.06] px-3 py-2"
       data-testid="echo-report-as-screening"
     >
-      <p className="mb-1 text-xs font-bold uppercase tracking-wide text-amber-200">
+      <p className="mb-1 text-xs font-bold uppercase tracking-wide text-orange-200">
         {t('EchoReportAsScreeningTitle', { defaultValue: 'Aortic stenosis screening' })}
         <SourceTag source="ai" />
       </p>
@@ -177,7 +177,7 @@ function AsScreeningBlock({ screening, model }: { screening: AsScreening; model:
           </div>
         )}
       </dl>
-      <p className="mt-1 text-xs leading-5 text-amber-100" data-testid="echo-report-as-note">
+      <p className="mt-1 text-xs leading-5 text-orange-100" data-testid="echo-report-as-note">
         {isEchoAlign
           ? t('EchoAlignAsScreeningNote', {
               defaultValue:
@@ -247,12 +247,12 @@ function SectionView({ section, model }: { section: ReportSection; model: string
             return (
               <div
                 key={row.key}
-                className={`flex min-w-0 justify-between gap-2 ${row.flagged ? 'rounded bg-amber-500/15 px-1' : ''}`}
+                className={`flex min-w-0 justify-between gap-2 ${row.flagged ? 'rounded bg-orange-500/15 px-1' : ''}`}
                 data-testid="echo-report-ai-row"
                 data-flagged={row.flagged ? 'true' : 'false'}
               >
                 <dt className="min-w-0 break-words text-xs text-[#c5cbc5]">{row.label[lang]}</dt>
-                <dd className={`shrink-0 text-right tabular-nums ${row.flagged ? 'font-bold text-amber-200' : 'font-semibold text-white'}`}>
+                <dd className={`shrink-0 text-right tabular-nums ${row.flagged ? 'font-bold text-orange-200' : 'font-semibold text-white'}`}>
                   {row.display === 'called'
                     ? t('EchoReportCalled', { defaultValue: 'Flagged' })
                     : row.display === 'not called'
@@ -271,7 +271,7 @@ function SectionView({ section, model }: { section: ReportSection; model: string
       {section.notes.map((note, index) => (
         <p
           key={index}
-          className="mt-2 rounded border border-amber-400/30 bg-amber-500/[0.06] px-3 py-2 text-xs text-amber-100"
+          className="mt-2 rounded border border-orange-400/30 bg-orange-500/[0.06] px-3 py-2 text-xs text-orange-100"
           data-testid="echo-report-discordance"
         >
           {note[lang]}

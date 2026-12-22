@@ -224,6 +224,81 @@ describe('UploadStudiesButton', () => {
     expect(screen.getByTestId('upload-detected-modality').textContent).toContain('X-ray (DX)');
   });
 
+  it('shows the dialog and the drop overlay outside the blurred search bar', () => {
+    withPermissions(['studies.upload']);
+    // backdrop-filter on an ancestor would hold their `fixed` boxes inside it.
+    render(
+      <div
+        className="backdrop-blur"
+        data-testid="search-bar"
+      >
+        <UploadStudiesButton appConfig={enabledConfig} />
+      </div>
+    );
+    const bar = screen.getByTestId('search-bar');
+    const event = new Event('dragenter') as DragEvent;
+    Object.defineProperty(event, 'dataTransfer', { value: { types: ['Files'] } });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    const overlay = screen.getByTestId('upload-drop-overlay');
+    expect(bar.contains(overlay)).toBe(false);
+    expect(overlay.parentElement).toBe(document.body);
+
+    fireEvent.click(screen.getByText('Upload studies'));
+    const dialog = screen.getByRole('dialog');
+    expect(bar.contains(dialog)).toBe(false);
+    expect(dialog.parentElement).toBe(document.body);
+  });
+
+  it('ignores dragged files while another dialog or drawer is open', async () => {
+    withPermissions(['studies.upload']);
+    const drag = (type: string) => {
+      const event = new Event(type, { cancelable: true }) as DragEvent;
+      const dataTransfer = { types: ['Files'], files: [dicomFile('a.dcm')], dropEffect: 'copy' };
+      Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+      act(() => void window.dispatchEvent(event));
+      return { event, dataTransfer };
+    };
+    const page = (drawer: boolean) => (
+      <>
+        <UploadStudiesButton appConfig={enabledConfig} />
+        {drawer && (
+          <aside
+            role="dialog"
+            aria-modal="true"
+          />
+        )}
+      </>
+    );
+    const { rerender } = render(page(true));
+    drag('dragenter');
+    expect(screen.queryByTestId('upload-drop-overlay')).toBeNull();
+    const over = drag('dragover');
+    expect(over.dataTransfer.dropEffect).toBe('none');
+    // The browser must not open the file in place of the work list either.
+    expect(over.event.defaultPrevented).toBe(true);
+    expect(drag('drop').event.defaultPrevented).toBe(true);
+    await act(async () => undefined);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(mockStoreDicomFile).not.toHaveBeenCalled();
+
+    // A drawer that opens during the drag takes the overlay away.
+    rerender(page(false));
+    drag('dragenter');
+    expect(screen.getByTestId('upload-drop-overlay').className).toContain('z-[99990]');
+    rerender(page(true));
+    drag('dragover');
+    expect(screen.queryByTestId('upload-drop-overlay')).toBeNull();
+
+    // The upload dialog itself still takes files.
+    rerender(page(false));
+    fireEvent.click(screen.getByText('Upload studies'));
+    expect(drag('dragover').dataTransfer.dropEffect).toBe('copy');
+    drag('drop');
+    await waitFor(() => expect(screen.queryByTestId('upload-drop-zone')).toBeNull());
+  });
+
   it('opens the drop overlay when files are dragged over the page', () => {
     withPermissions(['studies.upload']);
     render(<UploadStudiesButton appConfig={enabledConfig} />);

@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@pacs-ai/ui';
 import uploadsRepository from '@pacs-ai/extension-core/src/api/uploadsRepository';
 import { useUserAccess } from '@pacs-ai/extension-core/src/hooks/useUserAccess';
 import Modal from '../../components/Modal';
+import { openModals } from '../../components/modalKeyboard';
 import {
   canUploadStudies,
   classifyUploadFailure,
@@ -518,16 +520,28 @@ export function UploadStudiesButton({
       return;
     }
     let depth = 0;
+    // Another dialog or drawer covers the work list: files cannot be dropped on it.
+    const isCovered = () =>
+      openModals().some(
+        dialog => !filesInputRef.current || !dialog.contains(filesInputRef.current)
+      );
     const onEnter = (event: DragEvent) => {
-      if (!dragHasFiles(event.dataTransfer)) {
+      if (!dragHasFiles(event.dataTransfer) || isCovered()) {
         return;
       }
       depth += 1;
       setDragging(true);
     };
     const onOver = (event: DragEvent) => {
-      if (dragHasFiles(event.dataTransfer)) {
-        event.preventDefault();
+      if (!dragHasFiles(event.dataTransfer)) {
+        return;
+      }
+      // Always, or the browser would leave the page to open the file.
+      event.preventDefault();
+      if (isCovered()) {
+        event.dataTransfer.dropEffect = 'none';
+        depth = 0;
+        setDragging(false);
       }
     };
     const onLeave = (event: DragEvent) => {
@@ -546,6 +560,9 @@ export function UploadStudiesButton({
         return;
       }
       event.preventDefault();
+      if (isCovered()) {
+        return;
+      }
       const before = batchRef.current;
       if (send({ type: 'drop' }) === before) {
         return; // an upload is running
@@ -639,23 +656,27 @@ export function UploadStudiesButton({
       >
         {t('UploadStudies', { defaultValue: 'Upload studies' })}
       </Button>
-      {dragging && !isOpen && (
-        <div
-          className="pointer-events-none fixed inset-0 z-[9999] flex items-center justify-center bg-black/70"
-          data-testid="upload-drop-overlay"
-        >
-          <div className="rounded-2xl border-2 border-dashed border-[#C8F03C] px-10 py-8 text-center text-white">
-            <p className="text-xl font-bold">
-              {t('UploadDropTitle', { defaultValue: 'Drop to analyse with AI' })}
-            </p>
-            <p className="mt-2 text-sm text-white/70">
-              {t('UploadDropHint', {
-                defaultValue: 'DICOM files or folders, images (PNG, JPEG), or PDF',
-              })}
-            </p>
-          </div>
-        </div>
-      )}
+      {dragging &&
+        !isOpen &&
+        // Above the page and its tooltips, below the dialogs. On document.body: the blurred search bar would hold a `fixed` child inside it.
+        createPortal(
+          <div
+            className="pointer-events-none fixed inset-0 z-[99990] flex items-center justify-center bg-black/70"
+            data-testid="upload-drop-overlay"
+          >
+            <div className="rounded-2xl border-2 border-dashed border-[#C8F03C] px-10 py-8 text-center text-white">
+              <p className="text-xl font-bold">
+                {t('UploadDropTitle', { defaultValue: 'Drop to analyse with AI' })}
+              </p>
+              <p className="mt-2 text-sm text-white/70">
+                {t('UploadDropHint', {
+                  defaultValue: 'DICOM files or folders, images (PNG, JPEG), or PDF',
+                })}
+              </p>
+            </div>
+          </div>,
+          document.body
+        )}
       <Modal
         isOpen={isOpen}
         size="w-[560px] max-w-full"
@@ -707,7 +728,7 @@ export function UploadStudiesButton({
         {batch.phase === 'cancelled' && (
           <>
             <p
-              className="rounded-lg border border-amber-300/40 bg-amber-300/10 p-3 text-sm text-amber-200"
+              className="rounded-lg border border-orange-300/40 bg-orange-300/10 p-3 text-sm text-orange-200"
               role="alert"
               data-testid="upload-cancelled"
             >
