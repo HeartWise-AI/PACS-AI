@@ -191,6 +191,43 @@ describe('the percentage of a conclusion line', () => {
       );
     }
   );
+
+  /** The moderate LA line with other `percentages` in the thresholds file (undefined: none). */
+  const moderateLa = (percentages: unknown) => {
+    const cfg = JSON.parse(JSON.stringify(ECHO_REPORT_CONFIG));
+    cfg.aiRules.EchoAlign.find((r: Rule) => r.key === 'la_enlargement_grade').percentages =
+      percentages;
+    const probabilities = { normal: 0.3, mild: 0.2, moderate: 0.1, severe: 0.4 };
+    const heads = { la_enlargement_grade: { type: 'ordinal', grade: 'moderate', probabilities } };
+    const result = { predictions: { allHeads: heads } };
+    return buildReport('EchoAlign', result, null, null, cfg).conclusion[0].text;
+  };
+  const label = { en: 'moderate or severe', fr: 'modérée ou sévère' };
+
+  test.each([
+    ['a thresholds file without sums', undefined],
+    ['no sum for the grade', {}],
+    ['an empty sum', { moderate: { ...label, sumOf: [] } }],
+    ['a label without its sum', { moderate: label }],
+    ['a sum without its label', { moderate: { sumOf: ['moderate', 'severe'] } }],
+  ])('EchoAlign: no percentage with %s', (_name, percentages) => {
+    expect(moderateLa(percentages)).toEqual({
+      en: 'Moderate LA enlargement (AI estimate)',
+      fr: 'Dilatation OG modérée (estimation IA)',
+    });
+  });
+
+  test('EchoAlign: the sum and its name are an edit of the thresholds file', () => {
+    const sumOf = ['mild', 'moderate', 'severe'];
+    expect(
+      moderateLa({
+        moderate: { sumOf, en: 'mild, moderate or severe', fr: 'légère, modérée ou sévère' },
+      })
+    ).toEqual({
+      en: 'Moderate LA enlargement (AI estimate, P(mild, moderate or severe) 70 %)',
+      fr: 'Dilatation OG modérée (estimation IA, P(légère, modérée ou sévère) 70 %)',
+    });
+  });
 });
 
 import roundingCases from './__fixtures__/roundingCases.json';
