@@ -18,6 +18,14 @@ The PanEcho (1.1.x / 1.2.x) and EchoAlign (0.1.x) drawers show one structured ec
    calibrated threshold. When the SR has a value for the finding, the measured grading wins (AI-negative:
    "discordant"; measured normal + AI positive: no conclusion line, a section note instead). No positive
    finding: "No significant abnormality detected (measured + AI)".
+   The percentage of an AI line is the probability of the class its text names: "Moderate or severe LV
+   dilation" without the mild class, "Moderate LA enlargement" without the severe grade. Whether the line
+   appears depends on the class or grade the model called, not on that percentage. The Python engine still
+   sums every positive class there; the parity tests list these lines (`__fixtures__/enginePercentages.ts`).
+   The aortic stenosis line gives P(any AS), named as such: PanEcho has one class for mild and moderate.
+
+French: `echoReport/echoReportFr.ts` words the class names and the SR terms that the engine leaves in
+English. An SR term it does not have is shown as the echo machine wrote it.
 
 
 ## Source of truth
