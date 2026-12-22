@@ -2,6 +2,7 @@ import { id } from './id';
 import registerLocales from './locales/registerLocales';
 import PacsAiAppProviders from './providers/PacsAiAppProviders';
 import { watchStoredSession } from './service/pageSession';
+import { watchImageRequests } from './service/sessionCheck';
 import PacsAiModelsService from './services/PacsAiModelsService';
 import PacsAiSessionService, { pacsAiSessionService } from './services/PacsAiSessionService';
 import PacsAiStudyContextService from './services/PacsAiStudyContextService';
@@ -21,7 +22,7 @@ registerLocales();
 const pacsAiCoreExtension = {
   id,
 
-  preRegistration({ servicesManager, serviceProvidersManager }) {
+  preRegistration({ servicesManager, serviceProvidersManager, appConfig }) {
     servicesManager.registerServices([
       PacsAiSessionService.REGISTRATION,
       PacsAiModelsService.REGISTRATION,
@@ -31,6 +32,7 @@ const pacsAiCoreExtension = {
       servicesManager.services.userAuthenticationService
     );
     watchStoredSession();
+    watchImageRequests(appConfig);
     // One composite provider keeps our providers' order explicit; OHIF keys
     // providers by service name.
     serviceProvidersManager.registerProvider(

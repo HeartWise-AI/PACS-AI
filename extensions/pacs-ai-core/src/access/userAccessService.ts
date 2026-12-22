@@ -74,12 +74,16 @@ export function loadUserAccess(options?: { refresh?: boolean }): Promise<UserAcc
       return Promise.resolve(current);
     }
   }
-  loadedToken = token;
+  if (token !== loadedToken) {
+    // Before the new token is recorded: the old access must not pass for its own.
+    clearUserAccess();
+    loadedToken = token;
+  }
   const requestGeneration = ++generation;
   const request = fetchAccess().then(({ access, fallback }) => {
     if (requestGeneration !== generation) {
       // Cleared or asked again meanwhile: this answer is of the past.
-      return pending ?? getCachedUserAccess();
+      return token === loadedToken ? (pending ?? current) : null;
     }
     pending = null;
     publish(localStorage.getItem('sessionToken') === token ? access : null, fallback);

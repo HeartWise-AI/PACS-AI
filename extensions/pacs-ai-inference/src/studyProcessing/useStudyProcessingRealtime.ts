@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
+import { checkSessionOnServer } from '@pacs-ai/extension-core/src/service/sessionCheck';
 import { useStudyProcessing } from '@pacs-ai/extension-core/src/studyProcessing/StudyProcessingProvider';
 import {
   deriveLiveStudyProcessingNotificationTransitions,
@@ -165,8 +165,7 @@ export function useStudyProcessingRealtime({
       // Non-retryable failures are already reflected through onStateChange.
       recordConnectionError(error);
       if (error instanceof StudyProcessingSSEError && error.status === 401) {
-        // The stream is not an API request: let one find out whether the session is over.
-        void userRepository.GetCurrentUser().catch(() => undefined);
+        checkSessionOnServer();
       }
     });
 

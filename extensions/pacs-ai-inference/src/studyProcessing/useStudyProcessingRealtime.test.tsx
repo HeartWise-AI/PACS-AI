@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, render, type RenderResult } from '@testing-library/react';
+import { storeSession } from '@pacs-ai/extension-core/src/service/pageSession';
 import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
 import { studyProcessingSummaryFixtures } from '@pacs-ai/extension-core/src/studyProcessing/fixtures';
 import {
@@ -424,6 +425,7 @@ describe('useStudyProcessingRealtime', () => {
     (doubles.reconnectController.start as jest.Mock).mockRejectedValue(
       new StudyProcessingSSEError('Refused.', status)
     );
+    storeSession('synthetic-token');
     const getCurrentUser = jest
       .spyOn(userRepository, 'GetCurrentUser')
       .mockRejectedValue({ status: 401 });

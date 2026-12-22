@@ -45,7 +45,7 @@ describe('model deployment SSE transport', () => {
   afterEach(() => localStorage.clear());
 
   test('authenticates, resumes from the durable sequence, and decodes progress', async () => {
-    localStorage.setItem('sessionToken', 'session-token');
+    storeSession('session-token');
     const encoded = `id: 4\nevent: ${MODEL_DEPLOYMENT_EVENT}\ndata: ${JSON.stringify(progress)}\n\n`;
     const fetchImplementation = jest
       .fn()

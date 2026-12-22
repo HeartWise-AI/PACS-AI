@@ -1,5 +1,6 @@
 import { page } from '@pacs-ai/extension-core/src/service/leavePage';
 import { storeSession } from '@pacs-ai/extension-core/src/service/pageSession';
+import { clearAuthenticatedSession } from '@pacs-ai/extension-core/src/utils/authenticatedSession';
 import type { WorklistStudyStatusEventDTO } from '@pacs-ai/extension-core/src/studyProcessing/restDTO';
 import { mapWorklistStudyStatusEvent } from '@pacs-ai/extension-core/src/studyProcessing/restMapper';
 import { WORKLIST_STUDY_STATUS_EVENT } from './sseParser';
@@ -81,11 +82,12 @@ function encodeEvent(payload: unknown = eventPayload): string {
 
 describe('study processing SSE transport', () => {
   afterEach(() => {
+    clearAuthenticatedSession();
     localStorage.clear();
   });
 
   it('opens the configured endpoint with the existing bearer token', async () => {
-    localStorage.setItem('sessionToken', 'frontend-session-token');
+    storeSession('frontend-session-token');
     const { response } = createResponse([]);
     const fetchImplementation = jest.fn().mockResolvedValue(response);
     const onOpen = jest.fn();

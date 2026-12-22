@@ -1,5 +1,6 @@
 import { Error } from '../api/dto';
 import { clearSessionIfStored } from '../utils/authenticatedSession';
+import { routerPathname } from '../utils/viewerUrl';
 import { leaveTo } from './leavePage';
 import { isSafeReturnPath } from './policyAcceptanceSession';
 
@@ -84,9 +85,12 @@ export const getSessionExpiredLoginURL = (tenantId?: string | null, returnTo = '
   return `/login?${search.toString()}`;
 };
 
+/**
+ * The stored reason stays until the next sign-in (storeSession): a tab that was
+ * frozen when the session ended still reads it.
+ */
 export const consumeSessionExpiredRedirect = (
-  currentSearch: string,
-  storage: Pick<Storage, 'removeItem'> = window.localStorage
+  currentSearch: string
 ): SessionExpiredRedirectState => {
   const search = new URLSearchParams(currentSearch);
   const expired = search.get('reason') === SESSION_EXPIRED_REDIRECT_REASON;
@@ -94,8 +98,6 @@ export const consumeSessionExpiredRedirect = (
   if (expired) {
     search.delete('reason');
   }
-  storage.removeItem(SESSION_EXPIRED_REDIRECT_PENDING_KEY);
-  storage.removeItem(SESSION_EXPIRED_RETURN_TO_KEY);
   const nextSearch = search.toString();
   return { expired, nextSearch: nextSearch ? `?${nextSearch}` : '', returnTo };
 };
@@ -133,7 +135,7 @@ export const handleSessionExpiredError = (
   }
 
   const location = options.location ?? window.location;
-  const currentPath = `${location.pathname}${location.search}${location.hash}`;
+  const currentPath = `${routerPathname(location.pathname)}${location.search}${location.hash}`;
   const returnTo =
     isSafeReturnPath(currentPath) && !currentPath.startsWith('/login') ? currentPath : '/';
   const tenantId = storage.getItem('tenantId');

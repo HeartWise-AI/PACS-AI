@@ -1,4 +1,5 @@
 import { Error } from '../api/dto';
+import { routerPathname } from '../utils/viewerUrl';
 import { leaveTo } from './leavePage';
 
 export const POLICY_ACCEPTANCE_PATH = '/policies/accept';
@@ -65,11 +66,12 @@ export const handlePolicyAcceptanceRequiredError = (
   }
 
   const location = options.location ?? window.location;
-  if (location.pathname === POLICY_ACCEPTANCE_PATH) {
+  const pathname = routerPathname(location.pathname);
+  if (pathname === POLICY_ACCEPTANCE_PATH) {
     return true;
   }
 
   const redirect = options.redirect ?? leaveTo;
-  redirect(getPolicyAcceptanceURL(`${location.pathname}${location.search}${location.hash}`));
+  redirect(getPolicyAcceptanceURL(`${pathname}${location.search}${location.hash}`));
   return true;
 };

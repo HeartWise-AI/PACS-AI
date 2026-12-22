@@ -1,3 +1,5 @@
+import { routerBasename } from '../utils/viewerUrl';
+
 /**
  * Every full page load that ends or replaces a session goes through here. From
  * then on nothing is sent with a session from this document (pageSession.ts).
@@ -16,4 +18,6 @@ export function leavePage(navigate: () => void): void {
   }
 }
 
-export const leaveTo = (url: string): void => leavePage(() => page.replace(url));
+/** `url` is a route of the app, as for the router. */
+export const leaveTo = (url: string): void =>
+  leavePage(() => page.replace(`${routerBasename()}${url}`));

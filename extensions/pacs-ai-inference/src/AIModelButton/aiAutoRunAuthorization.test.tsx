@@ -1,4 +1,5 @@
 import React from 'react';
+import { storeSession } from '@pacs-ai/extension-core/src/service/pageSession';
 import { act, render, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AlertContext } from '@pacs-ai/extension-core/src/providers/AlertProvider';
@@ -21,7 +22,6 @@ import AIModelButton from './AIModelButton';
  * address or the grant does not retarget the runs.
  */
 const AI_AUTORUN_NONCE_STORAGE_KEY = 'pacsai.aiAutoRunNonce';
-const SESSION_TOKEN_KEY = 'sessionToken';
 const PLACEHOLDER_SESSION_TOKEN = 'placeholder-session-token';
 
 const STUDY_A = '1.2.840.113619.2.55';
@@ -293,7 +293,7 @@ beforeEach(() => {
   showAlert.mockClear();
   window.sessionStorage.clear();
   window.localStorage.clear();
-  window.localStorage.setItem(SESSION_TOKEN_KEY, PLACEHOLDER_SESSION_TOKEN);
+  storeSession(PLACEHOLDER_SESSION_TOKEN);
   window.history.replaceState(null, '', '/');
   pacsAiStudyContextService.reset();
   pacsAiModelsService.reset();

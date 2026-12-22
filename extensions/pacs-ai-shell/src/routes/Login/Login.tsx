@@ -2,7 +2,7 @@ import React, { useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 import { Button, Input, Logo, Typography } from '@pacs-ai/ui';
-import { storeSession } from '@pacs-ai/extension-core/src/service/pageSession';
+import { getPageToken, storeSession } from '@pacs-ai/extension-core/src/service/pageSession';
 import { clearSessionIfStored } from '@pacs-ai/extension-core/src/utils/authenticatedSession';
 import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
 import tenantRepository from '@pacs-ai/extension-core/src/api/tenantRepository';
@@ -192,7 +192,7 @@ const LoginPage = () => {
       }
     };
     const getCurrentUser = async () => {
-      const token = localStorage.getItem('sessionToken');
+      const token = getPageToken();
       if (!token) {
         return;
       }

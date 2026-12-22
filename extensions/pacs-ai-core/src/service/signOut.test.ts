@@ -1,6 +1,9 @@
 import axios from 'axios';
 import { Error as APIError } from '../api/dto';
 import pacsAPIAxios from '../pacsAPIAxios';
+import { clearAuthenticatedSession } from '../utils/authenticatedSession';
+import { page } from './leavePage';
+import { storeSession } from './pageSession';
 import { SIGN_OUT_TIMEOUT_MS } from './signOut';
 import { logoutUser } from './userService';
 
@@ -13,13 +16,16 @@ const answer = (status: number) =>
   status < 300 ? () => Promise.resolve({ status }) : () => Promise.reject({ response: { status } });
 const noAnswer = (code: string) => () => Promise.reject({ code });
 
+const replace = jest.spyOn(page, 'replace').mockImplementation(() => undefined);
 let warn: jest.SpyInstance;
 const token = () => localStorage.getItem('sessionToken');
 
 beforeEach(() => {
   post.mockReset();
   localStorage.clear();
-  localStorage.setItem('sessionToken', TOKEN);
+  page.leaving = false;
+  storeSession(TOKEN);
+  replace.mockClear();
   warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 afterEach(() => warn.mockRestore());
@@ -39,10 +45,11 @@ test.each<[string, Array<() => Promise<unknown>>, number, boolean]>([
   const navigate = jest.fn();
   await logoutUser(navigate, 'tenant', false);
 
+  // A full page load, so nothing of the user stays in memory.
+  expect(navigate).not.toHaveBeenCalled();
   expect(post).toHaveBeenCalledTimes(calls);
   expect(token()).toBeNull();
-  expect(navigate).toHaveBeenCalledTimes(1);
-  expect(navigate).toHaveBeenCalledWith('/login?t=tenant');
+  expect(replace.mock.calls).toEqual([['/login?t=tenant']]);
   expect(warn).toHaveBeenCalledTimes(warns ? 1 : 0);
   expect(JSON.stringify(warn.mock.calls)).not.toContain(TOKEN);
 });
@@ -64,18 +71,16 @@ test('the route is called with the token, a timeout and no body, before the toke
 
 test('a double click signs out once', async () => {
   post.mockImplementation(answer(200));
-  const navigate = jest.fn();
-  await Promise.all([logoutUser(navigate, 't', false), logoutUser(navigate, 't', false)]);
+  await Promise.all([logoutUser(null, 't', false), logoutUser(null, 't', false)]);
   expect(post).toHaveBeenCalledTimes(1);
-  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(replace).toHaveBeenCalledTimes(1);
 });
 
 test('without a session there is nothing to end on the server', () => {
-  localStorage.clear();
-  const navigate = jest.fn();
-  logoutUser(navigate, 'tenant', false);
+  clearAuthenticatedSession();
+  logoutUser(null, 'tenant', false);
   expect(post).not.toHaveBeenCalled();
-  expect(navigate).toHaveBeenCalledWith('/login?t=tenant');
+  expect(replace).toHaveBeenCalledWith('/login?t=tenant');
 });
 
 test.each([
@@ -128,15 +133,14 @@ describe('requests of the session being ended', () => {
   test('a forced logout meanwhile neither leaves the page nor aborts the call', async () => {
     let finish: (value: unknown) => void = () => undefined;
     post.mockImplementation(() => new Promise(resolve => (finish = resolve)));
-    const navigate = jest.fn();
-    const signedOut = logoutUser(navigate, 'tenant', false);
-    logoutUser(navigate, 'tenant');
+    const signedOut = logoutUser(null, 'tenant', false);
+    logoutUser(null, 'tenant');
     expect(token()).toBe(TOKEN);
-    expect(navigate).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
     finish({ status: 200 });
     await signedOut;
     expect(token()).toBeNull();
-    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(replace).toHaveBeenCalledTimes(1);
   });
 
   test('refused during or after the sign-out, they are not an unauthorized session', async () => {
@@ -161,7 +165,7 @@ describe('requests of the session being ended', () => {
   });
 
   test('a request of the next session is still reported', async () => {
-    localStorage.setItem('sessionToken', 'other-session-token');
+    storeSession('other-session-token');
     const request = refused();
     await tick();
     request.refuse();

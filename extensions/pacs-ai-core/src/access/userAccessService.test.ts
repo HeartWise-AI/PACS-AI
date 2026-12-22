@@ -60,8 +60,12 @@ describe('userAccessService', () => {
       expect((await loadUserAccess()).isAdmin).toBe(true);
       localStorage.setItem('sessionToken', 'token-2');
       expect(getCachedUserAccess()).toBeNull();
-      repo.GetMyAccess.mockResolvedValue({ data: { role: 'USER' } });
-      expect((await loadUserAccess()).isAdmin).toBe(false);
+      const answer = later();
+      const request = loadUserAccess();
+      // Nor while the access of that session is on its way.
+      expect(getCachedUserAccess()).toBeNull();
+      answer('USER');
+      expect((await request).isAdmin).toBe(false);
     });
 
     it('a late answer is given to nobody after the session was cleared', async () => {
@@ -80,6 +84,18 @@ describe('userAccessService', () => {
       answer('ADMIN');
       expect(await request).toBeNull();
       expect(getCachedUserAccess()).toBeNull();
+    });
+
+    it('nor the access of the next session to who asked before', async () => {
+      const first = later();
+      const old = loadUserAccess();
+      localStorage.setItem('sessionToken', 'token-2');
+      const second = later();
+      const next = loadUserAccess();
+      first('ADMIN');
+      second('USER');
+      expect(await old).toBeNull();
+      expect((await next).isAdmin).toBe(false);
     });
 
     it('a late answer gives way to a newer one, which is also what others wait for', async () => {

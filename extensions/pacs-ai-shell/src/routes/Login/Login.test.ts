@@ -2,6 +2,8 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
+import { storeSession } from '@pacs-ai/extension-core/src/service/pageSession';
+import { clearAuthenticatedSession } from '@pacs-ai/extension-core/src/utils/authenticatedSession';
 import LoginPage from './Login';
 
 const mockNavigate = jest.fn();
@@ -165,6 +167,7 @@ describe('LoginPage adaptive challenge', () => {
     mockLocationSearch = '?t=tenant-a&code=invite-code&email=invited%40example.org';
     mockTurnstileStatus = null;
     process.env.APP_PUBLIC_TURNSTILE_SITE_KEY = 'test-site-key';
+    clearAuthenticatedSession();
     localStorage.clear();
     mockGetPublicTenant.mockResolvedValue({
       data: { id: 'tenant-a', name: 'Tenant A', onboardingEnableRegistration: true },
@@ -283,7 +286,7 @@ describe('LoginPage adaptive challenge', () => {
     expect(mockGetCurrentUser).not.toHaveBeenCalled();
     const openWith = async (answer: () => Promise<unknown>) => {
       act(() => root.unmount());
-      localStorage.setItem('sessionToken', 'stored-token');
+      storeSession('stored-token');
       mockGetCurrentUser.mockImplementation(answer);
       root = createRoot(container);
       await act(async () => {

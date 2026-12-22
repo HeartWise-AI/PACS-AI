@@ -58,20 +58,33 @@ describe('suspended account session handling', () => {
     expect(redirect).toHaveBeenCalledWith('/login?reason=account_suspended');
   });
 
-  test('a refused sign-in leaves a stored session and its markers alone', () => {
+  test('a refused sign-in leaves the page and a stored session alone', () => {
     const storageValues = { sessionToken: 'of-another-tab' };
     const redirect = jest.fn();
 
-    handleAccountSuspendedError(
-      {
-        config: { url: '/v1/iam/login' },
-        response: { data: { errorCode: ACCOUNT_SUSPENDED_ERROR_CODE } },
-      },
-      { storage: createStorage(storageValues), redirect }
-    );
+    expect(
+      handleAccountSuspendedError(
+        {
+          config: { url: '/v1/iam/login' },
+          response: { data: { errorCode: ACCOUNT_SUSPENDED_ERROR_CODE } },
+        },
+        { storage: createStorage(storageValues), redirect }
+      )
+    ).toBe(false);
 
     expect(storageValues).toEqual({ sessionToken: 'of-another-tab' });
-    expect(redirect).toHaveBeenCalledWith('/login?reason=account_suspended');
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  test('without a session there is no suspension to record', () => {
+    const storageValues = {};
+    const redirect = jest.fn();
+    handleAccountSuspendedError(
+      { response: { data: { errorCode: ACCOUNT_SUSPENDED_ERROR_CODE } } },
+      { storage: createStorage(storageValues), redirect }
+    );
+    expect(storageValues).toEqual({});
+    expect(redirect).not.toHaveBeenCalled();
   });
 
   test('leaves unrelated API failures untouched', () => {
@@ -88,21 +101,17 @@ describe('suspended account session handling', () => {
     expect(redirect).not.toHaveBeenCalled();
   });
 
-  test('consumes the suspension marker once while preserving tenant context', () => {
-    const storage = createStorage({ [ACCOUNT_SUSPENDED_REDIRECT_PENDING_KEY]: 'true' });
-
-    expect(
-      consumeAccountSuspendedRedirect('?t=tenant-a&reason=account_suspended', storage)
-    ).toEqual({
+  test('takes the reason out of the URL, not away from tabs that did not read it yet', () => {
+    localStorage.setItem(ACCOUNT_SUSPENDED_REDIRECT_PENDING_KEY, 'true');
+    expect(consumeAccountSuspendedRedirect('?t=tenant-a&reason=account_suspended')).toEqual({
       suspended: true,
       nextSearch: '?t=tenant-a',
     });
-    expect(storage.removeItem).toHaveBeenCalledWith(ACCOUNT_SUSPENDED_REDIRECT_PENDING_KEY);
-    storage.removeItem.mockClear();
-    expect(consumeAccountSuspendedRedirect('?t=tenant-a', storage)).toEqual({
+    expect(consumeAccountSuspendedRedirect('?t=tenant-a')).toEqual({
       suspended: false,
       nextSearch: '?t=tenant-a',
     });
-    expect(storage.removeItem).toHaveBeenCalledWith(ACCOUNT_SUSPENDED_REDIRECT_PENDING_KEY);
+    expect(localStorage.getItem(ACCOUNT_SUSPENDED_REDIRECT_PENDING_KEY)).toBe('true');
+    localStorage.clear();
   });
 });

@@ -138,22 +138,21 @@ describe('expired session handling', () => {
     );
   });
 
-  test('consumes the reason once and validates the post-login destination', () => {
-    const storage = createStorage({
-      [SESSION_EXPIRED_REDIRECT_PENDING_KEY]: 'true',
-      [SESSION_EXPIRED_RETURN_TO_KEY]: '/viewer?study=1',
-    });
+  test('consumes the reason of the URL and validates the post-login destination', () => {
+    localStorage.setItem(SESSION_EXPIRED_REDIRECT_PENDING_KEY, 'true');
 
     expect(
       consumeSessionExpiredRedirect(
-        '?t=tenant-a&reason=session_expired&returnTo=%2Fviewer%3Fstudy%3D1',
-        storage
+        '?t=tenant-a&reason=session_expired&returnTo=%2Fviewer%3Fstudy%3D1'
       )
     ).toEqual({
       expired: true,
       nextSearch: '?t=tenant-a&returnTo=%2Fviewer%3Fstudy%3D1',
       returnTo: '/viewer?study=1',
     });
+    // A tab that was frozen meanwhile still reads why the session ended.
+    expect(localStorage.getItem(SESSION_EXPIRED_REDIRECT_PENDING_KEY)).toBe('true');
+    localStorage.clear();
     expect(getSessionExpiredReturnPath('?returnTo=https%3A%2F%2Fevil.example')).toBe('/');
     expect(getSessionExpiredReturnPath('?returnTo=%2F%2Fevil.example')).toBe('/');
   });
