@@ -1,3 +1,4 @@
+import { getRequestToken } from '../service/pageSession';
 import { clearAuthenticatedSession } from '../utils/authenticatedSession';
 
 const SESSION_TOKEN_KEY = 'sessionToken';
@@ -53,7 +54,7 @@ export default class PacsAiSessionService {
    * session, like OHIF's default implementation.
    */
   getAuthorizationHeader(): AuthorizationHeader | undefined {
-    const token = this.getSessionToken();
+    const token = getRequestToken();
     return token ? { Authorization: `Bearer ${token}` } : undefined;
   }
 

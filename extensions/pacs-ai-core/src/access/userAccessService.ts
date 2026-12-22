@@ -20,6 +20,8 @@ export const FALLBACK_RETRY_MS = 30_000;
 let fallbackLoadedAt = 0;
 let pending: Promise<UserAccess | null> | null = null;
 let generation = 0;
+/** The session `current` or `pending` belongs to. */
+let loadedToken: string | null = null;
 const listeners = new Set<Listener>();
 
 function publish(access: UserAccess | null, fallback = false): void {
@@ -57,26 +59,31 @@ function fallbackExpired(): boolean {
 }
 
 export function getCachedUserAccess(): UserAccess | null {
-  return current;
+  return localStorage.getItem('sessionToken') === loadedToken ? current : null;
 }
 
 /** Returns cached access, loading it the first time (or after `refresh`). */
 export function loadUserAccess(options?: { refresh?: boolean }): Promise<UserAccess | null> {
-  if (!options?.refresh) {
-    if (current && !fallbackExpired()) {
-      return Promise.resolve(current);
-    }
+  const token = localStorage.getItem('sessionToken');
+  if (!options?.refresh && token === loadedToken) {
+    // Access that is being loaded again is not served from the cache meanwhile.
     if (pending) {
       return pending;
     }
+    if (current && !fallbackExpired()) {
+      return Promise.resolve(current);
+    }
   }
+  loadedToken = token;
   const requestGeneration = ++generation;
   const request = fetchAccess().then(({ access, fallback }) => {
-    if (requestGeneration === generation) {
-      pending = null;
-      publish(access, fallback);
+    if (requestGeneration !== generation) {
+      // Cleared or asked again meanwhile: this answer is of the past.
+      return pending ?? getCachedUserAccess();
     }
-    return access;
+    pending = null;
+    publish(localStorage.getItem('sessionToken') === token ? access : null, fallback);
+    return current;
   });
   pending = request;
   return request;
@@ -92,6 +99,7 @@ export function subscribeUserAccess(listener: Listener): () => void {
 export function clearUserAccess(): void {
   generation += 1;
   pending = null;
+  loadedToken = null;
   publish(null);
 }
 

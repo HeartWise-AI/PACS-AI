@@ -1,6 +1,7 @@
 import { id } from './id';
 import registerLocales from './locales/registerLocales';
 import PacsAiAppProviders from './providers/PacsAiAppProviders';
+import { watchStoredSession } from './service/pageSession';
 import PacsAiModelsService from './services/PacsAiModelsService';
 import PacsAiSessionService, { pacsAiSessionService } from './services/PacsAiSessionService';
 import PacsAiStudyContextService from './services/PacsAiStudyContextService';
@@ -29,6 +30,7 @@ const pacsAiCoreExtension = {
     pacsAiSessionService.connectUserAuthenticationService(
       servicesManager.services.userAuthenticationService
     );
+    watchStoredSession();
     // One composite provider keeps our providers' order explicit; OHIF keys
     // providers by service name.
     serviceProvidersManager.registerProvider(

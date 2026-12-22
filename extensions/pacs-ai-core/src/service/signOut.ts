@@ -1,10 +1,8 @@
 import axios from 'axios';
+import { isSessionError, markSessionEnded, type RefusedRequest } from './requestSession';
 
 export const SIGN_OUT_TIMEOUT_MS = 2500;
 const ATTEMPTS = 2;
-
-/** What a request of a session the user signed out of is refused with. */
-export const SESSION_ENDED_ERROR_CODE = 'SESSION_ENDED';
 
 let inFlight: Promise<void> | null = null;
 let endedToken: string | null = null;
@@ -12,29 +10,17 @@ let endedToken: string | null = null;
 /** From the click until the token is dropped. */
 export const isSigningOut = (): boolean => inFlight !== null;
 
-interface RefusedRequest {
-  config?: { headers?: { Authorization?: unknown } };
-  response?: { status?: number; data?: unknown };
-}
-
 /**
- * Whether a 401 answers a request of the session the user signed out of here,
+ * Whether a refusal answers a request of the session the user signed out of here,
  * during the sign-out or after it. That session is over, not expired: the error
  * gets its own code, so no caller signs out (now or a few seconds later, when a
  * new session may have started) because of it.
  */
 export function markEndedSessionError(error: RefusedRequest | null | undefined): boolean {
-  if (
-    endedToken === null ||
-    error?.response?.status !== 401 ||
-    error.config?.headers?.Authorization !== `Bearer ${endedToken}`
-  ) {
+  if (endedToken === null || !isSessionError(error) || error.config?.sentToken !== endedToken) {
     return false;
   }
-  error.response.data = {
-    ...(error.response.data as object | null | undefined),
-    errorCode: SESSION_ENDED_ERROR_CODE,
-  };
+  markSessionEnded(error);
   return true;
 }
 

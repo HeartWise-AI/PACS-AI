@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
 import { useStudyProcessing } from '@pacs-ai/extension-core/src/studyProcessing/StudyProcessingProvider';
 import {
   deriveLiveStudyProcessingNotificationTransitions,
@@ -21,6 +22,7 @@ import {
   type StudyProcessingSSERecovery,
 } from './sseRecovery';
 import type { RealtimeConnectionStatus } from '@pacs-ai/extension-core/src/studyProcessing/reducer';
+import { StudyProcessingSSEError } from './sseTransport';
 import { studyProcessingSSETelemetry, type StudyProcessingSSETelemetry } from './sseTelemetry';
 import type { StudyProcessingSummary } from '@pacs-ai/extension-core/src/studyProcessing/types';
 
@@ -162,6 +164,10 @@ export function useStudyProcessingRealtime({
     void reconnectController.start().catch(error => {
       // Non-retryable failures are already reflected through onStateChange.
       recordConnectionError(error);
+      if (error instanceof StudyProcessingSSEError && error.status === 401) {
+        // The stream is not an API request: let one find out whether the session is over.
+        void userRepository.GetCurrentUser().catch(() => undefined);
+      }
     });
 
     return () => {

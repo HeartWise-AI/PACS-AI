@@ -1,0 +1,445 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import axios from 'axios';
+import pacsAiCoreExtension from './index';
+import pacsAPIAxios from './pacsAPIAxios';
+import { handleAccountSuspendedError } from './service/accountAccessSession';
+import { page } from './service/leavePage';
+import { storeSession } from './service/pageSession';
+import { handleSessionExpiredError } from './service/sessionExpirySession';
+import { logoutUser } from './service/userService';
+import { pacsAiSessionService } from './services/PacsAiSessionService';
+import {
+  clearAuthenticatedSession,
+  onAuthenticatedSessionCleared,
+} from './utils/authenticatedSession';
+
+jest.mock('./locales/registerLocales', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('./providers/PacsAiAppProviders', () => ({ __esModule: true, default: () => null }));
+
+/**
+ * Which session an answer counts for, and what another tab does to this one,
+ * through the real client: only the server is replaced (axios' default adapter).
+ * Another tab is its write to the shared storage and the event this tab gets.
+ */
+let OLD: string;
+let NEW: string;
+let count = 0;
+
+interface Sent {
+  config: any;
+  token: string | null;
+  answer: (data?: object) => Promise<void>;
+  refuse: (status: number, errorCode?: string) => Promise<void>;
+  fail: (code: string) => Promise<void>;
+}
+
+const VIEWER = '/viewer?StudyInstanceUIDs=1.2.3';
+const stored = () => localStorage.getItem('sessionToken');
+const settle = async () => {
+  for (let i = 0; i < 20; i++) {
+    await Promise.resolve();
+  }
+};
+const adapterBefore = axios.defaults.adapter;
+const replace = jest.spyOn(page, 'replace').mockImplementation(() => undefined);
+const reload = jest.spyOn(page, 'reload').mockImplementation(() => undefined);
+let sent: Sent[] = [];
+let cleared: jest.Mock;
+let stopListening: () => void;
+
+const tellThisTab = () =>
+  window.dispatchEvent(new StorageEvent('storage', { key: 'sessionToken' }));
+const signInElsewhere = (token = NEW) => {
+  localStorage.setItem('sessionToken', token);
+  tellThisTab();
+};
+const signOutElsewhere = () => {
+  localStorage.removeItem('sessionToken');
+  tellThisTab();
+};
+const show = (event: string, persisted = false) => {
+  const shown = new Event(event);
+  Object.defineProperty(shown, 'persisted', { value: persisted });
+  window.dispatchEvent(shown);
+};
+
+/** What a caller sees: the answer, or the error code it decides on. */
+const outcome = (request: Promise<any>) =>
+  request.then(
+    answer => answer.data?.data,
+    error => error?.response?.data?.errorCode ?? error?.code
+  );
+const read = () => outcome(pacsAPIAxios().get('/v1/some/read'));
+const write = () => outcome(pacsAPIAxios().post('/v1/some/write', {}));
+
+beforeAll(() => {
+  pacsAiCoreExtension.preRegistration({
+    servicesManager: {
+      services: { userAuthenticationService: { setServiceImplementation: jest.fn() } },
+      registerServices: jest.fn(),
+    },
+    serviceProvidersManager: { registerProvider: jest.fn() },
+  } as never);
+});
+
+beforeEach(() => {
+  count += 1;
+  OLD = `synthetic-token-old-${count}`;
+  NEW = `synthetic-token-new-${count}`;
+  // As a freshly loaded document.
+  clearAuthenticatedSession();
+  localStorage.clear();
+  page.leaving = false;
+  window.history.replaceState(null, '', VIEWER);
+  localStorage.setItem('tenantId', 'tenant');
+  storeSession(OLD);
+  sent = [];
+  axios.defaults.adapter = (config: any) =>
+    new Promise((resolve, reject) => {
+      const header = config.headers.get('Authorization');
+      sent.push({
+        config,
+        token: header ? String(header).replace('Bearer ', '') : null,
+        answer: async (data = {}) => {
+          const body = { success: true, data };
+          resolve({ status: 200, statusText: '', headers: {}, config, data: body });
+          await settle();
+        },
+        refuse: async (status, errorCode = 'UNAUTHORIZED_ACCESS') => {
+          reject({ config, response: { status, data: { success: false, errorCode } } });
+          await settle();
+        },
+        fail: async code => {
+          reject({ config, code });
+          await settle();
+        },
+      });
+    });
+  replace.mockClear();
+  reload.mockClear();
+  cleared = jest.fn();
+  stopListening = onAuthenticatedSessionCleared(cleared);
+});
+
+afterEach(() => {
+  stopListening();
+  axios.defaults.adapter = adapterBefore;
+});
+
+/** The user signs out and in again here, without a page load, with a request still open. */
+const signInAgainHere = () => {
+  clearAuthenticatedSession();
+  storeSession(NEW);
+  cleared.mockClear();
+};
+
+describe('a refusal of a session that is not the stored one any more', () => {
+  test.each([
+    ['read', read, 401, 'UNAUTHORIZED_ACCESS'],
+    ['write', write, 401, 'UNAUTHORIZED_ACCESS'],
+    ['write', write, 403, 'UNAUTHORIZED_ACCESS'],
+    ['write', write, 403, 'ACCOUNT_SUSPENDED'],
+    ['write', write, 428, 'POLICY_ACCEPTANCE_REQUIRED'],
+  ])(
+    'a %s: nobody is signed out, nothing is sent again (%#)',
+    async (_name, send, status, code) => {
+      const result = send();
+      await settle();
+      signInAgainHere();
+      await sent[0].refuse(status, code);
+      expect(await result).toBe('SESSION_ENDED');
+      expect(sent).toHaveLength(1);
+      expect(stored()).toBe(NEW);
+      expect(cleared).not.toHaveBeenCalled();
+      expect(replace).not.toHaveBeenCalled();
+      expect(Object.keys(localStorage).sort()).toEqual(['sessionToken', 'tenantId']);
+    }
+  );
+
+  test('a request sent without a session is not sent again for the user who signs in', async () => {
+    clearAuthenticatedSession();
+    const result = read();
+    await settle();
+    expect(sent[0].token).toBeNull();
+    storeSession(NEW);
+    await sent[0].refuse(401);
+    expect(await result).toBe('SESSION_ENDED');
+    expect(sent).toHaveLength(1);
+    expect(stored()).toBe(NEW);
+  });
+});
+
+describe('a refusal of the stored session', () => {
+  test('signs out, also with a leftover of an earlier end; several leave the page once', async () => {
+    localStorage.setItem('sessionExpiredRedirectPending', 'true');
+    const results = [read(), read(), write()];
+    await settle();
+    await Promise.all(sent.map(request => request.refuse(401)));
+    await Promise.all(results);
+    expect(stored()).toBeNull();
+    expect(cleared).toHaveBeenCalledTimes(1);
+    expect(replace.mock.calls).toEqual([
+      ['/login?t=tenant&reason=session_expired&returnTo=%2Fviewer%3FStudyInstanceUIDs%3D1.2.3'],
+    ]);
+  });
+
+  test('also when the error does not say which request it answers', async () => {
+    axios.defaults.adapter = () =>
+      Promise.reject({ response: { status: 401, data: { errorCode: 'UNAUTHORIZED_ACCESS' } } });
+    expect(await read()).toBe('UNAUTHORIZED_ACCESS');
+    expect(stored()).toBeNull();
+  });
+
+  test.each([500, 503])('a %i keeps the session', async status => {
+    const result = read();
+    await settle();
+    await sent[0].refuse(status, 'DATABASE_ERROR');
+    expect(await result).toBe('DATABASE_ERROR');
+    expect(stored()).toBe(OLD);
+  });
+
+  test('an aborted request keeps the session', async () => {
+    const result = read();
+    await settle();
+    await sent[0].fail('ECONNABORTED');
+    expect(await result).toBe('ECONNABORTED');
+    expect(stored()).toBe(OLD);
+  });
+});
+
+describe('a refused public request', () => {
+  test.each([
+    ['/v1/iam/login', 403, 'ACCOUNT_SUSPENDED', 1],
+    ['/v1/iam/login', 401, 'UNAUTHORIZED_ACCESS', 0],
+    ['/v1/iam/forgot-password', 401, 'UNAUTHORIZED_ACCESS', 0],
+    ['/v1/user/register', 428, 'POLICY_ACCEPTANCE_REQUIRED', 0],
+  ])('%s, %i %s: the session of another tab is untouched', async (url, status, code, pages) => {
+    window.history.replaceState(null, '', '/login');
+    const result = outcome(pacsAPIAxios().post(url, {}));
+    await settle();
+    await sent[0].refuse(status, code);
+    expect(await result).toBe(code);
+    expect(stored()).toBe(OLD);
+    expect(cleared).not.toHaveBeenCalled();
+    expect(Object.keys(localStorage).sort()).toEqual(['sessionToken', 'tenantId']);
+    // A suspended user is still told why the sign-in is refused.
+    expect(replace).toHaveBeenCalledTimes(pages);
+  });
+});
+
+describe('a new session stored by another tab', () => {
+  const nothingIsSent = async () => {
+    const before = sent.length;
+    const results = [read(), write()];
+    const header = pacsAiSessionService.getAuthorizationHeader();
+    expect(await Promise.all(results)).toEqual(['SESSION_ENDED', 'SESSION_ENDED']);
+    expect(sent).toHaveLength(before);
+    expect(header).toBeUndefined();
+  };
+
+  test('loads the document again at once, and nothing more is sent from it', async () => {
+    const open = read();
+    await settle();
+    signInElsewhere();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(cleared).toHaveBeenCalledTimes(1);
+    await nothingIsSent();
+    // Late refusals and callers that sign out seconds later change nothing.
+    await sent[0].refuse(401);
+    expect(await open).toBe('SESSION_ENDED');
+    logoutUser(jest.fn(), 'tenant');
+    signOutElsewhere();
+    signInElsewhere('synthetic-token-third');
+    await nothingIsSent();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(replace).not.toHaveBeenCalled();
+    expect(stored()).toBe('synthetic-token-third');
+  });
+
+  test('is never used here, even before the event for it arrives', async () => {
+    localStorage.setItem('sessionToken', NEW);
+    await nothingIsSent();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  test('the same for an image request', () => {
+    localStorage.setItem('sessionToken', NEW);
+    expect(pacsAiSessionService.getAuthorizationHeader()).toBeUndefined();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(['focus', 'pageshow'])('is noticed on %s when the event was missed', event => {
+    localStorage.setItem('sessionToken', NEW);
+    show(event);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not interrupt a public page', () => {
+    window.history.replaceState(null, '', '/login');
+    signInElsewhere();
+    expect(reload).not.toHaveBeenCalled();
+    expect(pacsAiSessionService.getAuthorizationHeader()).toEqual({
+      Authorization: `Bearer ${NEW}`,
+    });
+  });
+});
+
+describe('a document that was left', () => {
+  test.each<[string, () => void]>([
+    ['expiry', () => void handleSessionExpiredError(refusal(401, 'UNAUTHORIZED_ACCESS'))],
+    ['suspension', () => void handleAccountSuspendedError(refusal(403, 'ACCOUNT_SUSPENDED'))],
+    ['a forced logout', () => void logoutUser(jest.fn(), 'tenant')],
+    ['a sign-out elsewhere', signOutElsewhere],
+  ])('after %s stays silent, and is loaded again on Back', async (_name, end) => {
+    end();
+    expect(replace).toHaveBeenCalledTimes(1);
+    // The next user signs in while the old page unloads, and later presses Back.
+    signInElsewhere();
+    expect(await read()).toBe('SESSION_ENDED');
+    expect(sent).toHaveLength(0);
+    expect(pacsAiSessionService.getAuthorizationHeader()).toBeUndefined();
+    expect(reload).not.toHaveBeenCalled();
+    show('pageshow', true);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(stored()).toBe(NEW);
+  });
+
+  test('for the policy page keeps its session', async () => {
+    const result = read();
+    await settle();
+    await sent[0].refuse(428, 'POLICY_ACCEPTANCE_REQUIRED');
+    await result;
+    expect(replace.mock.calls[0][0]).toMatch(/^\/policies\/accept/);
+    expect(await read()).toBe('SESSION_ENDED');
+    expect(sent).toHaveLength(1);
+    expect(stored()).toBe(OLD);
+  });
+});
+
+const refusal = (status: number, errorCode: string) => ({
+  response: { status, data: { errorCode } },
+});
+
+describe('a session ended by another tab', () => {
+  /** Tells this tab at the moment the token goes, as a browser may. */
+  const endElsewhere = (end: () => void) => {
+    const removeItem = Storage.prototype.removeItem;
+    const spy = jest.spyOn(Storage.prototype, 'removeItem').mockImplementation(function (key) {
+      removeItem.call(this, key);
+      if (key === 'sessionToken') {
+        tellThisTab();
+      }
+    });
+    end();
+    spy.mockRestore();
+  };
+  const otherTab = {
+    storage: localStorage,
+    location: { pathname: '/of-the-other-tab', search: '', hash: '' },
+    redirect: jest.fn(),
+  };
+
+  test.each<[string, () => void, string]>([
+    ['signed out', () => localStorage.removeItem('sessionToken'), '/login?t=tenant'],
+    [
+      'expired: back to the page of this tab',
+      () => handleSessionExpiredError(refusal(401, 'UNAUTHORIZED_ACCESS'), otherTab),
+      '/login?t=tenant&reason=session_expired&returnTo=%2Fviewer%3FStudyInstanceUIDs%3D1.2.3',
+    ],
+    [
+      'suspended',
+      () => handleAccountSuspendedError(refusal(403, 'ACCOUNT_SUSPENDED'), otherTab),
+      '/login?t=tenant&reason=account_suspended',
+    ],
+  ])('%s', (_name, end, url) => {
+    endElsewhere(end);
+    expect(replace.mock.calls).toEqual([[url]]);
+    expect(cleared).toHaveBeenCalledTimes(1);
+  });
+
+  test('/auth/link comes back after the sign-in', () => {
+    window.history.replaceState(null, '', '/auth/link');
+    signOutElsewhere();
+    expect(replace.mock.calls).toEqual([['/login?t=tenant&returnTo=%2Fauth%2Flink']]);
+  });
+
+  test.each(['/login', '/register', '/reset-password', '/auth/handoff'])('%s stays open', path => {
+    window.history.replaceState(null, '', path);
+    signOutElsewhere();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  test('a missed event is noticed at the next refusal', async () => {
+    const result = read();
+    await settle();
+    localStorage.removeItem('sessionToken');
+    await sent[0].refuse(401);
+    await result;
+    expect(replace).toHaveBeenCalledTimes(1);
+  });
+
+  test('another key of the storage does nothing', () => {
+    window.dispatchEvent(new StorageEvent('storage', { key: 'tenantId' }));
+    expect(replace).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('a sign-out here', () => {
+  const start = async () => {
+    const navigate = jest.fn();
+    const late = read();
+    await settle();
+    const left = logoutUser(navigate, 'tenant', false);
+    await settle();
+    expect([sent[1].config.url, sent[1].token]).toEqual(['/v1/iam/logout', OLD]);
+    return { navigate, late, left };
+  };
+
+  test('keeps a session stored by another tab meanwhile, and does not send with it', async () => {
+    const { navigate, left } = await start();
+    signInElsewhere();
+    // The call that ends the session on the server is not aborted.
+    expect(reload).not.toHaveBeenCalled();
+    expect(await read()).toBe('SESSION_ENDED');
+    expect(sent).toHaveLength(2);
+    await sent[1].answer();
+    await left;
+    expect(stored()).toBe(NEW);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    [401, 'UNAUTHORIZED_ACCESS'],
+    [403, 'ACCOUNT_SUSPENDED'],
+    [428, 'POLICY_ACCEPTANCE_REQUIRED'],
+  ])('is not cut short by a %i %s for its session', async (status, code) => {
+    const { navigate, late, left } = await start();
+    await sent[0].refuse(status, code);
+    expect(await late).toBe('SESSION_ENDED');
+    expect(replace).not.toHaveBeenCalled();
+    expect(stored()).toBe(OLD);
+    await sent[1].answer();
+    await left;
+    expect(stored()).toBeNull();
+    expect(navigate.mock.calls).toEqual([['/login?t=tenant']]);
+  });
+});
+
+test('a full storage does not keep a session that is over', () => {
+  const full = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('full', 'QuotaExceededError');
+  });
+  handleSessionExpiredError(refusal(401, 'UNAUTHORIZED_ACCESS'));
+  full.mockRestore();
+  expect(stored()).toBeNull();
+  expect(replace).toHaveBeenCalledTimes(1);
+});
+
+test('a sign-in here over a previous session drops what that one left', () => {
+  localStorage.setItem('accountSuspendedRedirectPending', 'true');
+  storeSession(NEW);
+  expect(cleared).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem('accountSuspendedRedirectPending')).toBeNull();
+});

@@ -1,7 +1,9 @@
 import axios from 'axios';
 import { handleAccountSuspendedError } from './service/accountAccessSession';
 import { handlePolicyAcceptanceRequiredError } from './service/policyAcceptanceSession';
-import { handleSessionExpiredError } from './service/sessionExpirySession';
+import { checkStoredSession, getRequestToken } from './service/pageSession';
+import { isOtherSessionError, markSessionEnded } from './service/requestSession';
+import { handleSessionExpiredError, isPublicAuthRequest } from './service/sessionExpirySession';
 import { markEndedSessionError } from './service/signOut';
 
 const pacsAPIAxios = () => {
@@ -17,13 +19,21 @@ const pacsAPIAxios = () => {
   });
 
   api.interceptors.request.use(config => {
-    const currentToken = localStorage.getItem('sessionToken');
+    const token = getRequestToken();
+    if (token === undefined) {
+      // The page is being left: nothing more is sent from it.
+      const error = { config, response: { status: 401, data: { success: false } } };
+      markSessionEnded(error);
+      return Promise.reject(error);
+    }
 
-    if (currentToken) {
-      config.headers.Authorization = `Bearer ${currentToken}`;
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
     } else {
       delete config.headers.Authorization;
     }
+    // The answer counts for this session only, whatever is stored when it arrives.
+    config.sentToken = token;
 
     return config;
   });
@@ -31,11 +41,19 @@ const pacsAPIAxios = () => {
   api.interceptors.response.use(
     response => response,
     error => {
-      handleAccountSuspendedError(error);
-      handlePolicyAcceptanceRequiredError(error);
-      if (!markEndedSessionError(error)) {
-        handleSessionExpiredError(error);
+      if (markEndedSessionError(error)) {
+        return Promise.reject(error);
       }
+      if (isOtherSessionError(error)) {
+        markSessionEnded(error);
+        checkStoredSession();
+        return Promise.reject(error);
+      }
+      handleAccountSuspendedError(error);
+      if (!isPublicAuthRequest(error.config?.url)) {
+        handlePolicyAcceptanceRequiredError(error);
+      }
+      handleSessionExpiredError(error);
       return Promise.reject(error);
     }
   );

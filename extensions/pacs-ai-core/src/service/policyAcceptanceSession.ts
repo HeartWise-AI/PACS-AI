@@ -1,4 +1,5 @@
 import { Error } from '../api/dto';
+import { leaveTo } from './leavePage';
 
 export const POLICY_ACCEPTANCE_PATH = '/policies/accept';
 
@@ -68,7 +69,7 @@ export const handlePolicyAcceptanceRequiredError = (
     return true;
   }
 
-  const redirect = options.redirect ?? (url => window.location.replace(url));
+  const redirect = options.redirect ?? leaveTo;
   redirect(getPolicyAcceptanceURL(`${location.pathname}${location.search}${location.hash}`));
   return true;
 };

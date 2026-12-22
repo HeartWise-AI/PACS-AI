@@ -1,3 +1,4 @@
+import { getRequestToken } from '@pacs-ai/extension-core/src/service/pageSession';
 import { mapWorklistStudyStatusEvent } from '@pacs-ai/extension-core/src/studyProcessing/restMapper';
 import type { StudyProcessingSummary } from '@pacs-ai/extension-core/src/studyProcessing/types';
 import {
@@ -58,7 +59,7 @@ export class StudyProcessingSSEError extends Error {
 }
 
 function defaultAuthorizationHeader(): Record<string, string> | undefined {
-  const token = localStorage.getItem('sessionToken');
+  const token = getRequestToken();
   return token ? { Authorization: `Bearer ${token}` } : undefined;
 }
 

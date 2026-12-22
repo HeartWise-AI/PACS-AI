@@ -58,6 +58,22 @@ describe('suspended account session handling', () => {
     expect(redirect).toHaveBeenCalledWith('/login?reason=account_suspended');
   });
 
+  test('a refused sign-in leaves a stored session and its markers alone', () => {
+    const storageValues = { sessionToken: 'of-another-tab' };
+    const redirect = jest.fn();
+
+    handleAccountSuspendedError(
+      {
+        config: { url: '/v1/iam/login' },
+        response: { data: { errorCode: ACCOUNT_SUSPENDED_ERROR_CODE } },
+      },
+      { storage: createStorage(storageValues), redirect }
+    );
+
+    expect(storageValues).toEqual({ sessionToken: 'of-another-tab' });
+    expect(redirect).toHaveBeenCalledWith('/login?reason=account_suspended');
+  });
+
   test('leaves unrelated API failures untouched', () => {
     const storage = createStorage({ sessionToken: 'keep-me' });
     const redirect = jest.fn();

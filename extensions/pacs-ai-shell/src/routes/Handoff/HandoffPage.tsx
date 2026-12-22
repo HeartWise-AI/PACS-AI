@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Button, Typography } from '@pacs-ai/ui';
 import handoffRepository from '@pacs-ai/extension-core/src/api/handoffRepository';
+import { storeSession } from '@pacs-ai/extension-core/src/service/pageSession';
+import { clearSessionIfStored } from '@pacs-ai/extension-core/src/utils/authenticatedSession';
 import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
 import { navigateAfterAuth } from '@pacs-ai/extension-core/src/service/userService';
 import { isSafeReturnPath } from '@pacs-ai/extension-core/src/service/policyAcceptanceSession';
@@ -163,10 +165,10 @@ export const HandoffPage = ({ mode }: HandoffPageProps) => {
         try {
           const session = await handoffRepository.Exchange(fragmentCode);
           localStorage.setItem('tenantId', session.tenantId);
-          localStorage.setItem('sessionToken', session.sessionToken);
+          storeSession(session.sessionToken);
           const current = await userRepository.GetCurrentUser().catch(() => null);
           if (!current?.success || !current.data) {
-            localStorage.removeItem('sessionToken');
+            clearSessionIfStored(session.sessionToken);
             fail(t('Sign-in is temporarily unavailable. Please try again later.'));
             return;
           }

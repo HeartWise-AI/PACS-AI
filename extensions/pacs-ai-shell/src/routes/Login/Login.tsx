@@ -2,6 +2,8 @@ import React, { useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 import { Button, Input, Logo, Typography } from '@pacs-ai/ui';
+import { storeSession } from '@pacs-ai/extension-core/src/service/pageSession';
+import { clearSessionIfStored } from '@pacs-ai/extension-core/src/utils/authenticatedSession';
 import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
 import tenantRepository from '@pacs-ai/extension-core/src/api/tenantRepository';
 import repository from '@pacs-ai/extension-core/src/api/repository';
@@ -15,7 +17,7 @@ import chevronLeft from '../../assets/pacs/icons/chevron-left-gradient.png';
 import eyeOff from '../../assets/pacs/icons/eye-off.png';
 import eyeOn from '../../assets/pacs/icons/eye-on.png';
 import { Error } from '@pacs-ai/extension-core/src/api/dto';
-import { logoutUser, navigateAfterAuth } from '@pacs-ai/extension-core/src/service/userService';
+import { navigateAfterAuth } from '@pacs-ai/extension-core/src/service/userService';
 import { consumeAccountSuspendedRedirect } from '@pacs-ai/extension-core/src/service/accountAccessSession';
 import {
   consumeSessionExpiredRedirect,
@@ -190,12 +192,16 @@ const LoginPage = () => {
       }
     };
     const getCurrentUser = async () => {
+      const token = localStorage.getItem('sessionToken');
+      if (!token) {
+        return;
+      }
       try {
         const response = await userRepository.GetCurrentUser();
         if (response.success) {
           await navigateAfterAuth(navigate, response.data);
         } else {
-          localStorage.removeItem('sessionToken');
+          clearSessionIfStored(token);
         }
       } catch (error) {
         console.warn('GetCurrentUser failed on login page', error);
@@ -387,15 +393,15 @@ const LoginPage = () => {
         return;
       }
 
-      localStorage.setItem('sessionToken', sessionToken);
+      storeSession(sessionToken);
       const currentUserResponse = await userRepository.GetCurrentUser().catch(() => null);
       if (!currentUserResponse) {
-        localStorage.removeItem('sessionToken');
+        clearSessionIfStored(sessionToken);
         showAlert(t('Login is temporarily unavailable. Please try again later.'), 'error');
         return;
       }
       if (!currentUserResponse.success || !currentUserResponse.data) {
-        localStorage.removeItem('sessionToken');
+        clearSessionIfStored(sessionToken);
         showAlert(t('Login is temporarily unavailable. Please try again later.'), 'error');
         return;
       }
@@ -422,7 +428,6 @@ const LoginPage = () => {
         setShowAttemptLimitHint(true);
       }
       if (error.errorCode === Error.FIREBASE_AUTH_EMAIL_NOT_VERIFIED) {
-        localStorage.removeItem('sessionToken');
         setVerificationEmail(email.trim().toLowerCase());
       }
       const verificationUnusable =
@@ -460,12 +465,6 @@ const LoginPage = () => {
       })
       .catch(error => {
         setIsResettingPassword(false);
-        if (error.errorCode === Error.UNAUTHORIZED_ACCESS) {
-          setTimeout(() => {
-            logoutUser(navigate, tenantId);
-          }, 3000);
-        }
-
         showAlert(error.message, 'error');
       });
   };

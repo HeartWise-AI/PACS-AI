@@ -1,5 +1,6 @@
 import { Error } from '../api/dto';
-import { clearAuthenticatedSession } from '../utils/authenticatedSession';
+import { clearSessionIfStored } from '../utils/authenticatedSession';
+import { leaveTo } from './leavePage';
 import { isSafeReturnPath } from './policyAcceptanceSession';
 
 export const SESSION_EXPIRED_REDIRECT_REASON = 'session_expired';
@@ -124,11 +125,11 @@ export const handleSessionExpiredError = (
   }
 
   const storage = options.storage ?? window.localStorage;
-  if (storage.getItem(SESSION_EXPIRED_REDIRECT_PENDING_KEY) === 'true') {
-    return true;
-  }
-  if (!storage.getItem('sessionToken')) {
-    return false;
+  const token = storage.getItem('sessionToken');
+  if (!token) {
+    // Nothing left to end. With a session stored, a pending redirect is a leftover
+    // of an earlier one and must not hide the end of this one.
+    return storage.getItem(SESSION_EXPIRED_REDIRECT_PENDING_KEY) === 'true';
   }
 
   const location = options.location ?? window.location;
@@ -137,15 +138,21 @@ export const handleSessionExpiredError = (
     isSafeReturnPath(currentPath) && !currentPath.startsWith('/login') ? currentPath : '/';
   const tenantId = storage.getItem('tenantId');
 
+  try {
+    // Before the token goes: the other tabs then read why it went.
+    storage.setItem(SESSION_EXPIRED_REDIRECT_PENDING_KEY, 'true');
+    storage.setItem(SESSION_EXPIRED_RETURN_TO_KEY, returnTo);
+  } catch (storageError) {
+    // A full storage must not keep the session.
+    void storageError;
+  }
   if (options.storage) {
     storage.removeItem('sessionToken');
   } else {
-    clearAuthenticatedSession();
+    clearSessionIfStored(token);
   }
-  storage.setItem(SESSION_EXPIRED_REDIRECT_PENDING_KEY, 'true');
-  storage.setItem(SESSION_EXPIRED_RETURN_TO_KEY, returnTo);
 
-  const redirect = options.redirect ?? (url => window.location.replace(url));
+  const redirect = options.redirect ?? leaveTo;
   redirect(getSessionExpiredLoginURL(tenantId, returnTo));
   return true;
 };

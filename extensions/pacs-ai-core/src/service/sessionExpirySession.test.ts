@@ -55,7 +55,6 @@ describe('expired session handling', () => {
   test('deduplicates concurrent unauthorized responses', () => {
     const values = {
       tenantId: 'tenant-a',
-      sessionToken: 'expired-token',
       [SESSION_EXPIRED_REDIRECT_PENDING_KEY]: 'true',
     };
     const storage = createStorage(values);
@@ -64,6 +63,21 @@ describe('expired session handling', () => {
     expect(handleSessionExpiredError(expiredError(), { storage, redirect })).toBe(true);
     expect(storage.removeItem).not.toHaveBeenCalledWith('sessionToken');
     expect(redirect).not.toHaveBeenCalled();
+  });
+
+  test('a redirect left pending by an earlier session does not hide the end of this one', () => {
+    const values = {
+      tenantId: 'tenant-a',
+      sessionToken: 'expired-token',
+      [SESSION_EXPIRED_REDIRECT_PENDING_KEY]: 'true',
+    };
+    const redirect = jest.fn();
+
+    expect(
+      handleSessionExpiredError(expiredError(), { storage: createStorage(values), redirect })
+    ).toBe(true);
+    expect(values).not.toHaveProperty('sessionToken');
+    expect(redirect).toHaveBeenCalledTimes(1);
   });
 
   test('ignores unauthorized responses without an authenticated session', () => {

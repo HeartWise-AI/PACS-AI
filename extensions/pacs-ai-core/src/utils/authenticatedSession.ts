@@ -11,8 +11,22 @@ export function onAuthenticatedSessionCleared(listener: () => void): () => void 
   return () => sessionClearedListeners.delete(listener);
 }
 
-export function clearAuthenticatedSession(): void {
-  localStorage.removeItem('sessionToken');
+/** Drops what this document keeps of a session, not the stored token. */
+export function dropSessionState(): void {
   clearSubmittedWorklistSearch();
   sessionClearedListeners.forEach(listener => listener());
+}
+
+export function clearAuthenticatedSession(): void {
+  localStorage.removeItem('sessionToken');
+  dropSessionState();
+}
+
+/** Clears the session only while it is the stored one: another tab may have a new one. */
+export function clearSessionIfStored(token: string | null): boolean {
+  if (!token || localStorage.getItem('sessionToken') !== token) {
+    return false;
+  }
+  clearAuthenticatedSession();
+  return true;
 }
