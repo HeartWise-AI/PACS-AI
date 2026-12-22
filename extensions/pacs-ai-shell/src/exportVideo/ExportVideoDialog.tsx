@@ -261,12 +261,12 @@ export default function ExportVideoDialog({ hide, servicesManager, viewportId }:
             {t('hideTopBanner')}
           </ImageModal.SwitchOption>
           {isUs && (
-            <p className="rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-200" data-testid="export-video-us-warning">
+            <p className="rounded border border-orange-500/40 bg-orange-500/10 p-2 text-xs text-orange-200" data-testid="export-video-us-warning">
               {t('usWarning')}
             </p>
           )}
           <p className="text-muted-foreground text-xs">{t('noOverlays')}</p>
-          {notice && <p className="text-xs text-amber-200">{notice}</p>}
+          {notice && <p className="text-xs text-orange-200">{notice}</p>}
           {!formats.length && <p className="text-xs text-red-300">{t('unsupported')}</p>}
           {busy && (
             <div className="space-y-1" data-testid="export-video-progress">

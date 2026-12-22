@@ -45,7 +45,7 @@ const WAITING_LABEL_KEYS: Record<RunningJobWaiting, string> = {
 
 const WAITING_TEXT_CLASSES: Record<RunningJobWaiting, string> = {
   exam: 'text-white/70',
-  stale: 'text-amber-300',
+  stale: 'text-orange-300',
 };
 
 const STATE_TEXT_CLASSES: Record<RunningJobState, string> = {
@@ -55,9 +55,9 @@ const STATE_TEXT_CLASSES: Record<RunningJobState, string> = {
   finishing: 'text-[#c8f469]',
   done: 'text-[#c8f469]',
   done_with_skips: 'text-[#c8f469]',
-  partial: 'text-amber-300',
+  partial: 'text-orange-300',
   failed: 'text-red-400',
-  skipped: 'text-amber-300',
+  skipped: 'text-orange-300',
   cancelled: 'text-white/60',
 };
 
@@ -76,7 +76,7 @@ function Spinner() {
   );
 }
 
-// A run that only waits: a still ring, amber when it is stuck. No spinner,
+// A run that only waits: a still ring, orange when it is stuck. No spinner,
 // so the card does not suggest that something is being computed.
 function WaitingMark({ waiting }: { waiting: RunningJobWaiting }) {
   return (
@@ -85,7 +85,7 @@ function WaitingMark({ waiting }: { waiting: RunningJobWaiting }) {
       data-testid="running-jobs-waiting-mark"
       data-waiting={waiting}
       className={`inline-block h-3.5 w-3.5 shrink-0 rounded-full border-2 ${
-        waiting === 'stale' ? 'border-amber-300/80' : 'border-white/30'
+        waiting === 'stale' ? 'border-orange-300/80' : 'border-white/30'
       }`}
     />
   );

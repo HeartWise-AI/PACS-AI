@@ -287,10 +287,10 @@ describe('RunningJobsIndicator: waiting runs', () => {
     expect(row.getAttribute('data-waiting')).toBe('stale');
     expect(text(row)).toContain('Stuck — not started');
     expect(text(row)).toContain('3 of 6 models');
-    expect(byTestId('running-jobs-state')[0].className).toContain('text-amber-300');
+    expect(byTestId('running-jobs-state')[0].className).toContain('text-orange-300');
     const marks = byTestId('running-jobs-waiting-mark');
     expect(marks.map(mark => mark.getAttribute('data-waiting'))).toEqual(['stale', 'stale']);
-    expect(marks[1].className).toContain('border-amber-300');
+    expect(marks[1].className).toContain('border-orange-300');
     expect(byTestId('running-jobs-spinner')).toHaveLength(0);
   });
 

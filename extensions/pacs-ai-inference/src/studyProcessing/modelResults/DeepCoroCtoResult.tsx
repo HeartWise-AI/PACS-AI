@@ -85,7 +85,7 @@ export function DeepCoroCtoResult({ payload }: DeepCoroCtoResultProps) {
 
       {ctoArtery === 'LCx' && (
         <p
-          className="mt-4 rounded-lg border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-xs leading-5 text-amber-100"
+          className="mt-4 rounded-lg border border-orange-400/30 bg-orange-400/10 px-4 py-3 text-xs leading-5 text-orange-100"
           role="note"
           data-testid="deepcoro-cto-lcx-warning"
         >

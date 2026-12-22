@@ -712,7 +712,7 @@ export function UploadStudiesButton({
         {batch.phase === 'cancelled' && (
           <>
             <p
-              className="rounded-lg border border-amber-300/40 bg-amber-300/10 p-3 text-sm text-amber-200"
+              className="rounded-lg border border-orange-300/40 bg-orange-300/10 p-3 text-sm text-orange-200"
               role="alert"
               data-testid="upload-cancelled"
             >
