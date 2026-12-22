@@ -162,15 +162,14 @@ test('the session is not kept when the user signs out meanwhile', async () => {
     })
   );
   const { changing } = await start();
-  const navigate = jest.fn();
-  const leaving = logoutUser(navigate, 'tenant', false);
+  const leaving = logoutUser(null, 'tenant', false);
   sent[1].answer({ success: true, data: { sessionToken: NEW } });
   expect(await changing).toBe('SESSION_ENDED');
   ended({ status: 200 });
   await leaving;
   expect(stored()).toBeNull();
   expect(reload).not.toHaveBeenCalled();
-  expect(navigate).toHaveBeenCalledWith('/login?t=tenant');
+  expect(replace.mock.calls).toEqual([['/login?t=tenant']]);
   post.mockRestore();
 });
 

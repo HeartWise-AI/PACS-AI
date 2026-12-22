@@ -9,6 +9,7 @@ import french from '@pacs-ai/extension-core/src/locales/fr/Settings.json';
 import frenchOnboarding from '@pacs-ai/extension-core/src/locales/fr/Onboarding.json';
 import { page } from '@pacs-ai/extension-core/src/service/leavePage';
 import { storeSession } from '@pacs-ai/extension-core/src/service/pageSession';
+import { clearAuthenticatedSession } from '@pacs-ai/extension-core/src/utils/authenticatedSession';
 import { AlertContext } from '../../alerts';
 import ChangePasswordPage from '../../routes/ChangePassword/ChangePassword';
 import { getRegistrationValidationMessage } from '../../routes/Register/registrationValidation';
@@ -117,6 +118,7 @@ beforeEach(() => {
   mockMissing.length = 0;
   localStorage.clear();
   localStorage.setItem('tenantId', 'tenant');
+  clearAuthenticatedSession();
   page.leaving = false;
   storeSession(OLD_TOKEN);
   valid = [OLD_TOKEN];
@@ -213,10 +215,6 @@ const show = async (path: string) => {
           <Route
             path="/settings"
             element={<SettingsPage />}
-          />
-          <Route
-            path="/login"
-            element={<div>login</div>}
           />
           <Route
             path="/policies/accept"
@@ -424,7 +422,7 @@ test.each([
   expect(localStorage.getItem('sessionToken')).toBe(OLD_TOKEN);
 
   fireEvent.click(screen.getByText('Sign in again'));
-  await waitFor(() => expect(screen.queryByText('login')).not.toBeNull());
+  await waitFor(() => expect(replace.mock.calls).toEqual([['/login?t=tenant']]));
   // Ended on the server too, or the login page would send back here.
   expect(signOut.mock.calls[0][0]).toBe('/v1/iam/logout');
   expect(localStorage.getItem('sessionToken')).toBeNull();
