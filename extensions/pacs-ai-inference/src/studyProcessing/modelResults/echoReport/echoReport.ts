@@ -522,6 +522,8 @@ export interface AiFinding {
   positive: boolean;
   text: Bilingual | null;
   probability?: number | null;
+  /** What the probability is of, when the line has to say it. */
+  probabilityOf?: Bilingual | null;
   threshold?: number | null;
   called?: string;
   calibrated?: boolean;
@@ -644,13 +646,25 @@ export function aiFindings(
         const grade = String(head.grade ?? '');
         const probs = isRecord(head.probabilities) ? head.probabilities : {};
         const positiveMap = rule.positive as Record<string, Bilingual>;
-        // Of any positive grade, not of the one the text names: the grade comes from the expected
-        // grade, so its own probability can be low beside a worse one. Pending a clinical decision.
-        const probability = Object.keys(probs).length
-          ? Object.keys(positiveMap).reduce((sum, g) => sum + Number(probs[g] || 0), 0)
-          : null;
         const positive = Object.prototype.hasOwnProperty.call(positiveMap, grade);
-        out.push({ ...base, positive, text: positive ? positiveMap[grade] : null, probability, called: grade });
+        // The grade comes from the expected grade, so its own probability can be low beside a worse
+        // one: the percentage is of several grades, and the line names them.
+        const percentage = positive
+          ? (rule.percentages as Record<string, Bilingual & { sumOf: string[] }>)[grade]
+          : null;
+        const parts = percentage ? percentage.sumOf.map(g => finite(probs[g])) : [null];
+        const probability = parts.reduce<number | null>(
+          (sum, p) => (sum === null || p === null ? null : sum + p),
+          0
+        );
+        out.push({
+          ...base,
+          positive,
+          text: positive ? positiveMap[grade] : null,
+          probability,
+          probabilityOf: percentage,
+          called: grade,
+        });
       } else if (kind === 'regression' && head.type === 'regression') {
         const value = finite(head.value);
         if (value === null) continue;
@@ -849,7 +863,7 @@ function aiText(finding: AiFinding, cfg: EchoReportConfig, lang: Lang): string {
     return `${label} (${parts.join(', ')})`;
   }
   const parts = [ai];
-  if (pct) parts.push(pct);
+  if (pct) parts.push(finding.probabilityOf ? `P(${finding.probabilityOf[lang]}) ${pct}` : pct);
   if (finding.threshold !== null && finding.threshold !== undefined) {
     parts.push(`${strings.threshold[lang]} ${formatPercent(finding.threshold)}`);
   }
