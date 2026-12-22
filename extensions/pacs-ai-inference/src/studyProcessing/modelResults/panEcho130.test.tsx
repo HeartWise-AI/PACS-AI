@@ -8,6 +8,7 @@ import { echoSrResultFixtures } from './echoSrFixtures';
 // What the JSON handler of the PanEcho 1.3.0 image answers for synthetic head
 // outputs and synthetic clip headers; no patient, no weights.
 import results from './panEcho130Fixtures.json';
+import { withNamedClassPercentages } from './echoReport/__fixtures__/enginePercentages';
 
 let mockLanguage = 'en-US';
 jest.mock('react-i18next', () => ({
@@ -60,11 +61,27 @@ const withoutNulls = (value: unknown): unknown =>
       : value;
 
 describe('PanEcho 1.3.0', () => {
-  test('the viewer builds the structured report the model built', () => {
+  test('the viewer builds the structured report the model built, but for the percentage of four lines', () => {
     const payload = parsePanEchoResultPayload(results.completed)!;
-    expect(withoutNulls(buildPanEchoReport(payload))).toEqual(
-      withoutNulls(results.completed.structuredReport)
-    );
+    const line = (concept: string, en: string, fr: string) => ({
+      concept,
+      en,
+      fr,
+      engine: 90,
+      viewer: 80,
+      probability: results.completed.predictions['LV size'][0],
+    });
+    const expected = withNamedClassPercentages(results.completed.structuredReport, [
+      line('lvSize', 'Mild LV dilation', 'Dilatation VG légère'),
+      line(
+        'lvSystolic',
+        'Mildly reduced LV systolic function',
+        'Fonction systolique VG légèrement réduite'
+      ),
+      line('rvSize', 'Moderate or severe RV dilation', 'Dilatation VD modérée ou sévère'),
+      line('laSize', 'Mild LA enlargement', 'Dilatation OG légère'),
+    ]);
+    expect(withoutNulls(buildPanEchoReport(payload))).toEqual(withoutNulls(expected));
   });
 
   test('every output of the model is shown', () => {
