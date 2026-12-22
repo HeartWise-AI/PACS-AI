@@ -554,14 +554,12 @@ export function aiFindings(
         const probs = predictions[key];
         const classes = rule.classes as string[];
         const positiveMap = rule.positive as Record<string, Bilingual>;
-        let probability: number | null = null;
-        if (Array.isArray(probs) && probs.length === classes.length) {
-          probability = Object.keys(positiveMap).reduce(
-            (sum, c) => sum + Number(probs[classes.indexOf(c)]),
-            0
-          );
-        }
         const positive = Object.prototype.hasOwnProperty.call(positiveMap, called);
+        // Of the called class, the one the text names; never with the milder or worse classes.
+        const probability =
+          positive && Array.isArray(probs) && probs.length === classes.length
+            ? finite(probs[classes.indexOf(called)])
+            : null;
         out.push({ ...base, positive, text: positive ? positiveMap[called] : null, probability, called });
       } else if (kind === 'binary') {
         const called = diagnoses[key];
@@ -646,10 +644,9 @@ export function aiFindings(
         const grade = String(head.grade ?? '');
         const probs = isRecord(head.probabilities) ? head.probabilities : {};
         const positiveMap = rule.positive as Record<string, Bilingual>;
-        const probability = Object.keys(probs).length
-          ? Object.keys(positiveMap).reduce((sum, g) => sum + Number(probs[g] || 0), 0)
-          : null;
         const positive = Object.prototype.hasOwnProperty.call(positiveMap, grade);
+        // Of the grade the text names, as for the classes of PanEcho.
+        const probability = positive ? finite(probs[grade]) : null;
         out.push({ ...base, positive, text: positive ? positiveMap[grade] : null, probability, called: grade });
       } else if (kind === 'regression' && head.type === 'regression') {
         const value = finite(head.value);

@@ -101,6 +101,77 @@ describe('conclusion', () => {
   });
 });
 
+describe('the percentage of a conclusion line is of the class its text names', () => {
+  type Rule = {
+    key: string;
+    kind: string;
+    classes: string[];
+    positive: Record<string, { en: string }>;
+    positiveIndex: number;
+    positiveLabel: string;
+    text: { en: string };
+  };
+  const rules = ECHO_REPORT_CONFIG.aiRules as Record<'PanEcho' | 'EchoAlign', Rule[]>;
+  const probabilities = [0.21, 0.34, 0.45];
+  const lineOf = (model: string, result: unknown) => conclusionLines(buildReport(model, result))[0];
+
+  test.each(
+    rules.PanEcho.filter(rule => rule.kind === 'multiclass').flatMap(rule =>
+      Object.entries(rule.positive).map(([called, text]) => [text.en, rule, called] as const)
+    )
+  )('PanEcho: %s', (text, rule, called) => {
+    const line = lineOf('PanEcho', {
+      diagnosis: JSON.stringify({ [rule.key]: called }),
+      predictions: { [rule.key]: probabilities },
+    });
+    const percent = Math.round(probabilities[rule.classes.indexOf(called)] * 100);
+    expect(line).toContain(`${text} (AI estimate, ${percent} %)`);
+  });
+
+  test.each(
+    rules.PanEcho.filter(rule => rule.kind === 'binary').map(rule => [rule.text.en, rule] as const)
+  )('PanEcho: %s', (text, rule) => {
+    const line = lineOf('PanEcho', {
+      diagnosis: JSON.stringify({ [rule.key]: rule.positiveLabel }),
+      predictions: {},
+      // Always of the class at index 1.
+      binaryProbabilities: { [rule.key]: rule.positiveIndex === 1 ? 0.62 : 0.38 },
+    });
+    expect(line).toContain(`${text} (AI estimate, 62 %`);
+  });
+
+  test.each(
+    rules.EchoAlign.filter(rule => rule.kind === 'ordinal').flatMap(rule =>
+      Object.entries(rule.positive).map(([grade, text]) => [text.en, rule, grade] as const)
+    )
+  )('EchoAlign: %s', (text, rule, grade) => {
+    const grades = Object.keys(rule.positive);
+    const line = lineOf('EchoAlign', {
+      predictions: {
+        allHeads: {
+          [rule.key]: {
+            type: 'ordinal',
+            grade,
+            probabilities: Object.fromEntries(grades.map((g, i) => [g, probabilities[i]])),
+          },
+        },
+      },
+    });
+    const percent = Math.round(probabilities[grades.indexOf(grade)] * 100);
+    expect(line).toContain(`${text} (AI estimate, ${percent} %)`);
+  });
+
+  test('a grade without its probability has no percentage', () => {
+    expect(
+      lineOf('EchoAlign', {
+        predictions: {
+          allHeads: { lvh_grade: { type: 'ordinal', grade: 'moderate', probabilities: { mild: 0.4 } } },
+        },
+      })
+    ).toBe('Left ventricle — Moderate LV hypertrophy (AI estimate)');
+  });
+});
+
 import roundingCases from './__fixtures__/roundingCases.json';
 import { formatNumber } from './echoReport';
 
