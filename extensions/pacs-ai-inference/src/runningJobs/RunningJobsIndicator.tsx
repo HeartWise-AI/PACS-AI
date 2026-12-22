@@ -1,7 +1,13 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { RUN_STATUS_LABELS } from '@pacs-ai/extension-core/src/runStatus';
-import { countRunningJobs, formatClockTime, formatElapsed, rowElapsedMs } from './runningJobsModel';
+import {
+  countRunningJobs,
+  formatClockTime,
+  formatElapsed,
+  rowElapsedMs,
+  worstEndedStatus,
+} from './runningJobsModel';
 import type {
   RunningJobCancelState,
   RunningJobRow,
@@ -194,19 +200,21 @@ export function RunningJobsIndicator({
 
   // A run that only waits for the exam to finish is not "running".
   const counts = countRunningJobs(rows);
+  // Once nothing is active, the header says how the runs ended: the worst one.
+  const ended = worstEndedStatus(rows);
   const summary =
     [
       counts.running ? t('RunningJobsCountRunning', { total: counts.running }) : null,
       counts.waiting ? t('RunningJobsCountWaiting', { total: counts.waiting }) : null,
     ]
       .filter(Boolean)
-      .join(' · ') || t('RunningJobsAllFinished');
+      .join(' · ') || t(ended === 'done' ? 'RunningJobsAllFinished' : RUN_STATUS_LABELS[ended].key);
   const headerMark = counts.running ? (
     <Spinner />
   ) : counts.waiting ? (
     <WaitingMark waiting={counts.stale ? 'stale' : 'exam'} />
   ) : (
-    <EndMark state="done" />
+    <EndMark state={ended} />
   );
   // z-30: above the viewports, below the top navigation (z-40), dialogs and
   // menus (z-50), the result drawer and its ready notice (z-[9999]).

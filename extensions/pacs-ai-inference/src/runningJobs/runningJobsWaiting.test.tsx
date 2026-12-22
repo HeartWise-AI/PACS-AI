@@ -324,7 +324,7 @@ describe('RunningJobsIndicator: waiting runs', () => {
     expect(text(row)).not.toContain('Waiting for the exam');
     expect(byTestId('running-jobs-waiting-mark')).toHaveLength(0);
     expect(byTestId('running-jobs-progress')).toHaveLength(0);
-    expect(cardText()).toContain('Finished');
+    expect(cardText()).toContain('AI analysis · Cancelled');
   });
 
   test('renders the new states in French', () => {

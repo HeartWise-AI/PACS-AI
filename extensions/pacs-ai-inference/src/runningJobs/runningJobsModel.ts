@@ -5,9 +5,11 @@ import type {
 } from '../viewerResults/types';
 import {
   isActiveRun,
+  RUN_STATUS_RANK,
   runStatus,
   runStatusFromExecution,
   type ActiveRunStatus,
+  type RunStatus,
 } from '@pacs-ai/extension-core/src/runStatus';
 import { endedRunStatus, pendingRunExecution } from '../viewerResults/viewerResultsModel';
 import type { ProcessingRun } from '@pacs-ai/extension-core/src/studyProcessing/types';
@@ -46,6 +48,18 @@ export function formatClockTime(timeMs: number): string {
   }
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** The worst status among the ended rows, in the order of the shared ranks. */
+export function worstEndedStatus(rows: Pick<RunningJobRow, 'active' | 'state'>[]): RunStatus {
+  return rows
+    .filter(row => !row.active)
+    .map(row => row.state)
+    .filter((state): state is RunStatus => state in RUN_STATUS_RANK)
+    .reduce<RunStatus>(
+      (worst, state) => (RUN_STATUS_RANK[state] < RUN_STATUS_RANK[worst] ? state : worst),
+      'done'
+    );
 }
 
 /** Active rows split into those computing (or about to) and those only waiting. */

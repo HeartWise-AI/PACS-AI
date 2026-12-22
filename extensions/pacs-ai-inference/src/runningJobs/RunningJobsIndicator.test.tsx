@@ -168,8 +168,8 @@ describe('RunningJobsIndicator', () => {
     ]);
 
     const card = oneByTestId('running-jobs-indicator');
-    expect(text(card)).toContain('Finished');
-    expect(text(card)).toContain('Skipped');
+    expect(text(card)).toContain('AI analysis · Skipped');
+    expect(text(card)).toContain('Completed');
     expect(text(card)).toContain('Study processing');
     expect(byTestId('running-jobs-spinner')).toHaveLength(0);
     expect(byTestId('running-jobs-progress')).toHaveLength(0);
@@ -182,6 +182,37 @@ describe('RunningJobsIndicator', () => {
       fireEvent.click(buttons[0]);
     });
     expect(onOpenResult).toHaveBeenCalledWith(done);
+  });
+
+  test.each<[string, RunningJobRow['state'][], string, string, string]>([
+    ['one failed', ['failed'], '✕', 'Failed', 'Échec'],
+    ['a failed one among others', ['done', 'failed', 'skipped'], '✕', 'Failed', 'Échec'],
+    ['a partial one', ['done', 'partial'], '–', 'Partial', 'Partiel'],
+    ['a cancelled one', ['done', 'cancelled'], '–', 'Cancelled', 'Annulé'],
+    ['all completed', ['done', 'done'], '✓', 'Finished', 'Terminé'],
+  ])('the header tells the worst end: %s', (_name, states, mark, inEnglish, inFrench) => {
+    const rows = states.map((state, index) =>
+      jobRow({ id: String(index), state, active: false, endedAt: NOW })
+    );
+    for (const [strings, title, word] of [
+      [english, 'AI analysis', inEnglish],
+      [french, 'Analyse IA', inFrench],
+    ] as const) {
+      mockStrings = strings;
+      render(rows);
+      expect(
+        text(oneByTestId('running-jobs-indicator')).startsWith(`${mark}${title} · ${word}`)
+      ).toBe(true);
+      renderer!.unmount();
+      render(rows, { collapsed: true });
+      expect(text(oneByTestId('running-jobs-pill'))).toBe(`${mark}${word}`);
+      renderer!.unmount();
+    }
+  });
+
+  test('a failed run does not hide that another one is running', () => {
+    render([jobRow(), jobRow({ id: 'b', state: 'failed', active: false, endedAt: NOW })]);
+    expect(text(oneByTestId('running-jobs-indicator'))).toContain('AI analysis · 1 running');
   });
 
   test('collapses to a pill with the count, and has labelled buttons', () => {

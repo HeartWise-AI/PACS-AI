@@ -346,7 +346,7 @@ describe('cancelling from the running-jobs card', () => {
     expect(byTestId('running-jobs-cancel')).toHaveLength(0);
     expect(byTestId('running-jobs-cancel-confirm')).toHaveLength(0);
     expect(byTestId('running-jobs-progress')).toHaveLength(0);
-    expect(rendered()).toContain('Finished');
+    expect(rendered()).toContain('AI analysis<span class="font-normal text-white/60"> · Cancelled');
 
     // The run is looked at again, then its row leaves like any ended row.
     repo.loadProcessingRunDetail.mockResolvedValue(cancelledRun());
