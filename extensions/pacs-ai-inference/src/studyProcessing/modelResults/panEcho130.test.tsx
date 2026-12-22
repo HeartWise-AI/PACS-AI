@@ -1,0 +1,120 @@
+import React from 'react';
+import { render } from '@testing-library/react';
+import { buildPanEchoReport, PanEchoResult } from './PanEchoResult';
+import { getPanEchoClipsUsed, parsePanEchoResultPayload } from './panEchoContract';
+import { resolveModelResultRenderer } from './modelResultRendererRegistry';
+import { parseEchoSrResultPayload } from './echoSrContract';
+import { echoSrResultFixtures } from './echoSrFixtures';
+// What the JSON handler of the PanEcho 1.3.0 image answers for synthetic head
+// outputs and synthetic clip headers; no patient, no weights.
+import results from './panEcho130Fixtures.json';
+
+let mockLanguage = 'en-US';
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (_key: string, options: Record<string, unknown> = {}) =>
+      String(options.defaultValue ?? '').replace(/\{\{(\w+)\}\}/g, (_m, name) =>
+        String(options[name] ?? '')
+      ),
+    i18n: { language: mockLanguage },
+  }),
+}));
+
+beforeEach(() => {
+  mockLanguage = 'en-US';
+});
+
+function show(result: unknown, measured: unknown = null) {
+  const resolved = resolveModelResultRenderer({
+    modelName: 'PanEcho',
+    modelVersion: '1.3.0',
+    result,
+  });
+  if (resolved.kind !== 'panecho') {
+    throw new Error(`rendered as ${resolved.kind}`);
+  }
+  const { container } = render(
+    <PanEchoResult
+      payload={resolved.payload}
+      modelName="PanEcho"
+      modelVersion="1.3.0"
+      status="completed"
+      measured={measured ? parseEchoSrResultPayload(measured) : null}
+    />
+  );
+  const text = (testId: string) =>
+    container.querySelector(`[data-testid="${testId}"]`)?.textContent ?? null;
+  return { container, text };
+}
+
+// The Python report has nulls where this one has nothing (see echoReport.parity.test.ts).
+const withoutNulls = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(withoutNulls)
+    : value && typeof value === 'object'
+      ? Object.fromEntries(
+          Object.entries(value)
+            .filter(([, item]) => item !== null && item !== undefined)
+            .map(([key, item]) => [key, withoutNulls(item)])
+        )
+      : value;
+
+describe('PanEcho 1.3.0', () => {
+  test('the viewer builds the structured report the model built', () => {
+    const payload = parsePanEchoResultPayload(results.completed)!;
+    expect(withoutNulls(buildPanEchoReport(payload))).toEqual(
+      withoutNulls(results.completed.structuredReport)
+    );
+  });
+
+  test('every output of the model is shown', () => {
+    const { container, text } = show(results.completed);
+    const outputs = Object.keys(JSON.parse(results.completed.diagnosis));
+    expect(outputs).toHaveLength(40);
+    // Aortic stenosis and the AV peak velocity are in the screening block.
+    expect(container.querySelectorAll('[data-testid="echo-report-ai-row"]')).toHaveLength(38);
+    expect(text('echo-report-as-severe')).toContain('10 %');
+    expect(text('echo-report-as-any')).toContain('90 %');
+    expect(text('echo-report-as-calibrated')).not.toBeNull();
+    expect(text('echo-report-as-vmax-uncorrected')).toContain('2.7');
+    expect(text('echo-report-ai-lv')).toContain('47.3 %');
+    // Its yes/no outputs are named 1.0 and 0.0.
+    expect(text('echo-report-ai-lv')).toContain('tract gradientFlagged');
+  });
+
+  test('tells which clips the estimates come from', () => {
+    expect(show(results.completed).text('panecho-clips-used')).toBe(
+      'Clips used: 4 of 5 (A2C 1, A4C 2, PLAX 1)'
+    );
+    expect(
+      getPanEchoClipsUsed(parsePanEchoResultPayload({ predictions: { value: 1 } })!)
+    ).toBeNull();
+  });
+
+  test.each([
+    ['skippedTee', 'transesophageal echo is not supported'],
+    ['skippedNoStandardViews', 'no standard transthoracic view (A2C, A4C, A5C, PLAX, PSAX)'],
+    ['skippedNoClips', 'no usable video clips'],
+    ['failed', 'the model reported an error'],
+  ] as const)('%s: says why there are no estimates, never "no abnormality"', (name, reason) => {
+    const alone = show(results[name]);
+    expect(alone.text('panecho-not-run')).toBe(`No PanEcho estimates: ${reason}.`);
+    expect(alone.text('echo-structured-report')).toBeNull();
+    expect(alone.text('panecho-clips-used')).toBeNull();
+
+    const measured = show(results[name], echoSrResultFixtures.severeGe);
+    expect(measured.text('panecho-not-run')).toContain(reason);
+    expect(measured.text('echo-report-conclusion')).toContain('Severe aortic stenosis');
+
+    const report = buildPanEchoReport(parsePanEchoResultPayload(results[name])!);
+    expect(report.noAbnormality).toBe(false);
+    expect(report.noAbnormalityText.en).toContain(reason);
+  });
+
+  test('the reason is in French for a French viewer', () => {
+    mockLanguage = 'fr';
+    expect(show(results.skippedNoStandardViews).text('panecho-not-run')).toContain(
+      'aucune coupe transthoracique standard'
+    );
+  });
+});

@@ -4,9 +4,10 @@ export const PAN_ECHO_MODEL_NAME = 'PanEcho';
 // 1.4.0 with the same JSON output shape, so both are intentionally explicit.
 export const PAN_ECHO_SUPPORTED_MODEL_VERSIONS = ['1.0.0', '1.4.0'] as const;
 
-// 1.1.x (MHI release line, same JSON output) and 1.2.x (view selection, same
-// JSON output) are matched by release line.
-export const PAN_ECHO_SUPPORTED_RELEASE_LINES = ['1.1', '1.2'] as const;
+// 1.1.x (MHI release line, same JSON output), 1.2.x (view selection, same
+// JSON output) and 1.3.x (1.1.x plus the view selection of 1.2.x) are matched
+// by release line.
+export const PAN_ECHO_SUPPORTED_RELEASE_LINES = ['1.1', '1.2', '1.3'] as const;
 
 export function isSupportedPanEchoVersion(version: string | null | undefined): boolean {
   if (typeof version !== 'string') {
@@ -305,5 +306,52 @@ export function parsePanEchoResultPayload(value: unknown): PanEchoResultPayload 
     diagnoses: parseDiagnoses(diagnosis),
     predictions: value.predictions,
     raw: value,
+  };
+}
+
+// PanEcho answers with this diagnosis and no predictions when it failed.
+const MODEL_ERROR_DIAGNOSIS = /^Error in /;
+export const PAN_ECHO_MODEL_ERROR = 'MODEL_ERROR';
+
+/**
+ * Why PanEcho has no predictions for the study: the skip code of its view
+ * selection (1.2.0+), or PAN_ECHO_MODEL_ERROR; null when it ran. Without it an
+ * empty result would read as a study without abnormality.
+ */
+export function getPanEchoNotRunCode(payload: PanEchoResultPayload): string | null {
+  const selection = payload.raw?.viewSelection;
+  if (isRecord(selection) && typeof selection.skipReason === 'string' && selection.skipReason) {
+    return selection.skipReason;
+  }
+  return Object.keys(payload.predictions).length === 0 &&
+    MODEL_ERROR_DIAGNOSIS.test(payload.diagnosis ?? '')
+    ? PAN_ECHO_MODEL_ERROR
+    : null;
+}
+
+export interface PanEchoClipsUsed {
+  used: number;
+  total: number;
+  // "A4C 2, PLAX 1"; empty when the clips were not classified.
+  views: string;
+}
+
+/** The clips the estimates come from (1.2.0+); null when the result does not say. */
+export function getPanEchoClipsUsed(payload: PanEchoResultPayload): PanEchoClipsUsed | null {
+  const selection = payload.raw?.viewSelection;
+  if (
+    !isRecord(selection) ||
+    typeof selection.clipsUsed !== 'number' ||
+    typeof selection.totalClips !== 'number'
+  ) {
+    return null;
+  }
+  const views = isRecord(selection.usedViewCounts) ? selection.usedViewCounts : {};
+  return {
+    used: selection.clipsUsed,
+    total: selection.totalClips,
+    views: Object.entries(views)
+      .map(([view, count]) => `${view} ${count}`)
+      .join(', '),
   };
 }

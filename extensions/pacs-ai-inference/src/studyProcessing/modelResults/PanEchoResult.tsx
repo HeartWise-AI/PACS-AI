@@ -4,9 +4,20 @@ import {
   EchoModelResultMetadata,
   type EchoModelResultMetadataProps,
 } from './EchoModelResultMetadata';
-import { PAN_ECHO_MODEL_NAME, type PanEchoResultPayload } from './panEchoContract';
+import {
+  PAN_ECHO_MODEL_ERROR,
+  PAN_ECHO_MODEL_NAME,
+  getPanEchoClipsUsed,
+  getPanEchoNotRunCode,
+  type PanEchoResultPayload,
+} from './panEchoContract';
 import type { EchoSrResultPayload } from './echoSrContract';
-import { buildReport, type EchoStructuredReport } from './echoReport/echoReport';
+import {
+  ECHO_REPORT_CONFIG,
+  buildReport,
+  languageOf,
+  type EchoStructuredReport,
+} from './echoReport/echoReport';
 import { EchoStructuredReportView } from './echoReport/EchoStructuredReportView';
 
 export interface PanEchoResultProps extends EchoModelResultMetadataProps {
@@ -17,9 +28,31 @@ export interface PanEchoResultProps extends EchoModelResultMetadataProps {
   patientSex?: string | null;
 }
 
+// The reasons PanEcho gives that the shared thresholds file does not word.
+const PAN_ECHO_REPORT_CONFIG = {
+  ...ECHO_REPORT_CONFIG,
+  strings: {
+    ...ECHO_REPORT_CONFIG.strings,
+    skipReasons: {
+      ...ECHO_REPORT_CONFIG.strings.skipReasons,
+      NO_STANDARD_TTE_VIEWS: {
+        en: 'no standard transthoracic view (A2C, A4C, A5C, PLAX, PSAX)',
+        fr: 'aucune coupe transthoracique standard (A2C, A4C, A5C, PLAX, PSAX)',
+      },
+      [PAN_ECHO_MODEL_ERROR]: {
+        en: 'the model reported an error',
+        fr: 'le modèle a signalé une erreur',
+      },
+    },
+  },
+};
+
 // The stored result as returned; tests and older callers may pass only the parsed fields.
+// The report reads the skip code at the top level, PanEcho puts it in its view selection.
 function rawResult(payload: PanEchoResultPayload): Record<string, unknown> {
-  return payload.raw ?? { diagnosis: payload.diagnosis, predictions: payload.predictions };
+  const raw = payload.raw ?? { diagnosis: payload.diagnosis, predictions: payload.predictions };
+  const skipReason = getPanEchoNotRunCode(payload);
+  return skipReason ? { ...raw, skipReason } : raw;
 }
 
 export function buildPanEchoReport(
@@ -27,7 +60,13 @@ export function buildPanEchoReport(
   measured: EchoSrResultPayload | null = null,
   patientSex: string | null = null
 ): EchoStructuredReport {
-  return buildReport(PAN_ECHO_MODEL_NAME, rawResult(payload), measured, patientSex);
+  return buildReport(
+    PAN_ECHO_MODEL_NAME,
+    rawResult(payload),
+    measured,
+    patientSex,
+    PAN_ECHO_REPORT_CONFIG
+  );
 }
 
 export function PanEchoResult({
@@ -38,11 +77,13 @@ export function PanEchoResult({
   measured = null,
   patientSex = null,
 }: PanEchoResultProps) {
-  const { t } = useTranslation('StudyList');
+  const { t, i18n } = useTranslation('StudyList');
   const report = useMemo(
     () => buildPanEchoReport(payload, measured, patientSex),
     [payload, measured, patientSex]
   );
+  const notRun = report.aiSkipped?.reason[languageOf(i18n?.language)];
+  const clips = notRun ? null : getPanEchoClipsUsed(payload);
 
   return (
     <section
@@ -68,9 +109,35 @@ export function PanEchoResult({
               'By structure, in standard echo order: measured SR values first, then the AI estimates. The conclusion lists only positive findings.',
           })}
         </p>
+        {clips && (
+          <p
+            className="mt-1 text-xs text-[#c5cbc5]"
+            data-testid="panecho-clips-used"
+          >
+            {t('PanEchoClipsUsed', {
+              used: clips.used,
+              total: clips.total,
+              defaultValue: 'Clips used: {{used}} of {{total}}',
+            })}
+            {clips.views && ` (${clips.views})`}
+          </p>
+        )}
       </header>
 
-      {report.sections.length === 0 ? (
+      {notRun && (
+        <p
+          className="mb-5 rounded-lg border border-white/10 bg-white/[0.03] px-4 py-4 text-sm text-[#c5cbc5]"
+          role="status"
+          data-testid="panecho-not-run"
+        >
+          {t('PanEchoNotRun', {
+            reason: notRun,
+            defaultValue: 'No PanEcho estimates: {{reason}}.',
+          })}
+        </p>
+      )}
+
+      {notRun && report.sections.length === 0 ? null : report.sections.length === 0 ? (
         <p
           className="rounded-lg border border-white/10 bg-white/[0.03] px-4 py-4 text-sm text-[#c5cbc5]"
           role="status"
