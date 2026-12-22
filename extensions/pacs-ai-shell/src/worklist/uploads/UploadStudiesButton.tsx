@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@pacs-ai/ui';
 import uploadsRepository from '@pacs-ai/extension-core/src/api/uploadsRepository';
@@ -639,23 +640,27 @@ export function UploadStudiesButton({
       >
         {t('UploadStudies', { defaultValue: 'Upload studies' })}
       </Button>
-      {dragging && !isOpen && (
-        <div
-          className="pointer-events-none fixed inset-0 z-[9999] flex items-center justify-center bg-black/70"
-          data-testid="upload-drop-overlay"
-        >
-          <div className="rounded-2xl border-2 border-dashed border-[#C8F03C] px-10 py-8 text-center text-white">
-            <p className="text-xl font-bold">
-              {t('UploadDropTitle', { defaultValue: 'Drop to analyse with AI' })}
-            </p>
-            <p className="mt-2 text-sm text-white/70">
-              {t('UploadDropHint', {
-                defaultValue: 'DICOM files or folders, images (PNG, JPEG), or PDF',
-              })}
-            </p>
-          </div>
-        </div>
-      )}
+      {dragging &&
+        !isOpen &&
+        // On document.body: the blurred search bar would hold a `fixed` child inside it.
+        createPortal(
+          <div
+            className="pointer-events-none fixed inset-0 z-[9999] flex items-center justify-center bg-black/70"
+            data-testid="upload-drop-overlay"
+          >
+            <div className="rounded-2xl border-2 border-dashed border-[#C8F03C] px-10 py-8 text-center text-white">
+              <p className="text-xl font-bold">
+                {t('UploadDropTitle', { defaultValue: 'Drop to analyse with AI' })}
+              </p>
+              <p className="mt-2 text-sm text-white/70">
+                {t('UploadDropHint', {
+                  defaultValue: 'DICOM files or folders, images (PNG, JPEG), or PDF',
+                })}
+              </p>
+            </div>
+          </div>,
+          document.body
+        )}
       <Modal
         isOpen={isOpen}
         size="w-[560px] max-w-full"

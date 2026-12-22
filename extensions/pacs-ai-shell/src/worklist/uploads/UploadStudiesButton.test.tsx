@@ -224,6 +224,33 @@ describe('UploadStudiesButton', () => {
     expect(screen.getByTestId('upload-detected-modality').textContent).toContain('X-ray (DX)');
   });
 
+  it('shows the dialog and the drop overlay outside the blurred search bar', () => {
+    withPermissions(['studies.upload']);
+    // backdrop-filter on an ancestor would hold their `fixed` boxes inside it.
+    render(
+      <div
+        className="backdrop-blur"
+        data-testid="search-bar"
+      >
+        <UploadStudiesButton appConfig={enabledConfig} />
+      </div>
+    );
+    const bar = screen.getByTestId('search-bar');
+    const event = new Event('dragenter') as DragEvent;
+    Object.defineProperty(event, 'dataTransfer', { value: { types: ['Files'] } });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    const overlay = screen.getByTestId('upload-drop-overlay');
+    expect(bar.contains(overlay)).toBe(false);
+    expect(overlay.parentElement).toBe(document.body);
+
+    fireEvent.click(screen.getByText('Upload studies'));
+    const dialog = screen.getByRole('dialog');
+    expect(bar.contains(dialog)).toBe(false);
+    expect(dialog.parentElement).toBe(document.body);
+  });
+
   it('opens the drop overlay when files are dragged over the page', () => {
     withPermissions(['studies.upload']);
     render(<UploadStudiesButton appConfig={enabledConfig} />);
