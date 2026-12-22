@@ -188,6 +188,18 @@ describe('RunningJobsIndicator', () => {
     ['one failed', ['failed'], '✕', 'Failed', 'Échec'],
     ['a failed one among others', ['done', 'failed', 'skipped'], '✕', 'Failed', 'Échec'],
     ['a partial one', ['done', 'partial'], '–', 'Partial', 'Partiel'],
+    ['partial over skipped', ['skipped', 'partial'], '–', 'Partial', 'Partiel'],
+    ['partial over cancelled', ['cancelled', 'partial'], '–', 'Partial', 'Partiel'],
+    ['failed over partial', ['partial', 'failed'], '✕', 'Failed', 'Échec'],
+    ['cancelled over skipped', ['skipped', 'cancelled'], '–', 'Cancelled', 'Annulé'],
+    ['skipped over completed with skips', ['done_with_skips', 'skipped'], '–', 'Skipped', 'Ignoré'],
+    [
+      'completed with skips over completed',
+      ['done', 'done_with_skips'],
+      '✓',
+      'Completed, models skipped',
+      'Terminé, modèles ignorés',
+    ],
     ['a cancelled one', ['done', 'cancelled'], '–', 'Cancelled', 'Annulé'],
     ['all completed', ['done', 'done'], '✓', 'Finished', 'Terminé'],
   ])('the header tells the worst end: %s', (_name, states, mark, inEnglish, inFrench) => {

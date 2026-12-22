@@ -4,8 +4,8 @@ import type {
   ViewerModelRunStatus,
 } from '../viewerResults/types';
 import {
+  ENDED_RUN_STATUSES_WORST_FIRST,
   isActiveRun,
-  RUN_STATUS_RANK,
   runStatus,
   runStatusFromExecution,
   type ActiveRunStatus,
@@ -50,16 +50,13 @@ export function formatClockTime(timeMs: number): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/** The worst status among the ended rows, in the order of the shared ranks. */
+/** The worst status among the ended rows; 'done' when there is none. */
 export function worstEndedStatus(rows: Pick<RunningJobRow, 'active' | 'state'>[]): RunStatus {
-  return rows
-    .filter(row => !row.active)
-    .map(row => row.state)
-    .filter((state): state is RunStatus => state in RUN_STATUS_RANK)
-    .reduce<RunStatus>(
-      (worst, state) => (RUN_STATUS_RANK[state] < RUN_STATUS_RANK[worst] ? state : worst),
-      'done'
-    );
+  return (
+    ENDED_RUN_STATUSES_WORST_FIRST.find(status =>
+      rows.some(row => !row.active && row.state === status)
+    ) ?? 'done'
+  );
 }
 
 /** Active rows split into those computing (or about to) and those only waiting. */
