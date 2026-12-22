@@ -137,3 +137,25 @@ describe('user repository login', () => {
     expect(JSON.stringify(failure)).not.toContain(sensitiveValue);
   });
 });
+
+describe('user repository current user', () => {
+  const failWith = (error: unknown) =>
+    mockedApi.mockReturnValue({ get: jest.fn().mockRejectedValue(error) } as never);
+
+  test.each([
+    [
+      'the body and the status of a refusal',
+      { response: { status: 401, data: { message: 'Refused', errorCode: 'UNAUTHORIZED_ACCESS' } } },
+      { message: 'Refused', errorCode: 'UNAUTHORIZED_ACCESS', status: 401 },
+    ],
+    [
+      'the status of an answer that is not JSON',
+      { response: { status: 502, data: '<html>Bad gateway</html>' } },
+      { status: 502 },
+    ],
+    ['a null status when nothing answered', new Error('Request aborted'), { status: null }],
+  ])('rejects with %s', async (_label, error, expected) => {
+    failWith(error);
+    await expect(userRepository.GetCurrentUser()).rejects.toEqual(expected);
+  });
+});

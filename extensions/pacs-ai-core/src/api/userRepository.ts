@@ -313,7 +313,9 @@ const userRepository = {
       })
       .catch((error: AxiosError<ErrorAPIResponse>) => {
         const { response } = error;
-        throw response?.data !== undefined ? response.data : object;
+        const body = response?.data;
+        // The status tells a refused session from an outage; null when nothing answered.
+        throw { ...(typeof body === 'object' ? body : {}), status: response?.status ?? null };
       });
   },
   /**
