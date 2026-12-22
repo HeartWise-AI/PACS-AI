@@ -65,6 +65,15 @@ test.each([
   expect(load).toHaveBeenCalledTimes(1);
 });
 
+test('does not sign out when the request says that its session was ended or replaced', async () => {
+  // As while the password is changed: the old session is still stored then.
+  load.mockRejectedValue({ status: 401, errorCode: 'SESSION_ENDED' });
+  await start();
+  expect(outcome).toBe('stopped');
+  await advance(120_000);
+  expect(load).toHaveBeenCalledTimes(1);
+});
+
 test.each([
   ['success false', { success: false, data: { id: 'user-a' } }],
   ['no data', { success: true }],

@@ -25,17 +25,18 @@ const PUBLIC_PAGES =
   /^\/(login|register|reset-password|auth\/handoff(\/.*)?|tenantnotfound|notfoundstudy|notfoundserver)\/?$/;
 const LINK_PAGE = '/auth/link';
 
-function readStoredToken(): string | null {
+/** Undefined when the storage cannot be read, which says nothing about the session. */
+function readStoredToken(): string | null | undefined {
   try {
     return localStorage.getItem('sessionToken') || null;
   } catch (error) {
     void error;
-    return null;
+    return undefined;
   }
 }
 
 /** The session of this document, null until there is one. */
-let pageToken = readStoredToken();
+let pageToken = readStoredToken() ?? null;
 /** Whether this document has worked with another session before. */
 let replacedSession = false;
 
@@ -56,7 +57,7 @@ export function isPageSessionStored(): boolean {
 
 /** Goes on with the stored session: this tab has just stored it itself. */
 export function adoptStoredSession(): void {
-  pageToken = readStoredToken();
+  pageToken = readStoredToken() ?? null;
 }
 
 /** Stores the session of a sign-in, and drops what a previous one left. */
@@ -96,7 +97,8 @@ function getLoginURL(): string {
 export function checkStoredSession(): void {
   // While signing out, leaving would abort the call that ends the session on the
   // server; logoutUser looks at the stored session when that is done.
-  if (page.leaving || readStoredToken() === pageToken || isSigningOut()) {
+  const stored = readStoredToken();
+  if (page.leaving || stored === undefined || stored === pageToken || isSigningOut()) {
     return;
   }
   if (!PUBLIC_PAGES.test(getPagePath())) {
@@ -119,12 +121,13 @@ export function leaveForStoredSession(): void {
 
 /**
  * The token to send a request with: null without a session, undefined when
- * nothing may be sent because this document's session was replaced or ended.
+ * nothing may be sent: this document's session was replaced or ended, is being
+ * ended, or cannot be compared with the stored one.
  */
 export function getRequestToken(): string | null | undefined {
   // The event for another tab's change may not have arrived yet.
   checkStoredSession();
-  if (page.leaving) {
+  if (page.leaving || isSigningOut()) {
     return undefined;
   }
   // A public page without a session goes on without one.

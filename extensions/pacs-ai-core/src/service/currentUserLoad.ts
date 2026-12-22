@@ -1,4 +1,5 @@
 import { Error as ApiError } from '../api/dto';
+import { SESSION_ENDED_ERROR_CODE } from './requestSession';
 import { isSigningOut } from './signOut';
 
 /** The waits between the six tries, about a minute in all. */
@@ -81,6 +82,10 @@ export async function loadCurrentUser<T extends readonly [UserAnswer, ...unknown
       const end = interrupted();
       if (end) {
         return end;
+      }
+      if ((error as { errorCode?: unknown })?.errorCode === SESSION_ENDED_ERROR_CODE) {
+        // Refused by the client: whoever ends or replaces the session does the rest.
+        return { outcome: 'stopped' };
       }
       if (!isPassingFailure(error) || attempt >= CURRENT_USER_RETRY_WAITS_MS.length) {
         return { outcome: 'signed-out' };

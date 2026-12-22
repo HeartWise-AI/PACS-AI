@@ -4,7 +4,7 @@ import pacsAiCoreExtension from './index';
 import pacsAPIAxios from './pacsAPIAxios';
 import { handleAccountSuspendedError } from './service/accountAccessSession';
 import { page } from './service/leavePage';
-import { storeSession } from './service/pageSession';
+import { checkStoredSession, getRequestToken, storeSession } from './service/pageSession';
 import { handleSessionExpiredError } from './service/sessionExpirySession';
 import { logoutUser, navigateAfterAuth } from './service/userService';
 import { pacsAiSessionService } from './services/PacsAiSessionService';
@@ -534,6 +534,16 @@ describe('a sign-out here', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  test('nothing more is sent with the session that is being ended', async () => {
+    const { left } = await start();
+    expect(await Promise.all([read(), write()])).toEqual(['SESSION_ENDED', 'SESSION_ENDED']);
+    expect(imageHeader).toThrow('SESSION_ENDED');
+    expect(sent).toHaveLength(2);
+    await sent[1].answer();
+    await left;
+    expect(replace.mock.calls).toEqual([['/login?t=tenant']]);
+  });
+
   test.each([
     [401, 'UNAUTHORIZED_ACCESS'],
     [403, 'ACCOUNT_SUSPENDED'],
@@ -556,6 +566,29 @@ test('a sign-out without a session here does not give the reason of someone else
   localStorage.setItem('accountSuspendedRedirectPending', 'true');
   logoutUser(null, 'tenant');
   expect(replace.mock.calls).toEqual([['/login?t=tenant']]);
+});
+
+test.each([VIEWER, '/login'])('a storage that cannot be read is not a sign-out (%s)', path => {
+  window.history.replaceState(null, '', path);
+  const blocked = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new DOMException('blocked', 'SecurityError');
+  });
+  let token: unknown;
+  let failure: unknown;
+  try {
+    checkStoredSession();
+    token = getRequestToken();
+  } catch (error) {
+    failure = error;
+  }
+  blocked.mockRestore();
+  expect(failure).toBeUndefined();
+  // Whether the session is still the stored one is not known, so nothing is sent.
+  expect(token).toBeUndefined();
+  expect(replace).not.toHaveBeenCalled();
+  expect(reload).not.toHaveBeenCalled();
+  expect(cleared).not.toHaveBeenCalled();
+  expect(getRequestToken()).toBe(OLD);
 });
 
 test('a full storage does not keep a session that is over', () => {
