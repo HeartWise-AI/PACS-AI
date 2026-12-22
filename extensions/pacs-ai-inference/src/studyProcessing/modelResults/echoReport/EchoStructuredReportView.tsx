@@ -12,6 +12,13 @@ import {
   type Lang,
   type ReportSection,
 } from './echoReport';
+import {
+  aiRowText,
+  asGradeText,
+  findingText,
+  measuredRowLabel,
+  measuredRowText,
+} from './echoReportFr';
 
 // Structured echo report: sections in echo order (measured SR values first, then AI estimates),
 // the aortic valve as one subsection, and the conclusion of positive findings at the end.
@@ -58,6 +65,19 @@ function trimmed(value: number, lang: Lang): string {
   return formatNumber(value, 2, lang).replace(/([.,]\d*[1-9])0+$/, '$1').replace(/[.,]0+$/, '');
 }
 
+// A yes/no output: EchoAlign says called or not, PanEcho gives its class names 1.0 and 0.0
+// (elevated LVOT and RA pressure). An output flagged by a cut-off below the one of its class
+// name (bicuspid valve) is called too, whatever the name. Null for any other output.
+function calledOf(row: AiRow): boolean | null {
+  if (row.value !== undefined) {
+    return null;
+  }
+  if (row.display === 'called' || row.display === '1.0' || (row.flagged && row.display === 'Normal')) {
+    return true;
+  }
+  return row.display === 'not called' || row.display === '0.0' ? false : null;
+}
+
 function aiRowDetail(row: AiRow, lang: Lang): string | null {
   const parts: string[] = [];
   if (row.band !== null && row.band !== undefined) {
@@ -92,10 +112,10 @@ function MeasuredGrade({ grade }: { grade: NonNullable<ReportSection['measuredGr
           defaultValue:
             'Derived from the measured Doppler values (guideline thresholds), not a physician read.',
         })}
-        {basis.length ? ` ${basis.join(' · ')}` : ''}
+        {basis.length ? ` ${basis.map(item => asGradeText(item, lang)).join(' · ')}` : ''}
       </p>
       {typeof grade.avaNote === 'string' && grade.avaNote && (
-        <p className="mt-1 text-xs font-semibold">{grade.avaNote.replace(/cm2/g, 'cm²')}</p>
+        <p className="mt-1 text-xs font-semibold">{asGradeText(grade.avaNote, lang)}</p>
       )}
     </div>
   );
@@ -104,8 +124,7 @@ function MeasuredGrade({ grade }: { grade: NonNullable<ReportSection['measuredGr
 function AsScreeningBlock({ screening, model }: { screening: AsScreening; model: string | null }) {
   const { t } = useTranslation('StudyList');
   const lang = useLang();
-  const pct = (value: number | null | undefined) =>
-    value === null || value === undefined ? '—' : `${Math.round(value * 100)} %`;
+  const pct = (value: number | null | undefined) => formatPercent(value) ?? '—';
   const vmax =
     screening.vmax === null
       ? '—'
@@ -226,9 +245,9 @@ function SectionView({ section, model }: { section: ReportSection; model: string
               data-testid="echo-report-measured-row"
             >
               <dt className="min-w-0 break-words text-xs text-[#c5cbc5]">
-                {lang === 'fr' && row.labelFr ? row.labelFr : row.label}
+                {measuredRowLabel(row, lang)}
               </dt>
-              <dd className="shrink-0 font-bold tabular-nums text-white">{row.display}</dd>
+              <dd className="shrink-0 font-bold tabular-nums text-white">{measuredRowText(row, lang)}</dd>
             </div>
           ))}
           <div className="sm:col-span-2">
@@ -244,6 +263,7 @@ function SectionView({ section, model }: { section: ReportSection; model: string
         >
           {section.ai.map(row => {
             const detail = aiRowDetail(row, lang);
+            const called = calledOf(row);
             return (
               <div
                 key={row.key}
@@ -253,11 +273,11 @@ function SectionView({ section, model }: { section: ReportSection; model: string
               >
                 <dt className="min-w-0 break-words text-xs text-[#c5cbc5]">{row.label[lang]}</dt>
                 <dd className={`shrink-0 text-right tabular-nums ${row.flagged ? 'font-bold text-orange-200' : 'font-semibold text-white'}`}>
-                  {row.display === 'called'
+                  {called === true
                     ? t('EchoReportCalled', { defaultValue: 'Flagged' })
-                    : row.display === 'not called'
+                    : called === false
                       ? t('EchoReportNotCalled', { defaultValue: 'Not flagged' })
-                      : row.display}
+                      : aiRowText(row, lang)}
                   {detail && <span className="block text-[10px] font-normal text-[#c5cbc5]">{detail}</span>}
                 </dd>
               </div>
@@ -274,7 +294,7 @@ function SectionView({ section, model }: { section: ReportSection; model: string
           className="mt-2 rounded border border-orange-400/30 bg-orange-500/[0.06] px-3 py-2 text-xs text-orange-100"
           data-testid="echo-report-discordance"
         >
-          {note[lang]}
+          {findingText(note, lang)}
         </p>
       ))}
     </section>
@@ -340,7 +360,7 @@ export function EchoStructuredReportView({ report }: EchoStructuredReportViewPro
               >
                 <span className="font-bold">{item.structureLabel[lang]}</span>
                 {' — '}
-                {item.text[lang]}
+                {findingText(item.text, lang)}
               </li>
             ))}
           </ul>

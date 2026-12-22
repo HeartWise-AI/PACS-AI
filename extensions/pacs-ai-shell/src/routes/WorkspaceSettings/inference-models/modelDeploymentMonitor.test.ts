@@ -144,6 +144,27 @@ describe('model deployment monitor', () => {
     }
   );
 
+  test('a stream refused with 401 leaves it to the polled API to end the session', async () => {
+    const getOperation = jest.fn().mockResolvedValue(statusResponse(operation(1)));
+    const stream = jest.fn().mockRejectedValue(new ModelDeploymentSSEError('over', 401));
+    const onUnavailable = jest.fn();
+    const monitor = createModelDeploymentMonitor(
+      'model-1',
+      'deployment-1',
+      { onProgress: jest.fn(), onConnectionMode: jest.fn(), onTerminal: jest.fn(), onUnavailable },
+      { getOperation, stream }
+    );
+
+    monitor.start();
+    await flushPromises();
+    const before = getOperation.mock.calls.length;
+    jest.advanceTimersByTime(2000);
+    await flushPromises();
+    expect(getOperation.mock.calls.length).toBeGreaterThan(before);
+    expect(onUnavailable).not.toHaveBeenCalled();
+    monitor.stop();
+  });
+
   test('keeps retrying transient stream failures such as 503', async () => {
     const getOperation = jest.fn().mockResolvedValue(statusResponse(operation(1)));
     const stream = jest.fn().mockRejectedValue(new ModelDeploymentSSEError('busy', 503));

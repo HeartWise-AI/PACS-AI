@@ -1,27 +1,21 @@
+import { getRequestToken } from '../service/pageSession';
+import { SESSION_ENDED_ERROR_CODE } from '../service/requestSession';
+import { checkSessionOnServer } from '../service/sessionCheck';
 import { clearAuthenticatedSession } from '../utils/authenticatedSession';
-
-const SESSION_TOKEN_KEY = 'sessionToken';
-const TENANT_ID_KEY = 'tenantId';
+import { storedTenantId, storedToken } from '../utils/sessionStore';
 
 type AuthorizationHeader = { Authorization: string };
 
 type UserAuthenticationServiceLike = {
   setServiceImplementation: (implementation: {
     getAuthorizationHeader?: () => AuthorizationHeader | undefined;
+    handleUnauthenticated?: () => void;
     [name: string]: unknown;
   }) => void;
 };
 
 /** Marks a userAuthenticationService already connected to the session. */
 const SESSION_AUTH_CONNECTED = '__pacsAiSessionAuthConnected';
-
-function readStorage(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key);
-  } catch (error) {
-    return null;
-  }
-}
 
 /**
  * OHIF service `pacsAiSessionService`: the PACS-AI session as the rest of the
@@ -36,11 +30,11 @@ export default class PacsAiSessionService {
   };
 
   getSessionToken(): string | null {
-    return readStorage(SESSION_TOKEN_KEY) || null;
+    return storedToken.read() ?? null;
   }
 
   getTenantId(): string {
-    return readStorage(TENANT_ID_KEY) || '';
+    return storedTenantId.read() ?? '';
   }
 
   isAuthenticated(): boolean {
@@ -50,10 +44,14 @@ export default class PacsAiSessionService {
   /**
    * Bearer header for DICOMweb and image requests (the DICOMweb proxy
    * authenticates with the PACS-AI session). Returns undefined without a
-   * session, like OHIF's default implementation.
+   * session, like OHIF's default implementation. Throws when the session of this
+   * page is over: OHIF asks right before a request, which is then not sent.
    */
   getAuthorizationHeader(): AuthorizationHeader | undefined {
-    const token = this.getSessionToken();
+    const token = getRequestToken();
+    if (token === undefined) {
+      throw new Error(SESSION_ENDED_ERROR_CODE);
+    }
     return token ? { Authorization: `Bearer ${token}` } : undefined;
   }
 
@@ -82,7 +80,10 @@ export default class PacsAiSessionService {
     }
     const setServiceImplementation =
       userAuthenticationService.setServiceImplementation.bind(userAuthenticationService);
-    setServiceImplementation({ getAuthorizationHeader: () => this.getAuthorizationHeader() });
+    setServiceImplementation({
+      getAuthorizationHeader: () => this.getAuthorizationHeader(),
+      handleUnauthenticated: checkSessionOnServer,
+    });
     userAuthenticationService.setServiceImplementation = implementation => {
       const { getAuthorizationHeader, ...rest } = implementation || {};
       if (getAuthorizationHeader) {

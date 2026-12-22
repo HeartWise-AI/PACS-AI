@@ -69,7 +69,8 @@ function runFromSummary(summary: StudyProcessingSummary): ProcessingRun | null {
   };
 }
 
-function usePageVisible(): boolean {
+/** False while the browser tab is hidden. */
+export function usePageVisible(): boolean {
   const [visible, setVisible] = useState(
     () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
   );

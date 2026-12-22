@@ -1,6 +1,6 @@
 {
   "schema": "echo-report-thresholds/1",
-  "version": "2026-11-30.1",
+  "version": "2026-12-22.1",
   "description": "Structured echo report: section order, SR routing by Finding Site, guideline cut-offs for measured values, and the AI findings that count as positive. Same file in PanEcho, EchoAlign, the PACS-AI viewer and CardioAgent; bump the version on every change.",
   "references": {
     "ase2015": "Lang RM et al. Recommendations for cardiac chamber quantification by echocardiography in adults: an update from the ASE and the EACVI. J Am Soc Echocardiogr 2015;28:1-39.",
@@ -1448,6 +1448,33 @@
             "en": "Severe LV dilation",
             "fr": "Dilatation VG sévère"
           }
+        },
+        "percentages": {
+          "mild_enlargement": {
+            "sumOf": [
+              "mild_enlargement",
+              "moderate_enlargement",
+              "severe_enlargement"
+            ],
+            "en": "mild, moderate or severe",
+            "fr": "légère, modérée ou sévère"
+          },
+          "moderate_enlargement": {
+            "sumOf": [
+              "moderate_enlargement",
+              "severe_enlargement"
+            ],
+            "en": "moderate or severe",
+            "fr": "modérée ou sévère"
+          },
+          "severe_enlargement": {
+            "sumOf": [
+              "moderate_enlargement",
+              "severe_enlargement"
+            ],
+            "en": "moderate or severe",
+            "fr": "modérée ou sévère"
+          }
         }
       },
       {
@@ -1468,6 +1495,33 @@
             "en": "Severe LV hypertrophy",
             "fr": "HVG sévère"
           }
+        },
+        "percentages": {
+          "mild": {
+            "sumOf": [
+              "mild",
+              "moderate",
+              "severe"
+            ],
+            "en": "mild, moderate or severe",
+            "fr": "légère, modérée ou sévère"
+          },
+          "moderate": {
+            "sumOf": [
+              "moderate",
+              "severe"
+            ],
+            "en": "moderate or severe",
+            "fr": "modérée ou sévère"
+          },
+          "severe": {
+            "sumOf": [
+              "moderate",
+              "severe"
+            ],
+            "en": "moderate or severe",
+            "fr": "modérée ou sévère"
+          }
         }
       },
       {
@@ -1487,6 +1541,33 @@
           "severely_reduced": {
             "en": "Severely reduced LV systolic function",
             "fr": "Fonction systolique VG sévèrement réduite"
+          }
+        },
+        "percentages": {
+          "mildly_reduced": {
+            "sumOf": [
+              "mildly_reduced",
+              "moderately_reduced",
+              "severely_reduced"
+            ],
+            "en": "mildly, moderately or severely reduced",
+            "fr": "légèrement, modérément ou sévèrement réduite"
+          },
+          "moderately_reduced": {
+            "sumOf": [
+              "moderately_reduced",
+              "severely_reduced"
+            ],
+            "en": "moderately or severely reduced",
+            "fr": "modérément ou sévèrement réduite"
+          },
+          "severely_reduced": {
+            "sumOf": [
+              "moderately_reduced",
+              "severely_reduced"
+            ],
+            "en": "moderately or severely reduced",
+            "fr": "modérément ou sévèrement réduite"
           }
         }
       },
@@ -1534,6 +1615,24 @@
             "en": "Grade III LV diastolic dysfunction",
             "fr": "Dysfonction diastolique VG de grade III"
           }
+        },
+        "percentages": {
+          "grade_ii": {
+            "sumOf": [
+              "grade_ii",
+              "grade_iii"
+            ],
+            "en": "grade II or III",
+            "fr": "grade II ou III"
+          },
+          "grade_iii": {
+            "sumOf": [
+              "grade_ii",
+              "grade_iii"
+            ],
+            "en": "grade II or III",
+            "fr": "grade II ou III"
+          }
         }
       },
       {
@@ -1573,6 +1672,33 @@
           "severe": {
             "en": "Severe LA enlargement",
             "fr": "Dilatation OG sévère"
+          }
+        },
+        "percentages": {
+          "mild": {
+            "sumOf": [
+              "mild",
+              "moderate",
+              "severe"
+            ],
+            "en": "mild, moderate or severe",
+            "fr": "légère, modérée ou sévère"
+          },
+          "moderate": {
+            "sumOf": [
+              "moderate",
+              "severe"
+            ],
+            "en": "moderate or severe",
+            "fr": "modérée ou sévère"
+          },
+          "severe": {
+            "sumOf": [
+              "moderate",
+              "severe"
+            ],
+            "en": "moderate or severe",
+            "fr": "modérée ou sévère"
           }
         }
       },
@@ -1630,6 +1756,24 @@
             "en": "Severe aortic regurgitation",
             "fr": "Insuffisance aortique sévère"
           }
+        },
+        "percentages": {
+          "moderate": {
+            "sumOf": [
+              "moderate",
+              "severe"
+            ],
+            "en": "moderate or severe",
+            "fr": "modérée ou sévère"
+          },
+          "severe": {
+            "sumOf": [
+              "moderate",
+              "severe"
+            ],
+            "en": "moderate or severe",
+            "fr": "modérée ou sévère"
+          }
         }
       },
       {
@@ -1655,6 +1799,24 @@
           "severe": {
             "en": "Severe mitral regurgitation",
             "fr": "Insuffisance mitrale sévère"
+          }
+        },
+        "percentages": {
+          "moderate": {
+            "sumOf": [
+              "moderate",
+              "severe"
+            ],
+            "en": "moderate or severe",
+            "fr": "modérée ou sévère"
+          },
+          "severe": {
+            "sumOf": [
+              "moderate",
+              "severe"
+            ],
+            "en": "moderate or severe",
+            "fr": "modérée ou sévère"
           }
         }
       },
@@ -1682,6 +1844,24 @@
             "en": "Severe tricuspid regurgitation",
             "fr": "Insuffisance tricuspide sévère"
           }
+        },
+        "percentages": {
+          "moderate": {
+            "sumOf": [
+              "moderate",
+              "severe"
+            ],
+            "en": "moderate or severe",
+            "fr": "modérée ou sévère"
+          },
+          "severe": {
+            "sumOf": [
+              "moderate",
+              "severe"
+            ],
+            "en": "moderate or severe",
+            "fr": "modérée ou sévère"
+          }
         }
       },
       {
@@ -1697,6 +1877,24 @@
           "severe": {
             "en": "Severe pulmonary hypertension suspected",
             "fr": "Hypertension pulmonaire sévère suspectée"
+          }
+        },
+        "percentages": {
+          "moderate": {
+            "sumOf": [
+              "moderate",
+              "severe"
+            ],
+            "en": "moderate or severe",
+            "fr": "modérée ou sévère"
+          },
+          "severe": {
+            "sumOf": [
+              "moderate",
+              "severe"
+            ],
+            "en": "moderate or severe",
+            "fr": "modérée ou sévère"
           }
         }
       },

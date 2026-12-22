@@ -1,5 +1,7 @@
 import React from 'react';
 import { act, render, type RenderResult } from '@testing-library/react';
+import { storeSession } from '@pacs-ai/extension-core/src/service/pageSession';
+import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
 import { studyProcessingSummaryFixtures } from '@pacs-ai/extension-core/src/studyProcessing/fixtures';
 import {
   StudyProcessingProvider,
@@ -412,5 +414,36 @@ describe('useStudyProcessingRealtime', () => {
     });
 
     expect(doubles.telemetry.recordConnectionError).toHaveBeenCalledWith(error);
+  });
+
+  test.each([
+    [401, 1],
+    [403, 0],
+    [null, 0],
+  ])('a stream refused with %s asks the API %i times about the session', async (status, asked) => {
+    const doubles = createRealtimeDoubles();
+    (doubles.reconnectController.start as jest.Mock).mockRejectedValue(
+      new StudyProcessingSSEError('Refused.', status)
+    );
+    storeSession('synthetic-token');
+    const getCurrentUser = jest
+      .spyOn(userRepository, 'GetCurrentUser')
+      .mockRejectedValue({ status: 401 });
+
+    await act(async () => {
+      renderHarness({
+        enabled: true,
+        authenticatedIdentity: '["tenant-1","user-1"]',
+        refreshVisibleStudySnapshot: jest.fn(),
+        connectionFactory: doubles.connectionFactory,
+        reconnectControllerFactory: doubles.reconnectControllerFactory,
+        recoveryFactory: doubles.recoveryFactory,
+        telemetry: doubles.telemetry,
+      });
+      await Promise.resolve();
+    });
+
+    expect(getCurrentUser).toHaveBeenCalledTimes(asked);
+    getCurrentUser.mockRestore();
   });
 });

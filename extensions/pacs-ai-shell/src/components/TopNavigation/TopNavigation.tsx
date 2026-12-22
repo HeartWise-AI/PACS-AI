@@ -8,6 +8,7 @@ import type { UserResponse } from '@pacs-ai/extension-core/src/api/userDTO';
 import type { GetTenantInfoResponse } from '@pacs-ai/extension-core/src/api/tenantDTO';
 import type { GetAPIInfoResponse } from '@pacs-ai/extension-core/src/api/dto';
 import { FrontendVersionContext } from '@pacs-ai/extension-core/src/frontendVersion';
+import { loadCurrentUser } from '@pacs-ai/extension-core/src/service/currentUserLoad';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
 import { useUserAccess } from '@pacs-ai/extension-core/src/hooks/useUserAccess';
 import { pacsAiIconLogo as logoIcon } from '@pacs-ai/theme';
@@ -176,44 +177,45 @@ export function TopNavigation({ title, accessory }: TopNavigationProps) {
   const tenantId = localStorage.getItem('tenantId') || '';
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
 
-    Promise.all([
-      userRepository.GetCurrentUser(),
-      tenantRepository.GetTenantInfo().catch(() => null),
-      repository.GetAPIInfo().catch(() => null),
-    ])
-      .then(([userResponse, tenantResponse, apiResponse]) => {
-        if (cancelled) {
-          return;
-        }
+    // The tenant is asked again with the user: the consent redirect needs both.
+    loadCurrentUser(
+      () =>
+        Promise.all([
+          userRepository.GetCurrentUser(),
+          tenantRepository.GetTenantInfo().catch(() => null),
+          repository.GetAPIInfo().catch(() => null),
+        ]),
+      controller.signal
+    ).then(result => {
+      if (result.outcome === 'signed-out') {
+        logoutUser(navigate, tenantId);
+      }
+      if (result.outcome !== 'loaded') {
+        return;
+      }
 
-        const user = userResponse.data;
-        setCurrentUser(user);
-        if (tenantResponse) {
-          setTenantInfo(tenantResponse.data);
-        }
-        if (apiResponse) {
-          setAPIInfo(apiResponse.data);
-        }
+      const [userResponse, tenantResponse, apiResponse] = result.answers;
+      const user = userResponse.data;
+      setCurrentUser(user);
+      if (tenantResponse?.data) {
+        setTenantInfo(tenantResponse.data);
+      }
+      if (apiResponse?.data) {
+        setAPIInfo(apiResponse.data);
+      }
 
-        if (
-          !user.isConsentSigned &&
-          tenantResponse?.data.onboardingEnableConsent !== false &&
-          !location.pathname.includes('/user/consent')
-        ) {
-          navigate('/user/consent', { replace: true });
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          logoutUser(navigate, tenantId);
-        }
-      });
+      if (
+        !user.isConsentSigned &&
+        tenantResponse?.data?.onboardingEnableConsent !== false &&
+        !location.pathname.includes('/user/consent')
+      ) {
+        navigate('/user/consent', { replace: true });
+      }
+    });
 
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [location.pathname, navigate, tenantId]);
 
   useEffect(() => {

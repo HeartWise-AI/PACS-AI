@@ -1,92 +1,108 @@
 import {
   ACCOUNT_SUSPENDED_ERROR_CODE,
-  ACCOUNT_SUSPENDED_REDIRECT_PENDING_KEY,
   consumeAccountSuspendedRedirect,
   getPendingAccountSuspendedLoginURL,
   handleAccountSuspendedError,
 } from './accountAccessSession';
 
-const createStorage = (values: Record<string, string>) => ({
-  getItem: jest.fn((key: string) => values[key] ?? null),
-  removeItem: jest.fn((key: string) => {
-    delete values[key];
-  }),
-  setItem: jest.fn((key: string, value: string) => {
-    values[key] = value;
-  }),
-});
+/** What the browser stores before the test. */
+const store = (values: Record<string, string>) =>
+  Object.entries(values).forEach(([key, value]) => localStorage.setItem(key, value));
+const stored = () => ({ ...localStorage });
+
+beforeEach(() => localStorage.clear());
 
 describe('suspended account session handling', () => {
   test('removes the session and safely replaces the page with the tenant login', () => {
-    const storageValues = { tenantId: 'tenant / east', sessionToken: 'secret' };
-    const storage = createStorage(storageValues);
+    store({ tenantId: 'tenant / east', sessionToken: 'secret' });
     const redirect = jest.fn();
 
     expect(
       handleAccountSuspendedError(
         { response: { data: { errorCode: ACCOUNT_SUSPENDED_ERROR_CODE } } },
-        { storage, redirect }
+        { redirect }
       )
     ).toBe(true);
 
-    expect(storage.removeItem).toHaveBeenCalledWith('sessionToken');
-    expect(storageValues).not.toHaveProperty('sessionToken');
-    expect(storageValues).toHaveProperty(ACCOUNT_SUSPENDED_REDIRECT_PENDING_KEY, 'true');
+    expect(stored()).not.toHaveProperty('sessionToken');
+    expect(stored()).toHaveProperty('accountSuspendedRedirectPending', 'true');
     expect(redirect).toHaveBeenCalledWith('/login?t=tenant+%2F+east&reason=account_suspended');
   });
 
   test('keeps later logout handlers on the suspension-aware login URL', () => {
-    const storage = createStorage({
+    store({
       tenantId: 'tenant-a',
-      [ACCOUNT_SUSPENDED_REDIRECT_PENDING_KEY]: 'true',
+      accountSuspendedRedirectPending: 'true',
     });
 
-    expect(getPendingAccountSuspendedLoginURL(storage)).toBe(
-      '/login?t=tenant-a&reason=account_suspended'
-    );
+    expect(getPendingAccountSuspendedLoginURL()).toBe('/login?t=tenant-a&reason=account_suspended');
   });
 
   test('uses a tenant-independent login URL when tenant context is unavailable', () => {
-    const storage = createStorage({ sessionToken: 'secret' });
+    store({ sessionToken: 'secret' });
     const redirect = jest.fn();
 
     handleAccountSuspendedError(
       { response: { data: { errorCode: ACCOUNT_SUSPENDED_ERROR_CODE } } },
-      { storage, redirect }
+      { redirect }
     );
 
     expect(redirect).toHaveBeenCalledWith('/login?reason=account_suspended');
   });
 
+  test('a refused sign-in leaves the page and a stored session alone', () => {
+    store({ sessionToken: 'of-another-tab' });
+    const redirect = jest.fn();
+
+    expect(
+      handleAccountSuspendedError(
+        {
+          config: { url: '/v1/iam/login' },
+          response: { data: { errorCode: ACCOUNT_SUSPENDED_ERROR_CODE } },
+        },
+        { redirect }
+      )
+    ).toBe(false);
+
+    expect(stored()).toEqual({ sessionToken: 'of-another-tab' });
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  test('without a session there is no suspension to record', () => {
+    const redirect = jest.fn();
+    handleAccountSuspendedError(
+      { response: { data: { errorCode: ACCOUNT_SUSPENDED_ERROR_CODE } } },
+      { redirect }
+    );
+    expect(stored()).toEqual({});
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
   test('leaves unrelated API failures untouched', () => {
-    const storage = createStorage({ sessionToken: 'keep-me' });
+    store({ sessionToken: 'keep-me' });
     const redirect = jest.fn();
 
     expect(
       handleAccountSuspendedError(
         { response: { data: { errorCode: 'UNAUTHORIZED_ACCESS' } } },
-        { storage, redirect }
+        { redirect }
       )
     ).toBe(false);
-    expect(storage.removeItem).not.toHaveBeenCalled();
+    expect(stored()).toEqual({ sessionToken: 'keep-me' });
     expect(redirect).not.toHaveBeenCalled();
   });
 
-  test('consumes the suspension marker once while preserving tenant context', () => {
-    const storage = createStorage({ [ACCOUNT_SUSPENDED_REDIRECT_PENDING_KEY]: 'true' });
-
-    expect(
-      consumeAccountSuspendedRedirect('?t=tenant-a&reason=account_suspended', storage)
-    ).toEqual({
+  test('takes the reason out of the URL, not away from tabs that did not read it yet', () => {
+    localStorage.setItem('accountSuspendedRedirectPending', 'true');
+    expect(consumeAccountSuspendedRedirect('?t=tenant-a&reason=account_suspended')).toEqual({
       suspended: true,
       nextSearch: '?t=tenant-a',
     });
-    expect(storage.removeItem).toHaveBeenCalledWith(ACCOUNT_SUSPENDED_REDIRECT_PENDING_KEY);
-    storage.removeItem.mockClear();
-    expect(consumeAccountSuspendedRedirect('?t=tenant-a', storage)).toEqual({
+    expect(consumeAccountSuspendedRedirect('?t=tenant-a')).toEqual({
       suspended: false,
       nextSearch: '?t=tenant-a',
     });
-    expect(storage.removeItem).toHaveBeenCalledWith(ACCOUNT_SUSPENDED_REDIRECT_PENDING_KEY);
+    expect(localStorage.getItem('accountSuspendedRedirectPending')).toBe('true');
+    localStorage.clear();
   });
 });

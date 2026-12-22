@@ -1,8 +1,10 @@
+import { storeSession } from '../service/pageSession';
+import { clearAuthenticatedSession } from '../utils/authenticatedSession';
 import UserAuthenticationService from '@ohif/core/src/services/UserAuthenticationService/UserAuthenticationService';
 import PacsAiSessionService, { pacsAiSessionService } from './PacsAiSessionService';
 
 describe('pacsAiSessionService', () => {
-  afterEach(() => localStorage.clear());
+  afterEach(() => clearAuthenticatedSession());
 
   test('registers as an OHIF service returning the shared instance', () => {
     expect(PacsAiSessionService.REGISTRATION.name).toBe('pacsAiSessionService');
@@ -11,11 +13,11 @@ describe('pacsAiSessionService', () => {
 
   test('builds the bearer header from the current session token', () => {
     expect(pacsAiSessionService.getAuthorizationHeader()).toBeUndefined();
-    localStorage.setItem('sessionToken', 'token-1');
+    storeSession('token-1');
     expect(pacsAiSessionService.getAuthorizationHeader()).toEqual({
       Authorization: 'Bearer token-1',
     });
-    localStorage.setItem('sessionToken', 'token-2');
+    storeSession('token-2');
     expect(pacsAiSessionService.getAuthorizationHeader()).toEqual({
       Authorization: 'Bearer token-2',
     });
@@ -27,7 +29,7 @@ describe('pacsAiSessionService', () => {
 
     const { getAuthorizationHeader } = setServiceImplementation.mock.calls[0][0];
     expect(getAuthorizationHeader()).toBeUndefined();
-    localStorage.setItem('sessionToken', 'later-token');
+    storeSession('later-token');
     expect(getAuthorizationHeader()).toEqual({ Authorization: 'Bearer later-token' });
   });
 
@@ -35,7 +37,7 @@ describe('pacsAiSessionService', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     const userAuthenticationService = new UserAuthenticationService();
     pacsAiSessionService.connectUserAuthenticationService(userAuthenticationService);
-    localStorage.setItem('sessionToken', 'session-token');
+    storeSession('session-token');
 
     // What OHIF's Mode route does for /viewer?StudyInstanceUIDs=...&token=url-token
     // (updateAuthServiceAndCleanUrl in platform/app/src/routes/Mode, internal to
@@ -45,7 +47,9 @@ describe('pacsAiSessionService', () => {
       getAuthorizationHeader: () => ({ Authorization: 'Bearer ' + 'url-token' }),
     };
     userAuthenticationService.setServiceImplementation(
-      urlTokenImplementation as Parameters<typeof userAuthenticationService.setServiceImplementation>[0]
+      urlTokenImplementation as Parameters<
+        typeof userAuthenticationService.setServiceImplementation
+      >[0]
     );
 
     expect(userAuthenticationService.getAuthorizationHeader()).toEqual({
@@ -59,7 +63,7 @@ describe('pacsAiSessionService', () => {
     const userAuthenticationService = new UserAuthenticationService();
     pacsAiSessionService.connectUserAuthenticationService(userAuthenticationService);
     pacsAiSessionService.connectUserAuthenticationService(userAuthenticationService);
-    localStorage.setItem('sessionToken', 'token');
+    storeSession('token');
 
     const getUser = jest.fn(() => ({ name: 'user' }));
     userAuthenticationService.setServiceImplementation({ getUser });
@@ -71,7 +75,7 @@ describe('pacsAiSessionService', () => {
   });
 
   test('clears the session token', () => {
-    localStorage.setItem('sessionToken', 'token');
+    storeSession('token');
     pacsAiSessionService.clearSession();
     expect(pacsAiSessionService.isAuthenticated()).toBe(false);
   });

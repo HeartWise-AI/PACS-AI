@@ -1,4 +1,5 @@
 import userRepository from '../api/userRepository';
+import { storedToken } from '../utils/sessionStore';
 
 /**
  * Viewer onboarding tour gating (HeartWise-AI/PACS-AI#489).
@@ -80,12 +81,7 @@ function unmarkServerSynced(userId: string): void {
 
 /** A short fingerprint of the session token (the token itself is not copied). */
 function sessionFingerprint(): string | null {
-  let token: string | null = null;
-  try {
-    token = localStorage.getItem('sessionToken');
-  } catch (error) {
-    return null;
-  }
+  const token = storedToken.read();
   if (!token) {
     return null;
   }

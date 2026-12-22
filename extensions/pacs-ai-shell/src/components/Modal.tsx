@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { isInPopup, isTopmostModal, trapTab } from './modalKeyboard';
+import { isInPopup, isTopmostModal, modalOpener, trapTab } from './modalKeyboard';
 import closeIcon from '../assets/pacs/icons/close-inactive.png';
 
 type ModalProps = {
@@ -22,7 +22,7 @@ const ModalDialog = ({
 }: Omit<ModalProps, 'isOpen'>) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   // Read while rendering: the content may take the focus as soon as it mounts.
-  const [opener] = useState(() => document.activeElement);
+  const [opener] = useState(modalOpener);
 
   const handleClose = useCallback(() => {
     if (onClose) {

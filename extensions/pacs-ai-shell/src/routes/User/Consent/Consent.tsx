@@ -6,8 +6,10 @@ import TopNavigation from '../../../components/TopNavigation';
 import { Error } from '@pacs-ai/extension-core/src/api/dto';
 import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
 import tenantRepository from '@pacs-ai/extension-core/src/api/tenantRepository';
+import { loadCurrentUser } from '@pacs-ai/extension-core/src/service/currentUserLoad';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
 import { AlertContext } from '../../../alerts';
+import { storedToken } from '@pacs-ai/extension-core/src/utils/sessionStore';
 
 function parseHttpsUrl(value: string): URL | undefined {
   try {
@@ -61,38 +63,41 @@ const UserConsentPage = () => {
 
   useEffect(() => {
     const tid = localStorage.getItem('tenantId') || '';
-    const token = localStorage.getItem('sessionToken');
-    if (!token) {
+    if (storedToken.read() === null) {
       navigate(`/login?t=${tid}`, { replace: true });
       return;
     }
 
-    userRepository
-      .GetCurrentUser()
-      .then(userRes => {
-        const user = userRes.data;
-        return tenantRepository
-          .GetTenantInfo()
-          .then(tenantRes => tenantRes.data)
-          .catch(() => undefined)
-          .then(tenantData => {
-            let consentLink = '';
-            const link = tenantData?.onboardingConsentLink;
-            if (link?.trim()) {
-              consentLink = applyConsentLinkPlaceholders(link, user.name ?? '', user.email ?? '');
-            }
-            if (!consentLink.trim()) {
-              consentLink = '';
-            }
-            setConsentIframeSrc(consentLink);
-            setLoadingDocusignIframe(true);
-            document.title = `${t('Informed Consent')} - PACS AI`;
-            setAuthReady(true);
-          });
-      })
-      .catch(() => {
+    const controller = new AbortController();
+
+    loadCurrentUser(
+      () =>
+        Promise.all([
+          userRepository.GetCurrentUser(),
+          tenantRepository.GetTenantInfo().catch(() => null),
+        ]),
+      controller.signal
+    ).then(result => {
+      if (result.outcome === 'signed-out') {
         logoutUser(navigate, tid);
-      });
+      }
+      if (result.outcome !== 'loaded') {
+        return;
+      }
+
+      const [userRes, tenantRes] = result.answers;
+      const user = userRes.data;
+      const link = tenantRes?.data?.onboardingConsentLink;
+      const consentLink = link?.trim()
+        ? applyConsentLinkPlaceholders(link, user.name ?? '', user.email ?? '')
+        : '';
+      setConsentIframeSrc(consentLink);
+      setLoadingDocusignIframe(true);
+      document.title = `${t('Informed Consent')} - PACS AI`;
+      setAuthReady(true);
+    });
+
+    return () => controller.abort();
   }, [navigate, t]);
 
   /**

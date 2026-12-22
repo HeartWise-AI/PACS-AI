@@ -1,30 +1,42 @@
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useContext, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { Button, Input, Typography } from '@pacs-ai/ui';
+import { Typography } from '@pacs-ai/ui';
 import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
 import loginBG from '../../assets/pacs/bg/login-bg.png';
 import { AlertContext } from '../../alerts';
-import { Error } from '@pacs-ai/extension-core/src/api/dto';
-import { logoutUser, navigateAfterAuth } from '@pacs-ai/extension-core/src/service/userService';
+import ChangePasswordForm from '../../components/ChangePasswordForm';
+import type { UserResponse } from '@pacs-ai/extension-core/src/api/userDTO';
+import { page } from '@pacs-ai/extension-core/src/service/leavePage';
+import { getPolicyAcceptanceURL } from '@pacs-ai/extension-core/src/service/policyAcceptanceSession';
+import { navigateAfterAuth } from '@pacs-ai/extension-core/src/service/userService';
 
 const ChangePasswordPage = () => {
-  const { t } = useTranslation();
+  const { t } = useTranslation('Settings');
+  const { t: tOnboarding } = useTranslation('Onboarding');
   const showAlert = useContext(AlertContext);
-  const [isChangingPassword, setIsChangingPassword] = useState(false);
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const navigate = useNavigate();
-  const tenantId = localStorage.getItem('tenantId') || '';
+
+  const mountedRef = useRef(true);
+
+  const continueOnboarding = async (user: UserResponse) => {
+    // The user may leave this page while the next step is looked up.
+    await navigateAfterAuth((...to: Parameters<typeof navigate>) => {
+      if (mountedRef.current) {
+        navigate(...to);
+      }
+    }, user);
+  };
 
   useEffect(() => {
+    mountedRef.current = true;
     const fetchCurrentUser = async () => {
       try {
         const response = await userRepository.GetCurrentUser();
 
         // already verified? leave the change-password page and continue onboarding/worklist
-        if (response.data.isEmailVerified) {
-          navigateAfterAuth(navigate, response.data);
+        if (mountedRef.current && response.data.isEmailVerified) {
+          await continueOnboarding(response.data);
         }
       } catch (error) {
         console.error(error);
@@ -32,75 +44,31 @@ const ChangePasswordPage = () => {
     };
 
     fetchCurrentUser();
+    return () => {
+      mountedRef.current = false;
+    };
   }, [userRepository]);
 
-  /**
-   * Change Password
-   */
-  const changePassword = e => {
-    e.preventDefault();
-    setIsChangingPassword(true);
-
-    // validate the new password
-    const passwordErrors = validatePassword(newPassword);
-    const hasErrors = Object.values(passwordErrors).some(error => error);
-
-    if (hasErrors) {
-      setIsChangingPassword(false);
-      showAlert(
-        Object.values(passwordErrors)
-          .filter(error => error)
-          .join(', '),
-        'error'
-      );
-      return;
+  // The change also verifies the e-mail address: go on to the next onboarding step.
+  const handleChanged = async () => {
+    showAlert(
+      t('Your password has been changed. Your other sessions have been signed out.'),
+      'success'
+    );
+    try {
+      const response = await userRepository.GetCurrentUser();
+      if (mountedRef.current) {
+        await continueOnboarding(response.data);
+      }
+    } catch (error) {
+      void error;
+      if (mountedRef.current && !page.leaving) {
+        // Not past the onboarding steps: this page asks again which are left.
+        navigate(getPolicyAcceptanceURL(), { replace: true });
+      }
     }
-
-    if (newPassword !== confirmNewPassword) {
-      setIsChangingPassword(false);
-      showAlert(`Password doesn't match`, 'error');
-      return;
-    }
-
-    userRepository
-      .UpdatePassword({
-        newPassword,
-      })
-      .then(async response => {
-        setIsChangingPassword(false);
-        showAlert(response.message, 'success');
-        // re-fetch the user (email is now verified) and route to the next onboarding step
-        try {
-          const userResponse = await userRepository.GetCurrentUser();
-          await navigateAfterAuth(navigate, userResponse.data);
-        } catch {
-          navigate(`/`);
-        }
-      })
-      .catch(error => {
-        setIsChangingPassword(false);
-        if (error.errorCode === Error.UNAUTHORIZED_ACCESS) {
-          setTimeout(() => {
-            logoutUser(navigate, tenantId);
-          }, 3000);
-        }
-
-        showAlert(error.message, 'error');
-      });
   };
 
-  // Check if password is valid
-  const validatePassword = value => {
-    return {
-      required: !value && 'Password is required',
-      minLength: value.length < 8 && 'Minimum 8 characters required',
-      hasUpperCase: !/[A-Z]/.test(value) && 'At least one uppercase letter required',
-      hasLowerCase: !/[a-z]/.test(value) && 'At least one lowercase letter required',
-      hasNumber: !/\d/.test(value) && 'At least one number required',
-      hasSpecialChar:
-        !/[!@#$%^&*()_+={};:'"|,.<>?]+/.test(value) && 'At least one special character required',
-    };
-  };
   return (
     <div className="relative mx-0 grid h-screen w-screen grid-cols-12">
       <div className="col-span-12 bg-[#151815] p-10 sm:col-span-8 md:col-span-5 xl:col-span-4">
@@ -117,38 +85,21 @@ const ChangePasswordPage = () => {
               variant="body"
               className="mb-5 text-white text-opacity-70"
             >
-              {t('Please change your default password to continue.')}
+              {t(
+                'Enter the password you were sent by e-mail as your current password, then choose a new one.'
+              )}
             </Typography>
-            <Input
-              placeholder="New Password"
-              autoFocus
-              id="newPassword"
-              className="mb-4 w-full"
-              type="password"
-              onChange={e => setNewPassword(e.target.value)}
+            <ChangePasswordForm
+              buttonClassName="h-[51px] w-full rounded-lg !px-0"
+              onChanged={handleChanged}
             />
-            <Input
-              placeholder="Confirm New Password"
-              autoFocus
-              id="confirmNewPassword"
-              className="mb-4 w-full"
-              type="password"
-              onChange={e => setConfirmNewPassword(e.target.value)}
-            />
-            <Button
-              disabled={isChangingPassword}
-              className="h-[51px] w-full rounded-lg !px-0"
-              onClick={changePassword}
-            >
-              {isChangingPassword ? '...' : 'Confirm'}
-            </Button>
           </div>
           <div>
             <Typography
               variant="body"
               className="text-center font-light text-white text-opacity-70"
             >
-              {t('© 2026 PACS AI. All rights reserved.')}
+              {tOnboarding('© 2026 PACS AI. All rights reserved.')}
             </Typography>
           </div>
         </div>

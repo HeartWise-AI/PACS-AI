@@ -3,15 +3,19 @@ import pacsAPIAxios from './pacsAPIAxios';
 import { handleAccountSuspendedError } from './service/accountAccessSession';
 import { handlePolicyAcceptanceRequiredError } from './service/policyAcceptanceSession';
 import { handleSessionExpiredError } from './service/sessionExpirySession';
+import { storeSession } from './service/pageSession';
+import { clearAuthenticatedSession } from './utils/authenticatedSession';
 
 jest.mock('axios');
 jest.mock('./service/accountAccessSession', () => ({
+  ...jest.requireActual('./service/accountAccessSession'),
   handleAccountSuspendedError: jest.fn(),
 }));
 jest.mock('./service/policyAcceptanceSession', () => ({
   handlePolicyAcceptanceRequiredError: jest.fn(),
 }));
 jest.mock('./service/sessionExpirySession', () => ({
+  ...jest.requireActual('./service/sessionExpirySession'),
   handleSessionExpiredError: jest.fn(),
 }));
 
@@ -32,7 +36,7 @@ describe('PACS API client interceptors', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    localStorage.setItem('sessionToken', 'session-token');
+    storeSession('session-token');
     mockedAxios.create.mockReturnValue({
       interceptors: {
         request: { use: requestInterceptorUse },
@@ -45,15 +49,12 @@ describe('PACS API client interceptors', () => {
     localStorage.clear();
   });
 
-  test('keeps the bearer configuration and installs the response interceptor', () => {
+  test('installs the interceptors', () => {
     pacsAPIAxios();
 
+    // The token is not a default of the client: every request gets the current one.
     expect(mockedAxios.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        headers: expect.objectContaining({
-          Authorization: 'Bearer session-token',
-        }),
-      })
+      expect.objectContaining({ headers: { 'Content-Type': 'application/json' } })
     );
     expect(requestInterceptorUse).toHaveBeenCalledTimes(1);
     expect(responseInterceptorUse).toHaveBeenCalledTimes(1);
@@ -61,7 +62,7 @@ describe('PACS API client interceptors', () => {
 
   test('uses the latest bearer token when a request is sent', () => {
     pacsAPIAxios();
-    localStorage.setItem('sessionToken', 'refreshed-session-token');
+    storeSession('refreshed-session-token');
     const requestHandler = requestInterceptorUse.mock.calls[0][0];
 
     const config = requestHandler({
@@ -73,7 +74,7 @@ describe('PACS API client interceptors', () => {
 
   test('does not reuse a bearer token after the session is cleared', () => {
     pacsAPIAxios();
-    localStorage.removeItem('sessionToken');
+    clearAuthenticatedSession();
     const requestHandler = requestInterceptorUse.mock.calls[0][0];
 
     const config = requestHandler({

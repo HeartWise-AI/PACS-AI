@@ -1,5 +1,9 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
+import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
+import { storeSession } from '@pacs-ai/extension-core/src/service/pageSession';
+import { clearAuthenticatedSession } from '@pacs-ai/extension-core/src/utils/authenticatedSession';
 import LoginPage from './Login';
 
 const mockNavigate = jest.fn();
@@ -163,6 +167,7 @@ describe('LoginPage adaptive challenge', () => {
     mockLocationSearch = '?t=tenant-a&code=invite-code&email=invited%40example.org';
     mockTurnstileStatus = null;
     process.env.APP_PUBLIC_TURNSTILE_SITE_KEY = 'test-site-key';
+    clearAuthenticatedSession();
     localStorage.clear();
     mockGetPublicTenant.mockResolvedValue({
       data: { id: 'tenant-a', name: 'Tenant A', onboardingEnableRegistration: true },
@@ -275,6 +280,83 @@ describe('LoginPage adaptive challenge', () => {
       '/'
     );
     expect((container.querySelector('#password') as HTMLInputElement).value).toBe('');
+  });
+
+  it('asks for the current user only with a session, and ends only the one it asked about', async () => {
+    expect(mockGetCurrentUser).not.toHaveBeenCalled();
+    const openWith = async (answer: () => Promise<unknown>) => {
+      act(() => root.unmount());
+      storeSession('stored-token');
+      mockGetCurrentUser.mockImplementation(answer);
+      root = createRoot(container);
+      await act(async () => {
+        root.render(React.createElement(LoginPage));
+      });
+      await flushPromises();
+    };
+
+    await openWith(() => Promise.resolve({ success: false }));
+    expect(mockGetCurrentUser).toHaveBeenCalled();
+    expect(localStorage.getItem('sessionToken')).toBeNull();
+
+    await openWith(() => {
+      localStorage.setItem('sessionToken', 'of-another-tab');
+      return Promise.resolve({ success: false });
+    });
+    expect(localStorage.getItem('sessionToken')).toBe('of-another-tab');
+  });
+
+  it.each([
+    ['cannot be loaded', () => Promise.reject(new Error('unavailable'))],
+    ['is empty', () => Promise.resolve({ success: false })],
+  ])('keeps the session of another tab when the user of a login %s', async (_name, answer) => {
+    mockLogin.mockResolvedValue({ success: true, data: { sessionToken: 'login-token' } });
+    mockGetCurrentUser.mockImplementation(() => {
+      expect(localStorage.getItem('sessionToken')).toBe('login-token');
+      localStorage.setItem('sessionToken', 'of-another-tab');
+      return answer();
+    });
+    fillCredentials();
+    submit(container.querySelector('form') as HTMLFormElement);
+    await flushPromises();
+    expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('sessionToken')).toBe('of-another-tab');
+  });
+
+  it('a refused login keeps the session of another tab', async () => {
+    localStorage.setItem('sessionToken', 'of-another-tab');
+    mockLogin.mockRejectedValue({
+      success: false,
+      status: 403,
+      errorCode: 'FIREBASE_AUTH_EMAIL_NOT_VERIFIED',
+    });
+    fillCredentials();
+    submit(container.querySelector('form') as HTMLFormElement);
+    await flushPromises();
+    expect(mockLogin).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('sessionToken')).toBe('of-another-tab');
+  });
+
+  it('a refused password reset signs nobody out', async () => {
+    localStorage.setItem('sessionToken', 'of-another-tab');
+    (userRepository.ForgotPassword as jest.Mock).mockRejectedValue({
+      errorCode: 'UNAUTHORIZED_ACCESS',
+      message: 'Refused.',
+    });
+    const button = (text: string) =>
+      Array.from(container.querySelectorAll('button')).find(
+        ({ textContent }) => textContent === text
+      ) as HTMLButtonElement;
+    act(() => button('Forgot Password?').click());
+    jest.useFakeTimers();
+    act(() => button('Reset Password').click());
+    await flushPromises();
+    act(() => {
+      jest.advanceTimersByTime(10_000);
+    });
+    expect(mockShowAlert).toHaveBeenCalledWith('Refused.', 'error');
+    expect(logoutUser).not.toHaveBeenCalled();
+    expect(localStorage.getItem('sessionToken')).toBe('of-another-tab');
   });
 
   it('keeps the login page available when public metadata responses omit data', async () => {
@@ -434,6 +516,26 @@ describe('LoginPage adaptive challenge', () => {
     expect(mockShowAlert).toHaveBeenCalledWith(
       'Login is temporarily unavailable. Please try again later.',
       'error'
+    );
+  });
+
+  it('says that the password was changed when that ended the session', async () => {
+    act(() => root.unmount());
+    mockLocationSearch = '?t=tenant-a&reason=password_changed';
+    root = createRoot(container);
+
+    await act(async () => {
+      root.render(React.createElement(LoginPage));
+    });
+    await flushPromises();
+
+    expect(mockShowAlert).toHaveBeenCalledWith(
+      'Your password was changed. Please sign in again.',
+      'success'
+    );
+    expect(mockNavigate).toHaveBeenCalledWith(
+      { pathname: '/login', search: '?t=tenant-a' },
+      { replace: true }
     );
   });
 

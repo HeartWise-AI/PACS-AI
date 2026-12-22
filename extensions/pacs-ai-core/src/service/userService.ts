@@ -2,8 +2,17 @@ import tenantRepository from '../api/tenantRepository';
 import userRepository from '../api/userRepository';
 import type { UserResponse } from '../api/userDTO';
 import { clearUserAccess } from '../access/userAccessService';
-import { clearAuthenticatedSession } from '../utils/authenticatedSession';
+import { clearSessionIfStored, dropSessionState } from '../utils/authenticatedSession';
+import { storedToken } from '../utils/sessionStore';
 import { getPendingAccountSuspendedLoginURL } from './accountAccessSession';
+import { leaveTo, page } from './leavePage';
+import {
+  checkStoredSession,
+  getPageToken,
+  hasReplacedSession,
+  isPageSessionStored,
+  leaveForStoredSession,
+} from './pageSession';
 import { getPolicyAcceptanceURL } from './policyAcceptanceSession';
 import { getPendingSessionExpiredLoginURL } from './sessionExpirySession';
 import { isSigningOut, signOut } from './signOut';
@@ -18,24 +27,36 @@ import { isSigningOut, signOut } from './signOut';
  * instead of flashing through `/` first.
  */
 export const navigateAfterAuth = async (navigate, user: UserResponse, destination = '/') => {
+  /** Only for the session the user was loaded for: another tab may have changed it. */
+  const go = (url: string) => {
+    if (!isPageSessionStored()) {
+      return;
+    }
+    if (hasReplacedSession()) {
+      // A full page load drops what this document keeps of the previous user.
+      leaveTo(url);
+    } else {
+      navigate(url, { replace: true });
+    }
+  };
   // A new sign-in may be a different account: drop the previous user's permissions.
   clearUserAccess();
   // Admin-created users who have not verified their email must set a password first.
   if (!user.isEmailVerified && user.isAdminCreated) {
-    navigate('/change-password', { replace: true });
+    go('/change-password');
     return;
   }
 
   try {
     const policyStatus = await userRepository.GetPolicyStatus();
     if (policyStatus.data.acceptanceRequired) {
-      navigate(getPolicyAcceptanceURL(destination), { replace: true });
+      go(getPolicyAcceptanceURL(destination));
       return;
     }
   } catch (error) {
     void error;
     // The policy page provides a safe retry path when status cannot be loaded.
-    navigate(getPolicyAcceptanceURL(destination), { replace: true });
+    go(getPolicyAcceptanceURL(destination));
     return;
   }
 
@@ -53,54 +74,61 @@ export const navigateAfterAuth = async (navigate, user: UserResponse, destinatio
       // if tenant settings cannot be loaded, keep default (redirect) for safety
     }
     if (consentRequired) {
-      navigate('/user/consent', { replace: true });
+      go('/user/consent');
       return;
     }
   }
 
-  navigate(destination, { replace: true });
+  go(destination);
 };
 
 /**
  * Signs the user out. When they asked for it (`forcedLogout` false), the server
  * session is ended first; a forced logout follows a 401, so there is none left.
+ * Always a full page load (`navigate` is not used): nothing of the user stays in memory.
  */
-export const logoutUser = (navigate, tenantId, forcedLogout = true): Promise<void> | void => {
-  if (isSigningOut()) {
+export const logoutUser = (_navigate, tenantId, forcedLogout = true): Promise<void> | void => {
+  if (isSigningOut() || page.leaving) {
     // A second click, or a request refused meanwhile. Leaving the page now would
     // abort the call that ends the session.
     return;
   }
-  const token = forcedLogout ? null : localStorage.getItem('sessionToken');
-  if (!token) {
-    leaveSession(navigate, tenantId, forcedLogout);
+  if (forcedLogout) {
+    if (storedToken.read() === undefined) {
+      // Not known whether the session is over; only the user signs out then.
+      return;
+    }
+  } else {
+    // A page of a session that another tab replaced is left, that session is not ended.
+    checkStoredSession();
+    if (page.leaving) {
+      return;
+    }
+  }
+  // Only the session this page works with: a later one belongs to someone signed in since.
+  const token = getPageToken();
+  if (forcedLogout || !token) {
+    leaveSession(token, tenantId);
     return;
   }
-  return signOut(token, () => leaveSession(navigate, tenantId, forcedLogout));
+  return signOut(token, () => leaveSession(token, tenantId));
 };
 
-const leaveSession = (navigate, tenantId, forcedLogout: boolean) => {
-  clearAuthenticatedSession();
-
-  const suspendedLoginURL = getPendingAccountSuspendedLoginURL();
-  if (suspendedLoginURL) {
-    // The API interceptor already initiated this redirect. Replacing with the same URL
-    // prevents generic request handlers from overwriting the suspension reason.
-    window.location.replace(suspendedLoginURL);
+const leaveSession = (token: string | null, tenantId) => {
+  const stored = storedToken.read();
+  if (stored && stored !== token) {
+    // Another tab has signed in since: that session stays.
+    leaveForStoredSession();
     return;
   }
-
-  const expiredSessionLoginURL = getPendingSessionExpiredLoginURL();
-  if (expiredSessionLoginURL) {
-    window.location.replace(expiredSessionLoginURL);
-    return;
+  if (!clearSessionIfStored(token)) {
+    // Nothing stored, or a storage that is blocked: the page is left all the same.
+    dropSessionState();
   }
 
-  if (forcedLogout) {
-    // if unauthorized user error, redirect to login page using window.location.href to clear the cache and state, and avoid re-rendering
-    window.location.href = `/login?t=${tenantId}`;
-  } else {
-    // redirect to login page
-    navigate(`/login?t=${tenantId}`);
-  }
+  // The interceptor or another tab stored why the session ended. Without a session
+  // here, what is stored is about someone else.
+  const reasonURL =
+    token && (getPendingAccountSuspendedLoginURL() ?? getPendingSessionExpiredLoginURL());
+  leaveTo(reasonURL || `/login?t=${encodeURIComponent(tenantId ?? '')}`);
 };

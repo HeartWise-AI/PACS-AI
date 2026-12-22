@@ -4,6 +4,8 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import orchestratorRepository from '@pacs-ai/extension-core/src/api/orchestratorRepository';
 import inferenceRepository from '@pacs-ai/extension-core/src/api/inferenceRepository';
+import { storeSession } from '@pacs-ai/extension-core/src/service/pageSession';
+import { clearAuthenticatedSession } from '@pacs-ai/extension-core/src/utils/authenticatedSession';
 import { HandoffSignIn } from './HandoffPage';
 import { pacsAiSessionService } from '@pacs-ai/extension-core/src/services/PacsAiSessionService';
 import pacsAPIAxios from '@pacs-ai/extension-core/src/pacsAPIAxios';
@@ -270,12 +272,13 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.restoreAllMocks();
+  clearAuthenticatedSession();
   localStorage.clear();
   sessionStorage.clear();
 });
 
 test('a handoff link does not replace the signed-in session when this browser did not start it', async () => {
-  localStorage.setItem('sessionToken', VICTIM_SESSION);
+  storeSession(VICTIM_SESSION);
   localStorage.setItem('tenantId', VICTIM_TENANT);
   storageWrites.length = 0;
   storageRemovals.length = 0;

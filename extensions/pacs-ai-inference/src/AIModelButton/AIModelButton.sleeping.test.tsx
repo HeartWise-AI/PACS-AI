@@ -234,4 +234,147 @@ describe('AIModelButton sleeping models', () => {
     expect(results.startManagedRun).not.toHaveBeenCalled();
     expect(getWakingModels()).toHaveLength(0);
   });
+
+  describe('a model whose power changes elsewhere', () => {
+    const list = (power: string) => ({ data: [{ ...sleepingMedGemma, state: undefined, power }] });
+    const pass = (ms: number) =>
+      act(async () => {
+        await jest.advanceTimersByTimeAsync(ms);
+      });
+
+    test.each(['waking', 'idle_stopping'])(
+      '%s: is asked again until it has changed, then no more',
+      async power => {
+        getModels.mockResolvedValue(list(power));
+        await mountAndOpen();
+        expect(getModels).toHaveBeenCalledTimes(1);
+        expect(all('[data-testid="ai-menu-choose-series"]')).toHaveLength(0);
+        await pass(4_900);
+        expect(getModels).toHaveBeenCalledTimes(1);
+        await pass(100);
+        expect(getModels).toHaveBeenCalledTimes(2);
+        getModels.mockResolvedValue(list('running'));
+        await pass(5_000);
+        expect(getModels).toHaveBeenCalledTimes(3);
+        expect(all('[data-testid="ai-menu-choose-series"]')).toHaveLength(1);
+        await pass(60_000);
+        expect(getModels).toHaveBeenCalledTimes(3);
+        expect(wake).not.toHaveBeenCalled();
+      }
+    );
+
+    test('is not asked again once the menu is closed', async () => {
+      getModels.mockResolvedValue(list('waking'));
+      await mountAndOpen();
+      await act(async () => {
+        fireEvent.click(all('[data-tour-id="ai-model-button"]')[0]);
+      });
+      await pass(60_000);
+      expect(getModels).toHaveBeenCalledTimes(1);
+    });
+
+    test.each(['sleeping', 'running', 'unavailable'])(
+      '%s: no request while the menu stays open',
+      async power => {
+        getModels.mockResolvedValue(list(power));
+        await mountAndOpen();
+        await pass(60_000);
+        expect(getModels).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    const setVisibility = (state: string) =>
+      act(async () => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    afterEach(() => {
+      delete (document as unknown as Record<string, unknown>).visibilityState;
+    });
+
+    test('a model that never changes is not followed for ever', async () => {
+      getModels.mockResolvedValue(list('waking'));
+      await mountAndOpen();
+      await pass(6 * 60_000);
+      const calls = getModels.mock.calls.length;
+      expect(calls).toBeGreaterThan(60);
+      await pass(30 * 60_000);
+      expect(getModels).toHaveBeenCalledTimes(calls);
+    });
+
+    test('is asked less and less often while the reads fail, then at the usual pace', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      getModels.mockResolvedValueOnce(list('waking'));
+      await mountAndOpen();
+      getModels.mockRejectedValue(new Error('502'));
+      await pass(5_000);
+      expect(getModels).toHaveBeenCalledTimes(2);
+      await pass(9_900);
+      expect(getModels).toHaveBeenCalledTimes(2);
+      await pass(100);
+      expect(getModels).toHaveBeenCalledTimes(3);
+      getModels.mockResolvedValue(list('waking'));
+      await pass(20_000);
+      expect(getModels).toHaveBeenCalledTimes(4);
+      await pass(5_000);
+      expect(getModels).toHaveBeenCalledTimes(5);
+      warn.mockRestore();
+    });
+
+    test('is not asked while the tab is hidden, and at once when it is shown again', async () => {
+      getModels.mockResolvedValue(list('waking'));
+      await mountAndOpen();
+      await setVisibility('hidden');
+      await pass(60_000);
+      expect(getModels).toHaveBeenCalledTimes(1);
+      await setVisibility('visible');
+      expect(getModels).toHaveBeenCalledTimes(2);
+      await pass(5_000);
+      expect(getModels).toHaveBeenCalledTimes(3);
+    });
+
+    test('is not asked for a model the menu does not show', async () => {
+      getModels.mockResolvedValue({
+        data: [
+          sleepingMedGemma,
+          {
+            ...sleepingMedGemma,
+            modelId: 'other',
+            registrationId: 'reg-other',
+            modelName: 'Other',
+            containerId: 'c-other',
+            containerName: 'other',
+            supportedDicomModalities: ['US'],
+            state: 'waking',
+          },
+        ],
+      });
+      await mountAndOpen();
+      await pass(60_000);
+      expect(getModels).toHaveBeenCalledTimes(1);
+    });
+
+    test('is read once per interval while this tab wakes the model', async () => {
+      await mountAndOpen();
+      await act(async () => {
+        fireEvent.click(all('[data-testid="ai-menu-wake"]')[0]);
+      });
+      getModels.mockResolvedValue(list('waking'));
+      await pass(2_000);
+      await act(async () => {
+        fireEvent.click(all('[data-tour-id="ai-model-button"]')[0]);
+      });
+      const calls = getModels.mock.calls.length;
+      await pass(10_000);
+      expect(getModels).toHaveBeenCalledTimes(calls + 2);
+    });
+
+    test('is not asked once the viewer is left', async () => {
+      getModels.mockResolvedValue(list('waking'));
+      await mountAndOpen();
+      renderer.unmount();
+      await pass(60_000);
+      expect(getModels).toHaveBeenCalledTimes(1);
+    });
+  });
 });

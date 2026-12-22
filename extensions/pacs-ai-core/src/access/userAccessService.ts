@@ -1,5 +1,6 @@
 import userRepository from '../api/userRepository';
 import { onAuthenticatedSessionCleared } from '../utils/authenticatedSession';
+import { storedToken } from '../utils/sessionStore';
 import { accessForRole, normalizeUserAccess, type UserAccess } from './permissions';
 
 /**
@@ -20,7 +21,15 @@ export const FALLBACK_RETRY_MS = 30_000;
 let fallbackLoadedAt = 0;
 let pending: Promise<UserAccess | null> | null = null;
 let generation = 0;
+/** The session `current` or `pending` belongs to. */
+let loadedToken: string | null = null;
 const listeners = new Set<Listener>();
+
+/** The stored session. While it cannot be read, the known one stays. */
+function getSessionToken(): string | null {
+  const stored = storedToken.read();
+  return stored === undefined ? loadedToken : stored;
+}
 
 function publish(access: UserAccess | null, fallback = false): void {
   current = access;
@@ -57,26 +66,35 @@ function fallbackExpired(): boolean {
 }
 
 export function getCachedUserAccess(): UserAccess | null {
-  return current;
+  return getSessionToken() === loadedToken ? current : null;
 }
 
 /** Returns cached access, loading it the first time (or after `refresh`). */
 export function loadUserAccess(options?: { refresh?: boolean }): Promise<UserAccess | null> {
-  if (!options?.refresh) {
-    if (current && !fallbackExpired()) {
-      return Promise.resolve(current);
-    }
+  const token = getSessionToken();
+  if (!options?.refresh && token === loadedToken) {
+    // Access that is being loaded again is not served from the cache meanwhile.
     if (pending) {
       return pending;
     }
+    if (current && !fallbackExpired()) {
+      return Promise.resolve(current);
+    }
+  }
+  if (token !== loadedToken) {
+    // Before the new token is recorded: the old access must not pass for its own.
+    clearUserAccess();
+    loadedToken = token;
   }
   const requestGeneration = ++generation;
   const request = fetchAccess().then(({ access, fallback }) => {
-    if (requestGeneration === generation) {
-      pending = null;
-      publish(access, fallback);
+    if (requestGeneration !== generation) {
+      // Cleared or asked again meanwhile: this answer is of the past.
+      return token === loadedToken ? (pending ?? current) : null;
     }
-    return access;
+    pending = null;
+    publish(getSessionToken() === token ? access : null, fallback);
+    return current;
   });
   pending = request;
   return request;
@@ -92,6 +110,7 @@ export function subscribeUserAccess(listener: Listener): () => void {
 export function clearUserAccess(): void {
   generation += 1;
   pending = null;
+  loadedToken = null;
   publish(null);
 }
 

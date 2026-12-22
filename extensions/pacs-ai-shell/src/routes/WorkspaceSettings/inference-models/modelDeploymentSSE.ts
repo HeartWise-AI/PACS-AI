@@ -1,3 +1,4 @@
+import { getRequestToken } from '@pacs-ai/extension-core/src/service/pageSession';
 import type { InferenceModelDeploymentEvent } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import {
   createServerSentEventParser,
@@ -52,7 +53,7 @@ export class ModelDeploymentSSEError extends Error {
 }
 
 function defaultAuthorizationHeader(): Record<string, string> | undefined {
-  const token = localStorage.getItem('sessionToken');
+  const token = getRequestToken();
   return token ? { Authorization: `Bearer ${token}` } : undefined;
 }
 

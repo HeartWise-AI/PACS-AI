@@ -3,6 +3,7 @@ import PacsAiStudyContextService, {
   initialStudyContextState,
   pacsAiStudyContextService,
 } from './PacsAiStudyContextService';
+import { clearAuthenticatedSession } from '../utils/authenticatedSession';
 import useStudyContext from '../hooks/useStudyContext';
 
 describe('pacsAiStudyContextService', () => {
@@ -11,6 +12,15 @@ describe('pacsAiStudyContextService', () => {
   test('registers as an OHIF service returning the shared instance', () => {
     expect(PacsAiStudyContextService.REGISTRATION.name).toBe('pacsAiStudyContextService');
     expect(PacsAiStudyContextService.REGISTRATION.create()).toBe(pacsAiStudyContextService);
+  });
+
+  test('forgets the patient when the session is cleared', () => {
+    pacsAiStudyContextService.setSelectedModalities({
+      'study-1': { modality: 'XA', displaySets: [] },
+    });
+    pacsAiStudyContextService.setPatientInfo({ PatientID: 'P1', PatientName: 'Doe^J' });
+    clearAuthenticatedSession();
+    expect(pacsAiStudyContextService.getState()).toEqual(initialStudyContextState);
   });
 
   test('stores the study context and notifies subscribers only on change', () => {

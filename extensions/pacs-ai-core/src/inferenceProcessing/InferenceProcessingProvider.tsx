@@ -47,6 +47,7 @@ import {
   NOTIFICATION_PREFERENCES_CHANGED_EVENT,
   type NotificationPreferencesChangedDetail,
 } from './notificationPreferences';
+import { storedToken } from '../utils/sessionStore';
 
 const RECENT_LIMIT = 20;
 // A toast stays up for five seconds. A lookup answered within this window
@@ -240,8 +241,7 @@ function InferenceProcessingProvider({ children }: { children: React.ReactNode }
     let cancelled = false;
 
     async function resolveAuth() {
-      const token = localStorage.getItem('sessionToken');
-      if (!token) {
+      if (!storedToken.read()) {
         if (!cancelled) {
           authenticatedIdentityRef.current = null;
           preferencesIdentityRef.current = null;

@@ -77,8 +77,8 @@ export interface StudyProcessingRESTRepository {
   reprocessStudy(studyInstanceUID: string): Promise<CreatedStudyProcessingRun>;
   reprocessStudies(studyInstanceUIDs: string[]): Promise<BulkStudyReprocessResponse>;
   // Cancels the models of the run that have not started computing and
-  // returns the run as it then is. Rejects with status 409 when every
-  // remaining model is already computing.
+  // returns the run as it then is. Rejects with status 409 when nothing
+  // of the run can be cancelled any more.
   cancelProcessingRun(runId: string): Promise<ProcessingRun>;
 }
 
@@ -225,7 +225,7 @@ function safeCancelRESTError(error: unknown): StudyProcessingRESTError {
     401: 'Authentication is required to cancel this analysis.',
     403: 'You do not have permission to cancel this analysis.',
     404: 'The analysis was not found.',
-    409: 'The analysis is already computing and can no longer be cancelled.',
+    409: 'This analysis can no longer be cancelled.',
     500: 'The processing service could not cancel the analysis.',
     503: 'The processing service is temporarily unavailable.',
   };

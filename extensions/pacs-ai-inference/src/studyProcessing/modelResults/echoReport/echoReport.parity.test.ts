@@ -4,6 +4,21 @@
 import cases from './__fixtures__/parityCases.json';
 import thresholds from './echo_report_thresholds.json';
 import { buildReport } from './echoReport';
+import { withNamedClassPercentages, type EnginePercentage } from './__fixtures__/enginePercentages';
+
+const PAN_ECHO_LA: EnginePercentage = {
+  concept: 'laSize',
+  en: 'Moderate or severe LA enlargement',
+  fr: 'Dilatation OG modérée ou sévère',
+  engine: 90,
+  viewer: 70,
+};
+// The only cases where the viewer does not say what the Python engine says. None of EchoAlign:
+// its percentages are those of the engine.
+const ENGINE_PERCENTAGES: Record<string, EnginePercentage[]> = {
+  'panecho-positive-sr-tavi': [PAN_ECHO_LA],
+  'panecho-positive-no-sr': [PAN_ECHO_LA],
+};
 
 // JSON round trip drops undefined fields, as the Python output has no undefined.
 function normalise(value: unknown): unknown {
@@ -29,7 +44,7 @@ describe('echo report parity with the Python engine', () => {
     }
   });
 
-  it.each((cases as { name: string }[]).map(c => [c.name, c]))('%s', (_name, testCase) => {
+  it.each((cases as { name: string }[]).map(c => [c.name, c] as const))('%s', (name, testCase) => {
     const c = testCase as unknown as {
       model: string | null;
       result: unknown;
@@ -38,6 +53,7 @@ describe('echo report parity with the Python engine', () => {
       expected: unknown;
     };
     const actual = buildReport(c.model, c.result, c.measured, c.sex);
-    expect(stripNulls(normalise(actual))).toEqual(stripNulls(normalise(c.expected)));
+    const expected = withNamedClassPercentages(c.expected, ENGINE_PERCENTAGES[name] ?? []);
+    expect(stripNulls(normalise(actual))).toEqual(stripNulls(normalise(expected)));
   });
 });

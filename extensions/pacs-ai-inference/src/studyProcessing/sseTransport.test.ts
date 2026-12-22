@@ -1,3 +1,6 @@
+import { page } from '@pacs-ai/extension-core/src/service/leavePage';
+import { storeSession } from '@pacs-ai/extension-core/src/service/pageSession';
+import { clearAuthenticatedSession } from '@pacs-ai/extension-core/src/utils/authenticatedSession';
 import type { WorklistStudyStatusEventDTO } from '@pacs-ai/extension-core/src/studyProcessing/restDTO';
 import { mapWorklistStudyStatusEvent } from '@pacs-ai/extension-core/src/studyProcessing/restMapper';
 import { WORKLIST_STUDY_STATUS_EVENT } from './sseParser';
@@ -79,11 +82,12 @@ function encodeEvent(payload: unknown = eventPayload): string {
 
 describe('study processing SSE transport', () => {
   afterEach(() => {
+    clearAuthenticatedSession();
     localStorage.clear();
   });
 
   it('opens the configured endpoint with the existing bearer token', async () => {
-    localStorage.setItem('sessionToken', 'frontend-session-token');
+    storeSession('frontend-session-token');
     const { response } = createResponse([]);
     const fetchImplementation = jest.fn().mockResolvedValue(response);
     const onOpen = jest.fn();
@@ -212,4 +216,22 @@ describe('study processing SSE transport', () => {
       message: 'The live processing update stream was unavailable.',
     });
   });
+});
+
+test('is never opened with the session that another tab stored', async () => {
+  const reload = jest.spyOn(page, 'reload').mockImplementation(() => undefined);
+  const fetchImplementation = jest.fn();
+  page.leaving = false;
+  storeSession('token-1');
+  localStorage.setItem('sessionToken', 'of-another-tab');
+
+  await expect(
+    streamStudyProcessingEvents({ onEvent: jest.fn(), fetchImplementation })
+  ).rejects.toMatchObject({ status: 401 });
+
+  expect(fetchImplementation).not.toHaveBeenCalled();
+  expect(reload).toHaveBeenCalledTimes(1);
+  page.leaving = false;
+  reload.mockRestore();
+  localStorage.clear();
 });

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useLocation } from 'react-router';
 import { Link } from 'react-router-dom';
-import { Button, Input, Typography } from '@pacs-ai/ui';
+import { Button, Typography } from '@pacs-ai/ui';
 import TopNavigation from '../../components/TopNavigation';
 import copyIcon from '../../assets/pacs/icons/copy-gradient.png';
 import { pacsAiLogoVertical as logoVertical } from '@pacs-ai/theme';
@@ -12,6 +12,7 @@ import { GetTenantInfoResponse } from '@pacs-ai/extension-core/src/api/tenantDTO
 import { Error } from '@pacs-ai/extension-core/src/api/dto';
 import { AlertContext } from '../../alerts';
 import Modal from '../../components/Modal';
+import ChangePasswordForm from '../../components/ChangePasswordForm';
 import tenantRepository from '@pacs-ai/extension-core/src/api/tenantRepository';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
 import { resetTutorialAndNotify } from '@pacs-ai/extension-core/src/service/tutorialService';
@@ -26,9 +27,6 @@ const SettingsPage = () => {
   const [currentUser, setCurrentUser] = useState<Partial<UserResponse>>({});
   const [tenantInfo, setTenantInfo] = useState<Partial<GetTenantInfoResponse>>({});
   const [selectedTab, setSelectedTab] = useState<string>('general');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmNewPassword, setConfirmNewPassword] = useState('');
-  const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [isOpenChangePasswordModal, setIsOpenChangePasswordModal] = useState<boolean>(false);
   const [isOpenResetTutorialModal, setIsOpenResetTutorialModal] = useState<boolean>(false);
   const [isResettingTutorial, setIsResettingTutorial] = useState(false);
@@ -80,53 +78,6 @@ const SettingsPage = () => {
   useEffect(() => {
     fetchImage();
   }, [currentUser.id]);
-
-  // Change password
-  const changePassword = e => {
-    e.preventDefault();
-    setIsChangingPassword(true);
-
-    // validate the new password
-    const passwordErrors = validatePassword(newPassword);
-    const hasErrors = Object.values(passwordErrors).some(error => error);
-
-    if (hasErrors) {
-      setIsChangingPassword(false);
-      showAlert(
-        Object.values(passwordErrors)
-          .filter(error => error)
-          .join(', '),
-        'error'
-      );
-      return;
-    }
-
-    if (newPassword !== confirmNewPassword) {
-      setIsChangingPassword(false);
-      showAlert(`Password doesn't match`, 'error');
-      return;
-    }
-
-    userRepository
-      .UpdatePassword({
-        newPassword,
-      })
-      .then(response => {
-        setIsChangingPassword(false);
-        showAlert(response.message, 'success');
-        setIsOpenChangePasswordModal(false);
-      })
-      .catch(error => {
-        setIsChangingPassword(false);
-        if (error.errorCode === Error.UNAUTHORIZED_ACCESS) {
-          setTimeout(() => {
-            logoutUser(navigate, tenantId);
-          }, 3000);
-        }
-
-        showAlert(error.message, 'error');
-      });
-  };
 
   const CopyToClipboardButton = ({ text }) => {
     const copyToClipboard = () => {
@@ -180,19 +131,6 @@ const SettingsPage = () => {
   // Handle tab change
   const handleTabChange = (tab: string) => {
     setSelectedTab(tab);
-  };
-
-  // Check if password is valid
-  const validatePassword = value => {
-    return {
-      required: !value && 'Password is required',
-      minLength: value.length < 8 && 'Minimum 8 characters required',
-      hasUpperCase: !/[A-Z]/.test(value) && 'At least one uppercase letter required',
-      hasLowerCase: !/[a-z]/.test(value) && 'At least one lowercase letter required',
-      hasNumber: !/\d/.test(value) && 'At least one number required',
-      hasSpecialChar:
-        !/[!@#$%^&*()_+={};:'"|,.<>?]+/.test(value) && 'At least one special character required',
-    };
   };
 
   const resetTutorial = async () => {
@@ -497,30 +435,16 @@ const SettingsPage = () => {
                 </Typography>
 
                 <div className="mt-5">
-                  <Input
-                    id="newPassword"
-                    placeholder={t('New Password')}
-                    className="mb-4 w-full"
-                    type="password"
-                    onChange={e => setNewPassword(e.target.value)}
-                    autoFocus
+                  <ChangePasswordForm
+                    buttonClassName="h-[41px] w-[111px] rounded-lg"
+                    onChanged={() => {
+                      setIsOpenChangePasswordModal(false);
+                      showAlert(
+                        t('Your password has been changed. Your other sessions have been signed out.'),
+                        'success'
+                      );
+                    }}
                   />
-                  <Input
-                    id="confirmNewPassword"
-                    placeholder={t('Confirm New Password')}
-                    className="mb-4 w-full"
-                    type="password"
-                    onChange={e => setConfirmNewPassword(e.target.value)}
-                  />
-                </div>
-                <div className="mt-2 flex w-full justify-end">
-                  <Button
-                    disabled={isChangingPassword}
-                    className="h-[41px] w-[111px] rounded-lg"
-                    onClick={changePassword}
-                  >
-                    {isChangingPassword ? '...' : t('Confirm')}
-                  </Button>
                 </div>
               </div>
             </Modal>

@@ -1,9 +1,17 @@
 import type { AxiosResponse, AxiosError } from 'axios';
 import { object } from 'prop-types';
-import { APIResponse, ErrorAPIResponse } from './dto';
+import { APIResponse, Error, ErrorAPIResponse } from './dto';
 import { createRegistrationAPIError } from './registrationAPIError';
 import { createLoginAPIError } from './loginAPIError';
 import Api from '../pacsAPIAxios';
+import { getRequestToken } from '../service/pageSession';
+import {
+  continueWithChangedSession,
+  duringPasswordChange,
+  leaveAfterPasswordChange,
+} from '../service/passwordChangeSession';
+import { storedToken } from '../utils/sessionStore';
+import { SESSION_ENDED_ERROR_CODE } from '../service/requestSession';
 import {
   AddTenantUserRequest,
   AcceptPoliciesRequest,
@@ -44,6 +52,15 @@ function unwrap<T>(promise: Promise<AxiosResponse<APIResponse<T>>>): Promise<API
       throw response?.data !== undefined ? response.data : object;
     });
 }
+
+/** The error code of a password change that failed before its request was sent. */
+export const PASSWORD_CHANGE_NOT_SENT = 'PASSWORD_CHANGE_NOT_SENT';
+
+/** Longer than any answer takes: a session refused during the change must not stay open. */
+const PASSWORD_CHANGE_TIMEOUT_MS = 60_000;
+/** The API's own texts (UserCommandController). */
+const SESSION_OVER_MESSAGE = 'Unauthorized access.';
+const PASSWORD_CHANGED_MESSAGE = 'Your password was changed. Please sign in again.';
 
 const userRepository = {
   /** Effective permissions and model access of the signed-in user. */
@@ -313,7 +330,9 @@ const userRepository = {
       })
       .catch((error: AxiosError<ErrorAPIResponse>) => {
         const { response } = error;
-        throw response?.data !== undefined ? response.data : object;
+        const body = response?.data;
+        // The status tells a refused session from an outage; null when nothing answered.
+        throw { ...(typeof body === 'object' ? body : {}), status: response?.status ?? null };
       });
   },
   /**
@@ -479,17 +498,45 @@ const userRepository = {
    * @return  {Promise<APIResponse><>>>}
    */
   async UpdatePassword(request: ChangePasswordRequest): Promise<APIResponse<object>> {
-    return Api()
-      .put(`/v1/user/password/update`, request)
-      .then((response: AxiosResponse<APIResponse<object>>) => {
-        const { data } = response;
-
-        return data;
-      })
-      .catch((error: AxiosError<ErrorAPIResponse>) => {
-        const { response } = error;
-        throw response?.data !== undefined ? response.data : object;
-      });
+    if (storedToken.read() === undefined) {
+      // Blocked storage: nothing is sent, so the password is certainly unchanged.
+      throw { success: false, message: '', errorCode: PASSWORD_CHANGE_NOT_SENT };
+    }
+    // The client sends with this token or not at all.
+    const sentToken = getRequestToken();
+    if (!sentToken) {
+      // The passwords are not sent without a session.
+      throw {
+        success: false,
+        message: SESSION_OVER_MESSAGE,
+        errorCode: Error.UNAUTHORIZED_ACCESS,
+        status: 401,
+      };
+    }
+    return duringPasswordChange(async () => {
+      let data: APIResponse<{ sessionToken?: string }>;
+      try {
+        ({ data } = await Api().put(`/v1/user/password/update`, request, {
+          timeout: PASSWORD_CHANGE_TIMEOUT_MS,
+        }));
+      } catch (error) {
+        // The status and the wait: a 403 is a wrong current password, not the end of the session.
+        const failure = createLoginAPIError(error);
+        if (failure.status === 401 && failure.message === PASSWORD_CHANGED_MESSAGE) {
+          leaveAfterPasswordChange(sentToken);
+        }
+        throw failure;
+      }
+      if (!continueWithChangedSession(sentToken, data?.data?.sessionToken)) {
+        throw {
+          success: false,
+          message: PASSWORD_CHANGED_MESSAGE,
+          errorCode: SESSION_ENDED_ERROR_CODE,
+          status: 401,
+        };
+      }
+      return data;
+    });
   },
   /**
    * Update tenant user

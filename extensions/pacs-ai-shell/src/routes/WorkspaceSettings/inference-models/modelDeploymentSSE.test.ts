@@ -1,3 +1,5 @@
+import { page } from '@pacs-ai/extension-core/src/service/leavePage';
+import { storeSession } from '@pacs-ai/extension-core/src/service/pageSession';
 import type { InferenceModelDeploymentEvent } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import {
   MODEL_DEPLOYMENT_EVENT,
@@ -43,7 +45,7 @@ describe('model deployment SSE transport', () => {
   afterEach(() => localStorage.clear());
 
   test('authenticates, resumes from the durable sequence, and decodes progress', async () => {
-    localStorage.setItem('sessionToken', 'session-token');
+    storeSession('session-token');
     const encoded = `id: 4\nevent: ${MODEL_DEPLOYMENT_EVENT}\ndata: ${JSON.stringify(progress)}\n\n`;
     const fetchImplementation = jest
       .fn()
@@ -95,4 +97,27 @@ describe('model deployment SSE transport', () => {
     expect(onEvent).not.toHaveBeenCalled();
     expect(onInvalidEvent).toHaveBeenCalledTimes(1);
   });
+});
+
+test('is never opened with the session that another tab stored', async () => {
+  const reload = jest.spyOn(page, 'reload').mockImplementation(() => undefined);
+  const fetchImplementation = jest.fn();
+  page.leaving = false;
+  storeSession('token-1');
+  localStorage.setItem('sessionToken', 'of-another-tab');
+
+  await expect(
+    streamModelDeploymentEvents({
+      modelId: 'model',
+      deploymentId: 'deployment',
+      onEvent: jest.fn(),
+      fetchImplementation,
+    })
+  ).rejects.toMatchObject({ status: 401 });
+
+  expect(fetchImplementation).not.toHaveBeenCalled();
+  expect(reload).toHaveBeenCalledTimes(1);
+  page.leaving = false;
+  reload.mockRestore();
+  localStorage.clear();
 });

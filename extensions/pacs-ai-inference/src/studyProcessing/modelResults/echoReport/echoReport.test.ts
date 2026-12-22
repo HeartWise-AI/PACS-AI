@@ -101,6 +101,135 @@ describe('conclusion', () => {
   });
 });
 
+describe('the percentage of a conclusion line', () => {
+  type Rule = {
+    key: string;
+    kind: string;
+    classes: string[];
+    positive: Record<string, { en: string }>;
+    positiveIndex: number;
+    positiveLabel: string;
+    text: { en: string };
+    percentages: Record<string, { sumOf: string[]; en: string; fr: string }>;
+  };
+  const rules = ECHO_REPORT_CONFIG.aiRules as Record<'PanEcho' | 'EchoAlign', Rule[]>;
+  const probabilities = [0.21, 0.34, 0.45];
+  const lineOf = (model: string, result: unknown) => conclusionLines(buildReport(model, result))[0];
+
+  test.each(
+    rules.PanEcho.filter(rule => rule.kind === 'multiclass').flatMap(rule =>
+      Object.entries(rule.positive).map(([called, text]) => [text.en, rule, called] as const)
+    )
+  )('PanEcho: %s', (text, rule, called) => {
+    const line = lineOf('PanEcho', {
+      diagnosis: JSON.stringify({ [rule.key]: called }),
+      predictions: { [rule.key]: probabilities },
+    });
+    const percent = Math.round(probabilities[rule.classes.indexOf(called)] * 100);
+    expect(line).toContain(`${text} (AI estimate, ${percent} %)`);
+  });
+
+  test.each(
+    rules.PanEcho.filter(rule => rule.kind === 'binary').map(rule => [rule.text.en, rule] as const)
+  )('PanEcho: %s', (text, rule) => {
+    const line = lineOf('PanEcho', {
+      diagnosis: JSON.stringify({ [rule.key]: rule.positiveLabel }),
+      predictions: {},
+      // Always of the class at index 1.
+      binaryProbabilities: { [rule.key]: rule.positiveIndex === 1 ? 0.62 : 0.38 },
+    });
+    expect(line).toContain(`${text} (AI estimate, 62 %`);
+  });
+
+  // EchoAlign: 20 % mild (or grade I), 10 % moderate, 40 % severe. The line names what it sums.
+  const NAMED: Record<string, [string, string, number]> = {
+    mild: ['mild, moderate or severe', 'légère, modérée ou sévère', 70],
+    moderate: ['moderate or severe', 'modérée ou sévère', 50],
+    severe: ['moderate or severe', 'modérée ou sévère', 50],
+    mildly_reduced: [
+      'mildly, moderately or severely reduced',
+      'légèrement, modérément ou sévèrement réduite',
+      70,
+    ],
+    moderately_reduced: [
+      'moderately or severely reduced',
+      'modérément ou sévèrement réduite',
+      50,
+    ],
+    severely_reduced: ['moderately or severely reduced', 'modérément ou sévèrement réduite', 50],
+    grade_ii: ['grade II or III', 'grade II ou III', 50],
+    grade_iii: ['grade II or III', 'grade II ou III', 50],
+  };
+  const ordinal = rules.EchoAlign.filter(rule => rule.kind === 'ordinal');
+  const graded = (key: string, grade: string, probabilities: Record<string, number | null>) =>
+    buildReport('EchoAlign', {
+      predictions: { allHeads: { [key]: { type: 'ordinal', grade, probabilities } } },
+    }).conclusion[0];
+
+  test.each(
+    ordinal.flatMap(rule =>
+      Object.entries(rule.positive).map(([grade, text]) => [text.en, rule, grade] as const)
+    )
+  )('EchoAlign: %s', (text, rule, grade) => {
+    const grades = Object.keys(rule.positive);
+    const probabilities = Object.fromEntries(
+      grades.map((g, i) => [g, [0.2, 0.1, 0.4][i + 3 - grades.length]])
+    );
+    const item = graded(rule.key, grade, { normal: 0.3, ...probabilities });
+    const [en, fr, percent] = NAMED[grade.replace('_enlargement', '')];
+    expect(item.text.en).toBe(`${text} (AI estimate, P(${en}) ${percent} %)`);
+    expect(item.text.fr).toContain(` (estimation IA, P(${fr}) ${percent} %)`);
+    expect(item.probability).toBeCloseTo(percent / 100);
+    expect(rule.percentages[grade].sumOf).toContain(grade);
+  });
+
+  test.each([[{}], [{ moderate: 0.1 }], [{ moderate: 0.1, severe: null }]])(
+    'EchoAlign: a sum that misses a grade is not shown: %j',
+    probabilities => {
+      expect(graded('la_enlargement_grade', 'moderate', probabilities).text.en).toBe(
+        'Moderate LA enlargement (AI estimate)'
+      );
+    }
+  );
+
+  /** The moderate LA line with other `percentages` in the thresholds file (undefined: none). */
+  const moderateLa = (percentages: unknown) => {
+    const cfg = JSON.parse(JSON.stringify(ECHO_REPORT_CONFIG));
+    cfg.aiRules.EchoAlign.find((r: Rule) => r.key === 'la_enlargement_grade').percentages =
+      percentages;
+    const probabilities = { normal: 0.3, mild: 0.2, moderate: 0.1, severe: 0.4 };
+    const heads = { la_enlargement_grade: { type: 'ordinal', grade: 'moderate', probabilities } };
+    const result = { predictions: { allHeads: heads } };
+    return buildReport('EchoAlign', result, null, null, cfg).conclusion[0].text;
+  };
+  const label = { en: 'moderate or severe', fr: 'modérée ou sévère' };
+
+  test.each([
+    ['a thresholds file without sums', undefined],
+    ['no sum for the grade', {}],
+    ['an empty sum', { moderate: { ...label, sumOf: [] } }],
+    ['a label without its sum', { moderate: label }],
+    ['a sum without its label', { moderate: { sumOf: ['moderate', 'severe'] } }],
+  ])('EchoAlign: no percentage with %s', (_name, percentages) => {
+    expect(moderateLa(percentages)).toEqual({
+      en: 'Moderate LA enlargement (AI estimate)',
+      fr: 'Dilatation OG modérée (estimation IA)',
+    });
+  });
+
+  test('EchoAlign: the sum and its name are an edit of the thresholds file', () => {
+    const sumOf = ['mild', 'moderate', 'severe'];
+    expect(
+      moderateLa({
+        moderate: { sumOf, en: 'mild, moderate or severe', fr: 'légère, modérée ou sévère' },
+      })
+    ).toEqual({
+      en: 'Moderate LA enlargement (AI estimate, P(mild, moderate or severe) 70 %)',
+      fr: 'Dilatation OG modérée (estimation IA, P(légère, modérée ou sévère) 70 %)',
+    });
+  });
+});
+
 import roundingCases from './__fixtures__/roundingCases.json';
 import { formatNumber } from './echoReport';
 
