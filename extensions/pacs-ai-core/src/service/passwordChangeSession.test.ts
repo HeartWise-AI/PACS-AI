@@ -201,3 +201,64 @@ test.each(['no session', 'the session of another tab'])(
     expect(sent).toHaveLength(0);
   }
 );
+
+const block = () => {
+  const spies = (['getItem', 'setItem', 'removeItem'] as const).map(method =>
+    jest.spyOn(Storage.prototype, method).mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    })
+  );
+  return () => spies.forEach(spy => spy.mockRestore());
+};
+
+test.each<[string, number | null, string | undefined]>([
+  ['is refused', 403, 'UNAUTHORIZED_ACCESS'],
+  ['fails', 500, 'DATABASE_ERROR'],
+  ['has no answer', null, undefined],
+])(
+  'the session another tab stored during a change that %s is not ended',
+  async (_name, status, code) => {
+    const { reading, changing } = await start();
+    sent[0].refuse(401, 'UNAUTHORIZED_ACCESS');
+    await reading;
+    // The event for it has not arrived in this tab yet.
+    localStorage.setItem('sessionToken', `other-${count}`);
+    sent[1].refuse(status, code);
+    await changing;
+    expect(stored()).toBe(`other-${count}`);
+    expect(localStorage.getItem('sessionExpiredRedirectPending')).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
+    // This tab goes on with that session.
+    expect(reload).toHaveBeenCalledTimes(1);
+  }
+);
+
+test('with a storage blocked during the change, its own answer is given', async () => {
+  const { reading, changing } = await start();
+  sent[0].refuse(401, 'UNAUTHORIZED_ACCESS');
+  await reading;
+  const unblock = block();
+  sent[1].refuse(403, 'UNAUTHORIZED_ACCESS');
+  const failure = await changing;
+  unblock();
+  // The form says that the current password is wrong.
+  expect(failure).toBe('UNAUTHORIZED_ACCESS');
+  expect(stored()).toBe(OLD);
+  expect(replace).not.toHaveBeenCalled();
+  // The session that is over ends at the next refusal.
+  const next = read();
+  await settle();
+  sent[2].refuse(401, 'UNAUTHORIZED_ACCESS');
+  await next;
+  expect(stored()).toBeNull();
+  expect(replace).toHaveBeenCalledTimes(1);
+});
+
+test('a session ended by the change is left, whatever the storage does', async () => {
+  const { changing } = await start();
+  const unblock = block();
+  sent[1].refuse(401, 'UNAUTHORIZED_ACCESS', 'Your password was changed. Please sign in again.');
+  await changing;
+  unblock();
+  expect(replace.mock.calls).toEqual([['/login?reason=password_changed']]);
+});

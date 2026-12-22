@@ -429,6 +429,25 @@ test.each([
   signOut.mockRestore();
 });
 
+test('the user can sign in again while the storage is blocked', async () => {
+  answer = refusal(403, 'LOGIN_CHALLENGE_REQUIRED');
+  await show('/change-password');
+  const signOut = jest.spyOn(axios, 'post').mockResolvedValue({ status: 200 });
+  fill(CURRENT, NEXT);
+  confirm();
+  const button = await screen.findByText('Sign in again');
+  const blocked = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new DOMException('blocked', 'SecurityError');
+  });
+  try {
+    fireEvent.click(button);
+    await waitFor(() => expect(replace.mock.calls).toEqual([['/login?t=']]));
+  } finally {
+    blocked.mockRestore();
+    signOut.mockRestore();
+  }
+});
+
 test('nothing happens when the page is left before the answer', async () => {
   const change = gate();
   changeGate = change.promise;

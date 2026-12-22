@@ -10,6 +10,7 @@ import {
   duringPasswordChange,
   leaveAfterPasswordChange,
 } from '../service/passwordChangeSession';
+import { storedToken } from '../utils/sessionStore';
 import { SESSION_ENDED_ERROR_CODE } from '../service/requestSession';
 import {
   AddTenantUserRequest,
@@ -497,17 +498,12 @@ const userRepository = {
    * @return  {Promise<APIResponse><>>>}
    */
   async UpdatePassword(request: ChangePasswordRequest): Promise<APIResponse<object>> {
-    let sentToken: string | null | undefined;
-    try {
-      // Throws when the storage is blocked.
-      localStorage.getItem('sessionToken');
-      // The client sends with this token or not at all.
-      sentToken = getRequestToken();
-    } catch (error) {
-      void error;
-      // Blocked storage: nothing was sent, so the password is certainly unchanged.
+    if (storedToken.read() === undefined) {
+      // Blocked storage: nothing is sent, so the password is certainly unchanged.
       throw { success: false, message: '', errorCode: PASSWORD_CHANGE_NOT_SENT };
     }
+    // The client sends with this token or not at all.
+    const sentToken = getRequestToken();
     if (!sentToken) {
       // The passwords are not sent without a session.
       throw {

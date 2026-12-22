@@ -1,7 +1,13 @@
 import { Error as ApiError } from '../api/dto';
 import { clearSessionIfStored } from '../utils/authenticatedSession';
+import { storedTenantId, storedToken } from '../utils/sessionStore';
 import { leaveTo } from './leavePage';
-import { adoptStoredSession, checkStoredSession, getPageToken } from './pageSession';
+import {
+  adoptStoredSession,
+  checkStoredSession,
+  getPageToken,
+  isPageSessionStored,
+} from './pageSession';
 import { markSessionEnded, type RefusedRequest } from './requestSession';
 import { handleSessionExpiredError, isPublicAuthRequest } from './sessionExpirySession';
 import { isSigningOut } from './signOut';
@@ -48,9 +54,11 @@ export async function duringPasswordChange<T>(change: () => Promise<T>): Promise
     if (!changes) {
       const token = refusedToken;
       refusedToken = null;
-      // A sign-out that runs ends the session itself.
-      if (token && token === getPageToken() && !isSigningOut()) {
+      // A sign-out that runs ends the session itself. Another tab's session is not
+      // ended, and nothing is while the storage cannot be read: the next refusal does it.
+      if (token && token === getPageToken() && !isSigningOut() && isPageSessionStored()) {
         handleSessionExpiredError({
+          config: { sentToken: token },
           response: { status: 401, data: { errorCode: ApiError.UNAUTHORIZED_ACCESS } },
         });
       }
@@ -63,19 +71,18 @@ export async function duringPasswordChange<T>(change: () => Promise<T>): Promise
  * it; the page is then left, as the session it worked with is over.
  */
 export function continueWithChangedSession(sentToken: string, newToken?: string): boolean {
-  try {
-    if (isSigningOut() || localStorage.getItem('sessionToken') !== sentToken) {
-      // Not over a sign-out, or a sign-in in another tab, made meanwhile.
-      checkStoredSession();
-      return false;
-    }
-    if (newToken) {
-      localStorage.setItem('sessionToken', newToken);
+  const stored = storedToken.read();
+  if (isSigningOut() || (stored !== undefined && stored !== sentToken)) {
+    // Not over a sign-out, or a sign-in in another tab, made meanwhile.
+    checkStoredSession();
+    return false;
+  }
+  if (newToken) {
+    // Not over a session that cannot be seen.
+    if (stored && storedToken.write(newToken)) {
       adoptStoredSession();
       return true;
     }
-  } catch (error) {
-    void error;
     console.warn('The new session could not be stored.');
   }
   leaveAfterPasswordChange(sentToken);
@@ -85,16 +92,12 @@ export function continueWithChangedSession(sentToken: string, newToken?: string)
 /** The password is changed but there is no session: the user signs in again. */
 export function leaveAfterPasswordChange(sentToken: string): void {
   const search = new URLSearchParams();
-  try {
-    const tenantId = localStorage.getItem('tenantId');
-    if (tenantId) {
-      search.set('t', tenantId);
-    }
-    clearSessionIfStored(sentToken);
-  } catch (error) {
-    // The login page finds out that the session is over.
-    void error;
+  const tenantId = storedTenantId.read();
+  if (tenantId) {
+    search.set('t', tenantId);
   }
+  // Blocked, it stays: the login page finds out that the session is over.
+  clearSessionIfStored(sentToken);
   search.set('reason', PASSWORD_CHANGED_REASON);
   leaveTo(`/login?${search.toString()}`);
 }

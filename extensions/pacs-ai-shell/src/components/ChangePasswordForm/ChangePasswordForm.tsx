@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { Button, Input } from '@pacs-ai/ui';
 import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
+import { pacsAiSessionService } from '@pacs-ai/extension-core/src/services/PacsAiSessionService';
 import {
   getNewPasswordProblems,
   getPasswordChangeErrorMessage,
@@ -150,7 +151,7 @@ const ChangePasswordForm = ({ onChanged, buttonClassName }: ChangePasswordFormPr
         <button
           type="button"
           className="mb-4 text-sm text-white underline"
-          onClick={() => logoutUser(navigate, localStorage.getItem('tenantId') || '', false)}
+          onClick={() => logoutUser(navigate, pacsAiSessionService.getTenantId(), false)}
         >
           {t('Sign in again')}
         </button>
