@@ -499,6 +499,8 @@ const userRepository = {
   async UpdatePassword(request: ChangePasswordRequest): Promise<APIResponse<object>> {
     let sentToken: string | null | undefined;
     try {
+      // Throws when the storage is blocked.
+      localStorage.getItem('sessionToken');
       // The client sends with this token or not at all.
       sentToken = getRequestToken();
     } catch (error) {

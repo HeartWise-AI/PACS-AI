@@ -545,8 +545,12 @@ describe.each(['/settings', '/change-password'])('on %s', path => {
   );
 });
 
-test('with a blocked storage nothing is sent, and the form does not say otherwise', async () => {
+test.each([
+  ['blocked during the session', () => undefined],
+  ['blocked since the page was loaded', clearAuthenticatedSession],
+])('with a storage %s nothing is sent, and the form says so', async (_name, prepare) => {
   await show('/change-password');
+  prepare();
   fill(CURRENT, NEXT);
   const blocked = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
     throw new DOMException('blocked', 'SecurityError');
@@ -556,6 +560,8 @@ test('with a blocked storage nothing is sent, and the form does not say otherwis
   blocked.mockRestore();
   expect(text).toBe('Password change is temporarily unavailable. Please try again later.');
   expect(changes).toHaveLength(0);
+  expect(replace).not.toHaveBeenCalled();
+  expect(reload).not.toHaveBeenCalled();
 });
 
 test('accepts every letter, punctuation mark and symbol that registration accepts', () => {

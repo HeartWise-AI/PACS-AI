@@ -1,6 +1,7 @@
 import axios from 'axios';
 import userRepository from '../api/userRepository';
 import pacsAPIAxios from '../pacsAPIAxios';
+import { loadCurrentUser } from './currentUserLoad';
 import { page } from './leavePage';
 import { getPageToken, storeSession } from './pageSession';
 import { logoutUser } from './userService';
@@ -109,6 +110,21 @@ test('a 401 between the end of the old session and the new one does not sign out
   await next;
   expect(stored()).toBeNull();
   expect(replace).toHaveBeenCalledTimes(1);
+});
+
+test('the navigation bar loading the user meanwhile does not sign out', async () => {
+  const loading = loadCurrentUser(
+    () => Promise.all([userRepository.GetCurrentUser()]),
+    new AbortController().signal
+  );
+  const changing = change();
+  await settle();
+  sent[0].refuse(401, 'UNAUTHORIZED_ACCESS');
+  // On 'signed-out', TopNavigation signs out.
+  expect(await loading).toEqual({ outcome: 'stopped' });
+  sent[1].answer({ success: true, data: { sessionToken: NEW } });
+  expect(await changing).toBe('changed');
+  expect(stored()).toBe(NEW);
 });
 
 test('a 401 for the old session after the change does not sign out', async () => {
