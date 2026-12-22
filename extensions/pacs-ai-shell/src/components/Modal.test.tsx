@@ -64,10 +64,36 @@ test('gives the focus back to a Button, which drops it before its onClick', () =
   expect(document.activeElement).toBe(opener);
 });
 
-test('does not give the focus to a control clicked before a click on the page', () => {
+test('gives the focus back to the button whose svg icon was clicked', () => {
+  const Page = () => {
+    const [isOpen, setIsOpen] = React.useState(false);
+    return (
+      <>
+        <Button onClick={() => setIsOpen(true)}>
+          <svg>
+            <use
+              href="#icon"
+              data-testid="icon"
+            />
+          </svg>
+        </Button>
+        <Modal
+          isOpen={isOpen}
+          onDismiss={() => setIsOpen(false)}
+        />
+      </>
+    );
+  };
+  render(<Page />);
+  fireEvent.click(screen.getByTestId('icon'));
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(document.activeElement).toBe(screen.getByRole('button'));
+});
+
+test('a dialog that no click opened does not give the focus to an earlier click', async () => {
   const { rerender } = render(page(false, 'Content'));
   fireEvent.click(screen.getByText('Open'));
-  fireEvent.click(screen.getByTestId('bar'));
+  await new Promise(resolve => setTimeout(resolve, 5));
   rerender(page(true, 'Content'));
   rerender(page(false, 'Content'));
   expect(document.activeElement).toBe(document.body);
