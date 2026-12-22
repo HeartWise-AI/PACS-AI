@@ -5,6 +5,7 @@ import { Button } from '@pacs-ai/ui';
 import uploadsRepository from '@pacs-ai/extension-core/src/api/uploadsRepository';
 import { useUserAccess } from '@pacs-ai/extension-core/src/hooks/useUserAccess';
 import Modal from '../../components/Modal';
+import { openModals } from '../../components/modalKeyboard';
 import {
   canUploadStudies,
   classifyUploadFailure,
@@ -519,16 +520,28 @@ export function UploadStudiesButton({
       return;
     }
     let depth = 0;
+    // Another dialog or drawer covers the work list: files cannot be dropped on it.
+    const isCovered = () =>
+      openModals().some(
+        dialog => !filesInputRef.current || !dialog.contains(filesInputRef.current)
+      );
     const onEnter = (event: DragEvent) => {
-      if (!dragHasFiles(event.dataTransfer)) {
+      if (!dragHasFiles(event.dataTransfer) || isCovered()) {
         return;
       }
       depth += 1;
       setDragging(true);
     };
     const onOver = (event: DragEvent) => {
-      if (dragHasFiles(event.dataTransfer)) {
-        event.preventDefault();
+      if (!dragHasFiles(event.dataTransfer)) {
+        return;
+      }
+      // Always, or the browser would leave the page to open the file.
+      event.preventDefault();
+      if (isCovered()) {
+        event.dataTransfer.dropEffect = 'none';
+        depth = 0;
+        setDragging(false);
       }
     };
     const onLeave = (event: DragEvent) => {
@@ -547,6 +560,9 @@ export function UploadStudiesButton({
         return;
       }
       event.preventDefault();
+      if (isCovered()) {
+        return;
+      }
       const before = batchRef.current;
       if (send({ type: 'drop' }) === before) {
         return; // an upload is running
@@ -642,10 +658,10 @@ export function UploadStudiesButton({
       </Button>
       {dragging &&
         !isOpen &&
-        // On document.body: the blurred search bar would hold a `fixed` child inside it.
+        // Above the page and its tooltips, below the dialogs. On document.body: the blurred search bar would hold a `fixed` child inside it.
         createPortal(
           <div
-            className="pointer-events-none fixed inset-0 z-[9999] flex items-center justify-center bg-black/70"
+            className="pointer-events-none fixed inset-0 z-[99990] flex items-center justify-center bg-black/70"
             data-testid="upload-drop-overlay"
           >
             <div className="rounded-2xl border-2 border-dashed border-[#C8F03C] px-10 py-8 text-center text-white">
