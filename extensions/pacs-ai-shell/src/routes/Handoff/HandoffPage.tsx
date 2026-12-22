@@ -5,10 +5,6 @@ import { useNavigate } from 'react-router';
 import { Button, Typography } from '@pacs-ai/ui';
 import handoffRepository from '@pacs-ai/extension-core/src/api/handoffRepository';
 import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
-import {
-  retryWhileSessionUnknown,
-  SIGN_IN_USER_RETRIES,
-} from '@pacs-ai/extension-core/src/service/sessionRetry';
 import { navigateAfterAuth } from '@pacs-ai/extension-core/src/service/userService';
 import { isSafeReturnPath } from '@pacs-ai/extension-core/src/service/policyAcceptanceSession';
 
@@ -168,9 +164,7 @@ export const HandoffPage = ({ mode }: HandoffPageProps) => {
           const session = await handoffRepository.Exchange(fragmentCode);
           localStorage.setItem('tenantId', session.tenantId);
           localStorage.setItem('sessionToken', session.sessionToken);
-          const current = await retryWhileSessionUnknown(() => userRepository.GetCurrentUser(), {
-            maxRetries: SIGN_IN_USER_RETRIES,
-          }).catch(() => null);
+          const current = await userRepository.GetCurrentUser().catch(() => null);
           if (!current?.success || !current.data) {
             localStorage.removeItem('sessionToken');
             fail(t('Sign-in is temporarily unavailable. Please try again later.'));

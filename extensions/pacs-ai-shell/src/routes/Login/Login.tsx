@@ -15,10 +15,6 @@ import chevronLeft from '../../assets/pacs/icons/chevron-left-gradient.png';
 import eyeOff from '../../assets/pacs/icons/eye-off.png';
 import eyeOn from '../../assets/pacs/icons/eye-on.png';
 import { Error } from '@pacs-ai/extension-core/src/api/dto';
-import {
-  retryWhileSessionUnknown,
-  SIGN_IN_USER_RETRIES,
-} from '@pacs-ai/extension-core/src/service/sessionRetry';
 import { logoutUser, navigateAfterAuth } from '@pacs-ai/extension-core/src/service/userService';
 import { consumeAccountSuspendedRedirect } from '@pacs-ai/extension-core/src/service/accountAccessSession';
 import {
@@ -392,10 +388,7 @@ const LoginPage = () => {
       }
 
       localStorage.setItem('sessionToken', sessionToken);
-      const currentUserResponse = await retryWhileSessionUnknown(
-        () => userRepository.GetCurrentUser(),
-        { maxRetries: SIGN_IN_USER_RETRIES }
-      ).catch(() => null);
+      const currentUserResponse = await userRepository.GetCurrentUser().catch(() => null);
       if (!currentUserResponse) {
         localStorage.removeItem('sessionToken');
         showAlert(t('Login is temporarily unavailable. Please try again later.'), 'error');

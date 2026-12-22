@@ -79,6 +79,7 @@ describe('TopNavigation', () => {
     jest.clearAllMocks();
     localStorage.clear();
     localStorage.setItem('tenantId', 'tenant-1');
+    localStorage.setItem('sessionToken', 'session-token');
     mockGetCurrentUser.mockResolvedValue({ data: user() });
     mockGetTenantInfo.mockResolvedValue({
       data: {
@@ -227,21 +228,20 @@ describe('TopNavigation', () => {
   });
 
   describe('when the current user cannot be loaded', () => {
-    // What userRepository rejects with: the response body, or a bare function when
-    // there was no answer (aborted request, network error).
+    // What GetCurrentUser rejects with; the status is null when nothing answered.
     const failures: [string, unknown][] = [
-      ['an aborted request', () => undefined],
-      ['a network error', new Error('Network Error')],
-      ['a 500', { success: false, message: 'Internal error', errorCode: 'INTERNAL_SERVER_ERROR' }],
-      ['a 503', { success: false, message: 'Session store unavailable' }],
+      ['an aborted request or a network error', { status: null }],
+      ['a 500', { status: 500, message: 'Internal error', errorCode: 'INTERNAL_SERVER_ERROR' }],
+      ['a 503', { status: 503, message: 'Session store unavailable' }],
     ];
     const advance = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
 
     beforeEach(() => {
       jest.useFakeTimers();
-      localStorage.setItem('sessionToken', 'session-token');
     });
-    afterEach(() => jest.useRealTimers());
+    afterEach(() => {
+      jest.useRealTimers();
+    });
 
     test.each(failures)('keeps the session and asks again after %s', async (_label, failure) => {
       mockGetCurrentUser.mockRejectedValueOnce(failure);
@@ -251,66 +251,98 @@ describe('TopNavigation', () => {
       expect(mockLogoutUser).not.toHaveBeenCalled();
       expect(screen.getByText('User')).not.toBeNull();
 
-      await advance(1000);
+      await advance(2_000);
       expect(mockGetCurrentUser).toHaveBeenCalledTimes(2);
       expect(screen.getByText('Ada Clinician')).not.toBeNull();
       expect(mockLogoutUser).not.toHaveBeenCalled();
     });
 
-    test('waits longer between tries, up to 30 s, and stops once unmounted', async () => {
-      mockGetCurrentUser.mockRejectedValue(new Error('Network Error'));
-      const { unmount } = renderNavigation('/');
+    test('signs out when the sixth try fails, after a minute', async () => {
+      mockGetCurrentUser.mockRejectedValue({ status: 503 });
+      renderNavigation('/');
+
+      await advance(59_999);
+      expect(mockGetCurrentUser).toHaveBeenCalledTimes(5);
+      expect(mockLogoutUser).not.toHaveBeenCalled();
+
+      await advance(1);
+      expect(mockGetCurrentUser).toHaveBeenCalledTimes(6);
+      expect(mockLogoutUser).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+      ['UNAUTHORIZED_ACCESS', { status: 401, errorCode: 'UNAUTHORIZED_ACCESS' }],
+      ['ACCOUNT_SUSPENDED', { status: 403, errorCode: 'ACCOUNT_SUSPENDED' }],
+      ['POLICY_ACCEPTANCE_REQUIRED', { status: 428, errorCode: 'POLICY_ACCEPTANCE_REQUIRED' }],
+      ['a 401 without a code', { status: 401 }],
+      ['a 403 without a code', { status: 403 }],
+    ])('signs out at once on %s', async (_label, error) => {
+      mockGetCurrentUser.mockRejectedValue(error);
+      renderNavigation('/');
+
+      await advance(60_000);
+      expect(mockLogoutUser).toHaveBeenCalledTimes(1);
+      expect(mockLogoutUser).toHaveBeenCalledWith(expect.any(Function), 'tenant-1');
+      expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+      ['success false', { success: false }],
+      ['empty data', { success: true, data: null }],
+    ])('signs out at once on a 200 with %s', async (_label, answer) => {
+      mockGetCurrentUser.mockResolvedValue(answer);
+      renderNavigation('/');
 
       await advance(0);
-      let calls = 1;
-      for (const seconds of [1, 2, 4, 8, 16, 30, 30]) {
-        await advance(seconds * 1000 - 1);
-        expect(mockGetCurrentUser).toHaveBeenCalledTimes(calls);
-        await advance(1);
-        calls += 1;
-        expect(mockGetCurrentUser).toHaveBeenCalledTimes(calls);
-      }
+      expect(mockLogoutUser).toHaveBeenCalledTimes(1);
+    });
+
+    test('shows nothing of another session that took over between two tries', async () => {
+      mockGetCurrentUser.mockRejectedValueOnce({ status: 503 });
+      renderNavigation('/');
+      await advance(0);
+
+      localStorage.setItem('sessionToken', 'other-token');
+      await advance(120_000);
+      expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
+      expect(mockLogoutUser).not.toHaveBeenCalled();
+      expect(screen.getByText('User')).not.toBeNull();
+    });
+
+    test('signs out when the session ended in another tab between two tries', async () => {
+      mockGetCurrentUser.mockRejectedValueOnce({ status: 503 });
+      renderNavigation('/');
+      await advance(0);
+
+      localStorage.removeItem('sessionToken');
+      await advance(2_000);
+      expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
+      expect(mockLogoutUser).toHaveBeenCalledTimes(1);
+    });
+
+    test('stops once unmounted', async () => {
+      mockGetCurrentUser.mockRejectedValue({ status: 503 });
+      const { unmount } = renderNavigation('/');
+      await advance(0);
 
       unmount();
       await advance(120_000);
-      expect(mockGetCurrentUser).toHaveBeenCalledTimes(calls);
+      expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
       expect(mockLogoutUser).not.toHaveBeenCalled();
     });
 
     test('uses the tenant settings of the try that succeeds for the consent redirect', async () => {
       mockGetCurrentUser
-        .mockRejectedValueOnce(new Error('Network Error'))
+        .mockRejectedValueOnce({ status: null })
         .mockResolvedValue({ data: user(UserRole.USER, false) });
       mockGetTenantInfo
         .mockRejectedValueOnce(new Error('Network Error'))
         .mockResolvedValue({ data: { id: 'tenant-1', onboardingEnableConsent: false } });
       renderNavigation('/');
 
-      await advance(1000);
+      await advance(2_000);
       expect(screen.getByText('Ada Clinician')).not.toBeNull();
       expect(screen.getByTestId('location').textContent).toBe('/');
-    });
-
-    test.each(['UNAUTHORIZED_ACCESS', 'ACCOUNT_SUSPENDED'])(
-      'signs out at once on %s',
-      async errorCode => {
-        mockGetCurrentUser.mockRejectedValue({ success: false, message: 'Refused', errorCode });
-        renderNavigation('/');
-
-        await advance(60_000);
-        expect(mockLogoutUser).toHaveBeenCalledTimes(1);
-        expect(mockLogoutUser).toHaveBeenCalledWith(expect.any(Function), 'tenant-1');
-        expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
-      }
-    );
-
-    test('leaves a required policy to the redirect of the API client', async () => {
-      mockGetCurrentUser.mockRejectedValue({ errorCode: 'POLICY_ACCEPTANCE_REQUIRED' });
-      renderNavigation('/');
-
-      await advance(60_000);
-      expect(mockLogoutUser).not.toHaveBeenCalled();
-      expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
     });
   });
 });

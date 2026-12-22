@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import {
   HANDOFF_STATE_STORAGE_KEY,
@@ -208,44 +208,6 @@ test('an expired handoff code shows an error and keeps no session', async () => 
 
   expect((await screen.findByRole('alert')).textContent).toContain('expired');
   expect(localStorage.getItem('sessionToken')).toBeNull();
-});
-
-describe('when the user cannot be loaded after a handoff', () => {
-  beforeEach(() => {
-    jest.useFakeTimers();
-    mockExchange.mockResolvedValue({ sessionToken: 's-1', tenantId: 't1', returnPath: '/' });
-    startedHere();
-  });
-  afterEach(() => {
-    mockGetCurrentUser.mockReset();
-    jest.useRealTimers();
-  });
-  const advance = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
-
-  test('a passing failure keeps the session and is retried', async () => {
-    mockGetCurrentUser
-      .mockRejectedValueOnce(() => undefined)
-      .mockResolvedValue({ success: true, data: {} });
-    renderPage('handoff', STARTED_HASH);
-
-    await advance(0);
-    expect(localStorage.getItem('sessionToken')).toBe('s-1');
-    expect(screen.queryByRole('alert')).toBeNull();
-
-    await advance(1000);
-    expect(mockNavigateAfterAuth).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem('sessionToken')).toBe('s-1');
-  });
-
-  test('a refused session is dropped at once', async () => {
-    mockGetCurrentUser.mockRejectedValue({ errorCode: 'UNAUTHORIZED_ACCESS' });
-    renderPage('handoff', STARTED_HASH);
-
-    await advance(0);
-    expect(screen.getByRole('alert')).toBeTruthy();
-    expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem('sessionToken')).toBeNull();
-  });
 });
 
 test('a handoff without a code never calls the API', async () => {

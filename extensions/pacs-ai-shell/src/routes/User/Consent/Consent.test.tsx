@@ -162,15 +162,14 @@ describe('consent link placeholder substitution', () => {
 });
 
 describe('when the current user cannot be loaded', () => {
-  // What userRepository rejects with: the response body, or a bare function when
-  // there was no answer (aborted request, network error).
+  // What GetCurrentUser rejects with; the status is null when nothing answered.
   const failures: [string, unknown][] = [
-    ['an aborted request', () => undefined],
-    ['a network error', new Error('Network Error')],
-    ['a 500', { success: false, message: 'Internal error', errorCode: 'INTERNAL_SERVER_ERROR' }],
-    ['a 503', { success: false, message: 'Session store unavailable' }],
+    ['an aborted request or a network error', { status: null }],
+    ['a 500', { status: 500, message: 'Internal error', errorCode: 'INTERNAL_SERVER_ERROR' }],
+    ['a 503', { status: 503, message: 'Session store unavailable' }],
   ];
   const advance = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
+
   const renderPage = () =>
     render(
       <MemoryRouter>
@@ -181,12 +180,14 @@ describe('when the current user cannot be loaded', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     mockLogoutUser.mockReset();
+    signedInUser('Ada Lovelace');
     tenantConsentLink(CONSENT_TEMPLATE);
   });
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => {
+    jest.useRealTimers();
+  });
 
   it.each(failures)('keeps the session and asks again after %s', async (_label, failure) => {
-    signedInUser('Ada Lovelace');
     mockGetCurrentUser.mockRejectedValueOnce(failure);
     renderPage();
 
@@ -194,14 +195,77 @@ describe('when the current user cannot be loaded', () => {
     expect(mockLogoutUser).not.toHaveBeenCalled();
     expect(screen.queryByRole('heading')).toBeNull();
 
-    await advance(1000);
-    expect(screen.getByRole('heading', { name: 'Informed Consent' })).not.toBeNull();
+    await advance(2_000);
     expect(mockGetCurrentUser).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('heading', { name: 'Informed Consent' })).not.toBeNull();
     expect(mockLogoutUser).not.toHaveBeenCalled();
   });
 
-  it('stops asking once unmounted', async () => {
-    mockGetCurrentUser.mockRejectedValue(new Error('Network Error'));
+  it('signs out when the sixth try fails, after a minute', async () => {
+    mockGetCurrentUser.mockRejectedValue({ status: 503 });
+    renderPage();
+
+    await advance(59_999);
+    expect(mockGetCurrentUser).toHaveBeenCalledTimes(5);
+    expect(mockLogoutUser).not.toHaveBeenCalled();
+
+    await advance(1);
+    expect(mockGetCurrentUser).toHaveBeenCalledTimes(6);
+    expect(mockLogoutUser).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['UNAUTHORIZED_ACCESS', { status: 401, errorCode: 'UNAUTHORIZED_ACCESS' }],
+    ['ACCOUNT_SUSPENDED', { status: 403, errorCode: 'ACCOUNT_SUSPENDED' }],
+    ['POLICY_ACCEPTANCE_REQUIRED', { status: 428, errorCode: 'POLICY_ACCEPTANCE_REQUIRED' }],
+    ['a 401 without a code', { status: 401 }],
+    ['a 403 without a code', { status: 403 }],
+  ])('signs out at once on %s', async (_label, error) => {
+    mockGetCurrentUser.mockRejectedValue(error);
+    renderPage();
+
+    await advance(60_000);
+    expect(mockLogoutUser).toHaveBeenCalledTimes(1);
+    expect(mockLogoutUser).toHaveBeenCalledWith(expect.any(Function), 'tenant-a');
+    expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['success false', { success: false }],
+    ['empty data', { success: true, data: null }],
+  ])('signs out at once on a 200 with %s', async (_label, answer) => {
+    mockGetCurrentUser.mockResolvedValue(answer);
+    renderPage();
+
+    await advance(0);
+    expect(mockLogoutUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows nothing of another session that took over between two tries', async () => {
+    mockGetCurrentUser.mockRejectedValueOnce({ status: 503 });
+    renderPage();
+    await advance(0);
+
+    localStorage.setItem('sessionToken', 'other-token');
+    await advance(120_000);
+    expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
+    expect(mockLogoutUser).not.toHaveBeenCalled();
+    expect(screen.queryByRole('heading')).toBeNull();
+  });
+
+  it('signs out when the session ended in another tab between two tries', async () => {
+    mockGetCurrentUser.mockRejectedValueOnce({ status: 503 });
+    renderPage();
+    await advance(0);
+
+    localStorage.removeItem('sessionToken');
+    await advance(2_000);
+    expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
+    expect(mockLogoutUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops once unmounted', async () => {
+    mockGetCurrentUser.mockRejectedValue({ status: 503 });
     const { unmount } = renderPage();
     await advance(0);
 
@@ -209,27 +273,5 @@ describe('when the current user cannot be loaded', () => {
     await advance(120_000);
     expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
     expect(mockLogoutUser).not.toHaveBeenCalled();
-  });
-
-  it.each(['UNAUTHORIZED_ACCESS', 'ACCOUNT_SUSPENDED'])(
-    'signs out at once on %s',
-    async errorCode => {
-      mockGetCurrentUser.mockRejectedValue({ success: false, message: 'Refused', errorCode });
-      renderPage();
-
-      await advance(60_000);
-      expect(mockLogoutUser).toHaveBeenCalledTimes(1);
-      expect(mockLogoutUser).toHaveBeenCalledWith(expect.any(Function), 'tenant-a');
-      expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
-    }
-  );
-
-  it('leaves a required policy to the redirect of the API client', async () => {
-    mockGetCurrentUser.mockRejectedValue({ errorCode: 'POLICY_ACCEPTANCE_REQUIRED' });
-    renderPage();
-
-    await advance(60_000);
-    expect(mockLogoutUser).not.toHaveBeenCalled();
-    expect(mockGetCurrentUser).toHaveBeenCalledTimes(1);
   });
 });
