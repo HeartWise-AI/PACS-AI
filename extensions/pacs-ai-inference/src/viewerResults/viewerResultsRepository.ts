@@ -484,6 +484,7 @@ export function createViewerResultsRepository(
           const skipReason = isRecord(execution.skipReason) ? execution.skipReason : null;
           return {
             executionId: optionalString(execution.executionId),
+            ...(typeof execution.modelName === 'string' ? { modelName: execution.modelName } : {}),
             status: optionalString(execution.status),
             errorMessage: optionalString(execution.errorMessage),
             skipReasonCode: optionalString(skipReason?.code),
@@ -491,6 +492,9 @@ export function createViewerResultsRepository(
             completedAt: optionalString(execution.completedAt),
           };
         }),
+        ...(isRecord(body) && typeof body.cancelledAt === 'string'
+          ? { cancelledAt: body.cancelledAt }
+          : {}),
         ...(isRecord(body) && typeof body.cancellable === 'boolean'
           ? { cancellable: body.cancellable }
           : {}),

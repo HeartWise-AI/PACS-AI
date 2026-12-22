@@ -112,21 +112,20 @@ describe('why a processing run is not progressing', () => {
     ).not.toHaveProperty('cancelRunId');
   });
 
-  test('a run a user cancelled ends as cancelled, not failed or done', () => {
+  test('a cancelled run ends as its outcome says, whether or not cancelledAt is sent', () => {
     const cancelledAt = '2026-11-10T10:05:00Z';
     expect(
       processingRunState(waitingRun({ phase: 'TERMINAL', outcome: 'CANCELLED', cancelledAt }))
     ).toBe('cancelled');
     expect(
       processingRunState(waitingRun({ phase: 'TERMINAL', outcome: 'PARTIAL_SUCCESS', cancelledAt }))
-    ).toBe('cancelled');
+    ).toBe('partial');
     // Still computing its last model after the cancellation.
     expect(
       processingRunState(waitingRun({ phase: 'PROCESSING', runningModels: 1, cancelledAt }))
     ).toBe('running');
-    // Without the new field the earlier mapping is kept.
     expect(processingRunState(waitingRun({ phase: 'TERMINAL', outcome: 'CANCELLED' }))).toBe(
-      'failed'
+      'cancelled'
     );
   });
 });
@@ -350,7 +349,6 @@ describe('RunningJobsIndicator: waiting runs', () => {
       RunningJobsCountWaiting: '{{total}} en attente',
       RunningJobsStateWaitingExam: "En attente de la fin de l'examen",
       RunningJobsStateStale: 'Bloqué — non démarré',
-      RunningJobsStateCancelled: 'Annulé',
       RunningJobsWaitingSince: 'depuis {{time}}',
       RunningJobsCancel: "Annuler l'analyse",
       RunningJobsCancelConfirm: 'Annuler cette analyse ?',

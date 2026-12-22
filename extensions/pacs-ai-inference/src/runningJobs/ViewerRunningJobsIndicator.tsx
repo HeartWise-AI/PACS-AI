@@ -10,6 +10,7 @@ import {
   createStudyProcessingRESTRepository,
   type StudyProcessingRESTRepository,
 } from '@pacs-ai/extension-core/src/studyProcessing/restRepository';
+import { isActiveRun } from '@pacs-ai/extension-core/src/runStatus';
 import { publishStudyGrowing } from '../studyRefresh/studyGrowingStore';
 import { RunningJobsIndicator } from './RunningJobsIndicator';
 import { pendingRunRowId, RUNNING_JOBS_LINGER_MS, selectRunningJobs } from './runningJobsModel';
@@ -110,10 +111,9 @@ export function ViewerRunningJobsIndicator({
   // The study browser's refresh button hints that images may still be
   // arriving; it reads this instead of polling anything itself.
   const studyGrowing =
-    !!processing.run &&
     !processing.endedAt &&
-    (processing.run.phase === 'QUEUED' || processing.run.phase === 'PROCESSING') &&
-    processing.run.waitingReason === 'study_growing';
+    isActiveRun(processing.run) &&
+    processing.run?.waitingReason === 'study_growing';
   useEffect(() => {
     publishStudyGrowing(studyInstanceUID, studyGrowing);
     return () => publishStudyGrowing(studyInstanceUID, false);
@@ -175,7 +175,7 @@ export function ViewerRunningJobsIndicator({
       let ended = false;
       try {
         const run = await cancelProcessingRun(row.cancelRunId);
-        ended = run.phase === 'TERMINAL';
+        ended = !isActiveRun(run);
         if (ended && pending) {
           onRunCancelledRef.current?.(pending);
         }

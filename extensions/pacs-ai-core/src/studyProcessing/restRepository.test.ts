@@ -144,6 +144,19 @@ describe('study processing REST repository', () => {
     );
   });
 
+  test('passes the abort signal of a status request to the client', async () => {
+    const { client, get } = createClient();
+    get.mockRejectedValue(new Error('aborted'));
+    const { signal } = new AbortController();
+    await expect(
+      createStudyProcessingRESTRepository(client).loadWorklistStudyStatuses(
+        { studyInstanceUIDs: ['1.2.3'] },
+        signal
+      )
+    ).rejects.toBeInstanceOf(StudyProcessingRESTError);
+    expect(get.mock.calls[0][1].signal).toBe(signal);
+  });
+
   test('loads one exact run only when explicitly requested', async () => {
     const { client, get } = createClient();
     get.mockResolvedValue({

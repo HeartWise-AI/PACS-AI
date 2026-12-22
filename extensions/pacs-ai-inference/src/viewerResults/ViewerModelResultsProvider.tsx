@@ -34,6 +34,7 @@ import {
   newestCompletedAt,
   resolveResultInput,
   resolveResultSeriesScope,
+  pendingRunExecution,
   resultFromPendingRun,
   viewerModelKey,
   viewerResultKey,
@@ -741,12 +742,12 @@ export function ViewerModelResultsProvider({
           // Completed, but not listed by this backend: open the run's own
           // report from its ids instead of waiting for the reported result
           // to change, which it never does when an earlier run stays best.
-          const execution = statuses.get(run)?.executions;
+          const status = statuses.get(run);
+          const execution = status && pendingRunExecution(status, run);
           const provisional = resultFromPendingRun(
             {
               ...run,
-              executionId:
-                run.executionId ?? (execution?.length === 1 ? execution[0].executionId : null),
+              executionId: run.executionId ?? execution?.executionId ?? null,
             },
             end.completedAt,
             findLatestResultForModel(

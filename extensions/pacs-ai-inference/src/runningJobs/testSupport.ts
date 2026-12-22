@@ -1,4 +1,7 @@
 // Test-only helpers shared by the running-jobs tests.
+import englishRunStatus from '@pacs-ai/extension-core/src/locales/en-US/RunStatus.json';
+import french from '@pacs-ai/extension-core/src/locales/fr/AIModelButton.json';
+import frenchRunStatus from '@pacs-ai/extension-core/src/locales/fr/RunStatus.json';
 import type { ProcessingRun } from '@pacs-ai/extension-core/src/studyProcessing/types';
 import type { PendingViewerModelRun, ViewerModelResult } from '../viewerResults/types';
 import type { RunningJobRow } from './types';
@@ -10,7 +13,12 @@ export function translate(
   key: string,
   options: Record<string, unknown> = {}
 ): string {
-  return (strings[key] ?? key).replace(/{{(\w+)}}/g, (_match, name) => String(options[name]));
+  const runStatusStrings: Record<string, string> =
+    strings.RunningJobsTitle === french.RunningJobsTitle ? frenchRunStatus : englishRunStatus;
+  const text = key.startsWith('RunStatus:')
+    ? runStatusStrings[key.slice('RunStatus:'.length)]
+    : strings[key];
+  return (text ?? key).replace(/{{(\w+)}}/g, (_match, name) => String(options[name]));
 }
 
 export function pendingRun(overrides: Partial<PendingViewerModelRun> = {}): PendingViewerModelRun {

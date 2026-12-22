@@ -1,16 +1,13 @@
+import type { RunStatus } from '@pacs-ai/extension-core/src/runStatus';
 import type { ViewerModelResult } from '../viewerResults/types';
 
+// The shared run statuses, and two moments only this card tells apart.
 export type RunningJobState =
-  | 'queued'
+  | RunStatus
   // A sleeping model is being started for this run (its container wakes up).
   | 'starting'
-  | 'running'
-  | 'finishing'
-  | 'done'
-  | 'failed'
-  | 'skipped'
-  // The user cancelled the run from the indicator.
-  | 'cancelled';
+  // The models are done; the result is being stored.
+  | 'finishing';
 
 // Why an active run computes nothing: 'exam' while the study still receives
 // images (the exam is in progress), 'stale' when its models were never started.

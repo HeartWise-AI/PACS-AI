@@ -420,3 +420,57 @@ describe('UploadStudiesButton', () => {
 // Synthetic ultrasound file with made-up identifiers (see anonymizeDicom.test.ts).
 const FAKE_PHI =
   'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABESUNNAgAAAFVMBACqAAAAAgABAE9CAAACAAAAAAECAAIAVUkcADEuMi44NDAuMTAwMDguNS4xLjQuMS4xLjYuMQACAAMAVUkMADEuMi4zLjEwMC4zAAIAEABVSRQAMS4yLjg0MC4xMDAwOC4xLjIuMQACABIAVUkcADEuMi44MjYuMC4xLjM2ODAwNDMuOC40OTguMQACABMAU0gOAFBZRElDT00gMi40LjIgAgAWAEFFBgBGQUtFQUUIABYAVUkcADEuMi44NDAuMTAwMDguNS4xLjQuMS4xLjYuMQAIABgAVUkMADEuMi4zLjEwMC4zAAgAIABEQQgAMjAyNjAxMTUIAFAAU0gGAEFDQzk5OQgAYABDUwIAVVMIAIAATE8OAEZBS0UgSE9TUElUQUwgCACQAFBODABGQUtFXkRPQ1RPUiAIAHAQUE4OAEZBS0VeT1BFUkFUT1IgCABAEVNRAABAAAAA/v8A4DgAAAAIAFARVUkcADEuMi44NDAuMTAwMDguNS4xLjQuMS4xLjYuMQAIAFURVUkMADEuMi4zLjEwMC40AAkAEABMTwoARkFLRVZFTkRPUgkAARBMTwwARkFLRSBTRUNSRVQgEAAQAFBODABGQUtFXlBBVElFTlQQACAATE8IAEZBS0UxMjMgEAAwAERBCAAxOTUwMDEwMRAAQABDUwIARiAQABAQQVMEADA3NlkgAA0AVUkKADEuMi4zLjEwMAAgAA4AVUkMADEuMi4zLjEwMC4yACAAEABTSAIAUzEgAFIAVUkMADEuMi4zLjEwMC45ACgAAgBVUwIAAQAoAAQAQ1MMAE1PTk9DSFJPTUUyICgAEABVUwIAAgAoABEAVVMCAAIAKAAAAVVTAgAIACgAAQFVUwIACAAoAAIBVVMCAAcAKAADAVVTAgAAAEAAMKdTUQAAGgAAAP7/AOASAAAAQAAjoVBOCgBGQUtFXk5VUlNF4H8QAE9CAAAEAAAAAQIDBA==';
+
+describe('cancelling an upload', () => {
+  const images = (...names: string[]) =>
+    names.map(name => new File(['x'], `${name}.png`, { type: 'image/png' }));
+  const choose = (files: File[]) =>
+    fireEvent.change(screen.getByTestId('upload-files-input'), { target: { files } });
+  const never = () => new Promise(() => undefined);
+
+  function open() {
+    withPermissions(['studies.upload']);
+    const onUploaded = jest.fn();
+    const onAnalyse = jest.fn();
+    render(
+      <UploadStudiesButton
+        appConfig={enabledConfig}
+        onUploaded={onUploaded}
+        onAnalyse={onAnalyse}
+      />
+    );
+    fireEvent.click(screen.getByText('Upload studies'));
+    return { onUploaded, onAnalyse };
+  }
+
+  beforeEach(() => mockStoreDicomFile.mockReset());
+
+  it('refreshes the list and says that a study may be incomplete', async () => {
+    mockStoreDicomFile.mockResolvedValueOnce(undefined).mockImplementation(never);
+    const { onUploaded, onAnalyse } = open();
+    choose(images('a', 'b'));
+    await screen.findByText('1 of 2 files uploaded');
+    fireEvent.click(screen.getByText('Cancel'));
+
+    expect(onUploaded).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert').textContent).toMatch(
+      /1 of 2 files were uploaded.*may be incomplete/
+    );
+    expect(screen.queryByText('Analyse with AI')).toBeNull();
+    expect(onAnalyse).not.toHaveBeenCalled();
+    expect(mockStoreDicomFile.mock.calls[1][1].signal.aborted).toBe(true);
+
+    fireEvent.click(screen.getByText('Upload more'));
+    expect(screen.getByText('Choose files')).toBeTruthy();
+  });
+
+  it('says so too when the first file was still on its way', async () => {
+    mockStoreDicomFile.mockImplementation(never);
+    const { onUploaded } = open();
+    choose(images('a'));
+    await waitFor(() => expect(mockStoreDicomFile).toHaveBeenCalled());
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(screen.getByRole('alert').textContent).toMatch(/0 of 1 files were uploaded/);
+    expect(onUploaded).toHaveBeenCalledTimes(1);
+  });
+});

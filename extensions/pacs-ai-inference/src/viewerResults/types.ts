@@ -99,6 +99,7 @@ export type ResultSeriesScope =
 // ended without producing a result.
 export interface ViewerModelRunExecution {
   executionId: string | null;
+  modelName?: string;
   status: string | null;
   // Why the execution produced no result, when the backend says so.
   errorMessage?: string | null;
@@ -110,6 +111,7 @@ export interface ViewerModelRunExecution {
 export interface ViewerModelRunStatus {
   phase: string | null;
   outcome: string | null;
+  cancelledAt?: string;
   executions: ViewerModelRunExecution[];
   // True while the run can still be cancelled; absent when the backend does
   // not report it.

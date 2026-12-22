@@ -52,6 +52,7 @@ export interface WorklistStudyStatusDTO extends ProcessingRunCountsDTO {
   trigger: ProcessingRunTrigger | null;
   phase: ProcessingRunPhase | null;
   outcome: ProcessingRunOutcome | null;
+  outcomeRank?: number | null;
   attentionRequired: boolean;
   attentionReasons: ProcessingAttentionReasonDTO[];
   version: number | null;
@@ -72,6 +73,7 @@ export interface WorklistStudyStatusEventDTO extends ProcessingRunCountsDTO {
   trigger: ProcessingRunTrigger;
   phase: ProcessingRunPhase;
   outcome: ProcessingRunOutcome | null;
+  outcomeRank?: number | null;
   attentionRequired: boolean;
   attentionReasons: ProcessingAttentionReasonDTO[];
   version: number;
@@ -95,6 +97,7 @@ export interface ProcessingRunSummaryDTO extends ProcessingRunCountsDTO {
   trigger: ProcessingRunTrigger;
   phase: ProcessingRunPhase;
   outcome: ProcessingRunOutcome | null;
+  outcomeRank?: number | null;
   attentionRequired: boolean;
   attentionReasons: ProcessingAttentionReasonDTO[];
   version: number;

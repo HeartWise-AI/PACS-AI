@@ -254,7 +254,7 @@ describe('running jobs translations', () => {
       expect(placeholders(frenchValue)).toEqual(placeholders(englishValue));
     });
     expect(translate(french, 'RunningJobsStateFinishing')).toBe('Finalisation…');
-    expect(translate(french, 'RunningJobsStateFailed')).toBe('Échec');
+    expect(translate(french, 'RunStatus:failed')).toBe('Échec');
   });
 
   test('every key the component uses exists', () => {

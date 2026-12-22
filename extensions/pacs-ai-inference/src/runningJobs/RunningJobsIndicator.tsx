@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { RUN_STATUS_LABELS } from '@pacs-ai/extension-core/src/runStatus';
 import { countRunningJobs, formatClockTime, formatElapsed, rowElapsedMs } from './runningJobsModel';
 import type {
   RunningJobCancelState,
@@ -25,16 +26,16 @@ export interface RunningJobsIndicatorProps {
   onAbortCancel?: (row: RunningJobRow) => void;
 }
 
-const STATE_LABEL_KEYS: Record<RunningJobState, string> = {
-  queued: 'RunningJobsStateQueued',
-  starting: 'RunningJobsStateStarting',
-  running: 'RunningJobsStateRunning',
-  finishing: 'RunningJobsStateFinishing',
-  done: 'RunningJobsStateDone',
-  failed: 'RunningJobsStateFailed',
-  skipped: 'RunningJobsStateSkipped',
-  cancelled: 'RunningJobsStateCancelled',
-};
+function stateLabelKey(state: RunningJobState): string {
+  switch (state) {
+    case 'starting':
+      return 'RunningJobsStateStarting';
+    case 'finishing':
+      return 'RunningJobsStateFinishing';
+    default:
+      return RUN_STATUS_LABELS[state].key;
+  }
+}
 
 // What an active row says instead of its state while it only waits.
 const WAITING_LABEL_KEYS: Record<RunningJobWaiting, string> = {
@@ -53,6 +54,8 @@ const STATE_TEXT_CLASSES: Record<RunningJobState, string> = {
   running: 'text-[#c8f469]',
   finishing: 'text-[#c8f469]',
   done: 'text-[#c8f469]',
+  done_with_skips: 'text-[#c8f469]',
+  partial: 'text-amber-300',
   failed: 'text-red-400',
   skipped: 'text-amber-300',
   cancelled: 'text-white/60',
@@ -115,7 +118,7 @@ function EndMark({ state }: { state: RunningJobState }) {
       aria-hidden="true"
       className={`inline-block w-3.5 shrink-0 text-center text-xs font-bold leading-none ${STATE_TEXT_CLASSES[state]}`}
     >
-      {state === 'done' ? '✓' : state === 'failed' ? '✕' : '–'}
+      {state === 'done' || state === 'done_with_skips' ? '✓' : state === 'failed' ? '✕' : '–'}
     </span>
   );
 }
@@ -330,7 +333,7 @@ export function RunningJobsIndicator({
                   className={`min-w-0 ${waiting ? WAITING_TEXT_CLASSES[waiting] : STATE_TEXT_CLASSES[row.state]}`}
                   data-testid="running-jobs-state"
                 >
-                  {t(waiting ? WAITING_LABEL_KEYS[waiting] : STATE_LABEL_KEYS[row.state])}
+                  {t(waiting ? WAITING_LABEL_KEYS[waiting] : stateLabelKey(row.state))}
                   {canOpen && (
                     <span className="text-white/60"> · {t('RunningJobsViewResult')}</span>
                   )}

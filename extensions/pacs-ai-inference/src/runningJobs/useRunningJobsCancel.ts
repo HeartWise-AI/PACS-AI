@@ -100,7 +100,9 @@ export function applyRunningJobCancelStates(
 ): RunningJobRow[] {
   return rows.map(row => {
     const state = states[row.id];
-    if (state?.phase !== 'cancelled') {
+    // Once a poll reports how the run ended, that is what the row says: a run
+    // whose first models had completed ends partial, not cancelled.
+    if (state?.phase !== 'cancelled' || !row.active) {
       return row;
     }
     const { waiting: _waiting, cancelRunId: _cancelRunId, ...rest } = row;

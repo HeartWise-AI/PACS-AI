@@ -114,12 +114,12 @@ describe('processing run state and progress', () => {
     );
     expect(
       processingRunState(processingRun({ phase: 'TERMINAL', outcome: 'PARTIAL_SUCCESS' }))
-    ).toBe('done');
+    ).toBe('partial');
     expect(processingRunState(processingRun({ phase: 'TERMINAL', outcome: 'FAILED' }))).toBe(
       'failed'
     );
     expect(processingRunState(processingRun({ phase: 'TERMINAL', outcome: 'CANCELLED' }))).toBe(
-      'failed'
+      'cancelled'
     );
     expect(processingRunState(processingRun({ phase: 'TERMINAL', outcome: 'NO_RESULT' }))).toBe(
       'skipped'
@@ -328,7 +328,11 @@ describe('selectRunningJobs', () => {
     } as const;
 
     const shown = selectRunningJobs({ ...input, pendingRuns: [], now: NOW + 1000 });
-    expect(shown.rows[0]).toMatchObject({ state: 'done', active: false, endedAt: NOW });
+    expect(shown.rows[0]).toMatchObject({
+      state: 'done_with_skips',
+      active: false,
+      endedAt: NOW,
+    });
     expect(shown.activeCount).toBe(0);
     expect(
       selectRunningJobs({ ...input, pendingRuns: [], now: NOW + RUNNING_JOBS_LINGER_MS }).rows

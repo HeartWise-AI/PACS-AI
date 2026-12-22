@@ -18,14 +18,15 @@ describe('study processing snapshot transport', () => {
     } as unknown as StudyProcessingRESTRepository;
     const transport = createRESTStudyProcessingSnapshotTransport(repository);
 
-    const summaries = await transport.loadVisibleStudySnapshot(['1.2.3', '4.5.6']);
+    const { signal } = new AbortController();
+    const summaries = await transport.loadVisibleStudySnapshot(['1.2.3', '4.5.6'], signal);
 
     expect(summaries).toEqual([studyProcessingSummaryFixtures.processing]);
-    expect(loadWorklistStudyStatuses).toHaveBeenCalledWith({
-      studyInstanceUIDs: ['1.2.3', '4.5.6'],
-      limit: 2,
-      offset: 0,
-    });
+    expect(loadWorklistStudyStatuses).toHaveBeenCalledTimes(1);
+    expect(loadWorklistStudyStatuses).toHaveBeenCalledWith(
+      { studyInstanceUIDs: ['1.2.3', '4.5.6'], limit: 2, offset: 0 },
+      signal
+    );
   });
 
   test('does not make a full-tenant REST request when no studies are visible', async () => {

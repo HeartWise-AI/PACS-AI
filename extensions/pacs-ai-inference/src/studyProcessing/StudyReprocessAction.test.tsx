@@ -168,6 +168,17 @@ describe('StudyReprocessAction', () => {
     });
 
     expect(screen.getByTestId('study-processing-reprocess-success')).toBeDefined();
+    const action = () => screen.getByTestId('study-processing-reprocess-action');
+    // The run was created although the status does not show it yet.
+    expect((action() as HTMLButtonElement).disabled).toBe(true);
+
+    act(() =>
+      contextValue.receiveSnapshot([
+        { ...studyProcessingSummaryFixtures.success, studyInstanceUID, runNumber: 99 },
+      ])
+    );
+    expect(screen.queryByTestId('study-processing-reprocess-success')).toBeNull();
+    expect((action() as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('renders safe error feedback without discarding the action', async () => {

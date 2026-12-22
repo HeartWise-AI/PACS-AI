@@ -2,6 +2,7 @@ import axios from 'axios';
 import { handleAccountSuspendedError } from './service/accountAccessSession';
 import { handlePolicyAcceptanceRequiredError } from './service/policyAcceptanceSession';
 import { handleSessionExpiredError } from './service/sessionExpirySession';
+import { markEndedSessionError } from './service/signOut';
 
 const pacsAPIAxios = () => {
   const apiUrl = process.env.APP_PUBLIC_API_URL;
@@ -32,7 +33,9 @@ const pacsAPIAxios = () => {
     error => {
       handleAccountSuspendedError(error);
       handlePolicyAcceptanceRequiredError(error);
-      handleSessionExpiredError(error);
+      if (!markEndedSessionError(error)) {
+        handleSessionExpiredError(error);
+      }
       return Promise.reject(error);
     }
   );

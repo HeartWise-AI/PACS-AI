@@ -32,6 +32,11 @@ import {
   useStudyProcessingRealtime,
   useVisibleStudyProcessingSnapshot,
 } from '@pacs-ai/extension-inference/src/studyProcessing';
+import { isActiveRun, RUN_STATUS_LABELS } from '@pacs-ai/extension-core/src/runStatus';
+import {
+  awaitsRequestedRun,
+  isReprocessBlocked,
+} from '@pacs-ai/extension-core/src/studyProcessing/reprocessReducer';
 import { useInferenceProcessing } from '@pacs-ai/extension-core/src/inferenceProcessing/InferenceProcessingProvider';
 import {
   findProcessingNotificationStudyPage,
@@ -54,6 +59,11 @@ import {
   type WorklistColumnKey,
   type WorklistItemsPerPage,
 } from './worklistViewPreferences';
+import {
+  isProcessingSort,
+  processingSortMetadata,
+  type ProcessingSortMetadata,
+} from './processingSort';
 import { getWorklistPaginationItems } from './worklistPagination';
 import { WorklistColumnVisibilityMenu, WorklistSortableHeader } from './WorklistTableControls';
 import {
@@ -195,36 +205,42 @@ function WorkList() {
     showStudyProcessingFixtures || canViewStudyProcessingRunHistory;
   const { getStudyReprocessRequestEntry, getStudySummary, getVisibleSummaries } =
     useStudyProcessing();
-  const processingSortMetadataByStudyInstanceUID = useMemo(() => {
-    if (worklistSort.key !== 'processingStatus' && worklistSort.key !== 'processingUpdated') {
-      return null;
-    }
-    const summaries = getVisibleSummaries(listSource.map(study => study.studyInstanceUID));
-    return new Map(
-      listSource.map((study, index) => {
-        const summary = summaries[index];
-        return [
-          study.studyInstanceUID,
-          summary ? { status: summary.phase, updatedAt: summary.updatedAt } : null,
-        ] as const;
-      })
-    );
-  }, [getVisibleSummaries, listSource, worklistSort.key]);
+  // Processing summaries are loaded for the rows of the page only. A processing
+  // column therefore sorts the rows of each page, whose content stays that of the
+  // last other sort: sorting never changes which studies must be loaded.
+  const sortsByProcessing = isProcessingSort(worklistSort.key);
+  const pageSortRef = useRef<WorklistSort>(DEFAULT_WORKLIST_VIEW_PREFERENCES.sort);
+  if (!sortsByProcessing) {
+    pageSortRef.current = worklistSort;
+  }
+  const pageSort = pageSortRef.current;
   const sortedListSource = useMemo(
-    () =>
-      sortWorklistStudies(
-        listSource,
-        worklistSort,
-        processingSortMetadataByStudyInstanceUID
-          ? study => processingSortMetadataByStudyInstanceUID.get(study.studyInstanceUID)
-          : undefined
-      ),
-    [listSource, processingSortMetadataByStudyInstanceUID, worklistSort]
+    () => sortWorklistStudies(listSource, pageSort),
+    [listSource, pageSort]
   );
   const totalPages = Math.ceil(sortedListSource.length / itemsPerPage);
-  const currentItems = useMemo(
+  const pageItems = useMemo(
     () => sortedListSource.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage),
     [currentPage, itemsPerPage, sortedListSource]
+  );
+  const processingSortMetadataRef = useRef<ProcessingSortMetadata | null>(null);
+  const processingSortMetadataByStudyInstanceUID = useMemo(() => {
+    processingSortMetadataRef.current = processingSortMetadata(
+      worklistSort.key,
+      pageItems.map(study => study.studyInstanceUID),
+      getVisibleSummaries,
+      processingSortMetadataRef.current
+    );
+    return processingSortMetadataRef.current;
+  }, [getVisibleSummaries, pageItems, worklistSort.key]);
+  const currentItems = useMemo(
+    () =>
+      processingSortMetadataByStudyInstanceUID
+        ? sortWorklistStudies(pageItems, worklistSort, study =>
+            processingSortMetadataByStudyInstanceUID.get(study.studyInstanceUID)
+          )
+        : pageItems,
+    [pageItems, processingSortMetadataByStudyInstanceUID, worklistSort]
   );
   const canBulkReprocessStudies =
     showStudyProcessing && canReprocessStudy && !showStudyProcessingFixtures;
@@ -266,16 +282,25 @@ function WorkList() {
   const studyProcessingSnapshotTransport = showStudyProcessingFixtures
     ? fixtureStudyProcessingSnapshotTransport
     : restStudyProcessingSnapshotTransport;
+  // The studies of the page whatever their order; a new search asks again.
+  const visibleStudyInstanceUIDKey = pageItems
+    .map(study => study.studyInstanceUID)
+    .sort()
+    .join('\u0000');
   const visibleStudyInstanceUIDs = useMemo(
-    () => currentItems.map(study => study.studyInstanceUID),
-    [currentItems]
+    () => (visibleStudyInstanceUIDKey ? visibleStudyInstanceUIDKey.split('\u0000') : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [listSource, visibleStudyInstanceUIDKey]
   );
   const eligibleVisibleStudyInstanceUIDs = canBulkReprocessStudies
     ? currentItems
-        .filter(study => {
-          const phase = getStudySummary(study.studyInstanceUID)?.phase;
-          return phase !== 'QUEUED' && phase !== 'PROCESSING';
-        })
+        .filter(
+          study =>
+            !isReprocessBlocked(
+              getStudyReprocessRequestEntry(study.studyInstanceUID),
+              getStudySummary(study.studyInstanceUID)
+            )
+        )
         .map(study => study.studyInstanceUID)
     : [];
   const eligibleVisibleStudyInstanceUIDsRef = useRef(eligibleVisibleStudyInstanceUIDs);
@@ -313,6 +338,7 @@ function WorkList() {
   }, [currentItems, setVisibleStudyNotificationMetadata]);
   const retryVisibleStudyProcessingSnapshot = useVisibleStudyProcessingSnapshot({
     enabled: showStudyProcessingFixtures || canUseStudyProcessingREST,
+    authenticatedIdentity: studyProcessingAuthIdentity,
     fixtureMode: showStudyProcessingFixtures,
     studyInstanceUIDs: visibleStudyInstanceUIDs,
     transport: studyProcessingSnapshotTransport,
@@ -818,6 +844,10 @@ function WorkList() {
   const handleSortChange = (column: WorklistSortKey) => {
     setWorklistSort(currentSort => nextWorklistSort(currentSort, column));
     setSelectedStudyInstanceUIDs([]);
+    // A processing column sorts the page in view.
+    if (isProcessingSort(column)) {
+      return;
+    }
     setCurrentPage(1);
     if (studyProcessingAuthIdentity) {
       updateSubmittedWorklistSearchPage(studyProcessingAuthIdentity, 1);
@@ -1460,7 +1490,7 @@ function WorkList() {
                       const summary = getStudySummary(row.studyInstanceUID);
                       const requestEntry = getStudyReprocessRequestEntry(row.studyInstanceUID);
                       const hasActiveRun =
-                        summary?.phase === 'QUEUED' || summary?.phase === 'PROCESSING';
+                        isActiveRun(summary) || awaitsRequestedRun(requestEntry, summary);
                       const selected = selectedStudyInstanceUIDs.includes(row.studyInstanceUID);
 
                       return (
@@ -1482,7 +1512,7 @@ function WorkList() {
                                   <input
                                     type="checkbox"
                                     checked={selected}
-                                    disabled={hasActiveRun || requestEntry.status === 'submitting'}
+                                    disabled={isReprocessBlocked(requestEntry, summary)}
                                     onChange={() =>
                                       setSelectedStudyInstanceUIDs(previous =>
                                         toggleBulkStudySelection(previous, row.studyInstanceUID)
@@ -1511,12 +1541,14 @@ function WorkList() {
                                       })}
                                     </span>
                                   )}
-                                  {requestEntry.status === 'success' && (
+                                  {awaitsRequestedRun(requestEntry, summary) && (
                                     <span
                                       className="text-[10px] font-semibold text-[#5bea8f]"
                                       role="status"
                                     >
-                                      {t('ProcessingBulkQueuedShort', { defaultValue: 'Queued' })}
+                                      {t(RUN_STATUS_LABELS.queued.key, {
+                                        defaultValue: RUN_STATUS_LABELS.queued.defaultValue,
+                                      })}
                                     </span>
                                   )}
                                   {requestEntry.status === 'error' && (

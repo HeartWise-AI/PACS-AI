@@ -3,6 +3,7 @@ import {
   createStudyProcessingRESTRepository,
   type StudyProcessingRESTRepository,
 } from '@pacs-ai/extension-core/src/studyProcessing/restRepository';
+import { isActiveRun } from '@pacs-ai/extension-core/src/runStatus';
 import type {
   ProcessingRun,
   StudyProcessingSummary,
@@ -35,10 +36,6 @@ export interface UseStudyProcessingRunPollOptions {
 
 export const IDLE: StudyProcessingRunPollState = { run: null, seenAt: null, endedAt: null };
 
-function isActive(run: Pick<ProcessingRun, 'phase'> | null): boolean {
-  return !!run && (run.phase === 'QUEUED' || run.phase === 'PROCESSING');
-}
-
 // The worklist status carries the run's counts but not its executions.
 function runFromSummary(summary: StudyProcessingSummary): ProcessingRun | null {
   if (!summary.runId || !summary.phase) {
@@ -51,6 +48,7 @@ function runFromSummary(summary: StudyProcessingSummary): ProcessingRun | null {
     trigger: summary.trigger ?? 'AUTO',
     phase: summary.phase,
     outcome: summary.outcome,
+    ...(summary.outcomeRank === undefined ? {} : { outcomeRank: summary.outcomeRank }),
     attentionRequired: summary.attentionRequired,
     attentionReasons: summary.attentionReasons,
     version: summary.version ?? 0,
@@ -99,12 +97,12 @@ function nextState(
     found && sameRun && !found.modelExecutions.length
       ? { ...found, modelExecutions: previous.run?.modelExecutions ?? [] }
       : found;
-  if (run && isActive(run)) {
+  if (run && isActiveRun(run)) {
     return { run, seenAt: sameRun ? previous.seenAt : Date.now(), endedAt: null };
   }
   // Only a run that was seen active is shown as finished.
   if (run && sameRun) {
-    return isActive(previous.run)
+    return isActiveRun(previous.run)
       ? { run, seenAt: previous.seenAt, endedAt: Date.now() }
       : previous;
   }
@@ -172,7 +170,7 @@ export function useStudyProcessingRuns({
           repository.loadProcessingRunDetail(runId).catch(() => null);
 
         const found = new Map<string, ProcessingRun | null>();
-        const activeUids = uids.filter(uid => isActive(statesRef.current.get(uid)?.run ?? null));
+        const activeUids = uids.filter(uid => isActiveRun(statesRef.current.get(uid)?.run ?? null));
         await Promise.all(
           activeUids.map(async uid => {
             const detail = await loadDetail(statesRef.current.get(uid)?.run?.id ?? '');
@@ -192,7 +190,7 @@ export function useStudyProcessingRuns({
             unknown.map(async uid => {
               const summary = summaries.find(item => item.studyInstanceUID === uid);
               const run = summary ? runFromSummary(summary) : null;
-              const detail = run && isActive(run) ? await loadDetail(run.id) : null;
+              const detail = run && isActiveRun(run) ? await loadDetail(run.id) : null;
               found.set(uid, detail ?? run);
             })
           );
@@ -247,7 +245,7 @@ export function useStudyProcessingRuns({
     }
   }, [check, enabled, studiesKey, visible, refreshKey]);
 
-  const active = [...states.values()].some(state => isActive(state.run));
+  const active = [...states.values()].some(state => isActiveRun(state.run));
   useEffect(() => {
     if (!enabled || !studiesKey || !visible || !active) {
       return undefined;
