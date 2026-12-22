@@ -34,6 +34,8 @@
   "Current password is required": "Current password is required",
   "New password is required": "New password is required",
   "Minimum 8 characters required": "Minimum 8 characters required",
+  "Maximum 128 characters allowed": "Maximum 128 characters allowed",
+  "Sign in again": "Sign in again",
   "At least one uppercase letter required": "At least one uppercase letter required",
   "At least one lowercase letter required": "At least one lowercase letter required",
   "At least one number required": "At least one number required",

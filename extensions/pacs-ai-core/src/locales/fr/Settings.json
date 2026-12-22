@@ -34,6 +34,8 @@
   "Current password is required": "Le mot de passe actuel est obligatoire",
   "New password is required": "Le nouveau mot de passe est obligatoire",
   "Minimum 8 characters required": "Au moins 8 caractères sont requis",
+  "Maximum 128 characters allowed": "128 caractères au maximum",
+  "Sign in again": "Se reconnecter",
   "At least one uppercase letter required": "Au moins une lettre majuscule est requise",
   "At least one lowercase letter required": "Au moins une lettre minuscule est requise",
   "At least one number required": "Au moins un chiffre est requis",

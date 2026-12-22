@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { handleAccountSuspendedError } from './service/accountAccessSession';
+import { holdSessionEnd } from './service/passwordChangeSession';
 import { handlePolicyAcceptanceRequiredError } from './service/policyAcceptanceSession';
 import { checkStoredSession, getRequestToken } from './service/pageSession';
 import { isOtherSessionError, markSessionEnded } from './service/requestSession';
@@ -43,6 +44,9 @@ const pacsAPIAxios = () => {
       if (isOtherSessionError(error)) {
         markSessionEnded(error);
         checkStoredSession();
+        return Promise.reject(error);
+      }
+      if (holdSessionEnd(error)) {
         return Promise.reject(error);
       }
       handleAccountSuspendedError(error);

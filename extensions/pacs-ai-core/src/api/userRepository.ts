@@ -1,9 +1,16 @@
 import type { AxiosResponse, AxiosError } from 'axios';
 import { object } from 'prop-types';
-import { APIResponse, ErrorAPIResponse } from './dto';
+import { APIResponse, Error, ErrorAPIResponse } from './dto';
 import { createRegistrationAPIError } from './registrationAPIError';
 import { createLoginAPIError } from './loginAPIError';
 import Api from '../pacsAPIAxios';
+import { getRequestToken } from '../service/pageSession';
+import {
+  continueWithChangedSession,
+  duringPasswordChange,
+  leaveAfterPasswordChange,
+} from '../service/passwordChangeSession';
+import { SESSION_ENDED_ERROR_CODE } from '../service/requestSession';
 import {
   AddTenantUserRequest,
   AcceptPoliciesRequest,
@@ -48,19 +55,11 @@ function unwrap<T>(promise: Promise<AxiosResponse<APIResponse<T>>>): Promise<API
 /** The error code of a password change that failed before its request was sent. */
 export const PASSWORD_CHANGE_NOT_SENT = 'PASSWORD_CHANGE_NOT_SENT';
 
-/** A password change ends every session of the user; the answer brings this tab's new one. */
-function storeChangedSession(sentToken: string | null, newToken?: string): void {
-  try {
-    // Not over a sign-out, or a sign-in in another tab, made meanwhile.
-    if (newToken && localStorage.getItem('sessionToken') === sentToken) {
-      localStorage.setItem('sessionToken', newToken);
-    }
-  } catch (error) {
-    void error;
-    // The password is changed all the same; the next request asks to sign in again.
-    console.warn('The new session could not be stored.');
-  }
-}
+/** Longer than any answer takes: a session refused during the change must not stay open. */
+const PASSWORD_CHANGE_TIMEOUT_MS = 60_000;
+/** The API's own texts (UserCommandController). */
+const SESSION_OVER_MESSAGE = 'Unauthorized access.';
+const PASSWORD_CHANGED_MESSAGE = 'Your password was changed. Please sign in again.';
 
 const userRepository = {
   /** Effective permissions and model access of the signed-in user. */
@@ -498,23 +497,48 @@ const userRepository = {
    * @return  {Promise<APIResponse><>>>}
    */
   async UpdatePassword(request: ChangePasswordRequest): Promise<APIResponse<object>> {
-    let sentToken: string | null;
+    let sentToken: string | null | undefined;
     try {
-      sentToken = localStorage.getItem('sessionToken');
+      // The client sends with this token or not at all.
+      sentToken = getRequestToken();
     } catch (error) {
       void error;
       // Blocked storage: nothing was sent, so the password is certainly unchanged.
       throw { success: false, message: '', errorCode: PASSWORD_CHANGE_NOT_SENT };
     }
-    let data: APIResponse<{ sessionToken?: string }>;
-    try {
-      ({ data } = await Api().put(`/v1/user/password/update`, request));
-    } catch (error) {
-      // The status and the wait: a 403 is a wrong current password, not the end of the session.
-      throw createLoginAPIError(error);
+    if (!sentToken) {
+      // The passwords are not sent without a session.
+      throw {
+        success: false,
+        message: SESSION_OVER_MESSAGE,
+        errorCode: Error.UNAUTHORIZED_ACCESS,
+        status: 401,
+      };
     }
-    storeChangedSession(sentToken, data?.data?.sessionToken);
-    return data;
+    return duringPasswordChange(async () => {
+      let data: APIResponse<{ sessionToken?: string }>;
+      try {
+        ({ data } = await Api().put(`/v1/user/password/update`, request, {
+          timeout: PASSWORD_CHANGE_TIMEOUT_MS,
+        }));
+      } catch (error) {
+        // The status and the wait: a 403 is a wrong current password, not the end of the session.
+        const failure = createLoginAPIError(error);
+        if (failure.status === 401 && failure.message === PASSWORD_CHANGED_MESSAGE) {
+          leaveAfterPasswordChange(sentToken);
+        }
+        throw failure;
+      }
+      if (!continueWithChangedSession(sentToken, data?.data?.sessionToken)) {
+        throw {
+          success: false,
+          message: PASSWORD_CHANGED_MESSAGE,
+          errorCode: SESSION_ENDED_ERROR_CODE,
+          status: 401,
+        };
+      }
+      return data;
+    });
   },
   /**
    * Update tenant user
