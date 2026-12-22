@@ -13,19 +13,11 @@ const PAN_ECHO_LA: EnginePercentage = {
   engine: 90,
   viewer: 70,
 };
-const ECHO_ALIGN_LA: EnginePercentage = {
-  concept: 'laSize',
-  en: 'Moderate LA enlargement',
-  fr: 'Dilatation OG modérée',
-  engine: 90,
-  viewer: 60,
-};
-// The only cases where the viewer does not say what the Python engine says.
+// The only cases where the viewer does not say what the Python engine says. None of EchoAlign:
+// its percentages are those of the engine.
 const ENGINE_PERCENTAGES: Record<string, EnginePercentage[]> = {
   'panecho-positive-sr-tavi': [PAN_ECHO_LA],
   'panecho-positive-no-sr': [PAN_ECHO_LA],
-  'echoalign-positive-sr-tavi': [ECHO_ALIGN_LA],
-  'echoalign-positive-no-sr': [ECHO_ALIGN_LA],
 };
 
 // JSON round trip drops undefined fields, as the Python output has no undefined.

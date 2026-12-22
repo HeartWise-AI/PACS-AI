@@ -644,9 +644,12 @@ export function aiFindings(
         const grade = String(head.grade ?? '');
         const probs = isRecord(head.probabilities) ? head.probabilities : {};
         const positiveMap = rule.positive as Record<string, Bilingual>;
+        // Of any positive grade, not of the one the text names: the grade comes from the expected
+        // grade, so its own probability can be low beside a worse one. Pending a clinical decision.
+        const probability = Object.keys(probs).length
+          ? Object.keys(positiveMap).reduce((sum, g) => sum + Number(probs[g] || 0), 0)
+          : null;
         const positive = Object.prototype.hasOwnProperty.call(positiveMap, grade);
-        // Of the grade the text names, as for the classes of PanEcho.
-        const probability = positive ? finite(probs[grade]) : null;
         out.push({ ...base, positive, text: positive ? positiveMap[grade] : null, probability, called: grade });
       } else if (kind === 'regression' && head.type === 'regression') {
         const value = finite(head.value);

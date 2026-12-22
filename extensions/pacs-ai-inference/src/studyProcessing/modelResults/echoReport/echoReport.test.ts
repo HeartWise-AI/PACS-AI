@@ -101,7 +101,7 @@ describe('conclusion', () => {
   });
 });
 
-describe('the percentage of a conclusion line is of the class its text names', () => {
+describe('the percentage of a conclusion line', () => {
   type Rule = {
     key: string;
     kind: string;
@@ -140,6 +140,7 @@ describe('the percentage of a conclusion line is of the class its text names', (
     expect(line).toContain(`${text} (AI estimate, 62 %`);
   });
 
+  // EchoAlign: of any positive grade, as before #706, until the wording is decided.
   test.each(
     rules.EchoAlign.filter(rule => rule.kind === 'ordinal').flatMap(rule =>
       Object.entries(rule.positive).map(([grade, text]) => [text.en, rule, grade] as const)
@@ -152,26 +153,37 @@ describe('the percentage of a conclusion line is of the class its text names', (
           [rule.key]: {
             type: 'ordinal',
             grade,
-            probabilities: Object.fromEntries(grades.map((g, i) => [g, probabilities[i]])),
+            probabilities: {
+              normal: 0.1,
+              ...Object.fromEntries(grades.map((g, i) => [g, [0.13, 0.07, 0.53][i]])),
+            },
           },
         },
       },
     });
-    const percent = Math.round(probabilities[grades.indexOf(grade)] * 100);
+    const percent = grades.length === 3 ? 73 : 20;
     expect(line).toContain(`${text} (AI estimate, ${percent} %)`);
   });
 
-  test('a grade without its probability has no percentage', () => {
+  test('EchoAlign: the parity fixture, 20 % mild, 60 % moderate and 10 % severe', () => {
+    const { result } = (parityCases as { name: string; result: unknown }[]).find(
+      ({ name }) => name === 'echoalign-positive-no-sr'
+    )!;
+    expect(conclusionLines(buildReport('EchoAlign', result))).toContain(
+      'Left atrium — Moderate LA enlargement (AI estimate, 90 %)'
+    );
+  });
+
+  test('EchoAlign: a grade without probabilities has no percentage', () => {
     expect(
       lineOf('EchoAlign', {
-        predictions: {
-          allHeads: { lvh_grade: { type: 'ordinal', grade: 'moderate', probabilities: { mild: 0.4 } } },
-        },
+        predictions: { allHeads: { lvh_grade: { type: 'ordinal', grade: 'moderate' } } },
       })
     ).toBe('Left ventricle — Moderate LV hypertrophy (AI estimate)');
   });
 });
 
+import parityCases from './__fixtures__/parityCases.json';
 import roundingCases from './__fixtures__/roundingCases.json';
 import { formatNumber } from './echoReport';
 

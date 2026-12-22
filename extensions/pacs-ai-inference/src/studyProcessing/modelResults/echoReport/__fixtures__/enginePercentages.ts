@@ -1,6 +1,6 @@
 // The Python engine (echo_report.py, up to thresholds 2026-11-30.1) gives the lines of graded
 // findings the sum of every positive class: "Moderate or severe ..." with the mild class in it.
-// The viewer gives the class the line names. This rewrites the engine's report for the findings
+// The viewer gives the class the line names, for PanEcho only. This rewrites the engine's report for the findings
 // listed in a test, and only there. Remove it once the engine does the same.
 export interface EnginePercentage {
   concept: string;
