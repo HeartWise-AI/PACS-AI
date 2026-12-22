@@ -346,12 +346,13 @@ describe('cancelling from the running-jobs card', () => {
     expect(byTestId('running-jobs-cancel')).toHaveLength(0);
     expect(byTestId('running-jobs-cancel-confirm')).toHaveLength(0);
     expect(byTestId('running-jobs-progress')).toHaveLength(0);
-    expect(rendered()).toContain('Finished');
+    expect(rendered()).toContain('AI analysis<span class="font-normal text-white/60"> · Cancelled');
 
     // The run is looked at again, then its row leaves like any ended row.
     repo.loadProcessingRunDetail.mockResolvedValue(cancelledRun());
     await advance(5000);
-    expect(byTestId('running-jobs-row')[0].getAttribute('data-state')).toBe('cancelled');
+    // Its first models had completed: the run is partial, as on the work list.
+    expect(byTestId('running-jobs-row')[0].getAttribute('data-state')).toBe('partial');
     await advance(6000);
     expect(renderedNothing()).toBe(true);
     // Neither the study nor a patient identifier was rendered or sent.

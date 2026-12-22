@@ -49,11 +49,11 @@ function gradeTone(grading: EchoSrAsGrading): string {
     case 'severe':
       return 'border-red-400/60 bg-red-500/15 text-red-200';
     case 'moderate':
-      return 'border-amber-400/60 bg-amber-500/15 text-amber-100';
+      return 'border-orange-400/60 bg-orange-500/15 text-orange-100';
     case 'mild':
       return 'border-yellow-300/50 bg-yellow-400/10 text-yellow-100';
     default:
-      return 'border-emerald-400/50 bg-emerald-500/10 text-emerald-100';
+      return 'border-green-400/50 bg-green-500/10 text-green-100';
   }
 }
 

@@ -5,6 +5,7 @@ import { normalizeUserAccess } from '@pacs-ai/extension-core/src/access/permissi
 import { TextDecoder, TextEncoder } from 'util';
 import dcmjs from 'dcmjs';
 import { UploadStudiesButton } from './UploadStudiesButton';
+import { syntheticEcgPdfWithPhi, syntheticNonEcgPdf, syntheticValidEcgPdf } from './ecgPdf';
 
 // dcmjs (anonymization) needs them; jsdom has neither.
 Object.assign(global, { TextEncoder, TextDecoder });
@@ -223,6 +224,81 @@ describe('UploadStudiesButton', () => {
     expect(screen.getByTestId('upload-detected-modality').textContent).toContain('X-ray (DX)');
   });
 
+  it('shows the dialog and the drop overlay outside the blurred search bar', () => {
+    withPermissions(['studies.upload']);
+    // backdrop-filter on an ancestor would hold their `fixed` boxes inside it.
+    render(
+      <div
+        className="backdrop-blur"
+        data-testid="search-bar"
+      >
+        <UploadStudiesButton appConfig={enabledConfig} />
+      </div>
+    );
+    const bar = screen.getByTestId('search-bar');
+    const event = new Event('dragenter') as DragEvent;
+    Object.defineProperty(event, 'dataTransfer', { value: { types: ['Files'] } });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    const overlay = screen.getByTestId('upload-drop-overlay');
+    expect(bar.contains(overlay)).toBe(false);
+    expect(overlay.parentElement).toBe(document.body);
+
+    fireEvent.click(screen.getByText('Upload studies'));
+    const dialog = screen.getByRole('dialog');
+    expect(bar.contains(dialog)).toBe(false);
+    expect(dialog.parentElement).toBe(document.body);
+  });
+
+  it('ignores dragged files while another dialog or drawer is open', async () => {
+    withPermissions(['studies.upload']);
+    const drag = (type: string) => {
+      const event = new Event(type, { cancelable: true }) as DragEvent;
+      const dataTransfer = { types: ['Files'], files: [dicomFile('a.dcm')], dropEffect: 'copy' };
+      Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+      act(() => void window.dispatchEvent(event));
+      return { event, dataTransfer };
+    };
+    const page = (drawer: boolean) => (
+      <>
+        <UploadStudiesButton appConfig={enabledConfig} />
+        {drawer && (
+          <aside
+            role="dialog"
+            aria-modal="true"
+          />
+        )}
+      </>
+    );
+    const { rerender } = render(page(true));
+    drag('dragenter');
+    expect(screen.queryByTestId('upload-drop-overlay')).toBeNull();
+    const over = drag('dragover');
+    expect(over.dataTransfer.dropEffect).toBe('none');
+    // The browser must not open the file in place of the work list either.
+    expect(over.event.defaultPrevented).toBe(true);
+    expect(drag('drop').event.defaultPrevented).toBe(true);
+    await act(async () => undefined);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(mockStoreDicomFile).not.toHaveBeenCalled();
+
+    // A drawer that opens during the drag takes the overlay away.
+    rerender(page(false));
+    drag('dragenter');
+    expect(screen.getByTestId('upload-drop-overlay').className).toContain('z-[99990]');
+    rerender(page(true));
+    drag('dragover');
+    expect(screen.queryByTestId('upload-drop-overlay')).toBeNull();
+
+    // The upload dialog itself still takes files.
+    rerender(page(false));
+    fireEvent.click(screen.getByText('Upload studies'));
+    expect(drag('dragover').dataTransfer.dropEffect).toBe('copy');
+    drag('drop');
+    await waitFor(() => expect(screen.queryByTestId('upload-drop-zone')).toBeNull());
+  });
+
   it('opens the drop overlay when files are dragged over the page', () => {
     withPermissions(['studies.upload']);
     render(<UploadStudiesButton appConfig={enabledConfig} />);
@@ -234,6 +310,112 @@ describe('UploadStudiesButton', () => {
     expect(screen.getByTestId('upload-drop-overlay').textContent).toContain(
       'Drop to analyse with AI'
     );
+    expect(screen.getByTestId('upload-drop-overlay').textContent).toContain('PDF');
+  });
+
+  it('converts a vector ECG PDF to Encapsulated PDF (ECG), anonymizes page text, and opens it with AI', async () => {
+    withPermissions(['studies.upload']);
+    const onAnalyse = jest.fn();
+    const stored: ArrayBuffer[] = [];
+    mockStoreDicomFile.mockImplementation(async (buffer: ArrayBuffer) => {
+      stored.push(buffer);
+    });
+    const pdfBytes = syntheticEcgPdfWithPhi();
+    render(
+      <UploadStudiesButton
+        appConfig={enabledConfig}
+        onAnalyse={onAnalyse}
+      />
+    );
+    fireEvent.click(screen.getByText('Upload studies'));
+    expect(screen.getByText(/images \(PNG, JPEG\), or PDF/i)).toBeTruthy();
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: {
+        files: [new File([pdfBytes], 'ecg_report.pdf', { type: 'application/pdf' })],
+      },
+    });
+    await waitFor(() => expect(onAnalyse).toHaveBeenCalledTimes(1), { timeout: 15000 });
+    expect(stored).toHaveLength(1);
+    const text = Buffer.from(stored[0]).toString('latin1');
+    expect(text).toContain('1.2.840.10008.5.1.4.1.1.104.1');
+    expect(text).toContain('ECG');
+    expect(text).toContain('application/pdf');
+    expect(text).toContain('%PDF-1.4');
+    expect(text).toContain('ANONYMOUS^UPLOAD');
+    expect(text).toContain('Uploaded PDF');
+    expect(text).not.toContain('ecg_report.pdf');
+    expect(text).not.toContain('Jane Q Public');
+    expect(text).not.toContain('1234567');
+    expect(screen.getByTestId('upload-detected-modality').textContent).toContain('PDF');
+    expect(screen.getByTestId('upload-pdf-anonymize-warning').textContent).toMatch(
+      /vector ECG traces/i
+    );
+  });
+
+  it('rejects a non-ECG PDF with a clear per-file message before upload', async () => {
+    withPermissions(['studies.upload']);
+    mockStoreDicomFile.mockClear();
+    render(<UploadStudiesButton appConfig={enabledConfig} />);
+    fireEvent.click(screen.getByText('Upload studies'));
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: {
+        files: [new File([syntheticNonEcgPdf()], 'report.pdf', { type: 'application/pdf' })],
+      },
+    });
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/vector ECG/i), {
+      timeout: 15000,
+    });
+    expect(mockStoreDicomFile).not.toHaveBeenCalled();
+  });
+
+  it('detects a PDF by %PDF signature even without a .pdf name', async () => {
+    withPermissions(['studies.upload']);
+    const stored: ArrayBuffer[] = [];
+    mockStoreDicomFile.mockImplementation(async (buffer: ArrayBuffer) => {
+      stored.push(buffer);
+    });
+    const pdfBytes = syntheticValidEcgPdf();
+    render(<UploadStudiesButton appConfig={enabledConfig} />);
+    fireEvent.click(screen.getByText('Upload studies'));
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: { files: [new File([pdfBytes], 'IM0001', { type: '' })] },
+    });
+    await waitFor(() => expect(stored).toHaveLength(1), { timeout: 15000 });
+    expect(Buffer.from(stored[0]).toString('latin1')).toContain('ECG');
+  });
+
+  it('puts signature-only PDFs into one anonymous ECG study and auto-analyses', async () => {
+    withPermissions(['studies.upload']);
+    const onAnalyse = jest.fn();
+    const stored: ArrayBuffer[] = [];
+    mockStoreDicomFile.mockImplementation(async (buffer: ArrayBuffer) => {
+      stored.push(buffer);
+    });
+    const pdfA = syntheticValidEcgPdf();
+    const pdfB = syntheticValidEcgPdf({
+      extraText: [{ text: 'batch-b', x: 40, y: 12 }],
+    });
+    render(
+      <UploadStudiesButton
+        appConfig={enabledConfig}
+        onAnalyse={onAnalyse}
+      />
+    );
+    fireEvent.click(screen.getByText('Upload studies'));
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: {
+        files: [new File([pdfA], 'IM0001', { type: '' }), new File([pdfB], 'IM0002', { type: '' })],
+      },
+    });
+    await waitFor(() => expect(onAnalyse).toHaveBeenCalledTimes(1), { timeout: 20000 });
+    expect(stored).toHaveLength(2);
+    const uid = onAnalyse.mock.calls[0][0];
+    stored.forEach(buffer => {
+      const text = Buffer.from(buffer).toString('latin1');
+      expect(text).toContain(uid);
+      expect(text).toContain('ECG');
+      expect(text).not.toContain('batch-b');
+    });
   });
 
   it('anonymizes DICOM files before upload by default', async () => {
@@ -313,3 +495,57 @@ describe('UploadStudiesButton', () => {
 // Synthetic ultrasound file with made-up identifiers (see anonymizeDicom.test.ts).
 const FAKE_PHI =
   'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABESUNNAgAAAFVMBACqAAAAAgABAE9CAAACAAAAAAECAAIAVUkcADEuMi44NDAuMTAwMDguNS4xLjQuMS4xLjYuMQACAAMAVUkMADEuMi4zLjEwMC4zAAIAEABVSRQAMS4yLjg0MC4xMDAwOC4xLjIuMQACABIAVUkcADEuMi44MjYuMC4xLjM2ODAwNDMuOC40OTguMQACABMAU0gOAFBZRElDT00gMi40LjIgAgAWAEFFBgBGQUtFQUUIABYAVUkcADEuMi44NDAuMTAwMDguNS4xLjQuMS4xLjYuMQAIABgAVUkMADEuMi4zLjEwMC4zAAgAIABEQQgAMjAyNjAxMTUIAFAAU0gGAEFDQzk5OQgAYABDUwIAVVMIAIAATE8OAEZBS0UgSE9TUElUQUwgCACQAFBODABGQUtFXkRPQ1RPUiAIAHAQUE4OAEZBS0VeT1BFUkFUT1IgCABAEVNRAABAAAAA/v8A4DgAAAAIAFARVUkcADEuMi44NDAuMTAwMDguNS4xLjQuMS4xLjYuMQAIAFURVUkMADEuMi4zLjEwMC40AAkAEABMTwoARkFLRVZFTkRPUgkAARBMTwwARkFLRSBTRUNSRVQgEAAQAFBODABGQUtFXlBBVElFTlQQACAATE8IAEZBS0UxMjMgEAAwAERBCAAxOTUwMDEwMRAAQABDUwIARiAQABAQQVMEADA3NlkgAA0AVUkKADEuMi4zLjEwMAAgAA4AVUkMADEuMi4zLjEwMC4yACAAEABTSAIAUzEgAFIAVUkMADEuMi4zLjEwMC45ACgAAgBVUwIAAQAoAAQAQ1MMAE1PTk9DSFJPTUUyICgAEABVUwIAAgAoABEAVVMCAAIAKAAAAVVTAgAIACgAAQFVUwIACAAoAAIBVVMCAAcAKAADAVVTAgAAAEAAMKdTUQAAGgAAAP7/AOASAAAAQAAjoVBOCgBGQUtFXk5VUlNF4H8QAE9CAAAEAAAAAQIDBA==';
+
+describe('cancelling an upload', () => {
+  const images = (...names: string[]) =>
+    names.map(name => new File(['x'], `${name}.png`, { type: 'image/png' }));
+  const choose = (files: File[]) =>
+    fireEvent.change(screen.getByTestId('upload-files-input'), { target: { files } });
+  const never = () => new Promise(() => undefined);
+
+  function open() {
+    withPermissions(['studies.upload']);
+    const onUploaded = jest.fn();
+    const onAnalyse = jest.fn();
+    render(
+      <UploadStudiesButton
+        appConfig={enabledConfig}
+        onUploaded={onUploaded}
+        onAnalyse={onAnalyse}
+      />
+    );
+    fireEvent.click(screen.getByText('Upload studies'));
+    return { onUploaded, onAnalyse };
+  }
+
+  beforeEach(() => mockStoreDicomFile.mockReset());
+
+  it('refreshes the list and says that a study may be incomplete', async () => {
+    mockStoreDicomFile.mockResolvedValueOnce(undefined).mockImplementation(never);
+    const { onUploaded, onAnalyse } = open();
+    choose(images('a', 'b'));
+    await screen.findByText('1 of 2 files uploaded');
+    fireEvent.click(screen.getByText('Cancel'));
+
+    expect(onUploaded).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert').textContent).toMatch(
+      /1 of 2 files were uploaded.*may be incomplete/
+    );
+    expect(screen.queryByText('Analyse with AI')).toBeNull();
+    expect(onAnalyse).not.toHaveBeenCalled();
+    expect(mockStoreDicomFile.mock.calls[1][1].signal.aborted).toBe(true);
+
+    fireEvent.click(screen.getByText('Upload more'));
+    expect(screen.getByText('Choose files')).toBeTruthy();
+  });
+
+  it('says so too when the first file was still on its way', async () => {
+    mockStoreDicomFile.mockImplementation(never);
+    const { onUploaded } = open();
+    choose(images('a'));
+    await waitFor(() => expect(mockStoreDicomFile).toHaveBeenCalled());
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(screen.getByRole('alert').textContent).toMatch(/0 of 1 files were uploaded/);
+    expect(onUploaded).toHaveBeenCalledTimes(1);
+  });
+});

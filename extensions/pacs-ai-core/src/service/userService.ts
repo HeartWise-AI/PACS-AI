@@ -6,6 +6,7 @@ import { clearAuthenticatedSession } from '../utils/authenticatedSession';
 import { getPendingAccountSuspendedLoginURL } from './accountAccessSession';
 import { getPolicyAcceptanceURL } from './policyAcceptanceSession';
 import { getPendingSessionExpiredLoginURL } from './sessionExpirySession';
+import { isSigningOut, signOut } from './signOut';
 
 /**
  * Resolve where a freshly-authenticated user should land based on their onboarding
@@ -60,7 +61,25 @@ export const navigateAfterAuth = async (navigate, user: UserResponse, destinatio
   navigate(destination, { replace: true });
 };
 
-export const logoutUser = (navigate, tenantId, forcedLogout = true) => {
+/**
+ * Signs the user out. When they asked for it (`forcedLogout` false), the server
+ * session is ended first; a forced logout follows a 401, so there is none left.
+ */
+export const logoutUser = (navigate, tenantId, forcedLogout = true): Promise<void> | void => {
+  if (isSigningOut()) {
+    // A second click, or a request refused meanwhile. Leaving the page now would
+    // abort the call that ends the session.
+    return;
+  }
+  const token = forcedLogout ? null : localStorage.getItem('sessionToken');
+  if (!token) {
+    leaveSession(navigate, tenantId, forcedLogout);
+    return;
+  }
+  return signOut(token, () => leaveSession(navigate, tenantId, forcedLogout));
+};
+
+const leaveSession = (navigate, tenantId, forcedLogout: boolean) => {
   clearAuthenticatedSession();
 
   const suspendedLoginURL = getPendingAccountSuspendedLoginURL();

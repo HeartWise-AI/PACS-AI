@@ -1,0 +1,12 @@
+{
+  "waiting": "En attente",
+  "retrieving": "Récupération",
+  "queued": "En file d'attente",
+  "running": "En cours",
+  "done": "Terminé",
+  "done_with_skips": "Terminé, modèles ignorés",
+  "partial": "Partiel",
+  "failed": "Échec",
+  "skipped": "Ignoré",
+  "cancelled": "Annulé"
+}

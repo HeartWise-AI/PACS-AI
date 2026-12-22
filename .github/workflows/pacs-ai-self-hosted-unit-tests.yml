@@ -12,7 +12,7 @@ jobs:
     if: github.event.pull_request.draft == false
     # This job runs the pull request's own install and test scripts, so it
     # must stay on an ephemeral GitHub-hosted runner with no environment.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
 
     steps:
@@ -41,6 +41,11 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Install controlled Chromium
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          node -e "const { chromium } = require('@playwright/test'); console.log('CHROME_PATH=' + chromium.executablePath())" >> "$GITHUB_ENV"
 
       - name: Run unit tests
         run: pnpm run test:unit:ci

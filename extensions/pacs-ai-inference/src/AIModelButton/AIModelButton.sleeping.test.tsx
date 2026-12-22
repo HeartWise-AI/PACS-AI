@@ -65,7 +65,7 @@ const sleepingMedGemma = {
 };
 const runningMedGemma = {
   ...sleepingMedGemma,
-  state: undefined,
+  state: 'running',
   containerId: 'container-medgemma-up',
 };
 
@@ -107,6 +107,7 @@ describe('AIModelButton sleeping models', () => {
     jest.useFakeTimers();
     jest.clearAllMocks();
     resetWakingModels();
+    pacsAiModelsService.reset();
     getModels.mockResolvedValue({ data: [sleepingMedGemma] });
     refresh = jest
       .spyOn(pacsAiModelsService, 'refreshAvailableModels')
@@ -168,11 +169,14 @@ describe('AIModelButton sleeping models', () => {
     expect(wake).toHaveBeenCalledWith('reg-medgemma');
     expect(getWakingModels()).toHaveLength(1);
     expect(getWakingModels()[0].state).toBe('starting');
+    getModels.mockResolvedValue({ data: [runningMedGemma] });
     await act(async () => {
       jest.advanceTimersByTime(5_000);
     });
     await act(async () => {
-      await Promise.resolve();
+      for (let i = 0; i < 30; i++) {
+        await Promise.resolve();
+      }
     });
     expect(results.startManagedRun).toHaveBeenCalledWith(
       expect.objectContaining({ model: runningMedGemma, studyInstanceUID: 'chest', modality: 'DX' })
@@ -217,11 +221,14 @@ describe('AIModelButton sleeping models', () => {
     await act(async () => {
       fireEvent.click(all('[data-testid="ai-menu-wake"]')[0]);
     });
+    getModels.mockResolvedValue({ data: [runningMedGemma] });
     await act(async () => {
       jest.advanceTimersByTime(5_000);
     });
     await act(async () => {
-      await Promise.resolve();
+      for (let i = 0; i < 30; i++) {
+        await Promise.resolve();
+      }
     });
     expect(wake).toHaveBeenCalledTimes(1);
     expect(results.startManagedRun).not.toHaveBeenCalled();

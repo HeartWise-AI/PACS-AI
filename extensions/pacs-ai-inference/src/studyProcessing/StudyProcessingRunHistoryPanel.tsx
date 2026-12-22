@@ -1,12 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { KnownProcessingAttentionReasonCode, ModelExecution, ProcessingRun } from '@pacs-ai/extension-core/src/studyProcessing/types';
+import type {
+  KnownProcessingAttentionReasonCode,
+  ModelExecution,
+  ProcessingRun,
+} from '@pacs-ai/extension-core/src/studyProcessing/types';
 import { useStudyProcessing } from '@pacs-ai/extension-core/src/studyProcessing/StudyProcessingProvider';
 import type { StudyProcessingRunHistoryTransport } from '@pacs-ai/extension-core/src/studyProcessing/runHistoryTransport';
 import {
   createRunHistorySynchronizationCoordinator,
   getRunHistorySynchronizationTarget,
 } from './runHistorySynchronization';
+import {
+  RUN_STATUS_LABELS,
+  runStatus,
+  runStatusFromExecution,
+} from '@pacs-ai/extension-core/src/runStatus';
+import { getRunStatusPresentation, type StudyProcessingStatusTone } from './statusPresentation';
 import { StudyReprocessAction } from './StudyReprocessAction';
 import type { ModelExecutionResultSelection } from './executionResultQuery';
 import { createModelExecutionResultSelection } from './executionResultSelection';
@@ -104,35 +114,24 @@ function runLabel(run: ProcessingRun): { key: string; label: string } {
   if (run.trigger === 'LEGACY_IMPORT') {
     return { key: 'ProcessingRunLegacy', label: 'Legacy import' };
   }
-  if (run.phase !== 'TERMINAL') {
-    return { key: 'ProcessingRunActive', label: 'Active' };
-  }
-  if (run.outcome === 'PARTIAL_SUCCESS' || run.outcome === 'SUCCESS_WITH_SKIPS') {
-    return { key: 'ProcessingRunPartial', label: 'Partial' };
-  }
-  if (run.outcome === 'FAILED') {
-    return { key: 'ProcessingStatusFailed', label: 'Failed' };
-  }
-  if (run.outcome === 'CANCELLED') {
-    return { key: 'ProcessingStatusCancelled', label: 'Cancelled' };
-  }
-  return { key: 'ProcessingRunCompleted', label: 'Completed' };
+  const { translationKey, label } = getRunStatusPresentation(runStatus(run) ?? 'queued');
+  return { key: translationKey, label };
 }
 
+const RUN_TONE_CLASS_NAMES: Partial<Record<StudyProcessingStatusTone, string>> = {
+  queued: 'border-[#3f75a8] bg-[#24384c] text-[#78b7f5]',
+  processing: 'border-[#3f75a8] bg-[#24384c] text-[#78b7f5]',
+  partial: 'border-[#8f7617] bg-[#403917] text-[#f8d84a]',
+  failed: 'border-[#9a4545] bg-[#482828] text-[#ff8d8d]',
+  cancelled: 'border-[#65717c] bg-[#343b40] text-[#c3cbd3]',
+  completed: 'border-[#318d52] bg-[#20442d] text-[#5bea8f]',
+};
+
 function runToneClassName(run: ProcessingRun): string {
-  if (run.trigger === 'LEGACY_IMPORT' || run.outcome === 'CANCELLED') {
-    return 'border-[#65717c] bg-[#343b40] text-[#c3cbd3]';
-  }
-  if (run.phase !== 'TERMINAL') {
-    return 'border-[#3f75a8] bg-[#24384c] text-[#78b7f5]';
-  }
-  if (run.outcome === 'PARTIAL_SUCCESS' || run.outcome === 'SUCCESS_WITH_SKIPS') {
-    return 'border-[#8f7617] bg-[#403917] text-[#f8d84a]';
-  }
-  if (run.outcome === 'FAILED') {
-    return 'border-[#9a4545] bg-[#482828] text-[#ff8d8d]';
-  }
-  return 'border-[#318d52] bg-[#20442d] text-[#5bea8f]';
+  const { tone } = getRunStatusPresentation(
+    run.trigger === 'LEGACY_IMPORT' ? 'cancelled' : (runStatus(run) ?? 'queued')
+  );
+  return RUN_TONE_CLASS_NAMES[tone] ?? '';
 }
 
 export interface StudyProcessingRunHistoryPanelProps {
@@ -242,8 +241,20 @@ export function StudyProcessingRunHistoryPanel({
     }));
   };
 
+  const executionStatusLabel = (status: ModelExecution['status']): string => {
+    const known = runStatusFromExecution(status);
+    if (!known) {
+      return status;
+    }
+    const { key, defaultValue } = RUN_STATUS_LABELS[known];
+    return t(key, { defaultValue });
+  };
+
   return (
-    <section aria-label={t('ProcessingRunHistory', { defaultValue: 'Processing run history' })}>
+    <section
+      className="min-w-0 max-w-full overflow-hidden"
+      aria-label={t('ProcessingRunHistory', { defaultValue: 'Processing run history' })}
+    >
       <div className="mb-2 flex min-h-[28px] items-center">
         <h2 className="text-primary text-sm font-bold">
           {t('ProcessingLatestRun', { defaultValue: 'Latest AI run' })}
@@ -270,7 +281,7 @@ export function StudyProcessingRunHistoryPanel({
         {(history || entry.status === 'ready') && (
           <button
             type="button"
-            className="ml-3 rounded-md px-2 py-1 text-xs font-semibold text-white/55 hover:text-white disabled:cursor-wait disabled:opacity-50"
+            className="text-white/55 ml-3 rounded-md px-2 py-1 text-xs font-semibold hover:text-white disabled:cursor-wait disabled:opacity-50"
             onClick={() => void refreshRunHistory(studyInstanceUID, runHistoryTransport)}
             disabled={entry.status === 'refreshing'}
             data-testid="study-processing-run-history-refresh"
@@ -329,7 +340,7 @@ export function StudyProcessingRunHistoryPanel({
           {t('ProcessingNoRunHistory', { defaultValue: 'No processing runs yet.' })}
         </div>
       ) : history ? (
-        <div className="space-y-2">
+        <div className="min-w-0 max-w-full space-y-2">
           {visibleRuns.map((run, runIndex) => {
             const label = runLabel(run);
             const isExpanded = Boolean(expandedRunIds[run.id]);
@@ -337,253 +348,257 @@ export function StudyProcessingRunHistoryPanel({
 
             return (
               <React.Fragment key={run.id}>
-              <article
-                className={`rounded-lg text-[#d9ded9] ${
-                  runIndex === 0 ? 'bg-[#252925]' : 'bg-[#252925]/60'
-                }`}
-              >
-                <header title={`${formatDateTime(run.startedAt)} → ${formatDateTime(run.completedAt)}`}>
+                <article
+                  className={`min-w-0 max-w-full overflow-hidden rounded-lg text-[#d9ded9] ${
+                    runIndex === 0 ? 'bg-[#252925]' : 'bg-[#252925]/60'
+                  }`}
+                >
+                  <header
+                    title={`${formatDateTime(run.startedAt)} → ${formatDateTime(run.completedAt)}`}
+                  >
+                    <button
+                      type="button"
+                      className={`flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 text-left ${
+                        runIndex === 0 ? 'min-h-[44px] py-2.5' : 'min-h-[34px] py-1.5'
+                      } ${isExpanded ? 'border-b border-[#404640]' : ''}`}
+                      onClick={() => toggleRun(run.id)}
+                      aria-expanded={isExpanded}
+                      aria-controls={detailsId}
+                      data-testid={`study-processing-run-toggle-${run.id}`}
+                    >
+                      <span
+                        className={`font-bold text-white ${runIndex === 0 ? 'text-sm' : 'text-xs'}`}
+                      >
+                        Run #{run.runNumber}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${runToneClassName(
+                          run
+                        )}`}
+                      >
+                        {t(label.key, { defaultValue: label.label })}
+                      </span>
+                      <span className="text-xs text-[#c0c7c0]">
+                        {run.trigger === 'MANUAL_REPROCESS'
+                          ? t('ProcessingManualRun', { defaultValue: 'Manual · operator re-run' })
+                          : run.trigger === 'VIEWER_REQUEST'
+                            ? t('ProcessingViewerRun', { defaultValue: 'Manual · run from viewer' })
+                            : run.trigger === 'LEGACY_IMPORT'
+                              ? t('ProcessingLegacyRun', {
+                                  defaultValue: 'Reconstructed from archive',
+                                })
+                              : t('ProcessingAutomaticRun', {
+                                  defaultValue: 'Auto · study arrival',
+                                })}
+                      </span>
+                      <span className="text-xs text-[#c0c7c0]">
+                        {run.completedModels} / {run.expectedModels}{' '}
+                        {t('ProcessingModelsComplete', { defaultValue: 'models complete' })}
+                      </span>
+                      <span className="ml-auto text-xs text-[#aeb6ae]">
+                        {new Date(run.updatedAt).toLocaleString()}
+                      </span>
+                      <span
+                        className="text-base text-[#aeb6ae]"
+                        aria-hidden="true"
+                      >
+                        {isExpanded ? '⌃' : '⌄'}
+                      </span>
+                    </button>
+                  </header>
+
+                  {isExpanded && (
+                    <div
+                      id={detailsId}
+                      className="ohif-scrollbar min-w-0 max-w-full overflow-x-auto px-4 pb-3 pt-1"
+                      data-testid={`study-processing-run-details-${run.id}`}
+                    >
+                      {run.attentionRequired && run.attentionReasons.length > 0 && (
+                        <div
+                          className="mb-3 mt-2 rounded-md border border-[#8f7617] bg-[#403917] px-4 py-3 text-sm text-[#f8d84a]"
+                          role="status"
+                          data-testid={`study-processing-run-attention-${run.id}`}
+                        >
+                          <div className="font-semibold">
+                            {t('ProcessingRunRequiresAttention', {
+                              defaultValue: 'This run requires attention',
+                            })}
+                          </div>
+                          <ul className="mt-1 list-disc pl-5 text-xs text-[#f6df7d]">
+                            {run.attentionReasons.map((reason, index) => {
+                              const presentation =
+                                attentionReasonPresentations[
+                                  reason.code as KnownProcessingAttentionReasonCode
+                                ];
+                              const fallbackLabel =
+                                reason.message || reason.code.replaceAll('_', ' ').toLowerCase();
+                              return (
+                                <li key={`${reason.code}-${index}`}>
+                                  {presentation
+                                    ? t(presentation.key, { defaultValue: presentation.label })
+                                    : fallbackLabel}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      )}
+
+                      {run.trigger === 'LEGACY_IMPORT' && (
+                        <div
+                          className="my-2 rounded-md border border-[#65717c] bg-[#343b40] px-4 py-4 text-sm text-[#d0d6dc]"
+                          role="note"
+                          data-testid="study-processing-legacy-history-message"
+                        >
+                          {run.modelExecutions.length > 0
+                            ? t('ProcessingLegacyExecutionSnapshotAvailable', {
+                                defaultValue:
+                                  'This legacy import shows the available execution snapshot. Earlier attempts and unavailable history were not reconstructed.',
+                              })
+                            : t('ProcessingLegacyHistoryUnavailable', {
+                                defaultValue:
+                                  'Model-level history was not recorded for this legacy import and cannot be reconstructed.',
+                              })}
+                        </div>
+                      )}
+
+                      {(run.trigger !== 'LEGACY_IMPORT' || run.modelExecutions.length > 0) && (
+                        <table className="w-full min-w-[560px] table-fixed bg-transparent text-left">
+                          <thead className="bg-transparent text-[10px] uppercase tracking-wide text-[#aeb6ae]">
+                            <tr>
+                              <th className="py-2">
+                                {t('ProcessingModel', { defaultValue: 'Model' })}
+                              </th>
+                              <th>{t('ProcessingVersionLabel', { defaultValue: 'Version' })}</th>
+                              <th>{t('Status')}</th>
+                              <th>{t('ProcessingDuration', { defaultValue: 'Duration' })}</th>
+                              <th>{t('ProcessingDetails', { defaultValue: 'Details' })}</th>
+                            </tr>
+                          </thead>
+                          <tbody className="border-t border-[#4b514b] bg-transparent text-xs">
+                            {run.modelExecutions.map(execution => {
+                              const resultSelection = createModelExecutionResultSelection(
+                                run,
+                                execution
+                              );
+
+                              return (
+                                <tr
+                                  key={execution.id}
+                                  className="bg-transparent"
+                                  style={{ backgroundColor: 'transparent' }}
+                                >
+                                  <td className="py-2.5 font-semibold text-white">
+                                    {execution.modelName}
+                                  </td>
+                                  <td className="font-mono text-[#b8c0b8]">
+                                    {execution.modelVersion ? `v${execution.modelVersion}` : '—'}
+                                  </td>
+                                  <td
+                                    className={`font-semibold ${executionToneClassNames[execution.status]}`}
+                                  >
+                                    ● {executionStatusLabel(execution.status)}
+                                  </td>
+                                  <td
+                                    className="text-[#b8c0b8]"
+                                    title={`${formatTimestamp(execution.startedAt)} → ${formatTimestamp(
+                                      execution.completedAt
+                                    )}`}
+                                  >
+                                    {formatDuration(execution.startedAt, execution.completedAt)}
+                                  </td>
+                                  <td className="max-w-[360px] truncate text-[#c5cbc5]">
+                                    {resultSelection && onSelectExecutionResult ? (
+                                      <button
+                                        type="button"
+                                        className="rounded border border-[#60a5fa]/70 px-3 py-1 font-semibold text-[#78b7f5] hover:bg-[#24384c] focus:outline-none focus:ring-2 focus:ring-[#78b7f5] focus:ring-offset-2 focus:ring-offset-[#252925]"
+                                        onClick={event =>
+                                          onSelectExecutionResult(
+                                            resultSelection,
+                                            event.currentTarget
+                                          )
+                                        }
+                                        aria-label={t('ProcessingViewModelResultFor', {
+                                          modelName: execution.modelName,
+                                          defaultValue: 'View result for {{modelName}}',
+                                        })}
+                                        data-testid={`study-processing-view-result-${execution.id}`}
+                                      >
+                                        {t('ProcessingViewModelResult', {
+                                          defaultValue: 'View result',
+                                        })}
+                                      </button>
+                                    ) : execution.error ? (
+                                      <span
+                                        className="text-[#f87171]"
+                                        data-testid={`study-processing-model-error-${execution.id}`}
+                                      >
+                                        {t('ProcessingModelExecutionFailed', {
+                                          defaultValue: 'Model execution failed',
+                                        })}
+                                        {execution.error.code && (
+                                          <>
+                                            {' · '}
+                                            {t('ProcessingErrorCode', {
+                                              defaultValue: 'Error code',
+                                            })}
+                                            :{' '}
+                                            <code className="font-mono">
+                                              {execution.error.code}
+                                            </code>
+                                          </>
+                                        )}
+                                      </span>
+                                    ) : execution.skipReason ? (
+                                      <span
+                                        className="text-[#facc15]"
+                                        data-testid={`study-processing-model-skip-${execution.id}`}
+                                      >
+                                        {execution.skipReason.message ||
+                                          t('ProcessingModelSkipped', {
+                                            defaultValue: 'Model was skipped',
+                                          })}
+                                        {' · '}
+                                        {t('ProcessingSkipReason', {
+                                          defaultValue: 'Skip reason',
+                                        })}
+                                        :{' '}
+                                        <code className="font-mono">
+                                          {execution.skipReason.code}
+                                        </code>
+                                      </span>
+                                    ) : execution.status === 'running' ? (
+                                      t('ProcessingModelRunning', {
+                                        defaultValue: 'Model is running',
+                                      })
+                                    ) : (
+                                      t('ProcessingNoAdditionalDetails', { defaultValue: '—' })
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
+                  )}
+                </article>
+                {runIndex === 0 && earlierRunCount > 0 && (
                   <button
                     type="button"
-                    className={`flex w-full items-center gap-4 px-4 text-left ${
-                      runIndex === 0 ? 'min-h-[44px] py-2.5' : 'min-h-[34px] py-1.5'
-                    } ${isExpanded ? 'border-b border-[#404640]' : ''}`}
-                    onClick={() => toggleRun(run.id)}
-                    aria-expanded={isExpanded}
-                    aria-controls={detailsId}
-                    data-testid={`study-processing-run-toggle-${run.id}`}
+                    className="text-white/55 flex w-full items-center gap-2 rounded-md px-4 py-1.5 text-left text-xs font-semibold hover:text-white"
+                    onClick={() => setEarlierRunsOpen(open => !open)}
+                    aria-expanded={earlierRunsOpen}
+                    data-testid="study-processing-earlier-runs-toggle"
                   >
-                    <span
-                      className={`font-bold text-white ${runIndex === 0 ? 'text-sm' : 'text-xs'}`}
-                    >
-                      Run #{run.runNumber}
-                    </span>
-                    <span
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${runToneClassName(
-                        run
-                      )}`}
-                    >
-                      {t(label.key, { defaultValue: label.label })}
-                    </span>
-                    <span className="text-xs text-[#c0c7c0]">
-                      {run.trigger === 'MANUAL_REPROCESS'
-                        ? t('ProcessingManualRun', { defaultValue: 'Manual · operator re-run' })
-                        : run.trigger === 'VIEWER_REQUEST'
-                          ? t('ProcessingViewerRun', { defaultValue: 'Manual · run from viewer' })
-                          : run.trigger === 'LEGACY_IMPORT'
-                            ? t('ProcessingLegacyRun', {
-                                defaultValue: 'Reconstructed from archive',
-                              })
-                            : t('ProcessingAutomaticRun', { defaultValue: 'Auto · study arrival' })}
-                    </span>
-                    <span className="text-xs text-[#c0c7c0]">
-                      {run.completedModels} / {run.expectedModels}{' '}
-                      {t('ProcessingModelsComplete', { defaultValue: 'models complete' })}
-                    </span>
-                    <span className="ml-auto text-xs text-[#aeb6ae]">
-                      {new Date(run.updatedAt).toLocaleString()}
-                    </span>
-                    <span
-                      className="text-base text-[#aeb6ae]"
-                      aria-hidden="true"
-                    >
-                      {isExpanded ? '⌃' : '⌄'}
-                    </span>
+                    <span aria-hidden="true">{earlierRunsOpen ? '⌃' : '⌄'}</span>
+                    {t('ProcessingEarlierRuns', {
+                      count: earlierRunCount,
+                      defaultValue: 'Earlier runs ({{count}})',
+                    })}
                   </button>
-                </header>
-
-                {isExpanded && (
-                  <div
-                    id={detailsId}
-                    className="overflow-x-auto px-4 pb-3 pt-1"
-                    data-testid={`study-processing-run-details-${run.id}`}
-                  >
-
-                    {run.attentionRequired && run.attentionReasons.length > 0 && (
-                      <div
-                        className="mb-3 mt-2 rounded-md border border-[#8f7617] bg-[#403917] px-4 py-3 text-sm text-[#f8d84a]"
-                        role="status"
-                        data-testid={`study-processing-run-attention-${run.id}`}
-                      >
-                        <div className="font-semibold">
-                          {t('ProcessingRunRequiresAttention', {
-                            defaultValue: 'This run requires attention',
-                          })}
-                        </div>
-                        <ul className="mt-1 list-disc pl-5 text-xs text-[#f6df7d]">
-                          {run.attentionReasons.map((reason, index) => {
-                            const presentation =
-                              attentionReasonPresentations[
-                                reason.code as KnownProcessingAttentionReasonCode
-                              ];
-                            const fallbackLabel =
-                              reason.message || reason.code.replaceAll('_', ' ').toLowerCase();
-                            return (
-                              <li key={`${reason.code}-${index}`}>
-                                {presentation
-                                  ? t(presentation.key, { defaultValue: presentation.label })
-                                  : fallbackLabel}
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </div>
-                    )}
-
-                    {run.trigger === 'LEGACY_IMPORT' && (
-                      <div
-                        className="my-2 rounded-md border border-[#65717c] bg-[#343b40] px-4 py-4 text-sm text-[#d0d6dc]"
-                        role="note"
-                        data-testid="study-processing-legacy-history-message"
-                      >
-                        {run.modelExecutions.length > 0
-                          ? t('ProcessingLegacyExecutionSnapshotAvailable', {
-                              defaultValue:
-                                'This legacy import shows the available execution snapshot. Earlier attempts and unavailable history were not reconstructed.',
-                            })
-                          : t('ProcessingLegacyHistoryUnavailable', {
-                              defaultValue:
-                                'Model-level history was not recorded for this legacy import and cannot be reconstructed.',
-                            })}
-                      </div>
-                    )}
-
-                    {(run.trigger !== 'LEGACY_IMPORT' || run.modelExecutions.length > 0) && (
-                      <table className="w-full min-w-[560px] bg-transparent text-left">
-                        <thead className="bg-transparent text-[10px] uppercase tracking-wide text-[#aeb6ae]">
-                          <tr>
-                            <th className="py-2">
-                              {t('ProcessingModel', { defaultValue: 'Model' })}
-                            </th>
-                            <th>{t('ProcessingVersionLabel', { defaultValue: 'Version' })}</th>
-                            <th>{t('Status')}</th>
-                            <th>{t('ProcessingDuration', { defaultValue: 'Duration' })}</th>
-                            <th>{t('ProcessingDetails', { defaultValue: 'Details' })}</th>
-                          </tr>
-                        </thead>
-                        <tbody className="border-t border-[#4b514b] bg-transparent text-xs">
-                          {run.modelExecutions.map(execution => {
-                            const resultSelection = createModelExecutionResultSelection(
-                              run,
-                              execution
-                            );
-
-                            return (
-                              <tr
-                                key={execution.id}
-                                className="bg-transparent"
-                                style={{ backgroundColor: 'transparent' }}
-                              >
-                                <td className="py-2.5 font-semibold text-white">
-                                  {execution.modelName}
-                                </td>
-                                <td className="font-mono text-[#b8c0b8]">
-                                  {execution.modelVersion ? `v${execution.modelVersion}` : '—'}
-                                </td>
-                                <td
-                                  className={`font-semibold ${executionToneClassNames[execution.status]}`}
-                                >
-                                  ●{' '}
-                                  {t(`ProcessingExecutionStatus.${execution.status}`, {
-                                    defaultValue: execution.status,
-                                  })}
-                                </td>
-                                <td
-                                  className="text-[#b8c0b8]"
-                                  title={`${formatTimestamp(execution.startedAt)} → ${formatTimestamp(
-                                    execution.completedAt
-                                  )}`}
-                                >
-                                  {formatDuration(execution.startedAt, execution.completedAt)}
-                                </td>
-                                <td className="max-w-[360px] truncate text-[#c5cbc5]">
-                                  {resultSelection && onSelectExecutionResult ? (
-                                    <button
-                                      type="button"
-                                      className="rounded border border-[#60a5fa]/70 px-3 py-1 font-semibold text-[#78b7f5] hover:bg-[#24384c] focus:outline-none focus:ring-2 focus:ring-[#78b7f5] focus:ring-offset-2 focus:ring-offset-[#252925]"
-                                      onClick={event =>
-                                        onSelectExecutionResult(
-                                          resultSelection,
-                                          event.currentTarget
-                                        )
-                                      }
-                                      aria-label={t('ProcessingViewModelResultFor', {
-                                        modelName: execution.modelName,
-                                        defaultValue: 'View result for {{modelName}}',
-                                      })}
-                                      data-testid={`study-processing-view-result-${execution.id}`}
-                                    >
-                                      {t('ProcessingViewModelResult', {
-                                        defaultValue: 'View result',
-                                      })}
-                                    </button>
-                                  ) : execution.error ? (
-                                    <span
-                                      className="text-[#f87171]"
-                                      data-testid={`study-processing-model-error-${execution.id}`}
-                                    >
-                                      {t('ProcessingModelExecutionFailed', {
-                                        defaultValue: 'Model execution failed',
-                                      })}
-                                      {execution.error.code && (
-                                        <>
-                                          {' · '}
-                                          {t('ProcessingErrorCode', {
-                                            defaultValue: 'Error code',
-                                          })}
-                                          :{' '}
-                                          <code className="font-mono">{execution.error.code}</code>
-                                        </>
-                                      )}
-                                    </span>
-                                  ) : execution.skipReason ? (
-                                    <span
-                                      className="text-[#facc15]"
-                                      data-testid={`study-processing-model-skip-${execution.id}`}
-                                    >
-                                      {execution.skipReason.message ||
-                                        t('ProcessingModelSkipped', {
-                                          defaultValue: 'Model was skipped',
-                                        })}
-                                      {' · '}
-                                      {t('ProcessingSkipReason', {
-                                        defaultValue: 'Skip reason',
-                                      })}
-                                      :{' '}
-                                      <code className="font-mono">{execution.skipReason.code}</code>
-                                    </span>
-                                  ) : execution.status === 'running' ? (
-                                    t('ProcessingModelRunning', {
-                                      defaultValue: 'Model is running',
-                                    })
-                                  ) : (
-                                    t('ProcessingNoAdditionalDetails', { defaultValue: '—' })
-                                  )}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
                 )}
-              </article>
-              {runIndex === 0 && earlierRunCount > 0 && (
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-2 rounded-md px-4 py-1.5 text-left text-xs font-semibold text-white/55 hover:text-white"
-                  onClick={() => setEarlierRunsOpen(open => !open)}
-                  aria-expanded={earlierRunsOpen}
-                  data-testid="study-processing-earlier-runs-toggle"
-                >
-                  <span aria-hidden="true">{earlierRunsOpen ? '⌃' : '⌄'}</span>
-                  {t('ProcessingEarlierRuns', {
-                    count: earlierRunCount,
-                    defaultValue: 'Earlier runs ({{count}})',
-                  })}
-                </button>
-              )}
               </React.Fragment>
             );
           })}

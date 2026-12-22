@@ -284,9 +284,7 @@ describe('StudyProcessingRunHistoryPanel', () => {
 
     expect(loadRunHistory).toHaveBeenCalledTimes(2);
     expect(
-      screen
-        .getByTestId(`study-processing-run-toggle-${newRun.id}`)
-        .getAttribute('aria-expanded')
+      screen.getByTestId(`study-processing-run-toggle-${newRun.id}`).getAttribute('aria-expanded')
     ).toBe('true');
     showEarlierRuns();
     expect(renderer?.container.querySelectorAll('article')).toHaveLength(
@@ -600,6 +598,30 @@ describe('StudyProcessingRunHistoryPanel', () => {
     ).toBe('true');
   });
 
+  test('contains expanded run history without widening the worklist', async () => {
+    const loadRunHistory = jest.fn(async () => ({
+      history: studyProcessingRunHistoryFixture,
+      partial: false,
+    }));
+
+    await act(async () => {
+      renderPanel({ loadRunHistory }, studyProcessingRunHistoryFixture.studyInstanceUID);
+    });
+
+    const activeRun = studyProcessingRunHistoryFixture.runs[0];
+    const panel = screen.getByRole('region', { name: 'Processing run history' });
+    const toggle = screen.getByTestId(`study-processing-run-toggle-${activeRun.id}`);
+    const details = screen.getByTestId(`study-processing-run-details-${activeRun.id}`);
+
+    expect(panel.className).toContain('min-w-0');
+    expect(panel.className).toContain('max-w-full');
+    expect(panel.className).toContain('overflow-hidden');
+    expect(toggle.className).toContain('flex-wrap');
+    expect(details.className).toContain('min-w-0');
+    expect(details.className).toContain('max-w-full');
+    expect(details.className).toContain('overflow-x-auto');
+  });
+
   test('orders runs newest first even when the transport response is unordered', async () => {
     const unorderedHistory = {
       ...studyProcessingRunHistoryFixture,
@@ -881,6 +903,8 @@ describe('StudyProcessingRunHistoryPanel', () => {
     });
 
     const renderedPanel = getRenderedText(renderer!.container);
-    statuses.forEach(status => expect(renderedPanel).toContain(status));
+    ['Queued', 'Running', 'Completed', 'Failed', 'Skipped', 'Cancelled'].forEach(label =>
+      expect(renderedPanel).toContain(label)
+    );
   });
 });

@@ -23,11 +23,18 @@ describe('getRegistrationErrorMessage', () => {
     );
   });
 
-  it('does not confirm whether an account already exists', () => {
-    const message = getRegistrationErrorMessage({ errorCode: 'DUPLICATE_RECORD', status: 409 }, t);
+  it('conditionally explains that an account may exist without confirming it', () => {
+    const expected =
+      'An account may already exist with these details. Try signing in or resetting your password, or use different details.';
+    const duplicateMessage = getRegistrationErrorMessage(
+      { errorCode: 'DUPLICATE_RECORD', status: 409 },
+      t
+    );
+    const conflictFallback = getRegistrationErrorMessage({ status: 409 }, t);
 
-    expect(message).toContain('Registration could not be completed.');
-    expect(message).not.toContain('already exists');
+    expect(duplicateMessage).toBe(expected);
+    expect(conflictFallback).toBe(expected);
+    expect(duplicateMessage).not.toContain('An account already exists');
   });
 
   it('requires another review when the backend reports a policy version change', () => {

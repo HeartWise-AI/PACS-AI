@@ -12,6 +12,8 @@ import { FrontendVersionContext } from '@pacs-ai/extension-core/src/frontendVers
 import { AlertContext } from '../../alerts';
 import loginBG from '../../assets/pacs/bg/login-bg.png';
 import chevronLeft from '../../assets/pacs/icons/chevron-left-gradient.png';
+import eyeOff from '../../assets/pacs/icons/eye-off.png';
+import eyeOn from '../../assets/pacs/icons/eye-on.png';
 import { Error } from '@pacs-ai/extension-core/src/api/dto';
 import { logoutUser, navigateAfterAuth } from '@pacs-ai/extension-core/src/service/userService';
 import { consumeAccountSuspendedRedirect } from '@pacs-ai/extension-core/src/service/accountAccessSession';
@@ -50,6 +52,7 @@ const LoginPage = () => {
   const { t } = useTranslation('Onboarding');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const navigate = useNavigate();
   const showAlert = useContext(AlertContext) as (
     message: string,
@@ -545,16 +548,39 @@ const LoginPage = () => {
                 >
                   {t('Password')}
                 </label>
-                <Input
-                  placeholder={t('Password')}
-                  autoComplete="current-password"
-                  id="password"
-                  className="mb-4 w-full"
-                  type="password"
-                  required
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                />
+                <div className="relative mb-4">
+                  <Input
+                    placeholder={t('Password')}
+                    autoComplete="current-password"
+                    id="password"
+                    className="w-full pr-12"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={showPassword ? t('Hide password') : t('Show password')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-white text-opacity-50 transition hover:text-opacity-90"
+                    onClick={() => setShowPassword(value => !value)}
+                  >
+                    {showPassword ? (
+                      <img
+                        src={eyeOn}
+                        alt="Eye on"
+                        className="w-5"
+                      />
+                    ) : (
+                      <img
+                        src={eyeOff}
+                        alt="Eye off"
+                        className="w-5"
+                      />
+                    )}
+                  </button>
+                </div>
                 <div className="mb-7 flex justify-end">
                   <button
                     type="button"

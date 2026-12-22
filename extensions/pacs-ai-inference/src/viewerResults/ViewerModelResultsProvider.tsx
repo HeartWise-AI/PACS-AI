@@ -34,6 +34,7 @@ import {
   newestCompletedAt,
   resolveResultInput,
   resolveResultSeriesScope,
+  pendingRunExecution,
   resultFromPendingRun,
   viewerModelKey,
   viewerResultKey,
@@ -65,6 +66,8 @@ import { isModelNotConfiguredReason } from './viewerResultsModel';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
 import ViewerModelResultReadyNotice from './ViewerModelResultReadyNotice';
 import { ViewerRunningJobsIndicator } from '../runningJobs/ViewerRunningJobsIndicator';
+import { pendingRunStatus } from '../runningJobs/runningJobsModel';
+import type { ActiveRunStatus } from '@pacs-ai/extension-core/src/runStatus';
 
 // Results study-service computes itself, listed apart from the models.
 export const STUDY_SERVICE_RESULT_MODELS = new Set([ECHO_SR_MODEL_NAME]);
@@ -138,6 +141,17 @@ export interface ViewerModelResultsContextValue {
     model: ViewerResultModelIdentity,
     studyInstanceUID?: string | null
   ) => PendingViewerModelRun | null;
+  // Whether the pending run waits or computes; null when there is none.
+  // Optional, like getLastRunEnd, so that test doubles keep working.
+  getPendingRunStatus?: (
+    model: ViewerResultModelIdentity,
+    studyInstanceUID?: string | null
+  ) => ActiveRunStatus | null;
+  // How the last run requested from this viewer ended, if one did.
+  getLastRunEnd?: (
+    model: ViewerResultModelIdentity,
+    studyInstanceUID?: string | null
+  ) => EndedViewerModelRun | null;
   startManagedRun: (request: StartManagedRunRequest) => Promise<ManagedRunOutcome>;
   // Starts a managed run and resolves when it ends or is dismissed. Rejects
   // like startManagedRun when the run cannot be started.
@@ -415,6 +429,27 @@ export function ViewerModelResultsProvider({
     [pendingRuns, studyInstanceUID]
   );
 
+  const getPendingRunStatus = useCallback(
+    (model: ViewerResultModelIdentity, forStudyInstanceUID?: string | null) => {
+      const run = getPendingRun(model, forStudyInstanceUID);
+      return run ? pendingRunStatus(run, pendingRunStatuses.get(run)) : null;
+    },
+    [getPendingRun, pendingRunStatuses]
+  );
+
+  const getLastRunEnd = useCallback(
+    (model: ViewerResultModelIdentity, forStudyInstanceUID?: string | null) => {
+      const study = forStudyInstanceUID?.trim() || studyInstanceUID?.trim();
+      const key = viewerModelKey(model);
+      return (
+        [...endedRuns]
+          .reverse()
+          .find(ended => ended.run.key === key && ended.run.studyInstanceUID === study) ?? null
+      );
+    },
+    [endedRuns, studyInstanceUID]
+  );
+
   // Resolves the foreground wait when `run` is the run being waited on.
   const settleForegroundRun = useCallback(
     (run: PendingViewerModelRun | null, outcome: ForegroundRunOutcome): boolean => {
@@ -483,6 +518,7 @@ export function ViewerModelResultsProvider({
               ? [...seriesInstanceUIDs]
               : null
             : undefined,
+          ...(runId ? {} : { adopted: true }),
           ...(openWhenReady ? { openWhenReady: true } : {}),
         };
         setPendingRuns(current => [
@@ -584,14 +620,49 @@ export function ViewerModelResultsProvider({
     [beginManagedRun, settleForegroundRun]
   );
 
+  // A run that was already active when it was requested (409) comes without
+  // ids. Its ids are looked up once, so it is followed to its end like any
+  // other: otherwise a failed or skipped one would look active until it times
+  // out. Returns the pending runs as they now are.
+  const identifyAdoptedRuns = useCallback(async () => {
+    const identified = new Map<PendingViewerModelRun, PendingViewerModelRun>();
+    const unidentified = pendingRunsRef.current.filter(run => !run.runId);
+    // One request per study, however many of its models were adopted.
+    await Promise.all(
+      [...new Set(unidentified.map(run => run.studyInstanceUID))].map(async uid => {
+        const adopted = unidentified.filter(run => run.studyInstanceUID === uid);
+        // Not found or not readable this time: tried again on the next poll.
+        const found = await repository
+          .findModelRuns?.(
+            uid,
+            adopted.map(run => run.modelName)
+          )
+          .catch(() => null);
+        adopted.forEach(run => {
+          const ids = found?.get(run.modelName);
+          if (ids) {
+            identified.set(run, { ...run, ...ids });
+          }
+        });
+      })
+    );
+    if (identified.size) {
+      const replace = (runs: PendingViewerModelRun[]) =>
+        runs.map(run => identified.get(run) ?? run);
+      pendingRunsRef.current = replace(pendingRunsRef.current);
+      setPendingRuns(replace);
+    }
+    return pendingRunsRef.current;
+  }, [repository]);
+
   const pollPendingRuns = useCallback(async () => {
-    const pending = pendingRunsRef.current;
-    if (!pending.length || pollInFlight.current) {
+    if (!pendingRunsRef.current.length || pollInFlight.current) {
       return;
     }
 
     pollInFlight.current = true;
     try {
+      const pending = await identifyAdoptedRuns();
       const studies = [...new Set(pending.map(run => run.studyInstanceUID))];
       const resultsByStudy = new Map<string, ViewerModelResult[]>();
       const loadStudyResults = async (uid: string) => {
@@ -604,12 +675,19 @@ export function ViewerModelResultsProvider({
       // when that one used more videos than the run just requested.
       const statuses = new Map<PendingViewerModelRun, ViewerModelRunStatus>();
       const ends = new Map<PendingViewerModelRun, PendingRunEnd>();
+      // Several models can belong to one run: its status is read once.
+      const statusRequests = new Map<string, Promise<ViewerModelRunStatus>>();
+      const loadStatus = (runId: string) => {
+        const request = statusRequests.get(runId) ?? repository.loadRunStatus(runId);
+        statusRequests.set(runId, request);
+        return request;
+      };
       await Promise.all([
         ...studies.map(loadStudyResults),
         ...pending
           .filter(run => run.runId)
           .map(run =>
-            repository.loadRunStatus(run.runId as string).then(
+            loadStatus(run.runId as string).then(
               status => {
                 statuses.set(run, status);
                 const end = findPendingRunEnd(status, run);
@@ -664,12 +742,12 @@ export function ViewerModelResultsProvider({
           // Completed, but not listed by this backend: open the run's own
           // report from its ids instead of waiting for the reported result
           // to change, which it never does when an earlier run stays best.
-          const execution = statuses.get(run)?.executions;
+          const status = statuses.get(run);
+          const execution = status && pendingRunExecution(status, run);
           const provisional = resultFromPendingRun(
             {
               ...run,
-              executionId:
-                run.executionId ?? (execution?.length === 1 ? execution[0].executionId : null),
+              executionId: run.executionId ?? execution?.executionId ?? null,
             },
             end.completedAt,
             findLatestResultForModel(
@@ -782,7 +860,7 @@ export function ViewerModelResultsProvider({
     } finally {
       pollInFlight.current = false;
     }
-  }, [alert, loadExam, maxPendingMs, repository, settleForegroundRun, t]);
+  }, [alert, identifyAdoptedRuns, loadExam, maxPendingMs, repository, settleForegroundRun, t]);
 
   // Poll faster while the user is waiting on a run in the series pop-up.
   const activePollIntervalMs = foregroundRunActive
@@ -1013,6 +1091,8 @@ export function ViewerModelResultsProvider({
       getResultRuns,
       getResultSeriesScope,
       getPendingRun,
+      getPendingRunStatus,
+      getLastRunEnd,
       startManagedRun,
       startForegroundRun,
       dismissForegroundRun,
@@ -1035,6 +1115,8 @@ export function ViewerModelResultsProvider({
       getResultRuns,
       getResultSeriesScope,
       getPendingRun,
+      getPendingRunStatus,
+      getLastRunEnd,
       startManagedRun,
       startForegroundRun,
       dismissForegroundRun,
@@ -1095,6 +1177,7 @@ export function ViewerModelResultsProvider({
       )}
       <ViewerRunningJobsIndicator
         studyInstanceUID={studyInstanceUID}
+        studyInstanceUIDs={openStudyUIDs}
         pendingRuns={pendingRuns}
         pendingRunStatuses={pendingRunStatuses}
         endedRuns={endedRuns}

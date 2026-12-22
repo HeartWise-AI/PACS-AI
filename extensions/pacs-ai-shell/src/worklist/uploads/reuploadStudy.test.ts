@@ -4,6 +4,7 @@
 import { reuploadIntoStudy } from './reuploadStudy';
 import { readStudyInstanceUID } from './dicomStudyUid';
 import { anonymizeDicom, newAnonymizationSession } from './anonymizeDicom';
+import { syntheticValidEcgPdf } from './ecgPdf';
 import fs from 'fs';
 import path from 'path';
 
@@ -52,5 +53,20 @@ describe('reuploadIntoStudy', () => {
       },
     });
     expect(result).toEqual({ stored: 0, failed: 1 });
+  });
+
+  it('stores a vector ECG PDF as Encapsulated PDF into the given study', async () => {
+    const stored: ArrayBuffer[] = [];
+    const pdf = syntheticValidEcgPdf();
+    const buffer = pdf.buffer.slice(pdf.byteOffset, pdf.byteOffset + pdf.byteLength);
+    const result = await reuploadIntoStudy(TARGET, [fileOf('ecg.pdf', buffer)], {
+      store: async file => void stored.push(file),
+    });
+    expect(result).toEqual({ stored: 1, failed: 0 });
+    expect(stored.map(readStudyInstanceUID)).toEqual([TARGET]);
+    const text = Buffer.from(stored[0]).toString('latin1');
+    expect(text).toContain('ECG');
+    expect(text).toContain('%PDF-1.4');
+    expect(text).not.toContain('ecg.pdf');
   });
 });

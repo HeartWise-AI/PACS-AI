@@ -233,7 +233,7 @@ describe('findPendingRunEnd', () => {
       'cancelled'
     );
     expect(findPendingRunEnd(status(null, 'TERMINAL', 'NO_RESULT'), pending())?.kind).toBe(
-      'failed'
+      'skipped'
     );
     expect(findPendingRunEnd(status(null, 'TERMINAL', 'FAILED'), pending())?.kind).toBe('failed');
   });
@@ -391,5 +391,36 @@ describe('latest results with listed runs', () => {
     expect(jepa.runs?.[1].bestRun).toBe(true);
     expect(cathef.runs).toBeUndefined();
     expect('eligibleVideoCount' in cathef).toBe(false);
+  });
+});
+
+describe('a run that was already active when it was requested', () => {
+  // Its execution id is unknown and the run computes several models.
+  const requested = { ...pending(), executionId: null, modelName: 'Mine' };
+  const executions = (mine: string) => [
+    { executionId: 'other', modelName: 'Other', status: 'completed' },
+    { executionId: 'mine', modelName: 'Mine', status: mine },
+  ];
+  const run = (mine: string, phase = 'TERMINAL') => ({
+    phase,
+    outcome: phase === 'TERMINAL' ? 'PARTIAL_SUCCESS' : null,
+    executions: executions(mine),
+  });
+
+  it.each([
+    ['failed', 'failed'],
+    ['skipped', 'skipped'],
+    ['cancelled', 'cancelled'],
+    ['completed', 'completed'],
+  ])('ends as its own model did: %s', (status, kind) => {
+    expect(findPendingRunEnd(run(status) as never, requested as never)?.kind).toBe(kind);
+    // Without waiting for the other models.
+    expect(findPendingRunEnd(run(status, 'PROCESSING') as never, requested as never)?.kind).toBe(
+      kind
+    );
+  });
+
+  it('is still running while its model is', () => {
+    expect(findPendingRunEnd(run('running', 'PROCESSING') as never, requested as never)).toBeNull();
   });
 });

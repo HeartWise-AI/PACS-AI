@@ -4,11 +4,14 @@ import {
   studyProcessingRolloutTelemetry,
   type StudyProcessingRolloutTelemetry,
 } from '@pacs-ai/extension-core/src/studyProcessing/rolloutTelemetry';
+import { onAuthenticatedSessionCleared } from '@pacs-ai/extension-core/src/utils/authenticatedSession';
 import { useStudyProcessing } from '@pacs-ai/extension-core/src/studyProcessing/StudyProcessingProvider';
 import type { StudyProcessingSnapshotTransport } from './snapshotTransport';
 
 export interface UseVisibleStudyProcessingSnapshotOptions {
   enabled: boolean;
+  /** The signed-in user: a request never outlives them. */
+  authenticatedIdentity?: string | null;
   fixtureMode: boolean;
   studyInstanceUIDs: string[];
   transport: StudyProcessingSnapshotTransport;
@@ -17,6 +20,7 @@ export interface UseVisibleStudyProcessingSnapshotOptions {
 
 export function useVisibleStudyProcessingSnapshot({
   enabled,
+  authenticatedIdentity = null,
   fixtureMode,
   studyInstanceUIDs,
   transport,
@@ -31,11 +35,19 @@ export function useVisibleStudyProcessingSnapshot({
   } = useStudyProcessing();
   const requestGeneration = useRef(0);
   const previousTransport = useRef(transport);
+  // Whose list the UIDs are: the first user they were given for.
+  const listOwner = useRef({ studyInstanceUIDs, identity: authenticatedIdentity });
   const [requestVersion, requestRetry] = useReducer(version => version + 1, 0);
   const retry = useCallback(() => requestRetry(), []);
 
   useEffect(() => {
-    if (!enabled) {
+    if (listOwner.current.studyInstanceUIDs !== studyInstanceUIDs) {
+      listOwner.current = { studyInstanceUIDs, identity: authenticatedIdentity };
+    } else {
+      listOwner.current.identity ??= authenticatedIdentity;
+    }
+    // After a user change, the previous user's list is not asked for.
+    if (!enabled || listOwner.current.identity !== authenticatedIdentity) {
       requestGeneration.current += 1;
       return;
     }
@@ -46,10 +58,17 @@ export function useVisibleStudyProcessingSnapshot({
     }
 
     const generation = ++requestGeneration.current;
+    const controller = new AbortController();
+    const drop = () => {
+      if (generation === requestGeneration.current) {
+        requestGeneration.current += 1;
+      }
+      controller.abort();
+    };
     startInitialSnapshot();
 
     void transport
-      .loadVisibleStudySnapshot(studyInstanceUIDs)
+      .loadVisibleStudySnapshot(studyInstanceUIDs, controller.signal)
       .then(summaries => {
         if (generation !== requestGeneration.current) {
           return;
@@ -76,12 +95,13 @@ export function useVisibleStudyProcessingSnapshot({
         );
       });
 
+    const stopListening = onAuthenticatedSessionCleared(drop);
     return () => {
-      if (generation === requestGeneration.current) {
-        requestGeneration.current += 1;
-      }
+      stopListening();
+      drop();
     };
   }, [
+    authenticatedIdentity,
     clearStudyProcessingState,
     enabled,
     failInitialSnapshot,

@@ -16,18 +16,20 @@ describe('expanded study rows', () => {
     ).toEqual(['study-a']);
   });
 
-  it('collapses a study without changing other expanded studies', () => {
+  it('opens one study at a time', () => {
     const expandedStudyRows: ExpandedStudyRows = {
       'study-a': true,
-      'study-b': true,
     };
 
-    expect(toggleExpandedStudyRow(expandedStudyRows, 'study-a')).toEqual({
+    expect(toggleExpandedStudyRow(expandedStudyRows, 'study-b')).toEqual({
       'study-b': true,
     });
     expect(expandedStudyRows).toEqual({
       'study-a': true,
-      'study-b': true,
     });
+  });
+
+  it('collapses the open study', () => {
+    expect(toggleExpandedStudyRow({ 'study-a': true }, 'study-a')).toEqual({});
   });
 });

@@ -103,7 +103,7 @@ export default function GPUManagementPanel({ active, inference }: Props) {
       {error && (
         <p
           role="alert"
-          className="mt-2 text-amber-300"
+          className="mt-2 text-orange-300"
         >
           GPU status could not be refreshed. Displayed values are stale; GPU changes are disabled.
         </p>
@@ -159,7 +159,7 @@ export default function GPUManagementPanel({ active, inference }: Props) {
                     </div>
                   )}
                   {!physicalAvailable && (
-                    <p className="mt-1 text-xs text-amber-300">
+                    <p className="mt-1 text-xs text-orange-300">
                       {stale ? 'Device telemetry is stale' : 'Device telemetry unavailable'}
                     </p>
                   )}
@@ -247,7 +247,7 @@ export default function GPUManagementPanel({ active, inference }: Props) {
                     </button>
                   </div>
                   {!model.placementSupported && (
-                    <p className="mt-2 text-xs text-amber-300">
+                    <p className="mt-2 text-xs text-orange-300">
                       {model.reason || 'GPU placement is unavailable for this model.'}
                     </p>
                   )}

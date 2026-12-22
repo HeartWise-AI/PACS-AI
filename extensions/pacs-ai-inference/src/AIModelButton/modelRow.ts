@@ -1,0 +1,167 @@
+import {
+  isActiveRunStatus,
+  latestRun,
+  modelPowerOf,
+  modelRowSection,
+  modelRowState,
+  runStatusFromExecution,
+  type KnownRun,
+  type ModelRowSection,
+  type ModelRowState,
+} from '@pacs-ai/extension-core/src/runStatus';
+import type { ServerRun, ServerRuns } from '../runningJobs/serverRunStore';
+import { isModelWaking, type WakingModel } from '../runningJobs/wakingModelsStore';
+import type { ViewerModelResultsContextValue } from '../viewerResults/ViewerModelResultsProvider';
+import type {
+  EndedViewerModelRun,
+  ViewerModelResult,
+  ViewerResultModelIdentity,
+} from '../viewerResults/types';
+import {
+  endedRunStatus,
+  isSameResultRun,
+  listResultRuns,
+  newestCompletedAt,
+  viewerModelKey,
+} from '../viewerResults/viewerResultsModel';
+
+export interface MenuModel extends ViewerResultModelIdentity {
+  registrationId?: string;
+  state?: string;
+  power?: string;
+}
+
+/** The stores a row is read from. */
+export interface ModelRowSources {
+  viewerResults:
+    | (Pick<
+        ViewerModelResultsContextValue,
+        | 'getLatestResult'
+        | 'getPendingRun'
+        | 'getResultRuns'
+        | 'getPendingRunStatus'
+        | 'getLastRunEnd'
+      > &
+        Partial<Pick<ViewerModelResultsContextValue, 'canViewResults'>>)
+    | null;
+  waking: WakingModel[];
+  serverRuns: ServerRuns;
+}
+
+export interface ModelRow<Model> {
+  key: string;
+  model: Model;
+  studyUID: string | null;
+  state: ModelRowState;
+  section: ModelRowSection;
+  // What "View result" opens: the default (best) run.
+  latest: ViewerModelResult | null;
+  // The newest run, when it is not the default one.
+  newer: ViewerModelResult | null;
+}
+
+export function modelRowKey(model: ViewerResultModelIdentity, studyUID: string | null): string {
+  return `${studyUID ?? ''}|${viewerModelKey(model)}`;
+}
+
+function isNewer(time: string | null | undefined, than: string | null | undefined): boolean {
+  const left = time ? Date.parse(time) : NaN;
+  const right = than ? Date.parse(than) : NaN;
+  return !Number.isNaN(left) && (Number.isNaN(right) || left > right);
+}
+
+/** The run requested from this viewer, unless a newer result has replaced it. */
+function viewerRunOf(
+  ended: EndedViewerModelRun | null,
+  newestResultAt: string | null
+): KnownRun | null {
+  if (!ended || isNewer(newestResultAt, ended.run.baselineCompletedAt)) {
+    return null;
+  }
+  return {
+    status: endedRunStatus(ended),
+    endedAt: ended.endedAt,
+  };
+}
+
+/** What the exam's server run (automatic, or another user's) says of the model. */
+function serverRunOf(
+  model: MenuModel,
+  serverRun: ServerRun | null,
+  ended: EndedViewerModelRun | null,
+  latest: ViewerModelResult | null,
+  canViewResults: boolean
+): KnownRun | null {
+  // This viewer's own run, already seen to end: that poll is behind.
+  if (!serverRun || ended?.run.runId === serverRun.runId) {
+    return null;
+  }
+  const execution = serverRun.models.find(item => item.modelName.trim() === model.modelName.trim());
+  const status = runStatusFromExecution(execution?.status);
+  if (
+    !execution ||
+    !status ||
+    // Its result is already listed.
+    listResultRuns(latest).some(run => run.executionId === execution.executionId)
+  ) {
+    return null;
+  }
+  if (isActiveRunStatus(status)) {
+    // The backend refuses a second run by model name, whatever the version.
+    return serverRun.active ? { status, endedAt: null } : null;
+  }
+  const otherVersion =
+    !!execution.modelVersion && !!model.version && execution.modelVersion !== model.version;
+  const replaced = !!execution.endedAt && isNewer(newestCompletedAt(latest), execution.endedAt);
+  // A user who may not see results would get a finished row with nothing to open.
+  const hidden = status === 'done' && !canViewResults;
+  return otherVersion || replaced || hidden ? null : { status, endedAt: execution.endedAt };
+}
+
+/** One (model, exam) row of the AI menu, from the stores the menu reads. */
+export function describeModelRow<Model extends MenuModel>(
+  model: Model,
+  studyUID: string | null,
+  { viewerResults, waking, serverRuns }: ModelRowSources
+): ModelRow<Model> {
+  const stored = viewerResults?.getLatestResult(model, studyUID) ?? null;
+  const pending = viewerResults?.getPendingRun(model, studyUID) ?? null;
+  const ended = viewerResults?.getLastRunEnd?.(model, studyUID) ?? null;
+  // A run that has just completed and that the backend does not list yet.
+  const latest = stored ?? (ended?.outcome === 'completed' ? ended.result : null);
+  const newest = viewerResults?.getResultRuns?.(model, studyUID)?.[0] ?? null;
+
+  const server = serverRunOf(
+    model,
+    (studyUID && serverRuns.get(studyUID)) || null,
+    ended,
+    stored,
+    viewerResults?.canViewResults !== false
+  );
+  let viewerRun = viewerRunOf(ended, newestCompletedAt(stored));
+  if (pending) {
+    // Until a run that was already active (409) is identified, the exam's
+    // server run knows more about it.
+    const status =
+      !pending.runId && server && isActiveRunStatus(server.status)
+        ? server.status
+        : (viewerResults?.getPendingRunStatus?.(model, studyUID) ?? 'running');
+    viewerRun = { status, endedAt: null };
+  }
+
+  const state = modelRowState({
+    power: modelPowerOf(model),
+    wakingHere: isModelWaking(waking, model),
+    run: latestRun(viewerRun, server),
+    hasResult: !!latest,
+  });
+  return {
+    key: modelRowKey(model, studyUID),
+    model,
+    studyUID,
+    state,
+    section: modelRowSection(state, !!latest),
+    latest,
+    newer: latest && newest && !isSameResultRun(newest, latest) ? newest : null,
+  };
+}

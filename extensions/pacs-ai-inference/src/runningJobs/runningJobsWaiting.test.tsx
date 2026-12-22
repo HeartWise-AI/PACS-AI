@@ -112,21 +112,20 @@ describe('why a processing run is not progressing', () => {
     ).not.toHaveProperty('cancelRunId');
   });
 
-  test('a run a user cancelled ends as cancelled, not failed or done', () => {
+  test('a cancelled run ends as its outcome says, whether or not cancelledAt is sent', () => {
     const cancelledAt = '2026-11-10T10:05:00Z';
     expect(
       processingRunState(waitingRun({ phase: 'TERMINAL', outcome: 'CANCELLED', cancelledAt }))
     ).toBe('cancelled');
     expect(
       processingRunState(waitingRun({ phase: 'TERMINAL', outcome: 'PARTIAL_SUCCESS', cancelledAt }))
-    ).toBe('cancelled');
+    ).toBe('partial');
     // Still computing its last model after the cancellation.
     expect(
       processingRunState(waitingRun({ phase: 'PROCESSING', runningModels: 1, cancelledAt }))
     ).toBe('running');
-    // Without the new field the earlier mapping is kept.
     expect(processingRunState(waitingRun({ phase: 'TERMINAL', outcome: 'CANCELLED' }))).toBe(
-      'failed'
+      'cancelled'
     );
   });
 });
@@ -288,10 +287,10 @@ describe('RunningJobsIndicator: waiting runs', () => {
     expect(row.getAttribute('data-waiting')).toBe('stale');
     expect(text(row)).toContain('Stuck — not started');
     expect(text(row)).toContain('3 of 6 models');
-    expect(byTestId('running-jobs-state')[0].className).toContain('text-amber-300');
+    expect(byTestId('running-jobs-state')[0].className).toContain('text-orange-300');
     const marks = byTestId('running-jobs-waiting-mark');
     expect(marks.map(mark => mark.getAttribute('data-waiting'))).toEqual(['stale', 'stale']);
-    expect(marks[1].className).toContain('border-amber-300');
+    expect(marks[1].className).toContain('border-orange-300');
     expect(byTestId('running-jobs-spinner')).toHaveLength(0);
   });
 
@@ -325,7 +324,7 @@ describe('RunningJobsIndicator: waiting runs', () => {
     expect(text(row)).not.toContain('Waiting for the exam');
     expect(byTestId('running-jobs-waiting-mark')).toHaveLength(0);
     expect(byTestId('running-jobs-progress')).toHaveLength(0);
-    expect(cardText()).toContain('Finished');
+    expect(cardText()).toContain('AI analysis · Cancelled');
   });
 
   test('renders the new states in French', () => {
@@ -350,7 +349,6 @@ describe('RunningJobsIndicator: waiting runs', () => {
       RunningJobsCountWaiting: '{{total}} en attente',
       RunningJobsStateWaitingExam: "En attente de la fin de l'examen",
       RunningJobsStateStale: 'Bloqué — non démarré',
-      RunningJobsStateCancelled: 'Annulé',
       RunningJobsWaitingSince: 'depuis {{time}}',
       RunningJobsCancel: "Annuler l'analyse",
       RunningJobsCancelConfirm: 'Annuler cette analyse ?',

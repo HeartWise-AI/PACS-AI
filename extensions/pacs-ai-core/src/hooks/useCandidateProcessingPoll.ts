@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import inferenceRepository from '../api/inferenceRepository';
+import type { ProcessingRunOutcome } from '../studyProcessing/types';
 
 const TERMINAL_STATUSES = new Set(['completed', 'partial', 'failed']);
 const POLL_INTERVAL_MS = 12_000;
@@ -11,6 +12,8 @@ export type ProcessingTransitionEvent = {
   modalitiesInStudy: string;
   processingStatus: 'completed' | 'partial' | 'failed';
   processingStatusAt: number;
+  // Outcome of the candidate's latest run, when the backend sends it.
+  outcome?: ProcessingRunOutcome | null;
 };
 
 type UseCandidateProcessingPollOptions = {
@@ -19,9 +22,7 @@ type UseCandidateProcessingPollOptions = {
 };
 
 function isIgnorablePollError(error: { errorCode?: string }) {
-  return (
-    error?.errorCode === 'MISSING_RECORD' || error?.errorCode === 'UNAUTHORIZED_ACCESS'
-  );
+  return error?.errorCode === 'MISSING_RECORD' || error?.errorCode === 'UNAUTHORIZED_ACCESS';
 }
 
 export function useCandidateProcessingPoll({
@@ -81,6 +82,7 @@ export function useCandidateProcessingPoll({
               modalitiesInStudy: candidate.modalitiesInStudy || 'Unknown modality',
               processingStatus: nextStatus as ProcessingTransitionEvent['processingStatus'],
               processingStatusAt: candidate.processingStatusAt,
+              ...(candidate.outcome ? { outcome: candidate.outcome } : {}),
             });
           }
 

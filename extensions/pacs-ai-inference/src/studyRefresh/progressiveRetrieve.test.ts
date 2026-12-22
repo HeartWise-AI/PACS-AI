@@ -179,6 +179,18 @@ describe('followPendingRetrieve', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps following a job at progress 100 that is still running', async () => {
+    const loadJobs = jest
+      .fn()
+      .mockResolvedValueOnce([{ id: 'b', progress: 100, state: 'Running' }])
+      .mockResolvedValue([{ id: 'b', progress: 100, state: 'Success' }]);
+    const reload = jest.fn(() => Promise.resolve());
+    expect(await followPendingRetrieve({ jobIds: ['b'], loadJobs, reload, wait: noWait })).toBe(
+      'done'
+    );
+    expect(loadJobs).toHaveBeenCalledTimes(2);
+  });
+
   it('stops quietly when the viewer closes the study', async () => {
     const reload = jest.fn(() => Promise.resolve());
     const outcome = await followPendingRetrieve({

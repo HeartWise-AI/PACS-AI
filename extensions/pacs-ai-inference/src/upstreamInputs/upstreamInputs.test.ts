@@ -7,7 +7,10 @@ import {
   upstreamRunsByRole,
 } from './upstreamInputs';
 
-jest.mock('@pacs-ai/extension-core/src/pacsAPIAxios', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('@pacs-ai/extension-core/src/pacsAPIAxios', () => ({
+  __esModule: true,
+  default: jest.fn(),
+}));
 jest.mock('../viewerResults/viewerResultsRepository', () => ({
   createViewerResultsRepository: jest.fn(),
 }));
@@ -16,7 +19,12 @@ const declaration = {
   modality: 'XA',
   roles: [
     { role: 'cathef', modelIds: ['CathEF_CLIP'], label: 'CathEF-CLIP', fields: ['ai_lvef_pct'] },
-    { role: 'jepa', modelIds: ['DeepCORO_JEPA'], label: 'DeepCORO-JEPA', fields: ['ai_calcif_burden'] },
+    {
+      role: 'jepa',
+      modelIds: ['DeepCORO_JEPA'],
+      label: 'DeepCORO-JEPA',
+      fields: ['ai_calcif_burden'],
+    },
   ],
 };
 const result = (overrides: Partial<ViewerModelResult>): ViewerModelResult =>
@@ -31,7 +39,10 @@ const result = (overrides: Partial<ViewerModelResult>): ViewerModelResult =>
     ...overrides,
   }) as ViewerModelResult;
 const model = (upstreamInputs: unknown) =>
-  ({ modelId: 'ventric angiogram', upstreamInputs }) as unknown as GetInferenceAvailableModelsResponse;
+  ({
+    modelId: 'ventric angiogram',
+    upstreamInputs,
+  }) as unknown as GetInferenceAvailableModelsResponse;
 
 describe('upstream model inputs', () => {
   it('reads a declaration and ignores a missing or malformed one', () => {
@@ -42,7 +53,11 @@ describe('upstream model inputs', () => {
   });
 
   it('lists per role the completed whitelisted runs of the modality, newest first', () => {
-    const older = result({ studyServiceJobId: 'job-old', completedAt: '2026-12-01T12:00:00Z', modelVersion: '1.1.0' });
+    const older = result({
+      studyServiceJobId: 'job-old',
+      completedAt: '2026-12-01T12:00:00Z',
+      modelVersion: '1.1.0',
+    });
     // latest-results names the modality as the result does.
     const newer = result({ studyServiceJobId: 'job-new', modality: 'angiogram' });
     const runs = upstreamRunsByRole(declaration, [
@@ -50,7 +65,11 @@ describe('upstream model inputs', () => {
       { ...older, runs: [older, newer] },
       result({ artifactModelId: 'DeepCORO_JEPA', studyServiceJobId: 'jepa-us', modality: 'echo' }),
       result({ artifactModelId: 'DeepCORO_JEPA', studyServiceJobId: null }),
-      result({ artifactModelId: 'DeepCORO_JEPA', studyServiceJobId: 'jepa-open', completedAt: null }),
+      result({
+        artifactModelId: 'DeepCORO_JEPA',
+        studyServiceJobId: 'jepa-open',
+        completedAt: null,
+      }),
       result({ artifactModelId: 'DeepRV_CLIP', studyServiceJobId: 'not-whitelisted' }),
     ]);
 
@@ -74,8 +93,14 @@ describe('upstream model inputs', () => {
           sameForAllModels: false,
           columns: { AKI: 0.0401, 'MACE/HF': 0.0391 },
         },
+        ai_occlusion_any: {
+          value: 1.0,
+          source: 'jepa',
+          display: { en: 'Yes (probability 0.63)', fr: 'Oui (probabilité 0.63)', de: 'x' },
+        },
+        ai_mi: { value: 0, source: 'jepa', display: { en: 'No', fr: '' } },
         broken: 'x',
-        nested: { value: { a: 1 } },
+        nested: { value: { a: 1 }, display: 'text' },
       },
       warnings: ['one', 2],
     };
@@ -88,6 +113,20 @@ describe('upstream model inputs', () => {
           sameForAllModels: false,
           columns: { AKI: 0.0401, 'MACE/HF': 0.0391 },
         },
+        ai_occlusion_any: {
+          value: 1,
+          source: 'jepa',
+          sameForAllModels: true,
+          columns: {},
+          display: { en: 'Yes (probability 0.63)', fr: 'Oui (probabilité 0.63)' },
+        },
+        ai_mi: {
+          value: 0,
+          source: 'jepa',
+          sameForAllModels: true,
+          columns: {},
+          display: { en: 'No' },
+        },
         nested: { value: null, source: null, sameForAllModels: true, columns: {} },
       },
       warnings: ['one'],
@@ -99,9 +138,14 @@ describe('upstream model inputs', () => {
   });
 
   it('asks the model for the values of the chosen runs', async () => {
-    const post = jest.fn(async () => ({ data: { success: true, data: { fields: {}, warnings: [] } } }));
+    const post = jest.fn(async () => ({
+      data: { success: true, data: { fields: {}, warnings: [] } },
+    }));
     const loadLatestResults = jest.fn(async () => [result({})]);
-    const source = createUpstreamInputsSource(model(declaration), { client: { post }, loadLatestResults });
+    const source = createUpstreamInputsSource(model(declaration), {
+      client: { post },
+      loadLatestResults,
+    });
 
     expect(await source?.loadRuns('study-1')).toEqual({
       cathef: [expect.objectContaining({ jobId: 'job-1' })],

@@ -1,0 +1,12 @@
+{
+  "waiting": "Waiting",
+  "retrieving": "Retrieving",
+  "queued": "Queued",
+  "running": "Running",
+  "done": "Completed",
+  "done_with_skips": "Completed, models skipped",
+  "partial": "Partial",
+  "failed": "Failed",
+  "skipped": "Skipped",
+  "cancelled": "Cancelled"
+}

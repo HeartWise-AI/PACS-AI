@@ -1,6 +1,13 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { countRunningJobs, formatClockTime, formatElapsed, rowElapsedMs } from './runningJobsModel';
+import { RUN_STATUS_LABELS } from '@pacs-ai/extension-core/src/runStatus';
+import {
+  countRunningJobs,
+  formatClockTime,
+  formatElapsed,
+  rowElapsedMs,
+  worstEndedStatus,
+} from './runningJobsModel';
 import type {
   RunningJobCancelState,
   RunningJobRow,
@@ -25,16 +32,16 @@ export interface RunningJobsIndicatorProps {
   onAbortCancel?: (row: RunningJobRow) => void;
 }
 
-const STATE_LABEL_KEYS: Record<RunningJobState, string> = {
-  queued: 'RunningJobsStateQueued',
-  starting: 'RunningJobsStateStarting',
-  running: 'RunningJobsStateRunning',
-  finishing: 'RunningJobsStateFinishing',
-  done: 'RunningJobsStateDone',
-  failed: 'RunningJobsStateFailed',
-  skipped: 'RunningJobsStateSkipped',
-  cancelled: 'RunningJobsStateCancelled',
-};
+function stateLabelKey(state: RunningJobState): string {
+  switch (state) {
+    case 'starting':
+      return 'RunningJobsStateStarting';
+    case 'finishing':
+      return 'RunningJobsStateFinishing';
+    default:
+      return RUN_STATUS_LABELS[state].key;
+  }
+}
 
 // What an active row says instead of its state while it only waits.
 const WAITING_LABEL_KEYS: Record<RunningJobWaiting, string> = {
@@ -44,7 +51,7 @@ const WAITING_LABEL_KEYS: Record<RunningJobWaiting, string> = {
 
 const WAITING_TEXT_CLASSES: Record<RunningJobWaiting, string> = {
   exam: 'text-white/70',
-  stale: 'text-amber-300',
+  stale: 'text-orange-300',
 };
 
 const STATE_TEXT_CLASSES: Record<RunningJobState, string> = {
@@ -53,8 +60,10 @@ const STATE_TEXT_CLASSES: Record<RunningJobState, string> = {
   running: 'text-[#c8f469]',
   finishing: 'text-[#c8f469]',
   done: 'text-[#c8f469]',
+  done_with_skips: 'text-[#c8f469]',
+  partial: 'text-orange-300',
   failed: 'text-red-400',
-  skipped: 'text-amber-300',
+  skipped: 'text-orange-300',
   cancelled: 'text-white/60',
 };
 
@@ -73,7 +82,7 @@ function Spinner() {
   );
 }
 
-// A run that only waits: a still ring, amber when it is stuck. No spinner,
+// A run that only waits: a still ring, orange when it is stuck. No spinner,
 // so the card does not suggest that something is being computed.
 function WaitingMark({ waiting }: { waiting: RunningJobWaiting }) {
   return (
@@ -82,7 +91,7 @@ function WaitingMark({ waiting }: { waiting: RunningJobWaiting }) {
       data-testid="running-jobs-waiting-mark"
       data-waiting={waiting}
       className={`inline-block h-3.5 w-3.5 shrink-0 rounded-full border-2 ${
-        waiting === 'stale' ? 'border-amber-300/80' : 'border-white/30'
+        waiting === 'stale' ? 'border-orange-300/80' : 'border-white/30'
       }`}
     />
   );
@@ -115,7 +124,7 @@ function EndMark({ state }: { state: RunningJobState }) {
       aria-hidden="true"
       className={`inline-block w-3.5 shrink-0 text-center text-xs font-bold leading-none ${STATE_TEXT_CLASSES[state]}`}
     >
-      {state === 'done' ? '✓' : state === 'failed' ? '✕' : '–'}
+      {state === 'done' || state === 'done_with_skips' ? '✓' : state === 'failed' ? '✕' : '–'}
     </span>
   );
 }
@@ -191,19 +200,21 @@ export function RunningJobsIndicator({
 
   // A run that only waits for the exam to finish is not "running".
   const counts = countRunningJobs(rows);
+  // Once nothing is active, the header says how the runs ended: the worst one.
+  const ended = worstEndedStatus(rows);
   const summary =
     [
       counts.running ? t('RunningJobsCountRunning', { total: counts.running }) : null,
       counts.waiting ? t('RunningJobsCountWaiting', { total: counts.waiting }) : null,
     ]
       .filter(Boolean)
-      .join(' · ') || t('RunningJobsAllFinished');
+      .join(' · ') || t(ended === 'done' ? 'RunningJobsAllFinished' : RUN_STATUS_LABELS[ended].key);
   const headerMark = counts.running ? (
     <Spinner />
   ) : counts.waiting ? (
     <WaitingMark waiting={counts.stale ? 'stale' : 'exam'} />
   ) : (
-    <EndMark state="done" />
+    <EndMark state={ended} />
   );
   // z-30: above the viewports, below the top navigation (z-40), dialogs and
   // menus (z-50), the result drawer and its ready notice (z-[9999]).
@@ -330,7 +341,7 @@ export function RunningJobsIndicator({
                   className={`min-w-0 ${waiting ? WAITING_TEXT_CLASSES[waiting] : STATE_TEXT_CLASSES[row.state]}`}
                   data-testid="running-jobs-state"
                 >
-                  {t(waiting ? WAITING_LABEL_KEYS[waiting] : STATE_LABEL_KEYS[row.state])}
+                  {t(waiting ? WAITING_LABEL_KEYS[waiting] : stateLabelKey(row.state))}
                   {canOpen && (
                     <span className="text-white/60"> · {t('RunningJobsViewResult')}</span>
                   )}

@@ -110,6 +110,8 @@ export interface StudyProcessingSummary extends ProcessingModelCounts {
   lifecycle: StudyProcessingLifecycle;
   phase: ProcessingRunPhase | null;
   outcome: ProcessingRunOutcome | null;
+  // Sort rank of the status; absent from a backend that does not send it.
+  outcomeRank?: number;
   attentionRequired: boolean;
   attentionReasons: ProcessingAttentionReason[];
   version: number | null;
@@ -192,6 +194,8 @@ export interface ProcessingRun extends ProcessingModelCounts {
   trigger: ProcessingRunTrigger;
   phase: ProcessingRunPhase;
   outcome: ProcessingRunOutcome | null;
+  // Sort rank of the status; absent from a backend that does not send it.
+  outcomeRank?: number;
   attentionRequired: boolean;
   attentionReasons: ProcessingAttentionReason[];
   version: number;

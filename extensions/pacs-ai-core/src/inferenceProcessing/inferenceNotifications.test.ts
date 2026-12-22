@@ -24,12 +24,12 @@ const terminalTransition: StudyProcessingNotificationTransition = {
 
 describe('inference notifications', () => {
   test.each([
-    ['SUCCESS', 'ProcessingStatusSuccess', 'success'],
-    ['SUCCESS_WITH_SKIPS', 'ProcessingStatusSuccessWithSkips', 'success'],
-    ['PARTIAL_SUCCESS', 'ProcessingStatusPartialSuccess', 'info'],
-    ['NO_RESULT', 'ProcessingStatusNoResult', 'info'],
-    ['FAILED', 'ProcessingStatusFailed', 'error'],
-    ['CANCELLED', 'ProcessingStatusCancelled', 'info'],
+    ['SUCCESS', 'RunStatus:done', 'success'],
+    ['SUCCESS_WITH_SKIPS', 'RunStatus:done_with_skips', 'success'],
+    ['PARTIAL_SUCCESS', 'RunStatus:partial', 'info'],
+    ['NO_RESULT', 'RunStatus:skipped', 'info'],
+    ['FAILED', 'RunStatus:failed', 'error'],
+    ['CANCELLED', 'RunStatus:cancelled', 'info'],
   ] as const)('presents the %s terminal outcome', (outcome, labelKey, tone) => {
     const notification = createStudyEventInferenceNotification(
       {
@@ -148,10 +148,33 @@ describe('inference notifications', () => {
       false
     );
 
-    expect(getInferenceNotificationPresentation(terminal).labelKey).toBe('ProcessingStatusSuccess');
+    expect(getInferenceNotificationPresentation(terminal).labelKey).toBe('RunStatus:done');
     expect(getInferenceNotificationPresentation(attention).labelKey).toBe(
       'ProcessingRequiresAttention'
     );
+  });
+
+  it.each([
+    ['NO_RESULT', 'RunStatus:skipped'],
+    ['success_with_skips', 'RunStatus:done_with_skips'],
+    // Not known to this viewer: the coarser status is used.
+    ['NEW_OUTCOME', 'RunStatus:done'],
+    [null, 'RunStatus:done'],
+  ])('reads the outcome %s of a polled candidate', (outcome, labelKey) => {
+    const notification = createCandidatePollInferenceNotification(
+      {
+        candidateId: 'candidate-1',
+        studyInstanceUID: 'study-1',
+        patientId: '',
+        modalitiesInStudy: 'XA',
+        processingStatus: 'completed',
+        processingStatusAt: 1,
+        outcome: outcome as never,
+      },
+      1000,
+      false
+    );
+    expect(getInferenceNotificationPresentation(notification).labelKey).toBe(labelKey);
   });
 
   it('adapts candidate polling only as a temporary rollback source', () => {

@@ -1,15 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@pacs-ai/ui';
 import uploadsRepository from '@pacs-ai/extension-core/src/api/uploadsRepository';
 import { useUserAccess } from '@pacs-ai/extension-core/src/hooks/useUserAccess';
 import Modal from '../../components/Modal';
+import { openModals } from '../../components/modalKeyboard';
 import {
   canUploadStudies,
   classifyUploadFailure,
   isDicomPart10,
   uploadFailureMessage,
-  type UploadFailure,
 } from './uploadsModel';
 import {
   decodeImageFile,
@@ -17,9 +18,9 @@ import {
   isPlainImage,
   newUploadStudy,
   secondaryCaptureFile,
-  type ImageModality,
   type UploadStudyIds,
 } from './imageToDicom';
+import { encapsulatedPdfFile, isPdfBuffer, isPdfFile, PDF_MODALITY } from './pdfToDicom';
 import { readStudyInstanceUID } from './dicomStudyUid';
 import {
   anonymizeDicom,
@@ -27,24 +28,33 @@ import {
   withDicomModality,
   type AnonymizationSession,
 } from './anonymizeDicom';
+import { prepareEcgPdfForUpload } from './ecgPdf';
 import {
   UPLOAD_MODALITIES,
   UPLOAD_MODALITY_LABELS,
+  type UploadModality,
 } from '@pacs-ai/extension-core/src/utils/uploadModalities';
 import { collectDroppedFiles, dragHasFiles } from './droppedFiles';
+import {
+  CLOSED_BATCH,
+  hasSentFiles,
+  storedStudies,
+  uploadBatchTransition,
+  type ExamTypeChoice,
+  type FileStatus,
+  type PdfFailure,
+  type UploadBatchEvent,
+  type UploadBatchState,
+} from './uploadBatch';
 
-type FileStatus =
-  | { state: 'waiting' }
-  | { state: 'uploading'; percent: number }
-  | { state: 'done' }
-  | { state: 'failed'; failure: UploadFailure | 'badImage' | 'anonymizeFailed' };
-
+/** One file of the batch and how to convert it; its status is in the batch state. */
 interface UploadItem {
   id: number;
   file: File;
-  status: FileStatus;
   /** Set for plain images: converted into this study before upload. */
-  image?: { study: UploadStudyIds; instanceNumber: number; modality: ImageModality };
+  image?: { study: UploadStudyIds; instanceNumber: number; modality: string };
+  /** Set for validated ECG PDFs: converted into an Encapsulated PDF (ECG) study before upload. */
+  pdf?: { study: UploadStudyIds; instanceNumber: number };
 }
 
 /** Files uploaded at the same time. */
@@ -81,7 +91,7 @@ async function convertImage(
 function prepareDicomOrNull(
   buffer: ArrayBuffer,
   session: AnonymizationSession | null,
-  modality: ImageModality | null
+  modality: UploadModality | null
 ): ArrayBuffer | null {
   try {
     if (session) {
@@ -97,14 +107,12 @@ function prepareDicomOrNull(
  * The exam type of a batch of images: the user's choice, else read from its
  * first image (DX if unreadable).
  */
-async function detectBatchModality(
-  files: File[],
-  chosen: ImageModality | null
-): Promise<ImageModality> {
-  if (chosen) {
+async function detectBatchModality(files: File[], chosen: UploadModality | null): Promise<string> {
+  // DOC is not an imaging modality for generated Secondary Capture instances.
+  if (chosen && chosen !== 'DOC') {
     return chosen;
   }
-  const first = files.find(isPlainImage);
+  const first = files.find(file => isPlainImage(file) && !isPdfFile(file));
   if (!first) {
     return 'OT';
   }
@@ -115,16 +123,36 @@ async function detectBatchModality(
   }
 }
 
+/**
+ * Validate ECG layout, optionally scrub PDF text/metadata, then wrap as
+ * Encapsulated PDF. Rejects non-ECG PDFs before upload.
+ * Never puts the source filename in Series Description (ECG PDF names often carry PHI).
+ */
+async function convertPdf(
+  buffer: ArrayBuffer,
+  pdf: NonNullable<UploadItem['pdf']>,
+  anonymizePdf: boolean
+): Promise<{ ok: true; buffer: ArrayBuffer } | { ok: false; failure: PdfFailure; detail: string }> {
+  if (!isPdfBuffer(buffer)) {
+    return { ok: false, failure: 'badPdf', detail: 'Not a PDF file' };
+  }
+  const prepared = await prepareEcgPdfForUpload(buffer, anonymizePdf);
+  if (!prepared.ok) {
+    return { ok: false, failure: prepared.reason, detail: prepared.message };
+  }
+  try {
+    return { ok: true, buffer: encapsulatedPdfFile(prepared.pdf, pdf) };
+  } catch (error) {
+    return { ok: false, failure: 'badPdf', detail: 'This PDF cannot be read.' };
+  }
+}
+
 const isDicomDirIndex = (file: File) => file.name.toUpperCase() === 'DICOMDIR';
 
-const MODALITY_LABELS: Record<ImageModality, { key: string; defaultValue: string }> =
-  UPLOAD_MODALITY_LABELS;
-
-/** Exam type of the upload: detected (default) or chosen by the user. */
-type ExamTypeChoice = 'auto' | ImageModality;
+const MODALITY_LABELS = UPLOAD_MODALITY_LABELS;
 
 export interface UploadStudiesButtonProps {
-  /** Called once a batch has finished with at least one file stored. */
+  /** Called when a batch has finished or was cancelled and may have stored a file. */
   onUploaded?: () => void;
   /** Opens a stored study in the viewer and analyses it with AI. */
   onAnalyse?: (studyInstanceUID: string) => void;
@@ -151,83 +179,160 @@ export function UploadStudiesButton({
   const { t } = useTranslation('StudyList');
   const { access } = useUserAccess();
   const allowed = canUploadStudies(access, appConfig);
-  const [isOpen, setIsOpen] = useState(false);
-  const [items, setItems] = useState<UploadItem[]>([]);
-  const [running, setRunning] = useState(false);
-  // Exam type of the batch: detected for images unless the user chose one.
-  const [imageModality, setImageModality] = useState<ImageModality | null>(null);
+  // The dialog and its batch: one state, changed only by send().
+  const [batch, setBatch] = useState<UploadBatchState>(CLOSED_BATCH);
+  const batchRef = useRef(batch);
+  const send = useCallback((event: UploadBatchEvent): UploadBatchState => {
+    const next = uploadBatchTransition(batchRef.current, event);
+    if (next !== batchRef.current) {
+      batchRef.current = next;
+      setBatch(next);
+    }
+    return next;
+  }, []);
+  // The choices of the dialog; a batch keeps those it started with.
   const [examType, setExamType] = useState<ExamTypeChoice>('auto');
   const examTypeRef = useRef(examType);
   examTypeRef.current = examType;
-  const [batchExamType, setBatchExamType] = useState<ExamTypeChoice>('auto');
   // DICOM files are de-identified in the browser before upload (default).
   const [anonymize, setAnonymize] = useState(true);
   const anonymizeRef = useRef(anonymize);
   anonymizeRef.current = anonymize;
-  const [studies, setStudies] = useState<string[]>([]);
   const [autoAnalyse, setAutoAnalyse] = useState(true);
+  const autoAnalyseRef = useRef(autoAnalyse);
+  autoAnalyseRef.current = autoAnalyse;
+  const callbacks = useRef({ onUploaded, onAnalyse });
+  callbacks.current = { onUploaded, onAnalyse };
   const [dragging, setDragging] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
+  // Stops the work of the current batch (listing, reading, sending).
+  const workRef = useRef<AbortController | null>(null);
   const filesInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
+  /** Leaves the current state; files already sent stay on the server. */
+  const stop = useCallback(
+    (event: { type: 'close' } | { type: 'reset' }) => {
+      const sent = hasSentFiles(batchRef.current);
+      workRef.current?.abort();
+      workRef.current = null;
+      send(event);
+      if (sent) {
+        callbacks.current.onUploaded?.();
+      }
+    },
+    [send]
+  );
+
   useEffect(() => {
     if (!allowed) {
-      setItems([]);
-      setStudies([]);
-      setRunning(false);
-      setIsOpen(false);
       setDragging(false);
     }
-    return () => {
-      abortRef.current?.abort();
-      abortRef.current = null;
-    };
-  }, [allowed]);
+    return () => stop({ type: 'reset' });
+  }, [allowed, stop]);
 
-  const setStatus = useCallback((id: number, status: FileStatus) => {
-    setItems(previous => previous.map(item => (item.id === id ? { ...item, status } : item)));
-  }, []);
+  const pdfFailureText = (failure: PdfFailure, detail?: string): string => {
+    switch (failure) {
+      case 'encrypted':
+        return t('UploadErrorPdfEncrypted', {
+          defaultValue: 'Encrypted PDF; cannot be opened.',
+        });
+      case 'tooLarge':
+        return t('UploadErrorPdfTooLarge', {
+          defaultValue: 'This PDF is too large.',
+        });
+      case 'notPdf':
+        return t('UploadErrorBadPdf', { defaultValue: 'This PDF cannot be read.' });
+      case 'unsupportedStructure':
+        return t('UploadErrorPdfUnsupported', {
+          defaultValue: 'This PDF structure is not supported for ECG upload.',
+        });
+      case 'anonymizeUnsafe':
+        return t('UploadErrorPdfAnonymizeUnsafe', {
+          defaultValue: 'Could not safely remove identifying text from this PDF; not uploaded.',
+        });
+      case 'notEcgLayout':
+        return t('UploadErrorPdfNotEcg', {
+          defaultValue: 'Not a supported vector ECG PDF (need 3×4 leads + lead II rhythm strip).',
+        });
+      case 'badPdf':
+      default:
+        return detail
+          ? t('UploadErrorBadPdfDetail', {
+              detail,
+              defaultValue: 'This PDF cannot be used: {{detail}}',
+            })
+          : t('UploadErrorBadPdf', { defaultValue: 'This PDF cannot be read.' });
+    }
+  };
 
   const runUpload = useCallback(
     async (files: File[]) => {
-      if (abortRef.current) return;
-      const controller = new AbortController();
-      abortRef.current = controller;
       const hasImages = files.some(isPlainImage);
+      const hasPdfs = files.some(isPdfFile);
       const chosen = examTypeRef.current;
       const chosenModality = chosen === 'auto' ? null : chosen;
-      setItems([]);
-      setStudies([]);
-      setImageModality(null);
-      setBatchExamType(chosen);
-      setRunning(true);
+      const started = send({
+        type: 'start',
+        options: {
+          // DOC applies only to existing document DICOMs; image-only batches fall back to auto-detect.
+          examType: chosen === 'DOC' && hasImages && !hasPdfs ? 'auto' : chosen,
+          anonymize: anonymizeRef.current,
+        },
+        hasPdf: hasPdfs,
+      });
+      if (started.phase !== 'detecting') {
+        return; // a batch is running
+      }
+      const controller = new AbortController();
+      workRef.current = controller;
       const detected = hasImages ? await detectBatchModality(files, chosenModality) : null;
-      if (controller.signal.aborted) return;
-      setImageModality(detected);
+      if (controller.signal.aborted) {
+        return;
+      }
       const imageStudy = detected ? newUploadStudy() : null;
-      const session = anonymizeRef.current ? newAnonymizationSession() : null;
+      // Lazily created for signature-only PDFs (no .pdf name / MIME) so they share one study.
+      let pdfStudy = hasPdfs ? newUploadStudy() : null;
+      const session = started.options.anonymize ? newAnonymizationSession() : null;
       let imageNumber = 0;
-      const batch: UploadItem[] = files.map((file, index) => ({
-        id: index,
-        file,
-        status: { state: 'waiting' },
-        ...(imageStudy && detected && isPlainImage(file)
-          ? {
-              image: { study: imageStudy, instanceNumber: ++imageNumber, modality: detected },
-            }
-          : {}),
-      }));
-      setItems(batch);
+      let pdfNumber = 0;
+      const queue: UploadItem[] = files.map((file, index) => {
+        const asPdf = Boolean(pdfStudy && isPdfFile(file));
+        const asImage = Boolean(imageStudy && detected && isPlainImage(file) && !isPdfFile(file));
+        return {
+          id: index,
+          file,
+          ...(asImage
+            ? {
+                image: {
+                  study: imageStudy!,
+                  instanceNumber: ++imageNumber,
+                  modality: detected!,
+                },
+              }
+            : {}),
+          ...(asPdf
+            ? {
+                pdf: { study: pdfStudy!, instanceNumber: ++pdfNumber },
+              }
+            : {}),
+        };
+      });
+      send({
+        type: 'detected',
+        modality: detected ?? (hasPdfs ? PDF_MODALITY : null),
+        items: queue.map(({ id, file }) => ({
+          id,
+          name: file.name,
+          status: { state: 'waiting' },
+        })),
+      });
+      const setStatus = (id: number, status: FileStatus) => send({ type: 'file', id, status });
       let next = 0;
-      let stored = 0;
-      let missingStudy = false;
       let forbidden = false;
-      const storedStudies: string[] = [];
 
       const worker = async () => {
-        while (next < batch.length && !controller.signal.aborted) {
-          const item = batch[next++];
+        while (next < queue.length && !controller.signal.aborted) {
+          const item = queue[next++];
           if (forbidden) {
             setStatus(item.id, { state: 'failed', failure: 'forbidden' });
             continue;
@@ -235,20 +340,96 @@ export function UploadStudiesButton({
           try {
             let buffer: ArrayBuffer | null;
             if (item.image) {
-              buffer = await convertImage(item.file, item.image);
-              if (controller.signal.aborted) return;
-              if (!buffer) {
-                setStatus(item.id, { state: 'failed', failure: 'badImage' });
+              // A misnamed PDF (e.g. .png) must not take the image path: signature wins.
+              const raw = await readFile(item.file);
+              if (controller.signal.aborted) {
+                return;
+              }
+              if (isPdfBuffer(raw)) {
+                send({ type: 'pdfFound', modality: PDF_MODALITY });
+                if (!pdfStudy) {
+                  pdfStudy = newUploadStudy();
+                }
+                const instanceNumber = ++pdfNumber;
+                const converted = await convertPdf(
+                  raw,
+                  { study: pdfStudy, instanceNumber },
+                  Boolean(session)
+                );
+                if (controller.signal.aborted) {
+                  return;
+                }
+                if (!converted.ok) {
+                  setStatus(item.id, {
+                    state: 'failed',
+                    failure: converted.failure,
+                    detail: converted.detail,
+                  });
+                  continue;
+                }
+                buffer = converted.buffer;
+                item.pdf = { study: pdfStudy, instanceNumber };
+              } else {
+                buffer = await convertImage(item.file, item.image);
+                if (controller.signal.aborted) {
+                  return;
+                }
+                if (!buffer) {
+                  setStatus(item.id, { state: 'failed', failure: 'badImage' });
+                  continue;
+                }
+              }
+            } else if (item.pdf) {
+              const raw = await readFile(item.file);
+              if (controller.signal.aborted) {
+                return;
+              }
+              const converted = await convertPdf(raw, item.pdf, Boolean(session));
+              if (controller.signal.aborted) {
+                return;
+              }
+              if (!converted.ok) {
+                setStatus(item.id, {
+                  state: 'failed',
+                  failure: converted.failure,
+                  detail: converted.detail,
+                });
                 continue;
               }
+              buffer = converted.buffer;
             } else {
               buffer = await readFile(item.file);
-              if (controller.signal.aborted) return;
-              if (!isDicomPart10(buffer)) {
+              if (controller.signal.aborted) {
+                return;
+              }
+              if (isPdfBuffer(buffer)) {
+                send({ type: 'pdfFound', modality: PDF_MODALITY });
+                if (!pdfStudy) {
+                  pdfStudy = newUploadStudy();
+                }
+                const instanceNumber = ++pdfNumber;
+                const converted = await convertPdf(
+                  buffer,
+                  { study: pdfStudy, instanceNumber },
+                  Boolean(session)
+                );
+                if (controller.signal.aborted) {
+                  return;
+                }
+                if (!converted.ok) {
+                  setStatus(item.id, {
+                    state: 'failed',
+                    failure: converted.failure,
+                    detail: converted.detail,
+                  });
+                  continue;
+                }
+                buffer = converted.buffer;
+                item.pdf = { study: pdfStudy, instanceNumber };
+              } else if (!isDicomPart10(buffer)) {
                 setStatus(item.id, { state: 'failed', failure: 'notDicom' });
                 continue;
-              }
-              if (session || chosenModality) {
+              } else if (session || chosenModality) {
                 buffer = prepareDicomOrNull(buffer, session, chosenModality);
                 if (!buffer) {
                   setStatus(item.id, { state: 'failed', failure: 'anonymizeFailed' });
@@ -256,20 +437,26 @@ export function UploadStudiesButton({
                 }
               }
             }
-            setStatus(item.id, { state: 'uploading', percent: 0 });
+            const studyInstanceUID =
+              item.pdf?.study.studyInstanceUID ??
+              item.image?.study.studyInstanceUID ??
+              readStudyInstanceUID(buffer);
+            send({
+              type: 'file',
+              id: item.id,
+              status: { state: 'uploading', percent: 0 },
+              studyInstanceUID,
+            });
             await uploadsRepository.StoreDicomFile(buffer, {
               signal: controller.signal,
               onProgress: percent => {
-                if (!controller.signal.aborted) setStatus(item.id, { state: 'uploading', percent });
+                if (!controller.signal.aborted) {
+                  setStatus(item.id, { state: 'uploading', percent });
+                }
               },
             });
-            if (controller.signal.aborted) return;
-            stored += 1;
-            const studyUID = item.image?.study.studyInstanceUID ?? readStudyInstanceUID(buffer);
-            if (!studyUID) missingStudy = true;
-            if (studyUID && !storedStudies.includes(studyUID)) {
-              storedStudies.push(studyUID);
-              setStudies([...storedStudies]);
+            if (controller.signal.aborted) {
+              return;
             }
             setStatus(item.id, { state: 'done' });
           } catch (error) {
@@ -286,41 +473,45 @@ export function UploadStudiesButton({
         }
       };
 
-      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, batch.length) }, worker));
-      if (controller.signal.aborted) return;
-      abortRef.current = null;
-      setRunning(false);
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
+      if (controller.signal.aborted) {
+        return;
+      }
+      workRef.current = null;
+      const finished = send({ type: 'finish' });
+      if (finished.phase !== 'finished') {
+        return;
+      }
+      const stored = finished.items.filter(item => item.status.state === 'done');
+      const studies = storedStudies(finished.items);
       const { onUploaded, onAnalyse } = callbacks.current;
-      if (stored > 0) onUploaded?.();
+      if (stored.length > 0) {
+        onUploaded?.();
+      }
       if (
         onAnalyse &&
         autoAnalyseRef.current &&
-        storedStudies.length === 1 &&
-        !missingStudy &&
-        stored === batch.length
+        studies.length === 1 &&
+        stored.length === finished.items.length &&
+        stored.every(item => item.studyInstanceUID)
       ) {
-        onAnalyse(storedStudies[0]);
+        onAnalyse(studies[0]);
       }
     },
-    [setStatus]
+    [send]
   );
-
-  const callbacks = useRef({ onUploaded, onAnalyse });
-  callbacks.current = { onUploaded, onAnalyse };
-  const autoAnalyseRef = useRef(autoAnalyse);
-  autoAnalyseRef.current = autoAnalyse;
 
   /** Starts an upload; the exam type of plain images is detected, not asked. */
   const startUpload = useCallback(
     (fileList: FileList | File[] | null) => {
       const files = Array.from(fileList ?? []).filter(file => !isDicomDirIndex(file));
       if (files.length === 0) {
+        send({ type: 'nothing' });
         return;
       }
-      setIsOpen(true);
       void runUpload(files);
     },
-    [runUpload]
+    [runUpload, send]
   );
 
   // Files dropped anywhere on the work list open the dialog with them.
@@ -329,16 +520,28 @@ export function UploadStudiesButton({
       return;
     }
     let depth = 0;
+    // Another dialog or drawer covers the work list: files cannot be dropped on it.
+    const isCovered = () =>
+      openModals().some(
+        dialog => !filesInputRef.current || !dialog.contains(filesInputRef.current)
+      );
     const onEnter = (event: DragEvent) => {
-      if (!dragHasFiles(event.dataTransfer)) {
+      if (!dragHasFiles(event.dataTransfer) || isCovered()) {
         return;
       }
       depth += 1;
       setDragging(true);
     };
     const onOver = (event: DragEvent) => {
-      if (dragHasFiles(event.dataTransfer)) {
-        event.preventDefault();
+      if (!dragHasFiles(event.dataTransfer)) {
+        return;
+      }
+      // Always, or the browser would leave the page to open the file.
+      event.preventDefault();
+      if (isCovered()) {
+        event.dataTransfer.dropEffect = 'none';
+        depth = 0;
+        setDragging(false);
       }
     };
     const onLeave = (event: DragEvent) => {
@@ -357,19 +560,25 @@ export function UploadStudiesButton({
         return;
       }
       event.preventDefault();
-      if (abortRef.current) {
+      if (isCovered()) {
+        return;
+      }
+      const before = batchRef.current;
+      if (send({ type: 'drop' }) === before) {
         return; // an upload is running
       }
       const controller = new AbortController();
-      abortRef.current = controller;
+      workRef.current = controller;
       void collectDroppedFiles(event.dataTransfer).then(
         files => {
-          if (controller.signal.aborted) return;
-          abortRef.current = null;
-          startUpload(files);
+          if (!controller.signal.aborted) {
+            startUpload(files);
+          }
         },
         () => {
-          if (!controller.signal.aborted) abortRef.current = null;
+          if (!controller.signal.aborted) {
+            send({ type: 'nothing' });
+          }
         }
       );
     };
@@ -383,27 +592,30 @@ export function UploadStudiesButton({
       window.removeEventListener('dragleave', onLeave);
       window.removeEventListener('drop', onDrop);
     };
-  }, [allowed, startUpload]);
+  }, [allowed, send, startUpload]);
 
   if (!allowed) {
     return null;
   }
 
-  const close = () => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setRunning(false);
-    setItems([]);
-    setStudies([]);
-    setImageModality(null);
-    setIsOpen(false);
-  };
+  const close = () => stop({ type: 'close' });
+  const isOpen = batch.phase === 'collecting' ? batch.open : batch.phase !== 'closed';
+  const running = batch.phase === 'detecting' || batch.phase === 'uploading';
+  const files = batch.phase === 'uploading' || batch.phase === 'finished' ? batch : null;
+  const items = files?.items ?? [];
+  const studies = storedStudies(items);
+  const imageModality = files?.modality ?? null;
+  const options = running || batch.phase === 'finished' ? batch.options : null;
+  const batchExamType = options?.examType ?? 'auto';
+  const batchHasPdf = (running || batch.phase === 'finished') && batch.hasPdf;
+
+  const modalityLabel = (code: string) =>
+    MODALITY_LABELS[code as UploadModality] ?? {
+      key: `UploadModality${code}`,
+      defaultValue: code,
+    };
 
   const doneCount = items.filter(item => item.status.state === 'done').length;
-  const finishedCount = items.filter(
-    item => item.status.state === 'done' || item.status.state === 'failed'
-  ).length;
-
   const statusText = (status: FileStatus): string => {
     switch (status.state) {
       case 'waiting':
@@ -415,6 +627,17 @@ export function UploadStudiesButton({
       case 'failed':
         if (status.failure === 'badImage') {
           return t('UploadErrorBadImage', { defaultValue: 'This image cannot be read.' });
+        }
+        if (
+          status.failure === 'badPdf' ||
+          status.failure === 'notPdf' ||
+          status.failure === 'tooLarge' ||
+          status.failure === 'encrypted' ||
+          status.failure === 'unsupportedStructure' ||
+          status.failure === 'notEcgLayout' ||
+          status.failure === 'anonymizeUnsafe'
+        ) {
+          return pdfFailureText(status.failure, status.detail);
         }
         if (status.failure === 'anonymizeFailed') {
           return t('UploadErrorAnonymize', {
@@ -429,27 +652,31 @@ export function UploadStudiesButton({
     <>
       <Button
         className="h-[51px] w-full rounded-lg !px-5 md:w-auto"
-        onClick={() => setIsOpen(true)}
+        onClick={() => send({ type: 'open' })}
       >
         {t('UploadStudies', { defaultValue: 'Upload studies' })}
       </Button>
-      {dragging && !isOpen && (
-        <div
-          className="pointer-events-none fixed inset-0 z-[9999] flex items-center justify-center bg-black/70"
-          data-testid="upload-drop-overlay"
-        >
-          <div className="rounded-2xl border-2 border-dashed border-[#C8F03C] px-10 py-8 text-center text-white">
-            <p className="text-xl font-bold">
-              {t('UploadDropTitle', { defaultValue: 'Drop to analyse with AI' })}
-            </p>
-            <p className="mt-2 text-sm text-white/70">
-              {t('UploadDropHint', {
-                defaultValue: 'DICOM files or folders, or images (PNG, JPEG)',
-              })}
-            </p>
-          </div>
-        </div>
-      )}
+      {dragging &&
+        !isOpen &&
+        // Above the page and its tooltips, below the dialogs. On document.body: the blurred search bar would hold a `fixed` child inside it.
+        createPortal(
+          <div
+            className="pointer-events-none fixed inset-0 z-[99990] flex items-center justify-center bg-black/70"
+            data-testid="upload-drop-overlay"
+          >
+            <div className="rounded-2xl border-2 border-dashed border-[#C8F03C] px-10 py-8 text-center text-white">
+              <p className="text-xl font-bold">
+                {t('UploadDropTitle', { defaultValue: 'Drop to analyse with AI' })}
+              </p>
+              <p className="mt-2 text-sm text-white/70">
+                {t('UploadDropHint', {
+                  defaultValue: 'DICOM files or folders, images (PNG, JPEG), or PDF',
+                })}
+              </p>
+            </div>
+          </div>,
+          document.body
+        )}
       <Modal
         isOpen={isOpen}
         size="w-[560px] max-w-full"
@@ -490,7 +717,37 @@ export function UploadStudiesButton({
             event.target.value = '';
           }}
         />
-        {items.length === 0 && !running ? (
+        {batch.phase === 'collecting' && (
+          <p
+            className="py-8 text-center text-sm text-white/70"
+            role="status"
+          >
+            {t('UploadReadingFiles', { defaultValue: 'Reading the dropped files…' })}
+          </p>
+        )}
+        {batch.phase === 'cancelled' && (
+          <>
+            <p
+              className="rounded-lg border border-orange-300/40 bg-orange-300/10 p-3 text-sm text-orange-200"
+              role="alert"
+              data-testid="upload-cancelled"
+            >
+              {t('UploadCancelledIncomplete', {
+                done: batch.stored,
+                total: batch.total,
+                defaultValue:
+                  'Upload cancelled: {{done}} of {{total}} files were uploaded. A study from this upload may be incomplete: do not read it or analyse it with AI. Upload all its files again.',
+              })}
+            </p>
+            <div className="mt-4 flex justify-end gap-3">
+              <Button onClick={() => send({ type: 'more' })}>
+                {t('UploadMore', { defaultValue: 'Upload more' })}
+              </Button>
+              <Button onClick={close}>{t('UploadClose', { defaultValue: 'Close' })}</Button>
+            </div>
+          </>
+        )}
+        {batch.phase === 'choosing' && (
           <div
             className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-white/20 px-4 py-8 text-center"
             data-testid="upload-drop-zone"
@@ -500,7 +757,7 @@ export function UploadStudiesButton({
             </p>
             <p className="text-xs text-white/60">
               {t('UploadDropHint', {
-                defaultValue: 'DICOM files or folders, or images (PNG, JPEG)',
+                defaultValue: 'DICOM files or folders, images (PNG, JPEG), or PDF',
               })}
             </p>
             <div className="flex flex-wrap justify-center gap-3">
@@ -559,7 +816,8 @@ export function UploadStudiesButton({
               </label>
             )}
           </div>
-        ) : (
+        )}
+        {(running || batch.phase === 'finished') && (
           <>
             <p
               className="mb-2 text-sm text-white/70"
@@ -577,15 +835,19 @@ export function UploadStudiesButton({
                 data-testid="upload-detected-modality"
               >
                 {batchExamType === 'auto'
-                  ? t('UploadDetectedModality', {
-                      type: t(MODALITY_LABELS[imageModality].key, {
-                        defaultValue: MODALITY_LABELS[imageModality].defaultValue,
-                      }),
-                      defaultValue: 'Images: {{type}} (detected automatically), anonymous study',
-                    })
+                  ? imageModality === PDF_MODALITY
+                    ? t('UploadDetectedPdf', {
+                        defaultValue: 'PDF: Encapsulated ECG document (ECG), anonymous study',
+                      })
+                    : t('UploadDetectedModality', {
+                        type: t(modalityLabel(imageModality).key, {
+                          defaultValue: modalityLabel(imageModality).defaultValue,
+                        }),
+                        defaultValue: 'Images: {{type}} (detected automatically), anonymous study',
+                      })
                   : t('UploadChosenModality', {
-                      type: t(MODALITY_LABELS[imageModality].key, {
-                        defaultValue: MODALITY_LABELS[imageModality].defaultValue,
+                      type: t(modalityLabel(imageModality).key, {
+                        defaultValue: modalityLabel(imageModality).defaultValue,
                       }),
                       defaultValue: 'Exam type: {{type}} (chosen)',
                     })}
@@ -597,10 +859,34 @@ export function UploadStudiesButton({
                 data-testid="upload-detected-modality"
               >
                 {t('UploadChosenModality', {
-                  type: t(MODALITY_LABELS[batchExamType].key, {
-                    defaultValue: MODALITY_LABELS[batchExamType].defaultValue,
+                  type: t(modalityLabel(batchExamType).key, {
+                    defaultValue: modalityLabel(batchExamType).defaultValue,
                   }),
                   defaultValue: 'Exam type: {{type}} (chosen)',
+                })}
+              </p>
+            )}
+            {batchHasPdf && options?.anonymize && (
+              <p
+                className="mb-2 rounded-lg border border-[#C8F03C]/40 bg-[#C8F03C]/10 p-2 text-xs text-[#C8F03C]"
+                role="note"
+                data-testid="upload-pdf-anonymize-warning"
+              >
+                {t('UploadPdfAnonymizeWarning', {
+                  defaultValue:
+                    'PDF anonymization keeps vector ECG traces and lead/scale labels, removes other page text, and clears PDF metadata. Only standard 3×4 + lead II rhythm ECGs are accepted. If identifying text cannot be removed safely, the file is rejected.',
+                })}
+              </p>
+            )}
+            {batchHasPdf && !options?.anonymize && (
+              <p
+                className="mb-2 rounded-lg border border-[#C8F03C]/40 bg-[#C8F03C]/10 p-2 text-xs text-[#C8F03C]"
+                role="note"
+                data-testid="upload-pdf-no-anonymize-warning"
+              >
+                {t('UploadPdfNoAnonymizeWarning', {
+                  defaultValue:
+                    'Anonymize is off: identifying text inside the PDF (names, IDs, metadata) is uploaded as-is. Only standard vector ECG PDFs are accepted.',
                 })}
               </p>
             )}
@@ -610,7 +896,7 @@ export function UploadStudiesButton({
                   key={item.id}
                   className="flex items-center justify-between gap-3 border-b border-white/5 px-3 py-2 text-sm last:border-b-0"
                 >
-                  <span className="min-w-0 truncate text-white/80">{item.file.name}</span>
+                  <span className="min-w-0 truncate text-white/80">{item.name}</span>
                   <span
                     className={`shrink-0 text-right ${
                       item.status.state === 'failed'
@@ -663,16 +949,9 @@ export function UploadStudiesButton({
                 <Button onClick={close}>{t('UploadCancel', { defaultValue: 'Cancel' })}</Button>
               ) : (
                 <>
-                  {finishedCount === items.length && (
-                    <Button
-                      onClick={() => {
-                        setItems([]);
-                        setStudies([]);
-                      }}
-                    >
-                      {t('UploadMore', { defaultValue: 'Upload more' })}
-                    </Button>
-                  )}
+                  <Button onClick={() => send({ type: 'more' })}>
+                    {t('UploadMore', { defaultValue: 'Upload more' })}
+                  </Button>
                   <Button onClick={close}>{t('UploadClose', { defaultValue: 'Close' })}</Button>
                 </>
               )}

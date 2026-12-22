@@ -99,6 +99,7 @@ export type ResultSeriesScope =
 // ended without producing a result.
 export interface ViewerModelRunExecution {
   executionId: string | null;
+  modelName?: string;
   status: string | null;
   // Why the execution produced no result, when the backend says so.
   errorMessage?: string | null;
@@ -110,6 +111,7 @@ export interface ViewerModelRunExecution {
 export interface ViewerModelRunStatus {
   phase: string | null;
   outcome: string | null;
+  cancelledAt?: string;
   executions: ViewerModelRunExecution[];
   // True while the run can still be cancelled; absent when the backend does
   // not report it.
@@ -158,6 +160,9 @@ export interface PendingViewerModelRun {
   // null when the run was already active (409) and its ids are unknown.
   runId: string | null;
   executionId: string | null;
+  // The run was already active when this viewer asked for it (409): someone
+  // else's, possibly of several models, so it is never cancelled from here.
+  adopted?: boolean;
   requestedAt: number;
   // The newest result known for the model when the run was requested, used
   // to recognize the run's result when the backend omits run identifiers.

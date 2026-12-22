@@ -3,6 +3,15 @@ import type {
   PendingViewerModelRun,
   ViewerModelRunStatus,
 } from '../viewerResults/types';
+import {
+  ENDED_RUN_STATUSES_WORST_FIRST,
+  isActiveRun,
+  runStatus,
+  runStatusFromExecution,
+  type ActiveRunStatus,
+  type RunStatus,
+} from '@pacs-ai/extension-core/src/runStatus';
+import { endedRunStatus, pendingRunExecution } from '../viewerResults/viewerResultsModel';
 import type { ProcessingRun } from '@pacs-ai/extension-core/src/studyProcessing/types';
 import type {
   RunningJobRow,
@@ -41,6 +50,15 @@ export function formatClockTime(timeMs: number): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/** The worst status among the ended rows; 'done' when there is none. */
+export function worstEndedStatus(rows: Pick<RunningJobRow, 'active' | 'state'>[]): RunStatus {
+  return (
+    ENDED_RUN_STATUSES_WORST_FIRST.find(status =>
+      rows.some(row => !row.active && row.state === status)
+    ) ?? 'done'
+  );
+}
+
 /** Active rows split into those computing (or about to) and those only waiting. */
 export function countRunningJobs(
   rows: Pick<RunningJobRow, 'active' | 'waiting'>[]
@@ -64,40 +82,37 @@ export function rowElapsedMs(row: Pick<RunningJobRow, 'startedAt' | 'endedAt'>, 
  * (queued), or was already active when requested (running, ids unknown).
  */
 export function pendingRunState(
-  run: Pick<PendingViewerModelRun, 'runId' | 'executionId'>,
+  run: Pick<PendingViewerModelRun, 'runId' | 'executionId' | 'modelName'>,
   status: ViewerModelRunStatus | null | undefined
 ): RunningJobState {
   if (!status) {
     return run.runId ? 'queued' : 'running';
   }
 
-  const execution = run.executionId
-    ? status.executions.find(item => item.executionId === run.executionId)
-    : status.executions.length === 1
-      ? status.executions[0]
-      : undefined;
+  const execution = pendingRunExecution(status, run);
 
-  switch (execution?.status?.toLowerCase()) {
-    case 'pending':
-    case 'queued':
-      return 'queued';
-    case 'running':
-      return 'running';
-    case 'completed':
-      // The model is done; its result is being stored.
-      return 'finishing';
-    default:
-      break;
+  const ownStatus = runStatusFromExecution(execution?.status);
+  if (ownStatus === 'queued' || ownStatus === 'running') {
+    return ownStatus;
+  }
+  if (ownStatus) {
+    // The model has ended, whatever the others do; its end is being recorded.
+    return 'finishing';
   }
 
-  switch (status.phase?.toUpperCase()) {
-    case 'QUEUED':
-      return 'queued';
-    case 'TERMINAL':
-      return 'finishing';
-    default:
-      return 'running';
+  const wholeRun = runStatus(status);
+  if (wholeRun === null || wholeRun === 'running') {
+    return 'running';
   }
+  return wholeRun === 'queued' ? 'queued' : 'finishing';
+}
+
+/** The same, in the shared run vocabulary: storing the result is still running. */
+export function pendingRunStatus(
+  run: Pick<PendingViewerModelRun, 'runId' | 'executionId' | 'modelName'>,
+  status: ViewerModelRunStatus | null | undefined
+): ActiveRunStatus {
+  return pendingRunState(run, status) === 'queued' ? 'queued' : 'running';
 }
 
 type ProcessingRunCounts = Pick<
@@ -130,24 +145,9 @@ export function processingRunEndedModels(run: ProcessingRunCounts): number {
 }
 
 export function processingRunState(run: ProcessingRunCounts): RunningJobState {
-  if (run.phase === 'TERMINAL') {
-    if (run.cancelledAt) {
-      // Cancelled by a user, whatever the models that had already finished.
-      return 'cancelled';
-    }
-    switch (run.outcome) {
-      case 'FAILED':
-      case 'CANCELLED':
-        return 'failed';
-      case 'NO_RESULT':
-        return 'skipped';
-      default:
-        return 'done';
-    }
-  }
-
-  if (run.phase === 'QUEUED') {
-    return 'queued';
+  const status = runStatus(run) ?? 'running';
+  if (status !== 'running') {
+    return status;
   }
 
   const expected = count(run.expectedModels);
@@ -162,7 +162,7 @@ export function processingRunState(run: ProcessingRunCounts): RunningJobState {
  * model running is never waiting, whatever is reported.
  */
 export function processingRunWaiting(run: ProcessingRunCounts): RunningJobWaiting | undefined {
-  if (run.phase === 'TERMINAL' || count(run.runningModels) > 0) {
+  if (!isActiveRun(run) || count(run.runningModels) > 0) {
     return undefined;
   }
   switch (run.waitingReason) {
@@ -248,14 +248,7 @@ export function selectRunningJobs({
         kind: 'model',
         modelName: ended.run.modelName,
         trigger: 'VIEWER_REQUEST',
-        state:
-          ended.outcome === 'completed'
-            ? 'done'
-            : ended.outcome === 'skipped'
-              ? 'skipped'
-              : ended.outcome === 'cancelled'
-                ? 'cancelled'
-                : 'failed',
+        state: endedRunStatus(ended),
         active: false,
         startedAt: ended.run.requestedAt,
         endedAt: ended.endedAt,
@@ -284,7 +277,8 @@ export function selectRunningJobs({
         runningModelNames: [],
         result: null,
         // Never offered once the model is computing, whatever is reported.
-        ...(run.runId && state === 'queued' && status?.cancellable === true
+        // An adopted run is someone else's and may compute other models too.
+        ...(run.runId && !run.adopted && state === 'queued' && status?.cancellable === true
           ? { cancelRunId: run.runId }
           : {}),
       });
@@ -301,7 +295,9 @@ export function selectRunningJobs({
     // once, as its model row. A viewer run whose ids are unknown (it was
     // already active) is the study's single-model viewer run.
     const shownAsModelRow =
-      viewerRunIds.includes(processingRun.id) ||
+      (viewerRunIds.includes(processingRun.id) &&
+        // One model of an automatic run can be followed as a viewer run too.
+        (processingRun.trigger === 'VIEWER_REQUEST' || processingRun.expectedModels <= 1)) ||
       (processingRun.trigger === 'VIEWER_REQUEST' &&
         studyPendingRuns.some(run => !run.runId) &&
         processingRun.expectedModels <= 1);

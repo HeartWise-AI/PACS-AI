@@ -1,3 +1,5 @@
+import type { ModelPower } from '../runStatus/modelPower';
+import type { ProcessingRunOutcome } from '../studyProcessing/types';
 import type { FeedbackQuestionnaire } from '../feedback/defaultRejectQuestionnaire';
 
 export interface AddInferenceModelRequest {
@@ -196,6 +198,9 @@ export interface GetInferenceAvailableModelsResponse {
   // Only with includeSleeping: 'sleeping' = registered, container stopped
   // (the AI menu can wake it); 'waking' = its container is starting.
   state?: 'running' | 'sleeping' | 'waking';
+  // Only with includeSleeping, from the api-pacs that has model power states:
+  // the full state, which `state` rounds to three values. See modelPowerOf().
+  power?: ModelPower;
   modelName: string;
   version: string;
   dicomTargetLevel: string;
@@ -282,11 +287,24 @@ export interface ModelDetails {
   Warnings_and_limitations: { [key: string]: string };
 }
 
+export interface InferenceAdditionalMetadataOption {
+  value: number | string;
+  label: string;
+}
+
 export interface InferenceAvailableAdditionalMetadata {
   id: string;
+  // Long text kept for older viewers; `label` (+ `unit`) is shown when present.
   name: string;
   type: string;
   required: boolean;
+  label?: string;
+  unit?: string;
+  // Fields of one group are shown together under `groupLabel`.
+  group?: string;
+  groupLabel?: string;
+  // Choices, e.g. Yes = 1 / No = 0; the option value is submitted.
+  options?: InferenceAdditionalMetadataOption[];
 }
 
 export interface ImportInferenceIngestionJobsRequest {
@@ -324,6 +342,8 @@ export interface DerivedUpstreamInputs {
       // `columns` then holds each of them.
       sameForAllModels: boolean;
       columns: { [name: string]: unknown };
+      // Readable text of the value, per language.
+      display?: { en?: string; fr?: string };
     };
   };
   warnings: string[];
@@ -543,6 +563,8 @@ export interface GetInferenceIngestionCandidatesResponse {
   modalitiesInStudy: string;
   processingStatus: CandidateProcessingStatus;
   processingStatusAt: number;
+  // Of the candidate's latest run; absent from a backend that does not send it.
+  outcome?: ProcessingRunOutcome | null;
   ingestionJobId: string;
   updatedAt: number;
 }

@@ -62,7 +62,7 @@
   "The policies were updated. Review the current versions and check the box again.": "Las políticas se actualizaron. Revise las versiones actuales y vuelva a marcar la casilla.",
   "Privacy Policy": "Política de privacidad",
   "Please review your registration details and try again.": "Revise sus datos de registro e inténtelo de nuevo.",
-  "Registration could not be completed. Try signing in or resetting your password, or use different details.": "No se pudo completar el registro. Intente iniciar sesión, restablecer su contraseña o usar otros datos.",
+  "An account may already exist with these details. Try signing in or resetting your password, or use different details.": "Es posible que ya exista una cuenta con estos datos. Intente iniciar sesión, restablecer su contraseña o usar otros datos.",
   "Registration is temporarily unavailable. Please try again later.": "El servicio de registro no está disponible temporalmente. Inténtelo de nuevo más tarde.",
   "Registration verification is temporarily unavailable. Please try again.": "La verificación de registro no está disponible temporalmente. Inténtelo de nuevo.",
   "Review the policies that apply to this service before registering.": "Revise las políticas que se aplican a este servicio antes de registrarse.",

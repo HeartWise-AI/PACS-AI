@@ -52,6 +52,7 @@ import en_US_HeaderPanel from './en-US/HeaderPanel.json';
 import en_US_Members from './en-US/Members.json';
 import en_US_ChatFeedback from './en-US/ChatFeedback.json';
 import en_US_ModelFeedback from './en-US/ModelFeedback.json';
+import en_US_RunStatus from './en-US/RunStatus.json';
 import en_US_Roles from './en-US/Roles.json';
 import en_US_Onboarding from './en-US/Onboarding.json';
 import en_US_ResultModal from './en-US/ResultModal.json';
@@ -98,6 +99,7 @@ import fr_Members from './fr/Members.json';
 import fr_Messages from './fr/Messages.json';
 import fr_ChatFeedback from './fr/ChatFeedback.json';
 import fr_ModelFeedback from './fr/ModelFeedback.json';
+import fr_RunStatus from './fr/RunStatus.json';
 import fr_Roles from './fr/Roles.json';
 import fr_Onboarding from './fr/Onboarding.json';
 import fr_ResultModal from './fr/ResultModal.json';
@@ -111,6 +113,7 @@ import fr_TopNavigation from './fr/TopNavigation.json';
 import fr_TutorialProgressOverlay from './fr/TutorialProgressOverlay.json';
 import fr_UserPreferencesModal from './fr/UserPreferencesModal.json';
 import fr_ViewportDownloadForm from './fr/ViewportDownloadForm.json';
+import test_LNG_RunStatus from './test-LNG/RunStatus.json';
 import test_LNG_StudyList from './test-LNG/StudyList.json';
 import zh_AIModelButton from './zh/AIModelButton.json';
 import zh_StoreFileButton from './zh/StoreFileButton.json';
@@ -163,6 +166,7 @@ const locales: Record<string, Record<string, Record<string, unknown>>> = {
     Members: en_US_Members,
     ChatFeedback: en_US_ChatFeedback,
     ModelFeedback: en_US_ModelFeedback,
+    RunStatus: en_US_RunStatus,
     Roles: en_US_Roles,
     Onboarding: en_US_Onboarding,
     ResultModal: en_US_ResultModal,
@@ -213,6 +217,7 @@ const locales: Record<string, Record<string, Record<string, unknown>>> = {
     Messages: fr_Messages,
     ChatFeedback: fr_ChatFeedback,
     ModelFeedback: fr_ModelFeedback,
+    RunStatus: fr_RunStatus,
     Roles: fr_Roles,
     Onboarding: fr_Onboarding,
     ResultModal: fr_ResultModal,
@@ -228,6 +233,7 @@ const locales: Record<string, Record<string, Record<string, unknown>>> = {
     ViewportDownloadForm: fr_ViewportDownloadForm,
   },
   'test-LNG': {
+    RunStatus: test_LNG_RunStatus,
     StudyList: test_LNG_StudyList,
   },
   zh: {

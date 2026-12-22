@@ -46,6 +46,7 @@ const FAILURE_KEYS: Record<OpenStudyFailure | LinkFailure, string> = {
   tooMany: 'OpenStudyTooMany',
   noSource: 'OpenStudyNoSource',
   retrieveFailed: 'OpenStudyRetrieveFailed',
+  unavailable: 'OpenStudyUnavailable',
   timedOut: 'OpenStudyTimedOut',
 };
 

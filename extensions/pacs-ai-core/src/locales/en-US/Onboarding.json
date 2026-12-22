@@ -62,7 +62,7 @@
   "The policies were updated. Review the current versions and check the box again.": "The policies were updated. Review the current versions and check the box again.",
   "Privacy Policy": "Privacy Policy",
   "Please review your registration details and try again.": "Please review your registration details and try again.",
-  "Registration could not be completed. Try signing in or resetting your password, or use different details.": "Registration could not be completed. Try signing in or resetting your password, or use different details.",
+  "An account may already exist with these details. Try signing in or resetting your password, or use different details.": "An account may already exist with these details. Try signing in or resetting your password, or use different details.",
   "Registration is temporarily unavailable. Please try again later.": "Registration is temporarily unavailable. Please try again later.",
   "Registration verification is temporarily unavailable. Please try again.": "Registration verification is temporarily unavailable. Please try again.",
   "Review the policies that apply to this service before registering.": "Review the policies that apply to this service before registering.",

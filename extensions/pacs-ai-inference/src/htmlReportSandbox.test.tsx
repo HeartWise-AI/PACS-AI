@@ -105,24 +105,30 @@ function repositoryReturning(htmlBase64: string): ViewerResultsHTTPClient {
   };
 }
 
-// The browser probe needs a real Chrome. CHROME_PATH wins; otherwise the usual
-// install locations are tried. Without one, only the sandbox attribute is checked.
+// The browser probe runs only with the controlled binary explicitly supplied by CI.
+// Without one, the sandbox attribute is still checked without trusting host Chrome.
 function findChrome(): string | null {
-  const candidates = [
-    process.env.CHROME_PATH,
-    '/usr/bin/google-chrome',
-    '/usr/bin/google-chrome-stable',
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-  ].filter(Boolean) as string[];
-  return candidates.find(candidate => existsSync(candidate)) ?? null;
+  const configuredChrome = process.env.CHROME_PATH;
+  return configuredChrome && existsSync(configuredChrome) ? configuredChrome : null;
 }
 
 const CHROME = findChrome();
 
-function dumpDom(pagePath: string, profile: string): Promise<{ stdout: string; stderr: string }> {
+type ChromeResult = {
+  stdout: string;
+  stderr: string;
+  exitCode: number | null;
+  signal: NodeJS.Signals | null;
+  timedOut: boolean;
+};
+
+function dumpDom(pagePath: string, profile: string): Promise<ChromeResult> {
   const chrome = CHROME as string;
   return new Promise(resolve => {
+    const browserEnvironment = { ...process.env };
+    // Hosted runners can expose a non-session D-Bus address that Chrome cannot parse.
+    // Headless --dump-dom does not need D-Bus, so keep that host detail out of the probe.
+    delete browserEnvironment.DBUS_SESSION_BUS_ADDRESS;
     const child = spawn(
       chrome,
       [
@@ -136,11 +142,15 @@ function dumpDom(pagePath: string, profile: string): Promise<{ stdout: string; s
         '--dump-dom',
         `file://${pagePath}`,
       ],
-      { stdio: ['ignore', 'pipe', 'pipe'] }
+      { env: browserEnvironment, stdio: ['ignore', 'pipe', 'pipe'] }
     );
     let stdout = '';
     let stderr = '';
-    const timer = setTimeout(() => child.kill('SIGKILL'), 15000);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGKILL');
+    }, 15000);
     child.stdout.on('data', chunk => {
       stdout += chunk.toString();
       if (stdout.includes('</html>')) {
@@ -150,13 +160,19 @@ function dumpDom(pagePath: string, profile: string): Promise<{ stdout: string; s
     child.stderr.on('data', chunk => {
       stderr += chunk.toString();
     });
-    child.on('close', () => {
+    child.on('close', (exitCode, signal) => {
       clearTimeout(timer);
-      resolve({ stdout, stderr });
+      resolve({ stdout, stderr, exitCode, signal, timedOut });
     });
     child.on('error', error => {
       clearTimeout(timer);
-      resolve({ stdout, stderr: `${stderr}${error.message}` });
+      resolve({
+        stdout,
+        stderr: `${stderr}${error.message}`,
+        exitCode: null,
+        signal: null,
+        timedOut,
+      });
     });
   });
 }
@@ -201,7 +217,11 @@ async function probeReportFrame(iframe: Element): Promise<string> {
     const result = await dumpDom(pagePath, profile);
     const match = result.stdout.match(/<pre id="out">([^<]*)<\/pre>/);
     if (!match) {
-      throw new Error(`Chrome did not render the report probe. ${result.stderr.slice(-500)}`);
+      throw new Error(
+        `Chrome did not render the report probe ` +
+          `(binary=${CHROME}, exitCode=${result.exitCode}, signal=${result.signal}, ` +
+          `timedOut=${result.timedOut}). ${result.stderr.slice(-2000)}`
+      );
     }
     return match[1];
   } finally {

@@ -27,11 +27,11 @@ describe('StudyProcessingStatusCell', () => {
     ['waiting', 'Waiting'],
     ['retrieving', 'Retrieving'],
     ['queued', 'Queued'],
-    ['processing', 'Processing'],
-    ['success', 'Success'],
-    ['successWithSkips', 'Success with skips'],
-    ['partialSuccess', 'Partial success'],
-    ['noResult', 'No result'],
+    ['processing', 'Running'],
+    ['success', 'Completed'],
+    ['successWithSkips', 'Completed, models skipped'],
+    ['partialSuccess', 'Partial'],
+    ['noResult', 'Skipped'],
     ['failed', 'Failed'],
     ['cancelled', 'Cancelled'],
   ] as const)('maps the %s fixture to the %s status', (fixtureName, expectedLabel) => {
@@ -58,6 +58,18 @@ describe('StudyProcessingStatusCell', () => {
     unmount();
   });
 
+  it('can shrink inside the fixed worklist processing column', () => {
+    render(<StudyProcessingStatusCell summary={studyProcessingSummaryFixtures.processing} />);
+
+    const statusCell = screen.getByTestId('study-processing-status-cell');
+    const progress = screen.getByRole('progressbar');
+
+    expect(statusCell.className).toContain('min-w-0');
+    expect(statusCell.className).not.toContain('min-w-[360px]');
+    expect(progress.className).toContain('flex-1');
+    expect(progress.className).not.toContain('w-[208px]');
+  });
+
   it('shows attention without replacing the run outcome', () => {
     const { unmount } = render(
       <StudyProcessingStatusCell summary={studyProcessingSummaryFixtures.partialSuccess} />
@@ -66,9 +78,7 @@ describe('StudyProcessingStatusCell', () => {
     const statusLabel = screen.getByTestId('study-processing-status-label');
     const attention = screen.getByTestId('study-processing-attention');
 
-    expect(Array.from(statusLabel.childNodes, node => node.textContent)).toContain(
-      'Partial success'
-    );
+    expect(Array.from(statusLabel.childNodes, node => node.textContent)).toContain('Partial');
     expect(attention.getAttribute('aria-label')).toBe('Processing requires attention');
 
     unmount();

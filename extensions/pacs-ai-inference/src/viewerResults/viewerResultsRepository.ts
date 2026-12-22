@@ -47,6 +47,13 @@ export interface ViewerResultsRepository {
   loadJobResult?(result: ViewerModelResult): Promise<ModelExecutionResult>;
   runModel(request: RunViewerModelRequest): Promise<ViewerModelRun>;
   loadRunStatus(runId: string): Promise<ViewerModelRunStatus>;
+  // By model name, the newest run of the study that computes the model, whoever
+  // asked for it; a model no run lists is left out. One request for all of
+  // them. Optional so that older test doubles keep working.
+  findModelRuns?(
+    studyInstanceUID: string,
+    modelNames: readonly string[]
+  ): Promise<Map<string, { runId: string; executionId: string }>>;
   // Run labels (PACS-447). Each returns the run's labels after the change.
   // Optional so that older test doubles and backends keep working.
   addRunLabel?(run: ViewerModelResult, label: string): Promise<string[]>;
@@ -429,6 +436,36 @@ export function createViewerResultsRepository(
       return mapRunLabels(isRecord(body) ? body.labels : null) ?? [];
     },
 
+    async findModelRuns(studyInstanceUID: string, modelNames: readonly string[]) {
+      const uid = encodedIdentifier(studyInstanceUID, 'Study Instance UID');
+      let body: unknown;
+      try {
+        const response = await client.get<unknown>(
+          `/v1/inference/worklist/studies/${uid}/runs?limit=25&offset=0`,
+          pollOptions
+        );
+        body = unwrap(response.data);
+      } catch (error: unknown) {
+        throw requestError(error, 'Unable to load the runs of the study.');
+      }
+      const runs = isRecord(body) && Array.isArray(body.runs) ? body.runs.filter(isRecord) : [];
+      runs.sort((left, right) => (Number(right.runNumber) || 0) - (Number(left.runNumber) || 0));
+      const found = new Map<string, { runId: string; executionId: string }>();
+      for (const run of runs) {
+        const runId = optionalString(run.runId);
+        const executions = Array.isArray(run.executions) ? run.executions.filter(isRecord) : [];
+        for (const execution of executions) {
+          const executionId = optionalString(execution.executionId);
+          const name = optionalString(execution.modelName)?.trim();
+          const wanted = modelNames.find(modelName => modelName.trim() === name);
+          if (runId && executionId && wanted !== undefined && !found.has(wanted)) {
+            found.set(wanted, { runId, executionId });
+          }
+        }
+      }
+      return found;
+    },
+
     async loadRunStatus(runId: string): Promise<ViewerModelRunStatus> {
       const path = `/v1/inference/processing/runs/${encodedIdentifier(runId, 'Processing run ID')}`;
       let body: unknown;
@@ -447,6 +484,7 @@ export function createViewerResultsRepository(
           const skipReason = isRecord(execution.skipReason) ? execution.skipReason : null;
           return {
             executionId: optionalString(execution.executionId),
+            ...(typeof execution.modelName === 'string' ? { modelName: execution.modelName } : {}),
             status: optionalString(execution.status),
             errorMessage: optionalString(execution.errorMessage),
             skipReasonCode: optionalString(skipReason?.code),
@@ -454,6 +492,9 @@ export function createViewerResultsRepository(
             completedAt: optionalString(execution.completedAt),
           };
         }),
+        ...(isRecord(body) && typeof body.cancelledAt === 'string'
+          ? { cancelledAt: body.cancelledAt }
+          : {}),
         ...(isRecord(body) && typeof body.cancellable === 'boolean'
           ? { cancellable: body.cancellable }
           : {}),

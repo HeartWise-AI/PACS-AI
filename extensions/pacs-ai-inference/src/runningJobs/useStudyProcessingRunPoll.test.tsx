@@ -4,6 +4,7 @@ import type { StudyProcessingSummary } from '@pacs-ai/extension-core/src/studyPr
 import { processingRun, STUDY_UID } from './testSupport';
 import {
   useStudyProcessingRunPoll,
+  useStudyProcessingRuns,
   type StudyProcessingRunPollRepository,
   type StudyProcessingRunPollState,
   type UseStudyProcessingRunPollOptions,
@@ -230,6 +231,119 @@ describe('useStudyProcessingRunPoll', () => {
     repo.loadProcessingRunDetail.mockResolvedValue(processingRun({ completedModels: 5 }));
     await advance(5000);
     expect(state!.run!.completedModels).toBe(5);
+  });
+
+  test('a detail that cannot be read this time keeps the models last read', async () => {
+    const modelExecutions = [{ id: 'execution-1', modelName: 'DeepCORO', status: 'running' }];
+    const repo = repository([summary({ completedModels: 2 })], {
+      loadProcessingRunDetail: jest
+        .fn()
+        .mockResolvedValue(processingRun({ modelExecutions: modelExecutions as never })),
+    });
+    await render({ repository: repo });
+    repo.loadProcessingRunDetail.mockRejectedValue(new Error('timeout'));
+    await advance(5000);
+    expect(state!.run).toMatchObject({ completedModels: 2, modelExecutions });
+  });
+
+  test('forgets an ended run once the study reports another one', async () => {
+    const repo = repository([summary()]);
+    await render({ repository: repo, refreshKey: 0 });
+    repo.loadProcessingRunDetail.mockResolvedValue(
+      processingRun({ phase: 'TERMINAL', outcome: 'FAILED' })
+    );
+    await advance(5000);
+    expect(state!.run!.phase).toBe('TERMINAL');
+
+    repo.loadWorklistStudyStatuses.mockResolvedValue({
+      summaries: [summary({ runId: 'auto-run-2', phase: 'TERMINAL', outcome: 'SUCCESS' })],
+      limit: 25,
+      offset: 0,
+      hasMore: false,
+    });
+    await render({ repository: repo, refreshKey: 1 });
+    expect(state).toEqual({ run: null, seenAt: null, endedAt: null });
+  });
+
+  test('several studies share one status request and one timer', async () => {
+    const repo = repository([
+      summary({ studyInstanceUID: '1', runId: 'run-1' }),
+      summary({ studyInstanceUID: '2', runId: 'run-2', phase: 'TERMINAL', outcome: 'SUCCESS' }),
+      summary({ studyInstanceUID: '3', runId: 'run-3' }),
+    ]);
+    repo.loadProcessingRunDetail.mockImplementation(async id =>
+      processingRun({ id, studyInstanceUID: id.replace('run-', '') })
+    );
+    let runs: ReadonlyMap<string, StudyProcessingRunPollState> = new Map();
+    const studyInstanceUIDs = ['1', '2', '3', '1'];
+    function Studies() {
+      runs = useStudyProcessingRuns({
+        studyInstanceUIDs,
+        enabled: true,
+        repository: repo,
+        pollIntervalMs: 5000,
+      });
+      return null;
+    }
+    await act(async () => {
+      renderer = rtlRender(<Studies />);
+    });
+    await flush();
+    expect(repo.loadWorklistStudyStatuses.mock.calls).toEqual([
+      [{ studyInstanceUIDs: ['1', '2', '3'] }],
+    ]);
+    // Details are only read for the runs that are active.
+    expect(repo.loadProcessingRunDetail.mock.calls).toEqual([['run-1'], ['run-3']]);
+    expect([...runs].flatMap(([uid, { run }]) => (run ? [`${uid} ${run.id}`] : []))).toEqual([
+      '1 run-1',
+      '3 run-3',
+    ]);
+    expect(jest.getTimerCount()).toBe(1);
+  });
+
+  test('a study whose status failed is retried while another one has an active run', async () => {
+    const repo = repository([summary({ studyInstanceUID: '1', runId: 'run-1' })]);
+    repo.loadProcessingRunDetail.mockImplementation(async id =>
+      processingRun({ id, studyInstanceUID: id.replace('run-', '') })
+    );
+    let runs: ReadonlyMap<string, StudyProcessingRunPollState> = new Map();
+    function Studies({ uids }: { uids: string[] }) {
+      runs = useStudyProcessingRuns({
+        studyInstanceUIDs: uids,
+        enabled: true,
+        repository: repo,
+        pollIntervalMs: 5000,
+      });
+      return null;
+    }
+    await act(async () => {
+      renderer = rtlRender(<Studies uids={['1']} />);
+    });
+    await flush();
+    expect(runs.get('1')?.run?.id).toBe('run-1');
+
+    // Another exam opens and its first status read fails.
+    repo.loadWorklistStudyStatuses.mockRejectedValueOnce(new Error('offline'));
+    repo.loadWorklistStudyStatuses.mockResolvedValue({
+      summaries: [summary({ studyInstanceUID: '2', runId: 'run-2' })],
+      limit: 25,
+      offset: 0,
+      hasMore: false,
+    });
+    await act(async () => {
+      renderer!.rerender(<Studies uids={['1', '2']} />);
+    });
+    await flush();
+    expect(runs.get('2')?.run ?? null).toBeNull();
+    await advance(5000);
+    await advance(5000);
+    expect(runs.get('2')?.run?.id).toBe('run-2');
+    expect(runs.get('1')?.run?.id).toBe('run-1');
+    // Read again only until it succeeded.
+    const reads = repo.loadWorklistStudyStatuses.mock.calls.length;
+    await advance(5000);
+    await advance(5000);
+    expect(repo.loadWorklistStudyStatuses).toHaveBeenCalledTimes(reads);
   });
 
   test('retries a failed initial status check with backoff until it succeeds', async () => {
