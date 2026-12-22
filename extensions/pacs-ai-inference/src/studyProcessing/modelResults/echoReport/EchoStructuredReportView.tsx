@@ -66,12 +66,13 @@ function trimmed(value: number, lang: Lang): string {
 }
 
 // A yes/no output: EchoAlign says called or not, PanEcho gives its class names 1.0 and 0.0
-// (elevated LVOT and RA pressure). Null for any other output.
+// (elevated LVOT and RA pressure). An output flagged by a cut-off below the one of its class
+// name (bicuspid valve) is called too, whatever the name. Null for any other output.
 function calledOf(row: AiRow): boolean | null {
   if (row.value !== undefined) {
     return null;
   }
-  if (row.display === 'called' || row.display === '1.0') {
+  if (row.display === 'called' || row.display === '1.0' || (row.flagged && row.display === 'Normal')) {
     return true;
   }
   return row.display === 'not called' || row.display === '0.0' ? false : null;
@@ -123,8 +124,7 @@ function MeasuredGrade({ grade }: { grade: NonNullable<ReportSection['measuredGr
 function AsScreeningBlock({ screening, model }: { screening: AsScreening; model: string | null }) {
   const { t } = useTranslation('StudyList');
   const lang = useLang();
-  const pct = (value: number | null | undefined) =>
-    value === null || value === undefined ? '—' : `${Math.round(value * 100)} %`;
+  const pct = (value: number | null | undefined) => formatPercent(value) ?? '—';
   const vmax =
     screening.vmax === null
       ? '—'

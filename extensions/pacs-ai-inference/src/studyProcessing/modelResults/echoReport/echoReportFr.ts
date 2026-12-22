@@ -1,6 +1,7 @@
 // French wording of what echoReport.ts leaves in English, as the Python engine does: the
-// class names of the models and the terms of the sonographer's SR. Applied when the report is
-// drawn, so the built report stays the same as the one of the engine.
+// class names of the models and the terms of the sonographer's SR. Also the English class names
+// that mislead beside their label. Applied when the report is drawn, so the built report stays
+// the same as the one of the engine.
 import type { AiRow, Lang, MeasuredRow } from './echoReport';
 
 // By class name as displayed ("Moderately|Severely Increased" is "Moderately / Severely Increased").
@@ -47,6 +48,18 @@ const CLASS_NAMES: Record<string, string> = {
   'mac severe': 'Sévère',
 };
 
+// "Normal" beside the name of a finding reads as a normal bicuspid valve or a normal
+// regurgitation: say that the finding is absent.
+const ENGLISH_BY_OUTPUT: Record<string, Record<string, string>> = {
+  'Any level of LV hypertrophy (increased wall thickness)': { Normal: 'Normal wall thickness' },
+  'Bicuspid aortic valve': { Normal: 'Not detected' },
+  lvh_grade: { normal: 'none' },
+  pulmonary_hypertension_grade: { normal: 'none' },
+  aortic_regurgitation_grade: { normal: 'none' },
+  mitral_regurgitation_grade: { normal: 'none' },
+  tricuspid_regurgitation_grade: { normal: 'none' },
+};
+
 const NO_FINDING = { normal: 'Aucune' };
 const DILATATION = {
   mild: 'Dilatation légère',
@@ -65,9 +78,10 @@ const CLASS_NAMES_BY_OUTPUT: Record<string, Record<string, string>> = {
     'Normal or mildly increased': 'Épaisseur normale ou légèrement augmentée',
   },
   'LV diastolic function': {
-    'Mild / Indeterminate': 'Dysfonction légère / indéterminée',
+    'Mild / Indeterminate': 'Dysfonction légère ou fonction indéterminée',
     'Moderate / Severe': 'Dysfonction modérée / sévère',
   },
+  'Bicuspid aortic valve': { Normal: 'Non détectée' },
   la_enlargement_grade: DILATATION,
   lvh_grade: NO_FINDING,
   pulmonary_hypertension_grade: NO_FINDING,
@@ -159,6 +173,7 @@ const SR_MEASUREMENTS: Record<string, string> = {
   'tricuspid annular plane systolic excursion (tapse)':
     "Excursion systolique de l'anneau tricuspide (TAPSE)",
   'right ventricular base minor axis': 'Diamètre basal VD',
+  'right ventricular base minor axis diameter': 'Diamètre basal VD',
   'left atrium systolic volume': 'Volume OG en systole',
   'left atrial end systolic volume index': 'Volume télésystolique OG indexé',
   'right atrium systolic area': 'Surface OD en systole',
@@ -218,7 +233,7 @@ const withDecimalComma = (text: string): string => text.replace(/(\d)\.(\d)/g, '
 /** The value of an AI output: a number with its unit, or the class the model called. */
 export function aiRowText(row: AiRow, lang: Lang): string {
   if (lang !== 'fr') {
-    return row.display;
+    return ENGLISH_BY_OUTPUT[row.key]?.[row.display] ?? row.display;
   }
   if (row.value !== undefined) {
     return withDecimalComma(row.display);
@@ -250,9 +265,14 @@ export function measuredRowLabel(row: MeasuredRow, lang: Lang): string {
   return (name ?? row.label.slice(0, nameLength)) + withQualifiers(row.label.slice(nameLength));
 }
 
-/** A conclusion or note: worded in French already, but for the method of a measured value. */
+/**
+ * A conclusion or note: worded in French already, but for the method of a measured value and
+ * the "stenosis range" of a pulmonic gradient, which the French gives as a stenosis.
+ */
 export function findingText(text: { en: string; fr: string }, lang: Lang): string {
-  return lang === 'fr' ? withQualifiers(text.fr) : text.en;
+  return lang === 'fr'
+    ? withQualifiers(text.fr).replace(/\((sténose (?:modérée|sévère))\)/, '(valeurs de $1)')
+    : text.en;
 }
 
 /** What the measured AS grade rests on ("AV mean gradient 46 mmHg") and its note on the AVA. */

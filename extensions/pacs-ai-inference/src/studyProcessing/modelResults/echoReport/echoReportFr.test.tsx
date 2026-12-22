@@ -1,6 +1,7 @@
 import React from 'react';
 import { render } from '@testing-library/react';
 import { EchoAlignResult } from '../EchoAlignResult';
+import { UnsupportedModelResult } from '../UnsupportedModelResult';
 import { PanEchoResult } from '../PanEchoResult';
 import { parseEchoAlignResultPayload } from '../echoAlignContract';
 import { echoAlignResultFixtures } from '../echoAlignFixtures';
@@ -13,12 +14,16 @@ import { ECHO_REPORT_CONFIG } from './echoReport';
 
 // The French the viewer ships; a key it lacks falls back to the English default, as in the app.
 const mockDefaults = new Set<string>();
+let mockLanguage = 'fr';
 jest.mock('react-i18next', () => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const french = require('@pacs-ai/extension-core/src/locales/fr/StudyList.json');
   return {
     useTranslation: () => ({
       t: (key: string, options: Record<string, unknown> = {}) => {
+        if (mockLanguage !== 'fr') {
+          return String(options.defaultValue ?? key);
+        }
         if (!french[key]) {
           mockDefaults.add(key);
         }
@@ -27,12 +32,15 @@ jest.mock('react-i18next', () => {
           (_match, name) => String(options[name] ?? '')
         );
       },
-      i18n: { language: 'fr' },
+      i18n: { language: mockLanguage },
     }),
   };
 });
 
-beforeEach(() => mockDefaults.clear());
+beforeEach(() => {
+  mockDefaults.clear();
+  mockLanguage = 'fr';
+});
 
 const srOf = (measured: unknown) => (measured ? parseEchoSrResultPayload(measured) : null);
 
@@ -260,5 +268,138 @@ describe('structured echo report in French', () => {
       ],
     });
     expect(container.textContent).toContain('Vendor Index (Doppler pulsé)1,5');
+  });
+});
+
+/** The row of an AI output, its label then its value. */
+const rowOf = (container: HTMLElement, label: string) =>
+  Array.from(container.querySelectorAll('[data-testid="echo-report-ai-row"]')).find(
+    row => row.querySelector('dt')?.textContent === label
+  )?.textContent;
+
+const panEchoCalls = (key: string, called: string, binaryProbabilities = {}) =>
+  showPanEcho({
+    diagnosis: JSON.stringify({ [key]: called }),
+    predictions: {},
+    binaryProbabilities,
+  });
+
+describe('the wording keeps the meaning', () => {
+  test('a valve that is not bicuspid is not called a normal bicuspid valve', () => {
+    const key = 'Bicuspid aortic valve';
+    const french = 'Valve aortique bicuspide';
+    expect(rowOf(panEchoCalls(key, 'Normal'), french)).toBe(`${french}Non détectée`);
+    expect(rowOf(panEchoCalls(key, 'Bicuspid'), french)).toBe(`${french}Bicuspide`);
+    mockLanguage = 'en';
+    expect(rowOf(panEchoCalls(key, 'Normal'), key)).toBe(`${key}Not detected`);
+  });
+
+  test('a bicuspid valve over the MHI cut-off is flagged, though PanEcho names it Normal', () => {
+    // P(bicuspid) 7 %, cut-off 2.2 %: the conclusion lists it.
+    const french = rowOf(showPanEcho(results.completed), 'Valve aortique bicuspide');
+    expect(french).toMatch(/^Valve aortique bicuspideSignalé/);
+    mockLanguage = 'en';
+    expect(rowOf(showPanEcho(results.completed), 'Bicuspid aortic valve')).toMatch(
+      /^Bicuspid aortic valveFlagged/
+    );
+  });
+
+  test.each([
+    ['aortic_regurgitation_grade', 'Insuffisance aortique', 'Aortic valve regurgitation'],
+    ['mitral_regurgitation_grade', 'Insuffisance mitrale', 'Mitral valve regurgitation'],
+    ['tricuspid_regurgitation_grade', 'Insuffisance tricuspide', 'Tricuspid valve regurgitation'],
+    ['pulmonary_hypertension_grade', 'Hypertension pulmonaire', 'Pulmonary hypertension'],
+    ['lvh_grade', 'Hypertrophie VG', 'LV hypertrophy'],
+  ])('%s normal says there is none', (key, french, english) => {
+    const result = { predictions: { allHeads: { [key]: { type: 'ordinal', grade: 'normal' } } } };
+    expect(rowOf(showEchoAlign(result), french)).toBe(`${french}Aucune`);
+    mockLanguage = 'en';
+    expect(rowOf(showEchoAlign(result), english)).toBe(`${english}none`);
+  });
+
+  test('no hypertrophy: the wall thickness is what is normal', () => {
+    const key = 'Any level of LV hypertrophy (increased wall thickness)';
+    expect(rowOf(panEchoCalls(key, 'Normal'), 'Hypertrophie VG')).toBe(
+      'Hypertrophie VGÉpaisseur normale'
+    );
+    mockLanguage = 'en';
+    expect(rowOf(panEchoCalls(key, 'Normal'), 'LV hypertrophy')).toBe(
+      'LV hypertrophyNormal wall thickness'
+    );
+  });
+
+  test('an indeterminate diastolic function is not called a dysfunction', () => {
+    expect(
+      rowOf(panEchoCalls('LV diastolic function', 'Mild|Indeterminate'), 'Fonction diastolique VG')
+    ).toBe('Fonction diastolique VGDysfonction légère ou fonction indéterminée');
+  });
+
+  test.each([
+    [40, 'modérée'],
+    [70, 'sévère'],
+  ])(
+    'a pulmonic gradient of %d mmHg is in the range of a stenosis, not a stenosis',
+    (value, grade) => {
+      const container = showPanEcho(results.completed, {
+        ...echoSrResultFixtures.severeGe,
+        measurements: [
+          {
+            site: 'Pulmonic Valve',
+            measurement: 'Peak Gradient',
+            mode: 'Doppler Continuous Wave',
+            value,
+            unit: 'mmHg',
+          },
+        ],
+      });
+      expect(container.textContent).toContain(`(valeurs de sténose ${grade})`);
+    }
+  );
+
+  test('the right ventricular basal diameter, with the suffix some machines add', () => {
+    const container = showPanEcho(results.completed, {
+      ...echoSrResultFixtures.severeGe,
+      measurements: [
+        {
+          site: 'Right Ventricle',
+          measurement: 'Right Ventricular Base Minor Axis Diameter',
+          mode: '2D mode',
+          value: 4.3,
+          unit: 'cm',
+        },
+      ],
+    });
+    expect(container.textContent).toContain('Diamètre basal VD (mode 2D)4,30 cm');
+  });
+
+  test('an aortic stenosis score under 1 % is not shown as 0 %', () => {
+    const container = showEchoAlign({
+      predictions: {
+        allHeads: {
+          transaortic_peak_velocity: { type: 'regression', value: 1.2, unit: 'm/s' },
+          aortic_stenosis_classification: {
+            type: 'classification',
+            probability: 0.004,
+            threshold: 0.003,
+            called: true,
+          },
+        },
+      },
+    });
+    expect(
+      container.querySelector('[data-testid="echo-report-as-moderate-or-severe"] dd')?.textContent
+    ).toBe('<1 % (seuil <1 %)');
+  });
+
+  test.each(['version', 'payload'] as const)('a result without a template (%s)', reason => {
+    render(
+      <UnsupportedModelResult
+        modelName="PanEcho"
+        modelVersion="1.0.3"
+        payload={{ a: 1 }}
+        reason={reason}
+      />
+    );
+    expect([...mockDefaults].filter(key => key.startsWith('ProcessingEcho'))).toEqual([]);
   });
 });
