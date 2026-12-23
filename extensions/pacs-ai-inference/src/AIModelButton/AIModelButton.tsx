@@ -13,7 +13,6 @@ import { useNavigate } from 'react-router-dom';
 import { Error } from '@pacs-ai/extension-core/src/api/dto';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
 import { useTranslation } from 'react-i18next';
-import aiModelsIcon from '../assets/icons/ai-models-white.png';
 import inferenceRepository from '@pacs-ai/extension-core/src/api/inferenceRepository';
 import { consumeAiAutoRunGrant } from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
 import {
@@ -32,6 +31,7 @@ import HTMLOutputModeModal from '../HTMLOutputModeModal';
 import PDFOutputModeModal from '../PDFOutputModeModal';
 import type { FeedbackReportRef } from '../AddModelFeedback';
 import { predictionReportRefOf } from './predictionReportRef';
+import ToolbarAccentButton from '@pacs-ai/ui/src/components/ToolbarAccentButton';
 import SelectSeriesModal from '@pacs-ai/ui/src/components/SelectSeriesModal';
 import { AlertContext } from '@pacs-ai/extension-core/src/providers/AlertProvider';
 import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
@@ -55,7 +55,23 @@ import {
 import AIModelMenuRow, { Spinner, type ModelRowActions } from './AIModelMenuRow';
 import { describeModelRow, type ModelRow } from './modelRow';
 
-const baseClasses = 'relative overflow-hidden rounded-lg p-1 ml-2';
+// A chip with "AI" on it, on the 24 x 24 grid of ToolbarAccentButton.
+const aiChipIcon = (
+  <>
+    <rect
+      x="4"
+      y="4"
+      width="16"
+      height="16"
+      rx="3"
+    />
+    <path d="M9 4V1.5M15 4V1.5M9 22.5V20M15 22.5V20M4 9H1.5M4 15H1.5M22.5 9H20M22.5 15H20" />
+    <path
+      strokeWidth="1.5"
+      d="M7.75 15l2.25-6 2.25 6M8.5 13.25h3M15.5 9v6"
+    />
+  </>
+);
 const MENU_WIDTH = 488;
 const MENU_MIN_HEIGHT = 240;
 // More open exams than this: the last chip becomes "+n" and lists the others.
@@ -99,15 +115,10 @@ const WAKE_REFUSALS: Record<string, string> = {
 const AUTO_RUN_WAIT_MS = 60_000;
 // A model has finished but its result is not listed yet: when to ask again.
 const MISSING_RESULT_RETRY_MS = [1_000, 5_000, 15_000];
-const backgroundClass = 'bg-gradient-to-r from-[rgba(108,105,244,1)] to-[rgba(62,241,209,1)]';
-const textColor = 'text-white';
 
 type AIModelButtonProps = {
   // OHIF's services manager; typed loosely as before (the propTypes said object).
   servicesManager: any;
-  className?: string;
-  isShowBG?: boolean;
-  isShowText?: boolean;
   inferenceAvailableModels: any[];
   loading?: boolean;
 };
@@ -123,9 +134,6 @@ type MenuModelRow = ModelRow<GetInferenceAvailableModelsResponse>;
 
 const AIModelButton = ({
   servicesManager,
-  className = '',
-  isShowBG = false,
-  isShowText = false,
   inferenceAvailableModels,
   loading,
 }: AIModelButtonProps) => {
@@ -1268,35 +1276,34 @@ const AIModelButton = ({
     loading: false,
   };
   return (
-    <div className="relative flex w-full">
-      <button
+    <div className="relative flex shrink-0">
+      <ToolbarAccentButton
         data-tour-id="ai-model-button"
-        className={`flex items-center gap-1 ${baseClasses} ${className} ${textColor} ${
-          isShowBG ? backgroundClass : 'bg-transparent'
-        } ${loading ? 'opacity-50' : ''}`}
-        type="button"
+        label={
+          runningTotal > 0
+            ? `${t('AIMenuTitle')} · ${t('AIMenuRunningCount', { count: runningTotal })}`
+            : t('AIMenuTitle')
+        }
+        icon={aiChipIcon}
+        isOpen={isOpen}
+        aria-haspopup="dialog"
         onClick={handleButtonClick}
         disabled={loading}
       >
-        <img
-          src={aiModelsIcon}
-          className="min-w-6 h-6"
-          alt="AI Models icon"
-        />
-        {isShowText && (
-          <span className="text-sm !text-white text-transparent">{t('AI Models')}</span>
-        )}
         {runningTotal > 0 && (
           <span
             className="flex items-center gap-1 text-[11px] font-semibold text-white"
             title={t('AIMenuRunningCount', { count: runningTotal })}
             data-testid="ai-menu-running-count"
           >
-            <Spinner size={9} />
+            <Spinner
+              size={9}
+              colorClass="border-white"
+            />
             {runningTotal}
           </span>
         )}
-      </button>
+      </ToolbarAccentButton>
       {isOpen &&
         mounted &&
         ReactDOM.createPortal(
