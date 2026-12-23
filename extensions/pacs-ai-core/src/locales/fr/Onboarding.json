@@ -103,6 +103,7 @@
   "Unable to record policy acceptance. Please try again.": "Impossible d’enregistrer votre acceptation des politiques. Veuillez réessayer.",
   "Saving…": "Enregistrement…",
   "Agree and continue": "Accepter et continuer",
+  "Your browser blocks storage for this site, so signing in is not possible. Allow cookies and site data for this site, then reload the page.": "Votre navigateur bloque le stockage pour ce site : la connexion est impossible. Autorisez les cookies et les données de site pour ce site, puis rechargez la page.",
   "Can't reach the PACS-AI server right now.": "Impossible de joindre le serveur PACS-AI pour le moment.",
   "The PACS-AI server couldn't load this workspace right now.": "Le serveur PACS-AI n'a pas pu charger cet espace de travail pour le moment.",
   "This workspace could not be found. Check the link and try again.": "Cet espace de travail est introuvable. Vérifiez le lien et réessayez.",

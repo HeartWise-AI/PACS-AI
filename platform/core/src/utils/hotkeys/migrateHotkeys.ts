@@ -69,7 +69,13 @@ function migrateOldHotkeyDefinitions({
   } catch (error) {
     console.error('HotkeysManager: Error migrating hotkey definitions', error);
 
-    localStorage.setItem('hotkeys-migrated', 'false');
+    // NOTE: This is a PACS change
+    // A browser that blocks storage throws here too, and the application did not start.
+    try {
+      localStorage.setItem('hotkeys-migrated', 'false');
+    } catch {
+      // nothing to migrate next time either
+    }
   }
 }
 

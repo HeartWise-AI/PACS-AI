@@ -103,8 +103,83 @@ describe.each(refuseChanges)('when a change of the storage %s', (_name, refuse) 
   });
 });
 
-test('a storage that is readable only after the page was loaded loads nothing again', () => {
-  window.history.replaceState(null, '', '/');
+describe('when the storage cannot be read', () => {
+  const block = () =>
+    (['getItem', 'setItem', 'removeItem'] as const).map(method =>
+      jest.spyOn(Storage.prototype, method).mockImplementation(() => {
+        throw new DOMException('blocked', 'SecurityError');
+      })
+    );
+  const use = async (shown: ReturnType<typeof openPage>) => {
+    shown.watchStoredSession();
+    window.dispatchEvent(new Event('focus'));
+    await shown.userRepository.GetCurrentUser().catch(() => undefined);
+    shown.logoutUser(null, '');
+    await settle();
+  };
+
+  test.each(['/', '/viewer?StudyInstanceUIDs=1.2.3', '/settings', '/auth/link'])(
+    'a page opened at %s goes to the login page once',
+    async path => {
+      block();
+      window.history.replaceState(null, '', path);
+      let shown = openPage();
+      // At once, before the first request.
+      shown.watchStoredSession();
+      expect(shown.next).toHaveLength(1);
+      await use(shown);
+      expect(shown.requests).toEqual([]);
+      const visited: string[] = [];
+      while (shown.next.length && visited.length < 8) {
+        // One navigation for each page, whatever asks for it.
+        expect(shown.next).toHaveLength(1);
+        const [url] = shown.next;
+        visited.push(url);
+        window.history.replaceState(null, '', url);
+        shown = openPage();
+        await use(shown);
+      }
+      expect(visited).toEqual([
+        path === '/auth/link' ? '/login?t=&returnTo=%2Fauth%2Flink' : '/login?t=',
+      ]);
+    }
+  );
+
+  test.each([true, false])(
+    'a public page without a session stays until it goes on to a private one (blocked at the start: %s)',
+    async atStart => {
+      localStorage.removeItem('sessionToken');
+      localStorage.removeItem('tenantId');
+      if (atStart) {
+        block();
+      }
+      window.history.replaceState(null, '', '/auth/handoff');
+      const shown = openPage();
+      shown.watchStoredSession();
+      if (!atStart) {
+        block();
+      }
+      await use(shown);
+      expect(shown.next).toEqual([]);
+      window.history.replaceState(null, '', '/');
+      await use(shown);
+      expect(shown.next).toEqual(['/login?t=']);
+    }
+  );
+
+  test('a page that had a session stays', async () => {
+    window.history.replaceState(null, '', '/');
+    const shown = openPage();
+    shown.watchStoredSession();
+    block();
+    await use(shown);
+    expect(shown.next).toEqual([]);
+    expect(shown.getPageToken()).toBe(TOKEN);
+  });
+});
+
+test('a storage that is readable only after the login page was loaded loads nothing again', () => {
+  window.history.replaceState(null, '', '/login?t=tenant');
   const blocked = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
     throw new DOMException('blocked', 'SecurityError');
   });

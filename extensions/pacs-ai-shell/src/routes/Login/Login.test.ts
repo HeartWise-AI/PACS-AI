@@ -282,6 +282,43 @@ describe('LoginPage adaptive challenge', () => {
     expect((container.querySelector('#password') as HTMLInputElement).value).toBe('');
   });
 
+  it.each(['?t=tenant-a', '?t='])(
+    'says that the browser blocks the storage and does not offer to sign in (%s)',
+    async search => {
+      const notice = () => container.querySelector('[data-testid="login-storage-blocked"]');
+      const loginButton = () =>
+        container.querySelector('button[type="submit"]') as HTMLButtonElement;
+      const open = async () => {
+        act(() => root.unmount());
+        root = createRoot(container);
+        await act(async () => {
+          root.render(React.createElement(LoginPage));
+        });
+        await flushPromises();
+      };
+      const blamesTheLink = () => container.textContent?.includes('workspace could not be found');
+      mockLocationSearch = search;
+      await open();
+      expect(notice()).toBeNull();
+      expect(loginButton().disabled).toBe(false);
+      expect(blamesTheLink()).toBe(search === '?t=');
+
+      const refused = (['getItem', 'setItem', 'removeItem'] as const).map(method =>
+        jest.spyOn(Storage.prototype, method).mockImplementation(() => {
+          throw new DOMException('blocked', 'SecurityError');
+        })
+      );
+      try {
+        await open();
+        expect(notice()?.textContent).toContain('signing in is not possible');
+        expect(loginButton().disabled).toBe(true);
+        expect(blamesTheLink()).toBe(false);
+      } finally {
+        refused.forEach(spy => spy.mockRestore());
+      }
+    }
+  );
+
   it('asks for the current user only with a session, and ends only the one it asked about', async () => {
     expect(mockGetCurrentUser).not.toHaveBeenCalled();
     const openWith = async (answer: () => Promise<unknown>) => {
