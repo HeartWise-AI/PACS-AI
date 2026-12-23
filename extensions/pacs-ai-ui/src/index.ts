@@ -12,6 +12,8 @@ export { default as ButtonSecondary } from './components/ButtonSecondary';
 export { default as Logo } from './components/Logo';
 export { default as Sidebar } from './components/Sidebar';
 export { default as SidebarAdmin } from './components/SidebarAdmin';
+export { default as ToolbarAccentButton } from './components/ToolbarAccentButton';
+export type { ToolbarAccentButtonProps } from './components/ToolbarAccentButton';
 export { default as StoreFileButton } from './components/StoreFileButton';
 // The series picker of the run-model menu and of the chat.
 export {

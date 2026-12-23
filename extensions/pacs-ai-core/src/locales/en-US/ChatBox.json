@@ -1,4 +1,5 @@
 {
+  "Toggle Chat (Ctrl+/)": "Toggle Chat (Ctrl+/)",
   "Thinking": "Thinking",
   "ActivityUsedOneTool": "Used 1 tool",
   "ActivityUsedTools": "Used {{count}} tools",

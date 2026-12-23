@@ -9,10 +9,16 @@ import {
 import playerPlayIcon from '../assets/icons/player-play-gradient.png';
 import { formatRunDateTime } from '../viewerResults/viewerResultsModel';
 
-export const Spinner = ({ size = 10 }: { size?: number }) => (
+export const Spinner = ({
+  size = 10,
+  colorClass = 'border-[#6EA8FF]',
+}: {
+  size?: number;
+  colorClass?: string;
+}) => (
   <span
     aria-hidden="true"
-    className="inline-block shrink-0 animate-spin rounded-full border-2 border-[#6EA8FF] border-t-transparent"
+    className={`inline-block shrink-0 animate-spin rounded-full border-2 ${colorClass} border-t-transparent`}
     style={{ width: size, height: size }}
   />
 );

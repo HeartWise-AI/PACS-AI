@@ -15,7 +15,6 @@ function RunModelToolbarButton() {
 
   return (
     <AIModelButton
-      isShowBG={true}
       servicesManager={servicesManager}
       inferenceAvailableModels={inferenceAvailableModels}
       loading={fetchingAvailableModels}

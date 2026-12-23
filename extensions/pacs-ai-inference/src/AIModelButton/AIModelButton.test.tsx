@@ -131,6 +131,23 @@ describe('AIModelButton runs', () => {
     openMenu();
   };
 
+  test('the toolbar button is named and says whether its menu is open', () => {
+    mount(null);
+    const button = all('[data-tour-id="ai-model-button"]')[0];
+    expect(button.getAttribute('aria-label')).toBe('AIMenuTitle');
+    expect(button.getAttribute('title')).toBe('AIMenuTitle');
+    expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    // The wrapper keeps the button's own width: at full width it took the
+    // whole toolbar group and squeezed the chat button beside it.
+    expect(button.parentElement!.className).not.toContain('w-full');
+
+    act(() => {
+      fireEvent.click(button);
+    });
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+  });
+
   const seriesModals = () => all('[data-stub="select-series-modal"]');
   // The props the first series pop-up was last rendered with.
   const seriesModal = () => ({ props: mockStubProps.get(seriesModals()[0])! });
@@ -848,6 +865,8 @@ describe('AIModelButton runs', () => {
       );
 
       expect(all('[data-testid="ai-menu-running-count"]')[0].textContent).toBe('1');
+      const button = all('[data-tour-id="ai-model-button"]')[0];
+      expect(button.getAttribute('aria-label')).toBe('AIMenuTitle · AIMenuRunningCount');
       expect(all('[data-testid="ai-menu-section-running"]')).toHaveLength(1);
       expect(all('[data-testid="ai-menu-running-row"]')[0].textContent).toContain('CathEF-CLIP');
       expect(all('[data-testid="ai-menu-exam-chip-running"]')).toHaveLength(1);

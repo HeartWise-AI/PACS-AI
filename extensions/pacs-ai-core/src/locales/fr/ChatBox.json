@@ -1,4 +1,5 @@
 {
+  "Toggle Chat (Ctrl+/)": "Afficher ou masquer le clavardage (Ctrl+/)",
   "Thinking": "Réflexion",
   "ActivityUsedOneTool": "1 outil utilisé",
   "ActivityUsedTools": "{{count}} outils utilisés",

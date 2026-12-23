@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import ChatBox from '../ChatBox';
 import { getOpenStudyContext } from '../ChatBox/utils/getOpenStudyContext';
+import ToolbarAccentButton from '@pacs-ai/ui/src/components/ToolbarAccentButton';
 import { AI_CHAT_PARAM, consumeViewerFlag } from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
 
 // Import the Message interface from ChatBox
@@ -18,7 +19,7 @@ interface ChatButtonProps {
 }
 
 const ChatButton: React.FC<ChatButtonProps> = ({ servicesManager }) => {
-  const { t } = useTranslation();
+  const { t } = useTranslation('ChatBox');
   // Opened from an upload's "Analyse with AI": the chat starts open.
   const [isChatOpen, setIsChatOpen] = useState(() => consumeViewerFlag(AI_CHAT_PARAM));
   // The chat box is remounted only when the open study changes, never on a mere
@@ -33,7 +34,6 @@ const ChatButton: React.FC<ChatButtonProps> = ({ servicesManager }) => {
   });
   // Add state for chat messages
   const [messages, setMessages] = useState<Message[]>([]);
-  const buttonRef = useRef<HTMLButtonElement>(null);
 
   const refreshChatStudy = useCallback(() => {
     let studyInstanceUID = '';
@@ -134,27 +134,14 @@ const ChatButton: React.FC<ChatButtonProps> = ({ servicesManager }) => {
 
   return (
     <>
-      <button
-        ref={buttonRef}
-        className="relative flex items-center gap-1 overflow-hidden rounded-lg bg-gradient-to-r from-[rgba(40,120,255,1)] to-[rgba(0,210,255,1)] p-1"
-        type="button"
+      <ToolbarAccentButton
+        label={t('Toggle Chat (Ctrl+/)')}
+        icon={
+          <path d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+        }
+        isOpen={isChatOpen}
         onClick={toggleChat}
-        title={t('Toggle Chat (Ctrl+/)')}
-      >
-        <svg
-          className="h-6 w-6 text-white"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="2"
-            d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"
-          />
-        </svg>
-      </button>
+      />
 
       {createPortal(
         <ChatBox
