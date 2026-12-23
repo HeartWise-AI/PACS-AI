@@ -1,5 +1,8 @@
-import { parseDeepCoroSyntaxResultPayload } from './deepCoroSyntaxContract';
-import { deepCoroSyntaxResultFixtures } from './deepCoroSyntaxFixtures';
+import {
+  parseDeepCoroSyntaxResultPayload,
+  withDeepCoroSyntaxCategory,
+} from './deepCoroSyntaxContract';
+import { deepCoroSyntaxResultFixtures, storedDeepCoroSyntaxV604 } from './deepCoroSyntaxFixtures';
 
 describe('DeepCORO-SYNTAX result contract', () => {
   test('accepts and sanitizes the deployed 5.0.0 payload', () => {
@@ -47,6 +50,40 @@ describe('DeepCORO-SYNTAX result contract', () => {
         },
       })
     ).toBeNull();
+  });
+
+  test('rewords only the threshold sentence of a DeepCORO-SYNTAX summary', () => {
+    const stored = storedDeepCoroSyntaxV604(20, 'Low (1-22)', 1);
+    const reworded = withDeepCoroSyntaxCategory('DeepCORO-SYNTAX', stored) as typeof stored;
+
+    expect(reworded).toEqual({
+      ...stored,
+      modelRecommendations: {
+        ...stored.modelRecommendations,
+        en: stored.modelRecommendations.en.replace(
+          'Above the intermediate-to-high operating threshold.',
+          'In the low category.'
+        ),
+        fr: stored.modelRecommendations.fr.replace(
+          'Au-dessus du seuil intermédiaire-à-élevé.',
+          'Dans la catégorie faible.'
+        ),
+      },
+    });
+    // What 6.0.5 stores, and the other models, are not touched.
+    expect(withDeepCoroSyntaxCategory('DeepCORO-SYNTAX', reworded)).toEqual(reworded);
+    expect(withDeepCoroSyntaxCategory('DeepCORO-CTO', stored)).toBe(stored);
+  });
+
+  test('leaves the threshold sentence out when the stored band is not known', () => {
+    const stored = storedDeepCoroSyntaxV604(20, 'Moderate', 1);
+    const { modelRecommendations } = withDeepCoroSyntaxCategory(
+      'DeepCORO-SYNTAX',
+      stored
+    ) as typeof stored;
+
+    expect(modelRecommendations.en).toContain('</strong> Confirm the score');
+    expect(modelRecommendations.fr).toContain('</strong> Confirmer le score');
   });
 
   test('contains no patient or study identifiers in its fixture', () => {

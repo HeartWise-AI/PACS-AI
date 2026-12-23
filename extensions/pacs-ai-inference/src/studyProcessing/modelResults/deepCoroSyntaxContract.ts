@@ -130,3 +130,43 @@ export function parseDeepCoroSyntaxResultPayload(
     },
   };
 }
+
+// 6.0.0 to 6.0.4 wrote the position against the screening threshold in their summary. 6.0.5 writes
+// the category of the score instead, in the words below.
+const THRESHOLD_SENTENCES = {
+  en: /(?:Above|Below) the intermediate-to-high operating threshold\. /,
+  fr: /(?:Au-dessus du|Sous le) seuil intermédiaire-à-élevé\. /,
+} as const;
+const CATEGORY_SENTENCES = {
+  en: ['zero', 'low', 'intermediate', 'high'].map(name => `In the ${name} category. `),
+  fr: ['zéro', 'faible', 'intermédiaire', 'élevée'].map(name => `Dans la catégorie ${name}. `),
+} as const;
+
+/**
+ * The stored result with the summary worded as 6.0.5 writes it. The category is the stored band,
+ * the one of the badge: the model takes it before it rounds the score, so 32.96 is stored as 33.0
+ * and Intermediate, and the rounded score cannot give it back. Without a known band the threshold
+ * sentence is left out. Any other result is returned as it is.
+ */
+export function withDeepCoroSyntaxCategory(modelName: string, value: unknown): unknown {
+  if (
+    modelName !== DEEP_CORO_SYNTAX_MODEL_NAME ||
+    !isRecord(value) ||
+    !isRecord(value.modelRecommendations)
+  ) {
+    return value;
+  }
+  const syntax = isRecord(value.predictions) ? value.predictions.syntax : null;
+  const band = DEEP_CORO_SYNTAX_BANDS.findIndex(name => isRecord(syntax) && syntax.band === name);
+  const modelRecommendations = { ...value.modelRecommendations };
+  for (const language of ['en', 'fr'] as const) {
+    const text = modelRecommendations[language];
+    if (typeof text === 'string') {
+      modelRecommendations[language] = text.replace(
+        THRESHOLD_SENTENCES[language],
+        CATEGORY_SENTENCES[language][band] ?? ''
+      );
+    }
+  }
+  return { ...value, modelRecommendations };
+}
