@@ -1,3 +1,4 @@
+import { readStudySourceModality } from '../studyRefresh/sourceModality';
 jest.mock('@pacs-ai/extension-core/src/api/orthancRepository', () => ({
   __esModule: true,
   default: {},
@@ -113,6 +114,26 @@ describe('findPacsOnlyStudies', () => {
     ).toEqual([]);
   });
 
+  test('never searches a patient ID on a PACS nobody chose', async () => {
+    window.localStorage.clear();
+    const pacs = { allowMove: false, targetCMoveEnabled: true };
+    const find = jest.fn(async () => [
+      { studyInstanceUID: 'someone-else', studyDate: '20261120', modalitiesInStudy: 'CT' },
+    ]);
+    for (const modalities of [{ A: pacs }, { A: pacs, B: pacs }]) {
+      expect(
+        await findPacsOnlyStudies({
+          patientId: '123',
+          studyInstanceUID: 'x',
+          localStudyInstanceUIDs: ['x'],
+          find,
+          loadModalities: async () => modalities,
+        })
+      ).toEqual([]);
+    }
+    expect(find).not.toHaveBeenCalled();
+  });
+
   test('isExamStudy needs an imaging modality', () => {
     expect(isExamStudy('US\\DOC\\SR')).toBe(true);
     expect(isExamStudy('DOC\\SR')).toBe(false);
@@ -154,6 +175,7 @@ describe('retrievePacsStudy', () => {
       studyInstanceUID: 'echo',
     });
     expect(stored).toHaveBeenCalledWith('echo');
+    expect(readStudySourceModality('echo')).toBe('PACS_QUERY');
     forgetPacsStudy('echo');
     expect(isRetrievablePacsStudy('echo')).toBe(false);
   });
@@ -166,6 +188,7 @@ describe('retrievePacsStudy', () => {
     await expect(retrievePacsStudy('echo', { retrieveStudy })).resolves.toBe(false);
     await expect(retrievePacsStudy('echo', { retrieveStudy })).resolves.toBe(false);
     expect(retrieveStudy).toHaveBeenCalledTimes(2);
+    expect(readStudySourceModality('echo')).toBeNull();
   });
 
   test('an unknown study is not retrieved', async () => {
