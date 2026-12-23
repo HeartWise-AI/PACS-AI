@@ -145,8 +145,8 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
   });
 
   it('without a PACS source opens a stored copy, or fails with noSource', async () => {
-    const twoSources = jest.fn(async () => ({ A: {}, B: {} }));
-    const stored = repository({ loadModalities: twoSources, isStored: jest.fn(async () => true) });
+    const noSources = jest.fn(async () => ({}));
+    const stored = repository({ loadModalities: noSources, isStored: jest.fn(async () => true) });
     expect(
       await prepareStudyForViewer({
         studyInstanceUID: UID,
@@ -157,7 +157,7 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
     ).toEqual({ status: 'open', remainingJobIds: [], modalityId: null });
     expect(stored.retrieveStudy).not.toHaveBeenCalled();
 
-    const missing = repository({ loadModalities: twoSources });
+    const missing = repository({ loadModalities: noSources });
     expect(
       await prepareStudyForViewer({
         studyInstanceUID: UID,
@@ -166,6 +166,50 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
         localStorage: memory(),
       })
     ).toEqual({ status: 'failed', reason: 'noSource' });
+  });
+
+  it('retrieves a direct link from the default source, recorded once it had the study', async () => {
+    const retrievable = { allowMove: false, targetCMoveEnabled: true };
+    const open = async (overrides: Partial<OpenStudyRepository>) => {
+      const repo = repository({
+        loadModalities: jest.fn(async () => ({ A: retrievable, B: retrievable })),
+        ...overrides,
+      });
+      const session = memory();
+      const outcome = await prepareStudyForViewer({
+        studyInstanceUID: UID,
+        repository: repo,
+        wait: noWait,
+        sessionStorage: session,
+        localStorage: memory(),
+      });
+      expect(repo.retrieveStudy).toHaveBeenCalledWith({ modalityId: 'A', studyInstanceUID: UID });
+      return { outcome, recorded: session.getItem(STUDY_SOURCE_MODALITY_STORAGE_KEY) };
+    };
+
+    expect(
+      await open({
+        retrieveStudy: jest.fn(async () => [{ id: 'a', order: 0 }]),
+        loadJobs: jest.fn(async () => [{ id: 'a', progress: 100, state: 'Success' }]),
+      })
+    ).toEqual({
+      outcome: { status: 'open', remainingJobIds: [], modalityId: 'A' },
+      recorded: JSON.stringify([[UID, 'A']]),
+    });
+
+    // The default is a guess: Write to Study must not take it for the study's PACS.
+    expect(
+      await open({
+        retrieveStudy: jest.fn(async () => {
+          throw new Error('not on this PACS');
+        }),
+        isStored: jest.fn(async () => true),
+      })
+    ).toEqual({
+      outcome: { status: 'open', remainingJobIds: [], modalityId: null },
+      recorded: null,
+    });
+    expect((await open({})).recorded).toBeNull();
   });
 
   it('when the PACS refuses, opens a stored copy or reports the failure', async () => {

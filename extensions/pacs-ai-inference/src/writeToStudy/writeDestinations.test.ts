@@ -127,6 +127,24 @@ describe('resolveWriteDestinations (PACS-184)', () => {
     expect(found.map(d => d.modalityId)).toEqual(['ARCHIVE_STORE', 'MHI_STORE']);
   });
 
+  it('does not take the default retrieval source for the source PACS', async () => {
+    const loadLinked = jest.fn();
+    const found = await resolveWriteDestinations({
+      studyInstanceUID: '1.2.3',
+      loadModalities: async () => ({
+        ARCHIVE: { allowMove: false, targetCMoveEnabled: true },
+        MHI_PACS: { ...modalities.MHI_PACS, allowMove: false, targetCMoveEnabled: true },
+        ARCHIVE_STORE: { ...modalities.ARCHIVE_STORE, targetCMoveEnabled: false },
+        MHI_STORE: { ...modalities.MHI_STORE, targetCMoveEnabled: false },
+      }),
+      loadLinked,
+      sessionStorage: storage({}),
+      localStorage: storage({}),
+    });
+    expect(loadLinked).not.toHaveBeenCalled();
+    expect(found.map(d => d.modalityId)).toEqual(['ARCHIVE_STORE', 'MHI_STORE']);
+  });
+
   it('has nowhere to write when the workspace has no C-STORE modality', async () => {
     const found = await resolveWriteDestinations({
       studyInstanceUID: '1.2.3',

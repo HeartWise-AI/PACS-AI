@@ -142,6 +142,9 @@ export interface PrepareStudyOptions {
   // True (default): resolve once the first series is stored, as the work
   // list does. False: wait for every series.
   openOnFirstSeries?: boolean;
+  // True (default): with several PACS sources and none recorded or selected,
+  // the one the work list would preselect is used. False: 'noSource'.
+  useDefaultSource?: boolean;
 }
 
 const defaultWait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
@@ -165,6 +168,7 @@ export async function prepareStudyForViewer({
   sessionStorage,
   localStorage,
   openOnFirstSeries = true,
+  useDefaultSource = true,
 }: PrepareStudyOptions): Promise<OpenStudyOutcome> {
   // remainingJobIds: retrieval jobs still moving series when the wait is given
   // up; the viewer follows them if the partial copy is opened.
@@ -207,12 +211,18 @@ export async function prepareStudyForViewer({
   if (isCancelled()) {
     return { status: 'cancelled' };
   }
-  if (!resolved) {
+  if (!resolved || (resolved.origin === 'default' && !useDefaultSource)) {
     return storedFallback(modalitiesUnreadable ? 'unavailable' : 'noSource');
   }
   const { modalityId } = resolved;
   // The viewer's "Refresh study from PACS" then uses the same source.
-  rememberStudySourceModality(studyInstanceUID, modalityId, sessionStorage);
+  const rememberSource = () =>
+    rememberStudySourceModality(studyInstanceUID, modalityId, sessionStorage);
+  // A default source is only a guess until it has delivered the study: Write to
+  // Study sends results to the PACS recorded here.
+  if (resolved.origin !== 'default') {
+    rememberSource();
+  }
 
   let jobs: RetrieveJobRef[];
   try {
@@ -264,6 +274,7 @@ export async function prepareStudyForViewer({
         return storedFallback('retrieveFailed');
       }
       if (summary.done || (openOnFirstSeries && isReadyToOpen(infos, firstIds))) {
+        rememberSource();
         return { status: 'open', remainingJobIds: unfinished, modalityId };
       }
       // The first series will not arrive: open what the store has, if anything.

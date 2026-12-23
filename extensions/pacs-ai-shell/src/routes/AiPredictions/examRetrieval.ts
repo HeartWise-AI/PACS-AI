@@ -94,7 +94,8 @@ export function createExamRetriever(
           ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
           ...(options.wait ? { wait: options.wait } : {}),
         });
-        if (completed) {
+        // Without jobs nothing shows that this PACS has the study.
+        if (completed && jobIds.length) {
           // The viewer's "Refresh study from PACS" then knows the source.
           rememberStudySourceModality(
             studyInstanceUID,

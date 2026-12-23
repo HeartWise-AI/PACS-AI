@@ -116,6 +116,8 @@ export function useStudyRetrieve(
             }
           },
           isCancelled: () => signal.aborted,
+          // The work list retrieves from the modality it shows as selected.
+          useDefaultSource: false,
           wait: ms => abortableWait(ms, signal),
         });
         if (signal.aborted || outcome.status === 'cancelled') {

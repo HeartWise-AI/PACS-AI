@@ -1,7 +1,7 @@
 // Which PACS source ("DICOM modality" of the tenant) a study is retrieved from.
 // The viewer URL does not carry it, so the work list records it per study for
-// the tab; the work list's last selected modality and the tenant's only
-// retrievable modality are the fallbacks.
+// the tab; the work list's last selected modality, then the modality the work
+// list would preselect, are the fallbacks.
 
 export const STUDY_SOURCE_MODALITY_STORAGE_KEY = 'pacsai.studySourceModality';
 // The work list's selected "DICOM Modality" (written by the work list).
@@ -25,8 +25,9 @@ export type SourceModalities = Record<string, SourceModalityEntry | null | undef
 export interface ResolvedSourceModality {
   modalityId: string;
   // 'study': recorded when the study was opened; 'worklist': the work list's
-  // selected modality; 'single': the tenant's only retrievable modality.
-  origin: 'study' | 'worklist' | 'single';
+  // selected modality; 'single': the tenant's only retrievable modality;
+  // 'default': the one the work list would preselect among several (a guess).
+  origin: 'study' | 'worklist' | 'single' | 'default';
 }
 
 function safeStorage(kind: 'sessionStorage' | 'localStorage'): Storage | null {
@@ -83,8 +84,18 @@ export function readStudySourceModality(
   return entry ? entry[1] : null;
 }
 
+// allowMove is not looked at: it is what the PACS may ask of our server, not
+// what we may retrieve from it (api-pacs sets it to false on every modality).
 function isRetrievable(entry: SourceModalityEntry | null | undefined): boolean {
-  return entry?.allowMove !== false && entry?.targetCMoveEnabled !== false;
+  return entry?.targetCMoveEnabled !== false;
+}
+
+/** The modality the work list preselects: the last used one, else the first; '' without any. */
+export function preselectedModality(
+  modalityIds: readonly string[],
+  lastUsed: string | null | undefined
+): string {
+  return (lastUsed && modalityIds.includes(lastUsed) ? lastUsed : modalityIds[0]) || '';
 }
 
 export interface ResolveSourceModalityOptions {
@@ -132,5 +143,8 @@ export async function resolveSourceModality({
   }
 
   const retrievable = Object.keys(modalities ?? {}).filter(id => isRetrievable(modalities?.[id]));
-  return retrievable.length === 1 ? { modalityId: retrievable[0], origin: 'single' } : null;
+  const preselected = preselectedModality(retrievable, fromWorklist);
+  return preselected
+    ? { modalityId: preselected, origin: retrievable.length === 1 ? 'single' : 'default' }
+    : null;
 }

@@ -177,7 +177,9 @@ describe('useStudyRefresh', () => {
   });
 
   it('only reloads the local copy when the PACS source cannot be determined', async () => {
-    const api = repository();
+    const api = repository({
+      loadModalities: jest.fn().mockResolvedValue({ STORE_ONLY: { targetCMoveEnabled: false } }),
+    });
     const store = viewerStore(snapshot(['s1']), snapshot(['s1', 's2']));
     mount({ repository: api, ...store, sessionStorage: memoryStorage() });
 
@@ -192,6 +194,25 @@ describe('useStudyRefresh', () => {
       newImages: 1,
       retrievedFromPACS: false,
     });
+  });
+
+  it("retrieves from the work list's default when the source was not recorded", async () => {
+    const api = repository();
+    const store = viewerStore(snapshot(['s1']), snapshot(['s1', 's2']));
+    mount({
+      repository: api,
+      ...store,
+      sessionStorage: memoryStorage(),
+      localStorage: memoryStorage(),
+    });
+
+    await refresh();
+
+    expect(api.retrieveStudy).toHaveBeenCalledWith({
+      modalityId: 'MHI_PACS',
+      studyInstanceUID: STUDY_UID,
+    });
+    expect(controller.state.phase).toBe('done');
   });
 
   it('reports a failed retrieval job and still reloads the local copy', async () => {

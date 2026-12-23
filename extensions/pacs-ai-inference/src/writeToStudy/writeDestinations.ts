@@ -43,12 +43,15 @@ export async function resolveWriteDestinations({
 }: ResolveWriteDestinationsOptions): Promise<WriteDestination[]> {
   const modalities = await loadModalities().catch(() => null);
   if (!modalities) return [];
-  const source = await resolveSourceModality({
+  const resolved = await resolveSourceModality({
     studyInstanceUID,
     loadModalities: async () => modalities,
     sessionStorage,
     localStorage,
   });
+  // The default among several sources is good enough to try a retrieval, not to
+  // decide where a result is written.
+  const source = resolved?.origin === 'default' ? null : resolved;
 
   // A source and its storage receiver normally have different IDs. Match
   // the linked receiver to the active workspace list, never to the source.

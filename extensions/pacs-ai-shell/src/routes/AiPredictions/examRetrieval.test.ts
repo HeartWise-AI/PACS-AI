@@ -52,20 +52,40 @@ describe('AI predictions exam retrieval', () => {
     );
   });
 
-  test('no source when the tenant has several PACS and none was chosen', async () => {
+  test('the default source when the tenant has several PACS and none was chosen', async () => {
     const api = repository({
-      loadModalities: jest.fn(async () => ({ A: {}, B: {} })),
+      loadModalities: jest.fn(async () => ({
+        A: { allowMove: false, targetCMoveEnabled: true },
+        B: { allowMove: false, targetCMoveEnabled: true },
+      })),
     });
     const retriever = createExamRetriever(api, {
       sessionStorage: memoryStorage(),
       localStorage: memoryStorage(),
     });
-    expect(await retriever.source(STUDY)).toBeNull();
+    expect(await retriever.source(STUDY)).toBe('A');
     const chosen = createExamRetriever(api, {
       sessionStorage: memoryStorage(),
       localStorage: memoryStorage({ [SELECTED_DICOM_MODALITY_STORAGE_KEY]: 'B' }),
     });
     expect(await chosen.source(STUDY)).toBe('B');
+  });
+
+  test('no source without a PACS to retrieve from', async () => {
+    const retriever = createExamRetriever(
+      repository({ loadModalities: jest.fn(async () => ({ A: { targetCMoveEnabled: false } })) }),
+      { sessionStorage: memoryStorage(), localStorage: memoryStorage() }
+    );
+    expect(await retriever.source(STUDY)).toBeNull();
+  });
+
+  test('a retrieval without jobs does not record the source', async () => {
+    const session = memoryStorage();
+    const retriever = createExamRetriever(repository({ retrieveStudy: jest.fn(async () => []) }), {
+      sessionStorage: session,
+    });
+    expect(await retriever.retrieve(STUDY, 'PACS1', () => undefined)).toBe(true);
+    expect(session.getItem(STUDY_SOURCE_MODALITY_STORAGE_KEY)).toBeNull();
   });
 
   test('a retrieval that cannot start, fails or takes too long is reported', async () => {
