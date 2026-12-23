@@ -115,8 +115,8 @@ Numbers on `integration/ohif-3.13` (P3.6, 2026-11-18, against
 
 | Measure | Value |
 |---|---:|
-| Modified upstream files | 15 (7 ledger + 8 expected) |
-| Ledger rows (limit 15) | 7 |
+| Modified upstream files | 17 (9 ledger + 8 expected) |
+| Ledger rows (limit 15) | 9 |
 | Unexplained files | 0 |
 | Theme-debt files | 0 |
 | Import-direction violations | 0 |
@@ -132,6 +132,8 @@ Ledger rows (`pacs-ai/UPSTREAM_PATCHES.md`, patches in `pacs-ai/patches/`):
 | 0005 | `.prettierignore` | Prettier formats our paths only |
 | 0006 | `platform/app/.env` | the deployment's build environment stays untracked |
 | 0007 | `platform/app/.gitignore` | keeps that file untracked |
+| 0008 | `platform/ui-next/src/contextProviders/ActiveThemeProvider.tsx` | the application starts in a browser that blocks storage |
+| 0009 | `platform/core/src/utils/hotkeys/migrateHotkeys.ts` | the same, for the hotkey migration at start |
 
 Expected files (generated or merged by design): root and app `package.json`,
 `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `platform/app/pluginConfig.json`

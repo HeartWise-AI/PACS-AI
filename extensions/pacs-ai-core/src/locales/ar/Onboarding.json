@@ -103,6 +103,7 @@
   "Unable to record policy acceptance. Please try again.": "تعذر تسجيل الموافقة على السياسات. يرجى المحاولة مرة أخرى.",
   "Saving…": "جارٍ الحفظ…",
   "Agree and continue": "الموافقة والمتابعة",
+  "Your browser blocks storage for this site, so signing in is not possible. Allow cookies and site data for this site, then reload the page.": "يحظر متصفحك التخزين لهذا الموقع، لذا لا يمكن تسجيل الدخول. اسمح بملفات تعريف الارتباط وبيانات الموقع لهذا الموقع، ثم أعد تحميل الصفحة.",
   "Can't reach the PACS-AI server right now.": "تعذر الوصول إلى خادم PACS-AI حاليًا.",
   "The PACS-AI server couldn't load this workspace right now.": "تعذر على خادم PACS-AI تحميل مساحة العمل هذه حاليًا.",
   "This workspace could not be found. Check the link and try again.": "تعذر العثور على مساحة العمل هذه. تحقق من الرابط وحاول مرة أخرى.",

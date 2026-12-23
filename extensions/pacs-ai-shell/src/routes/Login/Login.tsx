@@ -27,6 +27,10 @@ import { consumePasswordChangedRedirect } from '@pacs-ai/extension-core/src/serv
 import TurnstileWidget, { type VerificationStatus } from '../../components/auth/TurnstileWidget';
 import type { LoginAPIError } from '@pacs-ai/extension-core/src/api/loginAPIError';
 import {
+  STORAGE_BLOCKED_MESSAGE,
+  isStorageBlocked,
+} from '@pacs-ai/extension-core/src/utils/sessionStore';
+import {
   formatLoginWait,
   getLoginErrorMessage,
   isLoginRateLimited,
@@ -69,6 +73,7 @@ const LoginPage = () => {
   // Redirect to the default tenant at most once per page mount so a missing default can't loop.
   const defaultTenantRedirectedRef = useRef(false);
   const [apiInfo, setAPIInfo] = useState<Partial<GetAPIInfoResponse>>({});
+  const [storageBlocked] = useState(isStorageBlocked);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [isResettingPassword, setIsResettingPassword] = useState(false);
   const [verificationEmail, setVerificationEmail] = useState('');
@@ -532,7 +537,17 @@ const LoginPage = () => {
               >
                 {t('Enter your email and password to sign in.')}
               </Typography>
-              {tenantLoadError()}
+              {/* Without storage the workspace of the page before is not known: not the link's fault. */}
+              {!(storageBlocked && !tenantId) && tenantLoadError()}
+              {storageBlocked && (
+                <div
+                  role="alert"
+                  data-testid="login-storage-blocked"
+                  className="mb-5 rounded-lg border border-[#F3C988] bg-[#2a2620] p-4 text-sm font-semibold text-[#F3C988]"
+                >
+                  {t(STORAGE_BLOCKED_MESSAGE)}
+                </div>
+              )}
               <form onSubmit={onLogin}>
                 <label
                   className="sr-only"
@@ -693,6 +708,7 @@ const LoginPage = () => {
                 <Button
                   type="submit"
                   disabled={
+                    storageBlocked ||
                     isLoggingIn ||
                     loginCooldown > 0 ||
                     (challengeRequired && !challengeFallback && !turnstileToken)

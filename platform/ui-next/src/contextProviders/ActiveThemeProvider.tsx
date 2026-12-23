@@ -95,6 +95,32 @@ function injectCustomStyles(vars: string[]) {
   style.textContent = css;
 }
 
+// NOTE: This is a PACS change
+// A browser that blocks storage throws on any access to it. The theme then lasts for this page only.
+function readStored(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStored(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // not kept
+  }
+}
+
+function removeStored(key: string) {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // nothing is kept
+  }
+}
+
 export function ActiveThemeProvider({ children }: { children: React.ReactNode }) {
   const [activeTheme, setActiveThemeState] = React.useState<string>(() => {
     if (typeof window === 'undefined') return 'default';
@@ -103,15 +129,15 @@ export function ActiveThemeProvider({ children }: { children: React.ReactNode })
 
     // Validate the stored value the same way the URL param is validated — a stale
     // key (renamed preset, older build) must not become a theme-* body class.
-    const stored = localStorage.getItem(STORAGE_KEY_THEME);
+    const stored = readStored(STORAGE_KEY_THEME);
     if (!stored || !VALID_THEMES.has(stored)) return 'default';
-    if (stored === 'custom' && !localStorage.getItem(STORAGE_KEY_CUSTOM_CSS)) return 'default';
+    if (stored === 'custom' && !readStored(STORAGE_KEY_CUSTOM_CSS)) return 'default';
     return stored;
   });
 
   const [customCss, setCustomCssState] = React.useState<string>(() => {
     if (typeof window === 'undefined') return '';
-    return localStorage.getItem(STORAGE_KEY_CUSTOM_CSS) || '';
+    return readStored(STORAGE_KEY_CUSTOM_CSS) || '';
   });
 
   const setActiveTheme = React.useCallback((theme: string) => {
@@ -129,9 +155,9 @@ export function ActiveThemeProvider({ children }: { children: React.ReactNode })
     }
 
     if (theme === 'default') {
-      localStorage.removeItem(STORAGE_KEY_THEME);
+      removeStored(STORAGE_KEY_THEME);
     } else {
-      localStorage.setItem(STORAGE_KEY_THEME, theme);
+      writeStored(STORAGE_KEY_THEME, theme);
     }
   }, []);
 
@@ -142,11 +168,11 @@ export function ActiveThemeProvider({ children }: { children: React.ReactNode })
     injectCustomStyles(vars);
 
     setCustomCssState(cssText);
-    localStorage.setItem(STORAGE_KEY_CUSTOM_CSS, cssText);
+    writeStored(STORAGE_KEY_CUSTOM_CSS, cssText);
 
     setActiveThemeState('custom');
     removeThemeClasses();
-    localStorage.setItem(STORAGE_KEY_THEME, 'custom');
+    writeStored(STORAGE_KEY_THEME, 'custom');
     return true;
   }, []);
 
@@ -154,11 +180,11 @@ export function ActiveThemeProvider({ children }: { children: React.ReactNode })
     removeCustomStyleElement();
 
     setCustomCssState('');
-    localStorage.removeItem(STORAGE_KEY_CUSTOM_CSS);
+    removeStored(STORAGE_KEY_CUSTOM_CSS);
 
     setActiveThemeState('default');
     removeThemeClasses();
-    localStorage.removeItem(STORAGE_KEY_THEME);
+    removeStored(STORAGE_KEY_THEME);
   }, []);
 
   // Persist URL param override to localStorage
@@ -166,9 +192,9 @@ export function ActiveThemeProvider({ children }: { children: React.ReactNode })
     const urlTheme = new URLSearchParams(window.location.search).get('theme');
     if (isValidUrlTheme(urlTheme)) {
       if (urlTheme === 'default') {
-        localStorage.removeItem(STORAGE_KEY_THEME);
+        removeStored(STORAGE_KEY_THEME);
       } else {
-        localStorage.setItem(STORAGE_KEY_THEME, urlTheme);
+        writeStored(STORAGE_KEY_THEME, urlTheme);
       }
     }
   }, []);

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { chatLanguageFor } from '@pacs-ai/extension-core/src/service/appLanguage';
 import { StoreFileButton } from '@pacs-ai/ui';
 import { useWriteToStudy } from '../writeToStudy/useWriteToStudy';
 import { decodeReportBytes, pdfBlob, HTML_REPORT_IFRAME_SANDBOX } from '../htmlReport';
@@ -142,7 +143,9 @@ export function ViewerModelResultDrawer({
   measuredResult = null,
   patientSex = null,
 }: ViewerModelResultDrawerProps) {
-  const { t } = useTranslation('AIModelButton');
+  const { t, i18n } = useTranslation('AIModelButton');
+  // The report is drawn by the model, in the language of the interface.
+  const reportLanguage = chatLanguageFor(i18n.language);
   // The run and execution identify what is shown: a result first opened from
   // its run ids and then replaced by the listed one is not loaded twice.
   const resultKey =
@@ -192,7 +195,7 @@ export function ViewerModelResultDrawer({
     setReport({ status: 'loading' });
     // Network errors and 5xx are retried (1 s, 2 s, 4 s) before the drawer
     // falls back to the stored result.
-    loadReportWithRetry(() => repository.loadReport(result), {
+    loadReportWithRetry(() => repository.loadReport(result, reportLanguage), {
       wait: ms =>
         new Promise<void>(resolve => {
           retryTimer = setTimeout(resolve, ms);
@@ -226,7 +229,7 @@ export function ViewerModelResultDrawer({
     };
     // The key captures every field the request depends on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repository, resultKey, reportAttempt]);
+  }, [repository, resultKey, reportAttempt, reportLanguage]);
 
   const retryReport = () => setReportAttempt(attempt => attempt + 1);
 

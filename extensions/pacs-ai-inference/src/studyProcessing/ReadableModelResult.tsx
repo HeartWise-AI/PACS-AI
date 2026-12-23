@@ -192,6 +192,8 @@ export function ReadableModelResult({ readable }: ReadableModelResultProps) {
 
 export interface ReadableOrGenericModelResultProps {
   value: unknown;
+  /** What the tables show when it differs from the stored value; the raw data stays as stored. */
+  readableValue?: unknown;
 }
 
 /**
@@ -199,9 +201,12 @@ export interface ReadableOrGenericModelResultProps {
  * when the data is flat, with the generic tree one click away as raw data;
  * otherwise the generic tree alone.
  */
-export function ReadableOrGenericModelResult({ value }: ReadableOrGenericModelResultProps) {
+export function ReadableOrGenericModelResult({
+  value,
+  readableValue = value,
+}: ReadableOrGenericModelResultProps) {
   const { t } = useTranslation('StudyList');
-  const readable = useMemo(() => buildReadableResult(value), [value]);
+  const readable = useMemo(() => buildReadableResult(readableValue), [readableValue]);
 
   if (!readable) {
     return <GenericModelResult value={value} />;

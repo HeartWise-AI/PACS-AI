@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import {
   HANDOFF_STATE_STORAGE_KEY,
   HandoffPage,
+  HandoffStart,
   LINK_CODE_STORAGE_KEY,
   createHandoffState,
   handoffStartTarget,
@@ -131,6 +132,43 @@ test('a handoff with a different state is refused and the stored state is spent'
   expect(sessionStorage.getItem(HANDOFF_STATE_STORAGE_KEY)).toBeNull();
   expect(localStorage.getItem('sessionToken')).toBeNull();
 });
+
+test.each(['handoff', 'link', 'start'] as const)(
+  'the %s page says that the browser blocks the storage, asks nothing and goes on to login',
+  async kind => {
+    const origins = process.env.APP_PUBLIC_HANDOFF_ORIGINS;
+    process.env.APP_PUBLIC_HANDOFF_ORIGINS = 'https://cardio.example.org';
+    startedHere();
+    const blocked = (['getItem', 'setItem', 'removeItem'] as const).map(method =>
+      jest.spyOn(Storage.prototype, method).mockImplementation(() => {
+        throw new DOMException('blocked', 'SecurityError');
+      })
+    );
+    try {
+      if (kind === 'start') {
+        const to = encodeURIComponent('https://cardio.example.org/pacs-ai/handoff');
+        window.history.replaceState(null, '', `/auth/handoff/start?to=${to}`);
+        render(
+          <MemoryRouter>
+            <HandoffStart />
+            <LocationProbe />
+          </MemoryRouter>
+        );
+      } else {
+        renderPage(kind, STARTED_HASH);
+      }
+      expect((await screen.findByRole('alert')).textContent).toContain('blocks storage');
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(mockExchange).not.toHaveBeenCalled();
+      expect(mockGetCurrentUser).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByText('Go to PACS-AI'));
+      expect(screen.getByTestId('location').textContent).toBe('/login');
+    } finally {
+      blocked.forEach(spy => spy.mockRestore());
+      process.env.APP_PUBLIC_HANDOFF_ORIGINS = origins;
+    }
+  }
+);
 
 describe('handoff start', () => {
   const previous = process.env.APP_PUBLIC_HANDOFF_ORIGINS;

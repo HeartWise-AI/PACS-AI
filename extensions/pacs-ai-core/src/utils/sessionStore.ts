@@ -43,3 +43,10 @@ export const storedTenantId = entry('tenantId');
 export const storedExpiry = entry('sessionExpiredRedirectPending');
 export const storedExpiryReturnTo = entry('sessionExpiredReturnTo');
 export const storedSuspension = entry('accountSuspendedRedirectPending');
+
+/** Whether the browser refuses to read the storage: nobody can sign in here then. */
+export const isStorageBlocked = (): boolean => storedToken.read() === undefined;
+
+/** Shown (namespace Onboarding) when isStorageBlocked. */
+export const STORAGE_BLOCKED_MESSAGE =
+  'Your browser blocks storage for this site, so signing in is not possible. Allow cookies and site data for this site, then reload the page.';

@@ -52,6 +52,7 @@ import {
   TutorialResetInProgressError,
   TUTORIAL_RESET_EVENT,
 } from '@pacs-ai/extension-core/src/service/tutorialService';
+import { storedTenantId } from '@pacs-ai/extension-core/src/utils/sessionStore';
 import { useDraggableOverlay } from './hooks/useDraggableOverlay';
 import {
   hasConfiguredModelQuestionnaires,
@@ -135,7 +136,7 @@ const TutorialProgressOverlay: React.FC = () => {
   const [userLoading, setUserLoading] = useState(true);
   const [currentUser, setCurrentUser] = useState<Partial<UserResponse>>({});
   const [tenantInfo, setTenantInfo] = useState<Partial<GetTenantInfoResponse>>({});
-  const tenantId = localStorage.getItem('tenantId') || '';
+  const tenantId = storedTenantId.read() || '';
   const [inferenceAvailableModels, setInferenceAvailableModels] = useState<
     GetInferenceAvailableModelsResponse[]
   >([]);

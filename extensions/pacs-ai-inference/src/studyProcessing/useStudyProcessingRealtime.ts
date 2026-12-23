@@ -56,9 +56,11 @@ export function useStudyProcessingRealtime({
   authenticatedIdentity,
   refreshVisibleStudySnapshot,
   onNotificationTransition,
-  connectionFactory = createStudyProcessingSSEConnection,
-  reconnectControllerFactory = createStudyProcessingSSEReconnectController,
-  recoveryFactory = createStudyProcessingSSERecovery,
+  // No default value here: a minifier writes the function in its place, which makes a new one,
+  // and a new connection, at every render.
+  connectionFactory,
+  reconnectControllerFactory,
+  recoveryFactory,
   telemetry = studyProcessingSSETelemetry,
 }: UseStudyProcessingRealtimeOptions): void {
   const {
@@ -124,7 +126,7 @@ export function useStudyProcessingRealtime({
 
   const connection = useMemo(
     () =>
-      connectionFactory({
+      (connectionFactory ?? createStudyProcessingSSEConnection)({
         onEvent: handleLiveStatusUpdate,
         onInvalidEvent: recordInvalidEvent,
         onStateChange: handleConnectionState,
@@ -134,7 +136,7 @@ export function useStudyProcessingRealtime({
 
   const reconnectController = useMemo(
     () =>
-      reconnectControllerFactory({
+      (reconnectControllerFactory ?? createStudyProcessingSSEReconnectController)({
         connection,
         onRetryScheduled: recordRetryScheduled,
       }),
@@ -143,7 +145,7 @@ export function useStudyProcessingRealtime({
 
   const recovery = useMemo(
     () =>
-      recoveryFactory({
+      (recoveryFactory ?? createStudyProcessingSSERecovery)({
         connection,
         refreshVisibleStudySnapshot,
         onRecoveryError: error => markConnectionDegraded(error || RECOVERY_ERROR),

@@ -7,7 +7,7 @@ import { cathEfResultFixtures } from './cathEfFixtures';
 import { deepCoroClipResultFixtures } from './deepCoroClipFixtures';
 import { deepCoroCtoResultFixtures } from './deepCoroCtoFixtures';
 import { deepCoroMaceResultFixtures } from './deepCoroMaceFixtures';
-import { deepCoroSyntaxResultFixtures } from './deepCoroSyntaxFixtures';
+import { deepCoroSyntaxResultFixtures, storedDeepCoroSyntaxV604 } from './deepCoroSyntaxFixtures';
 import { deepRVClipResultFixtures } from './deepRVClipFixtures';
 import { deepRVResultFixtures } from './deepRVFixtures';
 import { echoPrimeResultFixtures } from './echoPrimeFixtures';
@@ -174,6 +174,63 @@ describe('ModelResultRenderer', () => {
     expect(
       container.querySelectorAll('[data-testid="generic-model-result-collection"]')
     ).toHaveLength(0);
+  });
+
+  // 33.0 Intermediate and 23.0 Low: the model takes the band before it rounds the score.
+  test.each([
+    [0.2, 'Zero', 0, 'In the zero category.', 'Dans la catégorie zéro.'],
+    [20, 'Low (1-22)', 1, 'In the low category.', 'Dans la catégorie faible.'],
+    [23, 'Low (1-22)', 1, 'In the low category.', 'Dans la catégorie faible.'],
+    [
+      33,
+      'Intermediate (23-32)',
+      2,
+      'In the intermediate category.',
+      'Dans la catégorie intermédiaire.',
+    ],
+    [40, 'High (>=33)', 3, 'In the high category.', 'Dans la catégorie élevée.'],
+  ])(
+    'says the category of a stored DeepCORO-SYNTAX %s %s, not the threshold',
+    (value, band, bandIndex, en, fr) => {
+      const stored = storedDeepCoroSyntaxV604(value, band, bandIndex);
+      const { getByTestId } = render(
+        <ModelResultRenderer
+          result={{
+            ...modelExecutionResultFixtures.available,
+            modelName: 'DeepCORO-SYNTAX',
+            modelVersion: '6.0.4',
+            result: stored,
+          }}
+        />
+      );
+
+      const shown = getByTestId('readable-model-result').textContent ?? '';
+      expect(shown).toContain(`(${band}). ${en} `);
+      expect(shown).toContain(`(${band}). ${fr} `);
+      expect(shown).not.toMatch(/operating threshold|seuil|<.?strong>/);
+      // The raw data is the stored result.
+      expect(getByTestId('readable-model-result-raw').textContent).toContain('operating threshold');
+    }
+  );
+
+  test('keeps the long text and the tags of another model without a renderer as before', () => {
+    const long = `Synthetic ECG diagnosis ${'x'.repeat(426)}`;
+    const { getByTestId } = render(
+      <ModelResultRenderer
+        result={{
+          ...modelExecutionResultFixtures.available,
+          modelName: 'DeepECG-CLIP-DINOv3',
+          modelVersion: '1.4.0',
+          result: { diagnosis: long, modelRecommendations: { en: '<strong>Short.</strong>' } },
+        }}
+      />
+    );
+
+    expect(long).toHaveLength(450);
+    const shown = getByTestId('readable-model-result').textContent ?? '';
+    expect(shown).not.toContain('Synthetic ECG diagnosis');
+    expect(shown).toContain('<strong>Short.</strong>');
+    expect(getByTestId('readable-model-result-raw').textContent).toContain(long);
   });
 
   test('renders a valid DeepCORO-SYNTAX payload with the custom component', () => {

@@ -52,6 +52,7 @@ jest.mock('./viewerResults/ViewerModelResultFeedback', () => ({
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
+    i18n: { language: 'en-US' },
     t: (_key: string, options: Record<string, unknown> = {}) =>
       String(options.defaultValue ?? _key),
   }),
@@ -287,7 +288,7 @@ describe('HTML report iframe sandbox', () => {
     });
 
     expect(client.get).toHaveBeenCalledWith(
-      '/v1/inference/processing/runs/run-1/executions/execution-1/report'
+      '/v1/inference/processing/runs/run-1/executions/execution-1/report?language=en'
     );
     const iframe = document.body.querySelector('[data-testid="viewer-model-result-report"]');
     expect(iframe).not.toBeNull();
@@ -315,7 +316,7 @@ describe('HTML report iframe sandbox', () => {
     });
 
     expect(client.get).toHaveBeenCalledWith(
-      '/v1/inference/worklist/studies/1.2.3/jobs/job-1/report'
+      '/v1/inference/worklist/studies/1.2.3/jobs/job-1/report?language=en'
     );
     const iframe = document.body.querySelector('[data-testid="viewer-model-result-report"]');
     expect(iframe).not.toBeNull();

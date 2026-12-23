@@ -7,6 +7,7 @@ import { CathEfResult } from './CathEfResult';
 import { DeepCoroClipResult } from './DeepCoroClipResult';
 import { DeepCoroCtoResult } from './DeepCoroCtoResult';
 import { DeepCoroMaceResult } from './DeepCoroMaceResult';
+import { withDeepCoroSyntaxCategory } from './deepCoroSyntaxContract';
 import { DeepCoroSyntaxResult } from './DeepCoroSyntaxResult';
 import { DeepRVClipResult } from './DeepRVClipResult';
 import { DeepRVResult } from './DeepRVResult';
@@ -65,7 +66,12 @@ export function ModelResultRenderer({
 }: ModelResultRendererProps) {
   const resolved = resolveModelResultRenderer(result);
   // Flat data is shown as readable tables; the generic tree stays available.
-  const genericFallback = <ReadableOrGenericModelResult value={result.result} />;
+  const genericFallback = (
+    <ReadableOrGenericModelResult
+      value={result.result}
+      readableValue={withDeepCoroSyntaxCategory(result.modelName, result.result)}
+    />
+  );
 
   if (resolved.kind === 'generic') {
     return genericFallback;
