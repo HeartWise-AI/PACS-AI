@@ -145,8 +145,8 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
   });
 
   it('without a PACS source opens a stored copy, or fails with noSource', async () => {
-    const noSources = jest.fn(async () => ({}));
-    const stored = repository({ loadModalities: noSources, isStored: jest.fn(async () => true) });
+    const twoSources = jest.fn(async () => ({ A: {}, B: {} }));
+    const stored = repository({ loadModalities: twoSources, isStored: jest.fn(async () => true) });
     expect(
       await prepareStudyForViewer({
         studyInstanceUID: UID,
@@ -157,7 +157,7 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
     ).toEqual({ status: 'open', remainingJobIds: [], modalityId: null });
     expect(stored.retrieveStudy).not.toHaveBeenCalled();
 
-    const missing = repository({ loadModalities: noSources });
+    const missing = repository({ loadModalities: twoSources });
     expect(
       await prepareStudyForViewer({
         studyInstanceUID: UID,
@@ -166,50 +166,6 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
         localStorage: memory(),
       })
     ).toEqual({ status: 'failed', reason: 'noSource' });
-  });
-
-  it('retrieves a direct link from the default source, recorded once it had the study', async () => {
-    const retrievable = { allowMove: false, targetCMoveEnabled: true };
-    const open = async (overrides: Partial<OpenStudyRepository>) => {
-      const repo = repository({
-        loadModalities: jest.fn(async () => ({ A: retrievable, B: retrievable })),
-        ...overrides,
-      });
-      const session = memory();
-      const outcome = await prepareStudyForViewer({
-        studyInstanceUID: UID,
-        repository: repo,
-        wait: noWait,
-        sessionStorage: session,
-        localStorage: memory(),
-      });
-      expect(repo.retrieveStudy).toHaveBeenCalledWith({ modalityId: 'A', studyInstanceUID: UID });
-      return { outcome, recorded: session.getItem(STUDY_SOURCE_MODALITY_STORAGE_KEY) };
-    };
-
-    expect(
-      await open({
-        retrieveStudy: jest.fn(async () => [{ id: 'a', order: 0 }]),
-        loadJobs: jest.fn(async () => [{ id: 'a', progress: 100, state: 'Success' }]),
-      })
-    ).toEqual({
-      outcome: { status: 'open', remainingJobIds: [], modalityId: 'A' },
-      recorded: JSON.stringify([[UID, 'A']]),
-    });
-
-    // The default is a guess: Write to Study must not take it for the study's PACS.
-    expect(
-      await open({
-        retrieveStudy: jest.fn(async () => {
-          throw new Error('not on this PACS');
-        }),
-        isStored: jest.fn(async () => true),
-      })
-    ).toEqual({
-      outcome: { status: 'open', remainingJobIds: [], modalityId: null },
-      recorded: null,
-    });
-    expect((await open({})).recorded).toBeNull();
   });
 
   it('when the PACS refuses, opens a stored copy or reports the failure', async () => {
@@ -458,6 +414,141 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
       status: 'cancelled',
     });
     expect(aborted.isStored).not.toHaveBeenCalled();
+  });
+});
+
+describe('an exam nobody recorded or selected a source for', () => {
+  const pacs = { allowMove: false, targetCMoveEnabled: true };
+  const storeOnly = { allowMove: false, targetCMoveEnabled: false };
+  const job = [{ id: 'a', order: 0 }];
+  const done = [{ id: 'a', progress: 100, state: 'Success' }];
+  const refuse = async () => {
+    throw new Error('404');
+  };
+
+  async function open(
+    overrides: Partial<OpenStudyRepository>,
+    options: Partial<Parameters<typeof prepareStudyForViewer>[0]> = {}
+  ) {
+    const repo = repository({
+      loadModalities: jest.fn(async () => ({ A_STORE: storeOnly, B: pacs, C: pacs })),
+      retrieveStudy: jest.fn(async () => job),
+      loadJobs: jest.fn(async () => done),
+      ...overrides,
+    });
+    const session = memory();
+    const outcome = await prepareStudyForViewer({
+      studyInstanceUID: UID,
+      repository: repo,
+      guessSourceUnlessUploaded: async () => new Set(),
+      wait: noWait,
+      sessionStorage: session,
+      localStorage: memory(),
+      ...options,
+    });
+    const asked = (repo.retrieveStudy as jest.Mock).mock.calls.map(([r]) => r.modalityId);
+    return { outcome, asked, recorded: session.getItem(STUDY_SOURCE_MODALITY_STORAGE_KEY) };
+  }
+
+  it('is retrieved from the only PACS, which is not recorded as its source', async () => {
+    expect(await open({ loadModalities: async () => ({ B: pacs }) })).toEqual({
+      outcome: { status: 'open', remainingJobIds: [], modalityId: 'B' },
+      asked: ['B'],
+      recorded: null,
+    });
+  });
+
+  it('is asked of each PACS once, in order, until one delivers it', async () => {
+    const onlyOnC = jest.fn(async ({ modalityId }) => (modalityId === 'C' ? job : refuse()));
+    expect(await open({ retrieveStudy: onlyOnC })).toEqual({
+      outcome: { status: 'open', remainingJobIds: [], modalityId: 'C' },
+      asked: ['B', 'C'],
+      recorded: null,
+    });
+    expect((await open({})).asked).toEqual(['B']);
+    // None has it: the user is told to choose a source.
+    expect(await open({ retrieveStudy: jest.fn(refuse) })).toEqual({
+      outcome: { status: 'failed', reason: 'noSource' },
+      asked: ['B', 'C'],
+      recorded: null,
+    });
+  });
+
+  it('is not asked of the next PACS after a timeout or when the page is left', async () => {
+    let t = 0;
+    const slow = await open(
+      { loadJobs: jest.fn(async () => [{ id: 'a', progress: 10, state: 'Running' }]) },
+      {
+        timeoutMs: 5_000,
+        now: () => t,
+        wait: async ms => {
+          t += ms;
+        },
+      }
+    );
+    expect(slow.outcome).toEqual({ status: 'failed', reason: 'timedOut' });
+    expect(slow.asked).toEqual(['B']);
+
+    let cancelled = false;
+    const left = await open(
+      {
+        retrieveStudy: jest.fn(async () => {
+          cancelled = true;
+          return refuse();
+        }),
+      },
+      { isCancelled: () => cancelled }
+    );
+    expect(left.outcome).toEqual({ status: 'cancelled' });
+    expect(left.asked).toEqual(['B']);
+  });
+
+  it('is retrieved although the work list stored a store-only modality', async () => {
+    const localStorage = memory({ selectedDICOMModality: 'A_STORE' });
+    const { outcome, asked } = await open({}, { localStorage });
+    expect(outcome).toEqual({ status: 'open', remainingJobIds: [], modalityId: 'B' });
+    expect(asked).toEqual(['B']);
+  });
+
+  it('asks only the selected PACS, recorded once it delivered', async () => {
+    const localStorage = memory({ selectedDICOMModality: 'C' });
+    expect(await open({}, { localStorage })).toEqual({
+      outcome: { status: 'open', remainingJobIds: [], modalityId: 'C' },
+      asked: ['C'],
+      recorded: JSON.stringify([[UID, 'C']]),
+    });
+    expect(await open({ retrieveStudy: jest.fn(refuse) }, { localStorage })).toEqual({
+      outcome: { status: 'failed', reason: 'retrieveFailed' },
+      asked: ['C'],
+      recorded: null,
+    });
+  });
+
+  it('opens a stored copy, an upload included, without asking a PACS', async () => {
+    const { outcome, asked } = await open({ isStored: jest.fn(async () => true) });
+    expect(outcome).toEqual({ status: 'open', remainingJobIds: [], modalityId: null });
+    expect(asked).toEqual([]);
+  });
+
+  it('never asks a PACS for an upload, nor when uploads cannot be read', async () => {
+    const upload = await open({}, { guessSourceUnlessUploaded: async () => new Set([UID]) });
+    expect(upload.outcome).toEqual({ status: 'failed', reason: 'noSource' });
+    expect(upload.asked).toEqual([]);
+
+    const unknown = await open({}, { guessSourceUnlessUploaded: refuse });
+    expect(unknown.outcome).toEqual({ status: 'failed', reason: 'unavailable' });
+    expect(unknown.asked).toEqual([]);
+  });
+
+  it('is noSource without a PACS, or when guessing is not asked for (work list)', async () => {
+    const none = await open({ loadModalities: async () => ({ A_STORE: storeOnly }) });
+    expect(none.outcome).toEqual({ status: 'failed', reason: 'noSource' });
+    const worklist = await open(
+      { loadModalities: async () => ({ B: pacs }) },
+      { guessSourceUnlessUploaded: undefined }
+    );
+    expect(worklist.outcome).toEqual({ status: 'failed', reason: 'noSource' });
+    expect(worklist.asked).toEqual([]);
   });
 });
 

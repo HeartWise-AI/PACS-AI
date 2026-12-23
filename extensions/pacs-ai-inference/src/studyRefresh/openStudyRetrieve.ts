@@ -23,7 +23,9 @@ import {
 import { firstSeriesJobIds, isReadyToOpen, type RetrieveJobRef } from './progressiveRetrieve';
 import {
   rememberStudySourceModality,
+  resolveOpenSources,
   resolveSourceModality,
+  type OpenSources,
   type SourceModalities,
 } from './sourceModality';
 
@@ -114,7 +116,8 @@ export function createOpenStudyRepository(
 }
 
 export type OpenStudyFailure =
-  // No PACS source to retrieve from, and the local store does not have it.
+  // No PACS source to retrieve from (or none of the guessed ones delivered it),
+  // and the local store does not have it.
   | 'noSource'
   // The PACS refused or could not be reached, and the local store does not have it.
   | 'retrieveFailed'
@@ -142,9 +145,10 @@ export interface PrepareStudyOptions {
   // True (default): resolve once the first series is stored, as the work
   // list does. False: wait for every series.
   openOnFirstSeries?: boolean;
-  // True (default): with several PACS sources and none recorded or selected,
-  // the one the work list would preselect is used. False: 'noSource'.
-  useDefaultSource?: boolean;
+  // Given: an exam without a recorded or selected source, neither stored nor
+  // one of these uploads, is asked of each PACS we may retrieve from, once
+  // each (see resolveOpenSources). Left out: that exam is 'noSource'.
+  guessSourceUnlessUploaded?: () => Promise<ReadonlySet<string>>;
 }
 
 const defaultWait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
@@ -168,7 +172,7 @@ export async function prepareStudyForViewer({
   sessionStorage,
   localStorage,
   openOnFirstSeries = true,
-  useDefaultSource = true,
+  guessSourceUnlessUploaded,
 }: PrepareStudyOptions): Promise<OpenStudyOutcome> {
   // remainingJobIds: retrieval jobs still moving series when the wait is given
   // up; the viewer follows them if the partial copy is opened.
@@ -195,7 +199,7 @@ export async function prepareStudyForViewer({
   };
 
   let modalitiesUnreadable = false;
-  const resolved = await resolveSourceModality({
+  const sourceOptions = {
     studyInstanceUID,
     loadModalities: async () => {
       try {
@@ -207,23 +211,110 @@ export async function prepareStudyForViewer({
     },
     ...(sessionStorage !== undefined ? { sessionStorage } : {}),
     ...(localStorage !== undefined ? { localStorage } : {}),
-  });
+  };
+  let sources: OpenSources;
+  if (guessSourceUnlessUploaded) {
+    sources = await resolveOpenSources(sourceOptions);
+  } else {
+    const resolved = await resolveSourceModality(sourceOptions);
+    sources = { modalityIds: resolved ? [resolved.modalityId] : [], guessed: false };
+  }
   if (isCancelled()) {
     return { status: 'cancelled' };
   }
-  if (!resolved || (resolved.origin === 'default' && !useDefaultSource)) {
+  if (!sources.modalityIds.length) {
     return storedFallback(modalitiesUnreadable ? 'unavailable' : 'noSource');
   }
-  const { modalityId } = resolved;
-  // The viewer's "Refresh study from PACS" then uses the same source.
-  const rememberSource = () =>
-    rememberStudySourceModality(studyInstanceUID, modalityId, sessionStorage);
-  // A default source is only a guess until it has delivered the study: Write to
-  // Study sends results to the PACS recorded here.
-  if (resolved.origin !== 'default') {
-    rememberSource();
+  const attemptOptions: RetrieveAttemptOptions = {
+    studyInstanceUID,
+    repository,
+    onProgress,
+    isCancelled,
+    intervalMs,
+    timeoutMs,
+    wait,
+    now,
+    openOnFirstSeries,
+    storedFallback,
+  };
+  if (!sources.guessed || !guessSourceUnlessUploaded) {
+    const [modalityId] = sources.modalityIds;
+    const outcome = await retrieveFromSource(modalityId, attemptOptions);
+    if (outcome.status === 'open' && outcome.modalityId) {
+      // It delivered the exam: "Refresh study from PACS" then uses the same source.
+      rememberStudySourceModality(studyInstanceUID, modalityId, sessionStorage);
+    }
+    return outcome;
   }
 
+  // Nobody chose a source. A stored copy is opened as it is, and an upload is
+  // never asked of a PACS: one that has it would make it the whole workspace's.
+  try {
+    if (await repository.isStored(studyInstanceUID)) {
+      return isCancelled()
+        ? { status: 'cancelled' }
+        : { status: 'open', remainingJobIds: [], modalityId: null };
+    }
+    if (isCancelled()) {
+      return { status: 'cancelled' };
+    }
+    const uploads = await guessSourceUnlessUploaded();
+    if (isCancelled()) {
+      return { status: 'cancelled' };
+    }
+    if (uploads.has(studyInstanceUID)) {
+      return { status: 'failed', reason: 'noSource' };
+    }
+  } catch (error: unknown) {
+    return isCancelled() ? { status: 'cancelled' } : { status: 'failed', reason: 'unavailable' };
+  }
+  for (const modalityId of sources.modalityIds) {
+    const outcome = await retrieveFromSource(modalityId, attemptOptions);
+    if (outcome.status !== 'failed' || outcome.reason !== 'retrieveFailed') {
+      return outcome;
+    }
+  }
+  // Not "try again": the user has to say which PACS has it.
+  return { status: 'failed', reason: 'noSource' };
+}
+
+interface RetrieveAttemptOptions
+  extends Required<
+    Pick<
+      PrepareStudyOptions,
+      | 'studyInstanceUID'
+      | 'repository'
+      | 'isCancelled'
+      | 'intervalMs'
+      | 'timeoutMs'
+      | 'wait'
+      | 'now'
+      | 'openOnFirstSeries'
+    >
+  > {
+  onProgress?: PrepareStudyOptions['onProgress'];
+  storedFallback: (
+    reason: OpenStudyFailure,
+    remainingJobIds?: string[]
+  ) => Promise<OpenStudyOutcome>;
+}
+
+/** Retrieves the study from one PACS source and waits until it can be opened. */
+async function retrieveFromSource(
+  modalityId: string,
+  {
+    studyInstanceUID,
+    repository,
+    onProgress,
+    isCancelled,
+    intervalMs,
+    timeoutMs,
+    wait,
+    now,
+    openOnFirstSeries,
+    storedFallback,
+  }: RetrieveAttemptOptions
+): Promise<OpenStudyOutcome> {
   let jobs: RetrieveJobRef[];
   try {
     jobs = await repository.retrieveStudy({ modalityId, studyInstanceUID });
@@ -274,7 +365,6 @@ export async function prepareStudyForViewer({
         return storedFallback('retrieveFailed');
       }
       if (summary.done || (openOnFirstSeries && isReadyToOpen(infos, firstIds))) {
-        rememberSource();
         return { status: 'open', remainingJobIds: unfinished, modalityId };
       }
       // The first series will not arrive: open what the store has, if anything.

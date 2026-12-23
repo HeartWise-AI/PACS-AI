@@ -1,5 +1,4 @@
 import {
-  preselectedModality,
   readStudySourceModality,
   rememberStudySourceModality,
   resolveSourceModality,
@@ -110,55 +109,15 @@ describe('resolveSourceModality', () => {
     ).resolves.toEqual({ modalityId: 'MHI_PACS', origin: 'single' });
   });
 
-  // allowMove is what the PACS may ask of us; api-pacs sets it to false everywhere.
-  it('retrieves from a modality that may not move from us', async () => {
+  it('cannot tell with several retrievable modalities and nothing recorded', async () => {
     await expect(
       resolveSourceModality({
         studyInstanceUID: '1.2.3',
-        loadModalities: async () => ({
-          MHI_PACS: { allowMove: false, targetCMoveEnabled: true },
-          STORE_ONLY: { allowMove: false, targetCMoveEnabled: false },
-        }),
+        loadModalities: async () => MODALITIES,
         sessionStorage: memoryStorage(),
         localStorage: memoryStorage(),
       })
-    ).resolves.toEqual({ modalityId: 'MHI_PACS', origin: 'single' });
-  });
-
-  it("uses the work list's default among several retrievable modalities", async () => {
-    const several = {
-      A_STORE_ONLY: { allowMove: false, targetCMoveEnabled: false },
-      MHI_PACS: { allowMove: false, targetCMoveEnabled: true },
-      ARCHIVE: { allowMove: false, targetCMoveEnabled: true },
-    };
-    const resolve = (sessionStorage = memoryStorage(), localStorage = memoryStorage()) =>
-      resolveSourceModality({
-        studyInstanceUID: '1.2.3',
-        loadModalities: async () => several,
-        sessionStorage,
-        localStorage,
-      });
-    await expect(resolve()).resolves.toEqual({ modalityId: 'MHI_PACS', origin: 'default' });
-    await expect(resolve(remembered())).resolves.toEqual({
-      modalityId: 'ARCHIVE',
-      origin: 'study',
-    });
-    await expect(
-      resolve(memoryStorage(), memoryStorage({ selectedDICOMModality: 'ARCHIVE' }))
-    ).resolves.toEqual({ modalityId: 'ARCHIVE', origin: 'worklist' });
-  });
-
-  it('finds nothing without a modality to retrieve from', async () => {
-    for (const none of [{}, { STORE_ONLY: { allowMove: true, targetCMoveEnabled: false } }]) {
-      await expect(
-        resolveSourceModality({
-          studyInstanceUID: '1.2.3',
-          loadModalities: async () => none,
-          sessionStorage: memoryStorage(),
-          localStorage: memoryStorage(),
-        })
-      ).resolves.toBeNull();
-    }
+    ).resolves.toBeNull();
   });
 
   it('uses a recorded modality as it is when the list cannot be loaded', async () => {
@@ -181,14 +140,5 @@ describe('resolveSourceModality', () => {
         localStorage: memoryStorage(),
       })
     ).resolves.toBeNull();
-  });
-});
-
-describe('preselectedModality', () => {
-  it('is the last used modality while it is listed, else the first one', () => {
-    expect(preselectedModality(['A', 'B'], 'B')).toBe('B');
-    expect(preselectedModality(['A', 'B'], 'GONE')).toBe('A');
-    expect(preselectedModality(['A', 'B'], null)).toBe('A');
-    expect(preselectedModality([], 'A')).toBe('');
   });
 });

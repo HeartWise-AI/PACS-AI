@@ -1,4 +1,5 @@
 import { canWriteToStudy, resolveWriteDestinations } from './writeDestinations';
+import { prepareStudyForViewer } from '../studyRefresh/openStudyRetrieve';
 import { accessForRole, normalizeUserAccess } from '@pacs-ai/extension-core/src/access/permissions';
 
 const storage = (values: Record<string, string>) => ({
@@ -6,6 +7,8 @@ const storage = (values: Record<string, string>) => ({
 });
 const remembered = (uid: string, modalityId: string) =>
   storage({ 'pacsai.studySourceModality': JSON.stringify([[uid, modalityId]]) });
+
+jest.mock('@pacs-ai/extension-core/src/pacsAPIAxios');
 
 const modalities = {
   MHI_PACS: { aet: 'MHI_FIND', targetCStoreEnabled: false },
@@ -127,22 +130,55 @@ describe('resolveWriteDestinations (PACS-184)', () => {
     expect(found.map(d => d.modalityId)).toEqual(['ARCHIVE_STORE', 'MHI_STORE']);
   });
 
-  it('does not take the default retrieval source for the source PACS', async () => {
-    const loadLinked = jest.fn();
-    const found = await resolveWriteDestinations({
+  it.each([
+    ['one PACS', ['MHI_PACS']],
+    ['several PACS', ['ARCHIVE', 'MHI_PACS']],
+  ])('still offers every C-STORE modality after a direct link, %s', async (_, sources) => {
+    const pacs = { allowMove: false, targetCMoveEnabled: true, targetCStoreEnabled: false };
+    const receiver = { allowMove: false, targetCMoveEnabled: false, targetCStoreEnabled: true };
+    const workspace = {
+      ...Object.fromEntries(sources.map(id => [id, { ...pacs, aet: id }])),
+      ARCHIVE_STORE: { ...receiver, aet: 'ARCHIVE' },
+      MHI_STORE: { ...receiver, aet: 'MHI_STORE' },
+    };
+    const loadLinked = jest.fn(async () => ({
+      modalityId: 'MHI_STORE',
+      aet: 'MHI_STORE',
+      cStoreEnabled: true,
+    }));
+    const values = new Map<string, string>();
+    const session = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+    };
+    const offered = async () =>
+      (
+        await resolveWriteDestinations({
+          studyInstanceUID: '1.2.3',
+          loadModalities: async () => workspace,
+          loadLinked,
+          sessionStorage: session,
+          localStorage: storage({}),
+        })
+      ).map(d => d.modalityId);
+    const every = ['ARCHIVE_STORE', 'MHI_STORE'];
+    expect(await offered()).toEqual(every);
+
+    const outcome = await prepareStudyForViewer({
       studyInstanceUID: '1.2.3',
-      loadModalities: async () => ({
-        ARCHIVE: { allowMove: false, targetCMoveEnabled: true },
-        MHI_PACS: { ...modalities.MHI_PACS, allowMove: false, targetCMoveEnabled: true },
-        ARCHIVE_STORE: { ...modalities.ARCHIVE_STORE, targetCMoveEnabled: false },
-        MHI_STORE: { ...modalities.MHI_STORE, targetCMoveEnabled: false },
-      }),
-      loadLinked,
-      sessionStorage: storage({}),
+      repository: {
+        loadModalities: async () => workspace,
+        retrieveStudy: async () => [{ id: 'a', order: 0 }],
+        loadJobs: async () => [{ id: 'a', progress: 100, state: 'Success' }],
+        isStored: async () => false,
+      },
+      guessSourceUnlessUploaded: async () => new Set(),
+      sessionStorage: session,
       localStorage: storage({}),
     });
+    expect(outcome.status).toBe('open');
+    expect(await offered()).toEqual(every);
     expect(loadLinked).not.toHaveBeenCalled();
-    expect(found.map(d => d.modalityId)).toEqual(['ARCHIVE_STORE', 'MHI_STORE']);
   });
 
   it('has nowhere to write when the workspace has no C-STORE modality', async () => {

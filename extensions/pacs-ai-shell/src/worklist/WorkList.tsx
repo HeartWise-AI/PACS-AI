@@ -9,7 +9,6 @@ import { Button, Input } from '@pacs-ai/ui';
 import { modalityOptions as studyModalityFilterOptions } from './modalityOptions';
 import orthancRepository from '@pacs-ai/extension-core/src/api/orthancRepository';
 import { rememberPendingRetrieve } from '@pacs-ai/extension-inference/src/studyRefresh/progressiveRetrieve';
-import { preselectedModality } from '@pacs-ai/extension-inference/src/studyRefresh/sourceModality';
 import { Error } from '@pacs-ai/extension-core/src/api/dto';
 import { AlertContext } from '../alerts';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
@@ -531,7 +530,10 @@ function WorkList() {
       setStudyQueryId('');
     }
     const storedDICOMModality = localStorage.getItem('selectedDICOMModality');
-    const fallbackDICOMModality = preselectedModality(modalityOptions, storedDICOMModality);
+    const fallbackDICOMModality =
+      (storedDICOMModality && modalityOptions.includes(storedDICOMModality)
+        ? storedDICOMModality
+        : modalityOptions[0]) || '';
     const notificationStudyInstanceUID = searchParams.get(PROCESSING_NOTIFICATION_STUDY_PARAM);
     const tutorialSearch = isTutorialSearch(searchParams);
     const restoredViewPreferences =
@@ -634,7 +636,10 @@ function WorkList() {
     }
 
     const storedDICOMModality = localStorage.getItem('selectedDICOMModality');
-    const fallbackDICOMModality = preselectedModality(modalityOptions, storedDICOMModality);
+    const fallbackDICOMModality =
+      (storedDICOMModality && modalityOptions.includes(storedDICOMModality)
+        ? storedDICOMModality
+        : modalityOptions[0]) || '';
 
     if (notificationTransition.kind === 'leave') {
       handledNotificationStudyRef.current = null;
@@ -692,7 +697,10 @@ function WorkList() {
     handledTutorialSearchRef.current = searchParams.toString();
 
     const storedDICOMModality = localStorage.getItem('selectedDICOMModality');
-    const fallbackDICOMModality = preselectedModality(modalityOptions, storedDICOMModality);
+    const fallbackDICOMModality =
+      (storedDICOMModality && modalityOptions.includes(storedDICOMModality)
+        ? storedDICOMModality
+        : modalityOptions[0]) || '';
     const today = moment().format('YYYYMMDD');
     const restoredSearch = getFiltersFromSearchParams(
       searchParams,
