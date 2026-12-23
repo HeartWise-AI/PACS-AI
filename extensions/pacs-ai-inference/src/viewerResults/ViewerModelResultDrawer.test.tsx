@@ -52,8 +52,10 @@ jest.mock('./ViewerModelResultFeedback', () => ({
   ),
 }));
 
+const mockI18n = { language: 'en-US' };
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
+    i18n: mockI18n,
     t: (key: string, options: Record<string, unknown> = {}) => String(options.defaultValue ?? key),
   }),
 }));
@@ -587,11 +589,98 @@ describe('ViewerModelResultDrawer', () => {
       expect(onSelectRun).toHaveBeenCalledWith(autoRun);
     });
 
+    test('asks for the report in the language of the interface, again when it changes', async () => {
+      mockI18n.language = 'fr-CA';
+      try {
+        const loadReport = jest.fn((_result, language) =>
+          Promise.resolve({
+            htmlBase64: btoa(`<h1>report ${language}</h1>`),
+            contentType: 'text/html',
+          })
+        );
+        const repo = repository(loadReport);
+        await render(rerun, repo, null, [rerun, autoRun]);
+        expect(loadReport.mock.calls).toEqual([[rerun, 'fr']]);
+        expect(text(renderer!)).toContain('report fr');
+
+        const again = () =>
+          act(async () => {
+            renderer!.rerender(
+              <ViewerModelResultDrawer
+                result={rerun}
+                runs={[rerun, autoRun]}
+                onSelectRun={onSelectRun}
+                repository={repo}
+                onClose={jest.fn()}
+                onMinimize={jest.fn()}
+                onSelectView={onSelectView}
+              />
+            );
+          });
+        await again(); // same language: no new request
+        expect(loadReport).toHaveBeenCalledTimes(1);
+
+        mockI18n.language = 'en-US';
+        await again();
+        expect(loadReport.mock.calls.slice(1)).toEqual([[rerun, 'en']]);
+        expect(text(renderer!)).toContain('report en');
+        expect(text(renderer!)).not.toContain('report fr');
+      } finally {
+        mockI18n.language = 'en-US';
+      }
+    });
+
+    test('keeps the report of the current language when the previous one answers late', async () => {
+      const answers: Record<string, (report: { htmlBase64: string; contentType: string }) => void> =
+        {};
+      const loadReport = jest.fn(
+        (_result, language: string) =>
+          new Promise<{ htmlBase64: string; contentType: string }>(resolve => {
+            answers[language] = resolve;
+          })
+      );
+      const answer = (language: string) =>
+        act(async () => {
+          answers[language]({
+            htmlBase64: btoa(`<h1>report ${language}</h1>`),
+            contentType: 'text/html',
+          });
+        });
+      const repo = repository(loadReport);
+      mockI18n.language = 'fr';
+      try {
+        await render(rerun, repo, null, [rerun, autoRun]);
+        mockI18n.language = 'en-US';
+        await act(async () => {
+          renderer!.rerender(
+            <ViewerModelResultDrawer
+              result={rerun}
+              runs={[rerun, autoRun]}
+              onSelectRun={onSelectRun}
+              repository={repo}
+              onClose={jest.fn()}
+              onMinimize={jest.fn()}
+              onSelectView={onSelectView}
+            />
+          );
+        });
+        expect(loadReport.mock.calls.map(([, language]) => language)).toEqual(['fr', 'en']);
+
+        await answer('en');
+        expect(text(renderer!)).toContain('report en');
+        await answer('fr');
+        expect(text(renderer!)).toContain('report en');
+        expect(text(renderer!)).not.toContain('report fr');
+      } finally {
+        mockI18n.language = 'en-US';
+      }
+    });
+
     test('loads the report and the feedback of the run that is shown', async () => {
       const loadReport = report();
       const repo = repository(loadReport);
       await render(rerun, repo, null, [rerun, autoRun]);
-      expect(loadReport).toHaveBeenLastCalledWith(rerun);
+      expect(loadReport).toHaveBeenLastCalledWith(rerun, 'en');
       expect(
         oneByTestId(renderer!, 'viewer-model-result-feedback').getAttribute('data-run-id')
       ).toBe('run-viewer');
@@ -611,7 +700,7 @@ describe('ViewerModelResultDrawer', () => {
       });
 
       expect(loadReport).toHaveBeenCalledTimes(2);
-      expect(loadReport).toHaveBeenLastCalledWith(autoRun);
+      expect(loadReport).toHaveBeenLastCalledWith(autoRun, 'en');
       expect(
         oneByTestId(renderer!, 'viewer-model-result-feedback').getAttribute('data-run-id')
       ).toBe('run-auto');

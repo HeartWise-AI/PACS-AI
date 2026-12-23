@@ -205,19 +205,19 @@ describe('viewer results repository', () => {
       studyServiceJobId: 'job-1',
     } as ViewerModelResult;
 
-    await expect(repository.loadReport(result)).resolves.toEqual({
+    await expect(repository.loadReport(result, 'fr')).resolves.toEqual({
       htmlBase64: 'PGgxPkhpPC9oMT4=',
       contentType: 'text/html',
     });
-    await repository.loadReport({ ...result, runId: null, executionId: null });
+    await repository.loadReport({ ...result, runId: null, executionId: null }, 'en');
 
     expect(http.get).toHaveBeenNthCalledWith(
       1,
-      '/v1/inference/processing/runs/run%2F1/executions/execution-1/report'
+      '/v1/inference/processing/runs/run%2F1/executions/execution-1/report?language=fr'
     );
     expect(http.get).toHaveBeenNthCalledWith(
       2,
-      '/v1/inference/worklist/studies/1.2.3/jobs/job-1/report'
+      '/v1/inference/worklist/studies/1.2.3/jobs/job-1/report?language=en'
     );
   });
 
@@ -226,7 +226,10 @@ describe('viewer results repository', () => {
     http.get.mockRejectedValue(httpError(404, 'REPORT_NOT_AVAILABLE'));
 
     const error = await createViewerResultsRepository(http)
-      .loadReport({ studyInstanceUID: '1', runId: 'r', executionId: 'e' } as ViewerModelResult)
+      .loadReport(
+        { studyInstanceUID: '1', runId: 'r', executionId: 'e' } as ViewerModelResult,
+        'fr'
+      )
       .catch(caught => caught);
 
     expect(error).toMatchObject({ status: 404, errorCode: 'REPORT_NOT_AVAILABLE' });
@@ -242,15 +245,15 @@ describe('viewer results repository', () => {
     const repository = createViewerResultsRepository(http);
     const result = { studyInstanceUID: '1', runId: 'r', executionId: 'e' } as ViewerModelResult;
 
-    await expect(repository.loadReport(result)).rejects.toMatchObject({
+    await expect(repository.loadReport(result, 'fr')).rejects.toMatchObject({
       status: null,
       noResponse: true,
     });
-    await expect(repository.loadReport(result)).rejects.toMatchObject({
+    await expect(repository.loadReport(result, 'fr')).rejects.toMatchObject({
       status: null,
       noResponse: true,
     });
-    await expect(repository.loadReport(result)).rejects.toMatchObject({
+    await expect(repository.loadReport(result, 'fr')).rejects.toMatchObject({
       status: 503,
       noResponse: false,
     });
