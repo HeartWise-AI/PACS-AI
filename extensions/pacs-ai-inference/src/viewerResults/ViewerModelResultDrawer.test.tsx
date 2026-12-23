@@ -630,6 +630,52 @@ describe('ViewerModelResultDrawer', () => {
       }
     });
 
+    test('keeps the report of the current language when the previous one answers late', async () => {
+      const answers: Record<string, (report: { htmlBase64: string; contentType: string }) => void> =
+        {};
+      const loadReport = jest.fn(
+        (_result, language: string) =>
+          new Promise<{ htmlBase64: string; contentType: string }>(resolve => {
+            answers[language] = resolve;
+          })
+      );
+      const answer = (language: string) =>
+        act(async () => {
+          answers[language]({
+            htmlBase64: btoa(`<h1>report ${language}</h1>`),
+            contentType: 'text/html',
+          });
+        });
+      const repo = repository(loadReport);
+      mockI18n.language = 'fr';
+      try {
+        await render(rerun, repo, null, [rerun, autoRun]);
+        mockI18n.language = 'en-US';
+        await act(async () => {
+          renderer!.rerender(
+            <ViewerModelResultDrawer
+              result={rerun}
+              runs={[rerun, autoRun]}
+              onSelectRun={onSelectRun}
+              repository={repo}
+              onClose={jest.fn()}
+              onMinimize={jest.fn()}
+              onSelectView={onSelectView}
+            />
+          );
+        });
+        expect(loadReport.mock.calls.map(([, language]) => language)).toEqual(['fr', 'en']);
+
+        await answer('en');
+        expect(text(renderer!)).toContain('report en');
+        await answer('fr');
+        expect(text(renderer!)).toContain('report en');
+        expect(text(renderer!)).not.toContain('report fr');
+      } finally {
+        mockI18n.language = 'en-US';
+      }
+    });
+
     test('loads the report and the feedback of the run that is shown', async () => {
       const loadReport = report();
       const repo = repository(loadReport);
