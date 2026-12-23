@@ -1,4 +1,5 @@
 import Api from '@pacs-ai/extension-core/src/pacsAPIAxios';
+import type { ChatLanguage } from '@pacs-ai/extension-core/src/service/appLanguage';
 import type { ModelExecutionResult } from '@pacs-ai/extension-core/src/studyProcessing/types';
 import type {
   SelectedView,
@@ -40,7 +41,8 @@ export interface RunViewerModelRequest {
 
 export interface ViewerResultsRepository {
   loadLatestResults(studyInstanceUID: string): Promise<ViewerModelResult[]>;
-  loadReport(result: ViewerModelResult): Promise<ViewerModelReport>;
+  // The report in `language`. A model that has no language option draws its usual report.
+  loadReport(result: ViewerModelResult, language: ChatLanguage): Promise<ViewerModelReport>;
   // Stored result JSON of a study-service job that has no api-pacs run
   // (automatic legacy runs, study-service results such as echo-sr-measurements).
   // Optional so that older test doubles keep working.
@@ -322,7 +324,10 @@ export function createViewerResultsRepository(
         .filter((result): result is ViewerModelResult => result !== null);
     },
 
-    async loadReport(result: ViewerModelResult): Promise<ViewerModelReport> {
+    async loadReport(
+      result: ViewerModelResult,
+      language: ChatLanguage
+    ): Promise<ViewerModelReport> {
       const path =
         result.runId && result.executionId
           ? `/v1/inference/processing/runs/${encodedIdentifier(
@@ -336,7 +341,7 @@ export function createViewerResultsRepository(
 
       let body: unknown;
       try {
-        const response = await client.get<unknown>(path);
+        const response = await client.get<unknown>(`${path}?language=${language}`);
         body = unwrap(response.data);
       } catch (error: unknown) {
         throw requestError(error, 'Unable to load the model report.');

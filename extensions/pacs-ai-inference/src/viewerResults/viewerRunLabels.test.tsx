@@ -41,6 +41,7 @@ jest.mock('./ViewerModelResultFeedback', () => ({
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
+    i18n: { language: 'en-US' },
     t: (key: string, options: Record<string, unknown> = {}) => String(options.defaultValue ?? key),
   }),
 }));
