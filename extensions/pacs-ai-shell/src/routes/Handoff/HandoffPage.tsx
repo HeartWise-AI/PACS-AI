@@ -9,7 +9,11 @@ import { clearSessionIfStored } from '@pacs-ai/extension-core/src/utils/authenti
 import userRepository from '@pacs-ai/extension-core/src/api/userRepository';
 import { navigateAfterAuth } from '@pacs-ai/extension-core/src/service/userService';
 import { isSafeReturnPath } from '@pacs-ai/extension-core/src/service/policyAcceptanceSession';
-import { storedToken } from '@pacs-ai/extension-core/src/utils/sessionStore';
+import {
+  STORAGE_BLOCKED_MESSAGE,
+  isStorageBlocked,
+  storedToken,
+} from '@pacs-ai/extension-core/src/utils/sessionStore';
 
 /**
  * Sign-in handoff from CardioAgent (CA-268).
@@ -130,6 +134,7 @@ export const HandoffPage = ({ mode }: HandoffPageProps) => {
   const [message, setMessage] = useState('');
   const [accountEmail, setAccountEmail] = useState('');
   const [isLinking, setIsLinking] = useState(false);
+  const [storageBlocked] = useState(isStorageBlocked);
   const started = useRef(false);
 
   const fail = (text: string) => {
@@ -147,6 +152,10 @@ export const HandoffPage = ({ mode }: HandoffPageProps) => {
     const fragmentState = readFragmentState(window.location.hash);
     stripFragment();
 
+    if (storageBlocked) {
+      fail(t(STORAGE_BLOCKED_MESSAGE));
+      return;
+    }
     if (mode === 'handoff') {
       if (!fragmentCode) {
         fail(t('This sign-in link is not valid. Open PACS-AI again from CardioAgent.'));
@@ -299,7 +308,9 @@ export const HandoffPage = ({ mode }: HandoffPageProps) => {
             >
               {message}
             </Typography>
-            <Button onClick={() => navigate('/', { replace: true })}>{t('Go to PACS-AI')}</Button>
+            <Button onClick={() => navigate(storageBlocked ? '/login' : '/', { replace: true })}>
+              {t('Go to PACS-AI')}
+            </Button>
           </>
         )}
       </div>
@@ -311,8 +322,11 @@ export const HandoffPage = ({ mode }: HandoffPageProps) => {
 export const HandoffStart = () => {
   const { t } = useTranslation('Onboarding');
   const navigate = useNavigate();
+  const [storageBlocked] = useState(isStorageBlocked);
   const [target] = useState(() =>
-    handoffStartTarget(new URLSearchParams(window.location.search).get('to'))
+    storageBlocked
+      ? null
+      : handoffStartTarget(new URLSearchParams(window.location.search).get('to'))
   );
 
   useEffect(() => {
@@ -340,9 +354,13 @@ export const HandoffStart = () => {
               variant="body"
               role="alert"
             >
-              {t('This sign-in link is not valid. Open PACS-AI again from CardioAgent.')}
+              {storageBlocked
+                ? t(STORAGE_BLOCKED_MESSAGE)
+                : t('This sign-in link is not valid. Open PACS-AI again from CardioAgent.')}
             </Typography>
-            <Button onClick={() => navigate('/', { replace: true })}>{t('Go to PACS-AI')}</Button>
+            <Button onClick={() => navigate(storageBlocked ? '/login' : '/', { replace: true })}>
+              {t('Go to PACS-AI')}
+            </Button>
           </>
         )}
       </div>

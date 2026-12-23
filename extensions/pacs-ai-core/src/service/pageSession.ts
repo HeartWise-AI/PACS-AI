@@ -1,5 +1,6 @@
 import { dropSessionState, onAuthenticatedSessionCleared } from '../utils/authenticatedSession';
 import {
+  isStorageBlocked,
   storedExpiry,
   storedExpiryReturnTo,
   storedSuspension,
@@ -98,7 +99,18 @@ export function checkStoredSession(): void {
   // While signing out, leaving would abort the call that ends the session on the
   // server; logoutUser looks at the stored session when that is done.
   const stored = storedToken.read();
-  if (page.leaving || stored === undefined || stored === pageToken || isSigningOut()) {
+  if (page.leaving || isSigningOut()) {
+    return;
+  }
+  if (stored === undefined) {
+    // Without a session here, a page that needs one has nothing to show; the login page
+    // says that the storage is blocked. A page with a session stays.
+    if (!pageToken && !PUBLIC_PAGES.test(getPagePath())) {
+      leaveTo(getLoginURL());
+    }
+    return;
+  }
+  if (stored === pageToken) {
     return;
   }
   if (pageToken === undefined) {
@@ -150,6 +162,9 @@ export function watchStoredSession(): void {
     return;
   }
   watching = true;
+  if (isStorageBlocked()) {
+    checkStoredSession();
+  }
   window.addEventListener('storage', event => {
     // The key is null when the whole storage was cleared.
     if (event.key === storedToken.key || event.key === null) {

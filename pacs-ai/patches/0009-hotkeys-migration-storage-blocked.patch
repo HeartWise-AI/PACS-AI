@@ -1,0 +1,19 @@
+diff --git a/platform/core/src/utils/hotkeys/migrateHotkeys.ts b/platform/core/src/utils/hotkeys/migrateHotkeys.ts
+index 45eb9c08bf9750ca538f6b81a662e96cd109a5bc..964b75806836220737ef47ccefbbca6766a2b344 100644
+--- a/platform/core/src/utils/hotkeys/migrateHotkeys.ts
++++ b/platform/core/src/utils/hotkeys/migrateHotkeys.ts
+@@ -69,7 +69,13 @@ function migrateOldHotkeyDefinitions({
+   } catch (error) {
+     console.error('HotkeysManager: Error migrating hotkey definitions', error);
+ 
+-    localStorage.setItem('hotkeys-migrated', 'false');
++    // NOTE: This is a PACS change
++    // A browser that blocks storage throws here too, and the application did not start.
++    try {
++      localStorage.setItem('hotkeys-migrated', 'false');
++    } catch {
++      // nothing to migrate next time either
++    }
+   }
+ }
+ 
