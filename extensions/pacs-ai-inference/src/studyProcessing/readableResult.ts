@@ -4,8 +4,7 @@
 
 export const READABLE_RESULT_MAX_JSON_STRING_LENGTH = 200_000;
 export const READABLE_RESULT_MAX_ROWS = 200;
-// The longest summary of DeepCORO-SYNTAX has 420 characters.
-export const READABLE_RESULT_MAX_VALUE_LENGTH = 500;
+export const READABLE_RESULT_MAX_VALUE_LENGTH = 400;
 // Fewer rows than this are not worth splitting into groups.
 const MIN_ROWS_TO_GROUP = 6;
 const MAX_QUALIFIER_LENGTH = 60;

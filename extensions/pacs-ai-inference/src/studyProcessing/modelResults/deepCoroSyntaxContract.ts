@@ -146,7 +146,9 @@ const CATEGORY_SENTENCES = {
  * The stored result with the summary worded as 6.0.5 writes it. The category is the stored band,
  * the one of the badge: the model takes it before it rounds the score, so 32.96 is stored as 33.0
  * and Intermediate, and the rounded score cannot give it back. Without a known band the threshold
- * sentence is left out. Any other result is returned as it is.
+ * sentence is left out. The tables show plain text, so the <strong> tags of the summary go too;
+ * the longest one then has 393 characters, within the 400 the tables show. Any other result is
+ * returned as it is.
  */
 export function withDeepCoroSyntaxCategory(modelName: string, value: unknown): unknown {
   if (
@@ -162,10 +164,9 @@ export function withDeepCoroSyntaxCategory(modelName: string, value: unknown): u
   for (const language of ['en', 'fr'] as const) {
     const text = modelRecommendations[language];
     if (typeof text === 'string') {
-      modelRecommendations[language] = text.replace(
-        THRESHOLD_SENTENCES[language],
-        CATEGORY_SENTENCES[language][band] ?? ''
-      );
+      modelRecommendations[language] = text
+        .replace(THRESHOLD_SENTENCES[language], CATEGORY_SENTENCES[language][band] ?? '')
+        .replace(/<\/?strong>/g, '');
     }
   }
   return { ...value, modelRecommendations };
