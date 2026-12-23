@@ -547,6 +547,25 @@ describe('AI Predictions page', () => {
     expect(screen.getByTestId('location').textContent).toBe('/ai-predictions');
   });
 
+  test('when no PACS delivers the exam the row says to choose a source', async () => {
+    const retriever = fakeRetriever({
+      retrieve: jest.fn(async () => {
+        throw new ExamRetrievalError('noSource');
+      }),
+    });
+    setup({ resolver: notStoredResolver(), retriever });
+    const row = (await screen.findByText('Patient name unavailable (images removed)')).closest(
+      'tr'
+    ) as HTMLElement;
+    fireEvent.click(
+      await within(row).findByRole('button', { name: 'Retrieve from PACS and open' })
+    );
+    expect((await within(row).findByRole('alert')).textContent).toContain(
+      'Choose a DICOM modality in the study list'
+    );
+    expect(within(row).queryByRole('button', { name: 'Try the retrieval again' })).toBeNull();
+  });
+
   test("the user's own deleted upload offers to upload it again into the same exam", async () => {
     const retriever = fakeRetriever();
     const reupload = jest.fn(

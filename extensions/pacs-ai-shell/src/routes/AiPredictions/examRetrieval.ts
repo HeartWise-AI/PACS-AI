@@ -4,6 +4,7 @@
 // study is resolved, POST /v1/orthanc/modality/retrieve starts the retrieval
 // and /v1/orthanc/jobs is polled until every job completed.
 
+import uploadsRepository from '@pacs-ai/extension-core/src/api/uploadsRepository';
 import {
   pollRetrieveJobs,
   RetrieveJobsError,
@@ -11,12 +12,16 @@ import {
 } from '@pacs-ai/extension-inference/src/studyRefresh/retrieveJobs';
 import {
   rememberStudySourceModality,
-  resolveSourceModality,
+  resolveOpenSources,
   type SourceModalities,
 } from '@pacs-ai/extension-inference/src/studyRefresh/sourceModality';
 import type { StudyRefreshRepository } from '@pacs-ai/extension-inference/src/studyRefresh/useStudyRefresh';
 
-export type ExamRetrievalFailure = RetrieveJobsFailure | 'startFailed';
+export type ExamRetrievalFailure =
+  | RetrieveJobsFailure
+  | 'startFailed'
+  // Nobody chose a source and none of the workspace's PACS delivered the exam.
+  | 'noSource';
 
 export class ExamRetrievalError extends Error {
   readonly reason: ExamRetrievalFailure;
@@ -29,10 +34,14 @@ export class ExamRetrievalError extends Error {
 }
 
 export interface ExamRetriever {
-  /** The PACS source to retrieve the exam from, or null when none can be resolved. */
+  /**
+   * The PACS source to retrieve the exam from, or null when none can be
+   * resolved or the exam is an upload and nobody chose a source.
+   */
   source(studyInstanceUID: string): Promise<string | null>;
   /**
-   * Retrieves the exam into the local store. onProgress receives the
+   * Retrieves the exam into the local store; when source() had to guess, the
+   * other PACS are tried after modalityId, once each. onProgress receives the
    * percentage (null while unknown). Rejects with ExamRetrievalError.
    */
   retrieve(
@@ -47,6 +56,7 @@ export interface ExamRetrieverOptions {
   intervalMs?: number;
   timeoutMs?: number;
   wait?: (ms: number) => Promise<void>;
+  loadUploadedStudyUIDs?: () => Promise<ReadonlySet<string>>;
   sessionStorage?: Pick<Storage, 'getItem' | 'setItem'> | null;
   localStorage?: Pick<Storage, 'getItem'> | null;
 }
@@ -66,36 +76,70 @@ export function createExamRetriever(
     }
     return modalities;
   };
+  const loadUploads = options.loadUploadedStudyUIDs ?? uploadsRepository.GetUploadedStudyUIDs;
+  let uploads: Promise<ReadonlySet<string>> | null = null;
+  const loadUploaded = () => {
+    if (!uploads) {
+      uploads = loadUploads();
+      uploads.catch(() => {
+        uploads = null;
+      });
+    }
+    return uploads;
+  };
+  // The sources of the exams nobody chose a source for.
+  const guesses = new Map<string, string[]>();
+
+  const retrieveFrom: ExamRetriever['retrieve'] = async (
+    studyInstanceUID,
+    modalityId,
+    onProgress,
+    isCancelled
+  ) => {
+    let jobIds: string[];
+    try {
+      jobIds = await repository.retrieveStudy({ modalityId, studyInstanceUID });
+    } catch (error: unknown) {
+      throw new ExamRetrievalError('startFailed');
+    }
+    try {
+      return await pollRetrieveJobs({
+        jobIds,
+        loadJobs: repository.loadJobs,
+        onProgress: summary => onProgress(summary.total ? summary.averageProgress : null),
+        ...(isCancelled ? { isCancelled } : {}),
+        ...(options.intervalMs !== undefined ? { intervalMs: options.intervalMs } : {}),
+        ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+        ...(options.wait ? { wait: options.wait } : {}),
+      });
+    } catch (error: unknown) {
+      throw new ExamRetrievalError(error instanceof RetrieveJobsError ? error.reason : 'failed');
+    }
+  };
 
   return {
     async source(studyInstanceUID) {
-      const resolved = await resolveSourceModality({
+      guesses.delete(studyInstanceUID);
+      const { modalityIds, guessed } = await resolveOpenSources({
         studyInstanceUID,
         loadModalities,
         ...(options.sessionStorage !== undefined ? { sessionStorage: options.sessionStorage } : {}),
         ...(options.localStorage !== undefined ? { localStorage: options.localStorage } : {}),
       });
-      return resolved?.modalityId ?? null;
+      if (guessed && modalityIds.length) {
+        // A PACS that has an upload would make it the whole workspace's.
+        if ((await loadUploaded()).has(studyInstanceUID)) {
+          return null;
+        }
+        guesses.set(studyInstanceUID, modalityIds);
+      }
+      return modalityIds[0] ?? null;
     },
     async retrieve(studyInstanceUID, modalityId, onProgress, isCancelled) {
-      let jobIds: string[];
-      try {
-        jobIds = await repository.retrieveStudy({ modalityId, studyInstanceUID });
-      } catch (error: unknown) {
-        throw new ExamRetrievalError('startFailed');
-      }
-      try {
-        const completed = await pollRetrieveJobs({
-          jobIds,
-          loadJobs: repository.loadJobs,
-          onProgress: summary => onProgress(summary.total ? summary.averageProgress : null),
-          ...(isCancelled ? { isCancelled } : {}),
-          ...(options.intervalMs !== undefined ? { intervalMs: options.intervalMs } : {}),
-          ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
-          ...(options.wait ? { wait: options.wait } : {}),
-        });
-        // Without jobs nothing shows that this PACS has the study.
-        if (completed && jobIds.length) {
+      const guessed = guesses.get(studyInstanceUID);
+      if (!guessed) {
+        const completed = await retrieveFrom(studyInstanceUID, modalityId, onProgress, isCancelled);
+        if (completed) {
           // The viewer's "Refresh study from PACS" then knows the source.
           rememberStudySourceModality(
             studyInstanceUID,
@@ -104,9 +148,27 @@ export function createExamRetriever(
           );
         }
         return completed;
-      } catch (error: unknown) {
-        throw new ExamRetrievalError(error instanceof RetrieveJobsError ? error.reason : 'failed');
       }
+      for (const id of guessed) {
+        if (isCancelled?.()) {
+          return false;
+        }
+        let failure: unknown = null;
+        const completed = await retrieveFrom(studyInstanceUID, id, onProgress, isCancelled).catch(
+          (error: unknown) => {
+            failure = error;
+            return false;
+          }
+        );
+        if (!failure) {
+          return completed;
+        }
+        const { reason } = failure as ExamRetrievalError;
+        if (reason !== 'startFailed' && reason !== 'failed') {
+          throw failure;
+        }
+      }
+      throw new ExamRetrievalError('noSource');
     },
   };
 }
