@@ -79,7 +79,7 @@ describe('AI predictions exam retrieval', () => {
       const onlyOnB = guessing({
         retrieveStudy: jest.fn(async ({ modalityId }) => {
           if (modalityId !== 'B') {
-            throw new Error('404');
+            throw { errorCode: 'MISSING_RECORD' };
           }
           return ['job-1'];
         }),
@@ -89,12 +89,30 @@ describe('AI predictions exam retrieval', () => {
       expect(onlyOnB.asked()).toEqual(['A', 'B']);
       expect(onlyOnB.session.getItem(STUDY_SOURCE_MODALITY_STORAGE_KEY)).toBeNull();
 
-      const nowhere = guessing({ retrieveStudy: jest.fn().mockRejectedValue(new Error('404')) });
+      const nowhere = guessing({
+        retrieveStudy: jest.fn().mockRejectedValue({ errorCode: 'MISSING_RECORD' }),
+      });
       await nowhere.retriever.source(STUDY);
       await expect(nowhere.retriever.retrieve(STUDY, 'A', () => undefined)).rejects.toMatchObject({
         reason: 'noSource',
       });
       expect(nowhere.asked()).toEqual(['A', 'B']);
+    });
+
+    test.each([
+      ['a request timeout', new Error('timeout of 300000ms exceeded')],
+      ['a server error', { errorCode: 'ORTHANC_ERROR' }],
+      ['an expired session', { errorCode: 'UNAUTHORIZED_ACCESS' }],
+    ])('stops at %s, and can be tried again', async (_, error) => {
+      const { retriever, asked } = guessing({
+        retrieveStudy: jest.fn().mockRejectedValueOnce(error).mockResolvedValue(['job-1']),
+      });
+      await retriever.source(STUDY);
+      await expect(retriever.retrieve(STUDY, 'A', () => undefined)).rejects.toMatchObject({
+        reason: 'startFailed',
+      });
+      expect(asked()).toEqual(['A']);
+      expect(await retriever.retrieve(STUDY, 'A', () => undefined)).toBe(true);
     });
 
     test('has no source for an upload, or while uploads cannot be read', async () => {

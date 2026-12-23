@@ -422,8 +422,9 @@ describe('an exam nobody recorded or selected a source for', () => {
   const storeOnly = { allowMove: false, targetCMoveEnabled: false };
   const job = [{ id: 'a', order: 0 }];
   const done = [{ id: 'a', progress: 100, state: 'Success' }];
+  // The API's answer when the PACS does not have the exam.
   const refuse = async () => {
-    throw new Error('404');
+    throw { success: false, errorCode: 'MISSING_RECORD' };
   };
 
   async function open(
@@ -472,6 +473,33 @@ describe('an exam nobody recorded or selected a source for', () => {
       asked: ['B', 'C'],
       recorded: null,
     });
+  });
+
+  it.each([
+    ['a request timeout', new Error('timeout of 300000ms exceeded')],
+    ['a server error', { success: false, errorCode: 'ORTHANC_ERROR' }],
+    ['an expired session', { success: false, errorCode: 'UNAUTHORIZED_ACCESS' }],
+  ])('stops at %s: a failed retrieval, not a missing source', async (_, error) => {
+    const retrieveStudy = jest.fn().mockRejectedValue(error);
+    expect(await open({ retrieveStudy })).toEqual({
+      outcome: { status: 'failed', reason: 'retrieveFailed' },
+      asked: ['B'],
+      recorded: null,
+    });
+    // Also after a PACS that does not have the exam.
+    const second = jest.fn().mockImplementationOnce(refuse).mockRejectedValue(error);
+    expect((await open({ retrieveStudy: second })).outcome).toEqual({
+      status: 'failed',
+      reason: 'retrieveFailed',
+    });
+  });
+
+  it('stops when a started retrieval fails: that PACS has the exam', async () => {
+    const failed = await open({
+      loadJobs: jest.fn(async () => [{ id: 'a', progress: 20, state: 'Failure' }]),
+    });
+    expect(failed.outcome).toEqual({ status: 'failed', reason: 'retrieveFailed' });
+    expect(failed.asked).toEqual(['B']);
   });
 
   it('is not asked of the next PACS after a timeout or when the page is left', async () => {

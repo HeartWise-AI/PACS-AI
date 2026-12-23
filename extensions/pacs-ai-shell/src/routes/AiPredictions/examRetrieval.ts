@@ -10,6 +10,7 @@ import {
   RetrieveJobsError,
   type RetrieveJobsFailure,
 } from '@pacs-ai/extension-inference/src/studyRefresh/retrieveJobs';
+import { isNotOnPacs } from '@pacs-ai/extension-inference/src/studyRefresh/openStudyRetrieve';
 import {
   rememberStudySourceModality,
   resolveOpenSources,
@@ -20,7 +21,9 @@ import type { StudyRefreshRepository } from '@pacs-ai/extension-inference/src/st
 export type ExamRetrievalFailure =
   | RetrieveJobsFailure
   | 'startFailed'
-  // Nobody chose a source and none of the workspace's PACS delivered the exam.
+  // The PACS does not have the exam.
+  | 'notFound'
+  // Nobody chose a source and none of the workspace's PACS has the exam.
   | 'noSource';
 
 export class ExamRetrievalError extends Error {
@@ -41,7 +44,7 @@ export interface ExamRetriever {
   source(studyInstanceUID: string): Promise<string | null>;
   /**
    * Retrieves the exam into the local store; when source() had to guess, the
-   * other PACS are tried after modalityId, once each. onProgress receives the
+   * other PACS are tried after modalityId, once each, while the exam is not found. onProgress receives the
    * percentage (null while unknown). Rejects with ExamRetrievalError.
    */
   retrieve(
@@ -100,7 +103,7 @@ export function createExamRetriever(
     try {
       jobIds = await repository.retrieveStudy({ modalityId, studyInstanceUID });
     } catch (error: unknown) {
-      throw new ExamRetrievalError('startFailed');
+      throw new ExamRetrievalError(isNotOnPacs(error) ? 'notFound' : 'startFailed');
     }
     try {
       return await pollRetrieveJobs({
@@ -163,8 +166,8 @@ export function createExamRetriever(
         if (!failure) {
           return completed;
         }
-        const { reason } = failure as ExamRetrievalError;
-        if (reason !== 'startFailed' && reason !== 'failed') {
+        // Any other failure says nothing about where the exam is.
+        if ((failure as ExamRetrievalError).reason !== 'notFound') {
           throw failure;
         }
       }

@@ -115,8 +115,13 @@ export function createOpenStudyRepository(
   };
 }
 
+/** True when a refused retrieve means that the PACS does not have the study. */
+export function isNotOnPacs(error: unknown): boolean {
+  return (error as { errorCode?: string } | null)?.errorCode === APIErrorCode.MISSING_RECORD;
+}
+
 export type OpenStudyFailure =
-  // No PACS source to retrieve from (or none of the guessed ones delivered it),
+  // No PACS source to retrieve from (or none of the guessed ones has it),
   // and the local store does not have it.
   | 'noSource'
   // The PACS refused or could not be reached, and the local store does not have it.
@@ -269,8 +274,16 @@ export async function prepareStudyForViewer({
     return isCancelled() ? { status: 'cancelled' } : { status: 'failed', reason: 'unavailable' };
   }
   for (const modalityId of sources.modalityIds) {
-    const outcome = await retrieveFromSource(modalityId, attemptOptions);
-    if (outcome.status !== 'failed' || outcome.reason !== 'retrieveFailed') {
+    let notFound = false;
+    const outcome = await retrieveFromSource(modalityId, {
+      ...attemptOptions,
+      onNotFound: () => {
+        notFound = true;
+      },
+    });
+    // Any other failure says nothing about where the exam is, and a request
+    // that timed out may still start its retrieval: the pass ends there.
+    if (outcome.status !== 'failed' || !notFound) {
       return outcome;
     }
   }
@@ -293,6 +306,8 @@ interface RetrieveAttemptOptions
     >
   > {
   onProgress?: PrepareStudyOptions['onProgress'];
+  // The PACS answered that it does not have the study.
+  onNotFound?: () => void;
   storedFallback: (
     reason: OpenStudyFailure,
     remainingJobIds?: string[]
@@ -313,12 +328,16 @@ async function retrieveFromSource(
     now,
     openOnFirstSeries,
     storedFallback,
+    onNotFound,
   }: RetrieveAttemptOptions
 ): Promise<OpenStudyOutcome> {
   let jobs: RetrieveJobRef[];
   try {
     jobs = await repository.retrieveStudy({ modalityId, studyInstanceUID });
   } catch (error: unknown) {
+    if (isNotOnPacs(error)) {
+      onNotFound?.();
+    }
     return storedFallback('retrieveFailed');
   }
   if (isCancelled()) {
