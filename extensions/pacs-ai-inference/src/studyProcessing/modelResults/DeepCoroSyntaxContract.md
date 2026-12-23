@@ -10,4 +10,4 @@ future payloads fall back to the generic renderer.
 
 Version 6 has no dedicated renderer. Its stored summary is shown in the readable tables, where the
 threshold sentence of 6.0.0 to 6.0.4 is replaced by the category sentence of 6.0.5, from the stored
-band. The raw data stays as stored.
+band, and the `<strong>` tags are left out. The raw data stays as stored.

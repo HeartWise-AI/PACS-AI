@@ -205,13 +205,33 @@ describe('ModelResultRenderer', () => {
       );
 
       const shown = getByTestId('readable-model-result').textContent ?? '';
-      expect(shown).toContain(`(${band}).</strong> ${en} `);
-      expect(shown).toContain(`(${band}).</strong> ${fr} `);
-      expect(shown).not.toMatch(/operating threshold|seuil/);
+      expect(shown).toContain(`(${band}). ${en} `);
+      expect(shown).toContain(`(${band}). ${fr} `);
+      expect(shown).not.toMatch(/operating threshold|seuil|<.?strong>/);
       // The raw data is the stored result.
       expect(getByTestId('readable-model-result-raw').textContent).toContain('operating threshold');
     }
   );
+
+  test('keeps the long text and the tags of another model without a renderer as before', () => {
+    const long = `Synthetic ECG diagnosis ${'x'.repeat(426)}`;
+    const { getByTestId } = render(
+      <ModelResultRenderer
+        result={{
+          ...modelExecutionResultFixtures.available,
+          modelName: 'DeepECG-CLIP-DINOv3',
+          modelVersion: '1.4.0',
+          result: { diagnosis: long, modelRecommendations: { en: '<strong>Short.</strong>' } },
+        }}
+      />
+    );
+
+    expect(long).toHaveLength(450);
+    const shown = getByTestId('readable-model-result').textContent ?? '';
+    expect(shown).not.toContain('Synthetic ECG diagnosis');
+    expect(shown).toContain('<strong>Short.</strong>');
+    expect(getByTestId('readable-model-result-raw').textContent).toContain(long);
+  });
 
   test('renders a valid DeepCORO-SYNTAX payload with the custom component', () => {
     const { container } = render(
