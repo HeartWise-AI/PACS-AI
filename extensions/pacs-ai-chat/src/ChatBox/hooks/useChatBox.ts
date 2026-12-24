@@ -1,11 +1,14 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import orchestratorRepository from '@pacs-ai/extension-core/src/api/orchestratorRepository';
-import type { ChatThreadSummary } from '@pacs-ai/extension-core/src/api/orchestratorDTO';
+import type {
+  ChatProgressResponse,
+  ChatThreadSummary,
+} from '@pacs-ai/extension-core/src/api/orchestratorDTO';
 import type { ChatActivity, ChatCitation, Message, ModalityData } from '../types';
 import type { ChatFeedbackEntry } from './useChatFeedback';
 import { chatResponseLanguage } from '@pacs-ai/extension-core/src/service/appLanguage';
 import { toCitations } from '../utils/citations';
-import { historyToFeedback, historyToMessages } from '../utils/chatHistory';
+import { answerTo, historyToFeedback, historyToMessages } from '../utils/chatHistory';
 import { lastQuestion, repliedElsewhere } from '../utils/questionCard';
 import type { QuestionAnswer } from '../utils/questionCard';
 import { openStudyMetadata } from '../utils/getOpenStudyContext';
@@ -121,14 +124,20 @@ export interface RestoredChat {
   feedback: Record<string, ChatFeedbackEntry>;
 }
 
-/** Whether the chat backend is writing an answer in the thread; null when it cannot tell. */
-async function turnRunning(threadId: string): Promise<boolean | null> {
+/** The chat backend's state of the thread's latest turn; null when it cannot tell. */
+async function readTurn(threadId: string): Promise<ChatProgressResponse | null> {
   try {
-    const response = await orchestratorRepository.GetChatProgress({ threadId });
-    return !!response.data?.active;
+    const { data } = await orchestratorRepository.GetChatProgress({ threadId });
+    return data || null;
   } catch (_error) {
     return null;
   }
+}
+
+/** Whether the chat backend is writing an answer in the thread; null when it cannot tell. */
+async function turnRunning(threadId: string): Promise<boolean | null> {
+  const turn = await readTurn(threadId);
+  return turn && !!turn.active;
 }
 
 /** The stored chat, or null when it cannot be read. */
@@ -198,6 +207,40 @@ async function postMessage(request: ChatRequest, current: () => boolean) {
   throw { ...second.refused, ...refusal, questionWaiting: running === false };
 }
 
+// A restored chat whose last message has no answer: its turn may still run in the chat
+// backend (page reloaded meanwhile). GET .../chat/progress tells, and says "done" for 15 s
+// after the turn, which ends shortly before its answer is stored: the stored chat is then
+// read a few times.
+export const ANSWER_READ_DELAYS_MS = [1000, 2000, 3000, 4000, 5000];
+// "idle" from the start: no turn ran lately (an old question, or the backend restarted).
+export const ANSWER_IDLE_DELAYS_MS = [2000];
+// Without a turn state, or while the stored chat cannot be read: tried again, the last
+// delay repeated, for as long as a turn may last (cardio-agent CHAT_TURN_TIMEOUT_SECONDS,
+// 480 s) and a minute more.
+export const ANSWER_BLIND_DELAYS_MS = [3000, 6000, 12000, 24000, 45000];
+export const ANSWER_BLIND_MAX_MS = 9 * 60 * 1000;
+// The chat backend forgets a turn 15 minutes after it started.
+export const ANSWER_WAIT_MAX_MS = 15 * 60 * 1000;
+
+/** Delay between two looks at a running turn: every second at first, then less often. */
+export function turnPollDelay(waitedMs: number): number {
+  if (waitedMs < 30_000) {
+    return PROGRESS_POLL_INTERVAL_MS;
+  }
+  return waitedMs < 120_000 ? 2000 : 5000;
+}
+
+/** The last question of a restored chat, stored without an answer. */
+export interface UnansweredQuestion {
+  threadId: string;
+  question: Message;
+  // waiting: followed until its answer is stored; checking: looked up once more before it is
+  // sent again; expired: no answer came, "Try again" is offered.
+  phase: 'waiting' | 'checking' | 'expired';
+  // The stored chat could not be read: whether the answer came is not known.
+  unreadable?: boolean;
+}
+
 // Earlier threads listed for the open study.
 export const CHAT_HISTORY_LIMIT = 20;
 
@@ -264,6 +307,11 @@ interface UseChatBoxReturn {
   refreshThreads: () => Promise<ChatThreadSummary[] | null>;
   // Open a stored thread and continue it; resolves false when it could not be loaded.
   openThread: (threadId: string) => Promise<boolean>;
+  // The question of the restored chat that has no answer yet, null when there is none.
+  unanswered: UnansweredQuestion | null;
+  // "Try again" on that question: true when it must be sent again, false when its
+  // answer has come meanwhile, is still being written, or cannot be looked up.
+  retryUnanswered: () => Promise<boolean>;
 }
 
 /**
@@ -296,7 +344,9 @@ export function useChatBox(
   messagesLength: number,
   getOpenStudy?: () => OpenStudyContext | null,
   // Without it the chat box never restores a stored thread (always a new one).
-  onRestore?: (restored: RestoredChat) => void
+  onRestore?: (restored: RestoredChat) => void,
+  // The answer to an unanswered question of the restored chat has been stored.
+  onAnswer?: (question: Message, answer: Message) => void
 ): UseChatBoxReturn {
   const [threadId, setThreadId] = useState<string | null>(null);
   const [threadCreationPending, setThreadCreationPending] = useState(false);
@@ -330,6 +380,11 @@ export function useChatBox(
   const listSeq = useRef(0);
   const [threadsLoading, setThreadsLoading] = useState(false);
   const threadIdRef = useRef<string | null>(null);
+  const [unanswered, setUnanswered] = useState<UnansweredQuestion | null>(null);
+  const unansweredRef = useRef(unanswered);
+  unansweredRef.current = unanswered;
+  const onAnswerRef = useRef(onAnswer);
+  onAnswerRef.current = onAnswer;
   // Bumped by every message sent and by every chat change (New chat, a thread
   // opened): the answer of an older message no longer updates the chat box.
   const turnSeq = useRef(0);
@@ -566,10 +621,14 @@ export function useChatBox(
       if (!response?.success || !response.data || !isMounted.current || token !== chatSeq.current) {
         return false;
       }
-      onRestoreRef.current?.({
-        messages: historyToMessages(response.data),
-        feedback: historyToFeedback(response.data),
-      });
+      const messages = historyToMessages(response.data);
+      onRestoreRef.current?.({ messages, feedback: historyToFeedback(response.data) });
+      const last = messages[messages.length - 1];
+      setUnanswered(
+        last?.sender === 'user'
+          ? { threadId: storedThreadId, question: last, phase: 'waiting' }
+          : null
+      );
       setErrorDetails('');
       setIsLoading(false);
       setThreadId(storedThreadId);
@@ -838,6 +897,124 @@ export function useChatBox(
 
   threadIdRef.current = threadId;
 
+  /** Shows the answer to an unanswered question if it is stored by now. */
+  const showStoredAnswer = useCallback(
+    async (
+      target: UnansweredQuestion,
+      current: () => boolean
+    ): Promise<'shown' | 'missing' | 'unreadable'> => {
+      const storedChat = await readStoredChat(target.threadId);
+      if (!storedChat) {
+        return 'unreadable';
+      }
+      const answer = answerTo(storedChat.messages, target.question.id);
+      if (!answer || !current()) {
+        return 'missing';
+      }
+      setUnanswered(null);
+      onAnswerRef.current?.(target.question, answer);
+      return 'shown';
+    },
+    []
+  );
+
+  // Follows the turn of the unanswered question until its answer is stored. Paused while
+  // a new message is in flight or the chat is closed; ended by New chat or another thread.
+  useEffect(() => {
+    if (
+      !isOpen ||
+      isProcessing ||
+      unanswered?.phase !== 'waiting' ||
+      unanswered.threadId !== threadId
+    ) {
+      return undefined;
+    }
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const since = Date.now();
+    let turnSeen = false;
+    let idleReads = 0;
+    let blindReads = 0;
+    let blindSince = 0;
+    const check = async () => {
+      const turn = await readTurn(unanswered.threadId);
+      if (!live) {
+        return;
+      }
+      let delay: number | undefined;
+      let unreadable = false;
+      if (turn?.active) {
+        turnSeen = true;
+        idleReads = 0;
+        blindReads = 0;
+        setProgress(toActivity(turn) || null);
+        delay = turnPollDelay(Date.now() - since);
+      } else {
+        const result = await showStoredAnswer(unanswered, () => live);
+        if (!live || result === 'shown') {
+          return;
+        }
+        unreadable = result === 'unreadable';
+        if (turn && turn.status !== 'idle') {
+          turnSeen = true;
+        }
+        if (turn && !unreadable) {
+          blindReads = 0;
+          delay = (turnSeen ? ANSWER_READ_DELAYS_MS : ANSWER_IDLE_DELAYS_MS)[idleReads++];
+        } else {
+          if (blindReads === 0) {
+            blindSince = Date.now();
+          }
+          if (Date.now() - blindSince < ANSWER_BLIND_MAX_MS) {
+            const step = Math.min(blindReads++, ANSWER_BLIND_DELAYS_MS.length - 1);
+            delay = ANSWER_BLIND_DELAYS_MS[step];
+          }
+        }
+      }
+      if (delay === undefined || Date.now() - since > ANSWER_WAIT_MAX_MS) {
+        setUnanswered({ ...unanswered, phase: 'expired', unreadable });
+        return;
+      }
+      timer = setTimeout(check, delay);
+    };
+    check();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      // The steps shown were those of this turn.
+      setProgress(null);
+    };
+  }, [isOpen, isProcessing, unanswered, threadId, showStoredAnswer]);
+
+  const retryUnanswered = useCallback(async () => {
+    const target = unansweredRef.current;
+    if (target?.phase !== 'expired') {
+      return false;
+    }
+    const checking: UnansweredQuestion = { ...target, phase: 'checking' };
+    setUnanswered(checking);
+    const current = () => isMounted.current && unansweredRef.current === checking;
+    const running = await turnRunning(target.threadId);
+    if (!current()) {
+      return false;
+    }
+    if (running) {
+      setUnanswered({ ...target, phase: 'waiting' });
+      return false;
+    }
+    const result = await showStoredAnswer(target, current);
+    if (!current() || result === 'shown') {
+      return false;
+    }
+    if (result === 'unreadable') {
+      // The answer may be stored: asking again could answer twice.
+      setUnanswered({ ...target, unreadable: true });
+      return false;
+    }
+    setUnanswered(null);
+    return true;
+  }, [showStoredAnswer]);
+
   // Reset thread creation pending when threadId is set
   useEffect(() => {
     if (threadId) {
@@ -862,6 +1039,7 @@ export function useChatBox(
   const resetThread = useCallback(() => {
     chatSeq.current += 1;
     releaseTurn();
+    setUnanswered(null);
     clearThreadRetry();
     threadAttempts.current = 0;
     setThreadUnavailable(false);
@@ -891,5 +1069,7 @@ export function useChatBox(
     threadsLoading,
     refreshThreads,
     openThread,
+    unanswered,
+    retryUnanswered,
   };
 }

@@ -39,6 +39,12 @@ export function historyToMessages(history: ChatThreadHistory): Message[] {
     });
 }
 
+/** The answer stored right after a question, if any. */
+export function answerTo(stored: Message[], questionId: string): Message | undefined {
+  const next = stored[stored.findIndex(message => message.id === questionId) + 1];
+  return next?.sender === 'assistant' ? next : undefined;
+}
+
 /**
  * The signed-in user's votes on a thread, keyed like the chat box keys them
  * (a restored answer's id is its stored id). A restored vote never asks for

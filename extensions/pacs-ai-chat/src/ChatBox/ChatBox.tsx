@@ -1,4 +1,4 @@
-import React, { useRef, useCallback, useState } from 'react';
+import React, { useRef, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
 import SelectSeriesModal from '../seriesSelection/SelectSeriesModal';
@@ -56,8 +56,24 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     [onMessagesChange]
   );
 
+  // An answer stored after the chat was restored goes right after its question.
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const [lateAnswerId, setLateAnswerId] = useState<string | null>(null);
+  const handleAnswer = useCallback(
+    (question: Message, answer: Message) => {
+      const current = messagesRef.current;
+      const at = current.findIndex(message => message.id === question.id);
+      if (at >= 0 && !current.some(message => message.id === answer.id)) {
+        onMessagesChange([...current.slice(0, at + 1), answer, ...current.slice(at + 1)]);
+        setLateAnswerId(answer.id);
+      }
+    },
+    [onMessagesChange]
+  );
+
   // Custom hooks
-  const chat = useChatBox(isOpen, messages.length, getOpenStudy, handleRestore);
+  const chat = useChatBox(isOpen, messages.length, getOpenStudy, handleRestore, handleAnswer);
   // Thumbs up/down on answers, saved in the chat backend (PACS-448).
   const chatFeedback = useChatFeedback(chat.threadId);
   restoreFeedback.current = chatFeedback.restore;
@@ -273,8 +289,55 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       t,
     ]
   );
-  const send =
-    chat.isProcessing || chat.historyLoading || !chat.threadId ? undefined : handleSubmit;
+  const handleSubmitRef = useRef(handleSubmit);
+  handleSubmitRef.current = handleSubmit;
+
+  // Under the unanswered question of a restored chat: the progress of its turn or, when no
+  // answer came, "Try again". Never part of the chat's messages.
+  const { unanswered } = chat;
+  const turnStartedAt = chat.progress?.started_at;
+  const shownMessages = useMemo(() => {
+    const at = messages.findIndex(message => message.id === unanswered?.question.id);
+    if (!unanswered || at < 0 || chat.isProcessing) {
+      return messages;
+    }
+    const { question, phase, unreadable } = unanswered;
+    const expired = phase === 'expired';
+    if (expired && messages.slice(at + 1).some(message => !message.reportId)) {
+      return messages; // the chat went on without that answer
+    }
+    const status: Message = {
+      id: `${question.id}-unanswered`,
+      sender: 'assistant',
+      ...(expired
+        ? {
+            text: t(unreadable ? 'AnswerUnknown' : 'AnswerNotReceived'),
+            timestamp: new Date(),
+            status: 'error' as const,
+            retryText: question.text,
+            replyStored: true,
+          }
+        : {
+            text: '',
+            timestamp: turnStartedAt ? new Date(turnStartedAt) : question.timestamp,
+            isThinking: true,
+          }),
+    };
+    return [...messages.slice(0, at + 1), status, ...messages.slice(at + 1)];
+  }, [messages, unanswered, turnStartedAt, chat.isProcessing, t]);
+
+  // For screen readers: the answer came, or none did.
+  const noAnswer = shownMessages.find(
+    message => message.id === `${unanswered?.question.id}-unanswered` && !message.isThinking
+  );
+  const lateAnswerShown = messages.some(message => message.id === lateAnswerId);
+  const announcement = noAnswer ? noAnswer.text : lateAnswerShown ? t('AnswerArrived') : '';
+
+  // While "Try again" looks for the answer, a typed message waits: it would be mixed up with
+  // the answer found or the question sent again.
+  const busy =
+    chat.isProcessing || chat.historyLoading || !chat.threadId || unanswered?.phase === 'checking';
+  const send = busy ? undefined : handleSubmit;
 
   const focusInput = () =>
     chatboxRef.current?.querySelector<HTMLElement>('[data-cy="chat-input"]')?.focus();
@@ -313,6 +376,19 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     ((message: string, mark?: QuestionAnswer) => {
       focusInput();
       return send(message, mark);
+    });
+
+  // The unanswered question is sent again only if its answer has not come meanwhile.
+  const retryMessage =
+    sendFromButton &&
+    (async (message: string, mark?: QuestionAnswer) => {
+      if (mark || unanswered?.phase !== 'expired' || message !== unanswered.question.text) {
+        return sendFromButton(message, mark);
+      }
+      focusInput();
+      if (await chat.retryUnanswered()) {
+        await handleSubmitRef.current(message);
+      }
     });
 
   // A typed message is held while a question waits: bring its card into view.
@@ -491,7 +567,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           />
 
           <MessageList
-            messages={messages}
+            messages={shownMessages}
             isLoading={chat.isLoading}
             errorDetails={chat.errorDetails}
             progress={chat.progress}
@@ -499,14 +575,23 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             messageFeedback={chatFeedback.feedback}
             onFeedback={chatFeedback.toggle}
             onFeedbackDetails={chatFeedback.saveDetails}
-            onRetryMessage={sendFromButton}
+            onRetryMessage={retryMessage}
             onQuestionReply={sendFromButton}
             renderReport={renderReport}
           />
 
+          <div
+            className="sr-only"
+            role="status"
+            aria-live="polite"
+            data-cy="chat-announcement"
+          >
+            {announcement}
+          </div>
+
           <InputArea
             onSubmit={handleSubmit}
-            disabled={chat.isProcessing || chat.historyLoading || !chat.threadId}
+            disabled={busy}
             isProcessing={chat.isProcessing}
             threadId={chat.threadId}
             threadCreationPending={chat.threadCreationPending}
@@ -516,6 +601,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
               reportTemplatesEnabled() &&
               !chat.isProcessing &&
               !chat.historyLoading &&
+              unanswered?.phase !== 'checking' &&
               !lastQuestion(messages)?.open
                 ? startReport
                 : undefined
