@@ -5,7 +5,9 @@
  * other `document`/`window` key listeners) must never react to keys typed in a
  * chat field. Mousetrap already ignores inputs and textareas, but other
  * listeners do not, so key events whose target is an editable field inside the
- * chat box are stopped before they leave it. Keys on the chat's buttons, and
+ * chat box are stopped before they leave it. So are Enter and Space on the chat's
+ * buttons and links: the viewer binds both keys and prevents their default, so the
+ * button would do nothing and the image would change. Other keys on the buttons, and
  * the chat toggle shortcut (Ctrl+/), still propagate.
  */
 
@@ -41,6 +43,15 @@ export function isEditableTarget(target: EventTarget | null | undefined): boolea
   return editable === '' || editable === 'true' || el.getAttribute?.('role') === 'textbox';
 }
 
+/** Enter or Space on a control these keys activate (a button, a link, a "details" heading). */
+export function isActivationKey(target: EventTarget | null | undefined, key: string): boolean {
+  return (
+    (key === 'Enter' || key === ' ') &&
+    typeof (target as Element)?.closest === 'function' &&
+    !!(target as Element).closest('button, a[href], summary, input, [role="button"]')
+  );
+}
+
 /** Ctrl+/ (or Cmd+/) toggles the chat from anywhere, the chat input included. */
 export function isChatToggleShortcut(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey'>) {
   return (event.ctrlKey || event.metaKey) && event.key === '/';
@@ -51,13 +62,16 @@ type AnyKeyboardEvent =
   | { nativeEvent: KeyboardEvent; stopPropagation: () => void; target: EventTarget | null };
 
 /**
- * Stops a key event typed in an editable chat field from reaching the viewer's
- * document/window listeners. Returns true when the event was stopped.
+ * Stops a key event typed in an editable chat field, or activating a chat button,
+ * from reaching the viewer's document/window listeners. Returns true when the event was stopped.
  */
 export function isolateChatKeyEvent(event: AnyKeyboardEvent): boolean {
   const native: KeyboardEvent = 'nativeEvent' in event ? event.nativeEvent : event;
   const target = (native.composedPath?.()[0] as EventTarget) || native.target || event.target;
-  if (!isEditableTarget(target) || isChatToggleShortcut(native)) {
+  if (
+    isChatToggleShortcut(native) ||
+    !(isEditableTarget(target) || isActivationKey(target, native.key))
+  ) {
     return false;
   }
   event.stopPropagation();

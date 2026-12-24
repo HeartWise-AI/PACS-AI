@@ -152,6 +152,17 @@ export const chatBoxStyles = `
     font-size: 0.875rem;
     line-height: 1.5;
   }
+  /* A plain bubble keeps the line breaks of its text; the breaks between
+     Markdown blocks are not text and would show as empty lines. */
+  .whitespace-pre-wrap > .markdown-content {
+    white-space: normal;
+  }
+  .whitespace-pre-wrap > .markdown-content p {
+    white-space: pre-wrap;
+  }
+  .markdown-content > :last-child {
+    margin-bottom: 0;
+  }
   .markdown-content h1,
   .markdown-content h2,
   .markdown-content h3,

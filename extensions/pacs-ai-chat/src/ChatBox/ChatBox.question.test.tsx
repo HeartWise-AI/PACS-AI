@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import HotkeysManager from '@ohif/core/src/classes/HotkeysManager';
 import orchestratorRepository from '@pacs-ai/extension-core/src/api/orchestratorRepository';
 import ChatBox from './ChatBox';
 import { chatBoxLocales, setTestLocale } from './testUtils/chatBoxTranslation';
@@ -358,5 +359,126 @@ describe('a refused or failed message', () => {
     answers('Fresh answer.');
     await type('Hello');
     expect(sent()[1]).toMatchObject({ threadId: 'thread-2', message: 'Hello' });
+  });
+});
+
+describe('the keyboard', () => {
+  // The viewer's real hotkeys, bound on document: Space resets the image, Enter and "i" act on it too.
+  const runCommand = jest.fn();
+  let hotkeys: any;
+  beforeEach(() => {
+    runCommand.mockReset();
+    hotkeys = new HotkeysManager({ runCommand } as any, {} as any);
+    hotkeys.setDefaultHotKeys([
+      { commandName: 'resetViewport', keys: ['space'] },
+      { commandName: 'acceptTracking', keys: ['enter'] },
+      { commandName: 'invertViewport', keys: ['i'] },
+    ]);
+  });
+  afterEach(() => hotkeys.destroy());
+
+  /** Presses a key; false when a listener prevented the button's own action. */
+  const pressKey = (target: Element, key: string, keyCode: number) =>
+    fireEvent.keyDown(target, { key, keyCode, which: keyCode });
+
+  it('uses Enter and Space on the card and header buttons, not on the image', async () => {
+    await openChat();
+    await press('Dyspnea');
+    const buttons = [
+      ...['Dyspnea', 'Send answers', 'Skip', 'Add Series', 'New chat', 'Close chat'].map(button),
+      screen.getAllByRole('button', { name: 'Other…' })[0],
+      document.querySelector('[data-cy="chat-history-button"]')!,
+    ];
+    for (const target of buttons) {
+      expect(pressKey(target, 'Enter', 13)).toBe(true);
+      expect(pressKey(target, ' ', 32)).toBe(true);
+    }
+    expect(runCommand).not.toHaveBeenCalled();
+    // Outside the chat both keys still reach the viewer.
+    pressKey(document.body, ' ', 32);
+    expect(runCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['Send answers', 'Skip'])('returns to the text field after %s', async name => {
+    await openChat();
+    await press('Dyspnea');
+    button(name).focus();
+    answers('Understood.');
+    await press(name);
+    expect(document.activeElement).toBe(input());
+  });
+});
+
+describe('a reply the backend already has', () => {
+  const reply = 'Answers to your questions:\n- Presentation: Dyspnea';
+  const timesOut = () => repository.CreateMessage.mockRejectedValueOnce('<html>504</html>');
+
+  it('is not sent again after a gateway timeout: the stored answer is shown', async () => {
+    await openChat();
+    await press('Dyspnea');
+    timesOut();
+    await press('Send answers');
+
+    // The backend is still writing: the reply is stored, its answer is not.
+    stored(['assistant', asking('q-1')], ['user', reply]);
+    await press('Try again');
+    expect(sent()).toHaveLength(1);
+    expect(document.body.textContent).toContain('still being written');
+    expect(card()?.dataset.open).toBe('false');
+
+    stored(['assistant', asking('q-1')], ['user', reply], ['assistant', 'Updated reading.']);
+    await press('Try again');
+    expect(sent()).toHaveLength(1);
+    expect(document.body.textContent).toContain('Updated reading.');
+    expect(card()?.dataset.open).toBe('false');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('is not sent from a tab whose question was answered in another one', async () => {
+    await openChat();
+    stored(['assistant', asking('q-1')], ['user', reply], ['assistant', 'Updated reading.']);
+    await press('Chest pain At rest');
+    await press('Send answers');
+    expect(sent()).toEqual([]);
+    expect(card()?.dataset.open).toBe('false');
+    expect(document.body.textContent).toContain('Updated reading.');
+    // The chat goes on.
+    answers('Next answer.');
+    await type('Next question');
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('gives way to a newer question asked in another tab', async () => {
+    await openChat();
+    stored(['assistant', asking('q-1')], ['user', reply], ['assistant', asking('q-2')]);
+    await press('Skip');
+    expect(sent()).toEqual([]);
+    const cards = [...document.querySelectorAll<HTMLElement>('[data-cy="chat-question-card"]')];
+    expect(cards.map(item => item.dataset.open)).toEqual(['false', 'true']);
+  });
+
+  it.each([
+    'This answer was interrupted before it finished (the connection was closed). Ask again.',
+    'Cette réponse a été interrompue avant la fin (connexion fermée). Reposez la question.',
+  ])('is sent again when its turn was interrupted: %s', async interrupted => {
+    await openChat();
+    timesOut();
+    await press('Skip');
+    stored(['assistant', asking('q-1')], ['user', 'skip'], ['assistant', interrupted]);
+    answers('Understood.');
+    await press('Try again');
+    expect(sent()).toHaveLength(2);
+  });
+
+  it('can be made again after a turn that failed, also in a reopened chat', async () => {
+    stored(['assistant', asking('q-1')], ['user', reply], ['assistant', 'Server error.']);
+    await openChat();
+    refuses();
+    refuses();
+    await type('Next question');
+    answers('Understood.');
+    await press('Skip');
+    expect(sent()).toHaveLength(3);
+    expect(sent()[2].metadata.question_answer).toEqual({ question_id: 'q-1', skipped: true });
   });
 });

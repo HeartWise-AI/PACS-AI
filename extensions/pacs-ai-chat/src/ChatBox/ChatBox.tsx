@@ -26,6 +26,9 @@ import { chatBoxStyles } from './ChatBox.styles';
 import { isolateChatKeyEvent } from './utils/keyboardIsolation';
 import type { ChatBoxProps, Message, ModalityData } from './types';
 
+const STILL_WRITING =
+  'The previous answer in this chat is still being written. Wait for it, or start a new chat.';
+
 const ChatBox: React.FC<ChatBoxProps> = ({
   servicesManager,
   isOpen,
@@ -114,12 +117,38 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           savedInput,
           series.selectedSeries,
           studyContext,
-          mark
+          mark,
+          messages
         );
 
         // The user started a new chat (or opened another one) meanwhile: this
         // answer stays stored in its own thread and is not shown here.
         if (responseData?.superseded) {
+          return;
+        }
+
+        // The question already has a reply: nothing was sent, the stored chat is shown.
+        if (responseData?.storedChat) {
+          const { messages: storedMessages, feedback } = responseData.storedChat;
+          restoreFeedback.current(feedback);
+          const answerPending = storedMessages[storedMessages.length - 1]?.sender === 'user';
+          onMessagesChange(
+            answerPending
+              ? [
+                  ...storedMessages,
+                  {
+                    id: thinkingId,
+                    text: STILL_WRITING,
+                    sender: 'assistant',
+                    timestamp: new Date(),
+                    status: 'error',
+                    retryText: savedInput,
+                    retryAnswer: mark,
+                    replyStored: true,
+                  },
+                ]
+              : storedMessages
+          );
           return;
         }
 
@@ -185,8 +214,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           // A reply refused too: this chat service is too old to receive it.
           errorText = t(mark && !storedChat ? 'QuestionRefused' : 'QuestionWaiting');
         } else if (error?.errorCode === CHAT_TURN_IN_PROGRESS) {
-          errorText =
-            'The previous answer in this chat is still being written. Wait for it, or start a new chat.';
+          errorText = STILL_WRITING;
         } else {
           let errorMessage = 'Unknown error';
           if (error.message) {
@@ -236,6 +264,15 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   );
   const send =
     chat.isProcessing || chat.historyLoading || !chat.threadId ? undefined : handleSubmit;
+
+  // Send, Skip and Try again leave the screen with the click. The focus goes to the text
+  // field: left on the page, the next keys typed would act on the image.
+  const sendFromButton =
+    send &&
+    ((message: string, mark?: QuestionAnswer) => {
+      chatboxRef.current?.querySelector<HTMLElement>('[data-cy="chat-input"]')?.focus();
+      return send(message, mark);
+    });
 
   // A typed message is held while a question waits: bring its card into view.
   const showQuestion = () =>
@@ -421,8 +458,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             messageFeedback={chatFeedback.feedback}
             onFeedback={chatFeedback.toggle}
             onFeedbackDetails={chatFeedback.saveDetails}
-            onRetryMessage={send}
-            onQuestionReply={send}
+            onRetryMessage={sendFromButton}
+            onQuestionReply={sendFromButton}
           />
 
           <InputArea

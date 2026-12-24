@@ -6,7 +6,7 @@ import type { ChatFeedbackEntry } from './useChatFeedback';
 import { chatResponseLanguage } from '@pacs-ai/extension-core/src/service/appLanguage';
 import { toCitations } from '../utils/citations';
 import { historyToFeedback, historyToMessages } from '../utils/chatHistory';
-import { lastQuestion } from '../utils/questionCard';
+import { lastQuestion, repliedElsewhere } from '../utils/questionCard';
 import type { QuestionAnswer } from '../utils/questionCard';
 import { openStudyMetadata } from '../utils/getOpenStudyContext';
 import type { OpenStudyContext } from '../utils/getOpenStudyContext';
@@ -36,6 +36,8 @@ interface SendMessageResponse {
   // for good) while this answer was running: the answer stays stored in its own
   // thread and must not be shown in the current chat.
   superseded?: boolean;
+  // Set when a reply was not sent, because its question already has one: the stored chat.
+  storedChat?: RestoredChat;
 }
 
 // Creating a thread is retried with exponential backoff and jitter while the
@@ -239,8 +241,9 @@ interface UseChatBoxReturn {
     message: string,
     selectedSeries: string[],
     studyContext?: Record<string, string>,
-    // Only for a reply made on a question card.
-    questionAnswer?: QuestionAnswer
+    // Only for a reply made on a question card, with the messages shown in the chat box.
+    questionAnswer?: QuestionAnswer,
+    shown?: Message[]
   ) => Promise<SendMessageResponse>;
   uploadDicomPayload: (
     threadId: string,
@@ -607,7 +610,8 @@ export function useChatBox(
       message: string,
       selectedSeries: string[],
       studyContext?: Record<string, string>,
-      questionAnswer?: QuestionAnswer
+      questionAnswer?: QuestionAnswer,
+      shown: Message[] = []
     ): Promise<SendMessageResponse> => {
       const turn = ++turnSeq.current;
       // Still the chat on screen: not replaced by New chat or another thread, not unmounted.
@@ -618,6 +622,19 @@ export function useChatBox(
         setIsProcessing(true);
         setProgress(null);
         startProgressPolling(currentThreadId);
+
+        if (questionAnswer) {
+          const storedChat = await readStoredChat(currentThreadId);
+          if (!current()) {
+            return { content: '', role: 'assistant', thread_id: currentThreadId, superseded: true };
+          }
+          if (
+            storedChat &&
+            repliedElsewhere(shown, storedChat.messages, questionAnswer.question_id)
+          ) {
+            return { content: '', role: 'assistant', thread_id: currentThreadId, storedChat };
+          }
+        }
 
         // The app language (top bar) is the default for an unmarked question; the
         // backend still answers a question in the language it is written in.

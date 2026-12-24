@@ -89,6 +89,8 @@ export interface Message {
   retryAnswer?: QuestionAnswer;
   // The chat backend refused a message because the last question of the chat waits for a reply.
   questionWaiting?: boolean;
+  // The reply above is stored in the chat backend, which is still writing its answer.
+  replyStored?: boolean;
 }
 
 // Interface for the initial series selection prop for the modal

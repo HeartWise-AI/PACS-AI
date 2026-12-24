@@ -94,6 +94,8 @@ export function readQuestionCard(answer: string | null | undefined): QuestionCar
   return found;
 }
 
+const failed = (answer?: Message) => answer?.status === 'error' && !answer.replyStored;
+
 /**
  * The last question asked in a chat, and whether it still waits for a reply.
  * A reply that failed (not sent, or its turn ended in an error) leaves it open, and a
@@ -107,7 +109,7 @@ export function lastQuestion(messages: Message[]): { id: string; open: boolean }
       messages.slice(i + 1).forEach((message, j, later) => {
         if (message.questionWaiting) {
           open = true;
-        } else if (message.sender === 'user' && later[j + 1]?.status !== 'error') {
+        } else if (message.sender === 'user' && !failed(later[j + 1])) {
           open = false;
         }
       });
@@ -115,6 +117,35 @@ export function lastQuestion(messages: Message[]): { id: string; open: boolean }
     }
   }
   return null;
+}
+
+// The answer the chat backend stores for a turn whose client went away (chats.py,
+// cancelled_message), as after a gateway timeout: its question still waits. The stored
+// chat has no other sign of it. Not recognised, the turn counts as answered.
+const INTERRUPTED = /^(This answer was interrupted before|Cette réponse a été interrompue avant)/;
+
+/** How many replies made after a question the chat backend is known to have stored. */
+function storedReplies(messages: Message[], questionId: string): number {
+  const asked = messages.map(message => readQuestionCard(message.text)?.id).lastIndexOf(questionId);
+  return messages.slice(asked + 1).filter((message, i, later) => {
+    const answer = later[i + 1];
+    const notStored = answer?.status === 'error' && !answer.backendMessageId;
+    return message.sender === 'user' && !notStored && !INTERRUPTED.test(answer?.text ?? '');
+  }).length;
+}
+
+/**
+ * Whether a question was replied to without this chat box knowing it: in another tab, or
+ * by its own reply whose answer was lost (gateway timeout). The backend would take one
+ * more reply as an ordinary message. A stored reply already shown here does not count:
+ * its turn failed, or the backend has since refused a message because of the question.
+ */
+export function repliedElsewhere(shown: Message[], stored: Message[], questionId: string): boolean {
+  const last = lastQuestion(stored);
+  return (
+    !!last &&
+    (last.id !== questionId || storedReplies(stored, questionId) > storedReplies(shown, questionId))
+  );
 }
 
 export const isAnswered = (response?: QuestionResponse): boolean =>
