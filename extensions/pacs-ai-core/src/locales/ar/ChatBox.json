@@ -96,6 +96,7 @@
   "AnswerLanguageNoReason": "لغة الإجابة: {{language}}",
   "RetryQuestion": "أعد المحاولة",
   "AnswerStillWriting": "لا تزال الإجابة السابقة في هذه المحادثة قيد الكتابة. انتظرها أو ابدأ محادثة جديدة.",
+  "AnswerNotReceived": "لم تصل أي إجابة عن هذه الرسالة: من المرجّح أنها توقفت قبل اكتمالها. أعد المحاولة.",
   "QuestionTitle": "أسئلة لك",
   "QuestionOther": "أخرى…",
   "QuestionOtherAnswer": "أخرى: {{value}}",
