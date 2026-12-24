@@ -588,6 +588,16 @@ describe('the report card', () => {
     expect(card().querySelector('[data-cy="chat-report-newer-run"]')?.textContent).toMatch(en);
   });
 
+  it('writes the rule and its date as one sentence', async () => {
+    const report = clone(coro.filled);
+    const [vessels] = report.sections.find(({ id }) => id === 'conclusion').sentences;
+    vessels.source.completedAt = '2026-12-22T15:04:00Z';
+    vessels.sources = [vessels.source];
+    templates.Render.mockResolvedValue(report);
+    await start();
+    expect(card().textContent).toMatch(/toujours nommé, résultat du 22/);
+  });
+
   it('confirms the language on screen only', async () => {
     await toCard();
     fireEvent.click(button('Tout confirmer'));

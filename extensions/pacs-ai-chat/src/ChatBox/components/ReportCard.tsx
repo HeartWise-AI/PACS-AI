@@ -56,7 +56,8 @@ function origin(source: SentenceSource, language: ReportLanguage, words: Words) 
   const name = {
     model: [source.modelName, source.modelVersion].filter(Boolean).join(' '),
     measured: words('MeasuredEcho'),
-    rule: [words('SourceRule'), inLanguage(source.rule, language)]
+    // The rule is a sentence of its own; here the date follows it.
+    rule: [words('SourceRule'), inLanguage(source.rule, language).replace(/\.$/, '')]
       .filter(Boolean)
       .join(labelSeparator(language)),
     question: words('SourceAnswer'),

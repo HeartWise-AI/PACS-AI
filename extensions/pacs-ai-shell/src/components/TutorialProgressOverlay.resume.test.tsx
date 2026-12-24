@@ -118,4 +118,23 @@ describe('TutorialProgressOverlay resuming the run-inference tour in the viewer'
       metadata: { tutorialProgressStep: 3 },
     });
   });
+
+  it('stays off the report template pages, where it covered the button that creates a template', async () => {
+    mockLocation.pathname = '/studies';
+    await act(async () => root.render(<TutorialProgressOverlay />));
+    await flush();
+    await act(async () => mockResolveMetadata({ data: { tutorialProgressStep: 0 } }));
+    await flush();
+    expect(container.querySelector('.tutorial-overlay-container')).not.toBeNull();
+
+    for (const pathname of ['/report-templates', '/report-templates/t1']) {
+      mockLocation.pathname = pathname;
+      await act(async () => root.render(<TutorialProgressOverlay key={pathname} />));
+      await flush();
+      await act(async () => mockResolveMetadata({ data: { tutorialProgressStep: 0 } }));
+      await flush();
+      expect(container.querySelector('.tutorial-overlay-container')).toBeNull();
+    }
+    mockLocation.pathname = '/viewer';
+  });
 });
