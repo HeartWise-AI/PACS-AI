@@ -143,6 +143,15 @@ workflow files (`playwright.yml` disabled, `codespell.yml.disabled`).
 How the migration was done and its results: `docs/ohif-upgrade/PLAN.md` and
 `docs/ohif-upgrade/STATUS.md`.
 
+## License
+
+- Code: MIT. OHIF's copyright notice is in [LICENSE](../LICENSE).
+- HeartWise documentation (this file, `pacs-ai/docs/`, `docs/agents/`, `docs/ohif-upgrade/`): Copyright (c) 2024-2026
+  HeartWise-AI, [CC BY-NC 4.0](LICENSE-CC-BY-NC-4.0.txt). Non-commercial use with attribution; commercial use
+  requires written permission from HeartWise-AI (<https://heartwise.ai>).
+
+Details, and why the code is still MIT: [NOTICE.md](NOTICE.md).
+
 ## Support
 
 Maintained with ❤️ by [Nuxify](https://nuxify.tech) & [HeartWise](https://heartwise.ai)
