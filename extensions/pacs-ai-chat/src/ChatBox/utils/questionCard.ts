@@ -41,7 +41,7 @@ export interface QuestionResponse {
   other: string | null;
 }
 
-const CARD_BLOCK = /```cardio-card[ \t]*\n([\s\S]*?)\n```/g;
+const CARD_FENCE = '```cardio-card';
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
@@ -73,14 +73,12 @@ function toQuestion(value: any, index: number): CardQuestion | null {
  * so the card must still offer Skip.
  */
 export function readQuestionCard(answer: string | null | undefined): QuestionCardData | null {
-  if (!answer || !answer.includes('```cardio-card')) {
-    return null;
-  }
   let found: QuestionCardData | null = null;
-  for (const block of answer.matchAll(CARD_BLOCK)) {
+  // Cut on the fences: each piece after the first starts with a card's JSON.
+  for (const piece of (answer ?? '').split(CARD_FENCE).slice(1)) {
     let card: any;
     try {
-      card = JSON.parse(block[1]);
+      card = JSON.parse(piece.split('\n```', 1)[0]);
     } catch {
       continue;
     }
