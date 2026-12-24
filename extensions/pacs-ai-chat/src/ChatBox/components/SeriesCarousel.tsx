@@ -23,7 +23,7 @@ export const SeriesCarousel: React.FC<SeriesCarouselProps> = ({
   goToNextPage,
   onRemoveSeries,
 }) => {
-  const { t } = useTranslation();
+  const { t } = useTranslation('ChatBox');
 
   if (selectedSeries.length === 0) {
     return null;
@@ -35,14 +35,14 @@ export const SeriesCarousel: React.FC<SeriesCarouselProps> = ({
   return (
     <div className="series-carousel">
       <div className="series-carousel-title">
-        {t('Selected Series')} ({selectedSeries.length})
+        {t('SeriesSelected', { count: selectedSeries.length })}
       </div>
       <div className="series-carousel-container">
         <button
           className="series-carousel-button"
           onClick={goToPrevPage}
           disabled={carouselPage === 0}
-          aria-label="Previous series"
+          aria-label={t('SeriesPrevious')}
         >
           <svg
             className="h-4 w-4"
@@ -72,7 +72,7 @@ export const SeriesCarousel: React.FC<SeriesCarouselProps> = ({
                 <button
                   className="series-thumbnail-remove"
                   onClick={() => onRemoveSeries(series.SeriesInstanceUID)}
-                  aria-label="Remove series"
+                  aria-label={t('SeriesRemove', { number: series.seriesNumber })}
                 >
                   <svg
                     className="h-3 w-3"
@@ -91,7 +91,7 @@ export const SeriesCarousel: React.FC<SeriesCarouselProps> = ({
                 {series.imageSrc ? (
                   <img
                     src={series.imageSrc}
-                    alt={`Series ${series.seriesNumber}`}
+                    alt={t('SeriesNumber', { number: series.seriesNumber })}
                     loading="lazy"
                   />
                 ) : (
@@ -99,7 +99,7 @@ export const SeriesCarousel: React.FC<SeriesCarouselProps> = ({
                     <div className="flex flex-col items-center justify-center">
                       <span className="text-sm font-bold text-[#C8F469]">{series.modality}</span>
                       <span className="mt-1 text-xs text-white opacity-70">
-                        Series {series.seriesNumber}
+                        {t('SeriesNumber', { number: series.seriesNumber })}
                       </span>
                     </div>
                   </div>
@@ -108,9 +108,7 @@ export const SeriesCarousel: React.FC<SeriesCarouselProps> = ({
               </div>
             ))
           ) : (
-            <div className="series-placeholder">
-              {t('No series selected. Click the "+" button to add series to the conversation.')}
-            </div>
+            <div className="series-placeholder">{t('SeriesNone')}</div>
           )}
         </div>
 
@@ -118,7 +116,7 @@ export const SeriesCarousel: React.FC<SeriesCarouselProps> = ({
           className="series-carousel-button"
           onClick={goToNextPage}
           disabled={carouselPage >= maxPage || selectedSeriesDetails.length <= seriesPerPage}
-          aria-label="Next series"
+          aria-label={t('SeriesNext')}
         >
           <svg
             className="h-4 w-4"

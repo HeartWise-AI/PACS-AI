@@ -119,5 +119,14 @@
   "ChatRetryStart": "Erneut versuchen",
   "ChatInput": "Nachricht schreiben…",
   "ChatInputBusy": "Wird verarbeitet…",
-  "ChatInputSend": "Senden"
+  "ChatInputSend": "Senden",
+  "ChatResize": "Zum Ändern der Größe ziehen",
+  "ChatToggle": "Chat öffnen oder schließen (Ctrl+/)",
+  "SeriesSelected": "Ausgewählte Serien ({{count}})",
+  "SeriesPrevious": "Vorherige Serien",
+  "SeriesNext": "Nächste Serien",
+  "SeriesRemove": "Serie {{number}} entfernen",
+  "SeriesNumber": "Serie {{number}}",
+  "TableScrolls": "Tabelle, seitlich scrollbar",
+  "SeriesNone": "Keine Serie ausgewählt. Mit der Schaltfläche „+“ fügen Sie Serien zum Gespräch hinzu."
 }

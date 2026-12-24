@@ -119,5 +119,14 @@
   "ChatRetryStart": "أعد المحاولة",
   "ChatInput": "اكتب رسالتك…",
   "ChatInputBusy": "جارٍ المعالجة…",
-  "ChatInputSend": "إرسال"
+  "ChatInputSend": "إرسال",
+  "ChatResize": "اسحب لتغيير الحجم",
+  "ChatToggle": "فتح المحادثة أو إغلاقها (Ctrl+/)",
+  "SeriesSelected": "السلاسل المحددة ({{count}})",
+  "SeriesPrevious": "السلاسل السابقة",
+  "SeriesNext": "السلاسل التالية",
+  "SeriesRemove": "إزالة السلسلة {{number}}",
+  "SeriesNumber": "السلسلة {{number}}",
+  "TableScrolls": "جدول قابل للتمرير أفقيًا",
+  "SeriesNone": "لم يتم تحديد أي سلسلة. استخدم الزر «+» لإضافة سلاسل إلى المحادثة."
 }

@@ -1,4 +1,8 @@
 export const chatBoxStyles = `
+  /* While the chat is open, the tutorial card (z-index 999) stays under it: it covered the buttons of the chat. */
+  .tutorial-overlay-container {
+    z-index: 40 !important;
+  }
   @keyframes thinking-dots {
     0%, 20% {
       opacity: 0.2;
@@ -657,9 +661,9 @@ export const chatBoxStyles = `
     height: auto;
     clip-path: none;
   }
-  /* In sight at any time: the value beside it is not of the last run. */
+  /* In sight at any time: the values of this model are not of its last run. */
   .chat-report-newer-run {
-    grid-column: 2;
+    margin-top: 0.5rem;
     font-size: 0.75rem;
     color: #FBBF24;
   }

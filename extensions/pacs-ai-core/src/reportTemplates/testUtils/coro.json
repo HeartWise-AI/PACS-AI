@@ -338,8 +338,8 @@
        "en": "Left main"
       },
       "text": {
-       "fr": "significatif ~50 %",
-       "en": "significant ~50%"
+       "fr": "sévère ~50 %",
+       "en": "severe ~50%"
       },
       "state": "written",
       "source": {
@@ -537,8 +537,8 @@
        "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA",
        "rule": {
-        "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
-        "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+        "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 45 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+        "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 45% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
        },
        "derivedFrom": [
         "deepcoro-jepa.vessel.left-main",
@@ -555,8 +555,8 @@
         "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA",
         "rule": {
-         "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
-         "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+         "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 45 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+         "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 45% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
         },
         "derivedFrom": [
          "deepcoro-jepa.vessel.left-main",
@@ -574,8 +574,8 @@
        "en": "Estimated SYNTAX score (left + right)"
       },
       "text": {
-       "fr": "élevé (≥ 33). Cette somme n'a pas été évaluée par rapport au score de référence",
-       "en": "high (≥ 33). This sum has not been evaluated against the reference score"
+       "fr": "élevé (≥ 33) ; dépistage d'un score de 23 ou plus : positif (seuil 16,98). Cette somme n'a pas été évaluée par rapport au score de référence",
+       "en": "high (≥ 33); screening for a score of 23 or more: positive (cut-off 16.98). This sum has not been evaluated against the reference score"
       },
       "state": "written",
       "source": {
@@ -840,8 +840,8 @@
        "en": "Left main"
       },
       "text": {
-       "fr": "significatif ~50 %",
-       "en": "significant ~50%"
+       "fr": "sévère ~50 %",
+       "en": "severe ~50%"
       },
       "state": "written",
       "source": {
@@ -1039,8 +1039,8 @@
        "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA",
        "rule": {
-        "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
-        "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+        "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 45 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+        "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 45% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
        },
        "derivedFrom": [
         "deepcoro-jepa.vessel.left-main",
@@ -1057,8 +1057,8 @@
         "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA",
         "rule": {
-         "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
-         "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+         "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 45 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+         "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 45% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
         },
         "derivedFrom": [
          "deepcoro-jepa.vessel.left-main",
@@ -1076,8 +1076,8 @@
        "en": "Estimated SYNTAX score (left + right)"
       },
       "text": {
-       "fr": "élevé (≥ 33). Cette somme n'a pas été évaluée par rapport au score de référence",
-       "en": "high (≥ 33). This sum has not been evaluated against the reference score"
+       "fr": "élevé (≥ 33) ; dépistage d'un score de 23 ou plus : positif (seuil 16,98). Cette somme n'a pas été évaluée par rapport au score de référence",
+       "en": "high (≥ 33); screening for a score of 23 or more: positive (cut-off 16.98). This sum has not been evaluated against the reference score"
       },
       "state": "written",
       "source": {
@@ -1399,8 +1399,8 @@
        "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA",
        "rule": {
-        "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
-        "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+        "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 45 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+        "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 45% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
        },
        "derivedFrom": [
         "deepcoro-jepa.vessel.left-main",
@@ -1417,8 +1417,8 @@
         "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA",
         "rule": {
-         "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
-         "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+         "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 45 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+         "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 45% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
         },
         "derivedFrom": [
          "deepcoro-jepa.vessel.left-main",

@@ -119,5 +119,14 @@
   "ChatRetryStart": "Réessayer",
   "ChatInput": "Écrivez votre message…",
   "ChatInputBusy": "Réponse en cours…",
-  "ChatInputSend": "Envoyer"
+  "ChatInputSend": "Envoyer",
+  "ChatResize": "Glisser pour redimensionner",
+  "ChatToggle": "Ouvrir ou fermer la conversation (Ctrl+/)",
+  "SeriesSelected": "Séries choisies ({{count}})",
+  "SeriesPrevious": "Séries précédentes",
+  "SeriesNext": "Séries suivantes",
+  "SeriesRemove": "Retirer la série {{number}}",
+  "SeriesNumber": "Série {{number}}",
+  "TableScrolls": "Tableau, défile sur le côté",
+  "SeriesNone": "Aucune série choisie. Le bouton « + » ajoute des séries à la conversation."
 }

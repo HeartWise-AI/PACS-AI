@@ -6,6 +6,7 @@ import {
   otherLanguage,
   plainReport,
   reportBlocks,
+  type ReportBlock,
   type ReportLine,
 } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
 import type {
@@ -36,8 +37,8 @@ interface ReportCardProps {
   onButtonLeaves: () => void;
 }
 
-/** "20 déc. 2026, 10:04", or nothing for a date that cannot be read. */
-function resultDate(completedAt: string | undefined, language: ReportLanguage) {
+/** "20 déc. 2026, 10:04" (or the day alone), or nothing for a date that cannot be read. */
+function resultDate(completedAt: string | undefined, language: ReportLanguage, dayOnly = false) {
   const date = new Date(completedAt ?? '');
   return Number.isNaN(date.getTime())
     ? ''
@@ -46,8 +47,7 @@ function resultDate(completedAt: string | undefined, language: ReportLanguage) {
           year: 'numeric',
           month: 'short',
           day: 'numeric',
-          hour: 'numeric',
-          minute: '2-digit',
+          ...(dayOnly ? {} : { hour: 'numeric', minute: '2-digit' }),
         })
         .replace(/\s/g, '\u00a0');
 }
@@ -71,17 +71,50 @@ function origin(source: SentenceSource, language: ReportLanguage, words: Words) 
 
 const NEWER_RUN = { failed: 'NewerRunFailed', running: 'NewerRunRunning' };
 
-/** The results of a line are not of the last run: what became of it, and when. */
-function newerRuns({ edited, sentence }: ReportLine, language: ReportLanguage, words: Words) {
-  const sources = sentence.sources?.length ? sentence.sources : [sentence.source];
-  const notes = sources.flatMap(({ newerRun }) => {
-    if (edited || !newerRun) {
+/** The model runs behind the lines of the report, also behind those the user edited. */
+const modelSources = (blocks: ReportBlock[], keep: (line: ReportLine) => boolean = () => true) =>
+  blocks
+    .flatMap(block => block.lines)
+    .filter(keep)
+    .flatMap(({ sentence }) => (sentence.sources?.length ? sentence.sources : [sentence.source]))
+    .filter(({ kind, modelName }) => modelName && (kind === 'model' || kind === 'rule'));
+
+/**
+ * The values of a model are not of its last run: of which day they are, and what became of
+ * the newer run. Once per model; shown on the card and copied with the text.
+ */
+function newerRuns(blocks: ReportBlock[], language: ReportLanguage, words: Words) {
+  const notes = modelSources(blocks).flatMap(source => {
+    const { newerRun, modelName, modelVersion, completedAt } = source;
+    if (!newerRun) {
       return [];
     }
-    const date = resultDate(newerRun.completedAt || newerRun.startedAt, language);
-    return [words(NEWER_RUN[newerRun.status] ?? 'NewerRunNotFinished') + (date && ` (${date})`)];
+    const values = resultDate(completedAt, language, true);
+    const newer = [
+      newerRun.modelVersion !== modelVersion && newerRun.modelVersion,
+      resultDate(newerRun.completedAt || newerRun.startedAt, language, true),
+    ].filter(Boolean);
+    const said = [
+      values && words('ValuesOf', { date: values }),
+      words(NEWER_RUN[newerRun.status] ?? 'NewerRunNotFinished') +
+        (newer.length ? ` (${newer.join(', ')})` : ''),
+    ];
+    const separator = language === 'fr' ? ' ; ' : '; ';
+    return [`${modelName}${labelSeparator(language)}${said.filter(Boolean).join(separator)}.`];
   });
   return [...new Set(notes)];
+}
+
+/** "Valeurs proposées par IA : DeepCORO-JEPA 2.2.10 (22 déc. 2026), ...", for the copied text. */
+function proposedByAI(blocks: ReportBlock[], language: ReportLanguage, words: Words) {
+  const runs = modelSources(blocks, line => line.sentence.state !== 'not_assessed').map(source => {
+    const date = resultDate(source.completedAt, language, true);
+    const name = [source.modelName, source.modelVersion].filter(Boolean).join(' ');
+    return date ? `${name} (${date})` : name;
+  });
+  return runs.length
+    ? `${words('ProposedByAI')}${labelSeparator(language)}${[...new Set(runs)].join(', ')}.`
+    : '';
 }
 
 /** Where a line comes from, and of which day its results are, in one short line. */
@@ -213,6 +246,8 @@ function ReportCardContent({
   const leftOutNote =
     leftOut.length > 0 ? [words('LeftOut'), leftOut.join(', ')].join(labelSeparator(language)) : '';
 
+  const newerRunNotes = newerRuns(blocks, language, words);
+
   // What holds the confirmation: a line with an open question, or one that no line shows.
   const said = report.sections.flatMap(section =>
     section.sentences.flatMap(sentence => sentence.sources.map(source => source.question))
@@ -254,7 +289,9 @@ function ReportCardContent({
       await navigator.clipboard.writeText(
         plainReport(report, edits, language, {
           before: confirmed ? '' : words('DraftCopy'),
-          after: leftOutNote,
+          after: [leftOutNote, newerRunNotes.join('\n'), proposedByAI(blocks, language, words)]
+            .filter(Boolean)
+            .join('\n\n'),
         })
       );
       setCopied('Copied');
@@ -286,6 +323,15 @@ function ReportCardContent({
           </button>
         )}
       </header>
+      {newerRunNotes.map(note => (
+        <p
+          key={note}
+          className="chat-report-newer-run"
+          data-cy="chat-report-newer-run"
+        >
+          {unbroken(note)}
+        </p>
+      ))}
       {blocks.map(block => (
         <div
           key={block.id}
@@ -333,16 +379,6 @@ function ReportCardContent({
                       <span>{unbroken(line.text)}</span>
                     </div>
                   )}
-                  {!editing &&
-                    newerRuns(line, language, words).map(note => (
-                      <small
-                        key={note}
-                        className="chat-report-newer-run"
-                        data-cy="chat-report-newer-run"
-                      >
-                        {note}
-                      </small>
-                    ))}
                   {!editing && (
                     <small className="chat-report-source">
                       {sourceLine(line, language, words)}

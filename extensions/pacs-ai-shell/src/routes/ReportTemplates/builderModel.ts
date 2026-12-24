@@ -224,8 +224,16 @@ export function libraryEntries(library: ElementLibrary, examType: string): Libra
     )
     .flatMap(model => model.elements)
     .filter(element => !element.deprecated);
-  return [
-    ...library.concepts.map(concept => ({
+  // A subject that no model of the exam type gives comes after the elements that they give.
+  const given = new Set(
+    library.models
+      .filter(model => model.modalities.includes(examType))
+      .flatMap(model => model.elements.map(element => element.id))
+  );
+  const ofExamType = (concept: ElementLibrary['concepts'][number]) =>
+    concept.sources.some(source => given.has(source));
+  const subjects = (concepts: ElementLibrary['concepts']) =>
+    concepts.map(concept => ({
       id: concept.id,
       label: concept.label,
       tab: 'models' as const,
@@ -245,7 +253,9 @@ export function libraryEntries(library: ElementLibrary, examType: string): Libra
         .filter(([, evidence]) => evidence)
         .map(([name, evidence]) => `${name}: ${evidence}`)
         .join('. '),
-    })),
+    }));
+  return [
+    ...subjects(library.concepts.filter(ofExamType)),
     ...elements
       .filter(element => !same.has(element.id))
       .map(element => ({
@@ -257,6 +267,7 @@ export function libraryEntries(library: ElementLibrary, examType: string): Libra
         sample: element.sample ?? null,
         evidence: evidenceOf(element.evidence),
       })),
+    ...subjects(library.concepts.filter(concept => !ofExamType(concept))),
     ...library.rules.map(rule => ({
       id: rule.id,
       label: rule.label,

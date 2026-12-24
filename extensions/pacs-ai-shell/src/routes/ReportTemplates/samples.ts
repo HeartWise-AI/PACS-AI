@@ -27,10 +27,10 @@ export const SAMPLE_CASES: SampleCase[] = [
     name: 'SampleThreeVessels',
     words: {
       'deepcoro-jepa.vessel.left-main': text(
-        'Tronc commun : tronc commun significatif ~50 %.',
-        'Left main: left main significant ~50%.',
-        'significatif ~50 %',
-        'significant ~50%'
+        'Tronc commun : tronc commun sévère ~50 %.',
+        'Left main: left main severe ~50%.',
+        'sévère ~50 %',
+        'severe ~50%'
       ),
       'deepcoro-jepa.vessel.lad': text(
         'IVA : IVA proximale sévère ~80 %, puis IVA moyenne légère à modérée ~40 %.',
@@ -63,8 +63,8 @@ export const SAMPLE_CASES: SampleCase[] = [
         'Three-vessel coronary artery disease with left main involvement.'
       ),
       syntax_band: text(
-        "Score SYNTAX estimé (gauche + droite) : élevé (≥ 33). Cette somme n'a pas été évaluée par rapport au score de référence.",
-        'Estimated SYNTAX score (left + right): high (≥ 33). This sum has not been evaluated against the reference score.'
+        "Score SYNTAX estimé (gauche + droite) : élevé (≥ 33) ; dépistage d'un score de 23 ou plus : positif (seuil 16,98). Cette somme n'a pas été évaluée par rapport au score de référence.",
+        'Estimated SYNTAX score (left + right): high (≥ 33); screening for a score of 23 or more: positive (cut-off 16.98). This sum has not been evaluated against the reference score.'
       ),
     },
     answers: { treatment: 'cabg' },

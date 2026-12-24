@@ -82,7 +82,7 @@ describe('report templates', () => {
         'IVA proximale sévère ~80 %, puis IVA moyenne légère ~40 %',
         'proximale sévère ~80 %, puis moyenne légère ~40 %',
       ],
-      ['Tronc commun', 'tronc commun significatif ~50 %', 'significatif ~50 %'],
+      ['Tronc commun', 'tronc commun sévère ~50 %', 'sévère ~50 %'],
       [
         'Cx',
         'Cx moyenne sévère ~80 % ; OM1 légère ~40 %',

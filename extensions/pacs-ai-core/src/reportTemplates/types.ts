@@ -38,6 +38,8 @@ export interface TemplateQuestion {
   label: ReportText;
   options: TemplateOption[];
   onlyIf?: TemplateCondition;
+  /** French gender and number of the label, for "voie d'abord non précisée". */
+  agreement?: 'f' | 'm' | 'fp' | 'mp';
 }
 
 export interface TemplateContent {

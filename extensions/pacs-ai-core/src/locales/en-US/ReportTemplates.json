@@ -132,7 +132,9 @@
   "LeaveText": "Your last changes are not saved.",
   "KeepEditing": "Keep editing",
   "Leave": "Leave",
-  "NewerRunFailed": "A newer run failed",
-  "NewerRunRunning": "A newer run is in progress",
-  "NewerRunNotFinished": "A newer run has not finished"
+  "NewerRunFailed": "a newer run failed",
+  "NewerRunRunning": "a newer run is in progress",
+  "NewerRunNotFinished": "a newer run has not finished",
+  "ValuesOf": "values of {{date}}",
+  "ProposedByAI": "Values proposed by AI"
 }

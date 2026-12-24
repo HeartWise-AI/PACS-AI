@@ -119,5 +119,14 @@
   "ChatRetryStart": "Retry",
   "ChatInput": "Type your message...",
   "ChatInputBusy": "Processing...",
-  "ChatInputSend": "Send"
+  "ChatInputSend": "Send",
+  "ChatResize": "Drag to resize",
+  "ChatToggle": "Open or close the chat (Ctrl+/)",
+  "SeriesSelected": "Selected series ({{count}})",
+  "SeriesPrevious": "Previous series",
+  "SeriesNext": "Next series",
+  "SeriesRemove": "Remove series {{number}}",
+  "SeriesNumber": "Series {{number}}",
+  "TableScrolls": "Table, scrolls sideways",
+  "SeriesNone": "No series selected. Use the \"+\" button to add series to the conversation."
 }

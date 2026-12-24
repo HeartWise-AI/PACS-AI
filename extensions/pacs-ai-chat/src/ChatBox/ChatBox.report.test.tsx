@@ -106,6 +106,29 @@ const line = (label: string) =>
     .getAllByRole('listitem')
     .find(item => item.textContent?.startsWith(label))!;
 
+const plain = (text: string | null) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ');
+/** The filled report, its values of 22 December, a model of which has a newer run. */
+function withNewerRun(model: string, newerRun: Record<string, string>) {
+  const report = clone(coro.filled);
+  report.sections
+    .flatMap(section => section.sentences)
+    .flatMap(sentence => [sentence.source, ...sentence.sources])
+    .filter(source => source.modelName)
+    .forEach(source => {
+      source.completedAt = '2026-12-22T15:04:00Z';
+      if (source.modelName === model) {
+        source.newerRun = { modelVersion: source.modelVersion, ...newerRun };
+      }
+    });
+  return report;
+}
+async function copied(): Promise<string> {
+  await act(async () => {
+    fireEvent.click(button(/^Copi(er|é)$/));
+  });
+  return writeText.mock.calls[writeText.mock.calls.length - 1][0];
+}
+
 async function start() {
   render(<Chat />);
   await act(async () => {});
@@ -486,7 +509,10 @@ describe('the report card', () => {
     expect(text).toContain(
       'BROUILLON, non confirmé\n\nCoronarographie diagnostique\n\nProcédure\nCoronarographie par voie radiale droite, sans complication\n\nRésultats\nTronc commun : '
     );
-    expect(text).not.toContain('DeepCORO');
+    expect(text.split('\n\n').pop()).toMatch(
+      /^Valeurs proposées par IA : DeepCORO-JEPA 2\.2\.10, DeepCORO-SYNTAX 6\.0\.7\.$/
+    );
+    expect(text.match(/DeepCORO-JEPA/g)).toHaveLength(1);
     expect(button('Copié')).not.toBeNull();
     writeText.mockRejectedValue(new Error('denied'));
     await act(async () => {
@@ -518,7 +544,7 @@ describe('the report card', () => {
     const text = writeText.mock.calls[0][0] as string;
     expect(text).not.toContain('BROUILLON');
     expect(text).toMatch(
-      /\n\nLignes retirées : Fonction VD \(aucune valeur\), Conclusion \(retirée à la relecture\)$/
+      /\n\nLignes retirées : Fonction VD \(aucune valeur\), Conclusion \(retirée à la relecture\)\n\nValeurs proposées par IA : /
     );
     expect(text).not.toContain('Maladie coronarienne de 3 vaisseaux');
   });
@@ -548,44 +574,92 @@ describe('the report card', () => {
     [
       'failed',
       { startedAt: '2026-12-24T09:58:00Z', completedAt: '2026-12-24T10:02:00Z' },
-      /Une analyse plus récente a échoué \(24\sdéc\.\s2026,/,
-      /A newer run failed \(Dec\s24,\s2026,/,
+      'DeepCORO-JEPA : valeurs du 22 déc. 2026 ; une analyse plus récente a échoué (24 déc. 2026).',
+      'DeepCORO-JEPA: values of Dec 22, 2026; a newer run failed (Dec 24, 2026).',
     ],
     [
       'running',
       { startedAt: '2026-12-24T09:58:00Z' },
-      /Une analyse plus récente est en cours \(24\sdéc\.\s2026,/,
-      /A newer run is in progress \(Dec\s24/,
+      'DeepCORO-JEPA : valeurs du 22 déc. 2026 ; une analyse plus récente est en cours (24 déc. 2026).',
+      'DeepCORO-JEPA: values of Dec 22, 2026; a newer run is in progress (Dec 24, 2026).',
     ],
     [
       'not_finished',
       {},
-      /Une analyse plus récente n'est pas terminée$/,
-      /A newer run has not finished$/,
+      "DeepCORO-JEPA : valeurs du 22 déc. 2026 ; une analyse plus récente n'est pas terminée.",
+      'DeepCORO-JEPA: values of Dec 22, 2026; a newer run has not finished.',
     ],
     // A status this viewer does not know is not silent either.
     [
       'stalled',
       {},
-      /Une analyse plus récente n'est pas terminée$/,
-      /A newer run has not finished$/,
+      "DeepCORO-JEPA : valeurs du 22 déc. 2026 ; une analyse plus récente n'est pas terminée.",
+      'DeepCORO-JEPA: values of Dec 22, 2026; a newer run has not finished.',
     ],
-  ])('says that a newer run is %s, without being pointed at', async (status, dates, fr, en) => {
-    const report = clone(coro.filled);
-    const lad = report.sections[1].sentences[1];
-    lad.source.newerRun = { status, ...dates };
-    // Two parts of a line from the same run: said once.
-    lad.sources = [lad.source, lad.source];
+  ])(
+    'says once that a newer run is %s, on the card and in the copy',
+    async (status, dates, fr, en) => {
+      // Every line of the model comes from the same run.
+      templates.Render.mockResolvedValue(withNewerRun('DeepCORO-JEPA', { status, ...dates }));
+      await start();
+      const notes = () =>
+        [...card().querySelectorAll('[data-cy="chat-report-newer-run"]')].map(note =>
+          plain(note.textContent)
+        );
+      expect(notes()).toEqual([fr]);
+      expect(plain(await copied())).toContain(`\n\n${fr}\n\nValeurs proposées par IA : `);
+      fireEvent.click(button('English'));
+      expect(notes()).toEqual([en]);
+    }
+  );
+
+  it('keeps the note of a newer run when its lines are edited, not when they are removed', async () => {
+    templates.Render.mockResolvedValue(withNewerRun('DeepCORO-SYNTAX', { status: 'failed' }));
+    await start();
+    const write = (value: string) => {
+      fireEvent.click(button('Modifier'));
+      fireEvent.change(screen.getByRole('textbox', { name: /^Modifier : Score SYNTAX/ }), {
+        target: { value },
+      });
+      fireEvent.click(button('Terminé'));
+    };
+    const note = /DeepCORO-SYNTAX : valeurs du 22 déc. 2026 ; une analyse plus récente a échoué\./;
+    write('faible, selon moi');
+    expect(plain(card().textContent)).toMatch(note);
+    fireEvent.click(button('Tout confirmer'));
+    const text = plain(await copied());
+    expect(text).toMatch(note);
+    expect(text).toContain('DeepCORO-SYNTAX 6.0.7 (22 déc. 2026)');
+    write('');
+    expect(plain(card().textContent)).not.toMatch(note);
+    expect(plain(await copied())).not.toContain('DeepCORO-SYNTAX');
+  });
+
+  it('says the version of a newer run when it is another one', async () => {
+    templates.Render.mockResolvedValue(
+      withNewerRun('DeepCORO-JEPA', {
+        status: 'failed',
+        modelVersion: '2.2.6',
+        completedAt: '2026-12-24T10:02:00Z',
+      })
+    );
+    await start();
+    expect(plain(card().textContent)).toContain('a échoué (2.2.6, 24 déc. 2026).');
+  });
+
+  it('names the models in the copy, each once, and no measured or missing value', async () => {
+    const report = withNewerRun('none', {});
+    const [first, second] = report.sections[1].sentences;
+    first.source = { kind: 'measured', modelName: 'echo-sr-measurements', modelVersion: '1.0.0' };
+    first.sources = [first.source];
+    second.state = 'not_assessed';
+    second.source = { kind: 'model', modelName: 'PanEcho', modelVersion: '1.3.0' };
+    second.sources = [second.source];
     templates.Render.mockResolvedValue(report);
     await start();
-    const notes = card().querySelectorAll('[data-cy="chat-report-newer-run"]');
-    expect(notes).toHaveLength(1);
-    expect(line('IVA').contains(notes[0])).toBe(true);
-    expect(notes[0].textContent).toMatch(fr);
-    // The source line is seen only on the line pointed at.
-    expect(notes[0].closest('.chat-report-source')).toBeNull();
-    fireEvent.click(button('English'));
-    expect(card().querySelector('[data-cy="chat-report-newer-run"]')?.textContent).toMatch(en);
+    expect(plain(await copied())).toMatch(
+      /\n\nValeurs proposées par IA : DeepCORO-JEPA 2\.2\.10 \(22 déc\. 2026\), DeepCORO-SYNTAX 6\.0\.7 \(22 déc\. 2026\)\.$/
+    );
   });
 
   it('writes the rule and its date as one sentence', async () => {

@@ -132,7 +132,9 @@
   "LeaveText": "Vos dernières modifications ne sont pas enregistrées.",
   "KeepEditing": "Continuer à modifier",
   "Leave": "Quitter",
-  "NewerRunFailed": "Une analyse plus récente a échoué",
-  "NewerRunRunning": "Une analyse plus récente est en cours",
-  "NewerRunNotFinished": "Une analyse plus récente n'est pas terminée"
+  "NewerRunFailed": "une analyse plus récente a échoué",
+  "NewerRunRunning": "une analyse plus récente est en cours",
+  "NewerRunNotFinished": "une analyse plus récente n'est pas terminée",
+  "ValuesOf": "valeurs du {{date}}",
+  "ProposedByAI": "Valeurs proposées par IA"
 }
