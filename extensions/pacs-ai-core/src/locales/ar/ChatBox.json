@@ -95,6 +95,7 @@
   "AnswerLanguageSourceDefault": "الافتراضية لهذا الموقع",
   "AnswerLanguageNoReason": "لغة الإجابة: {{language}}",
   "RetryQuestion": "أعد المحاولة",
+  "AnswerStillWriting": "لا تزال الإجابة السابقة في هذه المحادثة قيد الكتابة. انتظرها أو ابدأ محادثة جديدة.",
   "QuestionTitle": "أسئلة لك",
   "QuestionOther": "أخرى…",
   "QuestionOtherAnswer": "أخرى: {{value}}",

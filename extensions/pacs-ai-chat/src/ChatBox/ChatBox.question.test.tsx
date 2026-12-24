@@ -208,9 +208,24 @@ describe('question card', () => {
     expect(sent()[0].message).toBe('Réponses à vos questions :\n- Presentation: Dyspnea');
   });
 
+  it('says in French that an answer is still being written', async () => {
+    setTestLocale('fr');
+    await openChat();
+    await press('Dyspnea');
+    repository.CreateMessage.mockRejectedValueOnce('<html>504</html>');
+    await press('Envoyer les réponses');
+    stored(['assistant', asking('q-1')], ['user', 'Réponses à vos questions :']);
+    await press('Réessayer');
+    expect(sent()).toHaveLength(1);
+    expect(document.body.textContent).toContain("est encore en cours d'écriture");
+    expect(document.body.textContent).not.toContain('still being written');
+  });
+
   it('has its texts in every chat language', () => {
-    const keys = Object.keys(chatBoxLocales['en-US']).filter(key => key.startsWith('Question'));
-    expect(keys.length).toBeGreaterThan(0);
+    const keys = Object.keys(chatBoxLocales['en-US']).filter(key =>
+      /^(Question|AnswerStillWriting)/.test(key)
+    );
+    expect(keys).toContain('AnswerStillWriting');
     for (const locale of Object.values(chatBoxLocales)) {
       expect(keys.filter(key => !locale[key])).toEqual([]);
     }

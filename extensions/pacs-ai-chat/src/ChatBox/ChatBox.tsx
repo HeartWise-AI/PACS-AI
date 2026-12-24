@@ -26,9 +26,6 @@ import { chatBoxStyles } from './ChatBox.styles';
 import { isolateChatKeyEvent } from './utils/keyboardIsolation';
 import type { ChatBoxProps, Message, ModalityData } from './types';
 
-const STILL_WRITING =
-  'The previous answer in this chat is still being written. Wait for it, or start a new chat.';
-
 const ChatBox: React.FC<ChatBoxProps> = ({
   servicesManager,
   isOpen,
@@ -138,7 +135,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                   ...storedMessages,
                   {
                     id: thinkingId,
-                    text: STILL_WRITING,
+                    text: t('AnswerStillWriting'),
                     sender: 'assistant',
                     timestamp: new Date(),
                     status: 'error',
@@ -214,7 +211,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           // A reply refused too: this chat service is too old to receive it.
           errorText = t(mark && !storedChat ? 'QuestionRefused' : 'QuestionWaiting');
         } else if (error?.errorCode === CHAT_TURN_IN_PROGRESS) {
-          errorText = STILL_WRITING;
+          errorText = t('AnswerStillWriting');
         } else {
           let errorMessage = 'Unknown error';
           if (error.message) {

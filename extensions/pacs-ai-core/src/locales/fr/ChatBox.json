@@ -95,6 +95,7 @@
   "AnswerLanguageSourceDefault": "par défaut sur ce site",
   "AnswerLanguageNoReason": "Langue de la réponse : {{language}}",
   "RetryQuestion": "Réessayer",
+  "AnswerStillWriting": "La réponse précédente de cette conversation est encore en cours d'écriture. Attendez-la ou commencez une nouvelle conversation.",
   "QuestionTitle": "Questions pour vous",
   "QuestionOther": "Autre…",
   "QuestionOtherAnswer": "Autre : {{value}}",

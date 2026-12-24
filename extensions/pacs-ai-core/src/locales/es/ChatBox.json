@@ -95,6 +95,7 @@
   "AnswerLanguageSourceDefault": "predeterminado de este sitio",
   "AnswerLanguageNoReason": "Idioma de la respuesta: {{language}}",
   "RetryQuestion": "Reintentar",
+  "AnswerStillWriting": "La respuesta anterior de este chat todavía se está escribiendo. Espérela o inicie un nuevo chat.",
   "QuestionTitle": "Preguntas para usted",
   "QuestionOther": "Otro…",
   "QuestionOtherAnswer": "Otro: {{value}}",
