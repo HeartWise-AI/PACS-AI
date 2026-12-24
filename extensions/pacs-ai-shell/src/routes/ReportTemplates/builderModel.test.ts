@@ -90,6 +90,8 @@ describe('the library', () => {
     expect(entry('deepcoro-jepa.lad.physiology')?.predicted).toBe(true);
     expect(entry('diseased_vessel_count')?.tab).toBe('rules');
     expect(entry('deepcoro-jepa.vessel.lad')?.evidence).toContain('0.879');
+    expect(entry('lvef')?.evidence).toMatch(/CathEF-CLIP: MAE/);
+    expect(entry('lvef')?.evidence).not.toContain('sonographer');
     const mace = entries.find(item => item.models[0]?.name === 'DeepCORO-MACE');
     expect(mace?.evidence).toBe('');
   });

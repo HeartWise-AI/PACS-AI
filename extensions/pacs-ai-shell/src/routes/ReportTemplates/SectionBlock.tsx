@@ -11,7 +11,7 @@ import type {
 } from '@pacs-ai/extension-core/src/reportTemplates/types';
 import { sectionLines, textItem, tidy, type Caret, type Preview } from './builderModel';
 import type { Words } from './templateErrors';
-import { FIELD, FOCUS, MENU } from './ui';
+import { FIELD, FOCUS, GrowingInput, MENU } from './ui';
 
 const DOT: Record<Preview['kind'], string> = {
   model: 'bg-[#5CC8E8]',
@@ -21,14 +21,14 @@ const DOT: Record<Preview['kind'], string> = {
 };
 const TOOL = `rounded p-1.5 text-white/75 hover:bg-white/10 hover:text-white ${FOCUS}`;
 
-const Icon = ({ path }: { path: string }) => (
+const Icon = ({ path, dots }: { path: string; dots?: boolean }) => (
   <svg
     width="16"
     height="16"
     viewBox="0 0 16 16"
     fill="none"
     stroke="currentColor"
-    strokeWidth="1.2"
+    strokeWidth={dots ? 2 : 1.2}
     strokeLinecap="round"
     strokeLinejoin="round"
     aria-hidden="true"
@@ -162,7 +162,7 @@ export function SectionBlock({
     return (
       <span
         key={index}
-        className="group/chip inline-flex max-w-full items-center gap-2 rounded bg-[#383B39] py-0.5 pl-2 pr-2"
+        className="group/chip relative inline-flex max-w-full items-center gap-2 justify-self-start rounded bg-[#383B39] px-2 py-0.5"
         data-cy="template-chip"
         data-kind={shown.kind}
       >
@@ -181,7 +181,7 @@ export function SectionBlock({
         {!readOnly && (
           <button
             type="button"
-            className={`-mr-1 rounded px-1 text-white/70 opacity-0 hover:text-white focus:opacity-100 group-hover/chip:opacity-100 ${FOCUS}`}
+            className={`absolute -right-2 -top-2 z-10 h-4 w-4 rounded-full bg-[#5A5F5B] text-xs leading-none text-white opacity-0 focus:opacity-100 group-hover/chip:opacity-100 ${FOCUS}`}
             aria-label={words('RemoveItem', { name: shown.label || shown.text })}
             onKeyDown={event => {
               if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -280,7 +280,10 @@ export function SectionBlock({
             }
           }}
         >
-          <Icon path={HANDLE} />
+          <Icon
+            path={HANDLE}
+            dots
+          />
         </button>
       ) : (
         <span />
@@ -314,23 +317,20 @@ export function SectionBlock({
             <div
               key={place}
               data-cy="template-line"
-              className={
+              // The tools lie over the end of the first line.
+              className={`${focused && !readOnly && place === 0 ? 'pr-44' : ''} ${
                 label
                   ? 'grid grid-cols-[168px_minmax(0,1fr)] items-start gap-x-3 py-1'
                   : 'flex flex-wrap items-center gap-x-1.5 gap-y-1 py-1'
-              }
+              }`}
             >
               {label && <span className="py-0.5">{label}</span>}
               {line.items.map(({ item, index }) =>
                 item.type === 'text' ? (
-                  <input
+                  <GrowingInput
                     key={index}
-                    type="text"
                     data-item={index}
-                    className="min-w-[2ch] max-w-full bg-transparent py-0.5 text-white placeholder:text-white/50 focus:outline-none focus:ring-1 focus:ring-white/30"
-                    style={{
-                      width: `${Math.max(item.text[language].length, inLanguage(item.text, language).length, 2) + 1}ch`,
-                    }}
+                    className="py-0.5 text-white"
                     readOnly={readOnly}
                     maxLength={600}
                     aria-label={words('WriteText')}
@@ -412,7 +412,10 @@ export function SectionBlock({
                 className={TOOL}
                 aria-label={words('MoreOptions', { name })}
               >
-                <Icon path={MORE} />
+                <Icon
+                  path={MORE}
+                  dots
+                />
               </button>
             </PopoverTrigger>
             <PopoverContent

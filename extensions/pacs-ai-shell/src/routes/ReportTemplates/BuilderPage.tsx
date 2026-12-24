@@ -30,7 +30,7 @@ import { InsertPopover, type Insertion } from './InsertPopover';
 import { SAMPLE_CASES } from './samples';
 import { SectionBlock } from './SectionBlock';
 import { describeError } from './templateErrors';
-import { FIELD, FOCUS, keepKeys, MENU, PRIMARY, Segmented, useWords } from './ui';
+import { FIELD, FOCUS, GrowingInput, keepKeys, MENU, PRIMARY, Segmented, useWords } from './ui';
 
 const TOAST_MS = 8000;
 
@@ -267,13 +267,9 @@ export default function BuilderPage() {
         </Link>
         {template && (
           <>
-            <input
-              type="text"
+            <GrowingInput
               aria-label={words('Name')}
-              className="min-w-0 bg-transparent font-semibold focus:outline-none focus:ring-1 focus:ring-white/30"
-              style={{
-                width: `${Math.max((name[language] || inLanguage(name, language)).length, 8) + 2}ch`,
-              }}
+              className="font-semibold"
               readOnly={readOnly}
               maxLength={120}
               placeholder={inLanguage(name, language)}
@@ -290,7 +286,7 @@ export default function BuilderPage() {
               onChange={event => setDotPhrase(event.target.value)}
             />
             <div className="ml-auto flex flex-wrap items-center gap-4">
-              <Segmented
+              <Segmented<ReportLanguage>
                 label={words('Language')}
                 value={language}
                 options={[
@@ -417,7 +413,7 @@ export default function BuilderPage() {
                 />
                 {!readOnly && index < content.sections.length - 1 ? (
                   <div
-                    className={`flex h-7 items-center gap-3 transition-opacity focus-within:opacity-100 hover:opacity-100 ${
+                    className={`flex h-5 items-center gap-3 transition-opacity focus-within:opacity-100 hover:opacity-100 ${
                       focused === section.id || insertAt === section.id ? '' : 'opacity-0'
                     }`}
                   >
@@ -436,7 +432,7 @@ export default function BuilderPage() {
                     <span className="h-px grow bg-white/20" />
                   </div>
                 ) : (
-                  <div className="h-7" />
+                  <div className="h-5" />
                 )}
               </React.Fragment>
             ))}

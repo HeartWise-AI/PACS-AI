@@ -83,7 +83,7 @@ export default function ReportTemplatesPage() {
             </button>
           </div>
           <div className="mt-6">
-            <Segmented
+            <Segmented<TemplateOrigin>
               label={words('ReportTemplates')}
               value={origin}
               options={[

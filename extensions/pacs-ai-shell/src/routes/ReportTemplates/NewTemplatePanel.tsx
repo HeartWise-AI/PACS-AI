@@ -128,7 +128,7 @@ export function NewTemplatePanel({
           <div className="grid gap-2">
             <span>{words('StartFrom')}</span>
             <div>
-              <Segmented
+              <Segmented<Start>
                 label={words('StartFrom')}
                 value={start}
                 options={[

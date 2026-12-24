@@ -60,6 +60,9 @@ const keepKey = (event: React.KeyboardEvent) => {
   }
 };
 
+/** Shown only: a number keeps its "%", and a word its " ;" or " :", on the same line. */
+const unbroken = (text: string) => text.replace(/ (?=[%;:])/g, '\u00a0');
+
 export function ReportCard(props: ReportCardProps) {
   return (
     <div
@@ -250,7 +253,7 @@ function ReportCardContent({
                           </span>
                         </span>
                       )}
-                      <span>{line.text}</span>
+                      <span>{unbroken(line.text)}</span>
                     </div>
                   )}
                   {!editing && (

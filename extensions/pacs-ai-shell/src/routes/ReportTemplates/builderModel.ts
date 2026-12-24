@@ -233,12 +233,17 @@ export function libraryEntries(library: ElementLibrary, examType: string): Libra
         .filter((model): model is { name: string; measured: boolean } => !!model),
       predicted: false,
       sample: concept.sample?.sentence ?? null,
-      evidence: evidenceOf(
-        library.models
-          .flatMap(model => model.elements)
-          .filter(element => concept.sources.includes(element.id))
-          .flatMap(element => (Array.isArray(element.evidence) ? element.evidence : []))
-      ),
+      // Each number with its model; an echo measurement is not a model.
+      evidence: library.models
+        .filter(model => model.origin !== 'measured')
+        .flatMap(model =>
+          model.elements
+            .filter(element => concept.sources.includes(element.id))
+            .map(element => [model.modelName, evidenceOf(element.evidence)])
+        )
+        .filter(([, evidence]) => evidence)
+        .map(([name, evidence]) => `${name}: ${evidence}`)
+        .join('. '),
     })),
     ...elements
       .filter(element => !same.has(element.id))

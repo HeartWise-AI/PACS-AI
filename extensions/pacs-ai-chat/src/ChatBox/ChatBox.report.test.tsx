@@ -283,7 +283,9 @@ describe('the report card', () => {
       'Conclusion',
       'Recommandation',
     ]);
-    expect(line('IVA').textContent).toContain('IVA proximale sévère ~80 %');
+    expect(line('IVA').textContent?.replace(/\u00a0/g, ' ')).toContain(
+      'IVA proximale sévère ~80 %'
+    );
     expect(line('IVA').textContent).toContain('DeepCORO-JEPA');
     expect(line('Coronarographie par voie').dataset.kind).toBe('question');
     const rule = line('Maladie coronarienne de 3 vaisseaux avec atteinte du tronc commun');
@@ -338,7 +340,7 @@ describe('the report card', () => {
       'Lignes retirées : Dominance (retirée par vous)'
     );
     fireEvent.click(button('English'));
-    expect(line('LAD').textContent).toContain('sténose ~70 %');
+    expect(line('LAD').textContent?.replace(/\u00a0/g, ' ')).toContain('sténose ~70 %');
     expect(line('LCx').textContent).toContain('mid LCx severe');
   });
 

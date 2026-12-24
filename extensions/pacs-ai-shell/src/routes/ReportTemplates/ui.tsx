@@ -29,6 +29,30 @@ export const keepKeys = {
   onKeyPress: (event: React.KeyboardEvent) => event.stopPropagation(),
 };
 
+/** A text field as wide as its text, inside a line. */
+export function GrowingInput({
+  className = '',
+  ...props
+}: React.InputHTMLAttributes<HTMLInputElement>) {
+  const shown = String(props.value || props.placeholder || '');
+  return (
+    <span className={`inline-grid min-w-[1ch] max-w-full ${className}`}>
+      <span
+        aria-hidden="true"
+        className="invisible col-start-1 row-start-1 overflow-hidden whitespace-pre pr-0.5"
+      >
+        {shown || ' '}
+      </span>
+      <input
+        type="text"
+        size={1}
+        className="col-start-1 row-start-1 w-0 min-w-full bg-transparent placeholder:text-white/50 focus:outline-none focus:ring-1 focus:ring-white/30"
+        {...props}
+      />
+    </span>
+  );
+}
+
 export function Segmented<T extends string>({
   label,
   value,
