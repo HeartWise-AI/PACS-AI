@@ -51,7 +51,7 @@ test('a chat answer cites model results with [n] chips that open the result', as
   );
   test.skip(!latest.json?.data?.results?.length, 'no stored AI result on the study for the answer to cite');
   await page.getByTitle('Toggle Chat (Ctrl+/)').click();
-  const input = page.getByPlaceholder('Type your message...').filter({ visible: true }).last();
+  const input = page.locator('[data-cy="chat-input"]').filter({ visible: true }).last();
   await expect(input).toBeVisible();
   await input.fill('Summarize the main findings of the AI results for this study.');
   await input.press('Enter');

@@ -17,7 +17,7 @@ async function openChat(page: Page) {
   await page.getByTitle('Toggle Chat (Ctrl+/)').click();
   const header = page.locator('.draggable-header').filter({ visible: true }).first();
   await expect(header).toBeVisible();
-  const input = page.getByPlaceholder('Type your message...').filter({ visible: true }).last();
+  const input = page.locator('[data-cy="chat-input"]').filter({ visible: true }).last();
   await expect(input).toBeVisible();
   return { header, input };
 }

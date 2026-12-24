@@ -1,0 +1,169 @@
+import type {
+  ElementWords,
+  FilledReport,
+  ReportLanguage,
+  ReportSentence,
+  ReportText,
+} from './types';
+
+export const otherLanguage = (language: ReportLanguage): ReportLanguage =>
+  language === 'fr' ? 'en' : 'fr';
+
+/** The text in a language, or in the other one when it was not written. */
+export const inLanguage = (text: ReportText | null | undefined, language: ReportLanguage): string =>
+  text?.[language] || text?.[otherLanguage(language)] || '';
+
+export const labelSeparator = (language: ReportLanguage): string =>
+  language === 'fr' ? ' : ' : ': ';
+
+/** Edited lines by "section/sentence"; an empty text removes the line. */
+export type ReportEdits = Record<string, string>;
+
+export const sentenceKey = (sectionId: string, sentence: ReportSentence): string =>
+  `${sectionId}/${sentence.id}`;
+
+export interface ReportLine {
+  key: string;
+  label: string;
+  text: string;
+  sentence: ReportSentence;
+  edited: boolean;
+}
+
+export interface ReportBlock {
+  id: string;
+  title: string;
+  lines: ReportLine[];
+}
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * "IVA | IVA proximale..., puis IVA moyenne..." without the name that the label already
+ * says. Only when the text starts with it; after that, only where a new segment starts.
+ * For an api-pacs or a registry that sends no short text: a short text does not start
+ * with its label and is left as it is.
+ */
+export function withoutLabel(label: string, text: string): string {
+  const name = label && `${escaped(label)} (?=\\S)`;
+  if (!name || !new RegExp(`^${name}`, 'i').test(text)) {
+    return text;
+  }
+  return text
+    .replace(new RegExp(`^${name}`, 'i'), '')
+    .replace(new RegExp(`((?:[;,]|puis|then) )${name}`, 'gi'), '$1');
+}
+
+/**
+ * The edits for a report filled again after more answers. Lines are numbered: an edit
+ * follows its line, and goes when the line itself changed.
+ */
+export function carryEdits(
+  before: FilledReport,
+  after: FilledReport,
+  edits: ReportEdits
+): ReportEdits {
+  const same = (a: ReportSentence, b: ReportSentence) =>
+    JSON.stringify([a.label, a.text]) === JSON.stringify([b.label, b.text]);
+  const kept: ReportEdits = {};
+  // Two lines may read the same: each one is matched once.
+  const taken = new Set<ReportSentence>();
+  before.sections.forEach(section =>
+    section.sentences.forEach(sentence => {
+      const key = sentenceKey(section.id, sentence);
+      const line = after.sections
+        .find(({ id }) => id === section.id)
+        ?.sentences.find(candidate => !taken.has(candidate) && same(sentence, candidate));
+      if (line) {
+        taken.add(line);
+      }
+      if (line && Object.prototype.hasOwnProperty.call(edits, key)) {
+        kept[sentenceKey(section.id, line)] = edits[key];
+      }
+    })
+  );
+  return kept;
+}
+
+/** The lines to show or copy. A section with no line left is not shown. */
+export function reportBlocks(
+  report: FilledReport,
+  edits: ReportEdits,
+  language: ReportLanguage
+): ReportBlock[] {
+  return report.sections
+    .map(section => ({
+      id: section.id,
+      title: inLanguage(section.title, language),
+      lines: section.sentences
+        .map(sentence => {
+          const key = sentenceKey(section.id, sentence);
+          const edited = Object.prototype.hasOwnProperty.call(edits, key);
+          const label = inLanguage(sentence.label, language);
+          return {
+            key,
+            label,
+            // The user's words stay as written in both languages.
+            text: edited ? edits[key] : withoutLabel(label, inLanguage(sentence.text, language)),
+            sentence,
+            edited,
+          };
+        })
+        .filter(line => line.text !== ''),
+    }))
+    .filter(block => block.lines.length > 0);
+}
+
+/** The report to paste elsewhere: no mark-up. `before` and `after` are said around it. */
+export function plainReport(
+  report: FilledReport,
+  edits: ReportEdits,
+  language: ReportLanguage,
+  { before = '', after = '' } = {}
+): string {
+  const blocks = reportBlocks(report, edits, language).map(block =>
+    [
+      block.title,
+      ...block.lines.map(line =>
+        line.label ? `${line.label}${labelSeparator(language)}${line.text}` : line.text
+      ),
+    ].join('\n')
+  );
+  return [before, inLanguage(report.template.name, language), ...blocks, after]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/**
+ * "IVA : ..." as label and value, by the rule of the server (Render.go,
+ * splitLabel): both languages split, or neither does.
+ */
+export function splitLabel(sentence: ReportText): { label: ReportText | null; text: ReportText } {
+  const stop = (value: string) => value.trim().replace(/\.$/, '');
+  const text = { fr: stop(sentence.fr ?? ''), en: stop(sentence.en ?? '') };
+  const fr = text.fr.indexOf(' : ');
+  const en = text.en.indexOf(': ');
+  if (fr < 0 || en < 0) {
+    return { label: null, text };
+  }
+  const label = { fr: text.fr.slice(0, fr), en: text.en.slice(0, en) };
+  return /[.;]/.test(label.fr + label.en)
+    ? { label: null, text }
+    : { label, text: { fr: text.fr.slice(fr + 3), en: text.en.slice(en + 2) } };
+}
+
+/** What an element reads: its label, and beside it the short text of the registry if it has one. */
+export function labelled(
+  { sentence, shortText }: ElementWords,
+  language: ReportLanguage
+): { label: string; text: string } {
+  const split = splitLabel(sentence);
+  const label = inLanguage(split.label, language);
+  return {
+    label,
+    text:
+      label && shortText?.fr && shortText.en
+        ? shortText[language]
+        : withoutLabel(label, inLanguage(split.text, language)),
+  };
+}

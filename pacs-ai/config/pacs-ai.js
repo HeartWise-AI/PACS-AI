@@ -63,6 +63,10 @@ window.config = {
     candidatePollingEnabled: true,
     fixturePreviewEnabled: false,
   },
+  // PACS-AI: report templates and dot phrases in the chat. Off: needs
+  // REPORT_TEMPLATES_ENABLED in api-pacs and REPORT_ELEMENTS_ENABLED in
+  // study-service. Change it in the deployed app-config.js, no rebuild needed.
+  reportTemplates: { enabled: false },
   maxNumRequests: {
     interaction: 100,
     // PACS-AI: 75 (upstream lowered its default to 5 in 3.13). Our study

@@ -111,7 +111,7 @@ describe('chat InputArea keyboard handling', () => {
     const { input } = renderInput();
     input.focus();
     fireEvent.change(input, { target: { value: 'hello' } });
-    const button = screen.getByRole('button', { name: 'Send' });
+    const button = screen.getByRole('button', { name: 'ChatInputSend' });
     const mouseDown = fireEvent.mouseDown(button);
     expect(mouseDown).toBe(false); // default (focus move) prevented
   });

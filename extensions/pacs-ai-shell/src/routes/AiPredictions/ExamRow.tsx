@@ -505,6 +505,8 @@ type RetrievePhase =
   | { status: 'ready'; modalityId: string }
   | { status: 'unavailable' }
   | { status: 'retrieving'; modalityId: string; percent: number | null }
+  // No PACS of the workspace delivered it: the user has to choose one.
+  | { status: 'chooseSource' }
   | { status: 'error'; modalityId: string; timedOut: boolean };
 
 /**
@@ -566,11 +568,15 @@ export function RetrieveAndOpen({
         },
         (error: unknown) =>
           mounted.current &&
-          setPhase({
-            status: 'error',
-            modalityId,
-            timedOut: error instanceof ExamRetrievalError && error.reason === 'timedOut',
-          })
+          setPhase(
+            error instanceof ExamRetrievalError && error.reason === 'noSource'
+              ? { status: 'chooseSource' }
+              : {
+                  status: 'error',
+                  modalityId,
+                  timedOut: error instanceof ExamRetrievalError && error.reason === 'timedOut',
+                }
+          )
       );
   };
 
@@ -602,6 +608,19 @@ export function RetrieveAndOpen({
         >
           {t('This exam is no longer stored on this server')}
         </span>
+      </span>
+    );
+  }
+
+  if (phase.status === 'chooseSource') {
+    return (
+      <span
+        role="alert"
+        className="inline-block max-w-[220px] whitespace-normal px-2.5 text-xs text-[#FFB199]"
+      >
+        {t(
+          'No PACS delivered this exam. Choose a DICOM modality in the study list, then try again.'
+        )}
       </span>
     );
   }

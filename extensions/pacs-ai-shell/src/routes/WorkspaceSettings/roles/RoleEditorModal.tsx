@@ -5,7 +5,7 @@ import Modal from '../../../components/Modal';
 import type { CustomRoleResponse } from '@pacs-ai/extension-core/src/api/userDTO';
 import {
   BASELINE_PERMISSION_INFO,
-  PERMISSION_GROUPS,
+  grantablePermissionGroups,
   ROLE_DESCRIPTION_MAX,
   ROLE_FORM_ERROR_MESSAGES,
   ROLE_NAME_MAX,
@@ -164,7 +164,7 @@ const RoleEditorModal = ({
           </ul>
         </div>
         <div className="mt-3 grid gap-3 md:grid-cols-2">
-          {PERMISSION_GROUPS.map(group => (
+          {grantablePermissionGroups().map(group => (
             <fieldset
               key={group.id}
               className="rounded-lg border border-white border-opacity-10 p-3"

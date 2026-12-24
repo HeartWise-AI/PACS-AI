@@ -1,4 +1,5 @@
-import React, { useRef, useCallback, useState } from 'react';
+import React, { useRef, useCallback, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
 import SelectSeriesModal from '../seriesSelection/SelectSeriesModal';
 
@@ -9,6 +10,11 @@ import { useSeriesSelection } from './hooks/useSeriesSelection';
 import { useDraggable } from './hooks/useDraggable';
 import { useResizable } from './hooks/useResizable';
 import { useChatFeedback } from './hooks/useChatFeedback';
+import { useReports } from './hooks/useReports';
+import { reportTemplatesEnabled } from '@pacs-ai/extension-core/src/reportTemplates/flag';
+import type { ReportTemplate } from '@pacs-ai/extension-core/src/reportTemplates/types';
+import { lastQuestion } from './utils/questionCard';
+import type { QuestionAnswer } from './utils/questionCard';
 import { getOpenStudyContext, openStudyMetadata } from './utils/getOpenStudyContext';
 
 // Components
@@ -17,6 +23,7 @@ import { ChatHistoryPanel } from './components/ChatHistoryPanel';
 import { SeriesCarousel } from './components/SeriesCarousel';
 import { MessageList } from './components/MessageList';
 import { InputArea } from './components/InputArea';
+import { ReportCard } from './components/ReportCard';
 
 // Styles & Types
 import { chatBoxStyles } from './ChatBox.styles';
@@ -31,6 +38,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   onMessagesChange,
   onClearChat,
 }) => {
+  const { t } = useTranslation('ChatBox');
   const { selectedModalities = {} } = useStudyContext();
   const chatboxRef = useRef<HTMLDivElement>(null);
 
@@ -48,12 +56,33 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     [onMessagesChange]
   );
 
+  // An answer stored after the chat was restored goes right after its question.
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const [lateAnswerId, setLateAnswerId] = useState<string | null>(null);
+  const handleAnswer = useCallback(
+    (question: Message, answer: Message) => {
+      const current = messagesRef.current;
+      const at = current.findIndex(message => message.id === question.id);
+      if (at >= 0 && !current.some(message => message.id === answer.id)) {
+        onMessagesChange([...current.slice(0, at + 1), answer, ...current.slice(at + 1)]);
+        setLateAnswerId(answer.id);
+      }
+    },
+    [onMessagesChange]
+  );
+
   // Custom hooks
-  const chat = useChatBox(isOpen, messages.length, getOpenStudy, handleRestore);
+  const chat = useChatBox(isOpen, messages.length, getOpenStudy, handleRestore, handleAnswer);
   // Thumbs up/down on answers, saved in the chat backend (PACS-448).
   const chatFeedback = useChatFeedback(chat.threadId);
   restoreFeedback.current = chatFeedback.restore;
   const [historyOpen, setHistoryOpen] = useState(false);
+  const getOpenStudyUID = useCallback(
+    () => getOpenStudy()?.studyInstanceUID ?? null,
+    [getOpenStudy]
+  );
+  const reports = useReports(getOpenStudyUID);
   const series = useSeriesSelection();
   const drag = useDraggable(isOpen);
   const resize = useResizable(isOpen, {
@@ -67,12 +96,14 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
   // Handle message submission
   const handleSubmit = useCallback(
-    async (inputValue: string) => {
+    async (inputValue: string, mark?: QuestionAnswer) => {
       if (inputValue.trim() === '' || chat.isProcessing || chat.historyLoading || !chat.threadId) {
         return;
       }
 
       const savedInput = inputValue.trim();
+      // The stored chat has no report: they stay when it replaces the messages shown.
+      const reportMessages = messages.filter(message => message.reportId);
 
       // Add user message
       const userMessage: Message = {
@@ -109,12 +140,40 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           threadAtSend,
           savedInput,
           series.selectedSeries,
-          studyContext
+          studyContext,
+          mark,
+          messages
         );
 
         // The user started a new chat (or opened another one) meanwhile: this
         // answer stays stored in its own thread and is not shown here.
         if (responseData?.superseded) {
+          return;
+        }
+
+        // The question already has a reply: nothing was sent, the stored chat is shown.
+        if (responseData?.storedChat) {
+          const { messages: storedMessages, feedback } = responseData.storedChat;
+          restoreFeedback.current(feedback);
+          const answerPending = storedMessages[storedMessages.length - 1]?.sender === 'user';
+          onMessagesChange(
+            answerPending
+              ? [
+                  ...storedMessages,
+                  ...reportMessages,
+                  {
+                    id: thinkingId,
+                    text: t('AnswerStillWriting'),
+                    sender: 'assistant',
+                    timestamp: new Date(),
+                    status: 'error',
+                    retryText: savedInput,
+                    retryAnswer: mark,
+                    replyStored: true,
+                  },
+                ]
+              : [...storedMessages, ...reportMessages]
+          );
           return;
         }
 
@@ -133,7 +192,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             // A turn the chat backend answered with a timeout or an error:
             // stored (it can be voted on) and the question can be asked again.
             ...(responseData.status === 'timeout' || responseData.status === 'error'
-              ? { status: 'error' as const, retryText: savedInput }
+              ? { status: 'error' as const, retryText: savedInput, retryAnswer: mark }
               : {}),
             timestamp: responseData.completed_at ? new Date(responseData.completed_at) : new Date(),
             ...(responseData.activity?.steps?.length ? { activity: responseData.activity } : {}),
@@ -166,9 +225,21 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         console.error('Error handling message submission:', error);
 
         let errorText: string;
-        if (error?.errorCode === CHAT_TURN_IN_PROGRESS) {
-          errorText =
-            'The previous answer in this chat is still being written. Wait for it, or start a new chat.';
+        // The backend waits for a reply to its question. One this chat box never received
+        // comes with the stored messages; they then replace the ones shown.
+        const known = lastQuestion(messages);
+        const stored: RestoredChat | null = (error?.questionWaiting && error.storedChat) || null;
+        const storedChat =
+          stored && lastQuestion(stored.messages)?.id !== known?.id ? stored : null;
+        const questionWaiting = !!error?.questionWaiting && !!(known || storedChat);
+        if (storedChat) {
+          restoreFeedback.current(storedChat.feedback);
+        }
+        if (questionWaiting) {
+          // A reply refused too: this chat service is too old to receive it.
+          errorText = t(mark && !storedChat ? 'QuestionRefused' : 'QuestionWaiting');
+        } else if (error?.errorCode === CHAT_TURN_IN_PROGRESS) {
+          errorText = t('AnswerStillWriting');
         } else {
           let errorMessage = 'Unknown error';
           if (error.message) {
@@ -192,10 +263,15 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           timestamp: new Date(),
           status: 'error',
           retryText: savedInput,
+          // A reply to a question replaced by a newer one is not sent again as a reply.
+          retryAnswer: storedChat ? undefined : mark,
+          ...(questionWaiting ? { questionWaiting } : {}),
         };
 
         // Filter out the thinking message and add the error message
-        const updatedMessages = messages
+        const updatedMessages = (
+          storedChat ? [...storedChat.messages, ...reportMessages] : messages
+        )
           .concat(userMessage)
           .filter(msg => msg.id !== thinkingId)
           .concat(errorMessageObj);
@@ -210,8 +286,116 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       series.selectedSeries,
       series.currentStudyInstanceUID,
       getOpenStudy,
+      t,
     ]
   );
+  const handleSubmitRef = useRef(handleSubmit);
+  handleSubmitRef.current = handleSubmit;
+
+  // Under the unanswered question of a restored chat: the progress of its turn or, when no
+  // answer came, "Try again". Never part of the chat's messages.
+  const { unanswered } = chat;
+  const turnStartedAt = chat.progress?.started_at;
+  const shownMessages = useMemo(() => {
+    const at = messages.findIndex(message => message.id === unanswered?.question.id);
+    if (!unanswered || at < 0 || chat.isProcessing) {
+      return messages;
+    }
+    const { question, phase, unreadable } = unanswered;
+    const expired = phase === 'expired';
+    if (expired && messages.slice(at + 1).some(message => !message.reportId)) {
+      return messages; // the chat went on without that answer
+    }
+    const status: Message = {
+      id: `${question.id}-unanswered`,
+      sender: 'assistant',
+      ...(expired
+        ? {
+            text: t(unreadable ? 'AnswerUnknown' : 'AnswerNotReceived'),
+            timestamp: new Date(),
+            status: 'error' as const,
+            retryText: question.text,
+            replyStored: true,
+          }
+        : {
+            text: '',
+            timestamp: turnStartedAt ? new Date(turnStartedAt) : question.timestamp,
+            isThinking: true,
+          }),
+    };
+    return [...messages.slice(0, at + 1), status, ...messages.slice(at + 1)];
+  }, [messages, unanswered, turnStartedAt, chat.isProcessing, t]);
+
+  // For screen readers: the answer came, or none did.
+  const noAnswer = shownMessages.find(
+    message => message.id === `${unanswered?.question.id}-unanswered` && !message.isThinking
+  );
+  const lateAnswerShown = messages.some(message => message.id === lateAnswerId);
+  const announcement = noAnswer ? noAnswer.text : lateAnswerShown ? t('AnswerArrived') : '';
+
+  // While "Try again" looks for the answer, a typed message waits: it would be mixed up with
+  // the answer found or the question sent again.
+  const busy =
+    chat.isProcessing || chat.historyLoading || !chat.threadId || unanswered?.phase === 'checking';
+  const send = busy ? undefined : handleSubmit;
+
+  const focusInput = () =>
+    chatboxRef.current?.querySelector<HTMLElement>('[data-cy="chat-input"]')?.focus();
+
+  // A dot phrase makes a report in this browser. The chat backend is not told: its thread,
+  // and a question it may be waiting on, stay as they are.
+  const startReport = (template: ReportTemplate) => {
+    const reportId = reports.start(template);
+    const timestamp = new Date();
+    onMessagesChange([
+      ...messages,
+      { id: `${reportId}-phrase`, text: template.dotPhrase, sender: 'user', timestamp, reportId },
+      { id: reportId, text: '', sender: 'assistant', timestamp, reportId },
+    ]);
+  };
+
+  const renderReport = (reportId: string) => {
+    const state = reports.reports[reportId];
+    return (
+      state && (
+        <ReportCard
+          state={state}
+          onAnswer={(responses, skipRest) => reports.answer(state, responses, skipRest)}
+          onChange={change => reports.update(reportId, change)}
+          onRetry={() => reports.retry(state)}
+          onButtonLeaves={focusInput}
+        />
+      )
+    );
+  };
+
+  // Send, Skip and Try again leave the screen with the click. The focus goes to the text
+  // field: left on the page, the next keys typed would act on the image.
+  const sendFromButton =
+    send &&
+    ((message: string, mark?: QuestionAnswer) => {
+      focusInput();
+      return send(message, mark);
+    });
+
+  // The unanswered question is sent again only if its answer has not come meanwhile.
+  const retryMessage =
+    sendFromButton &&
+    (async (message: string, mark?: QuestionAnswer) => {
+      if (mark || unanswered?.phase !== 'expired' || message !== unanswered.question.text) {
+        return sendFromButton(message, mark);
+      }
+      focusInput();
+      if (await chat.retryUnanswered()) {
+        await handleSubmitRef.current(message);
+      }
+    });
+
+  // A typed message is held while a question waits: bring its card into view.
+  const showQuestion = () =>
+    chatboxRef.current
+      ?.querySelector('[data-cy="chat-question-card"][data-open="true"]')
+      ?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
 
   // New chat: the current one stays stored and listed in the history.
   const handleClearChat = useCallback(async () => {
@@ -313,7 +497,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           <div
             className="resize-handle group absolute left-0 top-0 z-10 h-8 w-8 cursor-nwse-resize"
             onMouseDown={resize.handleResizeMouseDown}
-            title="Drag to resize"
+            title={t('ChatResize')}
           >
             {/* Visual indicator - diagonal lines */}
             <div
@@ -383,7 +567,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           />
 
           <MessageList
-            messages={messages}
+            messages={shownMessages}
             isLoading={chat.isLoading}
             errorDetails={chat.errorDetails}
             progress={chat.progress}
@@ -391,17 +575,37 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             messageFeedback={chatFeedback.feedback}
             onFeedback={chatFeedback.toggle}
             onFeedbackDetails={chatFeedback.saveDetails}
-            onRetryMessage={
-              chat.isProcessing || chat.historyLoading || !chat.threadId ? undefined : handleSubmit
-            }
+            onRetryMessage={retryMessage}
+            onQuestionReply={sendFromButton}
+            renderReport={renderReport}
           />
+
+          <div
+            className="sr-only"
+            role="status"
+            aria-live="polite"
+            data-cy="chat-announcement"
+          >
+            {announcement}
+          </div>
 
           <InputArea
             onSubmit={handleSubmit}
-            disabled={chat.isProcessing || chat.historyLoading || !chat.threadId}
+            disabled={busy}
             isProcessing={chat.isProcessing}
             threadId={chat.threadId}
             threadCreationPending={chat.threadCreationPending}
+            heldHint={lastQuestion(messages)?.open ? t('QuestionHint') : undefined}
+            onHeld={showQuestion}
+            onDotPhrase={
+              reportTemplatesEnabled() &&
+              !chat.isProcessing &&
+              !chat.historyLoading &&
+              unanswered?.phase !== 'checking' &&
+              !lastQuestion(messages)?.open
+                ? startReport
+                : undefined
+            }
           />
 
           {series.isSeriesModalOpen && (

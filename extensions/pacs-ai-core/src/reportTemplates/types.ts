@@ -1,0 +1,151 @@
+/** Report templates as api-pacs answers them (docs/report-templates.md there). */
+
+export type ReportLanguage = 'fr' | 'en';
+
+export interface ReportText {
+  fr: string;
+  en: string;
+}
+
+export type TemplateItem =
+  | { type: 'text'; text: ReportText }
+  | { type: 'element'; element: string }
+  | { type: 'question'; question: string }
+  | { type: 'break' };
+
+export type TemplateCondition =
+  | { question: string; in: string[] }
+  | { element: string; is: 'assessed' | 'not_assessed' };
+
+export type IfNoResult = 'not_assessed' | 'omit' | 'ask';
+
+export interface TemplateSection {
+  id: string;
+  title: ReportText;
+  hidden: boolean;
+  content: TemplateItem[];
+  showIf?: TemplateCondition;
+  ifNoResult: IfNoResult;
+}
+
+export interface TemplateOption {
+  id: string;
+  label: ReportText;
+}
+
+export interface TemplateQuestion {
+  id: string;
+  label: ReportText;
+  options: TemplateOption[];
+  onlyIf?: TemplateCondition;
+  /** French gender and number of the label, for "voie d'abord non précisée". */
+  agreement?: 'f' | 'm' | 'fp' | 'mp';
+}
+
+export interface TemplateContent {
+  sections: TemplateSection[];
+  questions: TemplateQuestion[];
+}
+
+export type TemplateOrigin = 'mine' | 'workspace' | 'builtin';
+
+export interface ReportTemplate {
+  id: string;
+  origin: TemplateOrigin;
+  name: ReportText;
+  dotPhrase: string;
+  examType: string;
+  shared: boolean;
+  version: number;
+  languages: ReportLanguage[];
+  /** Absent in the list. */
+  content?: TemplateContent;
+  canEdit: boolean;
+  canUnshare: boolean;
+}
+
+export interface TemplateDraft {
+  name: ReportText;
+  dotPhrase: string;
+  examType: string;
+  content: TemplateContent;
+  /** The version that was edited; absent for a new template. */
+  version?: number;
+}
+
+export type SourceKind = 'model' | 'measured' | 'rule' | 'question' | 'text';
+
+export interface SentenceSource {
+  kind: SourceKind;
+  element?: string;
+  modelName?: string;
+  modelVersion?: string;
+  jobId?: string;
+  completedAt?: string;
+  /** How the model got the value, when it says so. */
+  provenance?: ReportText;
+  /** A later run of the model that gave no result: the value is of the run before it. */
+  newerRun?: {
+    status: 'failed' | 'running' | 'not_finished';
+    startedAt?: string;
+    completedAt?: string;
+    modelVersion?: string;
+  };
+  rule?: ReportText;
+  derivedFrom?: string[];
+  question?: string;
+}
+
+export interface ReportSentence {
+  id: string;
+  label?: ReportText;
+  text: ReportText;
+  /** to_complete: a question without an answer. not_specified: only questions the user skipped. */
+  state: 'written' | 'not_assessed' | 'to_complete' | 'not_specified';
+  /** Physiology predicted by a model: always its own line. */
+  predicted?: boolean;
+  source: SentenceSource;
+  sources: SentenceSource[];
+  cautions?: ReportText[];
+}
+
+export interface FilledReport {
+  template: { id: string; name: ReportText; dotPhrase: string; version: number };
+  studyInstanceUID: string;
+  renderedAt: string;
+  sections: { id: string; title: ReportText; sentences: ReportSentence[] }[];
+  pending: (TemplateQuestion & { reason?: ReportText | null })[];
+  /** Left out for lack of a value or of a decision; element: of an element, a question or a section. */
+  omitted: { element: string; label: ReportText; reason: ReportText }[];
+}
+
+export type ReportAnswer = { option: string } | { text: string } | { skipped: true };
+
+/** The words of an element. shortText: a vessel line without the name its label says. */
+export interface ElementWords {
+  sentence: ReportText;
+  shortText?: ReportText | null;
+}
+
+/** The registry of study-service: what a template can insert. */
+export interface LibraryElement {
+  id: string;
+  concept?: string | null;
+  label: ReportText;
+  evidence: 'not stated' | { metric: string; value: string; testSet: string }[];
+  deprecated?: unknown;
+  sample?: ElementWords | null;
+}
+
+export interface LibraryModel {
+  modelName: string;
+  modalities: string[];
+  origin: 'model' | 'measured';
+  elements: LibraryElement[];
+}
+
+export interface ElementLibrary {
+  models: LibraryModel[];
+  concepts: (Pick<LibraryElement, 'id' | 'label' | 'sample'> & { sources: string[] })[];
+  rules: (Pick<LibraryElement, 'id' | 'label' | 'sample'> & { rule?: ReportText })[];
+}

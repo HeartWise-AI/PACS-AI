@@ -1,0 +1,951 @@
+{
+ "schema": "pacs-ai-report-elements/1",
+ "models": [
+  {
+   "modelName": "DeepCORO-JEPA",
+   "configuredVersion": "2.2.8",
+   "modalities": [
+    "angiogram"
+   ],
+   "origin": "model",
+   "versions": [
+    "2.2.1",
+    "2.2.2",
+    "2.2.3",
+    "2.2.4",
+    "2.2.5",
+    "2.2.6",
+    "2.2.7",
+    "2.2.8",
+    "2.2.9",
+    "2.2.10"
+   ],
+   "elements": [
+    {
+     "id": "deepcoro-jepa.vessel.left-main",
+     "concept": "coronary_left_main",
+     "label": {
+      "fr": "Tronc commun",
+      "en": "Left main"
+     },
+     "kind": "sentence",
+     "unit": null,
+     "evidence": [
+      {
+       "metric": "macro AUROC, significant stenosis, per segment (none per vessel)",
+       "value": "0.879",
+       "testSet": "MHI held-out, 3,194 studies",
+       "validation": "internal"
+      },
+      {
+       "metric": "significant flag, mean of 17 segments",
+       "value": "sensitivity 0.78, specificity 0.80, PPV 0.25, NPV 0.98",
+       "testSet": "MHI held-out, 3,194 studies",
+       "validation": "internal"
+      },
+      {
+       "metric": "PPV of a segment shown severe",
+       "value": "0.40-0.51",
+       "testSet": "MHI validation, cross-fitted",
+       "validation": "internal"
+      }
+     ],
+     "research": true,
+     "sinceVersion": "2.2.4",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Tronc commun : tronc commun léger à modéré ~45 %.",
+       "en": "Left main: left main mild to moderate ~45%."
+      },
+      "shortText": {
+       "fr": "léger à modéré ~45 %",
+       "en": "mild to moderate ~45%"
+      }
+     }
+    },
+    {
+     "id": "deepcoro-jepa.vessel.lad",
+     "concept": "coronary_lad",
+     "label": {
+      "fr": "IVA",
+      "en": "LAD"
+     },
+     "kind": "sentence",
+     "unit": null,
+     "evidence": [
+      {
+       "metric": "macro AUROC, significant stenosis, per segment (none per vessel)",
+       "value": "0.879",
+       "testSet": "MHI held-out, 3,194 studies",
+       "validation": "internal"
+      },
+      {
+       "metric": "significant flag, mean of 17 segments",
+       "value": "sensitivity 0.78, specificity 0.80, PPV 0.25, NPV 0.98",
+       "testSet": "MHI held-out, 3,194 studies",
+       "validation": "internal"
+      },
+      {
+       "metric": "PPV of a segment shown severe",
+       "value": "0.40-0.51",
+       "testSet": "MHI validation, cross-fitted",
+       "validation": "internal"
+      }
+     ],
+     "research": true,
+     "sinceVersion": "2.2.4",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "IVA : IVA moyenne critique ~90 %, puis IVA distale légère à modérée ~30 % ; D1 légère à modérée ~45 % ; atteinte légère ailleurs.",
+       "en": "LAD: mid LAD critical ~90%, then dist LAD mild to moderate ~30%; D1 mild to moderate ~45%; mild disease elsewhere."
+      },
+      "shortText": {
+       "fr": "moyenne critique ~90 %, puis distale légère à modérée ~30 % ; D1 légère à modérée ~45 % ; atteinte légère ailleurs",
+       "en": "mid critical ~90%, then dist mild to moderate ~30%; D1 mild to moderate ~45%; mild disease elsewhere"
+      }
+     }
+    },
+    {
+     "id": "deepcoro-jepa.vessel.lcx",
+     "concept": "coronary_lcx",
+     "label": {
+      "fr": "Cx",
+      "en": "LCx"
+     },
+     "kind": "sentence",
+     "unit": null,
+     "evidence": [
+      {
+       "metric": "macro AUROC, significant stenosis, per segment (none per vessel)",
+       "value": "0.879",
+       "testSet": "MHI held-out, 3,194 studies",
+       "validation": "internal"
+      },
+      {
+       "metric": "significant flag, mean of 17 segments",
+       "value": "sensitivity 0.78, specificity 0.80, PPV 0.25, NPV 0.98",
+       "testSet": "MHI held-out, 3,194 studies",
+       "validation": "internal"
+      },
+      {
+       "metric": "PPV of a segment shown severe",
+       "value": "0.40-0.51",
+       "testSet": "MHI validation, cross-fitted",
+       "validation": "internal"
+      }
+     ],
+     "research": true,
+     "sinceVersion": "2.2.4",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Cx : Cx proximale modérée ~50 %, puis Cx moyenne légère à modérée ~40 % (signalée par le modèle, à vérifier) ; OM1 modérée ~65 %.",
+       "en": "LCx: prox LCx moderate ~50%, then mid LCx mild to moderate ~40% (flagged by the model, to verify); OM1 moderate ~65%."
+      },
+      "shortText": {
+       "fr": "proximale modérée ~50 %, puis moyenne légère à modérée ~40 % (signalée par le modèle, à vérifier) ; OM1 modérée ~65 %",
+       "en": "prox moderate ~50%, then mid mild to moderate ~40% (flagged by the model, to verify); OM1 moderate ~65%"
+      }
+     }
+    },
+    {
+     "id": "deepcoro-jepa.vessel.rca",
+     "concept": "coronary_rca",
+     "label": {
+      "fr": "CD",
+      "en": "RCA"
+     },
+     "kind": "sentence",
+     "unit": null,
+     "evidence": [
+      {
+       "metric": "macro AUROC, significant stenosis, per segment (none per vessel)",
+       "value": "0.879",
+       "testSet": "MHI held-out, 3,194 studies",
+       "validation": "internal"
+      },
+      {
+       "metric": "significant flag, mean of 17 segments",
+       "value": "sensitivity 0.78, specificity 0.80, PPV 0.25, NPV 0.98",
+       "testSet": "MHI held-out, 3,194 studies",
+       "validation": "internal"
+      },
+      {
+       "metric": "PPV of a segment shown severe",
+       "value": "0.40-0.51",
+       "testSet": "MHI validation, cross-fitted",
+       "validation": "internal"
+      }
+     ],
+     "research": true,
+     "sinceVersion": "2.2.4",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "CD : CD proximale sévère ~70 %, puis CD moyenne sévère ~85 %, puis CD distale occluse (CTO).",
+       "en": "RCA: prox RCA severe ~70%, then mid RCA severe ~85%, then dist RCA occluded (CTO)."
+      },
+      "shortText": {
+       "fr": "proximale sévère ~70 %, puis moyenne sévère ~85 %, puis distale occluse (CTO)",
+       "en": "prox severe ~70%, then mid severe ~85%, then dist occluded (CTO)"
+      }
+     }
+    },
+    {
+     "id": "deepcoro-jepa.dominance",
+     "concept": null,
+     "label": {
+      "fr": "Dominance",
+      "en": "Dominance"
+     },
+     "kind": "category",
+     "unit": null,
+     "evidence": [
+      {
+       "metric": "AUROC per run (view classifier, which gives this call)",
+       "value": "0.92",
+       "testSet": "17,750 runs, one centre; labels mostly from another model",
+       "validation": "internal"
+      }
+     ],
+     "research": true,
+     "sinceVersion": "2.2.4",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Dominance : droite.",
+       "en": "Dominance: right."
+      }
+     }
+    },
+    {
+     "id": "deepcoro-jepa.occluded-segments",
+     "concept": null,
+     "label": {
+      "fr": "Segments occlus (100 %)",
+      "en": "Occluded segments (100%)"
+     },
+     "kind": "table",
+     "unit": null,
+     "evidence": [
+      {
+       "metric": "occlusion shown at the display threshold",
+       "value": "sensitivity 0.34, specificity 0.997, PPV 0.63",
+       "testSet": "MHI held-out, 31,904 epicardial segments",
+       "validation": "internal"
+      }
+     ],
+     "research": true,
+     "sinceVersion": "2.2.4",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Occlusion (100 %) : signalement de l'IA, CD distale.",
+       "en": "Occlusion (100%): flagged by AI, dist RCA."
+      }
+     }
+    },
+    {
+     "id": "deepcoro-jepa.lad.physiology",
+     "concept": "coronary_lad_physiology",
+     "label": {
+      "fr": "Physiologie prédite de l'IVA (FFR/iFR)",
+      "en": "LAD predicted physiology (FFR/iFR)"
+     },
+     "kind": "category",
+     "unit": null,
+     "evidence": [
+      {
+       "metric": "pooled AUROC, FFR/iFR abnormal",
+       "value": "0.705 (0.634-0.771)",
+       "testSet": "MHI held-out, 270 proximal or mid LAD measurements",
+       "validation": "internal"
+      },
+      {
+       "metric": "FFR 0.80 or less",
+       "value": "sensitivity 0.72, specificity 0.70",
+       "testSet": "MHI held-out, 76 measurements",
+       "validation": "internal"
+      },
+      {
+       "metric": "iFR 0.89 or less",
+       "value": "sensitivity 0.61, specificity 0.69",
+       "testSet": "MHI held-out, 194 measurements",
+       "validation": "internal"
+      }
+     ],
+     "research": true,
+     "sinceVersion": "2.2.1",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Physiologie prédite (IVA) : FFR prédite 0,76 et iFR prédite 0,82 anormales (IVA proximale et moyenne ; probabilité anormale ~70 % et ~90 %).",
+       "en": "Predicted physiology (LAD): predicted FFR 0.76 and iFR 0.82 abnormal (prox and mid LAD; probability abnormal ~70% and ~90%)."
+      }
+     }
+    },
+    {
+     "id": "deepcoro-jepa.segments",
+     "concept": null,
+     "label": {
+      "fr": "Tableau des segments",
+      "en": "Segment table"
+     },
+     "kind": "table",
+     "unit": null,
+     "evidence": [
+      {
+       "metric": "% stenosis per segment",
+       "value": "mean r 0.519, mean ICC 0.440, MAE about 15 points",
+       "testSet": "MHI held-out, 3,194 studies",
+       "validation": "internal"
+      }
+     ],
+     "research": true,
+     "sinceVersion": "2.2.4",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Tableau des segments : tronc commun ~45 % (légère à modérée) ; IVA proximale ~25 % (légère) ; IVA moyenne ~90 % (critique) ; IVA distale ~30 % (légère à modérée) ; D1 ~45 % (légère à modérée) ; D2 0 % (sténose non signalée) ; Cx proximale ~50 % (modérée) ; Cx moyenne ~40 % (légère à modérée ; signalée par le modèle, à vérifier) ; Cx distale 0 % (sténose non signalée) ; OM1 ~65 % (modérée) ; OM2 0 % (sténose non signalée) ; ramus 0 % (sténose non signalée) ; CD proximale ~70 % (sévère) ; CD moyenne ~85 % (sévère) ; CD distale 100 % (occlus) ; IVP 0 % (sténose non signalée) ; RVG 0 % (sténose non signalée).",
+       "en": "Segment table: left main ~45% (mild to moderate); prox LAD ~25% (mild); mid LAD ~90% (critical); dist LAD ~30% (mild to moderate); D1 ~45% (mild to moderate); D2 0% (stenosis not flagged); prox LCx ~50% (moderate); mid LCx ~40% (mild to moderate; flagged by the model, to verify); dist LCx 0% (stenosis not flagged); OM1 ~65% (moderate); OM2 0% (stenosis not flagged); ramus 0% (stenosis not flagged); prox RCA ~70% (severe); mid RCA ~85% (severe); dist RCA 100% (occluded); PDA 0% (stenosis not flagged); PL 0% (stenosis not flagged)."
+      }
+     }
+    },
+    {
+     "id": "deepcoro-jepa.cto-segments",
+     "concept": null,
+     "label": {
+      "fr": "Occlusion chronique (CTO) signalée",
+      "en": "Chronic occlusion (CTO) flag"
+     },
+     "kind": "table",
+     "unit": null,
+     "evidence": [
+      {
+       "metric": "CTO flag",
+       "value": "PPV 0.19, sensitivity 0.36",
+       "testSet": "MHI held-out, 3,194 studies",
+       "validation": "internal"
+      }
+     ],
+     "research": true,
+     "sinceVersion": "2.2.4",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Occlusion chronique (CTO) : signalement de l'IA, CD distale.",
+       "en": "Chronic occlusion (CTO): flagged by AI, dist RCA."
+      }
+     }
+    },
+    {
+     "id": "deepcoro-jepa.thrombus-segments",
+     "concept": null,
+     "label": {
+      "fr": "Thrombus signalé",
+      "en": "Thrombus flag"
+     },
+     "kind": "table",
+     "unit": null,
+     "evidence": [
+      {
+       "metric": "thrombus flag",
+       "value": "PPV 0.42, sensitivity 0.38",
+       "testSet": "MHI held-out, 3,194 studies",
+       "validation": "internal"
+      }
+     ],
+     "research": true,
+     "sinceVersion": "2.2.4",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Thrombus : aucun signalement de l'IA (ne l'exclut pas).",
+       "en": "Thrombus: not flagged by AI (does not exclude it)."
+      }
+     }
+    },
+    {
+     "id": "deepcoro-jepa.calcified-segments",
+     "concept": null,
+     "label": {
+      "fr": "Calcification signalée",
+      "en": "Calcification flag"
+     },
+     "kind": "table",
+     "unit": null,
+     "evidence": [
+      {
+       "metric": "calcification flag",
+       "value": "PPV 0.26, sensitivity 0.19",
+       "testSet": "MHI held-out, 3,194 studies",
+       "validation": "internal"
+      }
+     ],
+     "research": true,
+     "sinceVersion": "2.2.4",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Calcification : aucun signalement de l'IA (ne l'exclut pas).",
+       "en": "Calcification: not flagged by AI (does not exclude it)."
+      }
+     }
+    },
+    {
+     "id": "deepcoro-jepa.possible-stent-segments",
+     "concept": null,
+     "label": {
+      "fr": "Stent possible",
+      "en": "Possible stent"
+     },
+     "kind": "table",
+     "unit": null,
+     "evidence": [
+      {
+       "metric": "possible stent annotation",
+       "value": "AUROC 0.85, sensitivity 0.44, PPV 0.49",
+       "testSet": "MHI validation, 25,222 segments",
+       "validation": "internal"
+      }
+     ],
+     "research": true,
+     "sinceVersion": "2.2.4",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Stent possible : aucun signalement de l'IA (ne l'exclut pas).",
+       "en": "Possible stent: not flagged by AI (does not exclude it)."
+      }
+     }
+    }
+   ]
+  },
+  {
+   "modelName": "DeepCORO-SYNTAX",
+   "configuredVersion": "6.0.6",
+   "modalities": [
+    "angiogram"
+   ],
+   "origin": "model",
+   "versions": [
+    "6.0.2",
+    "6.0.5",
+    "6.0.6",
+    "6.0.7"
+   ],
+   "elements": [
+    {
+     "id": "deepcoro-syntax.score",
+     "concept": null,
+     "label": {
+      "fr": "Score SYNTAX estimé",
+      "en": "Estimated SYNTAX score"
+     },
+     "kind": "number",
+     "unit": "points",
+     "evidence": "not stated",
+     "research": true,
+     "sinceVersion": "6.0.2",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Score SYNTAX estimé (gauche + droite) : ~34,6 points. Cette somme n'a pas été évaluée par rapport au score de référence.",
+       "en": "Estimated SYNTAX score (left + right): ~34.6 points. This sum has not been evaluated against the reference score."
+      }
+     }
+    },
+    {
+     "id": "deepcoro-syntax.band",
+     "concept": "syntax_band",
+     "label": {
+      "fr": "Catégorie du score SYNTAX",
+      "en": "SYNTAX score band"
+     },
+     "kind": "category",
+     "unit": null,
+     "evidence": "not stated",
+     "research": true,
+     "sinceVersion": "6.0.2",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Score SYNTAX estimé (gauche + droite) : élevé (≥ 33) ; dépistage d'un score de 23 ou plus : positif (seuil 16,98). Cette somme n'a pas été évaluée par rapport au score de référence.",
+       "en": "Estimated SYNTAX score (left + right): high (≥ 33); screening for a score of 23 or more: positive (cut-off 16.98). This sum has not been evaluated against the reference score."
+      }
+     }
+    },
+    {
+     "id": "deepcoro-syntax.rule-out",
+     "concept": null,
+     "label": {
+      "fr": "Dépistage d'un score SYNTAX de 23 ou plus",
+      "en": "Screening for a SYNTAX score of 23 or more"
+     },
+     "kind": "category",
+     "unit": null,
+     "evidence": "not stated",
+     "research": true,
+     "sinceVersion": "6.0.2",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Dépistage d'un score de 23 ou plus : positif (seuil 16,98).",
+       "en": "Screening for a score of 23 or more: positive (cut-off 16.98)."
+      }
+     }
+    }
+   ]
+  },
+  {
+   "modelName": "CathEF-CLIP",
+   "configuredVersion": "1.0.6",
+   "modalities": [
+    "angiogram"
+   ],
+   "origin": "model",
+   "versions": [
+    "1.0.4",
+    "1.0.5",
+    "1.0.6"
+   ],
+   "elements": [
+    {
+     "id": "cathef-clip.lvef",
+     "concept": "lvef",
+     "label": {
+      "fr": "FEVG estimée à l'angiographie",
+      "en": "LVEF estimated from the angiogram"
+     },
+     "kind": "number",
+     "unit": "%",
+     "evidence": [
+      {
+       "metric": "MAE",
+       "value": "5.98 points",
+       "testSet": "MHI only, size not stated",
+       "validation": "internal"
+      },
+      {
+       "metric": "r",
+       "value": "0.685",
+       "testSet": "MHI only, size not stated",
+       "validation": "internal"
+      }
+     ],
+     "research": true,
+     "sinceVersion": "1.0.4",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "FEVG estimée par IA à l'angiographie : ~40 %.",
+       "en": "LVEF estimated by AI from the angiogram: ~40%."
+      }
+     }
+    },
+    {
+     "id": "cathef-clip.reduced-ef",
+     "concept": null,
+     "label": {
+      "fr": "FEVG réduite (< 40 %), appel à l'angiographie",
+      "en": "Reduced LVEF (< 40%), call from the angiogram"
+     },
+     "kind": "category",
+     "unit": null,
+     "evidence": [
+      {
+       "metric": "AUROC for LVEF below 40% (none at the threshold)",
+       "value": "0.911",
+       "testSet": "MHI only, size not stated",
+       "validation": "internal"
+      }
+     ],
+     "research": true,
+     "sinceVersion": "1.0.4",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Estimation par IA à l'angiographie : FEVG réduite (< 40 %) non signalée.",
+       "en": "AI estimate from the angiogram: reduced LVEF (< 40%) not flagged."
+      }
+     }
+    }
+   ]
+  },
+  {
+   "modelName": "DeepRV-CLIP",
+   "configuredVersion": "1.0.5",
+   "modalities": [
+    "angiogram"
+   ],
+   "origin": "model",
+   "versions": [
+    "1.0.3",
+    "1.0.4",
+    "1.0.5"
+   ],
+   "elements": [
+    {
+     "id": "deeprv-clip.rv-function",
+     "concept": null,
+     "label": {
+      "fr": "Fonction systolique du VD à l'angiographie",
+      "en": "RV systolic function from the angiogram"
+     },
+     "kind": "category",
+     "unit": null,
+     "evidence": [
+      {
+       "metric": "AUROC (none at the threshold)",
+       "value": "0.820",
+       "testSet": "MHI only, size not stated",
+       "validation": "internal"
+      }
+     ],
+     "research": true,
+     "sinceVersion": "1.0.3",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Fonction systolique du VD estimée par IA à l'angiographie : aucune anomalie signalée.",
+       "en": "RV systolic function estimated by AI from the angiogram: no abnormality flagged."
+      }
+     }
+    }
+   ]
+  },
+  {
+   "modelName": "DeepCORO-MACE",
+   "configuredVersion": "1.0.4",
+   "modalities": [
+    "angiogram"
+   ],
+   "origin": "model",
+   "versions": [
+    "1.0.4"
+   ],
+   "elements": [
+    {
+     "id": "deepcoro-mace.composite-mace",
+     "concept": null,
+     "label": {
+      "fr": "MACE composite à 1 an",
+      "en": "Composite MACE at 1 year"
+     },
+     "kind": "probability",
+     "unit": null,
+     "evidence": "not stated",
+     "research": true,
+     "sinceVersion": "1.0.4",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "MACE composite à 1 an : score du modèle 43 % (non calibré).",
+       "en": "Composite MACE at 1 year: model score 43% (not calibrated)."
+      }
+     }
+    },
+    {
+     "id": "deepcoro-mace.urgent-revascularization",
+     "concept": null,
+     "label": {
+      "fr": "Revascularisation urgente à 1 an",
+      "en": "Urgent revascularization at 1 year"
+     },
+     "kind": "probability",
+     "unit": null,
+     "evidence": "not stated",
+     "research": true,
+     "sinceVersion": "1.0.4",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Revascularisation urgente à 1 an : score du modèle 35 % (non calibré).",
+       "en": "Urgent revascularization at 1 year: model score 35% (not calibrated)."
+      }
+     }
+    },
+    {
+     "id": "deepcoro-mace.myocardial-infarction",
+     "concept": null,
+     "label": {
+      "fr": "Infarctus non fatal à 1 an",
+      "en": "Non-fatal myocardial infarction at 1 year"
+     },
+     "kind": "probability",
+     "unit": null,
+     "evidence": "not stated",
+     "research": true,
+     "sinceVersion": "1.0.4",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Infarctus non fatal à 1 an : score du modèle 21 % (non calibré).",
+       "en": "Non-fatal myocardial infarction at 1 year: model score 21% (not calibrated)."
+      }
+     }
+    }
+   ]
+  },
+  {
+   "modelName": "echo-sr-measurements",
+   "configuredVersion": "1.0.0",
+   "modalities": [
+    "echocardiogram"
+   ],
+   "origin": "measured",
+   "versions": [
+    "1.0.0"
+   ],
+   "elements": [
+    {
+     "id": "echo-sr.lvef",
+     "concept": "lvef",
+     "label": {
+      "fr": "FEVG mesurée à l'échographie",
+      "en": "LVEF measured by echo"
+     },
+     "kind": "number",
+     "unit": "%",
+     "evidence": [
+      {
+       "metric": "measurement by the sonographer",
+       "value": "no AI metric",
+       "testSet": "not an AI output",
+       "validation": "not stated"
+      }
+     ],
+     "research": false,
+     "sinceVersion": "1.0.0",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "FEVG mesurée à l'échographie : 55 %.",
+       "en": "LVEF measured by echo: 55%."
+      }
+     }
+    },
+    {
+     "id": "echo-sr.av-vmax",
+     "concept": "av_vmax",
+     "label": {
+      "fr": "Vmax aortique mesurée",
+      "en": "Measured aortic valve Vmax"
+     },
+     "kind": "number",
+     "unit": "m/s",
+     "evidence": [
+      {
+       "metric": "measurement by the sonographer",
+       "value": "no AI metric",
+       "testSet": "not an AI output",
+       "validation": "not stated"
+      }
+     ],
+     "research": false,
+     "sinceVersion": "1.0.0",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Vmax aortique mesurée : 4,3 m/s.",
+       "en": "Measured aortic valve Vmax: 4.3 m/s."
+      }
+     }
+    },
+    {
+     "id": "echo-sr.av-mean-gradient",
+     "concept": null,
+     "label": {
+      "fr": "Gradient aortique moyen mesuré",
+      "en": "Measured aortic valve mean gradient"
+     },
+     "kind": "number",
+     "unit": "mmHg",
+     "evidence": [
+      {
+       "metric": "measurement by the sonographer",
+       "value": "no AI metric",
+       "testSet": "not an AI output",
+       "validation": "not stated"
+      }
+     ],
+     "research": false,
+     "sinceVersion": "1.0.0",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Gradient aortique moyen mesuré : 46 mmHg.",
+       "en": "Measured aortic valve mean gradient: 46 mmHg."
+      }
+     }
+    }
+   ]
+  },
+  {
+   "modelName": "PanEcho",
+   "configuredVersion": "1.3.0",
+   "modalities": [
+    "echocardiogram"
+   ],
+   "origin": "model",
+   "versions": [
+    "1.1.3",
+    "1.1.4",
+    "1.1.5",
+    "1.3.0"
+   ],
+   "elements": [
+    {
+     "id": "panecho.lvef",
+     "concept": "lvef",
+     "label": {
+      "fr": "FEVG à l'échographie (PanEcho)",
+      "en": "LVEF from the echo (PanEcho)"
+     },
+     "kind": "number",
+     "unit": "%",
+     "evidence": [
+      {
+       "metric": "MAE",
+       "value": "5.3 points (10.1 when LVEF < 35)",
+       "testSet": "MHI, 486 patients",
+       "validation": "internal"
+      }
+     ],
+     "research": false,
+     "sinceVersion": "1.1.3",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "FEVG à l'échographie, estimation par IA : ~58 %.",
+       "en": "LVEF from the echo, AI estimate: ~58%."
+      }
+     }
+    },
+    {
+     "id": "panecho.as-screening",
+     "concept": "aortic_stenosis",
+     "label": {
+      "fr": "Dépistage de sténose aortique (PanEcho)",
+      "en": "Aortic stenosis screening (PanEcho)"
+     },
+     "kind": "category",
+     "unit": null,
+     "evidence": [
+      {
+       "metric": "moderate or severe AS",
+       "value": "sensitivity 0.81, specificity 0.91, PPV 0.90, NPV 0.82",
+       "testSet": "MHI locked test, 157 studies, enriched",
+       "validation": "internal"
+      }
+     ],
+     "research": false,
+     "sinceVersion": "1.1.3",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Dépistage par IA à l'échographie : pas de sténose aortique significative suspectée (ne l'exclut pas).",
+       "en": "AI screening on the echo: no significant aortic stenosis suspected (does not exclude it)."
+      }
+     }
+    },
+    {
+     "id": "panecho.av-vmax",
+     "concept": "av_vmax",
+     "label": {
+      "fr": "Vmax aortique (PanEcho)",
+      "en": "Aortic valve Vmax (PanEcho)"
+     },
+     "kind": "number",
+     "unit": "m/s",
+     "evidence": [
+      {
+       "metric": "MAE",
+       "value": "0.68 m/s (-0.64 m/s in severe AS)",
+       "testSet": "MHI locked test, 157 studies",
+       "validation": "internal"
+      }
+     ],
+     "research": false,
+     "sinceVersion": "1.1.3",
+     "deprecated": null,
+     "sample": {
+      "sentence": {
+       "fr": "Vmax aortique, estimation par IA : ~1,4 m/s.",
+       "en": "Aortic valve Vmax, AI estimate: ~1.4 m/s."
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "concepts": [
+  {
+   "id": "lvef",
+   "label": {
+    "fr": "FEVG",
+    "en": "LVEF"
+   },
+   "kind": "number",
+   "sample": {
+    "sentence": {
+     "fr": "FEVG mesurée à l'échographie : 55 %.",
+     "en": "LVEF measured by echo: 55%."
+    }
+   },
+   "sources": [
+    "echo-sr.lvef",
+    "echo-calibrated.lvef",
+    "panecho.lvef",
+    "echoalign.lvef",
+    "cathef-clip.lvef"
+   ]
+  },
+  {
+   "id": "syntax_band",
+   "label": {
+    "fr": "Catégorie du score SYNTAX",
+    "en": "SYNTAX score band"
+   },
+   "kind": "category",
+   "sample": {
+    "sentence": {
+     "fr": "Score SYNTAX estimé (gauche + droite) : élevé (≥ 33) ; dépistage d'un score de 23 ou plus : positif (seuil 16,98). Cette somme n'a pas été évaluée par rapport au score de référence.",
+     "en": "Estimated SYNTAX score (left + right): high (≥ 33); screening for a score of 23 or more: positive (cut-off 16.98). This sum has not been evaluated against the reference score."
+    }
+   },
+   "sources": [
+    "deepcoro-syntax.band"
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "id": "diseased_vessel_count",
+   "label": {
+    "fr": "Nombre de vaisseaux atteints",
+    "en": "Number of diseased vessels"
+   },
+   "kind": "number",
+   "sample": {
+    "sentence": {
+     "fr": "Maladie coronarienne de 2 vaisseaux (IVA, CD). Lésion signalée par le modèle, à vérifier, non comptée : Cx.",
+     "en": "Two-vessel coronary artery disease (LAD, RCA). Lesion flagged by the model, to verify, not counted: LCx."
+    }
+   },
+   "derivedFrom": [
+    "deepcoro-jepa.vessel.left-main",
+    "deepcoro-jepa.vessel.lad",
+    "deepcoro-jepa.vessel.lcx",
+    "deepcoro-jepa.vessel.rca"
+   ],
+   "rule": {
+    "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 45 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+    "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 45% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+   }
+  }
+ ],
+ "comment": "Answer of GET /models/report-elements (cardio-agent #1180), shortened; the samples are invented."
+}

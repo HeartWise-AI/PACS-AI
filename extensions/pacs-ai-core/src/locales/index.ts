@@ -47,6 +47,7 @@ import en_US_ExportVideo from './en-US/ExportVideo.json';
 import en_US_Tools from './en-US/Tools.json';
 import en_US_AiPredictions from './en-US/AiPredictions.json';
 import en_US_ChatBox from './en-US/ChatBox.json';
+import en_US_ReportTemplates from './en-US/ReportTemplates.json';
 import en_US_Common from './en-US/Common.json';
 import en_US_HeaderPanel from './en-US/HeaderPanel.json';
 import en_US_Members from './en-US/Members.json';
@@ -89,6 +90,7 @@ import fr_AboutModal from './fr/AboutModal.json';
 import fr_AiPredictions from './fr/AiPredictions.json';
 import fr_Buttons from './fr/Buttons.json';
 import fr_ChatBox from './fr/ChatBox.json';
+import fr_ReportTemplates from './fr/ReportTemplates.json';
 import fr_Common from './fr/Common.json';
 import fr_DataSourceConfiguration from './fr/DataSourceConfiguration.json';
 import fr_DatePicker from './fr/DatePicker.json';
@@ -161,6 +163,7 @@ const locales: Record<string, Record<string, Record<string, unknown>>> = {
     Tools: en_US_Tools,
     AiPredictions: en_US_AiPredictions,
     ChatBox: en_US_ChatBox,
+    ReportTemplates: en_US_ReportTemplates,
     Common: en_US_Common,
     HeaderPanel: en_US_HeaderPanel,
     Members: en_US_Members,
@@ -207,6 +210,7 @@ const locales: Record<string, Record<string, Record<string, unknown>>> = {
     AiPredictions: fr_AiPredictions,
     Buttons: fr_Buttons,
     ChatBox: fr_ChatBox,
+    ReportTemplates: fr_ReportTemplates,
     Common: fr_Common,
     DataSourceConfiguration: fr_DataSourceConfiguration,
     DatePicker: fr_DatePicker,

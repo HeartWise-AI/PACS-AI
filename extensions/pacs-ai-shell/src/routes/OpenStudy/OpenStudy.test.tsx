@@ -18,24 +18,37 @@ function LocationProbe() {
 }
 
 // The page opens the viewer with a full page load; here the router stands in.
-function RoutedOpenStudy({ repository }: { repository: OpenStudyRepository }) {
+function RoutedOpenStudy({
+  repository,
+  uploads = [],
+}: {
+  repository: OpenStudyRepository;
+  uploads?: string[];
+}) {
   const navigate = useNavigate();
   const openViewer = React.useCallback((to: string) => navigate(to, { replace: true }), [navigate]);
+  const loadUploads = React.useCallback(async () => new Set(uploads), [uploads.join()]);
   return (
     <OpenStudy
       repository={repository}
+      loadUploadedStudyUIDs={loadUploads}
       openViewer={openViewer}
     />
   );
 }
 
-function renderAt(path: string, repository: OpenStudyRepository) {
+function renderAt(path: string, repository: OpenStudyRepository, uploads?: string[]) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route
           path="/open-study"
-          element={<RoutedOpenStudy repository={repository} />}
+          element={
+            <RoutedOpenStudy
+              repository={repository}
+              uploads={uploads}
+            />
+          }
         />
         <Route
           path="*"
@@ -118,6 +131,23 @@ test('shows why a study cannot be opened, with a retry and a way back', async ()
   await waitFor(() =>
     expect(screen.getByTestId('location').textContent).toBe(`/viewer?StudyInstanceUIDs=${UID}`)
   );
+});
+
+test('a direct link finds the PACS source, except for an upload', async () => {
+  const pacs = { allowMove: false, targetCMoveEnabled: true };
+  const loadModalities = async () => ({ A: pacs, B: pacs });
+  const exam = repo({ loadModalities });
+  const { unmount } = renderAt(`/open-study?StudyInstanceUIDs=${UID}`, exam);
+  await waitFor(() =>
+    expect(screen.getByTestId('location').textContent).toBe(`/viewer?StudyInstanceUIDs=${UID}`)
+  );
+  expect(exam.retrieveStudy).toHaveBeenCalledWith({ modalityId: 'A', studyInstanceUID: UID });
+  unmount();
+
+  const upload = repo({ loadModalities });
+  renderAt(`/open-study?StudyInstanceUIDs=${UID}`, upload, [UID]);
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('OpenStudyNoSource'));
+  expect(upload.retrieveStudy).not.toHaveBeenCalled();
 });
 
 test('a multi-study link retrieves each study and opens them together', async () => {

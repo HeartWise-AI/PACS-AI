@@ -28,6 +28,20 @@ describe('top navigation model', () => {
     });
   });
 
+  test('shows the report templates only while the feature is on', () => {
+    const config = (window as any).config;
+    (window as any).config = { reportTemplates: { enabled: true } };
+    const items = getTopNavigationItems('/report-templates/x', accessOf(UserRole.USER));
+    (window as any).config = config;
+    expect(items.map(item => item.key)).toEqual([
+      'studies',
+      'ai-models',
+      'ai-predictions',
+      'report-templates',
+    ]);
+    expect(isTopNavigationItemActive(items[3], '/report-templates/x')).toBe(true);
+  });
+
   test('shows admins every admin destination and custom roles only theirs', () => {
     expect(
       getTopNavigationItems('/admin/members', accessOf(UserRole.USER)).map(item => item.key)

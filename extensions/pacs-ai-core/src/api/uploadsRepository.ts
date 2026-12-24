@@ -31,6 +31,27 @@ const uploadsRepository = {
   },
 
   /**
+   * Study UIDs of the uploads the caller may see; none on a gateway without
+   * uploads. Rejects when the gateway cannot tell.
+   */
+  async GetUploadedStudyUIDs(): Promise<Set<string>> {
+    let uploads: unknown;
+    try {
+      uploads = await uploadsRepository.GetUploads();
+    } catch (error: unknown) {
+      if ((error as { response?: { status?: number } } | null)?.response?.status === 404) {
+        return new Set();
+      }
+      throw error;
+    }
+    return new Set(
+      (uploads as Array<{ studyInstanceUID?: unknown } | null>)
+        .map(upload => upload?.studyInstanceUID)
+        .filter((uid): uid is string => typeof uid === 'string')
+    );
+  },
+
+  /**
    * Sets the exam type (Modality) of an uploaded study: the caller's own, or
    * any of the workspace's with `uploads.view_all`. The study keeps its UID.
    * Rejects with the axios error (404 not the caller's upload, 409 the study

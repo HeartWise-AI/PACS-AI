@@ -1,0 +1,173 @@
+/**
+ * Questions the chat asks the clinician at the end of a patient work-up: a
+ * ```cardio-card block of type "question" inside the stored answer.
+ *
+ * While a question waits, the chat backend refuses every message that does not
+ * carry the card's id, and takes any message that does as the reply. So the id goes
+ * only with a reply made on the card (answers or Skip), never with a typed message.
+ * It is sent in `metadata.question_answer`, because the gateway (api-pacs) forwards
+ * a message's text and metadata only.
+ */
+import type { Message } from '../types';
+
+export interface QuestionOption {
+  label: string;
+  description?: string;
+}
+
+export interface CardQuestion {
+  id: string;
+  header: string;
+  question: string;
+  multiSelect: boolean;
+  allowOther: boolean;
+  options: QuestionOption[];
+}
+
+export interface QuestionCardData {
+  id: string;
+  questions: CardQuestion[];
+}
+
+/** The mark of a reply, stored with the user's message: these two fields only. */
+export interface QuestionAnswer {
+  question_id: string;
+  skipped: boolean;
+}
+
+/** What the clinician chose for one question; `other` is null while "Other" is off. */
+export interface QuestionResponse {
+  selected: string[];
+  other: string | null;
+}
+
+const CARD_FENCE = '```cardio-card';
+
+const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
+function toQuestion(value: any, index: number): CardQuestion | null {
+  const question = text(value?.question);
+  const options: QuestionOption[] = (Array.isArray(value?.options) ? value.options : [])
+    .map((option: any) => ({
+      label: text(option?.label),
+      description: text(option?.description) || undefined,
+    }))
+    .filter((option: QuestionOption) => option.label);
+  const allowOther = value?.allow_other !== false;
+  if (!question || (options.length === 0 && !allowOther)) {
+    return null;
+  }
+  return {
+    id: text(value.id) || `q${index + 1}`,
+    header: text(value.header),
+    question,
+    multiSelect: value.multi_select === true,
+    allowOther,
+    options,
+  };
+}
+
+/**
+ * The last question card of an answer. A card with an id is always returned, even
+ * when none of its questions can be read: the backend waits for that id anyway,
+ * so the card must still offer Skip.
+ */
+export function readQuestionCard(answer: string | null | undefined): QuestionCardData | null {
+  let found: QuestionCardData | null = null;
+  // Cut on the fences: each piece after the first starts with a card's JSON.
+  for (const piece of (answer ?? '').split(CARD_FENCE).slice(1)) {
+    let card: any;
+    try {
+      card = JSON.parse(piece.split('\n```', 1)[0]);
+    } catch {
+      continue;
+    }
+    if (card?.type === 'question' && text(card.id)) {
+      found = {
+        id: text(card.id),
+        questions: (Array.isArray(card.questions) ? card.questions : [])
+          .map(toQuestion)
+          .filter((question: CardQuestion | null): question is CardQuestion => !!question),
+      };
+    }
+  }
+  return found;
+}
+
+const failed = (answer?: Message) => answer?.status === 'error' && !answer.replyStored;
+
+/**
+ * The last question asked in a chat, and whether it still waits for a reply.
+ * A reply that failed (not sent, or its turn ended in an error) leaves it open, and a
+ * message the backend refused because of the question opens it again.
+ */
+export function lastQuestion(all: Message[]): { id: string; open: boolean } | null {
+  // A report is made in this browser: its dot phrase replies to no question.
+  const messages = all.filter(message => !message.reportId);
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const card = messages[i].sender === 'assistant' ? readQuestionCard(messages[i].text) : null;
+    if (card) {
+      let open = true;
+      messages.slice(i + 1).forEach((message, j, later) => {
+        if (message.questionWaiting) {
+          open = true;
+        } else if (message.sender === 'user' && !failed(later[j + 1])) {
+          open = false;
+        }
+      });
+      return { id: card.id, open };
+    }
+  }
+  return null;
+}
+
+// The answer the chat backend stores for a turn whose client went away (chats.py,
+// cancelled_message), as after a gateway timeout: its question still waits. The stored
+// chat has no other sign of it. Not recognised, the turn counts as answered.
+const INTERRUPTED = /^(This answer was interrupted before|Cette réponse a été interrompue avant)/;
+
+/** How many replies made after a question the chat backend is known to have stored. */
+function storedReplies(all: Message[], questionId: string): number {
+  const messages = all.filter(message => !message.reportId);
+  const asked = messages.map(message => readQuestionCard(message.text)?.id).lastIndexOf(questionId);
+  return messages.slice(asked + 1).filter((message, i, later) => {
+    const answer = later[i + 1];
+    const notStored = answer?.status === 'error' && !answer.backendMessageId;
+    return message.sender === 'user' && !notStored && !INTERRUPTED.test(answer?.text ?? '');
+  }).length;
+}
+
+/**
+ * Whether a question was replied to without this chat box knowing it: in another tab, or
+ * by its own reply whose answer was lost (gateway timeout). The backend would take one
+ * more reply as an ordinary message. A stored reply already shown here does not count:
+ * its turn failed, or the backend has since refused a message because of the question.
+ */
+export function repliedElsewhere(shown: Message[], stored: Message[], questionId: string): boolean {
+  const last = lastQuestion(stored);
+  return (
+    !!last &&
+    (last.id !== questionId || storedReplies(stored, questionId) > storedReplies(shown, questionId))
+  );
+}
+
+export const isAnswered = (response?: QuestionResponse): boolean =>
+  !!response && (response.selected.length > 0 || !!response.other?.trim());
+
+/** The reply as an ordinary message, one line per answered question. */
+export function answerMessage(
+  card: QuestionCardData,
+  responses: Record<string, QuestionResponse>,
+  labels: { lead: string; other: (value: string) => string }
+): string {
+  const lines = card.questions
+    .filter(question => isAnswered(responses[question.id]))
+    .map(question => {
+      const { selected, other } = responses[question.id];
+      const free = (other ?? '').replace(/\s+/g, ' ').trim();
+      const chosen = question.options.map(o => o.label).filter(label => selected.includes(label));
+      const parts = [...chosen, ...(free ? [labels.other(free)] : [])];
+      return `- ${question.header || question.question}: ${parts.join('; ')}`;
+    });
+  return [labels.lead, ...lines].join('\n');
+}

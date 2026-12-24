@@ -6,7 +6,9 @@ import type { ChatActivity, ChatCitation, Message } from '../types';
 import { CITATION_INDEX_ATTRIBUTE, remarkCitationMarkers } from '../utils/citations';
 import { parseStructuredAnswer } from '../utils/structuredAnswer';
 import { splitClinicalCards, withoutCardBlocks } from '../utils/clinicalCards';
+import { readQuestionCard, type QuestionAnswer } from '../utils/questionCard';
 import { DictationCard, RecommendationCard } from './ClinicalCards';
+import { QuestionCard } from './QuestionCard';
 import { ThinkingIndicator } from './ThinkingIndicator';
 import { ActivitySummary } from './ActivitySummary';
 import { CitationChip } from './CitationChip';
@@ -22,10 +24,28 @@ interface MessageBubbleProps {
   onFeedback?: (message: Message, type: 'up' | 'down') => void;
   // Saves the reason and comment of a thumbs down.
   onFeedbackDetails?: (message: Message, category: string, comment: string) => void;
-  onRetryMessage?: (question: string) => void;
+  onRetryMessage?: (question: string, mark?: QuestionAnswer) => void;
+  // Id of the question card that still has no reply, if any.
+  openQuestionId?: string;
+  // Sends the reply to a question card; absent while the chat is busy.
+  onQuestionReply?: (message: string, mark: QuestionAnswer) => void;
 }
 
 const NO_CITATIONS: ChatCitation[] = [];
+
+function ScrollingTable(props: React.TableHTMLAttributes<HTMLTableElement>) {
+  const { t } = useTranslation('ChatBox');
+  return (
+    <div
+      className="markdown-table-wrapper"
+      role="region"
+      aria-label={t('TableScrolls')}
+      tabIndex={0}
+    >
+      <table {...props} />
+    </div>
+  );
+}
 
 // Built once per set of citations: react-markdown mounts these as component
 // types, so a new function on every render would remount the chips and close
@@ -47,16 +67,7 @@ function useMarkdownRendering(citations: ChatCitation[]) {
           />
         ),
         img: ({ node: _node, alt }) => <span>{alt ? `[Image: ${alt}]` : '[Image omitted]'}</span>,
-        table: ({ node: _node, ...props }) => (
-          <div
-            className="markdown-table-wrapper"
-            role="region"
-            aria-label="Scrollable table"
-            tabIndex={0}
-          >
-            <table {...props} />
-          </div>
-        ),
+        table: ({ node: _node, ...props }) => <ScrollingTable {...props} />,
         // A "[n]" marker with a citation (see remarkCitationMarkers).
         sup: ({ node: _node, children, ...props }) => {
           const citation = byIndex.get(Number(props[CITATION_INDEX_ATTRIBUTE]));
@@ -107,6 +118,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   onFeedback,
   onFeedbackDetails,
   onRetryMessage,
+  openQuestionId,
+  onQuestionReply,
 }) => {
   const { t } = useTranslation('ChatBox');
   const vote = feedback?.vote ?? null;
@@ -125,7 +138,11 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         : null,
     [isAssistant, message.isThinking, message.text, clinical]
   );
-  const wide = !!(structured || clinical);
+  const question = useMemo(
+    () => (isAssistant && !message.isThinking ? readQuestionCard(message.text) : null),
+    [isAssistant, message.isThinking, message.text]
+  );
+  const wide = !!(structured || clinical || question);
 
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
@@ -205,6 +222,15 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             </ReactMarkdown>
           )}
         </div>
+        {question && (
+          <div className="mt-2 text-sm">
+            <QuestionCard
+              card={question}
+              open={question.id === openQuestionId}
+              onReply={onQuestionReply}
+            />
+          </div>
+        )}
         {isAssistant && !message.isThinking && message.activity && (
           <ActivitySummary activity={message.activity} />
         )}
@@ -221,74 +247,83 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               />
             )}
           </span>
-          {isAssistant && !message.isThinking && message.retryText && onRetryMessage && (
-            <button
-              type="button"
-              data-cy="chat-retry-button"
-              onClick={() => onRetryMessage(message.retryText as string)}
-              className="rounded border border-white/30 px-2 py-0.5 text-xs text-gray-200 hover:bg-white/10"
-            >
-              {t('RetryQuestion')}
-            </button>
-          )}
+          {/* While a question waits, only a reply to it can be sent again; a typed message can after it. */}
+          {isAssistant &&
+            !message.isThinking &&
+            message.retryText &&
+            onRetryMessage &&
+            (message.retryAnswer || !openQuestionId) && (
+              <button
+                type="button"
+                data-cy="chat-retry-button"
+                onClick={() =>
+                  message.retryAnswer
+                    ? onRetryMessage(message.retryText as string, message.retryAnswer)
+                    : onRetryMessage(message.retryText as string)
+                }
+                className="rounded border border-white/30 px-2 py-0.5 text-xs text-gray-200 hover:bg-white/10"
+              >
+                {t('RetryQuestion')}
+              </button>
+            )}
           {/* A local error (nothing stored for it) cannot be voted on: it offers "Try again". */}
           {isAssistant &&
             !message.isThinking &&
             onFeedback &&
             !(message.status === 'error' && !message.backendMessageId) && (
-            <div className="flex gap-2 text-gray-400">
-              <button
-                type="button"
-                onClick={() => onFeedback(message, 'up')}
-                disabled={feedback?.status === 'saving'}
-                className={`transition-colors ${
-                  vote === 'up' ? 'text-green-500' : 'hover:text-green-400'
-                }`}
-                aria-label={t('FeedbackThumbsUp')}
-                aria-pressed={vote === 'up'}
-                title={t('FeedbackThumbsUp')}
-              >
-                <svg
-                  className="h-4 w-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
+              <div className="flex gap-2 text-gray-400">
+                <button
+                  type="button"
+                  onClick={() => onFeedback(message, 'up')}
+                  disabled={feedback?.status === 'saving'}
+                  className={`transition-colors ${
+                    vote === 'up' ? 'text-green-500' : 'hover:text-green-400'
+                  }`}
+                  aria-label={t('FeedbackThumbsUp')}
+                  aria-pressed={vote === 'up'}
+                  title={t('FeedbackThumbsUp')}
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M14 10h4.764a2 2 0 011.789 2.894l-3.5 7A2 2 0 0115.263 21h-4.017c-.163 0-.326-.02-.485-.06L7 20m7-10V5a2 2 0 00-2-2h-.095c-.5 0-.905.405-.905.905 0 .714-.211 1.412-.608 2.006L7 11v9m7-10h-2M7 20H5a2 2 0 01-2-2v-6a2 2 0 012-2h2.5"
-                  />
-                </svg>
-              </button>
-              <button
-                type="button"
-                onClick={() => onFeedback(message, 'down')}
-                disabled={feedback?.status === 'saving'}
-                className={`transition-colors ${
-                  vote === 'down' ? 'text-red-500' : 'hover:text-red-400'
-                }`}
-                aria-label={t('FeedbackThumbsDown')}
-                aria-pressed={vote === 'down'}
-                title={t('FeedbackThumbsDown')}
-              >
-                <svg
-                  className="h-4 w-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
+                  <svg
+                    className="h-4 w-4"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                      d="M14 10h4.764a2 2 0 011.789 2.894l-3.5 7A2 2 0 0115.263 21h-4.017c-.163 0-.326-.02-.485-.06L7 20m7-10V5a2 2 0 00-2-2h-.095c-.5 0-.905.405-.905.905 0 .714-.211 1.412-.608 2.006L7 11v9m7-10h-2M7 20H5a2 2 0 01-2-2v-6a2 2 0 012-2h2.5"
+                    />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onFeedback(message, 'down')}
+                  disabled={feedback?.status === 'saving'}
+                  className={`transition-colors ${
+                    vote === 'down' ? 'text-red-500' : 'hover:text-red-400'
+                  }`}
+                  aria-label={t('FeedbackThumbsDown')}
+                  aria-pressed={vote === 'down'}
+                  title={t('FeedbackThumbsDown')}
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M10 14H5.236a2 2 0 01-1.789-2.894l3.5-7A2 2 0 018.737 3h4.017c.163 0 .326.02.485.06L17 4m-7 10v5a2 2 0 002 2h.095c.5 0 .905-.405.905-.905 0-.714.211-1.412.608-2.006L17 13V4m-7 10h2m5-10h2a2 2 0 012 2v6a2 2 0 01-2 2h-2.5"
-                  />
-                </svg>
-              </button>
-            </div>
-          )}
+                  <svg
+                    className="h-4 w-4"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                      d="M10 14H5.236a2 2 0 01-1.789-2.894l3.5-7A2 2 0 018.737 3h4.017c.163 0 .326.02.485.06L17 4m-7 10v5a2 2 0 002 2h.095c.5 0 .905-.405.905-.905 0-.714.211-1.412.608-2.006L17 13V4m-7 10h2m5-10h2a2 2 0 012 2v6a2 2 0 01-2 2h-2.5"
+                    />
+                  </svg>
+                </button>
+              </div>
+            )}
         </div>
         {isAssistant &&
           feedback?.status === 'error' &&

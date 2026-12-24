@@ -1184,6 +1184,10 @@ const TutorialProgressOverlay: React.FC = () => {
   if (!steps.length) {
     return null;
   }
+  // No step is about the report templates, and the card covered the buttons of their panels.
+  if (location.pathname.startsWith('/report-templates')) {
+    return null;
+  }
   // Hide after a page refresh when the stored progress was already 100%
   if (loadedAsCompleted && progress === 100) {
     return null;
