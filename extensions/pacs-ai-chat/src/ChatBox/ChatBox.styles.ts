@@ -152,6 +152,17 @@ export const chatBoxStyles = `
     font-size: 0.875rem;
     line-height: 1.5;
   }
+  /* A plain bubble keeps the line breaks of its text; the breaks between
+     Markdown blocks are not text and would show as empty lines. */
+  .whitespace-pre-wrap > .markdown-content {
+    white-space: normal;
+  }
+  .whitespace-pre-wrap > .markdown-content p {
+    white-space: pre-wrap;
+  }
+  .markdown-content > :last-child {
+    margin-bottom: 0;
+  }
   .markdown-content h1,
   .markdown-content h2,
   .markdown-content h3,
@@ -369,6 +380,64 @@ export const chatBoxStyles = `
   .chat-clinical-copy:hover {
     border-color: #C8F469;
     color: #C8F469;
+  }
+  /* Questions of the chat to the clinician */
+  .chat-question {
+    min-width: 0;
+  }
+  .chat-question legend {
+    font-weight: 600;
+    margin-bottom: 0.3rem;
+  }
+  .chat-question-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  .chat-question-option {
+    background-color: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 0.5rem;
+    padding: 0.2rem 0.6rem;
+    font-size: 0.8rem;
+    text-align: start;
+  }
+  .chat-question-option small {
+    display: block;
+    color: rgba(255, 255, 255, 0.65);
+  }
+  .chat-question-option:hover:enabled {
+    border-color: #C8F469;
+  }
+  .chat-question-option[aria-pressed='true'] {
+    background-color: rgba(200, 244, 105, 0.2);
+    border-color: #C8F469;
+    color: #C8F469;
+  }
+  .chat-question-text {
+    width: 100%;
+    margin-top: 0.35rem;
+    background-color: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 0.5rem;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.8rem;
+  }
+  .chat-question-actions {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .chat-question-send {
+    background-color: #C8F469;
+    color: #1E211F;
+    border-radius: 0.375rem;
+    padding: 0.2rem 0.75rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+  .chat-question-card button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
   }
   .chat-dictation-label {
     font-size: 0.72rem;

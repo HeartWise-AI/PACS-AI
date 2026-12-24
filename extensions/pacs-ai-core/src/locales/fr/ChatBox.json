@@ -94,5 +94,17 @@
   "AnswerLanguageSourceConversation": "comme la conversation",
   "AnswerLanguageSourceDefault": "par défaut sur ce site",
   "AnswerLanguageNoReason": "Langue de la réponse : {{language}}",
-  "RetryQuestion": "Réessayer"
+  "RetryQuestion": "Réessayer",
+  "AnswerStillWriting": "La réponse précédente de cette conversation est encore en cours d'écriture. Attendez-la ou commencez une nouvelle conversation.",
+  "QuestionTitle": "Questions pour vous",
+  "QuestionOther": "Autre…",
+  "QuestionOtherAnswer": "Autre : {{value}}",
+  "QuestionSend": "Envoyer les réponses",
+  "QuestionSkip": "Passer",
+  "QuestionAnswerLead": "Réponses à vos questions :",
+  "QuestionSkipMessage": "Je préfère ne pas répondre à ces questions maintenant.",
+  "QuestionClosed": "Fermé : une réponse a été envoyée.",
+  "QuestionHint": "Votre message n'a pas été envoyé : l'assistant attend une réponse aux questions ci-dessus. Répondez-y ou passez-les, puis envoyez-le. Votre texte est conservé.",
+  "QuestionWaiting": "Votre message n'a pas été envoyé : l'assistant attend une réponse à ses questions ci-dessus. Répondez-y ou passez-les, puis appuyez sur Réessayer.",
+  "QuestionRefused": "Ce serveur ne peut pas recevoir les réponses aux questions de l'assistant : cette conversation ne peut pas continuer. Commencez une nouvelle conversation; celle-ci reste dans l'historique."
 }

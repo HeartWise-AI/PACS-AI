@@ -94,5 +94,17 @@
   "AnswerLanguageSourceConversation": "same as the conversation",
   "AnswerLanguageSourceDefault": "default of this site",
   "AnswerLanguageNoReason": "Answer language: {{language}}",
-  "RetryQuestion": "Try again"
+  "RetryQuestion": "Try again",
+  "AnswerStillWriting": "The previous answer in this chat is still being written. Wait for it, or start a new chat.",
+  "QuestionTitle": "Questions for you",
+  "QuestionOther": "Other…",
+  "QuestionOtherAnswer": "Other: {{value}}",
+  "QuestionSend": "Send answers",
+  "QuestionSkip": "Skip",
+  "QuestionAnswerLead": "Answers to your questions:",
+  "QuestionSkipMessage": "I'd rather not answer these questions now.",
+  "QuestionClosed": "Closed: a reply was sent.",
+  "QuestionHint": "Your message was not sent: the assistant is waiting for the questions above. Answer or skip them, then send it. Your text is kept.",
+  "QuestionWaiting": "Your message was not sent: the assistant is waiting for a reply to its questions above. Answer or skip them, then press Try again.",
+  "QuestionRefused": "This server cannot receive replies to the assistant's questions, so this chat cannot continue. Start a new chat; this one stays in the history."
 }

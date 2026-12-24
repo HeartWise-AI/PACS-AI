@@ -6,7 +6,9 @@ import type { ChatActivity, ChatCitation, Message } from '../types';
 import { CITATION_INDEX_ATTRIBUTE, remarkCitationMarkers } from '../utils/citations';
 import { parseStructuredAnswer } from '../utils/structuredAnswer';
 import { splitClinicalCards, withoutCardBlocks } from '../utils/clinicalCards';
+import { readQuestionCard, type QuestionAnswer } from '../utils/questionCard';
 import { DictationCard, RecommendationCard } from './ClinicalCards';
+import { QuestionCard } from './QuestionCard';
 import { ThinkingIndicator } from './ThinkingIndicator';
 import { ActivitySummary } from './ActivitySummary';
 import { CitationChip } from './CitationChip';
@@ -22,7 +24,11 @@ interface MessageBubbleProps {
   onFeedback?: (message: Message, type: 'up' | 'down') => void;
   // Saves the reason and comment of a thumbs down.
   onFeedbackDetails?: (message: Message, category: string, comment: string) => void;
-  onRetryMessage?: (question: string) => void;
+  onRetryMessage?: (question: string, mark?: QuestionAnswer) => void;
+  // Id of the question card that still has no reply, if any.
+  openQuestionId?: string;
+  // Sends the reply to a question card; absent while the chat is busy.
+  onQuestionReply?: (message: string, mark: QuestionAnswer) => void;
 }
 
 const NO_CITATIONS: ChatCitation[] = [];
@@ -107,6 +113,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   onFeedback,
   onFeedbackDetails,
   onRetryMessage,
+  openQuestionId,
+  onQuestionReply,
 }) => {
   const { t } = useTranslation('ChatBox');
   const vote = feedback?.vote ?? null;
@@ -125,7 +133,11 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         : null,
     [isAssistant, message.isThinking, message.text, clinical]
   );
-  const wide = !!(structured || clinical);
+  const question = useMemo(
+    () => (isAssistant && !message.isThinking ? readQuestionCard(message.text) : null),
+    [isAssistant, message.isThinking, message.text]
+  );
+  const wide = !!(structured || clinical || question);
 
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
@@ -205,6 +217,15 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             </ReactMarkdown>
           )}
         </div>
+        {question && (
+          <div className="mt-2 text-sm">
+            <QuestionCard
+              card={question}
+              open={question.id === openQuestionId}
+              onReply={onQuestionReply}
+            />
+          </div>
+        )}
         {isAssistant && !message.isThinking && message.activity && (
           <ActivitySummary activity={message.activity} />
         )}
@@ -221,16 +242,25 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               />
             )}
           </span>
-          {isAssistant && !message.isThinking && message.retryText && onRetryMessage && (
-            <button
-              type="button"
-              data-cy="chat-retry-button"
-              onClick={() => onRetryMessage(message.retryText as string)}
-              className="rounded border border-white/30 px-2 py-0.5 text-xs text-gray-200 hover:bg-white/10"
-            >
-              {t('RetryQuestion')}
-            </button>
-          )}
+          {/* While a question waits, only a reply to it can be sent again; a typed message can after it. */}
+          {isAssistant &&
+            !message.isThinking &&
+            message.retryText &&
+            onRetryMessage &&
+            (message.retryAnswer || !openQuestionId) && (
+              <button
+                type="button"
+                data-cy="chat-retry-button"
+                onClick={() =>
+                  message.retryAnswer
+                    ? onRetryMessage(message.retryText as string, message.retryAnswer)
+                    : onRetryMessage(message.retryText as string)
+                }
+                className="rounded border border-white/30 px-2 py-0.5 text-xs text-gray-200 hover:bg-white/10"
+              >
+                {t('RetryQuestion')}
+              </button>
+            )}
           {/* A local error (nothing stored for it) cannot be voted on: it offers "Try again". */}
           {isAssistant &&
             !message.isThinking &&

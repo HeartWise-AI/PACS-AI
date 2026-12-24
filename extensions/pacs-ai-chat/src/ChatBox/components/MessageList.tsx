@@ -1,6 +1,7 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useMemo } from 'react';
 import type { ChatActivity, Message } from '../types';
 import type { ChatFeedbackEntry } from '../hooks/useChatFeedback';
+import { lastQuestion, type QuestionAnswer } from '../utils/questionCard';
 import { MessageBubble } from './MessageBubble';
 import { EmptyState } from './EmptyState';
 
@@ -15,7 +16,9 @@ interface MessageListProps {
   onFeedback: (message: Message, type: 'up' | 'down') => void;
   onFeedbackDetails?: (message: Message, category: string, comment: string) => void;
   // Sends the question of a failed answer again; absent while the chat is busy.
-  onRetryMessage?: (question: string) => void;
+  onRetryMessage?: (question: string, mark?: QuestionAnswer) => void;
+  // Sends the reply to a question card; absent while the chat is busy.
+  onQuestionReply?: (message: string, mark: QuestionAnswer) => void;
 }
 
 export const MessageList: React.FC<MessageListProps> = ({
@@ -28,8 +31,11 @@ export const MessageList: React.FC<MessageListProps> = ({
   onFeedback,
   onFeedbackDetails,
   onRetryMessage,
+  onQuestionReply,
 }) => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const question = useMemo(() => lastQuestion(messages), [messages]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -53,6 +59,8 @@ export const MessageList: React.FC<MessageListProps> = ({
             onFeedback={onFeedback}
             onFeedbackDetails={onFeedbackDetails}
             onRetryMessage={onRetryMessage}
+            openQuestionId={question?.open ? question.id : undefined}
+            onQuestionReply={onQuestionReply}
           />
         ))
       )}

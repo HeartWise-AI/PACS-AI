@@ -6,6 +6,8 @@ import type { ChatFeedbackEntry } from './useChatFeedback';
 import { chatResponseLanguage } from '@pacs-ai/extension-core/src/service/appLanguage';
 import { toCitations } from '../utils/citations';
 import { historyToFeedback, historyToMessages } from '../utils/chatHistory';
+import { lastQuestion, repliedElsewhere } from '../utils/questionCard';
+import type { QuestionAnswer } from '../utils/questionCard';
 import { openStudyMetadata } from '../utils/getOpenStudyContext';
 import type { OpenStudyContext } from '../utils/getOpenStudyContext';
 
@@ -34,6 +36,8 @@ interface SendMessageResponse {
   // for good) while this answer was running: the answer stays stored in its own
   // thread and must not be shown in the current chat.
   superseded?: boolean;
+  // Set when a reply was not sent, because its question already has one: the stored chat.
+  storedChat?: RestoredChat;
 }
 
 // Creating a thread is retried with exponential backoff and jitter while the
@@ -117,6 +121,83 @@ export interface RestoredChat {
   feedback: Record<string, ChatFeedbackEntry>;
 }
 
+/** Whether the chat backend is writing an answer in the thread; null when it cannot tell. */
+async function turnRunning(threadId: string): Promise<boolean | null> {
+  try {
+    const response = await orchestratorRepository.GetChatProgress({ threadId });
+    return !!response.data?.active;
+  } catch (_error) {
+    return null;
+  }
+}
+
+/** The stored chat, or null when it cannot be read. */
+async function readStoredChat(threadId: string): Promise<RestoredChat | null> {
+  try {
+    const { data } = await orchestratorRepository.GetChatThreadHistory({ threadId });
+    return { messages: historyToMessages(data), feedback: historyToFeedback(data) };
+  } catch (_error) {
+    return null;
+  }
+}
+
+interface Refusal {
+  // The last question of the chat waits for a reply.
+  questionWaiting: boolean;
+  storedChat: RestoredChat | null;
+  // No answer is being written and the question looks answered: the refusal was
+  // for an answer that has just ended, or the turn of the reply failed.
+  unexplained: boolean;
+}
+
+/** Why the backend refused a message: the gateway has one code for both reasons. */
+async function explainRefusal(threadId: string): Promise<Refusal> {
+  const running = await turnRunning(threadId);
+  if (running) {
+    return { questionWaiting: false, storedChat: null, unexplained: false };
+  }
+  const storedChat = await readStoredChat(threadId);
+  const question = storedChat ? lastQuestion(storedChat.messages) : null;
+  return {
+    // The stored chat decides; when it cannot be read, the chat box uses the card it has.
+    questionWaiting: storedChat ? !!question?.open : true,
+    storedChat,
+    unexplained: running === false && !!question && !question.open,
+  };
+}
+
+type ChatRequest = Parameters<typeof orchestratorRepository.CreateMessage>[0];
+
+/** Sends a message. A refusal (409) is thrown with its reason, see Refusal. */
+async function postMessage(request: ChatRequest, current: () => boolean) {
+  const attempt = () =>
+    orchestratorRepository.CreateMessage(request).then(
+      response => ({ response, refused: null }),
+      failure => {
+        if (failure?.errorCode === CHAT_TURN_IN_PROGRESS) {
+          return { response: null, refused: failure };
+        }
+        throw failure;
+      }
+    );
+  const first = await attempt();
+  if (first.response || !current()) {
+    return first.response;
+  }
+  const refusal = await explainRefusal(request.threadId);
+  if (!refusal.unexplained || !current()) {
+    throw { ...first.refused, ...refusal };
+  }
+  // Nothing was stored for a refused message, so it is sent once more. Refused
+  // again with no answer being written: the backend still waits for the reply.
+  const second = await attempt();
+  if (second.response) {
+    return second.response;
+  }
+  const running = await turnRunning(request.threadId);
+  throw { ...second.refused, ...refusal, questionWaiting: running === false };
+}
+
 // Earlier threads listed for the open study.
 export const CHAT_HISTORY_LIMIT = 20;
 
@@ -159,7 +240,10 @@ interface UseChatBoxReturn {
     threadId: string,
     message: string,
     selectedSeries: string[],
-    studyContext?: Record<string, string>
+    studyContext?: Record<string, string>,
+    // Only for a reply made on a question card, with the messages shown in the chat box.
+    questionAnswer?: QuestionAnswer,
+    shown?: Message[]
   ) => Promise<SendMessageResponse>;
   uploadDicomPayload: (
     threadId: string,
@@ -525,7 +609,9 @@ export function useChatBox(
       currentThreadId: string,
       message: string,
       selectedSeries: string[],
-      studyContext?: Record<string, string>
+      studyContext?: Record<string, string>,
+      questionAnswer?: QuestionAnswer,
+      shown: Message[] = []
     ): Promise<SendMessageResponse> => {
       const turn = ++turnSeq.current;
       // Still the chat on screen: not replaced by New chat or another thread, not unmounted.
@@ -537,18 +623,33 @@ export function useChatBox(
         setProgress(null);
         startProgressPolling(currentThreadId);
 
+        if (questionAnswer) {
+          const storedChat = await readStoredChat(currentThreadId);
+          if (!current()) {
+            return { content: '', role: 'assistant', thread_id: currentThreadId, superseded: true };
+          }
+          if (
+            storedChat &&
+            repliedElsewhere(shown, storedChat.messages, questionAnswer.question_id)
+          ) {
+            return { content: '', role: 'assistant', thread_id: currentThreadId, storedChat };
+          }
+        }
+
         // The app language (top bar) is the default for an unmarked question; the
         // backend still answers a question in the language it is written in.
         const responseLanguage = chatResponseLanguage();
-        const response = await orchestratorRepository.CreateMessage({
+        const request = {
           threadId: currentThreadId,
           message,
           metadata: {
             selectedSeries: selectedSeries,
             ...(studyContext || openStudyMetadata(getOpenStudy?.() ?? null) || {}),
             ...(responseLanguage ? { response_language: responseLanguage } : {}),
+            ...(questionAnswer ? { question_answer: questionAnswer } : {}),
           },
-        });
+        };
+        const response = await postMessage(request, current);
 
         if (!current()) {
           return { content: '', role: 'assistant', thread_id: currentThreadId, superseded: true };
