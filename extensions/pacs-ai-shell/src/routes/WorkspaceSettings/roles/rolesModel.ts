@@ -3,6 +3,7 @@ import {
   Permission,
   type PermissionId,
 } from '@pacs-ai/extension-core/src/access/permissions';
+import { reportTemplatesEnabled } from '@pacs-ai/extension-core/src/reportTemplates/flag';
 import type {
   CustomRoleResponse,
   UpsertCustomRoleRequest,
@@ -33,6 +34,18 @@ export const BASELINE_PERMISSION_INFO: PermissionInfo[] = [
     description: 'Give a thumbs up or down on AI reports.',
   },
 ];
+
+const REPORT_TEMPLATES_GROUP: PermissionGroup = {
+  id: 'report-templates',
+  label: 'Report templates',
+  permissions: [
+    {
+      id: Permission.REPORT_TEMPLATES_MANAGE,
+      label: 'Manage shared templates',
+      description: 'Stop the sharing of any member’s report template.',
+    },
+  ],
+};
 
 export const PERMISSION_GROUPS: PermissionGroup[] = [
   {
@@ -121,7 +134,12 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       },
     ],
   },
+  REPORT_TEMPLATES_GROUP,
 ];
+
+/** The groups a role can grant here: the gateway refuses a permission whose feature is off. */
+export const grantablePermissionGroups = (): PermissionGroup[] =>
+  PERMISSION_GROUPS.filter(group => group !== REPORT_TEMPLATES_GROUP || reportTemplatesEnabled());
 
 const PERMISSION_INFO_BY_ID = new Map<string, PermissionInfo>(
   [...BASELINE_PERMISSION_INFO, ...PERMISSION_GROUPS.flatMap(group => group.permissions)].map(
@@ -157,11 +175,17 @@ export const EMPTY_ROLE_FORM: RoleFormState = {
 const GRANTABLE = new Set<string>(GRANTABLE_PERMISSIONS);
 
 export function roleToForm(role: CustomRoleResponse): RoleFormState {
+  // What the form does not offer here would be sent back, and refused by the gateway.
+  const hidden = reportTemplatesEnabled()
+    ? []
+    : REPORT_TEMPLATES_GROUP.permissions.map(permission => String(permission.id));
   return {
     id: role.id,
     name: role.name ?? '',
     description: role.description ?? '',
-    permissions: (role.permissions ?? []).filter(permission => GRANTABLE.has(permission)),
+    permissions: (role.permissions ?? []).filter(
+      permission => GRANTABLE.has(permission) && !hidden.includes(permission)
+    ),
     allModels: role.allModels !== false,
     modelIds: [...(role.modelIds ?? [])],
   };

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import WorkList from '../worklist';
 import Login from './Login';
 import Register from './Register';
@@ -17,7 +17,14 @@ import NotFoundStudy from './NotFoundStudy';
 import OpenStudy from './OpenStudy';
 import NotFound from './NotFound';
 import { HandoffLink, HandoffSignIn, HandoffStart } from './Handoff';
+import { reportTemplatesEnabled } from '@pacs-ai/extension-core/src/reportTemplates/flag';
 import PacsAiErrorBoundary from '../components/PacsAiErrorBoundary';
+
+// Loaded when opened: while the feature is off, nobody downloads them.
+const ReportTemplates = React.lazy(() => import('./ReportTemplates'));
+const ReportTemplateBuilder = React.lazy(() =>
+  import('./ReportTemplates').then(module => ({ default: module.ReportTemplateBuilder }))
+);
 
 export type PacsAiRoute = {
   path: string;
@@ -35,7 +42,9 @@ function pacsAiRoute(path: string, Page: React.ComponentType, isPrivate = true):
   function PacsAiRouteElement() {
     return (
       <PacsAiErrorBoundary context={`Route ${path}`}>
-        <Page />
+        <Suspense fallback={null}>
+          <Page />
+        </Suspense>
       </PacsAiErrorBoundary>
     );
   }
@@ -70,6 +79,12 @@ export function getPacsAiRoutes(): PacsAiRoute[] {
     pacsAiRoute('/reset-password', ResetPassword),
     pacsAiRoute('/ai-models', AIModels),
     pacsAiRoute('/ai-predictions', AiPredictions),
+    ...(reportTemplatesEnabled()
+      ? [
+          pacsAiRoute('/report-templates', ReportTemplates),
+          pacsAiRoute('/report-templates/:templateId', ReportTemplateBuilder),
+        ]
+      : []),
     // Every "open this study" link: retrieve from the PACS if needed, then the viewer.
     pacsAiRoute('/open-study', OpenStudy),
     pacsAiRoute('/admin/members', Members),

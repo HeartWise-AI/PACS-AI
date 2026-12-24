@@ -18,11 +18,21 @@ interface QuestionCardProps {
   open: boolean;
   /** Sends the reply; absent while the chat cannot send. */
   onReply?: (message: string, mark: QuestionAnswer) => void;
+  /**
+   * The questions of a report template: the answers go to this browser's report, not to
+   * the chat, so they are given as chosen. Skip keeps the choices made and skips the rest.
+   */
+  onResponses?: (responses: Record<string, QuestionResponse>, skipRest: boolean) => void;
+  /** Words of a report's card, in the language of the report. */
+  labels?: { title: string; send: string; skip: string; other: string };
 }
 
 /** The questions of the chat to the clinician. Nothing is preselected. */
-export function QuestionCard({ card, open, onReply }: QuestionCardProps) {
+export function QuestionCard({ card, open, onReply, onResponses, labels }: QuestionCardProps) {
   const { t } = useTranslation('ChatBox');
+  const canReply = !!(onReply || onResponses);
+  const title = labels?.title ?? t('QuestionTitle');
+  const otherLabel = labels?.other ?? t('QuestionOther');
   const [responses, setResponses] = useState<Record<string, QuestionResponse>>({});
 
   const update = (id: string, change: (current: QuestionResponse) => QuestionResponse) =>
@@ -47,7 +57,11 @@ export function QuestionCard({ card, open, onReply }: QuestionCardProps) {
     }));
 
   const answered = card.questions.some(question => isAnswered(responses[question.id]));
-  const reply = () =>
+  const reply = () => {
+    if (onResponses) {
+      onResponses(responses, false);
+      return;
+    }
     onReply?.(
       answerMessage(card, responses, {
         lead: t('QuestionAnswerLead'),
@@ -55,17 +69,21 @@ export function QuestionCard({ card, open, onReply }: QuestionCardProps) {
       }),
       { question_id: card.id, skipped: false }
     );
-  const skip = () => onReply?.(t('QuestionSkipMessage'), { question_id: card.id, skipped: true });
+  };
+  const skip = () =>
+    onResponses
+      ? onResponses(responses, true)
+      : onReply?.(t('QuestionSkipMessage'), { question_id: card.id, skipped: true });
 
   return (
     <section
       className="chat-summary-card chat-clinical-card chat-question-card"
       data-cy="chat-question-card"
       data-open={open}
-      aria-label={t('QuestionTitle')}
+      aria-label={title}
     >
       <div className="chat-summary-header">
-        <span className="chat-summary-badge">{t('QuestionTitle')}</span>
+        <span className="chat-summary-badge">{title}</span>
       </div>
       {card.questions.map(question => {
         const response = responses[question.id] ?? NOTHING;
@@ -73,7 +91,7 @@ export function QuestionCard({ card, open, onReply }: QuestionCardProps) {
           <fieldset
             key={question.id}
             className="chat-question"
-            disabled={!onReply}
+            disabled={!canReply}
           >
             <legend>{question.question}</legend>
             {open && (
@@ -97,7 +115,7 @@ export function QuestionCard({ card, open, onReply }: QuestionCardProps) {
                     aria-pressed={response.other !== null}
                     onClick={() => toggleOther(question)}
                   >
-                    {t('QuestionOther')}
+                    {otherLabel}
                   </button>
                 )}
               </div>
@@ -109,7 +127,7 @@ export function QuestionCard({ card, open, onReply }: QuestionCardProps) {
                 value={response.other}
                 maxLength={MAX_OTHER_CHARS}
                 autoFocus
-                aria-label={`${question.question} ${t('QuestionOther')}`}
+                aria-label={`${question.question} ${otherLabel}`}
                 onChange={event => {
                   const { value } = event.target;
                   update(question.id, current => ({ ...current, other: value }));
@@ -125,19 +143,19 @@ export function QuestionCard({ card, open, onReply }: QuestionCardProps) {
             type="button"
             className="chat-question-send"
             data-cy="chat-question-send"
-            disabled={!onReply || !answered}
+            disabled={!canReply || !answered}
             onClick={reply}
           >
-            {t('QuestionSend')}
+            {labels?.send ?? t('QuestionSend')}
           </button>
           <button
             type="button"
             className="chat-clinical-copy"
             data-cy="chat-question-skip"
-            disabled={!onReply}
+            disabled={!canReply}
             onClick={skip}
           >
-            {t('QuestionSkip')}
+            {labels?.skip ?? t('QuestionSkip')}
           </button>
         </div>
       ) : (

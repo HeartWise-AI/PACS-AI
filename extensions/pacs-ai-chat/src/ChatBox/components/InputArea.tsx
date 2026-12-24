@@ -1,6 +1,8 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { ReportTemplate } from '@pacs-ai/extension-core/src/reportTemplates/types';
 import { isolateChatKeyEvent } from '../utils/keyboardIsolation';
+import { useDotPhrases } from '../hooks/useDotPhrases';
 
 interface InputAreaProps {
   onSubmit: (message: string) => void;
@@ -16,6 +18,11 @@ interface InputAreaProps {
    */
   heldHint?: string;
   onHeld?: () => void;
+  /**
+   * Starts a report from a dot phrase. It is not a message and needs no chat thread. Absent
+   * while the feature is off, an answer is on its way or a question of the chat is open.
+   */
+  onDotPhrase?: (template: ReportTemplate) => void;
 }
 
 const MAX_INPUT_HEIGHT_PX = 120;
@@ -37,11 +44,22 @@ export const InputArea: React.FC<InputAreaProps> = ({
   threadCreationPending = false,
   heldHint,
   onHeld,
+  onDotPhrase,
 }) => {
   const { t } = useTranslation();
   const [inputValue, setInputValue] = useState('');
   const [held, setHeld] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const phrases = useDotPhrases(inputValue, !!onDotPhrase);
+  const listId = useId();
+  const optionId = (index: number) => `${listId}-${index}`;
+  const choose = (template: ReportTemplate) => {
+    setInputValue('');
+    setHeld(false);
+    textareaRef.current?.focus();
+    onDotPhrase?.(template);
+  };
 
   // Grow with the text, up to a few lines.
   useLayoutEffect(() => {
@@ -53,9 +71,19 @@ export const InputArea: React.FC<InputAreaProps> = ({
     el.style.height = `${Math.min(el.scrollHeight, MAX_INPUT_HEIGHT_PX)}px`;
   }, [inputValue]);
 
-  const canSend = inputValue.trim() !== '' && !disabled;
+  const canSend =
+    !!phrases.exact ||
+    (inputValue.trim() !== '' && !disabled && !phrases.waiting && !phrases.unreadable);
 
   const submit = () => {
+    if (phrases.exact) {
+      choose(phrases.exact);
+      return;
+    }
+    if (phrases.unreadable) {
+      phrases.retry();
+      return;
+    }
     if (!canSend) {
       return;
     }
@@ -75,6 +103,23 @@ export const InputArea: React.FC<InputAreaProps> = ({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     isolateChatKeyEvent(e);
+    if (phrases.matches.length > 0 && !e.nativeEvent.isComposing) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        phrases.move(e.key === 'ArrowDown' ? 1 : -1);
+        return;
+      }
+      if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && !e.shiftKey)) {
+        e.preventDefault();
+        choose(phrases.matches[phrases.active]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        phrases.close();
+        return;
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       submit();
@@ -107,7 +152,40 @@ export const InputArea: React.FC<InputAreaProps> = ({
           {heldHint}
         </p>
       )}
+      {phrases.unreadable && (
+        <p
+          className="mb-2 text-xs text-white"
+          role="alert"
+          data-cy="chat-phrase-error"
+        >
+          {phrases.words('ErrorList')}
+        </p>
+      )}
       <div className="relative">
+        {phrases.matches.length > 0 && (
+          <ul
+            id={listId}
+            role="listbox"
+            aria-label={phrases.words('DotPhrases')}
+            className="chat-phrase-list"
+            data-cy="chat-dot-phrases"
+          >
+            {phrases.matches.map((template, index) => (
+              <li
+                key={template.id}
+                id={optionId(index)}
+                role="option"
+                aria-selected={index === phrases.active}
+                // keep the keyboard focus in the text field
+                onMouseDown={e => e.preventDefault()}
+                onClick={() => choose(template)}
+              >
+                <span>{template.dotPhrase}</span>
+                <span>{phrases.name(template)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         <textarea
           ref={textareaRef}
           rows={1}
@@ -117,6 +195,13 @@ export const InputArea: React.FC<InputAreaProps> = ({
           onKeyUp={isolateChatKeyEvent}
           onKeyPress={isolateChatKeyEvent}
           aria-disabled={disabled || undefined}
+          {...(phrases.matches.length > 0
+            ? {
+                'aria-autocomplete': 'list' as const,
+                'aria-controls': listId,
+                'aria-activedescendant': optionId(phrases.active),
+              }
+            : {})}
           aria-label={t('Type your message...')}
           data-cy="chat-input"
           placeholder={getPlaceholder()}

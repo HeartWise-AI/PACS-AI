@@ -557,4 +557,212 @@ export const chatBoxStyles = `
     font-size: 0.8rem;
     color: rgba(255, 255, 255, 0.82);
   }
+  /* A report made from a dot phrase */
+  .chat-report-card {
+    background-color: #2B2E2C;
+    border-radius: 0.5rem;
+    padding: 1.1rem 1.25rem 1.25rem;
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+  .chat-report-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .chat-report-header h3 {
+    flex: 1;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .chat-report-header span,
+  .chat-report-source,
+  .chat-report-left-out {
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.65);
+  }
+  .chat-report-section {
+    margin-top: 0.9rem;
+  }
+  .chat-report-section h4 {
+    font-weight: 600;
+    margin-bottom: 0.15rem;
+  }
+  .chat-report-line {
+    display: grid;
+    grid-template-columns: 0.375rem minmax(0, 1fr);
+    column-gap: 0.625rem;
+    margin: 0 -0.5rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 0.25rem;
+  }
+  .chat-report-line:hover,
+  .chat-report-line:focus {
+    background-color: #373A38;
+    outline: none;
+  }
+  .chat-report-line:focus-visible {
+    outline: 1px solid #C8F469;
+  }
+  /* The label above its text: two columns wrap every line at the width of the chat. */
+  .chat-report-pair > span {
+    display: block;
+  }
+  .chat-report-pair > span:first-child {
+    font-size: 0.75rem;
+    line-height: 1.2;
+    color: rgba(255, 255, 255, 0.7);
+  }
+  .chat-report-line[data-kind='predicted'] .chat-report-pair > span:first-child {
+    color: inherit;
+  }
+  .chat-report-dot {
+    width: 0.375rem;
+    height: 0.375rem;
+    margin-top: 0.4rem;
+    border-radius: 9999px;
+    background-color: #FFFFFF;
+  }
+  .chat-report-line[data-kind='model'] .chat-report-dot,
+  .chat-report-line[data-kind='measured'] .chat-report-dot {
+    background-color: #5CC8E8;
+  }
+  .chat-report-line[data-kind='rule'] .chat-report-dot {
+    background-color: transparent;
+    border: 1.5px solid rgba(255, 255, 255, 0.75);
+  }
+  .chat-report-line[data-kind='predicted'] {
+    color: #FBBF24;
+  }
+  .chat-report-line[data-kind='predicted'] .chat-report-dot {
+    background-color: #FBBF24;
+  }
+  .chat-report-line:not([data-state='written']) {
+    color: rgba(255, 255, 255, 0.65);
+  }
+  /* Read by a screen reader at any time, seen on the line pointed at. */
+  .chat-report-source {
+    grid-column: 2;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .chat-report-line:hover .chat-report-source,
+  .chat-report-line:focus .chat-report-source {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  .chat-report-edit span {
+    display: block;
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.65);
+  }
+  .chat-report-edit textarea {
+    width: 100%;
+    resize: vertical;
+    background-color: #1E211F;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 0.25rem;
+    padding: 0.25rem 0.5rem;
+  }
+  .chat-report-edit textarea:focus {
+    border-color: #C8F469;
+    outline: none;
+  }
+  .chat-report-left-out {
+    margin-top: 0.9rem;
+  }
+  .chat-report-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1.1rem;
+  }
+  /* In sight with the findings, whatever the length of the report. */
+  .chat-report-sticky {
+    position: sticky;
+    /* Over the padding of the list of messages: no text shows below. */
+    bottom: -1rem;
+    margin: 0.9rem -1.25rem -1.25rem;
+    padding: 0.65rem 1.25rem 0.85rem;
+    gap: 0.375rem;
+    background-color: #2B2E2C;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 0 0 0.5rem 0.5rem;
+  }
+  .chat-report-sticky .chat-report-button {
+    padding: 0.3rem 0.6rem;
+    font-size: 0.8125rem;
+  }
+  .chat-report-open {
+    width: 100%;
+    font-size: 0.75rem;
+    color: #FFFFFF;
+  }
+  .chat-report-link {
+    font-size: 0.75rem;
+    color: #C8F469;
+    text-decoration: underline;
+  }
+  .chat-report-link:focus-visible {
+    outline: 2px solid #C8F469;
+  }
+  .chat-report-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  .chat-report-button {
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 0.375rem;
+    padding: 0.35rem 0.9rem;
+  }
+  .chat-report-button:hover {
+    border-color: rgba(255, 255, 255, 0.6);
+  }
+  .chat-report-button:focus-visible {
+    outline: 2px solid #C8F469;
+    outline-offset: 2px;
+  }
+  .chat-report-button[aria-disabled='true'] {
+    cursor: not-allowed;
+    opacity: 0.7;
+  }
+  .chat-report-primary {
+    background-color: #C8F469;
+    border-color: #C8F469;
+    color: #1E211F;
+  }
+  .chat-phrase-list {
+    position: absolute;
+    bottom: calc(100% + 0.5rem);
+    left: 0;
+    right: 0;
+    z-index: 10;
+    max-height: 14rem;
+    overflow-y: auto;
+    background-color: #2B2E2C;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 0.5rem;
+    padding: 0.25rem;
+    font-size: 0.875rem;
+  }
+  .chat-phrase-list li {
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.4rem 0.6rem;
+    border-radius: 0.25rem;
+    cursor: pointer;
+  }
+  .chat-phrase-list li span:last-child {
+    color: rgba(255, 255, 255, 0.65);
+  }
+  .chat-phrase-list li[aria-selected='true'],
+  .chat-phrase-list li:hover {
+    background-color: #3C403D;
+  }
 `;

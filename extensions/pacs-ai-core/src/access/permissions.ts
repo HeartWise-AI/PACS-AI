@@ -21,6 +21,8 @@ export const Permission = {
   STUDIES_UPLOAD: 'studies.upload',
   /** See every member's uploads, not only one's own. */
   UPLOADS_VIEW_ALL: 'uploads.view_all',
+  /** Stop the sharing of any member's report template (off with the feature). */
+  REPORT_TEMPLATES_MANAGE: 'report_templates.manage',
 } as const;
 
 export type PermissionId = (typeof Permission)[keyof typeof Permission];

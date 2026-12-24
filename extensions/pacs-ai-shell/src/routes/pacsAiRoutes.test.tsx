@@ -14,6 +14,11 @@ jest.mock('./ChangePassword', () => page('change-password'));
 jest.mock('./ResetPassword', () => page('reset-password'));
 jest.mock('./AIModels', () => page('ai-models'));
 jest.mock('./AiPredictions', () => page('ai-predictions'));
+jest.mock('./ReportTemplates', () => ({
+  __esModule: true,
+  default: page('report-templates'),
+  ReportTemplateBuilder: page('report-template'),
+}));
 jest.mock('./Members', () => page('members'));
 jest.mock('./KibanaLogs', () => page('kibana'));
 jest.mock('./Settings', () => () => {
@@ -53,7 +58,30 @@ describe('PACS-AI custom routes', () => {
     ]);
   });
 
+  test('have the report templates only while the feature is on', () => {
+    const paths = () => getPacsAiRoutes().map(route => route.path);
+    expect(paths()).not.toContain('/report-templates');
+    const config = (window as any).config;
+    (window as any).config = { reportTemplates: { enabled: true } };
+    expect(paths()).toEqual(
+      expect.arrayContaining(['/report-templates', '/report-templates/:templateId'])
+    );
+    (window as any).config = config;
+  });
+
   describe('route elements', () => {
+    test('load the report template pages when they are opened', async () => {
+      const config = (window as any).config;
+      (window as any).config = { reportTemplates: { enabled: true } };
+      renderRoute('/report-templates');
+      expect(container.querySelector('#page')).toBeNull();
+      await act(async () => {
+        await import('./ReportTemplates');
+      });
+      expect(container.querySelector('#page').textContent).toBe('report-templates');
+      (window as any).config = config;
+    });
+
     let container: HTMLDivElement;
     let root: Root;
 
