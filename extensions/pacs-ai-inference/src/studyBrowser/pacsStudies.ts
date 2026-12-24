@@ -222,11 +222,6 @@ export function retrievePacsStudy(
   const promise = (async () => {
     setState(uid, { phase: 'retrieving', completed: 0, total: 0, progress: 0 });
     try {
-      rememberStudySourceModality(uid, modalityId);
-    } catch {
-      // Remembering the source only helps a later refresh.
-    }
-    try {
       const jobIds = await retrieveStudy({ modalityId, studyInstanceUID: uid });
       await pollRetrieveJobs({
         jobIds,
@@ -240,6 +235,9 @@ export function retrievePacsStudy(
             progress: summary.averageProgress,
           }),
       });
+      // Recorded once it delivered the study: a later refresh and Write to
+      // Study go by it.
+      rememberStudySourceModality(uid, modalityId);
       setState(uid, { phase: 'stored', completed: 1, total: 1, progress: 100 });
       // The source stays known until the study browser has imported the
       // study (forgetPacsStudy): a failed import can then be retried.

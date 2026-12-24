@@ -7,6 +7,7 @@ import {
   type OpenStudyFailure,
   type OpenStudyRepository,
 } from '@pacs-ai/extension-inference/src/studyRefresh/openStudyRetrieve';
+import uploadsRepository from '@pacs-ai/extension-core/src/api/uploadsRepository';
 import { rememberPendingRetrieve } from '@pacs-ai/extension-inference/src/studyRefresh/progressiveRetrieve';
 import {
   isStudySelectionTooLong,
@@ -25,6 +26,7 @@ type Phase =
 export interface OpenStudyProps {
   // Tests inject the api-pacs calls.
   repository?: OpenStudyRepository;
+  loadUploadedStudyUIDs?: () => Promise<ReadonlySet<string>>;
   // Opens the viewer path (router-relative). Default: a full page load.
   openViewer?: (path: string) => void;
 }
@@ -58,6 +60,7 @@ const FAILURE_KEYS: Record<OpenStudyFailure | LinkFailure, string> = {
  */
 export default function OpenStudy({
   repository,
+  loadUploadedStudyUIDs = uploadsRepository.GetUploadedStudyUIDs,
   openViewer = openViewerWithPageLoad,
 }: OpenStudyProps = {}) {
   const { t } = useTranslation('StudyList');
@@ -107,6 +110,7 @@ export default function OpenStudy({
           // The viewer follows the series still arriving for the first study
           // only (study browser); the others are opened once complete.
           openOnFirstSeries: index === 0,
+          guessSourceUnlessUploaded: loadUploadedStudyUIDs,
         });
         if (cancelled || outcome.status === 'cancelled') {
           return;
@@ -126,7 +130,7 @@ export default function OpenStudy({
     return () => {
       cancelled = true;
     };
-  }, [studiesKey, linkFailure, viewerSearch, attempt, openViewer]);
+  }, [studiesKey, linkFailure, viewerSearch, attempt, openViewer, loadUploadedStudyUIDs]);
 
   return (
     <div

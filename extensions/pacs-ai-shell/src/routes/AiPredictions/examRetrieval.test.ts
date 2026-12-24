@@ -52,20 +52,98 @@ describe('AI predictions exam retrieval', () => {
     );
   });
 
-  test('no source when the tenant has several PACS and none was chosen', async () => {
+  describe('nobody chose a source', () => {
+    const pacs = { allowMove: false, targetCMoveEnabled: true };
+    const guessing = (overrides = {}, uploads = async () => new Set<string>()) => {
+      const session = memoryStorage();
+      const api = repository({
+        loadModalities: jest.fn(async () => ({
+          STORE: { targetCMoveEnabled: false },
+          A: pacs,
+          B: pacs,
+        })),
+        loadJobs: jest.fn(async () => [{ progress: 100 }]),
+        ...overrides,
+      });
+      const retriever = createExamRetriever(api, {
+        wait: async () => undefined,
+        sessionStorage: session,
+        localStorage: memoryStorage({ [SELECTED_DICOM_MODALITY_STORAGE_KEY]: 'STORE' }),
+        loadUploadedStudyUIDs: uploads,
+      });
+      const asked = () => api.retrieveStudy.mock.calls.map(([r]) => r.modalityId);
+      return { retriever, session, asked };
+    };
+
+    test('asks each PACS once until one delivers, and does not record it', async () => {
+      const onlyOnB = guessing({
+        retrieveStudy: jest.fn(async ({ modalityId }) => {
+          if (modalityId !== 'B') {
+            throw { errorCode: 'MISSING_RECORD' };
+          }
+          return ['job-1'];
+        }),
+      });
+      expect(await onlyOnB.retriever.source(STUDY)).toBe('A');
+      expect(await onlyOnB.retriever.retrieve(STUDY, 'A', () => undefined)).toBe(true);
+      expect(onlyOnB.asked()).toEqual(['A', 'B']);
+      expect(onlyOnB.session.getItem(STUDY_SOURCE_MODALITY_STORAGE_KEY)).toBeNull();
+
+      const nowhere = guessing({
+        retrieveStudy: jest.fn().mockRejectedValue({ errorCode: 'MISSING_RECORD' }),
+      });
+      await nowhere.retriever.source(STUDY);
+      await expect(nowhere.retriever.retrieve(STUDY, 'A', () => undefined)).rejects.toMatchObject({
+        reason: 'noSource',
+      });
+      expect(nowhere.asked()).toEqual(['A', 'B']);
+    });
+
+    test.each([
+      ['a request timeout', new Error('timeout of 300000ms exceeded')],
+      ['a server error', { errorCode: 'ORTHANC_ERROR' }],
+      ['an expired session', { errorCode: 'UNAUTHORIZED_ACCESS' }],
+    ])('stops at %s, and can be tried again', async (_, error) => {
+      const { retriever, asked } = guessing({
+        retrieveStudy: jest.fn().mockRejectedValueOnce(error).mockResolvedValue(['job-1']),
+      });
+      await retriever.source(STUDY);
+      await expect(retriever.retrieve(STUDY, 'A', () => undefined)).rejects.toMatchObject({
+        reason: 'startFailed',
+      });
+      expect(asked()).toEqual(['A']);
+      expect(await retriever.retrieve(STUDY, 'A', () => undefined)).toBe(true);
+    });
+
+    test('has no source for an upload, or while uploads cannot be read', async () => {
+      const upload = guessing({}, async () => new Set([STUDY]));
+      expect(await upload.retriever.source(STUDY)).toBeNull();
+      const unknown = guessing({}, async () => {
+        throw new Error('503');
+      });
+      await expect(unknown.retriever.source(STUDY)).rejects.toThrow('503');
+    });
+  });
+
+  test('the first PACS when the tenant has several and none was chosen', async () => {
     const api = repository({
-      loadModalities: jest.fn(async () => ({ A: {}, B: {} })),
+      loadModalities: jest.fn(async () => ({
+        A: { targetCMoveEnabled: false },
+        B: {},
+        C: {},
+      })),
     });
     const retriever = createExamRetriever(api, {
       sessionStorage: memoryStorage(),
       localStorage: memoryStorage(),
+      loadUploadedStudyUIDs: async () => new Set(),
     });
-    expect(await retriever.source(STUDY)).toBeNull();
+    expect(await retriever.source(STUDY)).toBe('B');
     const chosen = createExamRetriever(api, {
       sessionStorage: memoryStorage(),
-      localStorage: memoryStorage({ [SELECTED_DICOM_MODALITY_STORAGE_KEY]: 'B' }),
+      localStorage: memoryStorage({ [SELECTED_DICOM_MODALITY_STORAGE_KEY]: 'C' }),
     });
-    expect(await chosen.source(STUDY)).toBe('B');
+    expect(await chosen.source(STUDY)).toBe('C');
   });
 
   test('a retrieval that cannot start, fails or takes too long is reported', async () => {

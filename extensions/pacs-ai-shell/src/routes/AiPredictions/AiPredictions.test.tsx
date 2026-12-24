@@ -6,7 +6,7 @@ import type { PredictionsRepository } from './predictionsRepository';
 import { exam, model, NOW } from './testSupport';
 import type { PredictionsPage } from './types';
 import type { PredictionStudyResolver } from './studyLabels';
-import { ExamRetrievalError, type ExamRetriever } from './examRetrieval';
+import { createExamRetriever, ExamRetrievalError, type ExamRetriever } from './examRetrieval';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -545,6 +545,50 @@ describe('AI Predictions page', () => {
     );
     expect(within(row).getByRole('button', { name: 'Try the retrieval again' })).toBeTruthy();
     expect(screen.getByTestId('location').textContent).toBe('/ai-predictions');
+  });
+
+  test('a PACS that could not be reached can be asked again from the row', async () => {
+    const retriever = createExamRetriever(
+      {
+        loadModalities: async () => ({ A: { allowMove: false }, B: { allowMove: false } }),
+        retrieveStudy: jest
+          .fn()
+          .mockRejectedValueOnce({ errorCode: 'ORTHANC_ERROR' })
+          .mockResolvedValue([]),
+        loadJobs: async () => [],
+      },
+      { sessionStorage: null, localStorage: null, loadUploadedStudyUIDs: async () => new Set() }
+    );
+    setup({ resolver: notStoredResolver(), retriever });
+    const row = (await screen.findByText('Patient name unavailable (images removed)')).closest(
+      'tr'
+    ) as HTMLElement;
+    fireEvent.click(
+      await within(row).findByRole('button', { name: 'Retrieve from PACS and open' })
+    );
+    fireEvent.click(await within(row).findByRole('button', { name: 'Try the retrieval again' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toContain('/open-study?')
+    );
+  });
+
+  test('when no PACS delivers the exam the row says to choose a source', async () => {
+    const retriever = fakeRetriever({
+      retrieve: jest.fn(async () => {
+        throw new ExamRetrievalError('noSource');
+      }),
+    });
+    setup({ resolver: notStoredResolver(), retriever });
+    const row = (await screen.findByText('Patient name unavailable (images removed)')).closest(
+      'tr'
+    ) as HTMLElement;
+    fireEvent.click(
+      await within(row).findByRole('button', { name: 'Retrieve from PACS and open' })
+    );
+    expect((await within(row).findByRole('alert')).textContent).toContain(
+      'Choose a DICOM modality in the study list'
+    );
+    expect(within(row).queryByRole('button', { name: 'Try the retrieval again' })).toBeNull();
   });
 
   test("the user's own deleted upload offers to upload it again into the same exam", async () => {

@@ -145,6 +145,7 @@
   "This analysis can no longer be cancelled.": "This analysis can no longer be cancelled.",
   "This cancels every model of this run that has not started {{models}}": "This cancels every model of this run that has not started: {{models}}.",
   "This exam is no longer stored on this server": "This exam is no longer stored on this server",
+  "No PACS delivered this exam. Choose a DICOM modality in the study list, then try again.": "No PACS delivered this exam. Choose a DICOM modality in the study list, then try again.",
   "This run never started and will not start by itself. Closing it marks the run as cancelled; models that have not started are closed {{models}}": "This run never started and will not start by itself. Closing it marks the run as cancelled; models that have not started are closed: {{models}}.",
   "To": "To",
   "Today": "Today",
