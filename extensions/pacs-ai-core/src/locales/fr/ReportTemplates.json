@@ -131,5 +131,8 @@
   "LeaveAsk": "Quitter sans enregistrer ?",
   "LeaveText": "Vos dernières modifications ne sont pas enregistrées.",
   "KeepEditing": "Continuer à modifier",
-  "Leave": "Quitter"
+  "Leave": "Quitter",
+  "NewerRunFailed": "Une analyse plus récente a échoué",
+  "NewerRunRunning": "Une analyse plus récente est en cours",
+  "NewerRunNotFinished": "Une analyse plus récente n'est pas terminée"
 }

@@ -96,7 +96,7 @@ function Chat() {
   );
 }
 
-const input = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: /message/i });
+const input = () => document.querySelector<HTMLTextAreaElement>('[data-cy="chat-input"]')!;
 const type = (value: string) => fireEvent.change(input(), { target: { value } });
 const enter = () => fireEvent.keyDown(input(), { key: 'Enter' });
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
@@ -122,6 +122,24 @@ async function toCard() {
   });
   await waitFor(() => expect(card()).not.toBeNull());
 }
+
+describe('the chat around a report', () => {
+  it.each([
+    ['fr', 'Écrivez votre message…', 'Aucun message'],
+    ['en-US', 'Type your message...', 'No messages yet'],
+    ['es', 'Escriba su mensaje…', 'Aún no hay mensajes'],
+    ['de', 'Nachricht schreiben…', 'Noch keine Nachrichten'],
+    ['ar', 'اكتب رسالتك…', 'لا توجد رسائل بعد'],
+  ])('speaks the language of the app (%s)', async (locale, placeholder, empty) => {
+    setTestLocale(locale);
+    render(<Chat />);
+    await act(async () => {});
+    expect(screen.getByPlaceholderText(placeholder)).not.toBeNull();
+    expect(screen.getByText(empty)).not.toBeNull();
+    // Every string of the chat has words: no key is shown.
+    expect(document.body.innerHTML).not.toMatch(/Chat(Title|Empty|Input|Add|Close|Start)[A-Z]?\w*/);
+  });
+});
 
 describe('a dot phrase', () => {
   it('is an ordinary message while the feature is off', async () => {
@@ -387,7 +405,7 @@ describe('the report card', () => {
       'Recommandation',
     ]);
     expect(line('IVA').textContent?.replace(/\u00a0/g, ' ')).toContain(
-      'IVA : proximale sévère ~80 %, puis moyenne légère ~40 %'
+      'IVA : proximale sévère ~80 %, puis moyenne légère à modérée ~40 %'
     );
     expect(line('IVA').textContent).toContain('DeepCORO-JEPA');
     expect(line('Coronarographie par voie').dataset.kind).toBe('question');
@@ -444,7 +462,7 @@ describe('the report card', () => {
     );
     fireEvent.click(button('English'));
     expect(line('LAD').textContent?.replace(/\u00a0/g, ' ')).toContain('sténose ~70 %');
-    expect(line('LCx').textContent).toContain('mid LCx severe');
+    expect(line('LCx').textContent).toContain('mid severe');
   });
 
   it('changes language without asking the server', async () => {
@@ -452,7 +470,7 @@ describe('the report card', () => {
     const calls = templates.Render.mock.calls.length;
     fireEvent.click(button('English'));
     expect(button('Confirm all')).not.toBeNull();
-    expect(line('LAD').textContent).toContain('prox LAD severe ~80%');
+    expect(line('LAD').textContent).toContain('prox severe ~80%');
     expect(card().getAttribute('lang')).toBe('en');
     fireEvent.click(button('Français'));
     expect(line('IVA')).not.toBeUndefined();
@@ -511,10 +529,79 @@ describe('the report card', () => {
     report.sections[1].sentences[1].sources[0].completedAt = '2026-12-20T15:04:05Z';
     templates.Render.mockResolvedValue(report);
     await start();
-    expect(line('IVA').textContent).toMatch(/DeepCORO-JEPA 2\.2\.8, résultat du 20\sdéc\.\s2026/);
+    expect(line('IVA').textContent).toMatch(/DeepCORO-JEPA 2\.2\.10, résultat du 20\sdéc\.\s2026/);
     expect(line('Cx').textContent).not.toContain('résultat du');
     fireEvent.click(button('English'));
     expect(line('LAD').textContent).toMatch(/result of Dec\s20,\s2026/);
+  });
+
+  it('says how the model got a value beside its name, not in the report', async () => {
+    await toCard();
+    expect(line('Dominance').textContent).toContain(
+      "DeepCORO-JEPA 2.2.10, classificateur d'angiographie, 7 injections sur 8"
+    );
+    fireEvent.click(button('English'));
+    expect(line('Dominance').textContent).toContain('angiogram classifier, 7 of 8 runs');
+  });
+
+  it.each([
+    [
+      'failed',
+      { startedAt: '2026-12-24T09:58:00Z', completedAt: '2026-12-24T10:02:00Z' },
+      /Une analyse plus récente a échoué \(24\sdéc\.\s2026,/,
+      /A newer run failed \(Dec\s24,\s2026,/,
+    ],
+    [
+      'running',
+      { startedAt: '2026-12-24T09:58:00Z' },
+      /Une analyse plus récente est en cours \(24\sdéc\.\s2026,/,
+      /A newer run is in progress \(Dec\s24/,
+    ],
+    [
+      'not_finished',
+      {},
+      /Une analyse plus récente n'est pas terminée$/,
+      /A newer run has not finished$/,
+    ],
+    // A status this viewer does not know is not silent either.
+    [
+      'stalled',
+      {},
+      /Une analyse plus récente n'est pas terminée$/,
+      /A newer run has not finished$/,
+    ],
+  ])('says that a newer run is %s, without being pointed at', async (status, dates, fr, en) => {
+    const report = clone(coro.filled);
+    const lad = report.sections[1].sentences[1];
+    lad.source.newerRun = { status, ...dates };
+    // Two parts of a line from the same run: said once.
+    lad.sources = [lad.source, lad.source];
+    templates.Render.mockResolvedValue(report);
+    await start();
+    const notes = card().querySelectorAll('[data-cy="chat-report-newer-run"]');
+    expect(notes).toHaveLength(1);
+    expect(line('IVA').contains(notes[0])).toBe(true);
+    expect(notes[0].textContent).toMatch(fr);
+    // The source line is seen only on the line pointed at.
+    expect(notes[0].closest('.chat-report-source')).toBeNull();
+    fireEvent.click(button('English'));
+    expect(card().querySelector('[data-cy="chat-report-newer-run"]')?.textContent).toMatch(en);
+  });
+
+  it('confirms the language on screen only', async () => {
+    await toCard();
+    fireEvent.click(button('Tout confirmer'));
+    expect(card().textContent).toContain('Confirmé');
+    fireEvent.click(button('English'));
+    expect(card().textContent).toContain('Draft');
+    await act(async () => {
+      fireEvent.click(button('Copy'));
+    });
+    expect(writeText.mock.calls[0][0]).toMatch(/^DRAFT, not confirmed/);
+    fireEvent.click(button('Confirm all'));
+    expect(card().textContent).toContain('Confirmed');
+    fireEvent.click(button('Français'));
+    expect(card().textContent).toContain('Brouillon');
   });
 
   it('stays when a chat message is answered', async () => {

@@ -657,6 +657,12 @@ export const chatBoxStyles = `
     height: auto;
     clip-path: none;
   }
+  /* In sight at any time: the value beside it is not of the last run. */
+  .chat-report-newer-run {
+    grid-column: 2;
+    font-size: 0.75rem;
+    color: #FBBF24;
+  }
   .chat-report-edit span {
     display: block;
     font-size: 0.75rem;

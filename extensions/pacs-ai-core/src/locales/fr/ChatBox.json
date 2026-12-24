@@ -106,5 +106,18 @@
   "QuestionClosed": "Fermé : une réponse a été envoyée.",
   "QuestionHint": "Votre message n'a pas été envoyé : l'assistant attend une réponse aux questions ci-dessus. Répondez-y ou passez-les, puis envoyez-le. Votre texte est conservé.",
   "QuestionWaiting": "Votre message n'a pas été envoyé : l'assistant attend une réponse à ses questions ci-dessus. Répondez-y ou passez-les, puis appuyez sur Réessayer.",
-  "QuestionRefused": "Ce serveur ne peut pas recevoir les réponses aux questions de l'assistant : cette conversation ne peut pas continuer. Commencez une nouvelle conversation; celle-ci reste dans l'historique."
+  "QuestionRefused": "Ce serveur ne peut pas recevoir les réponses aux questions de l'assistant : cette conversation ne peut pas continuer. Commencez une nouvelle conversation; celle-ci reste dans l'historique.",
+  "ChatTitle": "Clavardage",
+  "ChatAddSeries": "Ajouter des séries",
+  "ChatClose": "Fermer le clavardage",
+  "ChatEmpty": "Aucun message",
+  "ChatEmptyHelp": "Cliquez sur « + » pour choisir des séries, ou écrivez une question sur les images.",
+  "ChatStarting": "Ouverture du clavardage…",
+  "ChatStartFailed": "Le clavardage n'a pas pu s'ouvrir :",
+  "ChatStartFailedRetry": "Le clavardage n'a pas pu s'ouvrir. Réessayez.",
+  "ChatStartFailedHelp": "Si l'erreur persiste, vérifiez votre connexion réseau ou joignez le soutien technique.",
+  "ChatRetryStart": "Réessayer",
+  "ChatInput": "Écrivez votre message…",
+  "ChatInputBusy": "Réponse en cours…",
+  "ChatInputSend": "Envoyer"
 }

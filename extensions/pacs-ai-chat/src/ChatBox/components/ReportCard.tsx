@@ -63,7 +63,24 @@ function origin(source: SentenceSource, language: ReportLanguage, words: Words) 
     text: words('SourceText'),
   }[source.kind];
   const date = resultDate(source.completedAt, language);
-  return [name, date && words('ResultDate', { date })].filter(Boolean).join(', ');
+  return [name, inLanguage(source.provenance, language), date && words('ResultDate', { date })]
+    .filter(Boolean)
+    .join(', ');
+}
+
+const NEWER_RUN = { failed: 'NewerRunFailed', running: 'NewerRunRunning' };
+
+/** The results of a line are not of the last run: what became of it, and when. */
+function newerRuns({ edited, sentence }: ReportLine, language: ReportLanguage, words: Words) {
+  const sources = sentence.sources?.length ? sentence.sources : [sentence.source];
+  const notes = sources.flatMap(({ newerRun }) => {
+    if (edited || !newerRun) {
+      return [];
+    }
+    const date = resultDate(newerRun.completedAt || newerRun.startedAt, language);
+    return [words(NEWER_RUN[newerRun.status] ?? 'NewerRunNotFinished') + (date && ` (${date})`)];
+  });
+  return [...new Set(notes)];
 }
 
 /** Where a line comes from, and of which day its results are, in one short line. */
@@ -261,7 +278,8 @@ function ReportCardContent({
             type="button"
             className="chat-report-link"
             lang={otherLanguage(language)}
-            onClick={() => onChange({ language: otherLanguage(language) })}
+            // What was confirmed is the text on screen; the other language was not read yet.
+            onClick={() => onChange({ language: otherLanguage(language), confirmed: false })}
           >
             {words('SwitchLanguage')}
           </button>
@@ -314,6 +332,16 @@ function ReportCardContent({
                       <span>{unbroken(line.text)}</span>
                     </div>
                   )}
+                  {!editing &&
+                    newerRuns(line, language, words).map(note => (
+                      <small
+                        key={note}
+                        className="chat-report-newer-run"
+                        data-cy="chat-report-newer-run"
+                      >
+                        {note}
+                      </small>
+                    ))}
                   {!editing && (
                     <small className="chat-report-source">
                       {sourceLine(line, language, words)}

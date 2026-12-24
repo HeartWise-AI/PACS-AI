@@ -18,22 +18,21 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   onToggleHistory,
   historyOpen = false,
 }) => {
-  const { t } = useTranslation();
-  const { t: tChat } = useTranslation('ChatBox');
+  const { t } = useTranslation('ChatBox');
 
   return (
     <div
       className="draggable-header flex items-center justify-between rounded-t-lg border-b border-white border-opacity-10 bg-gradient-to-r from-[rgba(100,200,100,0.8)] to-[rgba(200,244,105,0.8)] px-4 py-3"
       style={{ cursor: 'grab' }}
     >
-      <h2 className="pl-6 text-lg font-bold text-white">{t('Chat')}</h2>
+      <h2 className="pl-6 text-lg font-bold text-white">{t('ChatTitle')}</h2>
       <div className="flex space-x-2">
         {/* Add Series button */}
         <button
           onClick={onAddSeries}
           className="flex items-center text-white hover:text-gray-300 focus:outline-none"
-          aria-label="Add Series"
-          title={t('Add Series')}
+          aria-label={t('ChatAddSeries')}
+          title={t('ChatAddSeries')}
         >
           <svg
             className="h-5 w-5"
@@ -54,9 +53,9 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
           <button
             onClick={onToggleHistory}
             className={`text-white hover:text-gray-300 focus:outline-none ${historyOpen ? 'opacity-100' : ''}`}
-            aria-label={tChat('HistoryButton')}
+            aria-label={t('HistoryButton')}
             aria-expanded={historyOpen}
-            title={tChat('HistoryButton')}
+            title={t('HistoryButton')}
             data-cy="chat-history-button"
           >
             <svg
@@ -78,8 +77,8 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
         <button
           onClick={onClearChat}
           className="text-white hover:text-gray-300 focus:outline-none"
-          aria-label={tChat('NewChat')}
-          title={tChat('NewChat')}
+          aria-label={t('NewChat')}
+          title={t('NewChat')}
           data-cy="chat-new-button"
         >
           <svg
@@ -100,8 +99,8 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
         <button
           onClick={onClose}
           className="text-white hover:text-gray-300 focus:outline-none"
-          aria-label="Close chat"
-          title={t('Close chat')}
+          aria-label={t('ChatClose')}
+          title={t('ChatClose')}
         >
           <svg
             className="h-5 w-5"

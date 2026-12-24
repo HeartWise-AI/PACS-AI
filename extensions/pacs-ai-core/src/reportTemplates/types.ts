@@ -80,6 +80,15 @@ export interface SentenceSource {
   modelVersion?: string;
   jobId?: string;
   completedAt?: string;
+  /** How the model got the value, when it says so. */
+  provenance?: ReportText;
+  /** A later run of the model that gave no result: the value is of the run before it. */
+  newerRun?: {
+    status: 'failed' | 'running' | 'not_finished';
+    startedAt?: string;
+    completedAt?: string;
+    modelVersion?: string;
+  };
   rule?: ReportText;
   derivedFrom?: string[];
   question?: string;
@@ -110,6 +119,12 @@ export interface FilledReport {
 
 export type ReportAnswer = { option: string } | { text: string } | { skipped: true };
 
+/** The words of an element. shortText: a vessel line without the name its label says. */
+export interface ElementWords {
+  sentence: ReportText;
+  shortText?: ReportText | null;
+}
+
 /** The registry of study-service: what a template can insert. */
 export interface LibraryElement {
   id: string;
@@ -117,7 +132,7 @@ export interface LibraryElement {
   label: ReportText;
   evidence: 'not stated' | { metric: string; value: string; testSet: string }[];
   deprecated?: unknown;
-  sample?: { sentence?: ReportText | null } | null;
+  sample?: ElementWords | null;
 }
 
 export interface LibraryModel {

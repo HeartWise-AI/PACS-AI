@@ -217,12 +217,12 @@ describe('the builder', () => {
   it('shows the template filled with an invented case, without reading an exam', async () => {
     await openPage('/report-templates/m1');
     expect(titles()).toEqual(['Procedure', 'Findings', 'Conclusion', 'Recommendation']);
-    expect(chips(sections()[1])[1]).toContain('prox LAD severe ~80%');
+    expect(chips(sections()[1])[1]).toContain('prox severe ~80%, then mid mild to moderate ~40%');
     expect(sections()[1].querySelectorAll('[data-kind="predicted"]')).toHaveLength(1);
     await click(button('FR'));
     expect(titles()[1]).toBe('Résultats');
     fireEvent.change(screen.getByLabelText('Sample case'), { target: { value: 'single-lad' } });
-    expect(chips(sections()[1])[1]).toContain('moyenne sévère ~90 %');
+    expect(chips(sections()[1])[1]).toContain('moyenne sévère ~85 %');
     expect(chips(sections()[1])[5]).toContain('non évalué');
     expect(api.Render).not.toHaveBeenCalled();
   });

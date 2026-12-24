@@ -17,7 +17,8 @@
     "2.2.6",
     "2.2.7",
     "2.2.8",
-    "2.2.9"
+    "2.2.9",
+    "2.2.10"
    ],
    "elements": [
     {
@@ -54,8 +55,12 @@
      "deprecated": null,
      "sample": {
       "sentence": {
-       "fr": "Tronc commun : tronc commun significatif ~50 %.",
-       "en": "Left main: left main significant ~50%."
+       "fr": "Tronc commun : tronc commun léger à modéré ~45 %.",
+       "en": "Left main: left main mild to moderate ~45%."
+      },
+      "shortText": {
+       "fr": "léger à modéré ~45 %",
+       "en": "mild to moderate ~45%"
       }
      }
     },
@@ -93,8 +98,12 @@
      "deprecated": null,
      "sample": {
       "sentence": {
-       "fr": "IVA : IVA proximale sévère ~80 %, puis IVA moyenne légère ~40 %.",
-       "en": "LAD: prox LAD severe ~80%, then mid LAD mild ~40%."
+       "fr": "IVA : IVA moyenne critique ~90 %, puis IVA distale légère à modérée ~30 % ; D1 légère à modérée ~45 % ; atteinte légère ailleurs.",
+       "en": "LAD: mid LAD critical ~90%, then dist LAD mild to moderate ~30%; D1 mild to moderate ~45%; mild disease elsewhere."
+      },
+      "shortText": {
+       "fr": "moyenne critique ~90 %, puis distale légère à modérée ~30 % ; D1 légère à modérée ~45 % ; atteinte légère ailleurs",
+       "en": "mid critical ~90%, then dist mild to moderate ~30%; D1 mild to moderate ~45%; mild disease elsewhere"
       }
      }
     },
@@ -132,8 +141,12 @@
      "deprecated": null,
      "sample": {
       "sentence": {
-       "fr": "Cx : Cx moyenne sévère ~80 % ; OM1 légère ~40 %.",
-       "en": "LCx: mid LCx severe ~80%; OM1 mild ~40%."
+       "fr": "Cx : Cx proximale modérée ~50 %, puis Cx moyenne légère à modérée ~40 % (signalée par le modèle, à vérifier) ; OM1 modérée ~65 %.",
+       "en": "LCx: prox LCx moderate ~50%, then mid LCx mild to moderate ~40% (flagged by the model, to verify); OM1 moderate ~65%."
+      },
+      "shortText": {
+       "fr": "proximale modérée ~50 %, puis moyenne légère à modérée ~40 % (signalée par le modèle, à vérifier) ; OM1 modérée ~65 %",
+       "en": "prox moderate ~50%, then mid mild to moderate ~40% (flagged by the model, to verify); OM1 moderate ~65%"
       }
      }
     },
@@ -171,8 +184,12 @@
      "deprecated": null,
      "sample": {
       "sentence": {
-       "fr": "CD : CD moyenne critique ~90 % ; atteinte légère ailleurs.",
-       "en": "RCA: mid RCA critical ~90%; mild disease elsewhere."
+       "fr": "CD : CD proximale sévère ~70 %, puis CD moyenne sévère ~85 %, puis CD distale occluse (CTO).",
+       "en": "RCA: prox RCA severe ~70%, then mid RCA severe ~85%, then dist RCA occluded (CTO)."
+      },
+      "shortText": {
+       "fr": "proximale sévère ~70 %, puis moyenne sévère ~85 %, puis distale occluse (CTO)",
+       "en": "prox severe ~70%, then mid severe ~85%, then dist occluded (CTO)"
       }
      }
     },
@@ -198,8 +215,8 @@
      "deprecated": null,
      "sample": {
       "sentence": {
-       "fr": "Dominance : droite (classificateur d'angiographie, 7 injections sur 8).",
-       "en": "Dominance: right (angiogram classifier, 7 of 8 runs)."
+       "fr": "Dominance : droite.",
+       "en": "Dominance: right."
       }
      }
     },
@@ -225,8 +242,8 @@
      "deprecated": null,
      "sample": {
       "sentence": {
-       "fr": "Occlusion (100 %) : aucun signalement de l'IA (ne l'exclut pas).",
-       "en": "Occlusion (100%): not flagged by AI (does not exclude it)."
+       "fr": "Occlusion (100 %) : signalement de l'IA, CD distale.",
+       "en": "Occlusion (100%): flagged by AI, dist RCA."
       }
      }
     },
@@ -264,8 +281,8 @@
      "deprecated": null,
      "sample": {
       "sentence": {
-       "fr": "Physiologie prédite (IVA) : FFR prédite 0,71 et iFR prédite 0,84 anormales (IVA proximale et moyenne ; probabilité anormale ~90 % et ~90 %).",
-       "en": "Predicted physiology (LAD): predicted FFR 0.71 and iFR 0.84 abnormal (prox and mid LAD; probability abnormal ~90% and ~90%)."
+       "fr": "Physiologie prédite (IVA) : FFR prédite 0,76 et iFR prédite 0,82 anormales (IVA proximale et moyenne ; probabilité anormale ~70 % et ~90 %).",
+       "en": "Predicted physiology (LAD): predicted FFR 0.76 and iFR 0.82 abnormal (prox and mid LAD; probability abnormal ~70% and ~90%)."
       }
      }
     },
@@ -291,8 +308,8 @@
      "deprecated": null,
      "sample": {
       "sentence": {
-       "fr": "Tableau des segments : tronc commun ~50 % (significatif) ; IVA proximale ~80 % (sévère) ; IVA moyenne ~40 % (légère) ; IVA distale 0 % (sténose non signalée) ; D1 0 % (sténose non signalée) ; D2 0 % (sténose non signalée) ; Cx proximale 0 % (sténose non signalée) ; Cx moyenne ~80 % (sévère) ; Cx distale 0 % (sténose non signalée) ; OM1 ~40 % (légère) ; OM2 0 % (sténose non signalée) ; ramus 0 % (sténose non signalée) ; CD proximale 0 % (sténose non signalée) ; CD moyenne ~90 % (critique) ; CD distale ~20 % (légère) ; IVP 0 % (sténose non signalée) ; RVG 0 % (sténose non signalée).",
-       "en": "Segment table: left main ~50% (significant); prox LAD ~80% (severe); mid LAD ~40% (mild); dist LAD 0% (stenosis not flagged); D1 0% (stenosis not flagged); D2 0% (stenosis not flagged); prox LCx 0% (stenosis not flagged); mid LCx ~80% (severe); dist LCx 0% (stenosis not flagged); OM1 ~40% (mild); OM2 0% (stenosis not flagged); ramus 0% (stenosis not flagged); prox RCA 0% (stenosis not flagged); mid RCA ~90% (critical); dist RCA ~20% (mild); PDA 0% (stenosis not flagged); PL 0% (stenosis not flagged)."
+       "fr": "Tableau des segments : tronc commun ~45 % (légère à modérée) ; IVA proximale ~25 % (légère) ; IVA moyenne ~90 % (critique) ; IVA distale ~30 % (légère à modérée) ; D1 ~45 % (légère à modérée) ; D2 0 % (sténose non signalée) ; Cx proximale ~50 % (modérée) ; Cx moyenne ~40 % (légère à modérée ; signalée par le modèle, à vérifier) ; Cx distale 0 % (sténose non signalée) ; OM1 ~65 % (modérée) ; OM2 0 % (sténose non signalée) ; ramus 0 % (sténose non signalée) ; CD proximale ~70 % (sévère) ; CD moyenne ~85 % (sévère) ; CD distale 100 % (occlus) ; IVP 0 % (sténose non signalée) ; RVG 0 % (sténose non signalée).",
+       "en": "Segment table: left main ~45% (mild to moderate); prox LAD ~25% (mild); mid LAD ~90% (critical); dist LAD ~30% (mild to moderate); D1 ~45% (mild to moderate); D2 0% (stenosis not flagged); prox LCx ~50% (moderate); mid LCx ~40% (mild to moderate; flagged by the model, to verify); dist LCx 0% (stenosis not flagged); OM1 ~65% (moderate); OM2 0% (stenosis not flagged); ramus 0% (stenosis not flagged); prox RCA ~70% (severe); mid RCA ~85% (severe); dist RCA 100% (occluded); PDA 0% (stenosis not flagged); PL 0% (stenosis not flagged)."
       }
      }
     },
@@ -318,8 +335,8 @@
      "deprecated": null,
      "sample": {
       "sentence": {
-       "fr": "Occlusion chronique (CTO) : aucun signalement de l'IA (ne l'exclut pas).",
-       "en": "Chronic occlusion (CTO): not flagged by AI (does not exclude it)."
+       "fr": "Occlusion chronique (CTO) : signalement de l'IA, CD distale.",
+       "en": "Chronic occlusion (CTO): flagged by AI, dist RCA."
       }
      }
     },
@@ -416,7 +433,8 @@
    "versions": [
     "6.0.2",
     "6.0.5",
-    "6.0.6"
+    "6.0.6",
+    "6.0.7"
    ],
    "elements": [
     {
@@ -428,27 +446,14 @@
      },
      "kind": "number",
      "unit": "points",
-     "evidence": [
-      {
-       "metric": "MAE",
-       "value": "3.21 / 4.47 points",
-       "testSet": "held-out internal, 369 (CardioSYNTAX) / 127 (MHI) studies",
-       "validation": "internal"
-      },
-      {
-       "metric": "ICC",
-       "value": "0.86 / 0.79",
-       "testSet": "held-out internal, 369 (CardioSYNTAX) / 127 (MHI) studies",
-       "validation": "internal"
-      }
-     ],
+     "evidence": "not stated",
      "research": true,
      "sinceVersion": "6.0.2",
      "deprecated": null,
      "sample": {
       "sentence": {
-       "fr": "Score SYNTAX estimé : ~35 points.",
-       "en": "Estimated SYNTAX score: ~35 points."
+       "fr": "Score SYNTAX estimé (gauche + droite) : ~34,6 points. Cette somme n'a pas été évaluée par rapport au score de référence.",
+       "en": "Estimated SYNTAX score (left + right): ~34.6 points. This sum has not been evaluated against the reference score."
       }
      }
     },
@@ -461,21 +466,14 @@
      },
      "kind": "category",
      "unit": null,
-     "evidence": [
-      {
-       "metric": "AUROC for 23 or more (no figure per band)",
-       "value": "0.97 / 0.89",
-       "testSet": "held-out internal, 369 (CardioSYNTAX) / 127 (MHI) studies",
-       "validation": "internal"
-      }
-     ],
+     "evidence": "not stated",
      "research": true,
      "sinceVersion": "6.0.2",
      "deprecated": null,
      "sample": {
       "sentence": {
-       "fr": "Score SYNTAX estimé : élevé (≥ 33).",
-       "en": "Estimated SYNTAX score: high (≥ 33)."
+       "fr": "Score SYNTAX estimé (gauche + droite) : élevé (≥ 33). Cette somme n'a pas été évaluée par rapport au score de référence.",
+       "en": "Estimated SYNTAX score (left + right): high (≥ 33). This sum has not been evaluated against the reference score."
       }
      }
     },
@@ -488,27 +486,14 @@
      },
      "kind": "category",
      "unit": null,
-     "evidence": [
-      {
-       "metric": "AUROC for 23 or more",
-       "value": "0.97 / 0.89",
-       "testSet": "held-out internal, 369 (CardioSYNTAX) / 127 (MHI) studies",
-       "validation": "internal"
-      },
-      {
-       "metric": "NPV",
-       "value": "0.99 / 0.97",
-       "testSet": "held-out internal, 369 (CardioSYNTAX) / 127 (MHI) studies",
-       "validation": "internal"
-      }
-     ],
+     "evidence": "not stated",
      "research": true,
      "sinceVersion": "6.0.2",
      "deprecated": null,
      "sample": {
       "sentence": {
-       "fr": "Dépistage d'un score SYNTAX de 23 ou plus : positif, à confirmer sur les images.",
-       "en": "Screening for a SYNTAX score of 23 or more: positive, confirm on the images."
+       "fr": "Dépistage d'un score de 23 ou plus : positif (seuil 16,98).",
+       "en": "Screening for a score of 23 or more: positive (cut-off 16.98)."
       }
      }
     }
@@ -927,8 +912,8 @@
    "kind": "category",
    "sample": {
     "sentence": {
-     "fr": "Score SYNTAX estimé : élevé (≥ 33).",
-     "en": "Estimated SYNTAX score: high (≥ 33)."
+     "fr": "Score SYNTAX estimé (gauche + droite) : élevé (≥ 33). Cette somme n'a pas été évaluée par rapport au score de référence.",
+     "en": "Estimated SYNTAX score (left + right): high (≥ 33). This sum has not been evaluated against the reference score."
     }
    },
    "sources": [
@@ -946,8 +931,8 @@
    "kind": "number",
    "sample": {
     "sentence": {
-     "fr": "Maladie coronarienne de 3 vaisseaux avec atteinte du tronc commun.",
-     "en": "Three-vessel coronary artery disease with left main involvement."
+     "fr": "Maladie coronarienne de 2 vaisseaux (IVA, CD). Lésion signalée par le modèle, à vérifier, non comptée : Cx.",
+     "en": "Two-vessel coronary artery disease (LAD, RCA). Lesion flagged by the model, to verify, not counted: LCx."
     }
    },
    "derivedFrom": [
@@ -957,8 +942,8 @@
     "deepcoro-jepa.vessel.rca"
    ],
    "rule": {
-    "fr": "Vaisseau atteint : au moins un segment sévère (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
-    "en": "Diseased vessel: at least one segment severe (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+    "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+    "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
    }
   }
  ],
