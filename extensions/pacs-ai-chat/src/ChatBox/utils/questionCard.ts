@@ -101,7 +101,9 @@ const failed = (answer?: Message) => answer?.status === 'error' && !answer.reply
  * A reply that failed (not sent, or its turn ended in an error) leaves it open, and a
  * message the backend refused because of the question opens it again.
  */
-export function lastQuestion(messages: Message[]): { id: string; open: boolean } | null {
+export function lastQuestion(all: Message[]): { id: string; open: boolean } | null {
+  // A report is made in this browser: its dot phrase replies to no question.
+  const messages = all.filter(message => !message.reportId);
   for (let i = messages.length - 1; i >= 0; i--) {
     const card = messages[i].sender === 'assistant' ? readQuestionCard(messages[i].text) : null;
     if (card) {
@@ -125,7 +127,8 @@ export function lastQuestion(messages: Message[]): { id: string; open: boolean }
 const INTERRUPTED = /^(This answer was interrupted before|Cette réponse a été interrompue avant)/;
 
 /** How many replies made after a question the chat backend is known to have stored. */
-function storedReplies(messages: Message[], questionId: string): number {
+function storedReplies(all: Message[], questionId: string): number {
+  const messages = all.filter(message => !message.reportId);
   const asked = messages.map(message => readQuestionCard(message.text)?.id).lastIndexOf(questionId);
   return messages.slice(asked + 1).filter((message, i, later) => {
     const answer = later[i + 1];

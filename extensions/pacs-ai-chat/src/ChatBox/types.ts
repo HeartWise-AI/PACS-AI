@@ -89,6 +89,9 @@ export interface Message {
   retryAnswer?: QuestionAnswer;
   // The chat backend refused a message because the last question of the chat waits for a reply.
   questionWaiting?: boolean;
+  // A report made in this browser from a dot phrase (hooks/useReports.ts), or the phrase
+  // typed for it. The chat backend never sees it.
+  reportId?: string;
   // The reply above is stored in the chat backend, which is still writing its answer.
   replyStored?: boolean;
 }

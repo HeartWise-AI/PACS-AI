@@ -8,6 +8,7 @@ import {
   WORKSPACE_SETTINGS_PERMISSIONS,
   type UserAccess,
 } from '@pacs-ai/extension-core/src/access/permissions';
+import { reportTemplatesEnabled } from '@pacs-ai/extension-core/src/reportTemplates/flag';
 import { withoutPatientIdentifiers } from '@pacs-ai/extension-core/src/utils/viewerUrl';
 
 export { isAdminRole };
@@ -16,6 +17,7 @@ export type TopNavigationItemKey =
   | 'studies'
   | 'ai-models'
   | 'ai-predictions'
+  | 'report-templates'
   | 'admin-console'
   | 'members'
   | 'kibana-logs'
@@ -65,6 +67,15 @@ export const getTopNavigationItems = (
     { key: 'studies', label: 'Studies', to: '/' },
     { key: 'ai-models', label: 'AI Models', to: '/ai-models' },
     { key: 'ai-predictions', label: 'AI Predictions', to: '/ai-predictions' },
+    ...(reportTemplatesEnabled()
+      ? [
+          {
+            key: 'report-templates' as const,
+            label: 'Report Templates',
+            to: '/report-templates',
+          },
+        ]
+      : []),
     ...(hasAdminArea(access) && adminLanding
       ? [
           {
@@ -88,6 +99,8 @@ export const isTopNavigationItemActive = (item: TopNavigationItem, pathname: str
       return pathname === '/ai-models';
     case 'ai-predictions':
       return pathname === '/ai-predictions';
+    case 'report-templates':
+      return pathname.startsWith('/report-templates');
     case 'members':
       return pathname === '/admin/members';
     case 'kibana-logs':

@@ -8,6 +8,7 @@ import ChangePassword from './ChangePassword';
 import ResetPassword from './ResetPassword';
 import AIModels from './AIModels';
 import AiPredictions from './AiPredictions';
+import ReportTemplates, { ReportTemplateBuilder } from './ReportTemplates';
 import Members from './Members';
 import KibanaLogs from './KibanaLogs';
 import Settings from './Settings';
@@ -17,6 +18,7 @@ import NotFoundStudy from './NotFoundStudy';
 import OpenStudy from './OpenStudy';
 import NotFound from './NotFound';
 import { HandoffLink, HandoffSignIn, HandoffStart } from './Handoff';
+import { reportTemplatesEnabled } from '@pacs-ai/extension-core/src/reportTemplates/flag';
 import PacsAiErrorBoundary from '../components/PacsAiErrorBoundary';
 
 export type PacsAiRoute = {
@@ -70,6 +72,12 @@ export function getPacsAiRoutes(): PacsAiRoute[] {
     pacsAiRoute('/reset-password', ResetPassword),
     pacsAiRoute('/ai-models', AIModels),
     pacsAiRoute('/ai-predictions', AiPredictions),
+    ...(reportTemplatesEnabled()
+      ? [
+          pacsAiRoute('/report-templates', ReportTemplates),
+          pacsAiRoute('/report-templates/:templateId', ReportTemplateBuilder),
+        ]
+      : []),
     // Every "open this study" link: retrieve from the PACS if needed, then the viewer.
     pacsAiRoute('/open-study', OpenStudy),
     pacsAiRoute('/admin/members', Members),

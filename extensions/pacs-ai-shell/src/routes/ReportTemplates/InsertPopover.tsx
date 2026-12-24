@@ -1,0 +1,299 @@
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { inLanguage } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
+import type {
+  ReportLanguage,
+  ReportText,
+  TemplateItem,
+  TemplateQuestion,
+} from '@pacs-ai/extension-core/src/reportTemplates/types';
+import { newId, previewElement, type LibraryEntry } from './builderModel';
+import type { SampleCase } from './samples';
+import type { Words } from './templateErrors';
+import { FIELD, FOCUS, PRIMARY } from './ui';
+
+export interface Insertion {
+  item: TemplateItem;
+  title: ReportText;
+  /** A question the template does not hold yet. */
+  question?: TemplateQuestion;
+}
+
+type Tab = 'models' | 'questions' | 'rules';
+
+interface Row {
+  key: string;
+  label: string;
+  source: string;
+  value: string;
+  tone: 'plain' | 'missing' | 'predicted';
+  evidence?: string;
+  insertion: Insertion;
+}
+
+const MAX_OPTIONS = 12;
+
+const matches = (text: string, search: string) => {
+  const plain = (value: string) =>
+    value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+  return plain(search)
+    .split(/\s+/)
+    .every(word => plain(text).includes(word));
+};
+
+export function InsertPopover({
+  entries,
+  libraryError,
+  questions,
+  offeredQuestions,
+  sampleCase,
+  language,
+  words,
+  onInsert,
+  onBlank,
+}: {
+  entries: LibraryEntry[];
+  /** Why the model results cannot be listed. */
+  libraryError?: string;
+  /** Of this template. */
+  questions: TemplateQuestion[];
+  /** Of the built-in templates. */
+  offeredQuestions: TemplateQuestion[];
+  sampleCase: SampleCase;
+  language: ReportLanguage;
+  words: Words;
+  onInsert: (insertion: Insertion) => void;
+  /** Absent when inserting inside a section. */
+  onBlank?: () => void;
+}) {
+  const [tab, setTab] = useState<Tab>('models');
+  const [search, setSearch] = useState('');
+  const [active, setActive] = useState(0);
+  const [label, setLabel] = useState('');
+  const [choices, setChoices] = useState('');
+  const listId = useId();
+  const listRef = useRef<HTMLUListElement>(null);
+
+  const rows = useMemo<Row[]>(() => {
+    if (tab === 'questions') {
+      const own = questions.map(question => question.id);
+      return [...questions, ...offeredQuestions.filter(item => !own.includes(item.id))].map(
+        question => ({
+          key: question.id,
+          label: inLanguage(question.label, language),
+          source: own.includes(question.id) ? words('InThisTemplate') : '',
+          value: question.options.map(option => inLanguage(option.label, language)).join(', '),
+          tone: 'missing' as const,
+          insertion: {
+            item: { type: 'question' as const, question: question.id },
+            title: question.label,
+            question: own.includes(question.id) ? undefined : question,
+          },
+        })
+      );
+    }
+    return entries
+      .filter(entry => entry.tab === tab)
+      .map(entry => {
+        const preview = previewElement(entry.id, entry, sampleCase, language, words('NotAssessed'));
+        const names = (measured: boolean) =>
+          entry.models.filter(model => model.measured === measured).map(model => model.name);
+        const models = names(false).join(', ');
+        const measured = names(true).length > 0;
+        return {
+          key: entry.id,
+          label: inLanguage(entry.label, language),
+          source:
+            measured && models
+              ? words('MeasuredFirst', { models })
+              : measured
+                ? words('MeasuredEcho')
+                : models || words('Rules'),
+          value: preview.text,
+          tone: preview.missing ? 'missing' : preview.kind === 'predicted' ? 'predicted' : 'plain',
+          evidence:
+            tab === 'models'
+              ? words('Evidence', { evidence: entry.evidence || words('EvidenceNotStated') })
+              : undefined,
+          insertion: { item: { type: 'element' as const, element: entry.id }, title: entry.label },
+        };
+      });
+  }, [tab, entries, questions, offeredQuestions, sampleCase, language, words]);
+
+  const shown = rows.filter(row => matches(`${row.label} ${row.source}`, search));
+  const current = Math.min(active, Math.max(0, shown.length - 1));
+  useEffect(() => setActive(0), [tab, search]);
+  useEffect(() => {
+    listRef.current?.children[current]?.scrollIntoView?.({ block: 'nearest' });
+  }, [current]);
+
+  const options = [...new Set(choices.split('\n').map(choice => choice.trim()))]
+    .filter(Boolean)
+    .slice(0, MAX_OPTIONS);
+  const text = (value: string) => ({ fr: '', en: '', [language]: value }) as ReportText;
+  const addQuestion = () => {
+    const ids: string[] = [];
+    const question: TemplateQuestion = {
+      id: newId(
+        label,
+        [...questions, ...offeredQuestions].map(item => item.id)
+      ),
+      label: text(label.trim()),
+      options: options.map(choice => {
+        ids.push(newId(choice, ids));
+        return { id: ids[ids.length - 1], label: text(choice) };
+      }),
+    };
+    onInsert({
+      item: { type: 'question', question: question.id },
+      title: question.label,
+      question,
+    });
+  };
+
+  const tabs: { id: Tab; label: string }[] = [
+    { id: 'models', label: words('ModelResults') },
+    { id: 'questions', label: words('Questions') },
+    { id: 'rules', label: words('Rules') },
+  ];
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      setActive((current + step + shown.length) % Math.max(1, shown.length));
+    } else if (event.key === 'Enter' && shown[current]) {
+      event.preventDefault();
+      onInsert(shown[current].insertion);
+    }
+  };
+
+  return (
+    <div data-cy="insert-popover">
+      <input
+        type="text"
+        role="combobox"
+        aria-expanded="true"
+        aria-controls={listId}
+        aria-activedescendant={shown[current] ? `${listId}-${current}` : undefined}
+        autoFocus
+        className={FIELD}
+        placeholder={words('Search')}
+        aria-label={words('Search')}
+        value={search}
+        onChange={event => setSearch(event.target.value)}
+        onKeyDown={onKeyDown}
+      />
+      <div
+        role="tablist"
+        className="mt-2 flex gap-6 px-3 text-sm"
+      >
+        {tabs.map(item => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.id}
+            className={`border-b-2 pb-1.5 ${FOCUS} ${
+              tab === item.id
+                ? 'border-white text-white'
+                : 'text-white/65 border-transparent hover:text-white'
+            }`}
+            onClick={() => setTab(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <ul
+        id={listId}
+        ref={listRef}
+        role="listbox"
+        aria-label={tabs.find(item => item.id === tab)?.label}
+        className="ohif-scrollbar mt-2 max-h-72 overflow-y-auto"
+      >
+        {shown.map((row, index) => (
+          <li
+            key={row.key}
+            id={`${listId}-${index}`}
+            role="option"
+            aria-selected={index === current}
+            className={`grid cursor-pointer grid-cols-[180px_1fr_auto] items-baseline gap-x-3 rounded px-3 py-2 text-sm ${
+              index === current ? 'bg-[#3C403D]' : 'hover:bg-[#343735]'
+            }`}
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => onInsert(row.insertion)}
+          >
+            <span>{row.label}</span>
+            <span className="text-white/65 truncate text-xs">{row.source}</span>
+            <span
+              className={`max-w-[170px] truncate text-right ${
+                { plain: '', missing: 'text-white/55', predicted: 'text-[#FBBF24]' }[row.tone]
+              }`}
+            >
+              {row.value}
+            </span>
+            {row.evidence && index === current && (
+              <span className="text-white/65 col-span-3 mt-1 text-xs">{row.evidence}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {tab !== 'questions' && libraryError && (
+        <p
+          role="alert"
+          className="px-3 py-2 text-sm text-white/80"
+        >
+          {libraryError}
+        </p>
+      )}
+      {shown.length === 0 && search && (
+        <p className="text-white/65 px-3 py-2 text-sm">{words('NothingFound')}</p>
+      )}
+      {tab === 'questions' && (
+        <fieldset className="border-white/15 mt-2 grid gap-2 border-t px-3 pt-3">
+          <legend className="sr-only">{words('NewQuestion')}</legend>
+          <input
+            type="text"
+            className={FIELD}
+            placeholder={words('NewQuestion')}
+            aria-label={words('NewQuestion')}
+            maxLength={200}
+            value={label}
+            onChange={event => setLabel(event.target.value)}
+          />
+          {label.trim() && (
+            <>
+              <textarea
+                className={FIELD}
+                rows={3}
+                placeholder={words('QuestionChoices')}
+                aria-label={words('QuestionChoices')}
+                value={choices}
+                onChange={event => setChoices(event.target.value)}
+              />
+              <button
+                type="button"
+                className={`${PRIMARY} justify-self-start`}
+                onClick={addQuestion}
+              >
+                {words('AddQuestion')}
+              </button>
+            </>
+          )}
+        </fieldset>
+      )}
+      {onBlank && (
+        <button
+          type="button"
+          className={`border-white/15 mt-2 w-full rounded border-t px-3 pb-1 pt-3 text-left text-sm hover:text-[#C8F469] ${FOCUS}`}
+          onClick={onBlank}
+        >
+          <span aria-hidden="true">+&nbsp;&nbsp;</span>
+          {words('BlankSection')}
+        </button>
+      )}
+    </div>
+  );
+}

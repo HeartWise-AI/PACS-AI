@@ -10,6 +10,9 @@ import { useSeriesSelection } from './hooks/useSeriesSelection';
 import { useDraggable } from './hooks/useDraggable';
 import { useResizable } from './hooks/useResizable';
 import { useChatFeedback } from './hooks/useChatFeedback';
+import { useReports } from './hooks/useReports';
+import { reportTemplatesEnabled } from '@pacs-ai/extension-core/src/reportTemplates/flag';
+import type { ReportTemplate } from '@pacs-ai/extension-core/src/reportTemplates/types';
 import { lastQuestion } from './utils/questionCard';
 import type { QuestionAnswer } from './utils/questionCard';
 import { getOpenStudyContext, openStudyMetadata } from './utils/getOpenStudyContext';
@@ -20,6 +23,7 @@ import { ChatHistoryPanel } from './components/ChatHistoryPanel';
 import { SeriesCarousel } from './components/SeriesCarousel';
 import { MessageList } from './components/MessageList';
 import { InputArea } from './components/InputArea';
+import { ReportCard } from './components/ReportCard';
 
 // Styles & Types
 import { chatBoxStyles } from './ChatBox.styles';
@@ -58,6 +62,11 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   const chatFeedback = useChatFeedback(chat.threadId);
   restoreFeedback.current = chatFeedback.restore;
   const [historyOpen, setHistoryOpen] = useState(false);
+  const getOpenStudyUID = useCallback(
+    () => getOpenStudy()?.studyInstanceUID ?? null,
+    [getOpenStudy]
+  );
+  const reports = useReports(getOpenStudyUID);
   const series = useSeriesSelection();
   const drag = useDraggable(isOpen);
   const resize = useResizable(isOpen, {
@@ -77,6 +86,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       }
 
       const savedInput = inputValue.trim();
+      // The stored chat has no report: they stay when it replaces the messages shown.
+      const reportMessages = messages.filter(message => message.reportId);
 
       // Add user message
       const userMessage: Message = {
@@ -133,6 +144,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             answerPending
               ? [
                   ...storedMessages,
+                  ...reportMessages,
                   {
                     id: thinkingId,
                     text: t('AnswerStillWriting'),
@@ -144,7 +156,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
                     replyStored: true,
                   },
                 ]
-              : storedMessages
+              : [...storedMessages, ...reportMessages]
           );
           return;
         }
@@ -241,7 +253,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         };
 
         // Filter out the thinking message and add the error message
-        const updatedMessages = (storedChat?.messages ?? messages)
+        const updatedMessages = (
+          storedChat ? [...storedChat.messages, ...reportMessages] : messages
+        )
           .concat(userMessage)
           .filter(msg => msg.id !== thinkingId)
           .concat(errorMessageObj);
@@ -262,12 +276,42 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   const send =
     chat.isProcessing || chat.historyLoading || !chat.threadId ? undefined : handleSubmit;
 
+  const focusInput = () =>
+    chatboxRef.current?.querySelector<HTMLElement>('[data-cy="chat-input"]')?.focus();
+
+  // A dot phrase makes a report in this browser. The chat backend is not told: its thread,
+  // and a question it may be waiting on, stay as they are.
+  const startReport = (template: ReportTemplate) => {
+    const reportId = reports.start(template);
+    const timestamp = new Date();
+    onMessagesChange([
+      ...messages,
+      { id: `${reportId}-phrase`, text: template.dotPhrase, sender: 'user', timestamp, reportId },
+      { id: reportId, text: '', sender: 'assistant', timestamp, reportId },
+    ]);
+  };
+
+  const renderReport = (reportId: string) => {
+    const state = reports.reports[reportId];
+    return (
+      state && (
+        <ReportCard
+          state={state}
+          onAnswer={responses => reports.answer(state, responses)}
+          onChange={change => reports.update(reportId, change)}
+          onRetry={() => reports.retry(state)}
+          onButtonLeaves={focusInput}
+        />
+      )
+    );
+  };
+
   // Send, Skip and Try again leave the screen with the click. The focus goes to the text
   // field: left on the page, the next keys typed would act on the image.
   const sendFromButton =
     send &&
     ((message: string, mark?: QuestionAnswer) => {
-      chatboxRef.current?.querySelector<HTMLElement>('[data-cy="chat-input"]')?.focus();
+      focusInput();
       return send(message, mark);
     });
 
@@ -457,6 +501,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             onFeedbackDetails={chatFeedback.saveDetails}
             onRetryMessage={sendFromButton}
             onQuestionReply={sendFromButton}
+            renderReport={renderReport}
           />
 
           <InputArea
@@ -467,6 +512,11 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             threadCreationPending={chat.threadCreationPending}
             heldHint={lastQuestion(messages)?.open ? t('QuestionHint') : undefined}
             onHeld={showQuestion}
+            onDotPhrase={
+              reportTemplatesEnabled() && !chat.isProcessing && !chat.historyLoading
+                ? startReport
+                : undefined
+            }
           />
 
           {series.isSeriesModalOpen && (

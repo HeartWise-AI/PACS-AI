@@ -1,0 +1,1479 @@
+{
+ "comment": "Made by api-pacs (Render.go) from invented study-service answers.",
+ "template": {
+  "id": "builtin-coro",
+  "origin": "builtin",
+  "name": {
+   "fr": "Coronarographie diagnostique",
+   "en": "Diagnostic coronary angiography"
+  },
+  "dotPhrase": ".coro",
+  "examType": "angiogram",
+  "shared": true,
+  "version": 1,
+  "languages": [
+   "fr",
+   "en"
+  ],
+  "content": {
+   "sections": [
+    {
+     "id": "procedure",
+     "title": {
+      "fr": "Procédure",
+      "en": "Procedure"
+     },
+     "hidden": false,
+     "content": [
+      {
+       "type": "text",
+       "text": {
+        "fr": "Coronarographie par voie ",
+        "en": "Coronary angiography, "
+       }
+      },
+      {
+       "type": "question",
+       "question": "access"
+      },
+      {
+       "type": "text",
+       "text": {
+        "fr": ", ",
+        "en": ", "
+       }
+      },
+      {
+       "type": "question",
+       "question": "complication"
+      }
+     ],
+     "ifNoResult": "not_assessed"
+    },
+    {
+     "id": "findings",
+     "title": {
+      "fr": "Résultats",
+      "en": "Findings"
+     },
+     "hidden": false,
+     "content": [
+      {
+       "type": "element",
+       "element": "deepcoro-jepa.vessel.left-main"
+      },
+      {
+       "type": "break"
+      },
+      {
+       "type": "element",
+       "element": "deepcoro-jepa.vessel.lad"
+      },
+      {
+       "type": "break"
+      },
+      {
+       "type": "element",
+       "element": "deepcoro-jepa.vessel.lcx"
+      },
+      {
+       "type": "break"
+      },
+      {
+       "type": "element",
+       "element": "deepcoro-jepa.vessel.rca"
+      },
+      {
+       "type": "break"
+      },
+      {
+       "type": "element",
+       "element": "deepcoro-jepa.dominance"
+      },
+      {
+       "type": "break"
+      },
+      {
+       "type": "element",
+       "element": "deepcoro-jepa.lad.physiology"
+      }
+     ],
+     "ifNoResult": "not_assessed"
+    },
+    {
+     "id": "conclusion",
+     "title": {
+      "fr": "Conclusion",
+      "en": "Conclusion"
+     },
+     "hidden": false,
+     "content": [
+      {
+       "type": "element",
+       "element": "diseased_vessel_count"
+      },
+      {
+       "type": "break"
+      },
+      {
+       "type": "element",
+       "element": "syntax_band"
+      }
+     ],
+     "ifNoResult": "not_assessed"
+    },
+    {
+     "id": "recommendation",
+     "title": {
+      "fr": "Recommandation",
+      "en": "Recommendation"
+     },
+     "hidden": false,
+     "content": [
+      {
+       "type": "question",
+       "question": "treatment"
+      },
+      {
+       "type": "break"
+      },
+      {
+       "type": "question",
+       "question": "antiplatelet"
+      }
+     ],
+     "ifNoResult": "not_assessed"
+    }
+   ],
+   "questions": [
+    {
+     "id": "access",
+     "label": {
+      "fr": "Voie d'abord",
+      "en": "Access site"
+     },
+     "options": [
+      {
+       "id": "right-radial",
+       "label": {
+        "fr": "radiale droite",
+        "en": "right radial"
+       }
+      },
+      {
+       "id": "left-radial",
+       "label": {
+        "fr": "radiale gauche",
+        "en": "left radial"
+       }
+      },
+      {
+       "id": "right-femoral",
+       "label": {
+        "fr": "fémorale droite",
+        "en": "right femoral"
+       }
+      },
+      {
+       "id": "left-femoral",
+       "label": {
+        "fr": "fémorale gauche",
+        "en": "left femoral"
+       }
+      }
+     ]
+    },
+    {
+     "id": "complication",
+     "label": {
+      "fr": "Complication",
+      "en": "Complication"
+     },
+     "options": [
+      {
+       "id": "none",
+       "label": {
+        "fr": "sans complication",
+        "en": "no complications"
+       }
+      }
+     ]
+    },
+    {
+     "id": "treatment",
+     "label": {
+      "fr": "Recommandation",
+      "en": "Recommendation"
+     },
+     "options": [
+      {
+       "id": "medical",
+       "label": {
+        "fr": "Traitement médical",
+        "en": "Medical treatment"
+       }
+      },
+      {
+       "id": "pci",
+       "label": {
+        "fr": "Intervention coronarienne percutanée (ICP)",
+        "en": "Percutaneous coronary intervention (PCI)"
+       }
+      },
+      {
+       "id": "cabg",
+       "label": {
+        "fr": "Pontage (PAC), à discuter en Heart Team",
+        "en": "CABG, for Heart Team discussion"
+       }
+      },
+      {
+       "id": "heart-team",
+       "label": {
+        "fr": "Discussion en Heart Team",
+        "en": "Heart Team discussion"
+       }
+      }
+     ]
+    },
+    {
+     "id": "antiplatelet",
+     "label": {
+      "fr": "Traitement antiplaquettaire",
+      "en": "Antiplatelet treatment"
+     },
+     "options": [
+      {
+       "id": "asa",
+       "label": {
+        "fr": "AAS seul en attendant",
+        "en": "ASA alone for now"
+       }
+      },
+      {
+       "id": "asa-clopidogrel",
+       "label": {
+        "fr": "AAS et clopidogrel",
+        "en": "ASA and clopidogrel"
+       }
+      },
+      {
+       "id": "asa-ticagrelor",
+       "label": {
+        "fr": "AAS et ticagrélor",
+        "en": "ASA and ticagrelor"
+       }
+      },
+      {
+       "id": "unchanged",
+       "label": {
+        "fr": "Traitement antiplaquettaire inchangé",
+        "en": "Antiplatelet treatment unchanged"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "createdAt": "2026-12-24T00:00:00Z",
+  "updatedAt": "2026-12-24T00:00:00Z",
+  "canEdit": false,
+  "canUnshare": false
+ },
+ "asked": {
+  "template": {
+   "id": "builtin-coro",
+   "name": {
+    "fr": "Coronarographie diagnostique",
+    "en": "Diagnostic coronary angiography"
+   },
+   "dotPhrase": ".coro",
+   "version": 1
+  },
+  "studyInstanceUID": "2.25.4242",
+  "renderedAt": "0001-01-01T00:00:00Z",
+  "sections": [
+   {
+    "id": "procedure",
+    "title": {
+     "fr": "Procédure",
+     "en": "Procedure"
+    },
+    "sentences": [
+     {
+      "id": "procedure.1",
+      "text": {
+       "fr": "Coronarographie par voie à préciser, à préciser",
+       "en": "Coronary angiography, to be specified, to be specified"
+      },
+      "state": "to_complete",
+      "source": {
+       "kind": "question",
+       "question": "access"
+      },
+      "sources": [
+       {
+        "kind": "question",
+        "question": "access"
+       },
+       {
+        "kind": "question",
+        "question": "complication"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "findings",
+    "title": {
+     "fr": "Résultats",
+     "en": "Findings"
+    },
+    "sentences": [
+     {
+      "id": "findings.1",
+      "label": {
+       "fr": "Tronc commun",
+       "en": "Left main"
+      },
+      "text": {
+       "fr": "tronc commun significatif ~50 %",
+       "en": "left main significant ~50%"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.vessel.left-main",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.vessel.left-main",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ]
+     },
+     {
+      "id": "findings.2",
+      "label": {
+       "fr": "IVA",
+       "en": "LAD"
+      },
+      "text": {
+       "fr": "IVA proximale sévère ~80 %, puis IVA moyenne légère ~40 %",
+       "en": "prox LAD severe ~80%, then mid LAD mild ~40%"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.vessel.lad",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.vessel.lad",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ]
+     },
+     {
+      "id": "findings.3",
+      "label": {
+       "fr": "Cx",
+       "en": "LCx"
+      },
+      "text": {
+       "fr": "Cx moyenne sévère ~80 % ; OM1 légère ~40 %",
+       "en": "mid LCx severe ~80%; OM1 mild ~40%"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.vessel.lcx",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.vessel.lcx",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ]
+     },
+     {
+      "id": "findings.4",
+      "label": {
+       "fr": "CD",
+       "en": "RCA"
+      },
+      "text": {
+       "fr": "CD moyenne critique ~90 % ; atteinte légère ailleurs",
+       "en": "mid RCA critical ~90%; mild disease elsewhere"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.vessel.rca",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.vessel.rca",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ]
+     },
+     {
+      "id": "findings.5",
+      "label": {
+       "fr": "Dominance",
+       "en": "Dominance"
+      },
+      "text": {
+       "fr": "droite (classificateur d'angiographie, 7 injections sur 8)",
+       "en": "right (angiogram classifier, 7 of 8 runs)"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.dominance",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.dominance",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ]
+     },
+     {
+      "id": "findings.6",
+      "label": {
+       "fr": "Physiologie prédite (IVA)",
+       "en": "Predicted physiology (LAD)"
+      },
+      "text": {
+       "fr": "FFR prédite 0,71 et iFR prédite 0,84 anormales (IVA proximale et moyenne ; probabilité anormale ~90 % et ~90 %)",
+       "en": "predicted FFR 0.71 and iFR 0.84 abnormal (prox and mid LAD; probability abnormal ~90% and ~90%)"
+      },
+      "state": "written",
+      "predicted": true,
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.lad.physiology",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.lad.physiology",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ],
+      "cautions": [
+       {
+        "fr": "Prédiction à partir des images : ne remplace pas une mesure invasive ; probabilités non calibrées.",
+        "en": "Predicted from the images: does not replace invasive measurement; probabilities not calibrated."
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "conclusion",
+    "title": {
+     "fr": "Conclusion",
+     "en": "Conclusion"
+    },
+    "sentences": [
+     {
+      "id": "conclusion.1",
+      "text": {
+       "fr": "Maladie coronarienne de 3 vaisseaux avec atteinte du tronc commun",
+       "en": "Three-vessel coronary artery disease with left main involvement"
+      },
+      "state": "written",
+      "source": {
+       "kind": "rule",
+       "element": "diseased_vessel_count",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA",
+       "rule": {
+        "fr": "Vaisseau atteint : au moins un segment sévère (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+        "en": "Diseased vessel: at least one segment severe (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+       },
+       "derivedFrom": [
+        "deepcoro-jepa.vessel.left-main",
+        "deepcoro-jepa.vessel.lad",
+        "deepcoro-jepa.vessel.lcx",
+        "deepcoro-jepa.vessel.rca"
+       ]
+      },
+      "sources": [
+       {
+        "kind": "rule",
+        "element": "diseased_vessel_count",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA",
+        "rule": {
+         "fr": "Vaisseau atteint : au moins un segment sévère (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+         "en": "Diseased vessel: at least one segment severe (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+        },
+        "derivedFrom": [
+         "deepcoro-jepa.vessel.left-main",
+         "deepcoro-jepa.vessel.lad",
+         "deepcoro-jepa.vessel.lcx",
+         "deepcoro-jepa.vessel.rca"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "conclusion.2",
+      "label": {
+       "fr": "Score SYNTAX estimé",
+       "en": "Estimated SYNTAX score"
+      },
+      "text": {
+       "fr": "élevé (≥ 33)",
+       "en": "high (≥ 33)"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-syntax.band",
+       "modelName": "DeepCORO-SYNTAX",
+       "modelVersion": "6.0.6",
+       "jobId": "invented-DeepCORO-SYNTAX"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-syntax.band",
+        "modelName": "DeepCORO-SYNTAX",
+        "modelVersion": "6.0.6",
+        "jobId": "invented-DeepCORO-SYNTAX"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "recommendation",
+    "title": {
+     "fr": "Recommandation",
+     "en": "Recommendation"
+    },
+    "sentences": [
+     {
+      "id": "recommendation.1",
+      "text": {
+       "fr": "à préciser",
+       "en": "to be specified"
+      },
+      "state": "to_complete",
+      "source": {
+       "kind": "question",
+       "question": "treatment"
+      },
+      "sources": [
+       {
+        "kind": "question",
+        "question": "treatment"
+       }
+      ]
+     },
+     {
+      "id": "recommendation.2",
+      "text": {
+       "fr": "à préciser",
+       "en": "to be specified"
+      },
+      "state": "to_complete",
+      "source": {
+       "kind": "question",
+       "question": "antiplatelet"
+      },
+      "sources": [
+       {
+        "kind": "question",
+        "question": "antiplatelet"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "pending": [
+   {
+    "id": "access",
+    "label": {
+     "fr": "Voie d'abord",
+     "en": "Access site"
+    },
+    "options": [
+     {
+      "id": "right-radial",
+      "label": {
+       "fr": "radiale droite",
+       "en": "right radial"
+      }
+     },
+     {
+      "id": "left-radial",
+      "label": {
+       "fr": "radiale gauche",
+       "en": "left radial"
+      }
+     },
+     {
+      "id": "right-femoral",
+      "label": {
+       "fr": "fémorale droite",
+       "en": "right femoral"
+      }
+     },
+     {
+      "id": "left-femoral",
+      "label": {
+       "fr": "fémorale gauche",
+       "en": "left femoral"
+      }
+     }
+    ]
+   },
+   {
+    "id": "complication",
+    "label": {
+     "fr": "Complication",
+     "en": "Complication"
+    },
+    "options": [
+     {
+      "id": "none",
+      "label": {
+       "fr": "sans complication",
+       "en": "no complications"
+      }
+     }
+    ]
+   },
+   {
+    "id": "treatment",
+    "label": {
+     "fr": "Recommandation",
+     "en": "Recommendation"
+    },
+    "options": [
+     {
+      "id": "medical",
+      "label": {
+       "fr": "Traitement médical",
+       "en": "Medical treatment"
+      }
+     },
+     {
+      "id": "pci",
+      "label": {
+       "fr": "Intervention coronarienne percutanée (ICP)",
+       "en": "Percutaneous coronary intervention (PCI)"
+      }
+     },
+     {
+      "id": "cabg",
+      "label": {
+       "fr": "Pontage (PAC), à discuter en Heart Team",
+       "en": "CABG, for Heart Team discussion"
+      }
+     },
+     {
+      "id": "heart-team",
+      "label": {
+       "fr": "Discussion en Heart Team",
+       "en": "Heart Team discussion"
+      }
+     }
+    ]
+   },
+   {
+    "id": "antiplatelet",
+    "label": {
+     "fr": "Traitement antiplaquettaire",
+     "en": "Antiplatelet treatment"
+    },
+    "options": [
+     {
+      "id": "asa",
+      "label": {
+       "fr": "AAS seul en attendant",
+       "en": "ASA alone for now"
+      }
+     },
+     {
+      "id": "asa-clopidogrel",
+      "label": {
+       "fr": "AAS et clopidogrel",
+       "en": "ASA and clopidogrel"
+      }
+     },
+     {
+      "id": "asa-ticagrelor",
+      "label": {
+       "fr": "AAS et ticagrélor",
+       "en": "ASA and ticagrelor"
+      }
+     },
+     {
+      "id": "unchanged",
+      "label": {
+       "fr": "Traitement antiplaquettaire inchangé",
+       "en": "Antiplatelet treatment unchanged"
+      }
+     }
+    ]
+   }
+  ],
+  "omitted": []
+ },
+ "filled": {
+  "template": {
+   "id": "builtin-coro",
+   "name": {
+    "fr": "Coronarographie diagnostique",
+    "en": "Diagnostic coronary angiography"
+   },
+   "dotPhrase": ".coro",
+   "version": 1
+  },
+  "studyInstanceUID": "2.25.4242",
+  "renderedAt": "0001-01-01T00:00:00Z",
+  "sections": [
+   {
+    "id": "procedure",
+    "title": {
+     "fr": "Procédure",
+     "en": "Procedure"
+    },
+    "sentences": [
+     {
+      "id": "procedure.1",
+      "text": {
+       "fr": "Coronarographie par voie radiale droite, sans complication",
+       "en": "Coronary angiography, right radial, no complications"
+      },
+      "state": "written",
+      "source": {
+       "kind": "question",
+       "question": "access"
+      },
+      "sources": [
+       {
+        "kind": "question",
+        "question": "access"
+       },
+       {
+        "kind": "question",
+        "question": "complication"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "findings",
+    "title": {
+     "fr": "Résultats",
+     "en": "Findings"
+    },
+    "sentences": [
+     {
+      "id": "findings.1",
+      "label": {
+       "fr": "Tronc commun",
+       "en": "Left main"
+      },
+      "text": {
+       "fr": "tronc commun significatif ~50 %",
+       "en": "left main significant ~50%"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.vessel.left-main",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.vessel.left-main",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ]
+     },
+     {
+      "id": "findings.2",
+      "label": {
+       "fr": "IVA",
+       "en": "LAD"
+      },
+      "text": {
+       "fr": "IVA proximale sévère ~80 %, puis IVA moyenne légère ~40 %",
+       "en": "prox LAD severe ~80%, then mid LAD mild ~40%"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.vessel.lad",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.vessel.lad",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ]
+     },
+     {
+      "id": "findings.3",
+      "label": {
+       "fr": "Cx",
+       "en": "LCx"
+      },
+      "text": {
+       "fr": "Cx moyenne sévère ~80 % ; OM1 légère ~40 %",
+       "en": "mid LCx severe ~80%; OM1 mild ~40%"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.vessel.lcx",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.vessel.lcx",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ]
+     },
+     {
+      "id": "findings.4",
+      "label": {
+       "fr": "CD",
+       "en": "RCA"
+      },
+      "text": {
+       "fr": "CD moyenne critique ~90 % ; atteinte légère ailleurs",
+       "en": "mid RCA critical ~90%; mild disease elsewhere"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.vessel.rca",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.vessel.rca",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ]
+     },
+     {
+      "id": "findings.5",
+      "label": {
+       "fr": "Dominance",
+       "en": "Dominance"
+      },
+      "text": {
+       "fr": "droite (classificateur d'angiographie, 7 injections sur 8)",
+       "en": "right (angiogram classifier, 7 of 8 runs)"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.dominance",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.dominance",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ]
+     },
+     {
+      "id": "findings.6",
+      "label": {
+       "fr": "Physiologie prédite (IVA)",
+       "en": "Predicted physiology (LAD)"
+      },
+      "text": {
+       "fr": "FFR prédite 0,71 et iFR prédite 0,84 anormales (IVA proximale et moyenne ; probabilité anormale ~90 % et ~90 %)",
+       "en": "predicted FFR 0.71 and iFR 0.84 abnormal (prox and mid LAD; probability abnormal ~90% and ~90%)"
+      },
+      "state": "written",
+      "predicted": true,
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.lad.physiology",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.lad.physiology",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ],
+      "cautions": [
+       {
+        "fr": "Prédiction à partir des images : ne remplace pas une mesure invasive ; probabilités non calibrées.",
+        "en": "Predicted from the images: does not replace invasive measurement; probabilities not calibrated."
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "conclusion",
+    "title": {
+     "fr": "Conclusion",
+     "en": "Conclusion"
+    },
+    "sentences": [
+     {
+      "id": "conclusion.1",
+      "text": {
+       "fr": "Maladie coronarienne de 3 vaisseaux avec atteinte du tronc commun",
+       "en": "Three-vessel coronary artery disease with left main involvement"
+      },
+      "state": "written",
+      "source": {
+       "kind": "rule",
+       "element": "diseased_vessel_count",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA",
+       "rule": {
+        "fr": "Vaisseau atteint : au moins un segment sévère (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+        "en": "Diseased vessel: at least one segment severe (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+       },
+       "derivedFrom": [
+        "deepcoro-jepa.vessel.left-main",
+        "deepcoro-jepa.vessel.lad",
+        "deepcoro-jepa.vessel.lcx",
+        "deepcoro-jepa.vessel.rca"
+       ]
+      },
+      "sources": [
+       {
+        "kind": "rule",
+        "element": "diseased_vessel_count",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA",
+        "rule": {
+         "fr": "Vaisseau atteint : au moins un segment sévère (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+         "en": "Diseased vessel: at least one segment severe (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+        },
+        "derivedFrom": [
+         "deepcoro-jepa.vessel.left-main",
+         "deepcoro-jepa.vessel.lad",
+         "deepcoro-jepa.vessel.lcx",
+         "deepcoro-jepa.vessel.rca"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "conclusion.2",
+      "label": {
+       "fr": "Score SYNTAX estimé",
+       "en": "Estimated SYNTAX score"
+      },
+      "text": {
+       "fr": "élevé (≥ 33)",
+       "en": "high (≥ 33)"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-syntax.band",
+       "modelName": "DeepCORO-SYNTAX",
+       "modelVersion": "6.0.6",
+       "jobId": "invented-DeepCORO-SYNTAX"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-syntax.band",
+        "modelName": "DeepCORO-SYNTAX",
+        "modelVersion": "6.0.6",
+        "jobId": "invented-DeepCORO-SYNTAX"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "recommendation",
+    "title": {
+     "fr": "Recommandation",
+     "en": "Recommendation"
+    },
+    "sentences": [
+     {
+      "id": "recommendation.1",
+      "text": {
+       "fr": "Pontage (PAC), à discuter en Heart Team",
+       "en": "CABG, for Heart Team discussion"
+      },
+      "state": "written",
+      "source": {
+       "kind": "question",
+       "question": "treatment"
+      },
+      "sources": [
+       {
+        "kind": "question",
+        "question": "treatment"
+       }
+      ]
+     },
+     {
+      "id": "recommendation.2",
+      "text": {
+       "fr": "AAS seul en attendant",
+       "en": "ASA alone for now"
+      },
+      "state": "written",
+      "source": {
+       "kind": "question",
+       "question": "antiplatelet"
+      },
+      "sources": [
+       {
+        "kind": "question",
+        "question": "antiplatelet"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "pending": [],
+  "omitted": []
+ },
+ "singleVessel": {
+  "template": {
+   "id": "builtin-coro",
+   "name": {
+    "fr": "Coronarographie diagnostique",
+    "en": "Diagnostic coronary angiography"
+   },
+   "dotPhrase": ".coro",
+   "version": 1
+  },
+  "studyInstanceUID": "2.25.4242",
+  "renderedAt": "0001-01-01T00:00:00Z",
+  "sections": [
+   {
+    "id": "procedure",
+    "title": {
+     "fr": "Procédure",
+     "en": "Procedure"
+    },
+    "sentences": [
+     {
+      "id": "procedure.1",
+      "text": {
+       "fr": "Coronarographie par voie radiale droite, sans complication",
+       "en": "Coronary angiography, right radial, no complications"
+      },
+      "state": "written",
+      "source": {
+       "kind": "question",
+       "question": "access"
+      },
+      "sources": [
+       {
+        "kind": "question",
+        "question": "access"
+       },
+       {
+        "kind": "question",
+        "question": "complication"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "findings",
+    "title": {
+     "fr": "Résultats",
+     "en": "Findings"
+    },
+    "sentences": [
+     {
+      "id": "findings.1",
+      "label": {
+       "fr": "Tronc commun",
+       "en": "Left main"
+      },
+      "text": {
+       "fr": "pas de maladie significative",
+       "en": "no significant disease"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.vessel.left-main",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.vessel.left-main",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ]
+     },
+     {
+      "id": "findings.2",
+      "label": {
+       "fr": "IVA",
+       "en": "LAD"
+      },
+      "text": {
+       "fr": "IVA moyenne sévère ~90 % ; atteinte légère ailleurs",
+       "en": "mid LAD severe ~90%; mild disease elsewhere"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.vessel.lad",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.vessel.lad",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ]
+     },
+     {
+      "id": "findings.3",
+      "label": {
+       "fr": "Cx",
+       "en": "LCx"
+      },
+      "text": {
+       "fr": "pas de maladie significative",
+       "en": "no significant disease"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.vessel.lcx",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.vessel.lcx",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ]
+     },
+     {
+      "id": "findings.4",
+      "label": {
+       "fr": "CD",
+       "en": "RCA"
+      },
+      "text": {
+       "fr": "atteinte légère, sans sténose significative",
+       "en": "mild disease, no significant stenosis"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.vessel.rca",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.vessel.rca",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ]
+     },
+     {
+      "id": "findings.5",
+      "label": {
+       "fr": "Dominance",
+       "en": "Dominance"
+      },
+      "text": {
+       "fr": "droite (classificateur d'angiographie, 7 injections sur 8)",
+       "en": "right (angiogram classifier, 7 of 8 runs)"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.dominance",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.dominance",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ]
+     },
+     {
+      "id": "findings.6",
+      "label": {
+       "fr": "Physiologie prédite de l'IVA (FFR/iFR)",
+       "en": "LAD predicted physiology (FFR/iFR)"
+      },
+      "text": {
+       "fr": "non évalué (aucune valeur dans le résultat)",
+       "en": "not assessed (the result holds no value)"
+      },
+      "state": "not_assessed",
+      "predicted": true,
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-jepa.lad.physiology",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-jepa.lad.physiology",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "conclusion",
+    "title": {
+     "fr": "Conclusion",
+     "en": "Conclusion"
+    },
+    "sentences": [
+     {
+      "id": "conclusion.1",
+      "text": {
+       "fr": "Maladie coronarienne d'un vaisseau (IVA)",
+       "en": "Single-vessel coronary artery disease (LAD)"
+      },
+      "state": "written",
+      "source": {
+       "kind": "rule",
+       "element": "diseased_vessel_count",
+       "modelName": "DeepCORO-JEPA",
+       "modelVersion": "2.2.8",
+       "jobId": "invented-DeepCORO-JEPA",
+       "rule": {
+        "fr": "Vaisseau atteint : au moins un segment sévère (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+        "en": "Diseased vessel: at least one segment severe (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+       },
+       "derivedFrom": [
+        "deepcoro-jepa.vessel.left-main",
+        "deepcoro-jepa.vessel.lad",
+        "deepcoro-jepa.vessel.lcx",
+        "deepcoro-jepa.vessel.rca"
+       ]
+      },
+      "sources": [
+       {
+        "kind": "rule",
+        "element": "diseased_vessel_count",
+        "modelName": "DeepCORO-JEPA",
+        "modelVersion": "2.2.8",
+        "jobId": "invented-DeepCORO-JEPA",
+        "rule": {
+         "fr": "Vaisseau atteint : au moins un segment sévère (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+         "en": "Diseased vessel: at least one segment severe (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+        },
+        "derivedFrom": [
+         "deepcoro-jepa.vessel.left-main",
+         "deepcoro-jepa.vessel.lad",
+         "deepcoro-jepa.vessel.lcx",
+         "deepcoro-jepa.vessel.rca"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "conclusion.2",
+      "label": {
+       "fr": "Score SYNTAX estimé",
+       "en": "Estimated SYNTAX score"
+      },
+      "text": {
+       "fr": "faible (1 à 22)",
+       "en": "low (1-22)"
+      },
+      "state": "written",
+      "source": {
+       "kind": "model",
+       "element": "deepcoro-syntax.band",
+       "modelName": "DeepCORO-SYNTAX",
+       "modelVersion": "6.0.6",
+       "jobId": "invented-DeepCORO-SYNTAX"
+      },
+      "sources": [
+       {
+        "kind": "model",
+        "element": "deepcoro-syntax.band",
+        "modelName": "DeepCORO-SYNTAX",
+        "modelVersion": "6.0.6",
+        "jobId": "invented-DeepCORO-SYNTAX"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "recommendation",
+    "title": {
+     "fr": "Recommandation",
+     "en": "Recommendation"
+    },
+    "sentences": [
+     {
+      "id": "recommendation.1",
+      "text": {
+       "fr": "Pontage (PAC), à discuter en Heart Team",
+       "en": "CABG, for Heart Team discussion"
+      },
+      "state": "written",
+      "source": {
+       "kind": "question",
+       "question": "treatment"
+      },
+      "sources": [
+       {
+        "kind": "question",
+        "question": "treatment"
+       }
+      ]
+     },
+     {
+      "id": "recommendation.2",
+      "text": {
+       "fr": "AAS seul en attendant",
+       "en": "ASA alone for now"
+      },
+      "state": "written",
+      "source": {
+       "kind": "question",
+       "question": "antiplatelet"
+      },
+      "sources": [
+       {
+        "kind": "question",
+        "question": "antiplatelet"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "pending": [],
+  "omitted": []
+ }
+}

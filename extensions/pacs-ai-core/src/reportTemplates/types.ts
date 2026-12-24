@@ -1,0 +1,132 @@
+/** Report templates as api-pacs answers them (docs/report-templates.md there). */
+
+export type ReportLanguage = 'fr' | 'en';
+
+export interface ReportText {
+  fr: string;
+  en: string;
+}
+
+export type TemplateItem =
+  | { type: 'text'; text: ReportText }
+  | { type: 'element'; element: string }
+  | { type: 'question'; question: string }
+  | { type: 'break' };
+
+export type TemplateCondition =
+  | { question: string; in: string[] }
+  | { element: string; is: 'assessed' | 'not_assessed' };
+
+export type IfNoResult = 'not_assessed' | 'omit' | 'ask';
+
+export interface TemplateSection {
+  id: string;
+  title: ReportText;
+  hidden: boolean;
+  content: TemplateItem[];
+  showIf?: TemplateCondition;
+  ifNoResult: IfNoResult;
+}
+
+export interface TemplateOption {
+  id: string;
+  label: ReportText;
+}
+
+export interface TemplateQuestion {
+  id: string;
+  label: ReportText;
+  options: TemplateOption[];
+  onlyIf?: TemplateCondition;
+}
+
+export interface TemplateContent {
+  sections: TemplateSection[];
+  questions: TemplateQuestion[];
+}
+
+export type TemplateOrigin = 'mine' | 'workspace' | 'builtin';
+
+export interface ReportTemplate {
+  id: string;
+  origin: TemplateOrigin;
+  name: ReportText;
+  dotPhrase: string;
+  examType: string;
+  shared: boolean;
+  version: number;
+  languages: ReportLanguage[];
+  /** Absent in the list. */
+  content?: TemplateContent;
+  canEdit: boolean;
+  canUnshare: boolean;
+}
+
+export interface TemplateDraft {
+  name: ReportText;
+  dotPhrase: string;
+  examType: string;
+  content: TemplateContent;
+  /** The version that was edited; absent for a new template. */
+  version?: number;
+}
+
+export type SourceKind = 'model' | 'measured' | 'rule' | 'question' | 'text';
+
+export interface SentenceSource {
+  kind: SourceKind;
+  element?: string;
+  modelName?: string;
+  modelVersion?: string;
+  jobId?: string;
+  completedAt?: string;
+  rule?: ReportText;
+  derivedFrom?: string[];
+  question?: string;
+}
+
+export interface ReportSentence {
+  id: string;
+  label?: ReportText;
+  text: ReportText;
+  state: 'written' | 'not_assessed' | 'to_complete';
+  /** Physiology predicted by a model: always its own line. */
+  predicted?: boolean;
+  source: SentenceSource;
+  sources: SentenceSource[];
+  cautions?: ReportText[];
+}
+
+export interface FilledReport {
+  template: { id: string; name: ReportText; dotPhrase: string; version: number };
+  studyInstanceUID: string;
+  renderedAt: string;
+  sections: { id: string; title: ReportText; sentences: ReportSentence[] }[];
+  pending: (TemplateQuestion & { reason?: ReportText | null })[];
+  omitted: { element: string; label: ReportText; reason: ReportText }[];
+}
+
+export type ReportAnswer = { option: string } | { text: string } | { skipped: true };
+
+/** The registry of study-service: what a template can insert. */
+export interface LibraryElement {
+  id: string;
+  concept?: string | null;
+  label: ReportText;
+  evidence: 'not stated' | { metric: string; value: string; testSet: string }[];
+  deprecated?: unknown;
+  sample?: { sentence?: ReportText | null } | null;
+}
+
+export interface LibraryModel {
+  modelName: string;
+  modalities: string[];
+  origin: 'model' | 'measured';
+  elements: LibraryElement[];
+}
+
+export interface ElementLibrary {
+  models: LibraryModel[];
+  concepts: (Pick<LibraryElement, 'id' | 'label' | 'sample'> & { sources: string[] })[];
+  rules: (Pick<LibraryElement, 'id' | 'label' | 'sample'> & { rule?: ReportText })[];
+}
