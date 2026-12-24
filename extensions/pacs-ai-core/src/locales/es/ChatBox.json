@@ -94,5 +94,16 @@
   "AnswerLanguageSourceConversation": "igual que la conversación",
   "AnswerLanguageSourceDefault": "predeterminado de este sitio",
   "AnswerLanguageNoReason": "Idioma de la respuesta: {{language}}",
-  "RetryQuestion": "Reintentar"
+  "RetryQuestion": "Reintentar",
+  "QuestionTitle": "Preguntas para usted",
+  "QuestionOther": "Otro…",
+  "QuestionOtherAnswer": "Otro: {{value}}",
+  "QuestionSend": "Enviar respuestas",
+  "QuestionSkip": "Omitir",
+  "QuestionAnswerLead": "Respuestas a sus preguntas:",
+  "QuestionSkipMessage": "Prefiero no responder a estas preguntas ahora.",
+  "QuestionClosed": "Cerrado: se envió una respuesta.",
+  "QuestionHint": "Su mensaje no se envió: el asistente espera una respuesta a las preguntas de arriba. Respóndalas u omítalas y luego envíelo. Su texto se conserva.",
+  "QuestionWaiting": "Su mensaje no se envió: el asistente espera una respuesta a sus preguntas de arriba. Respóndalas u omítalas y luego pulse Reintentar.",
+  "QuestionRefused": "Este servidor no puede recibir respuestas a las preguntas del asistente, por lo que este chat no puede continuar. Inicie un nuevo chat; este queda en el historial."
 }

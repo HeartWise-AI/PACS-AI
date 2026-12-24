@@ -10,6 +10,12 @@ interface InputAreaProps {
   isProcessing?: boolean;
   threadId: string | null;
   threadCreationPending?: boolean;
+  /**
+   * The chat waits for a reply to its question card: a typed message is not sent. The
+   * text stays in the field and this hint is shown; `onHeld` lets the chat show the card.
+   */
+  heldHint?: string;
+  onHeld?: () => void;
 }
 
 const MAX_INPUT_HEIGHT_PX = 120;
@@ -29,9 +35,12 @@ export const InputArea: React.FC<InputAreaProps> = ({
   isProcessing = false,
   threadId,
   threadCreationPending = false,
+  heldHint,
+  onHeld,
 }) => {
   const { t } = useTranslation();
   const [inputValue, setInputValue] = useState('');
+  const [held, setHeld] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Grow with the text, up to a few lines.
@@ -48,6 +57,11 @@ export const InputArea: React.FC<InputAreaProps> = ({
 
   const submit = () => {
     if (!canSend) {
+      return;
+    }
+    setHeld(!!heldHint);
+    if (heldHint) {
+      onHeld?.();
       return;
     }
     onSubmit(inputValue.trim());
@@ -84,6 +98,15 @@ export const InputArea: React.FC<InputAreaProps> = ({
       onSubmit={handleSubmit}
       className="rounded-b-lg border-t border-white border-opacity-10 p-3"
     >
+      {held && heldHint && (
+        <p
+          className="mb-2 text-xs text-[#C8F469]"
+          role="alert"
+          data-cy="chat-question-hint"
+        >
+          {heldHint}
+        </p>
+      )}
       <div className="relative">
         <textarea
           ref={textareaRef}

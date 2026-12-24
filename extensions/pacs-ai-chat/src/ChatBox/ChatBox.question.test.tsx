@@ -1,0 +1,329 @@
+import React, { useState } from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import orchestratorRepository from '@pacs-ai/extension-core/src/api/orchestratorRepository';
+import ChatBox from './ChatBox';
+import { chatBoxLocales, setTestLocale } from './testUtils/chatBoxTranslation';
+import type { Message } from './types';
+
+// The chat asks the clinician questions (backend tool ask_user_question) and then
+// refuses every message that does not carry the card's id: 409, which the gateway
+// reports as chat_turn_in_progress. All content is invented.
+
+jest.mock('react-i18next', () => ({
+  useTranslation: () => require('./testUtils/chatBoxTranslation').useTranslationMock(),
+}));
+jest.mock('@pacs-ai/extension-core/src/api/orchestratorRepository', () => ({
+  __esModule: true,
+  default: {
+    CreateThread: jest.fn(),
+    CreateMessage: jest.fn(),
+    UploadDicomPayload: jest.fn(),
+    ListChatThreads: jest.fn(),
+    GetChatThreadHistory: jest.fn(),
+    GetChatProgress: jest.fn(),
+  },
+}));
+jest.mock('@pacs-ai/extension-core/src/service/appLanguage', () => ({
+  chatResponseLanguage: () => undefined,
+}));
+jest.mock('@pacs-ai/extension-core/src/hooks/useStudyContext', () => ({
+  __esModule: true,
+  default: () => ({ selectedModalities: {} }),
+}));
+jest.mock('../seriesSelection/SelectSeriesModal', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+jest.mock('./utils/getOpenStudyContext', () => ({
+  ...jest.requireActual('./utils/getOpenStudyContext'),
+  getOpenStudyContext: () => ({
+    studyInstanceUID: '2.25.4242',
+    modality: 'XA',
+    seriesInstanceUIDs: ['2.25.4242.1'],
+  }),
+}));
+
+const repository = orchestratorRepository as jest.Mocked<typeof orchestratorRepository>;
+
+const questions = [
+  {
+    id: 'q1',
+    header: 'Presentation',
+    question: 'Why was the patient seen?',
+    multi_select: false,
+    allow_other: true,
+    options: [
+      { label: 'Chest pain', description: 'At rest' },
+      { label: 'Dyspnea', description: null },
+    ],
+  },
+  {
+    id: 'q2',
+    header: 'Goals',
+    question: 'What matters most?',
+    multi_select: true,
+    allow_other: true,
+    options: [{ label: 'Symptom relief' }, { label: 'Independence' }],
+  },
+];
+const asking = (id: string, items: unknown[] = questions) =>
+  `**Summary**\nInvented summary.\n\n\`\`\`cardio-card\n${JSON.stringify({ type: 'question', id, questions: items })}\n\`\`\``;
+
+const stored = (...messages: [role: 'user' | 'assistant', content: string][]) =>
+  repository.GetChatThreadHistory.mockResolvedValue({
+    success: true,
+    data: {
+      thread_id: 'thread-1',
+      title: 'Work-up',
+      messages: messages.map(([role, content], i) => ({
+        message_id: `m${i}`,
+        role,
+        content,
+        created_at: '2026-12-20T10:00:00',
+      })),
+      feedback: [],
+    },
+  } as any);
+const answers = (content: string, extra = {}) =>
+  repository.CreateMessage.mockResolvedValueOnce({
+    success: true,
+    data: { thread_id: 'thread-1', message: { role: 'assistant', content }, ...extra },
+  } as any);
+const refuses = () =>
+  repository.CreateMessage.mockRejectedValueOnce({ errorCode: 'chat_turn_in_progress' });
+const turnRunning = (active: boolean) =>
+  repository.GetChatProgress.mockResolvedValue({
+    success: true,
+    data: { active, steps: [] },
+  } as any);
+
+function Host() {
+  const [messages, setMessages] = useState<Message[]>([]);
+  return (
+    <ChatBox
+      servicesManager={{}}
+      isOpen
+      onClose={jest.fn()}
+      messages={messages}
+      onMessagesChange={setMessages}
+      onClearChat={() => setMessages([])}
+    />
+  );
+}
+
+/** Opens the chat box: the study's stored chat is restored. */
+async function openChat() {
+  render(<Host />);
+  await waitFor(() => expect(input().getAttribute('aria-disabled')).toBeNull());
+}
+const input = () => document.querySelector('[data-cy="chat-input"]') as HTMLTextAreaElement;
+const card = () => document.querySelector('[data-cy="chat-question-card"]') as HTMLElement | null;
+const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+const press = async (name: string) => {
+  await act(async () => {
+    fireEvent.click(button(name));
+  });
+};
+const type = async (value: string) => {
+  fireEvent.change(input(), { target: { value } });
+  await act(async () => {
+    fireEvent.keyDown(input(), { key: 'Enter' });
+  });
+};
+const sent = () => repository.CreateMessage.mock.calls.map(([request]) => request as any);
+
+beforeEach(() => {
+  jest.resetAllMocks();
+  setTestLocale('en-US');
+  window.localStorage.clear();
+  Element.prototype.scrollIntoView = jest.fn();
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  repository.ListChatThreads.mockResolvedValue({
+    success: true,
+    data: { threads: [{ thread_id: 'thread-1', title: 'Work-up', message_count: 2 }] },
+  } as any);
+  turnRunning(false);
+  stored(['user', 'Analyse this patient'], ['assistant', asking('q-1')]);
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+describe('question card', () => {
+  it('is drawn for a restored chat, next to the answer, with nothing preselected', async () => {
+    await openChat();
+    expect(card()?.textContent).toContain('Why was the patient seen?');
+    expect(document.body.textContent).toContain('Invented summary.');
+    expect(document.body.textContent).not.toContain('cardio-card');
+    expect(card()?.querySelectorAll('[aria-pressed="true"]')).toHaveLength(0);
+    expect(button('Send answers').disabled).toBe(true);
+  });
+
+  it('sends the choices and "Other" as text, with only the id and skipped in the mark', async () => {
+    await openChat();
+    await press('Dyspnea');
+    await press('Chest pain At rest'); // single choice: replaces Dyspnea
+    await press('Independence');
+    await press('Symptom relief');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Other…' })[1]);
+    fireEvent.change(card()!.querySelector('input')!, {
+      target: { value: ' less   fatigue & <pain> ' },
+    });
+    answers('Updated reading.');
+    await press('Send answers');
+
+    expect(sent()[0].message).toBe(
+      'Answers to your questions:\n- Presentation: Chest pain\n- Goals: Symptom relief; Independence; Other: less fatigue & <pain>'
+    );
+    expect(sent()[0].metadata).toEqual({
+      selectedSeries: [],
+      studyInstanceUID: '2.25.4242',
+      modality: 'XA',
+      question_answer: { question_id: 'q-1', skipped: false },
+    });
+    // Replied: the questions stay readable, the choices are gone and typing works again.
+    expect(card()?.textContent).toContain('Closed: a reply was sent.');
+    expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
+    answers('Second answer.');
+    await type('And the RCA?');
+    expect(sent()[1].message).toBe('And the RCA?');
+    expect(sent()[1].metadata).not.toHaveProperty('question_answer');
+  });
+
+  it('can be skipped', async () => {
+    await openChat();
+    answers('Understood.');
+    await press('Skip');
+    expect(sent()[0].message).toBe("I'd rather not answer these questions now.");
+    expect(sent()[0].metadata.question_answer).toEqual({ question_id: 'q-1', skipped: true });
+  });
+
+  it('is in French when the viewer is', async () => {
+    setTestLocale('fr');
+    await openChat();
+    await press('Dyspnea');
+    answers('Lecture mise à jour.');
+    await press('Envoyer les réponses');
+    expect(sent()[0].message).toBe('Réponses à vos questions :\n- Presentation: Dyspnea');
+  });
+
+  it('has its texts in every chat language', () => {
+    const keys = Object.keys(chatBoxLocales['en-US']).filter(key => key.startsWith('Question'));
+    expect(keys.length).toBeGreaterThan(0);
+    for (const locale of Object.values(chatBoxLocales)) {
+      expect(keys.filter(key => !locale[key])).toEqual([]);
+    }
+  });
+
+  it('still offers Skip when its questions cannot be read', async () => {
+    stored(['assistant', asking('q-1', [{ nonsense: true }])]);
+    await openChat();
+    answers('Understood.');
+    await press('Skip');
+    expect(sent()[0].metadata.question_answer).toEqual({ question_id: 'q-1', skipped: true });
+  });
+});
+
+describe('a message typed while a question waits', () => {
+  it('is held with a hint, keeps its text and is sent after the reply', async () => {
+    await openChat();
+    await type('What about the LVEF?');
+    expect(sent()).toEqual([]);
+    expect(input().value).toBe('What about the LVEF?');
+    expect(screen.getByRole('alert').textContent).toMatch(/Your text is kept/);
+
+    answers('Understood.');
+    await press('Skip');
+    expect(input().value).toBe('What about the LVEF?');
+    expect(screen.queryByRole('alert')).toBeNull();
+    answers('LVEF answer.');
+    await act(async () => {
+      fireEvent.keyDown(input(), { key: 'Enter' });
+    });
+    expect(sent()[1].message).toBe('What about the LVEF?');
+    expect(sent()[1].metadata).not.toHaveProperty('question_answer');
+  });
+});
+
+describe('a refused or failed message', () => {
+  it('keeps the card open after a failed reply; Try again repeats the same mark', async () => {
+    await openChat();
+    repository.CreateMessage.mockRejectedValueOnce({ message: 'Network error' });
+    await press('Skip');
+    expect(button('Skip').disabled).toBe(false);
+    answers('Understood.');
+    await press('Try again');
+    expect(sent()[1].metadata.question_answer).toEqual({ question_id: 'q-1', skipped: true });
+    expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
+  });
+
+  it('keeps the card open when the turn of the reply ended in a stored error', async () => {
+    await openChat();
+    answers('This answer took too long.', { status: 'timeout', assistant_message_id: 'a-9' });
+    await press('Skip');
+    expect(button('Skip').disabled).toBe(false);
+  });
+
+  it('shows a question whose answer never reached this chat box, and keeps the typed message', async () => {
+    stored(['user', 'Hello'], ['assistant', 'Hi']);
+    await openChat();
+    stored(
+      ['user', 'Hello'],
+      ['assistant', 'Hi'],
+      ['user', 'Analyse'],
+      ['assistant', asking('q-7')]
+    );
+    refuses();
+    await type('Next question');
+    expect(card()).not.toBeNull();
+    expect(document.body.textContent).toContain('waiting for a reply to its questions above');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+
+    answers('Understood.');
+    await press('Skip');
+    expect(sent()[1].metadata.question_answer).toEqual({ question_id: 'q-7', skipped: true });
+    answers('Next answer.');
+    await press('Try again');
+    expect(sent()[2].message).toBe('Next question');
+    expect(sent()[2].metadata).not.toHaveProperty('question_answer');
+  });
+
+  it('opens a restored card again when the backend still waits for it', async () => {
+    // The turn of the reply failed: the stored chat looks answered, the backend still waits.
+    stored(['assistant', asking('q-1')], ['user', 'Answers'], ['assistant', 'Server error.']);
+    await openChat();
+    expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
+    refuses();
+    await type('Next question');
+    expect(button('Skip').disabled).toBe(false);
+  });
+
+  it('is not blamed on the question while an answer is being written', async () => {
+    stored(['assistant', asking('q-1')], ['user', 'Answers'], ['assistant', 'Reading.']);
+    await openChat();
+    turnRunning(true);
+    refuses();
+    await type('Next question');
+    expect(document.body.textContent).toContain('still being written');
+    expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
+  });
+
+  it('says what to do when an older chat service cannot receive the reply; a new chat works', async () => {
+    await openChat();
+    refuses();
+    await press('Skip');
+    expect(document.body.textContent).toContain('This server cannot receive replies');
+
+    repository.CreateThread.mockResolvedValue({
+      success: true,
+      data: { thread_id: 'thread-2' },
+    } as any);
+    await act(async () => {
+      fireEvent.click(screen.getByTitle('New chat'));
+    });
+    await waitFor(() => expect(input().getAttribute('aria-disabled')).toBeNull());
+    answers('Fresh answer.');
+    await type('Hello');
+    expect(sent()[1]).toMatchObject({ threadId: 'thread-2', message: 'Hello' });
+  });
+});

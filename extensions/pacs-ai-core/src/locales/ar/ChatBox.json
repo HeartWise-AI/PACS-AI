@@ -94,5 +94,16 @@
   "AnswerLanguageSourceConversation": "مثل المحادثة",
   "AnswerLanguageSourceDefault": "الافتراضية لهذا الموقع",
   "AnswerLanguageNoReason": "لغة الإجابة: {{language}}",
-  "RetryQuestion": "أعد المحاولة"
+  "RetryQuestion": "أعد المحاولة",
+  "QuestionTitle": "أسئلة لك",
+  "QuestionOther": "أخرى…",
+  "QuestionOtherAnswer": "أخرى: {{value}}",
+  "QuestionSend": "إرسال الإجابات",
+  "QuestionSkip": "تخطٍّ",
+  "QuestionAnswerLead": "إجابات أسئلتك:",
+  "QuestionSkipMessage": "أفضّل عدم الإجابة عن هذه الأسئلة الآن.",
+  "QuestionClosed": "مغلق: تم إرسال رد.",
+  "QuestionHint": "لم تُرسل رسالتك: ينتظر المساعد ردًا على الأسئلة أعلاه. أجب عنها أو تخطَّها ثم أرسلها. نصك محفوظ.",
+  "QuestionWaiting": "لم تُرسل رسالتك: ينتظر المساعد ردًا على أسئلته أعلاه. أجب عنها أو تخطَّها ثم اضغط على «أعد المحاولة».",
+  "QuestionRefused": "لا يستطيع هذا الخادم استقبال الردود على أسئلة المساعد، لذلك لا يمكن متابعة هذه المحادثة. ابدأ محادثة جديدة؛ وتبقى هذه في السجل."
 }

@@ -6,6 +6,8 @@ import type { ChatFeedbackEntry } from './useChatFeedback';
 import { chatResponseLanguage } from '@pacs-ai/extension-core/src/service/appLanguage';
 import { toCitations } from '../utils/citations';
 import { historyToFeedback, historyToMessages } from '../utils/chatHistory';
+import { lastQuestion } from '../utils/questionCard';
+import type { QuestionAnswer } from '../utils/questionCard';
 import { openStudyMetadata } from '../utils/getOpenStudyContext';
 import type { OpenStudyContext } from '../utils/getOpenStudyContext';
 
@@ -117,6 +119,27 @@ export interface RestoredChat {
   feedback: Record<string, ChatFeedbackEntry>;
 }
 
+/** Whether the chat backend is writing an answer in the thread; false when it cannot tell. */
+async function turnRunning(threadId: string): Promise<boolean> {
+  try {
+    const response = await orchestratorRepository.GetChatProgress({ threadId });
+    return !!response.data?.active;
+  } catch (_error) {
+    return false;
+  }
+}
+
+/** The stored chat when it holds a question card, else null. */
+async function storedQuestion(threadId: string): Promise<RestoredChat | null> {
+  try {
+    const { data } = await orchestratorRepository.GetChatThreadHistory({ threadId });
+    const messages = historyToMessages(data);
+    return lastQuestion(messages) ? { messages, feedback: historyToFeedback(data) } : null;
+  } catch (_error) {
+    return null;
+  }
+}
+
 // Earlier threads listed for the open study.
 export const CHAT_HISTORY_LIMIT = 20;
 
@@ -159,7 +182,9 @@ interface UseChatBoxReturn {
     threadId: string,
     message: string,
     selectedSeries: string[],
-    studyContext?: Record<string, string>
+    studyContext?: Record<string, string>,
+    // Only for a reply made on a question card.
+    questionAnswer?: QuestionAnswer
   ) => Promise<SendMessageResponse>;
   uploadDicomPayload: (
     threadId: string,
@@ -525,7 +550,8 @@ export function useChatBox(
       currentThreadId: string,
       message: string,
       selectedSeries: string[],
-      studyContext?: Record<string, string>
+      studyContext?: Record<string, string>,
+      questionAnswer?: QuestionAnswer
     ): Promise<SendMessageResponse> => {
       const turn = ++turnSeq.current;
       // Still the chat on screen: not replaced by New chat or another thread, not unmounted.
@@ -547,6 +573,7 @@ export function useChatBox(
             selectedSeries: selectedSeries,
             ...(studyContext || openStudyMetadata(getOpenStudy?.() ?? null) || {}),
             ...(responseLanguage ? { response_language: responseLanguage } : {}),
+            ...(questionAnswer ? { question_answer: questionAnswer } : {}),
           },
         });
 
@@ -578,7 +605,17 @@ export function useChatBox(
         } else {
           throw new Error(response.message || 'Failed to send message');
         }
-      } catch (error) {
+      } catch (error: any) {
+        if (current() && error?.errorCode === CHAT_TURN_IN_PROGRESS) {
+          // Also the gateway's code for "a question waits". With no answer in
+          // progress it is the question, maybe one this chat box never received
+          // (timeout, other tab): the stored chat then has it.
+          const running = await turnRunning(currentThreadId);
+          const storedChat = running ? null : await storedQuestion(currentThreadId);
+          if (current()) {
+            throw { ...error, questionWaiting: !running, storedChat };
+          }
+        }
         if (!current()) {
           return { content: '', role: 'assistant', thread_id: currentThreadId, superseded: true };
         }

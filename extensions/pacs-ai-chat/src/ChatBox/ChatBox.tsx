@@ -1,4 +1,5 @@
 import React, { useRef, useCallback, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
 import SelectSeriesModal from '../seriesSelection/SelectSeriesModal';
 
@@ -9,6 +10,8 @@ import { useSeriesSelection } from './hooks/useSeriesSelection';
 import { useDraggable } from './hooks/useDraggable';
 import { useResizable } from './hooks/useResizable';
 import { useChatFeedback } from './hooks/useChatFeedback';
+import { lastQuestion } from './utils/questionCard';
+import type { QuestionAnswer } from './utils/questionCard';
 import { getOpenStudyContext, openStudyMetadata } from './utils/getOpenStudyContext';
 
 // Components
@@ -31,6 +34,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   onMessagesChange,
   onClearChat,
 }) => {
+  const { t } = useTranslation('ChatBox');
   const { selectedModalities = {} } = useStudyContext();
   const chatboxRef = useRef<HTMLDivElement>(null);
 
@@ -67,7 +71,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
   // Handle message submission
   const handleSubmit = useCallback(
-    async (inputValue: string) => {
+    async (inputValue: string, mark?: QuestionAnswer) => {
       if (inputValue.trim() === '' || chat.isProcessing || chat.historyLoading || !chat.threadId) {
         return;
       }
@@ -109,7 +113,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           threadAtSend,
           savedInput,
           series.selectedSeries,
-          studyContext
+          studyContext,
+          mark
         );
 
         // The user started a new chat (or opened another one) meanwhile: this
@@ -133,7 +138,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             // A turn the chat backend answered with a timeout or an error:
             // stored (it can be voted on) and the question can be asked again.
             ...(responseData.status === 'timeout' || responseData.status === 'error'
-              ? { status: 'error' as const, retryText: savedInput }
+              ? { status: 'error' as const, retryText: savedInput, retryAnswer: mark }
               : {}),
             timestamp: responseData.completed_at ? new Date(responseData.completed_at) : new Date(),
             ...(responseData.activity?.steps?.length ? { activity: responseData.activity } : {}),
@@ -166,7 +171,20 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         console.error('Error handling message submission:', error);
 
         let errorText: string;
-        if (error?.errorCode === CHAT_TURN_IN_PROGRESS) {
+        // The backend waits for a reply to its question. One this chat box never received
+        // comes with the stored messages; they then replace the ones shown.
+        const known = lastQuestion(messages);
+        const stored: RestoredChat | null = error?.storedChat ?? null;
+        const storedChat =
+          stored && lastQuestion(stored.messages)?.id !== known?.id ? stored : null;
+        const questionWaiting = !!error?.questionWaiting && !!(known || storedChat);
+        if (storedChat) {
+          restoreFeedback.current(storedChat.feedback);
+        }
+        if (questionWaiting) {
+          // A reply refused too: this chat service is too old to receive it.
+          errorText = t(mark && !storedChat ? 'QuestionRefused' : 'QuestionWaiting');
+        } else if (error?.errorCode === CHAT_TURN_IN_PROGRESS) {
           errorText =
             'The previous answer in this chat is still being written. Wait for it, or start a new chat.';
         } else {
@@ -192,10 +210,13 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           timestamp: new Date(),
           status: 'error',
           retryText: savedInput,
+          // A reply to a question replaced by a newer one is not sent again as a reply.
+          retryAnswer: storedChat ? undefined : mark,
+          ...(questionWaiting ? { questionWaiting } : {}),
         };
 
         // Filter out the thinking message and add the error message
-        const updatedMessages = messages
+        const updatedMessages = (storedChat?.messages ?? messages)
           .concat(userMessage)
           .filter(msg => msg.id !== thinkingId)
           .concat(errorMessageObj);
@@ -210,8 +231,17 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       series.selectedSeries,
       series.currentStudyInstanceUID,
       getOpenStudy,
+      t,
     ]
   );
+  const send =
+    chat.isProcessing || chat.historyLoading || !chat.threadId ? undefined : handleSubmit;
+
+  // A typed message is held while a question waits: bring its card into view.
+  const showQuestion = () =>
+    chatboxRef.current
+      ?.querySelector('[data-cy="chat-question-card"][data-open="true"]')
+      ?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
 
   // New chat: the current one stays stored and listed in the history.
   const handleClearChat = useCallback(async () => {
@@ -391,9 +421,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             messageFeedback={chatFeedback.feedback}
             onFeedback={chatFeedback.toggle}
             onFeedbackDetails={chatFeedback.saveDetails}
-            onRetryMessage={
-              chat.isProcessing || chat.historyLoading || !chat.threadId ? undefined : handleSubmit
-            }
+            onRetryMessage={send}
+            onQuestionReply={send}
           />
 
           <InputArea
@@ -402,6 +431,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             isProcessing={chat.isProcessing}
             threadId={chat.threadId}
             threadCreationPending={chat.threadCreationPending}
+            heldHint={lastQuestion(messages)?.open ? t('QuestionHint') : undefined}
+            onHeld={showQuestion}
           />
 
           {series.isSeriesModalOpen && (
