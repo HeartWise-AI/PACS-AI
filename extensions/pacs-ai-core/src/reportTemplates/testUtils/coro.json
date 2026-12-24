@@ -612,7 +612,11 @@
         "kind": "question",
         "question": "treatment"
        }
-      ]
+      ],
+      "label": {
+       "fr": "Recommandation",
+       "en": "Recommendation"
+      }
      },
      {
       "id": "recommendation.2",
@@ -630,7 +634,11 @@
         "kind": "question",
         "question": "antiplatelet"
        }
-      ]
+      ],
+      "label": {
+       "fr": "Traitement antiplaquettaire",
+       "en": "Antiplatelet treatment"
+      }
      }
     ]
    }

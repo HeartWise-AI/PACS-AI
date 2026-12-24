@@ -12,7 +12,7 @@ import type {
 export interface ReportTemplateError {
   status?: number;
   errorCode?: string;
-  data?: { field?: string; reason?: string; usedBy?: ReportText; element?: string };
+  data?: { field?: string; reason?: string; usedBy?: ReportText; element?: string; limit?: number };
 }
 
 function call<T>(request: Promise<{ data?: { data?: T } }>): Promise<T> {

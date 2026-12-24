@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import WorkList from '../worklist';
 import Login from './Login';
 import Register from './Register';
@@ -8,7 +8,6 @@ import ChangePassword from './ChangePassword';
 import ResetPassword from './ResetPassword';
 import AIModels from './AIModels';
 import AiPredictions from './AiPredictions';
-import ReportTemplates, { ReportTemplateBuilder } from './ReportTemplates';
 import Members from './Members';
 import KibanaLogs from './KibanaLogs';
 import Settings from './Settings';
@@ -20,6 +19,12 @@ import NotFound from './NotFound';
 import { HandoffLink, HandoffSignIn, HandoffStart } from './Handoff';
 import { reportTemplatesEnabled } from '@pacs-ai/extension-core/src/reportTemplates/flag';
 import PacsAiErrorBoundary from '../components/PacsAiErrorBoundary';
+
+// Loaded when opened: while the feature is off, nobody downloads them.
+const ReportTemplates = React.lazy(() => import('./ReportTemplates'));
+const ReportTemplateBuilder = React.lazy(() =>
+  import('./ReportTemplates').then(module => ({ default: module.ReportTemplateBuilder }))
+);
 
 export type PacsAiRoute = {
   path: string;
@@ -37,7 +42,9 @@ function pacsAiRoute(path: string, Page: React.ComponentType, isPrivate = true):
   function PacsAiRouteElement() {
     return (
       <PacsAiErrorBoundary context={`Route ${path}`}>
-        <Page />
+        <Suspense fallback={null}>
+          <Page />
+        </Suspense>
       </PacsAiErrorBoundary>
     );
   }

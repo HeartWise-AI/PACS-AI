@@ -19,9 +19,8 @@ interface InputAreaProps {
   heldHint?: string;
   onHeld?: () => void;
   /**
-   * Starts a report from a dot phrase. It is not a message: it needs no chat thread and
-   * is not held by a question of the chat. Absent while the feature is off or an answer is
-   * on its way.
+   * Starts a report from a dot phrase. It is not a message and needs no chat thread. Absent
+   * while the feature is off, an answer is on its way or a question of the chat is open.
    */
   onDotPhrase?: (template: ReportTemplate) => void;
 }
@@ -72,11 +71,17 @@ export const InputArea: React.FC<InputAreaProps> = ({
     el.style.height = `${Math.min(el.scrollHeight, MAX_INPUT_HEIGHT_PX)}px`;
   }, [inputValue]);
 
-  const canSend = !!phrases.exact || (inputValue.trim() !== '' && !disabled && !phrases.waiting);
+  const canSend =
+    !!phrases.exact ||
+    (inputValue.trim() !== '' && !disabled && !phrases.waiting && !phrases.unreadable);
 
   const submit = () => {
     if (phrases.exact) {
       choose(phrases.exact);
+      return;
+    }
+    if (phrases.unreadable) {
+      phrases.retry();
       return;
     }
     if (!canSend) {
@@ -147,12 +152,21 @@ export const InputArea: React.FC<InputAreaProps> = ({
           {heldHint}
         </p>
       )}
+      {phrases.unreadable && (
+        <p
+          className="mb-2 text-xs text-white"
+          role="alert"
+          data-cy="chat-phrase-error"
+        >
+          {phrases.words('ErrorList')}
+        </p>
+      )}
       <div className="relative">
         {phrases.matches.length > 0 && (
           <ul
             id={listId}
             role="listbox"
-            aria-label={phrases.title()}
+            aria-label={phrases.words('DotPhrases')}
             className="chat-phrase-list"
             data-cy="chat-dot-phrases"
           >

@@ -20,9 +20,9 @@ interface QuestionCardProps {
   onReply?: (message: string, mark: QuestionAnswer) => void;
   /**
    * The questions of a report template: the answers go to this browser's report, not to
-   * the chat, so they are given as chosen. Null for Skip.
+   * the chat, so they are given as chosen. Skip keeps the choices made and skips the rest.
    */
-  onResponses?: (responses: Record<string, QuestionResponse> | null) => void;
+  onResponses?: (responses: Record<string, QuestionResponse>, skipRest: boolean) => void;
   /** Words of a report's card, in the language of the report. */
   labels?: { title: string; send: string; skip: string; other: string };
 }
@@ -59,7 +59,7 @@ export function QuestionCard({ card, open, onReply, onResponses, labels }: Quest
   const answered = card.questions.some(question => isAnswered(responses[question.id]));
   const reply = () => {
     if (onResponses) {
-      onResponses(responses);
+      onResponses(responses, false);
       return;
     }
     onReply?.(
@@ -72,7 +72,7 @@ export function QuestionCard({ card, open, onReply, onResponses, labels }: Quest
   };
   const skip = () =>
     onResponses
-      ? onResponses(null)
+      ? onResponses(responses, true)
       : onReply?.(t('QuestionSkipMessage'), { question_id: card.id, skipped: true });
 
   return (

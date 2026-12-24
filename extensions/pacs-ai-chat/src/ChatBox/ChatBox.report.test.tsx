@@ -179,6 +179,32 @@ describe('a dot phrase', () => {
     expect(templates.Render).toHaveBeenCalledTimes(1);
   });
 
+  it('is not sent to the chat when the list cannot be read', async () => {
+    templates.List.mockRejectedValue({ status: 503 });
+    render(<Chat />);
+    await act(async () => {});
+    for (const phrase of ['.coro', '.coro ']) {
+      type(phrase);
+      await act(async () => {
+        enter();
+      });
+      expect(chatApi.CreateMessage).not.toHaveBeenCalled();
+      expect(input().value).toBe(phrase);
+      expect(screen.getByRole('alert').textContent).toContain('ne peuvent pas être lus');
+    }
+    // Enter reads the list again.
+    templates.List.mockResolvedValue(clone([listed]));
+    await act(async () => {
+      enter();
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(async () => {
+      enter();
+    });
+    expect(templates.Render).toHaveBeenCalledTimes(1);
+    expect(chatApi.CreateMessage).not.toHaveBeenCalled();
+  });
+
   it('works when the chat backend is down, and needs an open exam', async () => {
     chatApi.CreateThread.mockRejectedValue({ status: 401, message: 'down' });
     mockStudy = null;
@@ -204,16 +230,14 @@ describe('the questions of a template', () => {
     });
     expect(templates.Render).toHaveBeenLastCalledWith('builtin-coro', '2.25.4242', {
       access: { option: 'right-radial' },
-      complication: { skipped: true },
       treatment: { text: 'Suivi en clinique' },
-      antiplatelet: { skipped: true },
     });
     expect(card()).not.toBeNull();
     expect(document.activeElement).toBe(input());
     expect(chatApi.CreateMessage).not.toHaveBeenCalled();
   });
 
-  it('do not close a question the assistant is waiting on', async () => {
+  it('wait while a question of the assistant is open', async () => {
     const question = {
       type: 'question',
       id: 'q-1',
@@ -238,17 +262,96 @@ describe('the questions of a template', () => {
         feedback: [],
       },
     } as any);
-    await start();
-    await act(async () => {
-      fireEvent.click(screen.getAllByRole('button', { name: 'Passer' })[1]);
-    });
-    expect(card()).not.toBeNull();
-    // Still open: its choices are there, and a typed message is held.
+    render(<Chat />);
+    await act(async () => {});
+    // The list stays closed and the phrase is held, like any text, until the question is answered.
     expect(button('Douleur')).not.toBeNull();
-    type('Bonjour');
+    type('.');
+    await act(async () => {});
+    expect(screen.queryByRole('option')).toBeNull();
+    type('.coro');
     enter();
+    expect(templates.Render).not.toHaveBeenCalled();
+    expect(input().value).toBe('.coro');
+    expect(button('Douleur')).not.toBeNull();
     expect(document.querySelector('[data-cy="chat-question-hint"]')).not.toBeNull();
     expect(chatApi.CreateMessage).not.toHaveBeenCalled();
+  });
+
+  const answered = () => {
+    const report = clone(coro.asked);
+    report.pending = report.pending.filter((question: any) => question.id !== 'access');
+    return report;
+  };
+
+  it('left without an answer hold the confirmation until they are answered or skipped', async () => {
+    templates.Render.mockImplementation(async (_id, _study, answers) =>
+      Object.values(answers).some((answer: any) => answer.skipped)
+        ? clone(coro.filled)
+        : Object.keys(answers).length
+          ? answered()
+          : clone(coro.asked)
+    );
+    await start();
+    fireEvent.click(button('radiale droite'));
+    await act(async () => {
+      fireEvent.click(button('Continuer'));
+    });
+    expect(card().textContent).toContain('à préciser');
+    expect(button('Tout confirmer')).toHaveProperty('disabled', true);
+    fireEvent.click(button('Tout confirmer'));
+    expect(card().textContent).toContain('Brouillon');
+    expect(card().textContent).toContain('Répondez aux questions');
+    fireEvent.click(button('Répondre'));
+    expect(screen.queryByRole('button', { name: 'radiale droite' })).toBeNull();
+    fireEvent.click(button('sans complication'));
+    await act(async () => {
+      fireEvent.click(button('Passer'));
+    });
+    expect(templates.Render).toHaveBeenLastCalledWith('builtin-coro', '2.25.4242', {
+      access: { option: 'right-radial' },
+      complication: { option: 'none' },
+      treatment: { skipped: true },
+      antiplatelet: { skipped: true },
+    });
+    fireEvent.click(button('Tout confirmer'));
+    expect(card().textContent).not.toContain('Brouillon');
+  });
+
+  it('can also be settled in the text, and later answers never move an edit to another line', async () => {
+    templates.Render.mockImplementation(async (_id, _study, answers) => {
+      if (!Object.keys(answers).length) {
+        return clone(coro.asked);
+      }
+      if (Object.keys(answers).length === 1) {
+        return answered();
+      }
+      // An answer added a line before the others.
+      const report = clone(coro.filled);
+      const [first] = report.sections[1].sentences;
+      report.sections[1].sentences = [
+        { ...first, label: { fr: 'Nouvelle', en: 'New' } },
+        ...report.sections[1].sentences,
+      ].map((sentence, index) => ({ ...sentence, id: `findings.${index + 1}` }));
+      return report;
+    });
+    await start();
+    fireEvent.click(button('radiale droite'));
+    await act(async () => {
+      fireEvent.click(button('Continuer'));
+    });
+    fireEvent.click(button('Modifier'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Modifier : IVA' }), {
+      target: { value: 'sténose revue' },
+    });
+    fireEvent.click(button('Terminé'));
+    fireEvent.click(button('Répondre'));
+    await act(async () => {
+      fireEvent.click(button('Passer'));
+    });
+    expect(line('IVA').textContent).toContain('sténose revue');
+    expect(line('Tronc commun').textContent).not.toContain('sténose revue');
+    expect(line('Cx').textContent).not.toContain('sténose revue');
   });
 
   it('that fail to load can be tried again', async () => {
@@ -284,7 +387,7 @@ describe('the report card', () => {
       'Recommandation',
     ]);
     expect(line('IVA').textContent?.replace(/\u00a0/g, ' ')).toContain(
-      'IVA proximale sévère ~80 %'
+      'IVA : proximale sévère ~80 %, puis moyenne légère ~40 %'
     );
     expect(line('IVA').textContent).toContain('DeepCORO-JEPA');
     expect(line('Coronarographie par voie').dataset.kind).toBe('question');
@@ -337,7 +440,7 @@ describe('the report card', () => {
     expect(line('IVA').textContent).not.toContain('DeepCORO');
     expect(line('Dominance')).toBeUndefined();
     expect(document.querySelector('[data-cy="chat-report-left-out"]')?.textContent).toBe(
-      'Lignes retirées : Dominance (retirée par vous)'
+      'Lignes retirées : Dominance (retirée à la relecture)'
     );
     fireEvent.click(button('English'));
     expect(line('LAD').textContent?.replace(/\u00a0/g, ' ')).toContain('sténose ~70 %');
@@ -363,7 +466,7 @@ describe('the report card', () => {
     });
     const text = writeText.mock.calls[0][0] as string;
     expect(text).toContain(
-      'Coronarographie diagnostique\n\nProcédure\nCoronarographie par voie radiale droite, sans complication\n\nRésultats\nTronc commun : '
+      'BROUILLON, non confirmé\n\nCoronarographie diagnostique\n\nProcédure\nCoronarographie par voie radiale droite, sans complication\n\nRésultats\nTronc commun : '
     );
     expect(text).not.toContain('DeepCORO');
     expect(button('Copié')).not.toBeNull();
@@ -372,6 +475,46 @@ describe('the report card', () => {
       fireEvent.click(button('Copié'));
     });
     expect(within(card()).getByRole('alert').textContent).toContain('La copie a échoué');
+  });
+
+  it('is copied without the draft mark once confirmed, and with what was left out', async () => {
+    const report = clone(coro.filled);
+    report.omitted = [
+      {
+        element: 'x',
+        label: { fr: 'Fonction VD', en: 'RV function' },
+        reason: { fr: 'aucune valeur', en: 'no value' },
+      },
+    ];
+    report.sections[2].sentences[0].label = undefined;
+    templates.Render.mockResolvedValue(report);
+    await start();
+    fireEvent.click(button('Modifier'));
+    const [removed] = screen.getAllByRole('textbox', { name: 'Modifier : Conclusion' });
+    fireEvent.change(removed, { target: { value: '' } });
+    fireEvent.click(button('Terminé'));
+    fireEvent.click(button('Tout confirmer'));
+    await act(async () => {
+      fireEvent.click(button('Copier'));
+    });
+    const text = writeText.mock.calls[0][0] as string;
+    expect(text).not.toContain('BROUILLON');
+    expect(text).toMatch(
+      /\n\nLignes retirées : Fonction VD \(aucune valeur\), Conclusion \(retirée à la relecture\)$/
+    );
+    expect(text).not.toContain('Maladie coronarienne de 3 vaisseaux');
+  });
+
+  it('says of which day a result is', async () => {
+    const report = clone(coro.filled);
+    report.sections[1].sentences[1].source.completedAt = '2026-12-20T15:04:05Z';
+    report.sections[1].sentences[1].sources[0].completedAt = '2026-12-20T15:04:05Z';
+    templates.Render.mockResolvedValue(report);
+    await start();
+    expect(line('IVA').textContent).toMatch(/DeepCORO-JEPA 2\.2\.8, résultat du 20\sdéc\.\s2026/);
+    expect(line('Cx').textContent).not.toContain('résultat du');
+    fireEvent.click(button('English'));
+    expect(line('LAD').textContent).toMatch(/result of Dec\s20,\s2026/);
   });
 
   it('stays when a chat message is answered', async () => {

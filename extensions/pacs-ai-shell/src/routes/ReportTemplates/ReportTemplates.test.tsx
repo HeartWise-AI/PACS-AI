@@ -2,6 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import repository from '@pacs-ai/extension-core/src/api/reportTemplatesRepository';
+import i18n from 'i18next';
 import { setUpReportStrings } from '@pacs-ai/extension-core/src/reportTemplates/testUtils/i18n';
 import coro from '@pacs-ai/extension-core/src/reportTemplates/testUtils/coro.json';
 import library from '@pacs-ai/extension-core/src/reportTemplates/testUtils/library.json';
@@ -21,6 +22,7 @@ jest.mock('@ohif/ui-next', () => ({
   ...jest.requireActual('@ohif/ui-next/components/Popover/Popover'),
   ...jest.requireActual('@ohif/ui-next/components/DropdownMenu/DropdownMenu'),
   ...jest.requireActual('@ohif/ui-next/components/Switch/Switch'),
+  ...jest.requireActual('@ohif/ui-next/components/Dialog/Dialog'),
 }));
 jest.mock('../../components/TopNavigation', () => ({ __esModule: true, default: () => null }));
 
@@ -220,7 +222,7 @@ describe('the builder', () => {
     await click(button('FR'));
     expect(titles()[1]).toBe('Résultats');
     fireEvent.change(screen.getByLabelText('Sample case'), { target: { value: 'single-lad' } });
-    expect(chips(sections()[1])[1]).toContain('IVA moyenne sévère ~90 %');
+    expect(chips(sections()[1])[1]).toContain('moyenne sévère ~90 %');
     expect(chips(sections()[1])[5]).toContain('non évalué');
     expect(api.Render).not.toHaveBeenCalled();
   });
@@ -361,12 +363,86 @@ describe('the builder', () => {
         },
         /already used by A/,
       ],
+      [{ status: 409, errorCode: 'REPORT_TEMPLATE_LIMIT', data: { limit: 200 } }, /200 templates/],
       [{}, /did not answer/],
     ] as const) {
       api.Save.mockRejectedValueOnce(error);
       await click(button('Save'));
       expect(screen.getByRole('alert').textContent).toMatch(text);
     }
+  });
+
+  it('loses nothing typed after a deletion, or during a save', async () => {
+    await openPage('/report-templates/m1');
+    fireEvent.mouseDown(sections()[3]);
+    await click(button('Delete Recommendation'));
+    expect(button('Undo')).not.toBeNull();
+    fireEvent.mouseDown(sections()[2]);
+    type('Conclusion: Write text', 'kept');
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+
+    let answer: (saved: any) => void = () => {};
+    api.Save.mockReturnValue(new Promise(resolve => (answer = resolve)) as any);
+    await click(button('Save'));
+    fireEvent.change(screen.getByDisplayValue('kept'), { target: { value: 'kept and more' } });
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'New name' } });
+    await act(async () => answer({ ...clone(mine), ...clone(saved()), version: 4 }));
+    expect(screen.getByDisplayValue('kept and more')).not.toBeNull();
+    expect(screen.getByDisplayValue('New name')).not.toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('Changes not saved');
+    api.Save.mockResolvedValue(clone(mine));
+    await click(button('Save'));
+    expect(api.Save.mock.calls[1][1].version).toBe(4);
+  });
+
+  it('asks before it leaves unsaved changes', async () => {
+    await openPage('/report-templates/m1');
+    const back = () => screen.getByRole('link', { name: 'Back to report templates' });
+    fireEvent.mouseDown(sections()[3]);
+    await click(button('Delete Recommendation'));
+    await click(back());
+    expect(screen.getByRole('alertdialog').textContent).toContain('not saved');
+    await click(button('Keep editing'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(titles()).toHaveLength(3);
+    await click(back());
+    await click(button('Leave'));
+    expect(document.querySelector('[data-cy="template-builder"]')).toBeNull();
+  });
+
+  it('asks when the Back button of the browser is used, each time', async () => {
+    await openPage('/report-templates/m1');
+    type('Name', 'New name');
+    for (let time = 0; time < 2; time++) {
+      const popped = new Promise(resolve =>
+        window.addEventListener('popstate', resolve, { once: true })
+      );
+      await act(async () => {
+        window.history.back();
+        await popped;
+      });
+      expect(screen.getByRole('alertdialog')).not.toBeNull();
+      await click(button('Keep editing'));
+      expect(screen.getByDisplayValue('New name')).not.toBeNull();
+    }
+  });
+
+  it('keeps the changes when the language of the page changes', async () => {
+    await openPage('/report-templates/m1');
+    type('Name', 'New name');
+    await act(async () => {
+      await i18n.changeLanguage('fr');
+    });
+    expect(screen.getByDisplayValue('New name')).not.toBeNull();
+    await act(async () => {
+      await i18n.changeLanguage('en-US');
+    });
+  });
+
+  it('leaves at once when nothing changed', async () => {
+    await openPage('/report-templates/m1');
+    await click(screen.getByRole('link', { name: 'Back to report templates' }));
+    expect(document.querySelector('[data-cy="template-builder"]')).toBeNull();
   });
 
   it('is read-only for a built-in template, and still opens without the model results', async () => {

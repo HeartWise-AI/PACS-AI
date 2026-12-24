@@ -352,7 +352,7 @@ export function SectionBlock({
         {focused && !readOnly && (
           <input
             type="text"
-            className="w-full bg-transparent py-1 text-white placeholder:text-white/40 focus:outline-none"
+            className="w-full bg-transparent py-1 text-white placeholder:text-white/60 focus:outline-none"
             placeholder={words('WriteText')}
             aria-label={`${name}: ${words('WriteText')}`}
             value=""

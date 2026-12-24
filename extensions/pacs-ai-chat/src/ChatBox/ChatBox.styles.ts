@@ -572,6 +572,7 @@ export const chatBoxStyles = `
     gap: 0.75rem;
   }
   .chat-report-header h3 {
+    flex: 1;
     font-size: 1rem;
     font-weight: 600;
   }
@@ -604,10 +605,17 @@ export const chatBoxStyles = `
   .chat-report-line:focus-visible {
     outline: 1px solid #C8F469;
   }
-  .chat-report-pair {
-    display: grid;
-    grid-template-columns: 6.25rem minmax(0, 1fr);
-    column-gap: 0.75rem;
+  /* The label above its text: two columns wrap every line at the width of the chat. */
+  .chat-report-pair > span {
+    display: block;
+  }
+  .chat-report-pair > span:first-child {
+    font-size: 0.75rem;
+    line-height: 1.2;
+    color: rgba(255, 255, 255, 0.7);
+  }
+  .chat-report-line[data-kind='predicted'] .chat-report-pair > span:first-child {
+    color: inherit;
   }
   .chat-report-dot {
     width: 0.375rem;
@@ -675,6 +683,39 @@ export const chatBoxStyles = `
     gap: 0.5rem;
     margin-top: 1.1rem;
   }
+  /* In sight with the findings, whatever the length of the report. */
+  .chat-report-sticky {
+    position: sticky;
+    /* Over the padding of the list of messages: no text shows below. */
+    bottom: -1rem;
+    margin: 0.9rem -1.25rem -1.25rem;
+    padding: 0.65rem 1.25rem 0.85rem;
+    gap: 0.375rem;
+    background-color: #2B2E2C;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 0 0 0.5rem 0.5rem;
+  }
+  .chat-report-sticky .chat-report-button {
+    padding: 0.3rem 0.6rem;
+    font-size: 0.8125rem;
+  }
+  .chat-report-open {
+    width: 100%;
+    font-size: 0.75rem;
+    color: #FFFFFF;
+  }
+  .chat-report-link {
+    font-size: 0.75rem;
+    color: #C8F469;
+    text-decoration: underline;
+  }
+  .chat-report-link:focus-visible {
+    outline: 2px solid #C8F469;
+  }
+  .chat-report-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
   .chat-report-button {
     border: 1px solid rgba(255, 255, 255, 0.25);
     border-radius: 0.375rem;
@@ -689,7 +730,7 @@ export const chatBoxStyles = `
   }
   .chat-report-button[aria-disabled='true'] {
     cursor: not-allowed;
-    opacity: 0.5;
+    opacity: 0.7;
   }
   .chat-report-primary {
     background-color: #C8F469;

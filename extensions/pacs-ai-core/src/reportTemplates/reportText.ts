@@ -30,6 +30,53 @@ export interface ReportBlock {
   lines: ReportLine[];
 }
 
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * "IVA | IVA proximale..., puis IVA moyenne..." without the name that the label already
+ * says. Only when the text starts with it; after that, only where a new segment starts.
+ */
+export function withoutLabel(label: string, text: string): string {
+  const name = label && `${escaped(label)} (?=\\S)`;
+  if (!name || !new RegExp(`^${name}`, 'i').test(text)) {
+    return text;
+  }
+  return text
+    .replace(new RegExp(`^${name}`, 'i'), '')
+    .replace(new RegExp(`((?:[;,]|puis|then) )${name}`, 'gi'), '$1');
+}
+
+/**
+ * The edits for a report filled again after more answers. Lines are numbered: an edit
+ * follows its line, and goes when the line itself changed.
+ */
+export function carryEdits(
+  before: FilledReport,
+  after: FilledReport,
+  edits: ReportEdits
+): ReportEdits {
+  const same = (a: ReportSentence, b: ReportSentence) =>
+    JSON.stringify([a.label, a.text]) === JSON.stringify([b.label, b.text]);
+  const kept: ReportEdits = {};
+  // Two lines may read the same: each one is matched once.
+  const taken = new Set<ReportSentence>();
+  before.sections.forEach(section =>
+    section.sentences.forEach(sentence => {
+      const key = sentenceKey(section.id, sentence);
+      const line = after.sections
+        .find(({ id }) => id === section.id)
+        ?.sentences.find(candidate => !taken.has(candidate) && same(sentence, candidate));
+      if (line) {
+        taken.add(line);
+      }
+      if (line && Object.prototype.hasOwnProperty.call(edits, key)) {
+        kept[sentenceKey(section.id, line)] = edits[key];
+      }
+    })
+  );
+  return kept;
+}
+
 /** The lines to show or copy. A section with no line left is not shown. */
 export function reportBlocks(
   report: FilledReport,
@@ -44,11 +91,12 @@ export function reportBlocks(
         .map(sentence => {
           const key = sentenceKey(section.id, sentence);
           const edited = Object.prototype.hasOwnProperty.call(edits, key);
+          const label = inLanguage(sentence.label, language);
           return {
             key,
-            label: inLanguage(sentence.label, language),
+            label,
             // The user's words stay as written in both languages.
-            text: edited ? edits[key] : inLanguage(sentence.text, language),
+            text: edited ? edits[key] : withoutLabel(label, inLanguage(sentence.text, language)),
             sentence,
             edited,
           };
@@ -58,11 +106,12 @@ export function reportBlocks(
     .filter(block => block.lines.length > 0);
 }
 
-/** The report to paste elsewhere: no mark-up. */
+/** The report to paste elsewhere: no mark-up. `before` and `after` are said around it. */
 export function plainReport(
   report: FilledReport,
   edits: ReportEdits,
-  language: ReportLanguage
+  language: ReportLanguage,
+  { before = '', after = '' } = {}
 ): string {
   const blocks = reportBlocks(report, edits, language).map(block =>
     [
@@ -72,7 +121,9 @@ export function plainReport(
       ),
     ].join('\n')
   );
-  return [inLanguage(report.template.name, language), ...blocks].join('\n\n');
+  return [before, inLanguage(report.template.name, language), ...blocks, after]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 /**

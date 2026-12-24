@@ -175,11 +175,17 @@ export const EMPTY_ROLE_FORM: RoleFormState = {
 const GRANTABLE = new Set<string>(GRANTABLE_PERMISSIONS);
 
 export function roleToForm(role: CustomRoleResponse): RoleFormState {
+  // What the form does not offer here would be sent back, and refused by the gateway.
+  const hidden = reportTemplatesEnabled()
+    ? []
+    : REPORT_TEMPLATES_GROUP.permissions.map(permission => String(permission.id));
   return {
     id: role.id,
     name: role.name ?? '',
     description: role.description ?? '',
-    permissions: (role.permissions ?? []).filter(permission => GRANTABLE.has(permission)),
+    permissions: (role.permissions ?? []).filter(
+      permission => GRANTABLE.has(permission) && !hidden.includes(permission)
+    ),
     allModels: role.allModels !== false,
     modelIds: [...(role.modelIds ?? [])],
   };

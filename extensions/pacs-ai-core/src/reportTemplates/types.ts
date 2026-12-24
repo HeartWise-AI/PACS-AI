@@ -89,7 +89,8 @@ export interface ReportSentence {
   id: string;
   label?: ReportText;
   text: ReportText;
-  state: 'written' | 'not_assessed' | 'to_complete';
+  /** to_complete: a question without an answer. not_specified: only questions the user skipped. */
+  state: 'written' | 'not_assessed' | 'to_complete' | 'not_specified';
   /** Physiology predicted by a model: always its own line. */
   predicted?: boolean;
   source: SentenceSource;
@@ -103,6 +104,7 @@ export interface FilledReport {
   renderedAt: string;
   sections: { id: string; title: ReportText; sentences: ReportSentence[] }[];
   pending: (TemplateQuestion & { reason?: ReportText | null })[];
+  /** Left out for lack of a value or of a decision; element: of an element, a question or a section. */
   omitted: { element: string; label: ReportText; reason: ReportText }[];
 }
 

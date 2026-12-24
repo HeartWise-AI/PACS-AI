@@ -3,7 +3,10 @@ import i18n from 'i18next';
 import reportTemplatesRepository from '@pacs-ai/extension-core/src/api/reportTemplatesRepository';
 import type { ReportTemplateError } from '@pacs-ai/extension-core/src/api/reportTemplatesRepository';
 import { chatLanguageFor } from '@pacs-ai/extension-core/src/service/appLanguage';
-import type { ReportEdits } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
+import {
+  carryEdits,
+  type ReportEdits,
+} from '@pacs-ai/extension-core/src/reportTemplates/reportText';
 import type {
   FilledReport,
   ReportAnswer,
@@ -27,6 +30,8 @@ export interface ReportState {
   /** Key of the ReportTemplates strings. */
   error?: string;
   answers: Record<string, ReportAnswer>;
+  /** Questions the user went past without an answer: they are not asked again by themselves. */
+  left: string[];
   report?: FilledReport;
   edits: ReportEdits;
   confirmed: boolean;
@@ -45,23 +50,27 @@ export const renderErrorKey = (error: ReportTemplateError): string => {
   }
 };
 
-/** The answers of one question card: a question left empty counts as skipped. */
+/** The answers of one question card. A question left empty is skipped only when the user says so. */
 export function toAnswers(
   report: FilledReport,
   language: ReportLanguage,
-  responses: Record<string, QuestionResponse> | null
+  responses: Record<string, QuestionResponse>,
+  skipRest: boolean
 ): Record<string, ReportAnswer> {
   return Object.fromEntries(
-    report.pending.map(question => {
-      const response = responses?.[question.id];
+    report.pending.flatMap<[string, ReportAnswer]>(question => {
+      const response = responses[question.id];
       const other = response?.other?.replace(/\s+/g, ' ').trim();
       const chosen = question.options.find(
         option => optionLabel(option.label, language) === response?.selected[0]
       );
       if (other) {
-        return [question.id, { text: other }];
+        return [[question.id, { text: other }]];
       }
-      return [question.id, chosen ? { option: chosen.id } : { skipped: true as const }];
+      if (chosen) {
+        return [[question.id, { option: chosen.id }]];
+      }
+      return skipRest ? [[question.id, { skipped: true }]] : [];
     })
   );
 }
@@ -100,7 +109,14 @@ export function useReports(getStudyInstanceUID: () => string | null) {
         const same = !!report && report.studyInstanceUID === state.studyInstanceUID;
         update(
           state.id,
-          same ? { status: 'ready', report } : { status: 'error', error: 'ErrorNetwork' }
+          same
+            ? {
+                status: 'ready',
+                report,
+                edits: state.report ? carryEdits(state.report, report, state.edits) : state.edits,
+                confirmed: false,
+              }
+            : { status: 'error', error: 'ErrorNetwork' }
         );
       } catch (error: unknown) {
         update(state.id, { status: 'error', error: renderErrorKey(error as ReportTemplateError) });
@@ -123,6 +139,7 @@ export function useReports(getStudyInstanceUID: () => string | null) {
         status: studyInstanceUID ? 'loading' : 'error',
         error: studyInstanceUID ? undefined : 'NoStudy',
         answers: {},
+        left: [],
         edits: {},
         confirmed: false,
       };
@@ -134,15 +151,16 @@ export function useReports(getStudyInstanceUID: () => string | null) {
   );
 
   const answer = useCallback(
-    (state: ReportState, responses: Record<string, QuestionResponse> | null) => {
+    (state: ReportState, responses: Record<string, QuestionResponse>, skipRest: boolean) => {
       if (state.report) {
-        void fill({
-          ...state,
-          answers: { ...state.answers, ...toAnswers(state.report, state.language, responses) },
+        const given = toAnswers(state.report, state.language, responses, skipRest);
+        update(state.id, {
+          left: state.report.pending.map(question => question.id).filter(id => !given[id]),
         });
+        void fill({ ...state, answers: { ...state.answers, ...given } });
       }
     },
-    [fill]
+    [fill, update]
   );
 
   return { reports, start, answer, retry: fill, update };

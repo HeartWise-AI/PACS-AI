@@ -1,4 +1,8 @@
-import { inLanguage, splitLabel } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
+import {
+  inLanguage,
+  splitLabel,
+  withoutLabel,
+} from '@pacs-ai/extension-core/src/reportTemplates/reportText';
 import type {
   ElementLibrary,
   ReportLanguage,
@@ -290,7 +294,7 @@ export function previewElement(
   const { label, text } = splitLabel(sentence);
   return {
     label: inLanguage(label, language),
-    text: inLanguage(text, language),
+    text: withoutLabel(inLanguage(label, language), inLanguage(text, language)),
     kind,
     missing: false,
   };

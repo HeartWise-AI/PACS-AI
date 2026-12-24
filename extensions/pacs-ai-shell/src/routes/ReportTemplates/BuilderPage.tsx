@@ -1,6 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Popover, PopoverContent, PopoverTrigger, Switch } from '@ohif/ui-next';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Switch,
+} from '@ohif/ui-next';
 import repository, {
   type ReportTemplateError,
 } from '@pacs-ai/extension-core/src/api/reportTemplatesRepository';
@@ -30,7 +39,17 @@ import { InsertPopover, type Insertion } from './InsertPopover';
 import { SAMPLE_CASES } from './samples';
 import { SectionBlock } from './SectionBlock';
 import { describeError } from './templateErrors';
-import { FIELD, FOCUS, GrowingInput, keepKeys, MENU, PRIMARY, Segmented, useWords } from './ui';
+import {
+  BUTTON,
+  FIELD,
+  FOCUS,
+  GrowingInput,
+  keepKeys,
+  MENU,
+  PRIMARY,
+  Segmented,
+  useWords,
+} from './ui';
 
 const TOAST_MS = 8000;
 
@@ -56,6 +75,11 @@ export default function BuilderPage() {
   const [busy, setBusy] = useState(false);
   const wordsRef = useRef(words);
   wordsRef.current = words;
+  const appLanguageRef = useRef(appLanguage);
+  appLanguageRef.current = appLanguage;
+  const latest = useRef({ content, name, dotPhrase });
+  latest.current = { content, name, dotPhrase };
+  const [leaving, setLeaving] = useState(false);
 
   const show = useCallback((loaded: ReportTemplate) => {
     setTemplate(loaded);
@@ -66,10 +90,10 @@ export default function BuilderPage() {
   const explain = useCallback(
     (error: ReportTemplateError, phrase = '') =>
       setMessage({
-        text: describeError(error, phrase, appLanguage, wordsRef.current).message,
+        text: describeError(error, phrase, appLanguageRef.current, wordsRef.current).message,
         error: true,
       }),
-    [appLanguage]
+    []
   );
 
   useEffect(() => {
@@ -88,7 +112,9 @@ export default function BuilderPage() {
           library => !left && setEntries(libraryEntries(library, loaded.examType)),
           error =>
             !left &&
-            setLibraryError(describeError(error, '', appLanguage, wordsRef.current).message)
+            setLibraryError(
+              describeError(error, '', appLanguageRef.current, wordsRef.current).message
+            )
         );
       },
       error => !left && explain(error)
@@ -109,7 +135,8 @@ export default function BuilderPage() {
     return () => {
       left = true;
     };
-  }, [templateId, show, explain, appLanguage]);
+    // Not again when the language of the page changes: what was typed would be lost.
+  }, [templateId, show, explain]);
 
   useEffect(() => {
     if (!toast) {
@@ -132,19 +159,34 @@ export default function BuilderPage() {
     !!template?.content &&
     JSON.stringify([draft.name, draft.dotPhrase, draft.content]) !==
       JSON.stringify([template.name, template.dotPhrase, toSave(template.content)]);
+  const readOnly = !template?.canEdit;
+  const unsaved = changed && !readOnly;
   useEffect(() => {
-    if (!changed) {
+    if (!unsaved) {
       return;
     }
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = '';
     };
+    // The browser's Back cannot be refused: a second entry of this page takes it.
+    const hold = () => {
+      if (!window.history.state?.unsavedReportTemplate) {
+        window.history.pushState({ ...window.history.state, unsavedReportTemplate: true }, '');
+      }
+    };
+    const back = () => {
+      hold();
+      setLeaving(true);
+    };
+    hold();
     window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [changed]);
-
-  const readOnly = !template?.canEdit;
+    window.addEventListener('popstate', back);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      window.removeEventListener('popstate', back);
+    };
+  }, [unsaved]);
   const sampleCase = SAMPLE_CASES.find(item => item.id === sampleId) ?? SAMPLE_CASES[0];
   const byId = useMemo(() => new Map(entries.map(entry => [entry.id, entry])), [entries]);
   const preview = (item: TemplateItem) =>
@@ -168,9 +210,8 @@ export default function BuilderPage() {
   const change = (next: TemplateContent, done?: string) => {
     setMessage(null);
     setContent(next);
-    if (done) {
-      setToast({ message: done, undo: content });
-    }
+    // Undo puts the content back as it was before the last change: any later one ends it.
+    setToast(done ? { message: done, undo: content } : null);
   };
   const withQuestion = (current: TemplateContent, question?: TemplateQuestion) =>
     question ? { ...current, questions: [...current.questions, question] } : current;
@@ -196,12 +237,25 @@ export default function BuilderPage() {
   const version = template?.version;
   const phraseInUse = template?.dotPhrase;
   const save = async () => {
+    const sent = { content, name, dotPhrase };
     setBusy(true);
     setMessage(null);
+    setToast(null);
     try {
-      show(await repository.Save(templateId, { ...draft, version }));
-      setToast(null);
-      setMessage({ text: words('Saved'), error: false });
+      const saved = await repository.Save(templateId, { ...draft, version });
+      setTemplate(saved);
+      // What was typed since stays, and is still to be saved.
+      setContent(current => (current === sent.content && saved.content ? saved.content : current));
+      setName(current => (current === sent.name ? saved.name : current));
+      setDotPhrase(current => (current === sent.dotPhrase ? saved.dotPhrase : current));
+      const now = latest.current;
+      if (
+        now.content === sent.content &&
+        now.name === sent.name &&
+        now.dotPhrase === sent.dotPhrase
+      ) {
+        setMessage({ text: words('Saved'), error: false });
+      }
     } catch (error: unknown) {
       explain(error as ReportTemplateError, draft.dotPhrase);
     }
@@ -261,6 +315,12 @@ export default function BuilderPage() {
           to="/report-templates"
           aria-label={words('BackToTemplates')}
           title={words('BackToTemplates')}
+          onClick={event => {
+            if (unsaved) {
+              event.preventDefault();
+              setLeaving(true);
+            }
+          }}
           className={`-ml-2 rounded px-2 py-1 text-white/75 hover:text-white ${FOCUS}`}
         >
           ‹
@@ -454,6 +514,37 @@ export default function BuilderPage() {
           </div>
         </main>
       )}
+      <Dialog
+        open={leaving}
+        onOpenChange={setLeaving}
+      >
+        <DialogContent
+          role="alertdialog"
+          unstyled
+          className={`w-full max-w-sm border ${MENU}`}
+        >
+          <DialogTitle className="text-base text-white">{words('LeaveAsk')}</DialogTitle>
+          <DialogDescription className="text-sm text-white/75">
+            {words('LeaveText')}
+          </DialogDescription>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              className={BUTTON}
+              onClick={() => navigate('/report-templates')}
+            >
+              {words('Leave')}
+            </button>
+            <button
+              type="button"
+              className={PRIMARY}
+              onClick={() => setLeaving(false)}
+            >
+              {words('KeepEditing')}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
       {toast && (
         <div
           role="status"

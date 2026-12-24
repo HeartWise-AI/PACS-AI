@@ -35,6 +35,9 @@ export function describeError(
   if (errorCode === 'REPORT_ELEMENT_UNKNOWN') {
     return { message: words('ErrorElement', { element: data?.element ?? '' }) };
   }
+  if (errorCode === 'REPORT_TEMPLATE_LIMIT') {
+    return { message: words('ErrorLimit', { limit: String(data?.limit ?? '') }) };
+  }
   if (errorCode === 'REPORT_TEMPLATE_CHANGED') {
     return { message: words('ErrorChanged') };
   }

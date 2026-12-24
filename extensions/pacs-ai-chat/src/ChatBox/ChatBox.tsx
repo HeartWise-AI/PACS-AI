@@ -297,7 +297,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       state && (
         <ReportCard
           state={state}
-          onAnswer={responses => reports.answer(state, responses)}
+          onAnswer={(responses, skipRest) => reports.answer(state, responses, skipRest)}
           onChange={change => reports.update(reportId, change)}
           onRetry={() => reports.retry(state)}
           onButtonLeaves={focusInput}
@@ -513,7 +513,10 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             heldHint={lastQuestion(messages)?.open ? t('QuestionHint') : undefined}
             onHeld={showQuestion}
             onDotPhrase={
-              reportTemplatesEnabled() && !chat.isProcessing && !chat.historyLoading
+              reportTemplatesEnabled() &&
+              !chat.isProcessing &&
+              !chat.historyLoading &&
+              !lastQuestion(messages)?.open
                 ? startReport
                 : undefined
             }

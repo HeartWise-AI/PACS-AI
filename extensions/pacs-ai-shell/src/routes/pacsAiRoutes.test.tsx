@@ -70,6 +70,18 @@ describe('PACS-AI custom routes', () => {
   });
 
   describe('route elements', () => {
+    test('load the report template pages when they are opened', async () => {
+      const config = (window as any).config;
+      (window as any).config = { reportTemplates: { enabled: true } };
+      renderRoute('/report-templates');
+      expect(container.querySelector('#page')).toBeNull();
+      await act(async () => {
+        await import('./ReportTemplates');
+      });
+      expect(container.querySelector('#page').textContent).toBe('report-templates');
+      (window as any).config = config;
+    });
+
     let container: HTMLDivElement;
     let root: Root;
 

@@ -39,6 +39,9 @@ describe('roles model', () => {
     const offered = () =>
       grantablePermissionGroups().flatMap(group => group.permissions.map(p => p.id));
     expect(offered()).not.toContain('report_templates.manage');
+    // The gateway refuses a role that still has it: it is not sent back while the feature is off.
+    const role = { id: 'r', name: 'R', permissions: ['report_templates.manage', 'logs.view'] };
+    expect(roleToForm(role as never).permissions).toEqual(['logs.view']);
     const config = (window as any).config;
     (window as any).config = { reportTemplates: { enabled: true } };
     expect(offered()).toContain('report_templates.manage');

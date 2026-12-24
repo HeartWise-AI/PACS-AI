@@ -3,7 +3,7 @@ import fr from '../locales/fr/ReportTemplates.json';
 import Api from '../pacsAPIAxios';
 import repository from '../api/reportTemplatesRepository';
 import { reportTemplatesEnabled } from './flag';
-import { plainReport, splitLabel } from './reportText';
+import { carryEdits, plainReport, splitLabel, withoutLabel } from './reportText';
 import type { FilledReport } from './types';
 
 jest.mock('../pacsAPIAxios', () => ({ __esModule: true, default: jest.fn() }));
@@ -41,6 +41,45 @@ describe('report templates', () => {
     });
     expect(splitLabel({ fr: 'Maladie d’un vaisseau.', en: 'One: vessel.' }).label).toBeNull();
     expect(splitLabel({ fr: 'A. B : c', en: 'A. B: c' }).label).toBeNull();
+  });
+
+  it('keep an edit on its own line when the report is filled again', () => {
+    const line = (id: string, fr: string) => ({ id, text: { fr, en: fr } });
+    const filled = (...sentences: unknown[]) => ({ sections: [{ id: 's', sentences }] }) as never;
+    // Two lines that read the same are still two lines.
+    const before = filled(line('s.1', 'x'), line('s.2', 'à préciser'), line('s.3', 'à préciser'));
+    const after = filled(line('s.1', 'à préciser'), line('s.2', 'à préciser'), line('s.3', 'y'));
+    expect(carryEdits(before, after, { 's/s.1': 'gone', 's/s.3': 'third' })).toEqual({
+      's/s.2': 'third',
+    });
+  });
+
+  it('do not say the name of a vessel twice', () => {
+    for (const [label, text, expected] of [
+      [
+        'IVA',
+        'IVA proximale sévère ~80 %, puis IVA moyenne légère ~40 %',
+        'proximale sévère ~80 %, puis moyenne légère ~40 %',
+      ],
+      ['Tronc commun', 'tronc commun significatif ~50 %', 'significatif ~50 %'],
+      [
+        'Cx',
+        'Cx moyenne sévère ~80 % ; OM1 légère ~40 %',
+        'moyenne sévère ~80 % ; OM1 légère ~40 %',
+      ],
+      // Only when the text starts with it: elsewhere the name carries the meaning.
+      [
+        'IVA',
+        'IVA occluse, collatérales de la CD vers IVA distale',
+        'occluse, collatérales de la CD vers IVA distale',
+      ],
+      ['CD', 'CDP légère ~40 %', 'CDP légère ~40 %'],
+      ['LAD', 'prox LAD severe ~80%', 'prox LAD severe ~80%'],
+      ['IVA', 'IVA', 'IVA'],
+      ['', 'IVA', 'IVA'],
+    ]) {
+      expect(withoutLabel(label, text)).toBe(expected);
+    }
   });
 
   it('copy as plain text, with the edits and without the removed lines', () => {

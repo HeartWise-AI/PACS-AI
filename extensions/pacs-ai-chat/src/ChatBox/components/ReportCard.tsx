@@ -8,7 +8,10 @@ import {
   reportBlocks,
   type ReportLine,
 } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
-import type { ReportLanguage } from '@pacs-ai/extension-core/src/reportTemplates/types';
+import type {
+  ReportLanguage,
+  SentenceSource,
+} from '@pacs-ai/extension-core/src/reportTemplates/types';
 import { optionLabel, type ReportState } from '../hooks/useReports';
 import type { QuestionResponse } from '../utils/questionCard';
 import { isChatToggleShortcut } from '../utils/keyboardIsolation';
@@ -26,20 +29,31 @@ const MAX_LINE_CHARS = 600;
 
 interface ReportCardProps {
   state: ReportState;
-  onAnswer: (responses: Record<string, QuestionResponse> | null) => void;
+  onAnswer: (responses: Record<string, QuestionResponse>, skipRest: boolean) => void;
   onChange: (change: Partial<ReportState>) => void;
   onRetry: () => void;
   /** The button that was clicked is about to leave the screen. */
   onButtonLeaves: () => void;
 }
 
-/** Where a line comes from, in one short line. */
-function sourceLine({ edited, sentence }: ReportLine, language: ReportLanguage, words: Words) {
-  if (edited) {
-    return words('SourceYou');
-  }
-  const { source, cautions = [] } = sentence;
-  const origin = {
+/** "20 déc. 2026, 10:04", or nothing for a date that cannot be read. */
+function resultDate(completedAt: string | undefined, language: ReportLanguage) {
+  const date = new Date(completedAt ?? '');
+  return Number.isNaN(date.getTime())
+    ? ''
+    : date
+        .toLocaleString(language === 'fr' ? 'fr-CA' : 'en-US', {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          hour: 'numeric',
+          minute: '2-digit',
+        })
+        .replace(/\s/g, '\u00a0');
+}
+
+function origin(source: SentenceSource, language: ReportLanguage, words: Words) {
+  const name = {
     model: [source.modelName, source.modelVersion].filter(Boolean).join(' '),
     measured: words('MeasuredEcho'),
     rule: [words('SourceRule'), inLanguage(source.rule, language)]
@@ -48,7 +62,18 @@ function sourceLine({ edited, sentence }: ReportLine, language: ReportLanguage, 
     question: words('SourceAnswer'),
     text: words('SourceText'),
   }[source.kind];
-  return [origin, ...cautions.map(caution => inLanguage(caution, language))]
+  const date = resultDate(source.completedAt, language);
+  return [name, date && words('ResultDate', { date })].filter(Boolean).join(', ');
+}
+
+/** Where a line comes from, and of which day its results are, in one short line. */
+function sourceLine({ edited, sentence }: ReportLine, language: ReportLanguage, words: Words) {
+  if (edited) {
+    return words('SourceYou');
+  }
+  const { source, sources, cautions = [] } = sentence;
+  const origins = (sources?.length ? sources : [source]).map(item => origin(item, language, words));
+  return [...new Set(origins), ...cautions.map(caution => inLanguage(caution, language))]
     .filter(Boolean)
     .join('. ');
 }
@@ -118,7 +143,7 @@ function ReportCardContent({
     );
   }
 
-  if (report.pending.length > 0) {
+  if (report.pending.some(question => !state.left.includes(question.id))) {
     return (
       <QuestionCard
         // A new set of questions starts empty.
@@ -145,9 +170,9 @@ function ReportCardContent({
           skip: words('AskSkip'),
           other: words('AskOther'),
         }}
-        onResponses={responses => {
+        onResponses={(responses, skipRest) => {
           onButtonLeaves();
-          onAnswer(responses);
+          onAnswer(responses, skipRest);
         }}
       />
     );
@@ -162,14 +187,34 @@ function ReportCardContent({
       item => `${inLanguage(item.label, language)} (${inLanguage(item.reason, language)})`
     ),
     ...removed.map(
-      ({ sentence }) =>
-        `${inLanguage(sentence.label ?? sentence.text, language)} (${words('RemovedByYou')})`
+      // Never the words that were removed.
+      ({ section, sentence }) =>
+        `${inLanguage(sentence.label ?? section.title, language)} (${words('RemovedByYou')})`
     ),
   ];
+  const leftOutNote =
+    leftOut.length > 0 ? [words('LeftOut'), leftOut.join(', ')].join(labelSeparator(language)) : '';
 
+  // What holds the confirmation: a line with an open question, or one that no line shows.
+  const said = report.sections.flatMap(section =>
+    section.sentences.flatMap(sentence => sentence.sources.map(source => source.question))
+  );
+  const incomplete =
+    blocks.some(block =>
+      block.lines.some(line =>
+        line.edited
+          ? /à préciser|to be specified/i.test(line.text)
+          : line.sentence.state === 'to_complete'
+      )
+    ) || report.pending.some(question => !said.includes(question.id));
+
+  const original = ({ key }: ReportLine) =>
+    reportBlocks(report, {}, language)
+      .flatMap(block => block.lines)
+      .find(line => line.key === key)?.text;
   const edit = (line: ReportLine, value: string) => {
     const next = { ...edits };
-    if (value.trim() === inLanguage(line.sentence.text, language)) {
+    if (value.trim() === original(line)) {
       delete next[line.key];
     } else {
       next[line.key] = value;
@@ -188,7 +233,12 @@ function ReportCardContent({
   };
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(plainReport(report, edits, language));
+      await navigator.clipboard.writeText(
+        plainReport(report, edits, language, {
+          before: confirmed ? '' : words('DraftCopy'),
+          after: leftOutNote,
+        })
+      );
       setCopied('Copied');
     } catch (_error) {
       setCopied('CopyFailed');
@@ -206,6 +256,16 @@ function ReportCardContent({
       <header className="chat-report-header">
         <h3>{inLanguage(report.template.name, language)}</h3>
         <span data-cy="chat-report-mark">{words(confirmed ? 'Confirmed' : 'Draft')}</span>
+        {!editing && (
+          <button
+            type="button"
+            className="chat-report-link"
+            lang={otherLanguage(language)}
+            onClick={() => onChange({ language: otherLanguage(language) })}
+          >
+            {words('SwitchLanguage')}
+          </button>
+        )}
       </header>
       {blocks.map(block => (
         <div
@@ -244,13 +304,11 @@ function ReportCardContent({
                       />
                     </label>
                   ) : (
-                    <div className={line.label && !amber ? 'chat-report-pair' : undefined}>
+                    <div className={line.label ? 'chat-report-pair' : undefined}>
                       {line.label && (
                         <span>
                           {line.label}
-                          <span className={amber ? undefined : 'sr-only'}>
-                            {labelSeparator(language)}
-                          </span>
+                          <span className="sr-only">{labelSeparator(language)}</span>
                         </span>
                       )}
                       <span>{unbroken(line.text)}</span>
@@ -267,15 +325,35 @@ function ReportCardContent({
           </ul>
         </div>
       ))}
-      {leftOut.length > 0 && !editing && (
+      {leftOutNote && !editing && (
         <p
           className="chat-report-left-out"
           data-cy="chat-report-left-out"
         >
-          {[words('LeftOut'), leftOut.join(', ')].join(labelSeparator(language))}
+          {leftOutNote}
         </p>
       )}
-      <div className="chat-report-actions">
+      <div className="chat-report-actions chat-report-sticky">
+        {incomplete && !editing && (
+          <p
+            id={`${state.id}-open`}
+            className="chat-report-open"
+          >
+            {words('OpenQuestions')}{' '}
+            {report.pending.length > 0 && (
+              <button
+                type="button"
+                className="chat-report-link"
+                onClick={() => {
+                  onButtonLeaves();
+                  onChange({ left: [] });
+                }}
+              >
+                {words('AnswerQuestions')}
+              </button>
+            )}
+          </p>
+        )}
         {editing ? (
           <button
             type="button"
@@ -300,6 +378,8 @@ function ReportCardContent({
               <button
                 type="button"
                 className="chat-report-button chat-report-primary"
+                disabled={incomplete}
+                aria-describedby={incomplete ? `${state.id}-open` : undefined}
                 onClick={() => {
                   onButtonLeaves();
                   onChange({ confirmed: true });
@@ -321,14 +401,6 @@ function ReportCardContent({
               onClick={copy}
             >
               {words(copied === 'Copied' ? 'Copied' : 'Copy')}
-            </button>
-            <button
-              type="button"
-              className="chat-report-button"
-              lang={otherLanguage(language)}
-              onClick={() => onChange({ language: otherLanguage(language) })}
-            >
-              {words('SwitchLanguage')}
             </button>
           </>
         )}
