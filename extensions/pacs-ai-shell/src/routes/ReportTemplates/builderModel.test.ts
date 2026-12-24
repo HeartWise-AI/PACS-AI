@@ -33,6 +33,32 @@ const section = (...items: TemplateSection['content']): TemplateSection => ({
 });
 const lvef = { type: 'element' as const, element: 'lvef' };
 
+it('offers what the exam type has first, and the echo subjects last', () => {
+  const words = { fr: 'Vmax aortique', en: 'Aortic valve Vmax' };
+  const base = library as unknown as ElementLibrary;
+  const withEcho = {
+    ...base,
+    models: [
+      ...base.models,
+      {
+        modelName: 'EchoOnly',
+        modalities: ['echocardiogram'],
+        origin: 'model',
+        elements: [{ id: 'echo-only.vmax', label: words, evidence: 'not stated' }],
+      },
+    ],
+    concepts: [
+      { id: 'av_vmax', label: words, sources: ['x.y', 'echo-only.vmax'] },
+      ...base.concepts,
+    ],
+  } as ElementLibrary;
+  const ids = (examType: string) => libraryEntries(withEcho, examType).map(item => item.id);
+  const lad = 'deepcoro-jepa.vessel.lad';
+  expect(ids('angiogram').indexOf('av_vmax')).toBeGreaterThan(ids('angiogram').indexOf(lad));
+  expect(ids('angiogram')[0]).toBe(base.concepts[0].id);
+  expect(ids('echocardiogram')[0]).toBe('av_vmax');
+});
+
 describe('the content of a template', () => {
   it('gives ids the server accepts, each once', () => {
     expect(newId("Voie d'abord", [])).toBe('voie-d-abord');

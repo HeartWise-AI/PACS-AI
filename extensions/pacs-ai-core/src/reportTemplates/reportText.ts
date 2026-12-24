@@ -1,4 +1,10 @@
-import type { FilledReport, ReportLanguage, ReportSentence, ReportText } from './types';
+import type {
+  ElementWords,
+  FilledReport,
+  ReportLanguage,
+  ReportSentence,
+  ReportText,
+} from './types';
 
 export const otherLanguage = (language: ReportLanguage): ReportLanguage =>
   language === 'fr' ? 'en' : 'fr';
@@ -35,6 +41,8 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /**
  * "IVA | IVA proximale..., puis IVA moyenne..." without the name that the label already
  * says. Only when the text starts with it; after that, only where a new segment starts.
+ * For an api-pacs or a registry that sends no short text: a short text does not start
+ * with its label and is left as it is.
  */
 export function withoutLabel(label: string, text: string): string {
   const name = label && `${escaped(label)} (?=\\S)`;
@@ -142,4 +150,20 @@ export function splitLabel(sentence: ReportText): { label: ReportText | null; te
   return /[.;]/.test(label.fr + label.en)
     ? { label: null, text }
     : { label, text: { fr: text.fr.slice(fr + 3), en: text.en.slice(en + 2) } };
+}
+
+/** What an element reads: its label, and beside it the short text of the registry if it has one. */
+export function labelled(
+  { sentence, shortText }: ElementWords,
+  language: ReportLanguage
+): { label: string; text: string } {
+  const split = splitLabel(sentence);
+  const label = inLanguage(split.label, language);
+  return {
+    label,
+    text:
+      label && shortText?.fr && shortText.en
+        ? shortText[language]
+        : withoutLabel(label, inLanguage(split.text, language)),
+  };
 }

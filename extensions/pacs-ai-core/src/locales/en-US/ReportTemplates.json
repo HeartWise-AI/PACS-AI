@@ -131,5 +131,10 @@
   "LeaveAsk": "Leave without saving?",
   "LeaveText": "Your last changes are not saved.",
   "KeepEditing": "Keep editing",
-  "Leave": "Leave"
+  "Leave": "Leave",
+  "NewerRunFailed": "a newer run failed",
+  "NewerRunRunning": "a newer run is in progress",
+  "NewerRunNotFinished": "a newer run has not finished",
+  "ValuesOf": "values of {{date}}",
+  "ProposedByAI": "Values proposed by AI"
 }

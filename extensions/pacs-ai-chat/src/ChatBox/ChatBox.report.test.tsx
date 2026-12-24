@@ -96,7 +96,7 @@ function Chat() {
   );
 }
 
-const input = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: /message/i });
+const input = () => document.querySelector<HTMLTextAreaElement>('[data-cy="chat-input"]')!;
 const type = (value: string) => fireEvent.change(input(), { target: { value } });
 const enter = () => fireEvent.keyDown(input(), { key: 'Enter' });
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
@@ -105,6 +105,29 @@ const line = (label: string) =>
   within(card())
     .getAllByRole('listitem')
     .find(item => item.textContent?.startsWith(label))!;
+
+const plain = (text: string | null) => (text ?? '').replace(/[\u00a0\u202f]/g, ' ');
+/** The filled report, its values of 22 December, a model of which has a newer run. */
+function withNewerRun(model: string, newerRun: Record<string, string>) {
+  const report = clone(coro.filled);
+  report.sections
+    .flatMap(section => section.sentences)
+    .flatMap(sentence => [sentence.source, ...sentence.sources])
+    .filter(source => source.modelName)
+    .forEach(source => {
+      source.completedAt = '2026-12-22T15:04:00Z';
+      if (source.modelName === model) {
+        source.newerRun = { modelVersion: source.modelVersion, ...newerRun };
+      }
+    });
+  return report;
+}
+async function copied(): Promise<string> {
+  await act(async () => {
+    fireEvent.click(button(/^Copi(er|é)$/));
+  });
+  return writeText.mock.calls[writeText.mock.calls.length - 1][0];
+}
 
 async function start() {
   render(<Chat />);
@@ -122,6 +145,24 @@ async function toCard() {
   });
   await waitFor(() => expect(card()).not.toBeNull());
 }
+
+describe('the chat around a report', () => {
+  it.each([
+    ['fr', 'Écrivez votre message…', 'Aucun message'],
+    ['en-US', 'Type your message...', 'No messages yet'],
+    ['es', 'Escriba su mensaje…', 'Aún no hay mensajes'],
+    ['de', 'Nachricht schreiben…', 'Noch keine Nachrichten'],
+    ['ar', 'اكتب رسالتك…', 'لا توجد رسائل بعد'],
+  ])('speaks the language of the app (%s)', async (locale, placeholder, empty) => {
+    setTestLocale(locale);
+    render(<Chat />);
+    await act(async () => {});
+    expect(screen.getByPlaceholderText(placeholder)).not.toBeNull();
+    expect(screen.getByText(empty)).not.toBeNull();
+    // Every string of the chat has words: no key is shown.
+    expect(document.body.innerHTML).not.toMatch(/Chat(Title|Empty|Input|Add|Close|Start)[A-Z]?\w*/);
+  });
+});
 
 describe('a dot phrase', () => {
   it('is an ordinary message while the feature is off', async () => {
@@ -387,7 +428,7 @@ describe('the report card', () => {
       'Recommandation',
     ]);
     expect(line('IVA').textContent?.replace(/\u00a0/g, ' ')).toContain(
-      'IVA : proximale sévère ~80 %, puis moyenne légère ~40 %'
+      'IVA : proximale sévère ~80 %, puis moyenne légère à modérée ~40 %'
     );
     expect(line('IVA').textContent).toContain('DeepCORO-JEPA');
     expect(line('Coronarographie par voie').dataset.kind).toBe('question');
@@ -444,7 +485,7 @@ describe('the report card', () => {
     );
     fireEvent.click(button('English'));
     expect(line('LAD').textContent?.replace(/\u00a0/g, ' ')).toContain('sténose ~70 %');
-    expect(line('LCx').textContent).toContain('mid LCx severe');
+    expect(line('LCx').textContent).toContain('mid severe');
   });
 
   it('changes language without asking the server', async () => {
@@ -452,7 +493,7 @@ describe('the report card', () => {
     const calls = templates.Render.mock.calls.length;
     fireEvent.click(button('English'));
     expect(button('Confirm all')).not.toBeNull();
-    expect(line('LAD').textContent).toContain('prox LAD severe ~80%');
+    expect(line('LAD').textContent).toContain('prox severe ~80%');
     expect(card().getAttribute('lang')).toBe('en');
     fireEvent.click(button('Français'));
     expect(line('IVA')).not.toBeUndefined();
@@ -468,7 +509,10 @@ describe('the report card', () => {
     expect(text).toContain(
       'BROUILLON, non confirmé\n\nCoronarographie diagnostique\n\nProcédure\nCoronarographie par voie radiale droite, sans complication\n\nRésultats\nTronc commun : '
     );
-    expect(text).not.toContain('DeepCORO');
+    expect(text.split('\n\n').pop()).toMatch(
+      /^Valeurs proposées par IA : DeepCORO-JEPA 2\.2\.10, DeepCORO-SYNTAX 6\.0\.7\.$/
+    );
+    expect(text.match(/DeepCORO-JEPA/g)).toHaveLength(1);
     expect(button('Copié')).not.toBeNull();
     writeText.mockRejectedValue(new Error('denied'));
     await act(async () => {
@@ -500,7 +544,7 @@ describe('the report card', () => {
     const text = writeText.mock.calls[0][0] as string;
     expect(text).not.toContain('BROUILLON');
     expect(text).toMatch(
-      /\n\nLignes retirées : Fonction VD \(aucune valeur\), Conclusion \(retirée à la relecture\)$/
+      /\n\nLignes retirées : Fonction VD \(aucune valeur\), Conclusion \(retirée à la relecture\)\n\nValeurs proposées par IA : /
     );
     expect(text).not.toContain('Maladie coronarienne de 3 vaisseaux');
   });
@@ -511,10 +555,137 @@ describe('the report card', () => {
     report.sections[1].sentences[1].sources[0].completedAt = '2026-12-20T15:04:05Z';
     templates.Render.mockResolvedValue(report);
     await start();
-    expect(line('IVA').textContent).toMatch(/DeepCORO-JEPA 2\.2\.8, résultat du 20\sdéc\.\s2026/);
+    expect(line('IVA').textContent).toMatch(/DeepCORO-JEPA 2\.2\.10, résultat du 20\sdéc\.\s2026/);
     expect(line('Cx').textContent).not.toContain('résultat du');
     fireEvent.click(button('English'));
     expect(line('LAD').textContent).toMatch(/result of Dec\s20,\s2026/);
+  });
+
+  it('says how the model got a value beside its name, not in the report', async () => {
+    await toCard();
+    expect(line('Dominance').textContent).toContain(
+      "DeepCORO-JEPA 2.2.10, classificateur d'angiographie, 7 injections sur 8"
+    );
+    fireEvent.click(button('English'));
+    expect(line('Dominance').textContent).toContain('angiogram classifier, 7 of 8 runs');
+  });
+
+  it.each([
+    [
+      'failed',
+      { startedAt: '2026-12-24T09:58:00Z', completedAt: '2026-12-24T10:02:00Z' },
+      'DeepCORO-JEPA : valeurs du 22 déc. 2026 ; une analyse plus récente a échoué (24 déc. 2026).',
+      'DeepCORO-JEPA: values of Dec 22, 2026; a newer run failed (Dec 24, 2026).',
+    ],
+    [
+      'running',
+      { startedAt: '2026-12-24T09:58:00Z' },
+      'DeepCORO-JEPA : valeurs du 22 déc. 2026 ; une analyse plus récente est en cours (24 déc. 2026).',
+      'DeepCORO-JEPA: values of Dec 22, 2026; a newer run is in progress (Dec 24, 2026).',
+    ],
+    [
+      'not_finished',
+      {},
+      "DeepCORO-JEPA : valeurs du 22 déc. 2026 ; une analyse plus récente n'est pas terminée.",
+      'DeepCORO-JEPA: values of Dec 22, 2026; a newer run has not finished.',
+    ],
+    // A status this viewer does not know is not silent either.
+    [
+      'stalled',
+      {},
+      "DeepCORO-JEPA : valeurs du 22 déc. 2026 ; une analyse plus récente n'est pas terminée.",
+      'DeepCORO-JEPA: values of Dec 22, 2026; a newer run has not finished.',
+    ],
+  ])(
+    'says once that a newer run is %s, on the card and in the copy',
+    async (status, dates, fr, en) => {
+      // Every line of the model comes from the same run.
+      templates.Render.mockResolvedValue(withNewerRun('DeepCORO-JEPA', { status, ...dates }));
+      await start();
+      const notes = () =>
+        [...card().querySelectorAll('[data-cy="chat-report-newer-run"]')].map(note =>
+          plain(note.textContent)
+        );
+      expect(notes()).toEqual([fr]);
+      expect(plain(await copied())).toContain(`\n\n${fr}\n\nValeurs proposées par IA : `);
+      fireEvent.click(button('English'));
+      expect(notes()).toEqual([en]);
+    }
+  );
+
+  it('keeps the note of a newer run when its lines are edited, not when they are removed', async () => {
+    templates.Render.mockResolvedValue(withNewerRun('DeepCORO-SYNTAX', { status: 'failed' }));
+    await start();
+    const write = (value: string) => {
+      fireEvent.click(button('Modifier'));
+      fireEvent.change(screen.getByRole('textbox', { name: /^Modifier : Score SYNTAX/ }), {
+        target: { value },
+      });
+      fireEvent.click(button('Terminé'));
+    };
+    const note = /DeepCORO-SYNTAX : valeurs du 22 déc. 2026 ; une analyse plus récente a échoué\./;
+    write('faible, selon moi');
+    expect(plain(card().textContent)).toMatch(note);
+    fireEvent.click(button('Tout confirmer'));
+    const text = plain(await copied());
+    expect(text).toMatch(note);
+    expect(text).toContain('DeepCORO-SYNTAX 6.0.7 (22 déc. 2026)');
+    write('');
+    expect(plain(card().textContent)).not.toMatch(note);
+    expect(plain(await copied())).not.toContain('DeepCORO-SYNTAX');
+  });
+
+  it('says the version of a newer run when it is another one', async () => {
+    templates.Render.mockResolvedValue(
+      withNewerRun('DeepCORO-JEPA', {
+        status: 'failed',
+        modelVersion: '2.2.6',
+        completedAt: '2026-12-24T10:02:00Z',
+      })
+    );
+    await start();
+    expect(plain(card().textContent)).toContain('a échoué (2.2.6, 24 déc. 2026).');
+  });
+
+  it('names the models in the copy, each once, and no measured or missing value', async () => {
+    const report = withNewerRun('none', {});
+    const [first, second] = report.sections[1].sentences;
+    first.source = { kind: 'measured', modelName: 'echo-sr-measurements', modelVersion: '1.0.0' };
+    first.sources = [first.source];
+    second.state = 'not_assessed';
+    second.source = { kind: 'model', modelName: 'PanEcho', modelVersion: '1.3.0' };
+    second.sources = [second.source];
+    templates.Render.mockResolvedValue(report);
+    await start();
+    expect(plain(await copied())).toMatch(
+      /\n\nValeurs proposées par IA : DeepCORO-JEPA 2\.2\.10 \(22 déc\. 2026\), DeepCORO-SYNTAX 6\.0\.7 \(22 déc\. 2026\)\.$/
+    );
+  });
+
+  it('writes the rule and its date as one sentence', async () => {
+    const report = clone(coro.filled);
+    const [vessels] = report.sections.find(({ id }) => id === 'conclusion').sentences;
+    vessels.source.completedAt = '2026-12-22T15:04:00Z';
+    vessels.sources = [vessels.source];
+    templates.Render.mockResolvedValue(report);
+    await start();
+    expect(card().textContent).toMatch(/toujours nommé, résultat du 22/);
+  });
+
+  it('confirms the language on screen only', async () => {
+    await toCard();
+    fireEvent.click(button('Tout confirmer'));
+    expect(card().textContent).toContain('Confirmé');
+    fireEvent.click(button('English'));
+    expect(card().textContent).toContain('Draft');
+    await act(async () => {
+      fireEvent.click(button('Copy'));
+    });
+    expect(writeText.mock.calls[0][0]).toMatch(/^DRAFT, not confirmed/);
+    fireEvent.click(button('Confirm all'));
+    expect(card().textContent).toContain('Confirmed');
+    fireEvent.click(button('Français'));
+    expect(card().textContent).toContain('Brouillon');
   });
 
   it('stays when a chat message is answered', async () => {

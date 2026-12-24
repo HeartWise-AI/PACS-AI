@@ -421,7 +421,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           <div
             className="resize-handle group absolute left-0 top-0 z-10 h-8 w-8 cursor-nwse-resize"
             onMouseDown={resize.handleResizeMouseDown}
-            title="Drag to resize"
+            title={t('ChatResize')}
           >
             {/* Visual indicator - diagonal lines */}
             <div

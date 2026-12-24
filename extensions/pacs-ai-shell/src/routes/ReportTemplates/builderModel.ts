@@ -1,10 +1,7 @@
-import {
-  inLanguage,
-  splitLabel,
-  withoutLabel,
-} from '@pacs-ai/extension-core/src/reportTemplates/reportText';
+import { inLanguage, labelled } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
 import type {
   ElementLibrary,
+  ElementWords,
   ReportLanguage,
   ReportText,
   TemplateCondition,
@@ -201,7 +198,7 @@ export interface LibraryEntry {
   /** The models that can give it, the first to be used first. */
   models: { name: string; measured: boolean }[];
   predicted: boolean;
-  sample: ReportText | null;
+  sample: ElementWords | null;
   evidence: string;
 }
 
@@ -227,8 +224,16 @@ export function libraryEntries(library: ElementLibrary, examType: string): Libra
     )
     .flatMap(model => model.elements)
     .filter(element => !element.deprecated);
-  return [
-    ...library.concepts.map(concept => ({
+  // A subject that no model of the exam type gives comes after the elements that they give.
+  const given = new Set(
+    library.models
+      .filter(model => model.modalities.includes(examType))
+      .flatMap(model => model.elements.map(element => element.id))
+  );
+  const ofExamType = (concept: ElementLibrary['concepts'][number]) =>
+    concept.sources.some(source => given.has(source));
+  const subjects = (concepts: ElementLibrary['concepts']) =>
+    concepts.map(concept => ({
       id: concept.id,
       label: concept.label,
       tab: 'models' as const,
@@ -236,7 +241,7 @@ export function libraryEntries(library: ElementLibrary, examType: string): Libra
         .map(source => owner.get(source))
         .filter((model): model is { name: string; measured: boolean } => !!model),
       predicted: false,
-      sample: concept.sample?.sentence ?? null,
+      sample: concept.sample ?? null,
       // Each number with its model; an echo measurement is not a model.
       evidence: library.models
         .filter(model => model.origin !== 'measured')
@@ -248,7 +253,9 @@ export function libraryEntries(library: ElementLibrary, examType: string): Libra
         .filter(([, evidence]) => evidence)
         .map(([name, evidence]) => `${name}: ${evidence}`)
         .join('. '),
-    })),
+    }));
+  return [
+    ...subjects(library.concepts.filter(ofExamType)),
     ...elements
       .filter(element => !same.has(element.id))
       .map(element => ({
@@ -257,16 +264,17 @@ export function libraryEntries(library: ElementLibrary, examType: string): Libra
         tab: 'models' as const,
         models: [owner.get(element.id)!],
         predicted: !!element.concept?.endsWith('_physiology'),
-        sample: element.sample?.sentence ?? null,
+        sample: element.sample ?? null,
         evidence: evidenceOf(element.evidence),
       })),
+    ...subjects(library.concepts.filter(concept => !ofExamType(concept))),
     ...library.rules.map(rule => ({
       id: rule.id,
       label: rule.label,
       tab: 'rules' as const,
       models: [],
       predicted: false,
-      sample: rule.sample?.sentence ?? null,
+      sample: rule.sample ?? null,
       evidence: '',
     })),
   ];
@@ -280,10 +288,10 @@ export function previewElement(
   language: ReportLanguage,
   notAssessed: string
 ): Preview {
-  const known = Object.prototype.hasOwnProperty.call(sampleCase.sentences, id);
-  const sentence = known ? sampleCase.sentences[id] : (entry?.sample ?? null);
+  const known = Object.prototype.hasOwnProperty.call(sampleCase.words, id);
+  const words = known ? sampleCase.words[id] : (entry?.sample ?? null);
   const kind = entry?.predicted ? 'predicted' : entry?.tab === 'rules' ? 'rule' : 'model';
-  if (!sentence) {
+  if (!words) {
     return {
       label: inLanguage(entry?.label, language) || id,
       text: notAssessed,
@@ -291,13 +299,7 @@ export function previewElement(
       missing: true,
     };
   }
-  const { label, text } = splitLabel(sentence);
-  return {
-    label: inLanguage(label, language),
-    text: withoutLabel(inLanguage(label, language), inLanguage(text, language)),
-    kind,
-    missing: false,
-  };
+  return { ...labelled(words, language), kind, missing: false };
 }
 
 export function previewQuestion(

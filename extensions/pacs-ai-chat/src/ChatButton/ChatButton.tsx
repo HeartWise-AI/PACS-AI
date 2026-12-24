@@ -18,7 +18,7 @@ interface ChatButtonProps {
 }
 
 const ChatButton: React.FC<ChatButtonProps> = ({ servicesManager }) => {
-  const { t } = useTranslation();
+  const { t } = useTranslation('ChatBox');
   // Opened from an upload's "Analyse with AI": the chat starts open.
   const [isChatOpen, setIsChatOpen] = useState(() => consumeViewerFlag(AI_CHAT_PARAM));
   // The chat box is remounted only when the open study changes, never on a mere
@@ -139,7 +139,7 @@ const ChatButton: React.FC<ChatButtonProps> = ({ servicesManager }) => {
         className="relative flex items-center gap-1 overflow-hidden rounded-lg bg-gradient-to-r from-[rgba(40,120,255,1)] to-[rgba(0,210,255,1)] p-1"
         type="button"
         onClick={toggleChat}
-        title={t('Toggle Chat (Ctrl+/)')}
+        title={t('ChatToggle')}
       >
         <svg
           className="h-6 w-6 text-white"

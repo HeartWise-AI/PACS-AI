@@ -291,7 +291,7 @@
    "version": 1
   },
   "studyInstanceUID": "2.25.4242",
-  "renderedAt": "0001-01-01T00:00:00Z",
+  "renderedAt": "2026-12-24T12:00:00Z",
   "sections": [
    {
     "id": "procedure",
@@ -338,15 +338,15 @@
        "en": "Left main"
       },
       "text": {
-       "fr": "tronc commun significatif ~50 %",
-       "en": "left main significant ~50%"
+       "fr": "sévère ~50 %",
+       "en": "severe ~50%"
       },
       "state": "written",
       "source": {
        "kind": "model",
        "element": "deepcoro-jepa.vessel.left-main",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA"
       },
       "sources": [
@@ -354,7 +354,7 @@
         "kind": "model",
         "element": "deepcoro-jepa.vessel.left-main",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA"
        }
       ]
@@ -366,15 +366,15 @@
        "en": "LAD"
       },
       "text": {
-       "fr": "IVA proximale sévère ~80 %, puis IVA moyenne légère ~40 %",
-       "en": "prox LAD severe ~80%, then mid LAD mild ~40%"
+       "fr": "proximale sévère ~80 %, puis moyenne légère à modérée ~40 %",
+       "en": "prox severe ~80%, then mid mild to moderate ~40%"
       },
       "state": "written",
       "source": {
        "kind": "model",
        "element": "deepcoro-jepa.vessel.lad",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA"
       },
       "sources": [
@@ -382,7 +382,7 @@
         "kind": "model",
         "element": "deepcoro-jepa.vessel.lad",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA"
        }
       ]
@@ -394,15 +394,15 @@
        "en": "LCx"
       },
       "text": {
-       "fr": "Cx moyenne sévère ~80 % ; OM1 légère ~40 %",
-       "en": "mid LCx severe ~80%; OM1 mild ~40%"
+       "fr": "moyenne sévère ~80 % ; OM1 légère à modérée ~40 %",
+       "en": "mid severe ~80%; OM1 mild to moderate ~40%"
       },
       "state": "written",
       "source": {
        "kind": "model",
        "element": "deepcoro-jepa.vessel.lcx",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA"
       },
       "sources": [
@@ -410,7 +410,7 @@
         "kind": "model",
         "element": "deepcoro-jepa.vessel.lcx",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA"
        }
       ]
@@ -422,15 +422,15 @@
        "en": "RCA"
       },
       "text": {
-       "fr": "CD moyenne critique ~90 % ; atteinte légère ailleurs",
-       "en": "mid RCA critical ~90%; mild disease elsewhere"
+       "fr": "moyenne critique ~90 % ; atteinte légère ailleurs",
+       "en": "mid critical ~90%; mild disease elsewhere"
       },
       "state": "written",
       "source": {
        "kind": "model",
        "element": "deepcoro-jepa.vessel.rca",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA"
       },
       "sources": [
@@ -438,7 +438,7 @@
         "kind": "model",
         "element": "deepcoro-jepa.vessel.rca",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA"
        }
       ]
@@ -450,24 +450,32 @@
        "en": "Dominance"
       },
       "text": {
-       "fr": "droite (classificateur d'angiographie, 7 injections sur 8)",
-       "en": "right (angiogram classifier, 7 of 8 runs)"
+       "fr": "droite",
+       "en": "right"
       },
       "state": "written",
       "source": {
        "kind": "model",
        "element": "deepcoro-jepa.dominance",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
-       "jobId": "invented-DeepCORO-JEPA"
+       "modelVersion": "2.2.10",
+       "jobId": "invented-DeepCORO-JEPA",
+       "provenance": {
+        "fr": "classificateur d'angiographie, 7 injections sur 8",
+        "en": "angiogram classifier, 7 of 8 runs"
+       }
       },
       "sources": [
        {
         "kind": "model",
         "element": "deepcoro-jepa.dominance",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
-        "jobId": "invented-DeepCORO-JEPA"
+        "modelVersion": "2.2.10",
+        "jobId": "invented-DeepCORO-JEPA",
+        "provenance": {
+         "fr": "classificateur d'angiographie, 7 injections sur 8",
+         "en": "angiogram classifier, 7 of 8 runs"
+        }
        }
       ]
      },
@@ -487,7 +495,7 @@
        "kind": "model",
        "element": "deepcoro-jepa.lad.physiology",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA"
       },
       "sources": [
@@ -495,7 +503,7 @@
         "kind": "model",
         "element": "deepcoro-jepa.lad.physiology",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA"
        }
       ],
@@ -526,11 +534,11 @@
        "kind": "rule",
        "element": "diseased_vessel_count",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA",
        "rule": {
-        "fr": "Vaisseau atteint : au moins un segment sévère (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
-        "en": "Diseased vessel: at least one segment severe (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+        "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 45 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+        "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 45% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
        },
        "derivedFrom": [
         "deepcoro-jepa.vessel.left-main",
@@ -544,11 +552,11 @@
         "kind": "rule",
         "element": "diseased_vessel_count",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA",
         "rule": {
-         "fr": "Vaisseau atteint : au moins un segment sévère (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
-         "en": "Diseased vessel: at least one segment severe (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+         "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 45 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+         "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 45% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
         },
         "derivedFrom": [
          "deepcoro-jepa.vessel.left-main",
@@ -562,19 +570,19 @@
      {
       "id": "conclusion.2",
       "label": {
-       "fr": "Score SYNTAX estimé",
-       "en": "Estimated SYNTAX score"
+       "fr": "Score SYNTAX estimé (gauche + droite)",
+       "en": "Estimated SYNTAX score (left + right)"
       },
       "text": {
-       "fr": "élevé (≥ 33)",
-       "en": "high (≥ 33)"
+       "fr": "élevé (≥ 33) ; dépistage d'un score de 23 ou plus : positif (seuil 16,98). Cette somme n'a pas été évaluée par rapport au score de référence",
+       "en": "high (≥ 33); screening for a score of 23 or more: positive (cut-off 16.98). This sum has not been evaluated against the reference score"
       },
       "state": "written",
       "source": {
        "kind": "model",
        "element": "deepcoro-syntax.band",
        "modelName": "DeepCORO-SYNTAX",
-       "modelVersion": "6.0.6",
+       "modelVersion": "6.0.7",
        "jobId": "invented-DeepCORO-SYNTAX"
       },
       "sources": [
@@ -582,7 +590,7 @@
         "kind": "model",
         "element": "deepcoro-syntax.band",
         "modelName": "DeepCORO-SYNTAX",
-        "modelVersion": "6.0.6",
+        "modelVersion": "6.0.7",
         "jobId": "invented-DeepCORO-SYNTAX"
        }
       ]
@@ -598,6 +606,10 @@
     "sentences": [
      {
       "id": "recommendation.1",
+      "label": {
+       "fr": "Recommandation",
+       "en": "Recommendation"
+      },
       "text": {
        "fr": "à préciser",
        "en": "to be specified"
@@ -612,14 +624,14 @@
         "kind": "question",
         "question": "treatment"
        }
-      ],
-      "label": {
-       "fr": "Recommandation",
-       "en": "Recommendation"
-      }
+      ]
      },
      {
       "id": "recommendation.2",
+      "label": {
+       "fr": "Traitement antiplaquettaire",
+       "en": "Antiplatelet treatment"
+      },
       "text": {
        "fr": "à préciser",
        "en": "to be specified"
@@ -634,11 +646,7 @@
         "kind": "question",
         "question": "antiplatelet"
        }
-      ],
-      "label": {
-       "fr": "Traitement antiplaquettaire",
-       "en": "Antiplatelet treatment"
-      }
+      ]
      }
     ]
    }
@@ -785,7 +793,7 @@
    "version": 1
   },
   "studyInstanceUID": "2.25.4242",
-  "renderedAt": "0001-01-01T00:00:00Z",
+  "renderedAt": "2026-12-24T12:00:00Z",
   "sections": [
    {
     "id": "procedure",
@@ -832,15 +840,15 @@
        "en": "Left main"
       },
       "text": {
-       "fr": "tronc commun significatif ~50 %",
-       "en": "left main significant ~50%"
+       "fr": "sévère ~50 %",
+       "en": "severe ~50%"
       },
       "state": "written",
       "source": {
        "kind": "model",
        "element": "deepcoro-jepa.vessel.left-main",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA"
       },
       "sources": [
@@ -848,7 +856,7 @@
         "kind": "model",
         "element": "deepcoro-jepa.vessel.left-main",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA"
        }
       ]
@@ -860,15 +868,15 @@
        "en": "LAD"
       },
       "text": {
-       "fr": "IVA proximale sévère ~80 %, puis IVA moyenne légère ~40 %",
-       "en": "prox LAD severe ~80%, then mid LAD mild ~40%"
+       "fr": "proximale sévère ~80 %, puis moyenne légère à modérée ~40 %",
+       "en": "prox severe ~80%, then mid mild to moderate ~40%"
       },
       "state": "written",
       "source": {
        "kind": "model",
        "element": "deepcoro-jepa.vessel.lad",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA"
       },
       "sources": [
@@ -876,7 +884,7 @@
         "kind": "model",
         "element": "deepcoro-jepa.vessel.lad",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA"
        }
       ]
@@ -888,15 +896,15 @@
        "en": "LCx"
       },
       "text": {
-       "fr": "Cx moyenne sévère ~80 % ; OM1 légère ~40 %",
-       "en": "mid LCx severe ~80%; OM1 mild ~40%"
+       "fr": "moyenne sévère ~80 % ; OM1 légère à modérée ~40 %",
+       "en": "mid severe ~80%; OM1 mild to moderate ~40%"
       },
       "state": "written",
       "source": {
        "kind": "model",
        "element": "deepcoro-jepa.vessel.lcx",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA"
       },
       "sources": [
@@ -904,7 +912,7 @@
         "kind": "model",
         "element": "deepcoro-jepa.vessel.lcx",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA"
        }
       ]
@@ -916,15 +924,15 @@
        "en": "RCA"
       },
       "text": {
-       "fr": "CD moyenne critique ~90 % ; atteinte légère ailleurs",
-       "en": "mid RCA critical ~90%; mild disease elsewhere"
+       "fr": "moyenne critique ~90 % ; atteinte légère ailleurs",
+       "en": "mid critical ~90%; mild disease elsewhere"
       },
       "state": "written",
       "source": {
        "kind": "model",
        "element": "deepcoro-jepa.vessel.rca",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA"
       },
       "sources": [
@@ -932,7 +940,7 @@
         "kind": "model",
         "element": "deepcoro-jepa.vessel.rca",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA"
        }
       ]
@@ -944,24 +952,32 @@
        "en": "Dominance"
       },
       "text": {
-       "fr": "droite (classificateur d'angiographie, 7 injections sur 8)",
-       "en": "right (angiogram classifier, 7 of 8 runs)"
+       "fr": "droite",
+       "en": "right"
       },
       "state": "written",
       "source": {
        "kind": "model",
        "element": "deepcoro-jepa.dominance",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
-       "jobId": "invented-DeepCORO-JEPA"
+       "modelVersion": "2.2.10",
+       "jobId": "invented-DeepCORO-JEPA",
+       "provenance": {
+        "fr": "classificateur d'angiographie, 7 injections sur 8",
+        "en": "angiogram classifier, 7 of 8 runs"
+       }
       },
       "sources": [
        {
         "kind": "model",
         "element": "deepcoro-jepa.dominance",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
-        "jobId": "invented-DeepCORO-JEPA"
+        "modelVersion": "2.2.10",
+        "jobId": "invented-DeepCORO-JEPA",
+        "provenance": {
+         "fr": "classificateur d'angiographie, 7 injections sur 8",
+         "en": "angiogram classifier, 7 of 8 runs"
+        }
        }
       ]
      },
@@ -981,7 +997,7 @@
        "kind": "model",
        "element": "deepcoro-jepa.lad.physiology",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA"
       },
       "sources": [
@@ -989,7 +1005,7 @@
         "kind": "model",
         "element": "deepcoro-jepa.lad.physiology",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA"
        }
       ],
@@ -1020,11 +1036,11 @@
        "kind": "rule",
        "element": "diseased_vessel_count",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA",
        "rule": {
-        "fr": "Vaisseau atteint : au moins un segment sévère (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
-        "en": "Diseased vessel: at least one segment severe (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+        "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 45 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+        "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 45% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
        },
        "derivedFrom": [
         "deepcoro-jepa.vessel.left-main",
@@ -1038,11 +1054,11 @@
         "kind": "rule",
         "element": "diseased_vessel_count",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA",
         "rule": {
-         "fr": "Vaisseau atteint : au moins un segment sévère (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
-         "en": "Diseased vessel: at least one segment severe (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+         "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 45 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+         "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 45% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
         },
         "derivedFrom": [
          "deepcoro-jepa.vessel.left-main",
@@ -1056,19 +1072,19 @@
      {
       "id": "conclusion.2",
       "label": {
-       "fr": "Score SYNTAX estimé",
-       "en": "Estimated SYNTAX score"
+       "fr": "Score SYNTAX estimé (gauche + droite)",
+       "en": "Estimated SYNTAX score (left + right)"
       },
       "text": {
-       "fr": "élevé (≥ 33)",
-       "en": "high (≥ 33)"
+       "fr": "élevé (≥ 33) ; dépistage d'un score de 23 ou plus : positif (seuil 16,98). Cette somme n'a pas été évaluée par rapport au score de référence",
+       "en": "high (≥ 33); screening for a score of 23 or more: positive (cut-off 16.98). This sum has not been evaluated against the reference score"
       },
       "state": "written",
       "source": {
        "kind": "model",
        "element": "deepcoro-syntax.band",
        "modelName": "DeepCORO-SYNTAX",
-       "modelVersion": "6.0.6",
+       "modelVersion": "6.0.7",
        "jobId": "invented-DeepCORO-SYNTAX"
       },
       "sources": [
@@ -1076,7 +1092,7 @@
         "kind": "model",
         "element": "deepcoro-syntax.band",
         "modelName": "DeepCORO-SYNTAX",
-        "modelVersion": "6.0.6",
+        "modelVersion": "6.0.7",
         "jobId": "invented-DeepCORO-SYNTAX"
        }
       ]
@@ -1143,7 +1159,7 @@
    "version": 1
   },
   "studyInstanceUID": "2.25.4242",
-  "renderedAt": "0001-01-01T00:00:00Z",
+  "renderedAt": "2026-12-24T12:00:00Z",
   "sections": [
    {
     "id": "procedure",
@@ -1198,7 +1214,7 @@
        "kind": "model",
        "element": "deepcoro-jepa.vessel.left-main",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA"
       },
       "sources": [
@@ -1206,7 +1222,7 @@
         "kind": "model",
         "element": "deepcoro-jepa.vessel.left-main",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA"
        }
       ]
@@ -1218,15 +1234,15 @@
        "en": "LAD"
       },
       "text": {
-       "fr": "IVA moyenne sévère ~90 % ; atteinte légère ailleurs",
-       "en": "mid LAD severe ~90%; mild disease elsewhere"
+       "fr": "moyenne sévère ~85 % ; atteinte légère ailleurs",
+       "en": "mid severe ~85%; mild disease elsewhere"
       },
       "state": "written",
       "source": {
        "kind": "model",
        "element": "deepcoro-jepa.vessel.lad",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA"
       },
       "sources": [
@@ -1234,7 +1250,7 @@
         "kind": "model",
         "element": "deepcoro-jepa.vessel.lad",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA"
        }
       ]
@@ -1254,7 +1270,7 @@
        "kind": "model",
        "element": "deepcoro-jepa.vessel.lcx",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA"
       },
       "sources": [
@@ -1262,7 +1278,7 @@
         "kind": "model",
         "element": "deepcoro-jepa.vessel.lcx",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA"
        }
       ]
@@ -1282,7 +1298,7 @@
        "kind": "model",
        "element": "deepcoro-jepa.vessel.rca",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA"
       },
       "sources": [
@@ -1290,7 +1306,7 @@
         "kind": "model",
         "element": "deepcoro-jepa.vessel.rca",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA"
        }
       ]
@@ -1302,24 +1318,32 @@
        "en": "Dominance"
       },
       "text": {
-       "fr": "droite (classificateur d'angiographie, 7 injections sur 8)",
-       "en": "right (angiogram classifier, 7 of 8 runs)"
+       "fr": "droite",
+       "en": "right"
       },
       "state": "written",
       "source": {
        "kind": "model",
        "element": "deepcoro-jepa.dominance",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
-       "jobId": "invented-DeepCORO-JEPA"
+       "modelVersion": "2.2.10",
+       "jobId": "invented-DeepCORO-JEPA",
+       "provenance": {
+        "fr": "classificateur d'angiographie, 7 injections sur 8",
+        "en": "angiogram classifier, 7 of 8 runs"
+       }
       },
       "sources": [
        {
         "kind": "model",
         "element": "deepcoro-jepa.dominance",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
-        "jobId": "invented-DeepCORO-JEPA"
+        "modelVersion": "2.2.10",
+        "jobId": "invented-DeepCORO-JEPA",
+        "provenance": {
+         "fr": "classificateur d'angiographie, 7 injections sur 8",
+         "en": "angiogram classifier, 7 of 8 runs"
+        }
        }
       ]
      },
@@ -1339,7 +1363,7 @@
        "kind": "model",
        "element": "deepcoro-jepa.lad.physiology",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA"
       },
       "sources": [
@@ -1347,7 +1371,7 @@
         "kind": "model",
         "element": "deepcoro-jepa.lad.physiology",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA"
        }
       ]
@@ -1372,11 +1396,11 @@
        "kind": "rule",
        "element": "diseased_vessel_count",
        "modelName": "DeepCORO-JEPA",
-       "modelVersion": "2.2.8",
+       "modelVersion": "2.2.10",
        "jobId": "invented-DeepCORO-JEPA",
        "rule": {
-        "fr": "Vaisseau atteint : au moins un segment sévère (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
-        "en": "Diseased vessel: at least one segment severe (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+        "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 45 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+        "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 45% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
        },
        "derivedFrom": [
         "deepcoro-jepa.vessel.left-main",
@@ -1390,11 +1414,11 @@
         "kind": "rule",
         "element": "diseased_vessel_count",
         "modelName": "DeepCORO-JEPA",
-        "modelVersion": "2.2.8",
+        "modelVersion": "2.2.10",
         "jobId": "invented-DeepCORO-JEPA",
         "rule": {
-         "fr": "Vaisseau atteint : au moins un segment sévère (70 % ou plus ; tronc commun 50 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
-         "en": "Diseased vessel: at least one segment severe (70% or more; left main 50% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
+         "fr": "Vaisseau atteint : au moins un segment sévère ou critique (70 % ou plus ; tronc commun 45 % ou plus) ou occlus, branches comprises, parmi IVA, Cx et CD. Un tronc commun atteint compte comme IVA et Cx, et il est toujours nommé.",
+         "en": "Diseased vessel: at least one segment severe or critical (70% or more; left main 45% or more) or occluded, branches included, among LAD, LCx and RCA. A diseased left main counts as LAD and LCx, and is always named."
         },
         "derivedFrom": [
          "deepcoro-jepa.vessel.left-main",
@@ -1408,19 +1432,19 @@
      {
       "id": "conclusion.2",
       "label": {
-       "fr": "Score SYNTAX estimé",
-       "en": "Estimated SYNTAX score"
+       "fr": "Score SYNTAX estimé (gauche + droite)",
+       "en": "Estimated SYNTAX score (left + right)"
       },
       "text": {
-       "fr": "faible (1 à 22)",
-       "en": "low (1-22)"
+       "fr": "faible (1 à 22). Cette somme n'a pas été évaluée par rapport au score de référence",
+       "en": "low (1-22). This sum has not been evaluated against the reference score"
       },
       "state": "written",
       "source": {
        "kind": "model",
        "element": "deepcoro-syntax.band",
        "modelName": "DeepCORO-SYNTAX",
-       "modelVersion": "6.0.6",
+       "modelVersion": "6.0.7",
        "jobId": "invented-DeepCORO-SYNTAX"
       },
       "sources": [
@@ -1428,7 +1452,7 @@
         "kind": "model",
         "element": "deepcoro-syntax.band",
         "modelName": "DeepCORO-SYNTAX",
-        "modelVersion": "6.0.6",
+        "modelVersion": "6.0.7",
         "jobId": "invented-DeepCORO-SYNTAX"
        }
       ]
@@ -1445,8 +1469,8 @@
      {
       "id": "recommendation.1",
       "text": {
-       "fr": "Pontage (PAC), à discuter en Heart Team",
-       "en": "CABG, for Heart Team discussion"
+       "fr": "Intervention coronarienne percutanée (ICP)",
+       "en": "Percutaneous coronary intervention (PCI)"
       },
       "state": "written",
       "source": {
@@ -1463,8 +1487,8 @@
      {
       "id": "recommendation.2",
       "text": {
-       "fr": "AAS seul en attendant",
-       "en": "ASA alone for now"
+       "fr": "AAS et clopidogrel",
+       "en": "ASA and clopidogrel"
       },
       "state": "written",
       "source": {

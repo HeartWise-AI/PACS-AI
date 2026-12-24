@@ -46,7 +46,7 @@ export const InputArea: React.FC<InputAreaProps> = ({
   onHeld,
   onDotPhrase,
 }) => {
-  const { t } = useTranslation();
+  const { t } = useTranslation('ChatBox');
   const [inputValue, setInputValue] = useState('');
   const [held, setHeld] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -128,14 +128,12 @@ export const InputArea: React.FC<InputAreaProps> = ({
 
   const getPlaceholder = () => {
     if (isProcessing) {
-      return t('Processing...');
+      return t('ChatInputBusy');
     }
     if (!threadId) {
-      return threadCreationPending
-        ? t('Initializing chat...')
-        : t('Error initializing chat. Please retry.');
+      return threadCreationPending ? t('ChatStarting') : t('ChatStartFailedRetry');
     }
-    return placeholder || t('Type your message...');
+    return placeholder || t('ChatInput');
   };
 
   return (
@@ -202,7 +200,7 @@ export const InputArea: React.FC<InputAreaProps> = ({
                 'aria-activedescendant': optionId(phrases.active),
               }
             : {})}
-          aria-label={t('Type your message...')}
+          aria-label={t('ChatInput')}
           data-cy="chat-input"
           placeholder={getPlaceholder()}
           className="block w-full resize-none overflow-y-auto rounded-2xl bg-[#333633] py-2 px-4 pr-10 text-sm leading-5 text-white focus:outline-none"
@@ -215,7 +213,7 @@ export const InputArea: React.FC<InputAreaProps> = ({
           disabled={!canSend}
           // keep the keyboard focus in the text field when the button is clicked
           onMouseDown={e => e.preventDefault()}
-          aria-label={t('Send')}
+          aria-label={t('ChatInputSend')}
           className={`absolute right-2 top-1/2 -translate-y-1/2 transform rounded-full p-1 ${
             canSend ? 'opacity-100 hover:bg-[#444844]' : 'cursor-not-allowed opacity-50'
           }`}

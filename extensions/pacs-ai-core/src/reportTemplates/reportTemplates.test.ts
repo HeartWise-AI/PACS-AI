@@ -3,7 +3,7 @@ import fr from '../locales/fr/ReportTemplates.json';
 import Api from '../pacsAPIAxios';
 import repository from '../api/reportTemplatesRepository';
 import { reportTemplatesEnabled } from './flag';
-import { carryEdits, plainReport, splitLabel, withoutLabel } from './reportText';
+import { carryEdits, labelled, plainReport, splitLabel, withoutLabel } from './reportText';
 import type { FilledReport } from './types';
 
 jest.mock('../pacsAPIAxios', () => ({ __esModule: true, default: jest.fn() }));
@@ -54,6 +54,27 @@ describe('report templates', () => {
     });
   });
 
+  it('print the short text of the registry beside the label', () => {
+    const sentence = {
+      fr: 'IVA : IVA moyenne modérée ~60 % (signalée par le modèle, à vérifier).',
+      en: 'LAD: mid LAD moderate ~60% (flagged by the model, to verify).',
+    };
+    const shortText = {
+      fr: 'moyenne modérée ~60 % (signalée par le modèle, à vérifier)',
+      en: 'mid moderate ~60% (flagged by the model, to verify)',
+    };
+    expect(labelled({ sentence, shortText }, 'en')).toEqual({ label: 'LAD', text: shortText.en });
+    // An older registry has none.
+    expect(labelled({ sentence }, 'fr')).toEqual({ label: 'IVA', text: shortText.fr });
+    expect(labelled({ sentence, shortText: null }, 'en').text).toContain('mid LAD moderate');
+    // Without a label beside it, the short text would not say of which vessel.
+    const unnamed = { fr: 'IVA moyenne modérée.', en: 'Mid LAD moderate.' };
+    expect(labelled({ sentence: unnamed, shortText }, 'fr')).toEqual({
+      label: '',
+      text: 'IVA moyenne modérée',
+    });
+  });
+
   it('do not say the name of a vessel twice', () => {
     for (const [label, text, expected] of [
       [
@@ -61,7 +82,7 @@ describe('report templates', () => {
         'IVA proximale sévère ~80 %, puis IVA moyenne légère ~40 %',
         'proximale sévère ~80 %, puis moyenne légère ~40 %',
       ],
-      ['Tronc commun', 'tronc commun significatif ~50 %', 'significatif ~50 %'],
+      ['Tronc commun', 'tronc commun sévère ~50 %', 'sévère ~50 %'],
       [
         'Cx',
         'Cx moyenne sévère ~80 % ; OM1 légère ~40 %',
