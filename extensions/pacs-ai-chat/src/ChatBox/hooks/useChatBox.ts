@@ -208,14 +208,27 @@ async function postMessage(request: ChatRequest, current: () => boolean) {
 }
 
 // A restored chat whose last message has no answer: its turn may still run in the chat
-// backend (page reloaded meanwhile). GET .../chat/progress tells. The turn ends there
-// shortly before its answer is stored, and "idle" can also mean "just stored", so the
-// stored chat is then read a few times. The turn state is lost when the backend restarts.
+// backend (page reloaded meanwhile). GET .../chat/progress tells, and says "done" for 15 s
+// after the turn, which ends shortly before its answer is stored: the stored chat is then
+// read a few times.
 export const ANSWER_READ_DELAYS_MS = [1000, 2000, 3000, 4000, 5000];
-// Without a turn state (older backend, progress failing): the stored chat alone is read.
-export const ANSWER_BLIND_DELAYS_MS = [3000, 6000, 12000, 24000, 45000, 45000, 45000];
+// "idle" from the start: no turn ran lately (an old question, or the backend restarted).
+export const ANSWER_IDLE_DELAYS_MS = [2000];
+// Without a turn state, or while the stored chat cannot be read: tried again, the last
+// delay repeated, for as long as a turn may last (cardio-agent CHAT_TURN_TIMEOUT_SECONDS,
+// 480 s) and a minute more.
+export const ANSWER_BLIND_DELAYS_MS = [3000, 6000, 12000, 24000, 45000];
+export const ANSWER_BLIND_MAX_MS = 9 * 60 * 1000;
 // The chat backend forgets a turn 15 minutes after it started.
 export const ANSWER_WAIT_MAX_MS = 15 * 60 * 1000;
+
+/** Delay between two looks at a running turn: every second at first, then less often. */
+export function turnPollDelay(waitedMs: number): number {
+  if (waitedMs < 30_000) {
+    return PROGRESS_POLL_INTERVAL_MS;
+  }
+  return waitedMs < 120_000 ? 2000 : 5000;
+}
 
 /** The last question of a restored chat, stored without an answer. */
 export interface UnansweredQuestion {
@@ -224,6 +237,8 @@ export interface UnansweredQuestion {
   // waiting: followed until its answer is stored; checking: looked up once more before it is
   // sent again; expired: no answer came, "Try again" is offered.
   phase: 'waiting' | 'checking' | 'expired';
+  // The stored chat could not be read: whether the answer came is not known.
+  unreadable?: boolean;
 }
 
 // Earlier threads listed for the open study.
@@ -295,7 +310,7 @@ interface UseChatBoxReturn {
   // The question of the restored chat that has no answer yet, null when there is none.
   unanswered: UnansweredQuestion | null;
   // "Try again" on that question: true when it must be sent again, false when its
-  // answer has come meanwhile or is still being written.
+  // answer has come meanwhile, is still being written, or cannot be looked up.
   retryUnanswered: () => Promise<boolean>;
 }
 
@@ -884,15 +899,21 @@ export function useChatBox(
 
   /** Shows the answer to an unanswered question if it is stored by now. */
   const showStoredAnswer = useCallback(
-    async (target: UnansweredQuestion, current: () => boolean): Promise<boolean> => {
+    async (
+      target: UnansweredQuestion,
+      current: () => boolean
+    ): Promise<'shown' | 'missing' | 'unreadable'> => {
       const storedChat = await readStoredChat(target.threadId);
-      const answer = storedChat && answerTo(storedChat.messages, target.question.id);
+      if (!storedChat) {
+        return 'unreadable';
+      }
+      const answer = answerTo(storedChat.messages, target.question.id);
       if (!answer || !current()) {
-        return false;
+        return 'missing';
       }
       setUnanswered(null);
       onAnswerRef.current?.(target.question, answer);
-      return true;
+      return 'shown';
     },
     []
   );
@@ -911,25 +932,47 @@ export function useChatBox(
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const since = Date.now();
+    let turnSeen = false;
     let idleReads = 0;
     let blindReads = 0;
+    let blindSince = 0;
     const check = async () => {
       const turn = await readTurn(unanswered.threadId);
       if (!live) {
         return;
       }
-      let delay: number | undefined = PROGRESS_POLL_INTERVAL_MS;
+      let delay: number | undefined;
+      let unreadable = false;
       if (turn?.active) {
+        turnSeen = true;
         idleReads = 0;
+        blindReads = 0;
         setProgress(toActivity(turn) || null);
+        delay = turnPollDelay(Date.now() - since);
       } else {
-        if ((await showStoredAnswer(unanswered, () => live)) || !live) {
+        const result = await showStoredAnswer(unanswered, () => live);
+        if (!live || result === 'shown') {
           return;
         }
-        delay = turn ? ANSWER_READ_DELAYS_MS[idleReads++] : ANSWER_BLIND_DELAYS_MS[blindReads++];
+        unreadable = result === 'unreadable';
+        if (turn && turn.status !== 'idle') {
+          turnSeen = true;
+        }
+        if (turn && !unreadable) {
+          blindReads = 0;
+          delay = (turnSeen ? ANSWER_READ_DELAYS_MS : ANSWER_IDLE_DELAYS_MS)[idleReads++];
+        } else {
+          if (blindReads === 0) {
+            blindSince = Date.now();
+          }
+          if (Date.now() - blindSince < ANSWER_BLIND_MAX_MS) {
+            const step = Math.min(blindReads++, ANSWER_BLIND_DELAYS_MS.length - 1);
+            delay = ANSWER_BLIND_DELAYS_MS[step];
+          }
+        }
       }
       if (delay === undefined || Date.now() - since > ANSWER_WAIT_MAX_MS) {
-        setUnanswered({ ...unanswered, phase: 'expired' });
+        setUnanswered({ ...unanswered, phase: 'expired', unreadable });
         return;
       }
       timer = setTimeout(check, delay);
@@ -959,7 +1002,13 @@ export function useChatBox(
       setUnanswered({ ...target, phase: 'waiting' });
       return false;
     }
-    if ((await showStoredAnswer(target, current)) || !current()) {
+    const result = await showStoredAnswer(target, current);
+    if (!current() || result === 'shown') {
+      return false;
+    }
+    if (result === 'unreadable') {
+      // The answer may be stored: asking again could answer twice.
+      setUnanswered({ ...target, unreadable: true });
       return false;
     }
     setUnanswered(null);

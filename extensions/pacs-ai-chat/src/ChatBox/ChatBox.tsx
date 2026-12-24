@@ -59,12 +59,14 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   // An answer stored after the chat was restored goes right after its question.
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
+  const [lateAnswerId, setLateAnswerId] = useState<string | null>(null);
   const handleAnswer = useCallback(
     (question: Message, answer: Message) => {
       const current = messagesRef.current;
       const at = current.findIndex(message => message.id === question.id);
       if (at >= 0 && !current.some(message => message.id === answer.id)) {
         onMessagesChange([...current.slice(0, at + 1), answer, ...current.slice(at + 1)]);
+        setLateAnswerId(answer.id);
       }
     },
     [onMessagesChange]
@@ -299,7 +301,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     if (!unanswered || at < 0 || chat.isProcessing) {
       return messages;
     }
-    const { question, phase } = unanswered;
+    const { question, phase, unreadable } = unanswered;
     const expired = phase === 'expired';
     if (expired && messages.slice(at + 1).some(message => !message.reportId)) {
       return messages; // the chat went on without that answer
@@ -309,7 +311,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       sender: 'assistant',
       ...(expired
         ? {
-            text: t('AnswerNotReceived'),
+            text: t(unreadable ? 'AnswerUnknown' : 'AnswerNotReceived'),
             timestamp: new Date(),
             status: 'error' as const,
             retryText: question.text,
@@ -324,8 +326,18 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     return [...messages.slice(0, at + 1), status, ...messages.slice(at + 1)];
   }, [messages, unanswered, turnStartedAt, chat.isProcessing, t]);
 
-  const send =
-    chat.isProcessing || chat.historyLoading || !chat.threadId ? undefined : handleSubmit;
+  // For screen readers: the answer came, or none did.
+  const noAnswer = shownMessages.find(
+    message => message.id === `${unanswered?.question.id}-unanswered` && !message.isThinking
+  );
+  const lateAnswerShown = messages.some(message => message.id === lateAnswerId);
+  const announcement = noAnswer ? noAnswer.text : lateAnswerShown ? t('AnswerArrived') : '';
+
+  // While "Try again" looks for the answer, a typed message waits: it would be mixed up with
+  // the answer found or the question sent again.
+  const busy =
+    chat.isProcessing || chat.historyLoading || !chat.threadId || unanswered?.phase === 'checking';
+  const send = busy ? undefined : handleSubmit;
 
   const focusInput = () =>
     chatboxRef.current?.querySelector<HTMLElement>('[data-cy="chat-input"]')?.focus();
@@ -568,9 +580,18 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             renderReport={renderReport}
           />
 
+          <div
+            className="sr-only"
+            role="status"
+            aria-live="polite"
+            data-cy="chat-announcement"
+          >
+            {announcement}
+          </div>
+
           <InputArea
             onSubmit={handleSubmit}
-            disabled={chat.isProcessing || chat.historyLoading || !chat.threadId}
+            disabled={busy}
             isProcessing={chat.isProcessing}
             threadId={chat.threadId}
             threadCreationPending={chat.threadCreationPending}
@@ -580,6 +601,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
               reportTemplatesEnabled() &&
               !chat.isProcessing &&
               !chat.historyLoading &&
+              unanswered?.phase !== 'checking' &&
               !lastQuestion(messages)?.open
                 ? startReport
                 : undefined

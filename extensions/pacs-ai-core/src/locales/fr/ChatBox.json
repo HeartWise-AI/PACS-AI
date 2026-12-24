@@ -97,6 +97,8 @@
   "RetryQuestion": "Réessayer",
   "AnswerStillWriting": "La réponse précédente de cette conversation est encore en cours d'écriture. Attendez-la ou commencez une nouvelle conversation.",
   "AnswerNotReceived": "Aucune réponse n'a été reçue pour ce message : elle a probablement été interrompue. Réessayez.",
+  "AnswerUnknown": "La conversation n'a pas pu être lue : on ne sait pas si la réponse est arrivée. Rien n'a été renvoyé. Réessayez.",
+  "AnswerArrived": "La réponse est arrivée.",
   "QuestionTitle": "Questions pour vous",
   "QuestionOther": "Autre…",
   "QuestionOtherAnswer": "Autre : {{value}}",

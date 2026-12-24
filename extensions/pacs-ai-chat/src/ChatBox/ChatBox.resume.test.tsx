@@ -93,7 +93,13 @@ const openChat = async () => {
 };
 const input = () => document.querySelector('[data-cy="chat-input"]') as HTMLTextAreaElement;
 const thinking = () => document.querySelectorAll('.thinking-dot').length > 0;
-const page = () => document.body.textContent as string;
+const announced = () => document.querySelector('[data-cy="chat-announcement"]')?.textContent;
+// What is on screen, without the text for screen readers only.
+const page = () => {
+  const body = document.body.cloneNode(true) as HTMLElement;
+  body.querySelector('[data-cy="chat-announcement"]')?.remove();
+  return body.textContent as string;
+};
 const times = (text: string) => page().split(text).length - 1;
 const press = async (name: string) => {
   await act(async () => {
@@ -170,7 +176,7 @@ describe('a chat restored while its last answer is being written', () => {
 
     // "done" comes before the answer is stored.
     turn = DONE;
-    await pass(1000);
+    await pass(2000);
     expect(thinking()).toBe(true);
     stored = [QUESTION, ANSWER];
     await pass(3000);
@@ -271,7 +277,10 @@ describe('a chat restored while its last answer is being written', () => {
     await pass(21_000); // 3 s, 6 s, 12 s
     expect(reads()).toBe(start + 3);
     expect(thinking()).toBe(true);
-    await pass(180_000);
+    // A turn may last 8 minutes.
+    await pass(479_000);
+    expect(thinking()).toBe(true);
+    await pass(120_000);
     expect(page()).toContain(EN.AnswerNotReceived);
     expect(input().getAttribute('aria-disabled')).toBeNull();
   });
@@ -380,5 +389,171 @@ describe('a chat restored while its last answer is being written', () => {
     await pass(30_000);
     expect(polls()).toBe(0);
     expect(thinking()).toBe(false);
+  });
+
+  it('goes on when polls fail now and then during a long turn', async () => {
+    let n = 0;
+    const answers = repository.GetChatProgress.getMockImplementation() as any;
+    repository.GetChatProgress.mockImplementation(async request => {
+      n += 1;
+      if (n % 5 === 0) {
+        throw { status: 502 };
+      }
+      return answers(request);
+    });
+    await openChat();
+    await pass(460_000);
+    expect(n).toBeGreaterThan(50);
+    expect(page()).not.toContain(EN.AnswerNotReceived);
+    turn = DONE;
+    stored = [QUESTION, ANSWER];
+    await pass(10_000);
+    expect(times('Invented first answer')).toBe(1);
+  });
+
+  it('shows the answer of a long turn whose progress was never available', async () => {
+    turn = 'unavailable';
+    await openChat();
+    await pass(470_000);
+    stored = [QUESTION, ANSWER];
+    await pass(45_000);
+    expect(times('Invented first answer')).toBe(1);
+  });
+
+  it('asks less often as the turn lasts, and never after 15 minutes', async () => {
+    await openChat();
+    await pass(29_500);
+    expect(polls()).toBe(30); // every second
+    await pass(60_000);
+    expect(polls()).toBeLessThanOrEqual(61); // every 2 s
+    const late = polls();
+    await pass(300_000);
+    expect(polls() - late).toBeLessThanOrEqual(80); // every 5 s in the end
+    await pass(600_000);
+    expect(page()).toContain(EN.AnswerNotReceived);
+    const last = polls();
+    await pass(600_000);
+    expect(polls()).toBe(last);
+  });
+
+  it('offers to try an old unanswered question again after 2 s', async () => {
+    turn = IDLE;
+    await openChat();
+    await pass(1900);
+    expect(thinking()).toBe(true);
+    await pass(100);
+    expect(page()).toContain(EN.AnswerNotReceived);
+    expect([polls(), reads()]).toEqual([2, 3]); // reads: the restore, now, 2 s later
+  });
+
+  describe('a message typed while "Try again" is still checking', () => {
+    let release: () => void;
+    beforeEach(async () => {
+      turn = IDLE;
+      await openChat();
+      await pass(3000);
+      repository.GetChatProgress.mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            release = () => resolve({ success: true, data: { ...IDLE, steps: [] } } as any);
+          })
+      );
+      let n = 0;
+      repository.CreateMessage.mockImplementation(async () => {
+        n += 1;
+        return {
+          success: true,
+          data: {
+            message: { role: 'assistant', content: `Sent answer ${n}` },
+            assistant_message_id: `s${n}`,
+          },
+        } as any;
+      });
+      await press(EN.RetryQuestion);
+      await type('Second question');
+      expect(repository.CreateMessage).not.toHaveBeenCalled();
+      expect(input().value).toBe('Second question');
+    });
+    const letGo = async () => {
+      await act(async () => release());
+      await pass(0);
+    };
+    const sent = () => repository.CreateMessage.mock.calls.map(([request]) => request.message);
+
+    it('waits, and the first answer stays on screen', async () => {
+      stored = [QUESTION, ANSWER];
+      await letGo();
+      expect(times('Invented first answer')).toBe(1);
+      await type('Second question');
+      expect(sent()).toEqual(['Second question']);
+      expect(times('Invented first answer')).toBe(1);
+      expect(times('Sent answer 1')).toBe(1);
+    });
+
+    it('waits, and the first question is sent again', async () => {
+      await letGo();
+      expect(sent()).toEqual(['First question']);
+      expect(input().value).toBe('Second question');
+      await type('Second question');
+      expect(sent()).toEqual(['First question', 'Second question']);
+      expect(times('Sent answer 1')).toBe(1);
+      expect(times('Sent answer 2')).toBe(1);
+    });
+  });
+
+  it.each(['en-US', 'fr', 'de', 'es', 'ar'])(
+    'does not ask twice when the stored chat cannot be read (%s)',
+    async locale => {
+      setTestLocale(locale);
+      const text = chatBoxLocales[locale];
+      turn = IDLE;
+      await openChat();
+      await pass(3000);
+      const reading = repository.GetChatThreadHistory.getMockImplementation() as any;
+      repository.GetChatThreadHistory.mockRejectedValue({ status: 502 });
+      stored = [QUESTION, ANSWER];
+      await press(text.RetryQuestion);
+      expect(repository.CreateMessage).not.toHaveBeenCalled();
+      expect(times(text.AnswerUnknown)).toBe(1);
+      expect(page()).not.toContain(text.AnswerNotReceived);
+      expect(input().getAttribute('aria-disabled')).toBeNull();
+
+      repository.GetChatThreadHistory.mockImplementation(reading);
+      await press(text.RetryQuestion);
+      expect(repository.CreateMessage).not.toHaveBeenCalled();
+      expect(times('Invented first answer')).toBe(1);
+    }
+  );
+
+  it('does not take unreadable history for "no answer" while waiting', async () => {
+    turn = IDLE;
+    await openChat();
+    const reading = repository.GetChatThreadHistory.getMockImplementation() as any;
+    repository.GetChatThreadHistory.mockRejectedValue({ status: 502 });
+    await pass(20_000);
+    expect(thinking()).toBe(true);
+    repository.GetChatThreadHistory.mockImplementation(reading);
+    stored = [QUESTION, ANSWER];
+    await pass(45_000);
+    expect(times('Invented first answer')).toBe(1);
+  });
+
+  it('tells screen readers that the answer came, or that none did', async () => {
+    const view = await openChat();
+    const region = document.querySelector('[data-cy="chat-announcement"]');
+    expect(region?.getAttribute('aria-live')).toBe('polite');
+    expect(announced()).toBe('');
+    turn = DONE;
+    stored = [QUESTION, ANSWER];
+    await pass(1000);
+    expect(document.querySelector('[data-cy="chat-announcement"]')).toBe(region);
+    expect(announced()).toBe(EN.AnswerArrived);
+    view.unmount();
+
+    turn = IDLE;
+    stored = [QUESTION];
+    await openChat();
+    await pass(3000);
+    expect(announced()).toBe(EN.AnswerNotReceived);
   });
 });
