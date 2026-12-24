@@ -119,25 +119,81 @@ export interface RestoredChat {
   feedback: Record<string, ChatFeedbackEntry>;
 }
 
-/** Whether the chat backend is writing an answer in the thread; false when it cannot tell. */
-async function turnRunning(threadId: string): Promise<boolean> {
+/** Whether the chat backend is writing an answer in the thread; null when it cannot tell. */
+async function turnRunning(threadId: string): Promise<boolean | null> {
   try {
     const response = await orchestratorRepository.GetChatProgress({ threadId });
     return !!response.data?.active;
   } catch (_error) {
-    return false;
+    return null;
   }
 }
 
-/** The stored chat when it holds a question card, else null. */
-async function storedQuestion(threadId: string): Promise<RestoredChat | null> {
+/** The stored chat, or null when it cannot be read. */
+async function readStoredChat(threadId: string): Promise<RestoredChat | null> {
   try {
     const { data } = await orchestratorRepository.GetChatThreadHistory({ threadId });
-    const messages = historyToMessages(data);
-    return lastQuestion(messages) ? { messages, feedback: historyToFeedback(data) } : null;
+    return { messages: historyToMessages(data), feedback: historyToFeedback(data) };
   } catch (_error) {
     return null;
   }
+}
+
+interface Refusal {
+  // The last question of the chat waits for a reply.
+  questionWaiting: boolean;
+  storedChat: RestoredChat | null;
+  // No answer is being written and the question looks answered: the refusal was
+  // for an answer that has just ended, or the turn of the reply failed.
+  unexplained: boolean;
+}
+
+/** Why the backend refused a message: the gateway has one code for both reasons. */
+async function explainRefusal(threadId: string): Promise<Refusal> {
+  const running = await turnRunning(threadId);
+  if (running) {
+    return { questionWaiting: false, storedChat: null, unexplained: false };
+  }
+  const storedChat = await readStoredChat(threadId);
+  const question = storedChat ? lastQuestion(storedChat.messages) : null;
+  return {
+    // The stored chat decides; when it cannot be read, the chat box uses the card it has.
+    questionWaiting: storedChat ? !!question?.open : true,
+    storedChat,
+    unexplained: running === false && !!question && !question.open,
+  };
+}
+
+type ChatRequest = Parameters<typeof orchestratorRepository.CreateMessage>[0];
+
+/** Sends a message. A refusal (409) is thrown with its reason, see Refusal. */
+async function postMessage(request: ChatRequest, current: () => boolean) {
+  const attempt = () =>
+    orchestratorRepository.CreateMessage(request).then(
+      response => ({ response, refused: null }),
+      failure => {
+        if (failure?.errorCode === CHAT_TURN_IN_PROGRESS) {
+          return { response: null, refused: failure };
+        }
+        throw failure;
+      }
+    );
+  const first = await attempt();
+  if (first.response || !current()) {
+    return first.response;
+  }
+  const refusal = await explainRefusal(request.threadId);
+  if (!refusal.unexplained || !current()) {
+    throw { ...first.refused, ...refusal };
+  }
+  // Nothing was stored for a refused message, so it is sent once more. Refused
+  // again with no answer being written: the backend still waits for the reply.
+  const second = await attempt();
+  if (second.response) {
+    return second.response;
+  }
+  const running = await turnRunning(request.threadId);
+  throw { ...second.refused, ...refusal, questionWaiting: running === false };
 }
 
 // Earlier threads listed for the open study.
@@ -566,7 +622,7 @@ export function useChatBox(
         // The app language (top bar) is the default for an unmarked question; the
         // backend still answers a question in the language it is written in.
         const responseLanguage = chatResponseLanguage();
-        const response = await orchestratorRepository.CreateMessage({
+        const request = {
           threadId: currentThreadId,
           message,
           metadata: {
@@ -575,7 +631,8 @@ export function useChatBox(
             ...(responseLanguage ? { response_language: responseLanguage } : {}),
             ...(questionAnswer ? { question_answer: questionAnswer } : {}),
           },
-        });
+        };
+        const response = await postMessage(request, current);
 
         if (!current()) {
           return { content: '', role: 'assistant', thread_id: currentThreadId, superseded: true };
@@ -605,17 +662,7 @@ export function useChatBox(
         } else {
           throw new Error(response.message || 'Failed to send message');
         }
-      } catch (error: any) {
-        if (current() && error?.errorCode === CHAT_TURN_IN_PROGRESS) {
-          // Also the gateway's code for "a question waits". With no answer in
-          // progress it is the question, maybe one this chat box never received
-          // (timeout, other tab): the stored chat then has it.
-          const running = await turnRunning(currentThreadId);
-          const storedChat = running ? null : await storedQuestion(currentThreadId);
-          if (current()) {
-            throw { ...error, questionWaiting: !running, storedChat };
-          }
-        }
+      } catch (error) {
         if (!current()) {
           return { content: '', role: 'assistant', thread_id: currentThreadId, superseded: true };
         }

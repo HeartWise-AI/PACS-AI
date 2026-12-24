@@ -294,6 +294,7 @@ describe('a refused or failed message', () => {
     await openChat();
     expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
     refuses();
+    refuses(); // sent once more, and refused again with no answer in progress
     await type('Next question');
     expect(button('Skip').disabled).toBe(false);
   });
@@ -306,6 +307,38 @@ describe('a refused or failed message', () => {
     await type('Next question');
     expect(document.body.textContent).toContain('still being written');
     expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
+  });
+
+  it('leaves an answered card closed when the other answer ended right after the refusal', async () => {
+    stored(['assistant', asking('q-1')], ['user', 'Answers'], ['assistant', 'Reading.']);
+    await openChat();
+    refuses(); // while another tab's answer was being written; it is over at the progress check
+    answers('Next answer.');
+    await type('Next question');
+    expect(sent().map(request => request.message)).toEqual(['Next question', 'Next question']);
+    expect(document.body.textContent).toContain('Next answer.');
+    expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
+  });
+
+  it('leaves an answered card closed when the progress check fails', async () => {
+    stored(['assistant', asking('q-1')], ['user', 'Answers'], ['assistant', 'Reading.']);
+    await openChat();
+    repository.GetChatProgress.mockRejectedValue({ status: 503 });
+    refuses();
+    await type('Next question');
+    expect(sent()).toHaveLength(1);
+    expect(document.body.textContent).toContain('still being written');
+    expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
+    expect(button('Try again')).toBeTruthy();
+  });
+
+  it('opens the card it knows when the stored chat cannot be read', async () => {
+    stored(['assistant', asking('q-1')], ['user', 'Answers'], ['assistant', 'Server error.']);
+    await openChat();
+    repository.GetChatThreadHistory.mockRejectedValue({ status: 503 });
+    refuses();
+    await type('Next question');
+    expect(button('Skip').disabled).toBe(false);
   });
 
   it('says what to do when an older chat service cannot receive the reply; a new chat works', async () => {

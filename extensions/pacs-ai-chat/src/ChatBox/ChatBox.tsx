@@ -174,7 +174,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         // The backend waits for a reply to its question. One this chat box never received
         // comes with the stored messages; they then replace the ones shown.
         const known = lastQuestion(messages);
-        const stored: RestoredChat | null = error?.storedChat ?? null;
+        const stored: RestoredChat | null = (error?.questionWaiting && error.storedChat) || null;
         const storedChat =
           stored && lastQuestion(stored.messages)?.id !== known?.id ? stored : null;
         const questionWaiting = !!error?.questionWaiting && !!(known || storedChat);
