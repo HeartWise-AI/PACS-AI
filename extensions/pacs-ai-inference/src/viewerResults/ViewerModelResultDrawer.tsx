@@ -22,6 +22,11 @@ import {
   parseEchoSrResultPayload,
 } from '../studyProcessing/modelResults/echoSrContract';
 import {
+  DEEP_CORO_SYNTAX_MODEL_NAME,
+  isScaledDeepCoroSyntaxVersion,
+  readDeepCoroSyntaxCall,
+} from '../studyProcessing/modelResults/deepCoroSyntaxContract';
+import {
   bestRunWithLabel,
   collectRunLabels,
   describeResultRun,
@@ -192,31 +197,55 @@ export function ViewerModelResultDrawer({
       ? JSON.stringify([result.studyInstanceUID, result.runId, result.executionId])
       : viewerResultKey(result);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-  const [report, setReport] = useState<ReportState>(() =>
+  const [loadedReport, setReport] = useState<ReportState>(() =>
     canLoadReport(result) ? { status: 'loading' } : { status: 'none' }
   );
   // Incremented by the Retry button to request the report again.
   const [reportAttempt, setReportAttempt] = useState(0);
   const structured = useModelExecutionResultViewer(resultKey);
   const hasExecution = !!(result.runId && result.executionId);
-  const showStructured = report.status === 'none' || (report.status === 'error' && hasExecution);
   // The series sent to the model are only recorded in the stored result, so it
   // is also loaded beside a report, unless the run recorded its views.
   const needsInputRecord = result.modelName !== ECHO_SR_MODEL_NAME && !result.selectedViews?.length;
-  const loadsStructured = showStructured || needsInputRecord;
+  // The model's page of a DeepCORO-SYNTAX result from before 6.2.0 can call a flagged score low
+  // ("22.9 (Low)"). The stored result says so: such a page gives way to the result card, and no
+  // page is shown before that is known.
+  const checksSyntaxCall =
+    result.modelName === DEEP_CORO_SYNTAX_MODEL_NAME &&
+    !isScaledDeepCoroSyntaxVersion(result.modelVersion) &&
+    canLoadReport(result);
+  const reportFailed = loadedReport.status === 'none' || loadedReport.status === 'error';
   // A study-service job without an api-pacs run: its stored JSON comes from
   // the job-result endpoint, shown once the report is known to be unavailable.
   const isJobOnly = !hasExecution && !!result.studyServiceJobId;
-  const showsJobResult = isJobOnly && (report.status === 'none' || report.status === 'error');
   // The stored result is what is shown when the report fails: one that could
   // not be loaded is asked for again then, and by Retry.
-  const storedResultReload = `${reportAttempt}:${report.status === 'error'}`;
+  const storedResultReload = `${reportAttempt}:${loadedReport.status === 'error'}`;
   const jobResult = useStoredJobResult(
     repository,
     result,
-    isJobOnly && (showsJobResult || needsInputRecord),
+    isJobOnly && (reportFailed || needsInputRecord || checksSyntaxCall),
     storedResultReload
   );
+  const syntaxPage = (): ReportState => {
+    const stored = hasExecution ? structured.state : jobResult;
+    // Right after a switch of run the state is still the previous run's.
+    const current = !hasExecution || structured.state.selection?.executionId === result.executionId;
+    if (current && stored.status === 'ready') {
+      return readDeepCoroSyntaxCall(stored.result?.result)?.scaled === false
+        ? { status: 'none' }
+        : loadedReport;
+    }
+    if (current && (stored.status === 'error' || stored.status === 'unavailable')) {
+      // Whether the page is right is not known: the error is shown, never the page.
+      return { status: hasExecution ? 'none' : 'error' };
+    }
+    return reportFailed ? loadedReport : { status: 'loading' };
+  };
+  const report = checksSyntaxCall ? syntaxPage() : loadedReport;
+  const showStructured = report.status === 'none' || (report.status === 'error' && hasExecution);
+  const loadsStructured = showStructured || needsInputRecord || checksSyntaxCall;
+  const showsJobResult = isJobOnly && (report.status === 'none' || report.status === 'error');
   // A stored result that is empty ({} or []) has no details to show.
   const jobResultShown =
     jobResult.status === 'ready' && !isEmptyModelExecutionResult(jobResult.result.result);

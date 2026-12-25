@@ -5,7 +5,11 @@ import { cathEfResultFixtures } from './cathEfFixtures';
 import { deepCoroClipResultFixtures } from './deepCoroClipFixtures';
 import { deepCoroCtoResultFixtures } from './deepCoroCtoFixtures';
 import { deepCoroMaceResultFixtures } from './deepCoroMaceFixtures';
-import { deepCoroSyntaxResultFixtures } from './deepCoroSyntaxFixtures';
+import {
+  deepCoroSyntaxResultFixtures,
+  storedDeepCoroSyntaxV604,
+  storedDeepCoroSyntaxV620,
+} from './deepCoroSyntaxFixtures';
 import { deepRVClipResultFixtures } from './deepRVClipFixtures';
 import { deepRVResultFixtures } from './deepRVFixtures';
 import { parseEchoPrimeResultPayload } from './echoPrimeContract';
@@ -553,5 +557,20 @@ describe('model result renderer registry', () => {
       payload,
       reason: 'payload',
     });
+  });
+
+  test.each([
+    ['6.2.0', storedDeepCoroSyntaxV620['16.18'], 'deepcoro-syntax-call'],
+    ['6.2.9', storedDeepCoroSyntaxV620['0'], 'deepcoro-syntax-call'],
+    ['7.0.0', storedDeepCoroSyntaxV620['16.18'], 'generic'],
+    ['6.2.0', { predictions: {} }, 'generic'],
+    ['6.2.0', { predictions: { syntax: { value: 17.1 } } }, 'deepcoro-syntax-call'],
+    ['6.0.6', storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1), 'deepcoro-syntax-call'],
+    ['5.0.0', storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1), 'deepcoro-syntax-call'],
+    ['6.0.6', storedDeepCoroSyntaxV604(12, 'Low (1-22)', 1), 'generic'],
+    ['6.0.6', storedDeepCoroSyntaxV604(24, 'Intermediate (23-32)', 2), 'generic'],
+  ])('resolves a DeepCORO-SYNTAX %s result by its screening call %#', (version, stored, kind) => {
+    const executionResult = deepCoroSyntaxResult({ modelVersion: version, result: stored });
+    expect(resolveModelResultRenderer(executionResult).kind).toBe(kind);
   });
 });

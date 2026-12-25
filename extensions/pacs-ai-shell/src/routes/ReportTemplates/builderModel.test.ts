@@ -20,6 +20,7 @@ import {
 } from './builderModel';
 import { findHeadings } from './pastReport';
 import { SAMPLE_CASES } from './samples';
+import { storedDeepCoroSyntaxV620 } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/deepCoroSyntaxFixtures';
 
 const content = coro.template.content as unknown as TemplateContent;
 const entries = libraryEntries(library as unknown as ElementLibrary, 'angiogram');
@@ -143,6 +144,18 @@ describe('the library', () => {
     SAMPLE_CASES.forEach(sample =>
       expect(read('deepcoro-jepa.lad.physiology', sample).text).not.toMatch(/sévère/i)
     );
+  });
+});
+
+describe('the SYNTAX sentence of a sample case', () => {
+  it.each([
+    [0, '31.0'],
+    [1, '12.0'],
+  ] as const)('is the one DeepCORO-SYNTAX 6.2.0 stores (case %s)', (index, sum) => {
+    const { fr, en } = storedDeepCoroSyntaxV620[sum].modelRecommendations;
+    const { sentence } = SAMPLE_CASES[index].words.syntax_band!;
+    expect(fr).toContain(`<strong>${sentence.fr}</strong>`);
+    expect(en).toContain(`<strong>${sentence.en}</strong>`);
   });
 });
 
