@@ -19,6 +19,7 @@ const MODEL = {
   title: 'DeepCORO-JEPA',
   summary: 'Coronary reading: 2 significant stenosis segment(s)',
   outputMode: null,
+  outputId: 'mo_0123456789ab',
 };
 const SOURCE = {
   index: 4,
@@ -66,6 +67,7 @@ describe('toCitations', () => {
         title: null,
         summary: null,
         outputMode: null,
+        outputId: null,
       },
       { index: 7, kind: 'web_source', title: null, url: 'https://example.org/a' },
     ]);

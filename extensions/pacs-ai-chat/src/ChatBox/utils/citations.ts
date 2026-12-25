@@ -40,6 +40,7 @@ export function toCitations(value: unknown): ChatCitation[] | undefined {
         title: optionalText(raw.title),
         summary: optionalText(raw.summary),
         outputMode: optionalText(raw.outputMode),
+        outputId: optionalText(raw.outputId),
       };
       citations.push(citation);
     } else if (raw.kind === 'web_source') {
@@ -265,15 +266,36 @@ function markChildren(node: MarkdownNode, indexes: ReadonlySet<number>): void {
 const textOf = (node: MarkdownNode): string =>
   node.value ?? (node.children ?? []).map(textOf).join('');
 
-/** The one run a line of an answer names: "DeepCORO-SYNTAX 6.2.0: …". Null when it can be several. */
-function runNamed(line: string, runs: ChatModelResultCitation[]) {
-  const named = runs.flatMap(citation => {
-    const name = `${citation.modelName} ${citation.modelVersion}`;
-    return line.startsWith(name) && /^\s*[:,]/.test(line.slice(name.length))
-      ? [{ citation, name }]
-      : [];
-  });
-  return new Set(named.map(({ citation }) => citation.completedAt)).size === 1 ? named[0] : null;
+const runName = (run: ChatModelResultCitation) => `${run.modelName} ${run.modelVersion}`;
+
+/** What follows `name` in a line that begins with it (": …", ", run 1 of 3: …"), else null. */
+function afterName(line: string, name: string): string | null {
+  const rest = line.startsWith(name) ? line.slice(name.length) : '';
+  return /^\s*[:,]/.test(rest) ? rest : null;
+}
+
+// The stored read a citation points to; an older backend does not give its id.
+const readOf = ({
+  outputId,
+  studyInstanceUID,
+  studyServiceJobId,
+  completedAt,
+}: ChatModelResultCitation) =>
+  outputId || JSON.stringify([studyInstanceUID, studyServiceJobId, completedAt]);
+
+/**
+ * The one run a line of an answer names: "DeepCORO-SYNTAX 6.2.0: …". A line has no id of its read,
+ * so null when it can be several: the run named is then not known, whether they have a time or not.
+ */
+function runNamed(line: string, lines: string[], runs: ChatModelResultCitation[]) {
+  const named = runs.filter(run => afterName(line, runName(run)) !== null);
+  if (new Set(named.map(readOf)).size !== 1 || !named[0].completedAt) {
+    return null;
+  }
+  const name = runName(named[0]);
+  // ", run 1 of 3" beside the line of the default run: the one source is that of the default run.
+  const isDefault = (text: string) => !!afterName(text, name)?.trimStart().startsWith(':');
+  return isDefault(line) || !lines.some(isDefault) ? { citation: named[0], name } : null;
 }
 
 /**
@@ -284,27 +306,32 @@ function runNamed(line: string, runs: ChatModelResultCitation[]) {
 export function remarkRunSources(options?: { citations?: ChatCitation[] } | null) {
   const runs = (options?.citations ?? []).filter(
     (citation): citation is ChatModelResultCitation =>
-      citation.kind === 'model_result' && !!citation.modelVersion && !!citation.completedAt
+      citation.kind === 'model_result' && !!citation.modelVersion
   );
-  const visit = (node: MarkdownNode) => {
-    const line = node.type === 'listItem' ? node.children?.[0] : undefined;
-    const first = line?.children?.[0];
-    if (line?.children && first?.type === 'text' && first.value) {
-      const run = runNamed(first.value, runs);
+  return (tree: unknown) => {
+    const found: { line: MarkdownNode; text: string }[] = [];
+    const visit = (node: MarkdownNode) => {
+      const line = node.type === 'listItem' ? node.children?.[0] : undefined;
+      const first = line?.children?.[0];
+      if (line && first?.type === 'text' && first.value) {
+        found.push({ line, text: first.value });
+      }
+      node.children?.forEach(visit);
+    };
+    if (runs.length) {
+      visit(tree as MarkdownNode);
+    }
+    const lines = found.map(({ text }) => text);
+    for (const { line, text } of found) {
+      const run = runNamed(text, lines, runs);
       if (run && !textOf(line).includes(`[${run.citation.index}]`)) {
         const marker = markerNode(run.citation.index);
         Object.assign(marker.data?.hProperties as object, { [CITATION_RUN_ATTRIBUTE]: 'true' });
-        line.children.splice(0, 1, { type: 'text', value: run.name }, marker, {
+        line.children?.splice(0, 1, { type: 'text', value: run.name }, marker, {
           type: 'text',
-          value: first.value.slice(run.name.length),
+          value: text.slice(run.name.length),
         });
       }
-    }
-    node.children?.forEach(visit);
-  };
-  return (tree: unknown) => {
-    if (runs.length) {
-      visit(tree as MarkdownNode);
     }
   };
 }

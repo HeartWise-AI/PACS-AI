@@ -90,6 +90,10 @@ describe('findResultForCitation', () => {
     expect(
       findResultForCitation(citation({ studyServiceJobId: 'job-9', completedAt: null }), [stored])
     ).toBeNull();
+    // Computed when the question was asked, or not the default run: neither a job nor a time.
+    expect(
+      findResultForCitation(citation({ studyServiceJobId: null, completedAt: null }), [stored])
+    ).toBeNull();
     expect(findResultForCitation(citation(), [])).toBeNull();
     expect(findResultForCitation(citation({ modelName: ' ' }), [stored])).toBeNull();
   });

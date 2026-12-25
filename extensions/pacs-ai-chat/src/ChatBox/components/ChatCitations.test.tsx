@@ -5,6 +5,7 @@ import { MessageBubble } from './MessageBubble';
 import { ChatCitationHostContext, type ChatCitationHost } from '../citations/ChatCitationHost';
 import { setTestLocale } from '../testUtils/chatBoxTranslation';
 import type { ChatCitation, Message } from '../types';
+import { toCitations } from '../utils/citations';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => require('../testUtils/chatBoxTranslation').useTranslationMock(),
@@ -132,6 +133,194 @@ describe('a line of a run without a marker', () => {
   ])('adds no time to %s', (_, text, citations) => {
     const { container } = renderMessage(text, citations as ChatCitation[]);
     expect(container.textContent).not.toContain('Completed');
+  });
+});
+
+// The text and the citations below are what the chat backend's own serializer (answer_markdown,
+// read_citations, in_french; commit de80faa4) gives for invented reads.
+describe('one citation per model that read something', () => {
+  const cited = (index: number, modelName: string, outputId: string, more = {}) => ({
+    index,
+    kind: 'model_result',
+    modelName,
+    modelVersion: null,
+    completedAt: null,
+    studyInstanceUID: '2.25.4242',
+    studyServiceJobId: null,
+    title: modelName,
+    summary: `${modelName}: 2 measured, 0 not measured`,
+    outputMode: null,
+    maturity: 'retrospective_evaluation',
+    outputId,
+    ...more,
+  });
+  const ENSEMBLE = cited(1, 'Echo ensemble (PanEcho + EchoAlign)', 'mo_09ca94f3a256');
+  const PANECHO = cited(2, 'PanEcho', 'mo_b8b477ca53a8', {
+    modelVersion: '1.3.2',
+    completedAt: '2026-12-25 20:00:00',
+    studyServiceJobId: 'job-pan',
+  });
+  const ECHOALIGN = cited(3, 'EchoAlign', 'mo_418e2773b3f4', {
+    modelVersion: '0.1.12',
+    completedAt: '2026-12-25 20:05:00',
+    studyServiceJobId: 'job-ea',
+  });
+  const JEPA = cited(1, 'DeepCORO-JEPA', 'mo_15d9472b91fd', {
+    modelVersion: '2.2.12',
+    completedAt: '2026-12-25 21:00:00',
+    studyServiceJobId: 'job-j',
+  });
+  // A run that is not the model's default run: same model and version, no time, no job.
+  const JEPA_OTHER_RUN = cited(2, 'DeepCORO-JEPA', 'mo_bd38598b136d', { modelVersion: '2.2.12' });
+  const show = (lines: string[], citations: unknown[]) =>
+    renderMessage(lines.join('\n'), toCitations(citations));
+  // The own text of each line, without that of the lines under it.
+  const lines = (container: HTMLElement) =>
+    [...container.querySelectorAll('li')].map(item => {
+      const own = item.cloneNode(true) as HTMLElement;
+      own.querySelectorAll('ul').forEach(list => list.remove());
+      return own.textContent?.trim();
+    });
+
+  it.each([
+    [
+      'en-US',
+      [
+        '## Echocardiogram',
+        '- Echo ensemble (PanEcho + EchoAlign): Value 0 0; Value 1 1.',
+        '- PanEcho 1.3.2: Value 0 0; Value 1 1. 1 not measured.',
+        '- EchoAlign 0.1.12: Value 0 0.',
+      ],
+      [
+        'Echo ensemble (PanEcho + EchoAlign): Value 0 0; Value 1 1.',
+        'PanEcho 1.3.2 (Completed 2026-12-25 20:00)2: Value 0 0; Value 1 1. 1 not measured.',
+        'EchoAlign 0.1.12 (Completed 2026-12-25 20:05)3: Value 0 0.',
+      ],
+    ],
+    [
+      'fr',
+      [
+        '## Échocardiogramme',
+        '- Lecture combinée (PanEcho + EchoAlign) : Value 0 0; Value 1 1.',
+        '- PanEcho 1.3.2 : Value 0 0; Value 1 1. 1 non mesuré.',
+        '- EchoAlign 0.1.12 : Value 0 0.',
+      ],
+      [
+        'Lecture combinée (PanEcho + EchoAlign) : Value 0 0; Value 1 1.',
+        'PanEcho 1.3.2 (Terminé le 2026-12-25 20:00)2 : Value 0 0; Value 1 1. 1 non mesuré.',
+        'EchoAlign 0.1.12 (Terminé le 2026-12-25 20:05)3 : Value 0 0.',
+      ],
+    ],
+  ])(
+    'gives each echo model its own time and the combined read none (%s)',
+    (locale, text, shown) => {
+      setTestLocale(locale);
+      // The order of the citations says nothing about the order of the lines.
+      const { container } = show(text, [ECHOALIGN, ENSEMBLE, PANECHO]);
+      expect(lines(container)).toEqual(shown);
+    }
+  );
+
+  it('finds the models whose numbers do not follow each other', () => {
+    const { container } = show(
+      [
+        '## Coronary angiogram',
+        '- DeepCORO-JEPA 2.2.12:',
+        '  - Value 0 0',
+        '- DeepCORO-SYNTAX 6.2.0:',
+        '  - Value 0 0',
+        '- DeepCORO-SCAD:',
+        '  - nothing measured',
+      ],
+      [
+        JEPA,
+        { index: 2, kind: 'web_source', title: 'A guideline', url: 'https://example.org/g' },
+        { index: 3, kind: 'web_source', title: 'A trial', url: 'https://example.org/t' },
+        cited(4, 'DeepCORO-SYNTAX', 'mo_ca2e786e4719', {
+          modelVersion: '6.2.0',
+          completedAt: '2026-12-24 09:00:00',
+          studyServiceJobId: 'job-s',
+        }),
+      ]
+    );
+    expect(lines(container)).toEqual([
+      'DeepCORO-JEPA 2.2.12 (Completed 2026-12-25 21:00)1:',
+      'Value 0 0',
+      'DeepCORO-SYNTAX 6.2.0 (Completed 2026-12-24 09:00)4:',
+      'Value 0 0',
+      'DeepCORO-SCAD:',
+      'nothing measured',
+    ]);
+  });
+
+  it.each([
+    ['en-US', '- DeepCORO-JEPA 2.2.12:', '- DeepCORO-JEPA 2.2.12, run 1 of 2:'],
+    ['fr', '- DeepCORO-JEPA 2.2.12 :', '- DeepCORO-JEPA 2.2.12, exécution 1 sur 2 :'],
+  ])('does not give the time of one run to another of the same version (%s)', (locale, a, b) => {
+    setTestLocale(locale);
+    const { container } = show(
+      [a, '  - Value 0 0', b, '  - Value 0 0', '  - Value 1 1'],
+      [JEPA, JEPA_OTHER_RUN]
+    );
+    expect(chips(container)).toHaveLength(0);
+    expect(container.textContent).not.toMatch(/Completed|Terminé/);
+  });
+
+  it('does not give the time of the cited run to one that measured nothing and is not cited', () => {
+    const { container } = show(
+      ['- DeepCORO-JEPA 2.2.12:', '- DeepCORO-JEPA 2.2.12, run 1 of 2:', '  - nothing measured'],
+      [JEPA]
+    );
+    expect(lines(container)).toEqual([
+      'DeepCORO-JEPA 2.2.12 (Completed 2026-12-25 21:00)1:',
+      'DeepCORO-JEPA 2.2.12, run 1 of 2:',
+      'nothing measured',
+    ]);
+  });
+
+  it('does not choose between two studies read by one version at the same time', () => {
+    const { container } = show(
+      [
+        '## Echocardiogram (study 1 of 2)',
+        '- PanEcho 1.3.2: Value 0 0.',
+        '',
+        '## Echocardiogram (study 2 of 2)',
+        '- PanEcho 1.3.2: Value 0 0; Value 1 1.',
+      ],
+      [
+        { ...PANECHO, index: 1 },
+        { ...PANECHO, index: 2, outputId: 'mo_15b896c461d9', studyInstanceUID: '2.25.4343' },
+      ]
+    );
+    expect(chips(container)).toHaveLength(0);
+  });
+
+  it('keeps the source of a read that is cited twice', () => {
+    const { container } = show(
+      ['- PanEcho 1.3.2: Value 0 0.'],
+      [
+        { ...PANECHO, index: 1 },
+        { ...PANECHO, index: 2 },
+      ]
+    );
+    expect(chips(container).map(chip => chip.textContent)).toEqual(['1']);
+  });
+
+  it('adds nothing for the single grouped citation of an answer stored before', () => {
+    const { container } = show(
+      ['- DeepCORO-JEPA 2.2.12:', '- DeepCORO-SYNTAX 6.2.0:'],
+      [cited(1, 'Angiogram models', 'mo_000000000000', { outputId: undefined })]
+    );
+    expect(lines(container)).toEqual(['DeepCORO-JEPA 2.2.12:', 'DeepCORO-SYNTAX 6.2.0:']);
+  });
+
+  it('shows the source of the combined read without a time and with its summary as written', () => {
+    setTestLocale('fr');
+    const summary = 'Lecture combinée (PanEcho + EchoAlign) : 2 valeurs mesurées, 0 non mesurée';
+    const { container } = show(['Fraction conservée [1].'], [{ ...ENSEMBLE, summary }, PANECHO]);
+    fireEvent.click(chips(container)[0]);
+    expect(popover()?.textContent).toContain(summary);
+    expect(popover()?.textContent).not.toContain('Terminé');
   });
 });
 
