@@ -3,7 +3,13 @@ import {
   createModelExecutionResultClient,
   type ModelExecutionResultClient,
 } from '@pacs-ai/extension-inference/src/studyProcessing/executionResultClient';
-import { keyResultModel, summarizeKeyResult, type Translate } from './keyResults';
+import {
+  compareKeyResults,
+  keyResultModel,
+  type KeyResultDifference,
+  summarizeKeyResult,
+  type Translate,
+} from './keyResults';
 import type { PredictionExecution } from './types';
 
 export type KeyResultState =
@@ -19,6 +25,11 @@ export interface ExecutionResults {
   /** The result payload of a completed execution, loaded once per page. */
   loadResult(execution: Pick<PredictionExecution, 'runId' | 'executionId'>): Promise<unknown>;
   keyResult(execution: PredictionExecution): KeyResultState;
+  /** What differs from a previous run of the model; null while either result is not loaded. */
+  keyResultDifference(
+    latest: PredictionExecution,
+    previous: PredictionExecution
+  ): KeyResultDifference | null;
   /** Starts loading the key result of a completed main-model execution. */
   requestKeyResult(execution: PredictionExecution): void;
 }
@@ -72,6 +83,22 @@ export function useExecutionResults(
     [keyResults, t]
   );
 
+  const keyResultDifference = useCallback(
+    (latest: PredictionExecution, previous: PredictionExecution) => {
+      const loaded = keyResults[latest.executionId];
+      const loadedPrevious = keyResults[previous.executionId];
+      return loaded?.status === 'ready' && loadedPrevious?.status === 'ready'
+        ? compareKeyResults(
+            latest.modelName,
+            { result: loaded.result, modelVersion: latest.modelVersion },
+            { result: loadedPrevious.result, modelVersion: previous.modelVersion },
+            t
+          )
+        : null;
+    },
+    [keyResults, t]
+  );
+
   const requestKeyResult = useCallback(
     (execution: PredictionExecution) => {
       if (
@@ -97,5 +124,5 @@ export function useExecutionResults(
     [loadResult]
   );
 
-  return { loadResult, keyResult, requestKeyResult };
+  return { loadResult, keyResult, keyResultDifference, requestKeyResult };
 }

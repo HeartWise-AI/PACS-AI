@@ -9,7 +9,9 @@ import { parseEmbeddedJSON } from '@pacs-ai/extension-inference/src/studyProcess
 import {
   type DeepCoroSyntaxCall,
   type DeepCoroSyntaxNotShownReason,
+  deepCoroSyntaxVersionKind,
   readDeepCoroSyntaxCall,
+  readDeepCoroSyntaxFlag,
 } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/deepCoroSyntaxContract';
 
 export type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -288,4 +290,42 @@ export function summarizeKeyResult(
   } catch (error: unknown) {
     return null;
   }
+}
+
+export interface StoredKeyResult {
+  result: unknown;
+  modelVersion: string | null;
+}
+
+/** What differs between two runs: the key result, or only the call that both versions make. */
+export type KeyResultDifference = 'result' | 'screening-call';
+
+/**
+ * What to say of a run beside the previous one; null when there is nothing to say. The score of
+ * DeepCORO-SYNTAX 6.2.x is on another scale than the ones before, so the same exam gives another
+ * number: across that change only the model's flag is compared. A result that is not shown is
+ * compared with nothing.
+ */
+export function compareKeyResults(
+  modelName: string,
+  latest: StoredKeyResult,
+  previous: StoredKeyResult,
+  t: Translate
+): KeyResultDifference | null {
+  if (keyResultModel(modelName) === 'syntax') {
+    const flag = readDeepCoroSyntaxFlag(latest.result, latest.modelVersion);
+    const previousFlag = readDeepCoroSyntaxFlag(previous.result, previous.modelVersion);
+    if (flag === null || previousFlag === null) {
+      return null;
+    }
+    const isScaled = ({ modelVersion }: StoredKeyResult) =>
+      deepCoroSyntaxVersionKind(modelVersion) === 'scaled';
+    if (isScaled(latest) !== isScaled(previous)) {
+      return flag === previousFlag ? null : 'screening-call';
+    }
+  }
+  const [text, previousText] = [latest, previous].map(({ result, modelVersion }) =>
+    summarizeKeyResult(modelName, result, t, modelVersion)
+  );
+  return text !== null && previousText !== null && text !== previousText ? 'result' : null;
 }

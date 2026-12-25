@@ -27,7 +27,6 @@ import {
 } from '../studyProcessing/modelResults/echoSrContract';
 import {
   DEEP_CORO_SYNTAX_MODEL_NAME,
-  deepCoroSyntaxVersionKind,
   readDeepCoroSyntaxCall,
 } from '../studyProcessing/modelResults/deepCoroSyntaxContract';
 import {
@@ -221,13 +220,11 @@ export function ViewerModelResultDrawer({
   // is also loaded beside a report, unless the run recorded its views, be it none.
   const needsInputRecord = result.modelName !== ECHO_SR_MODEL_NAME && !result.selectedViews;
   // The model's page of a DeepCORO-SYNTAX result from before 6.2.0 can call a flagged score low
-  // ("22.9 (Low)"). The stored result says so: such a page gives way to the result card, and no
-  // page is shown before that is known. Nor is the page of a version this viewer does not know.
+  // ("22.9 (Low)"), and that of 6.2.x prints the model's own sum and cut-offs beside the score.
+  // The stored result tells: such a page gives way to the result card, and no page is shown before
+  // that is known. Nor is the page of a version this viewer does not know.
   const isSyntax = result.modelName === DEEP_CORO_SYNTAX_MODEL_NAME;
-  const checksSyntaxCall =
-    isSyntax &&
-    deepCoroSyntaxVersionKind(result.modelVersion) !== 'scaled' &&
-    canLoadReport(result);
+  const checksSyntaxCall = isSyntax && canLoadReport(result);
   const reportFailed = loadedReport.status === 'none' || loadedReport.status === 'error';
   // A study-service job without an api-pacs run: its stored JSON comes from
   // the job-result endpoint, shown once the report is known to be unavailable.
@@ -241,13 +238,15 @@ export function ViewerModelResultDrawer({
     isJobOnly && (reportFailed || needsInputRecord || checksSyntaxCall),
     storedResultReload
   );
+  const stored = hasExecution ? structuredState : jobResult;
+  const syntaxReading =
+    checksSyntaxCall && stored.status === 'ready'
+      ? readDeepCoroSyntaxCall(stored.result?.result, result.modelVersion)
+      : undefined;
   const syntaxPage = (): ReportState => {
-    const stored = hasExecution ? structuredState : jobResult;
     if (stored.status === 'ready') {
       // Null: read, and nothing in it contradicts the page.
-      return readDeepCoroSyntaxCall(stored.result?.result, result.modelVersion) === null
-        ? loadedReport
-        : { status: 'none' };
+      return syntaxReading === null ? loadedReport : { status: 'none' };
     }
     if (stored.status === 'error' || stored.status === 'unavailable') {
       // Whether the page is right is not known: the error is shown, never the page.
@@ -256,6 +255,8 @@ export function ViewerModelResultDrawer({
     return reportFailed ? loadedReport : { status: 'loading' };
   };
   const report = checksSyntaxCall ? syntaxPage() : loadedReport;
+  // The page of a 6.2.x result that was read stays one click away, under the card.
+  const showsModelPage = syntaxReading?.kind === 'scaled';
   const showStructured = report.status === 'none' || (report.status === 'error' && hasExecution);
   const loadsStructured = showStructured || needsInputRecord || checksSyntaxCall;
   const showsJobResult = isJobOnly && (report.status === 'none' || report.status === 'error');
@@ -462,6 +463,50 @@ export function ViewerModelResultDrawer({
   // Only series the viewer can describe are worth listing.
   const describedSeries = (shownScope?.series ?? []).filter(
     series => series.seriesNumber || series.description
+  );
+  const modelPage = showsModelPage && (
+    <details
+      key={resultKey}
+      className="mt-4"
+      data-testid="viewer-model-result-model-page"
+    >
+      <summary className="cursor-pointer select-none text-sm font-bold text-[#78b7f5] focus:outline-none focus:ring-2 focus:ring-[#78b7f5]">
+        {t('ViewerResultModelPage', { defaultValue: "Model's page" })}
+      </summary>
+      {loadedReport.status === 'loading' && (
+        <p
+          role="status"
+          className="mt-3 text-sm text-[#c5cbc5]"
+        >
+          {t('ViewerReportLoading', { defaultValue: 'Loading report…' })}
+        </p>
+      )}
+      {loadedReport.status === 'error' && (
+        <p
+          role="alert"
+          className="mt-3 text-sm text-[#ffb0b0]"
+        >
+          {t('ViewerReportUnavailable', { defaultValue: 'The report could not be loaded.' })}
+          <button
+            type="button"
+            className="ml-3 rounded-md border border-current px-3 py-1 text-xs font-bold hover:bg-white/10"
+            onClick={retryReport}
+          >
+            {t('ViewerReportRetry', { defaultValue: 'Retry' })}
+          </button>
+        </p>
+      )}
+      {(loadedReport.status === 'ready' || loadedReport.status === 'pdf') && (
+        <iframe
+          {...(loadedReport.status === 'pdf'
+            ? { src: `${loadedReport.url}#navpanes=0&view=Fit` }
+            : { srcDoc: loadedReport.html, sandbox: HTML_REPORT_IFRAME_SANDBOX })}
+          className="mt-3 h-[75vh] w-full bg-white"
+          title={result.modelName}
+          data-testid="viewer-model-result-report"
+        />
+      )}
+    </details>
   );
   const failurePresentation = getModelExecutionResultFailurePresentation(structuredState.failure);
 
@@ -1112,6 +1157,7 @@ export function ViewerModelResultDrawer({
               measured={measuredPayload}
               patientSex={patientSex}
             />
+            {modelPage}
           </div>
         )}
         {showStructured &&
@@ -1159,6 +1205,7 @@ export function ViewerModelResultDrawer({
                   patientSex={patientSex}
                 />
               )}
+            {modelPage}
             {structuredState.status === 'error' && (
               <div
                 role="alert"

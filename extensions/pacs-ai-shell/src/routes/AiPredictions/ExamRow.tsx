@@ -225,13 +225,9 @@ export function ModelRunRow({
 
   const keyState = results.keyResult(model);
   const previousCompleted = earlier.find(execution => execution.state === 'completed');
-  const previousKey = previousCompleted ? results.keyResult(previousCompleted) : null;
-  const differs =
-    keyState.status === 'ready' &&
-    previousKey?.status === 'ready' &&
-    keyState.text !== null &&
-    previousKey.text !== null &&
-    keyState.text !== previousKey.text;
+  const difference = previousCompleted
+    ? results.keyResultDifference(model, previousCompleted)
+    : null;
 
   const toggleHistory = () => {
     if (history.status !== 'closed') {
@@ -300,8 +296,12 @@ export function ModelRunRow({
           >
             {keyResultText(model, keyState, t)}
           </span>
-          {differs && (
-            <div className="text-xs text-[#F3C988]">{t('Differs from the previous run')}</div>
+          {difference && (
+            <div className="text-xs text-[#F3C988]">
+              {difference === 'screening-call'
+                ? t('The screening call changed since the previous run')
+                : t('Differs from the previous run')}
+            </div>
           )}
         </div>
         <div className="w-[170px] shrink-0">

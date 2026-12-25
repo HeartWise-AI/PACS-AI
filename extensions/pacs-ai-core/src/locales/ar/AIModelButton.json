@@ -51,6 +51,7 @@
   "ViewerReportFallbackNote": "تعذر إنشاء التقرير؛ يتم عرض النتيجة المخزنة.",
   "ViewerReportLoading": "جارٍ تحميل التقرير…",
   "ViewerReportRetry": "إعادة المحاولة",
+  "ViewerResultModelPage": "صفحة النموذج",
   "ViewerResultSeriesAll": "جميع السلاسل",
   "ViewerResultSeriesSubset": "{{used}} من {{total}} سلاسل",
   "ViewerResultSeriesCount": "السلاسل: {{used}}",

@@ -150,6 +150,7 @@
   "The result could not be loaded.": "The result could not be loaded.",
   "The results could not be loaded.": "The results could not be loaded.",
   "The run could not be closed.": "The run could not be closed.",
+  "The screening call changed since the previous run": "The screening call changed since the previous run",
   "This analysis can no longer be cancelled.": "This analysis can no longer be cancelled.",
   "This cancels every model of this run that has not started {{models}}": "This cancels every model of this run that has not started: {{models}}.",
   "This exam is no longer stored on this server": "This exam is no longer stored on this server",

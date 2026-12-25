@@ -51,6 +51,7 @@
   "ViewerReportFallbackNote": "The report could not be rendered; showing the stored result.",
   "ViewerReportLoading": "Loading report…",
   "ViewerReportRetry": "Retry",
+  "ViewerResultModelPage": "Model's page",
   "ViewerResultSeriesAll": "All series",
   "ViewerResultSeriesSubset": "{{used}} of {{total}} series",
   "ViewerResultSeriesCount": "{{used}} series",

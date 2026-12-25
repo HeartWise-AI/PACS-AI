@@ -51,6 +51,7 @@
   "ViewerReportFallbackNote": "No se pudo generar el informe; se muestra el resultado almacenado.",
   "ViewerReportLoading": "Cargando informe…",
   "ViewerReportRetry": "Reintentar",
+  "ViewerResultModelPage": "Página del modelo",
   "ViewerResultSeriesAll": "Todas las series",
   "ViewerResultSeriesSubset": "{{used}} de {{total}} series",
   "ViewerResultSeriesCount": "{{used}} serie(s)",
