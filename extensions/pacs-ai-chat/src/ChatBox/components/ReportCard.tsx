@@ -124,8 +124,17 @@ function sourceLine({ edited, sentence }: ReportLine, language: ReportLanguage, 
   }
   const { source, sources, cautions = [] } = sentence;
   const origins = (sources?.length ? sources : [source]).map(item => origin(item, language, words));
-  return [...new Set(origins), ...cautions.map(caution => inLanguage(caution, language))]
-    .filter(Boolean)
+  return joinSourceParts([
+    ...new Set(origins),
+    ...cautions.map(caution => inLanguage(caution, language)),
+  ]);
+}
+
+/** Parts of a source line, one full stop between them: a caution may already end with one. */
+export function joinSourceParts(parts: Array<string | null | undefined>) {
+  const kept = parts.map(part => (part ?? '').trim()).filter(Boolean);
+  return kept
+    .map((part, index) => (index < kept.length - 1 ? part.replace(/[.\s]+$/, '') : part))
     .join('. ');
 }
 
