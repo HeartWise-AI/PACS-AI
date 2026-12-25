@@ -22,6 +22,7 @@ import {
   type EchoStructuredReport,
 } from './echoReport/echoReport';
 import { EchoStructuredReportView } from './echoReport/EchoStructuredReportView';
+import { hasReportContent, saysWhatWasAssessed, withStoredReport } from './echoReport/storedReport';
 
 export interface PanEchoResultProps extends EchoModelResultMetadataProps {
   payload: PanEchoResultPayload;
@@ -61,10 +62,12 @@ const hasEstimates = (raw: Record<string, unknown>) =>
 
 // The stored result as returned; tests and older callers may pass only the parsed fields.
 // The report reads the skip code at the top level, PanEcho puts it in its view selection.
+// From 1.3.1 the result says itself when nothing was assessed.
 function rawResult(payload: PanEchoResultPayload): Record<string, unknown> {
   const raw = payload.raw ?? { diagnosis: payload.diagnosis, predictions: payload.predictions };
   const skipReason =
-    getPanEchoNotRunCode(payload) ?? (hasEstimates(raw) ? null : PAN_ECHO_NO_ESTIMATES);
+    getPanEchoNotRunCode(payload) ??
+    (hasEstimates(raw) || saysWhatWasAssessed(raw) ? null : PAN_ECHO_NO_ESTIMATES);
   return skipReason ? { ...raw, skipReason } : raw;
 }
 
@@ -73,13 +76,15 @@ export function buildPanEchoReport(
   measured: EchoSrResultPayload | null = null,
   patientSex: string | null = null
 ): EchoStructuredReport {
-  return buildReport(
+  const raw = rawResult(payload);
+  const report = buildReport(
     PAN_ECHO_MODEL_NAME,
-    rawResult(payload),
+    raw,
     measured,
     patientSex,
     PAN_ECHO_REPORT_CONFIG
   );
+  return withStoredReport(report, raw, measured, PAN_ECHO_REPORT_CONFIG);
 }
 
 export function PanEchoResult({
@@ -150,7 +155,9 @@ export function PanEchoResult({
         </p>
       )}
 
-      {notRun && report.sections.length === 0 ? null : report.sections.length === 0 ? (
+      {hasReportContent(report) ? (
+        <EchoStructuredReportView report={report} />
+      ) : notRun ? null : (
         <p
           className="rounded-lg border border-white/10 bg-white/[0.03] px-4 py-4 text-sm text-[#c5cbc5]"
           role="status"
@@ -160,8 +167,6 @@ export function PanEchoResult({
             defaultValue: 'No presentable measurements or findings were returned.',
           })}
         </p>
-      ) : (
-        <EchoStructuredReportView report={report} />
       )}
 
       <p

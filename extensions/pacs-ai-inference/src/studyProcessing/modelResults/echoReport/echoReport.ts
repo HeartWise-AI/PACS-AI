@@ -1071,8 +1071,26 @@ export interface EchoStructuredReport {
   sections: ReportSection[];
   conclusion: ConclusionItem[];
   noAbnormality: boolean;
-  noAbnormalityText: Bilingual;
+  /** The sentence of a conclusion without a finding; null beside a finding. */
+  noAbnormalityText: Bilingual | null;
+  conclusionSources: ConclusionSources;
   aiSkipped: AiSkip | null;
+  /** Set when the model stored a result whose report it could not build (see storedReport.ts). */
+  notAssessed?: NotAssessed;
+}
+
+/** What the conclusion rests on: a measured value compared with a cut-off, an AI rule evaluated. */
+export interface ConclusionSources {
+  measured: boolean;
+  ai: boolean;
+}
+
+export interface NotAssessed {
+  text: Bilingual;
+  /** AI findings the model listed and the viewer did not build itself. */
+  aiFlagged: Bilingual[];
+  /** False when some AI results could not be read. */
+  complete: boolean;
 }
 
 export interface AiSkip {
@@ -1095,11 +1113,22 @@ export function aiSkip(result: unknown, cfg: EchoReportConfig = ECHO_REPORT_CONF
   return { code: String(code), reason: { en: reason.en, fr: reason.fr } };
 }
 
-function noAbnormalityText(skip: AiSkip | null, hasMeasured: boolean, cfg: EchoReportConfig): Bilingual {
+/** The sentence of a conclusion without a finding. It never names a source that did not contribute. */
+export function noAbnormalityText(
+  skip: AiSkip | null,
+  sources: ConclusionSources,
+  hasMeasured: boolean,
+  cfg: EchoReportConfig
+): Bilingual {
+  const strings = cfg.strings as Record<string, Bilingual>;
   if (!skip) {
-    return cfg.strings.noAbnormality;
+    if (sources.measured) {
+      return strings[sources.ai ? 'noAbnormality' : 'noAbnormalityMeasuredOnly'];
+    }
+    return strings[sources.ai ? 'noAbnormalityAiOnly' : 'notAssessed'];
   }
-  const text = cfg.strings[hasMeasured ? 'aiNotRunMeasured' : 'aiNotRun'] as Bilingual;
+  const withoutGrade = hasMeasured ? 'aiNotRunNotGraded' : 'aiNotRun';
+  const text = strings[sources.measured ? 'aiNotRunMeasured' : withoutGrade];
   return {
     en: text.en.replace('{reason}', skip.reason.en),
     fr: text.fr.replace('{reason}', skip.reason.fr),
@@ -1156,12 +1185,12 @@ export function buildReport(
       sections.push(entry);
     }
   }
+  const conclusionSources = { measured: mFindings.length > 0, ai: !skip && aFindings.length > 0 };
+  // A measured value is shown or graded; an SR without a usable value is no measurement.
   const hasMeasured =
-    isRecord(measured) &&
-    !!(
-      (Array.isArray(measured.measurements) && measured.measurements.length) ||
-      (isRecord(measured.summary) && Object.keys(measured.summary).length)
-    );
+    mFindings.length > 0 ||
+    Object.keys(mRows).length > 0 ||
+    sections.some(section => section.measuredGrade);
   return {
     schema: ECHO_REPORT_SCHEMA,
     thresholdsVersion: cfg.version,
@@ -1172,15 +1201,20 @@ export function buildReport(
     sections,
     conclusion,
     // A model that skipped the study assessed nothing: its silence is not a normal finding.
-    noAbnormality: !conclusion.length && !skip,
-    noAbnormalityText: noAbnormalityText(skip, hasMeasured, cfg),
+    noAbnormality:
+      !conclusion.length && !skip && (conclusionSources.measured || conclusionSources.ai),
+    noAbnormalityText: conclusion.length
+      ? null
+      : noAbnormalityText(skip, conclusionSources, hasMeasured, cfg),
+    conclusionSources,
     aiSkipped: skip,
   };
 }
 
 export function conclusionLines(report: EchoStructuredReport, lang: Lang = 'en'): string[] {
-  const lines = report.conclusion.map(item => item.line[lang]);
-  return lines.length ? lines : [report.noAbnormalityText[lang]];
+  return report.noAbnormalityText
+    ? [report.noAbnormalityText[lang]]
+    : report.conclusion.map(item => item.line[lang]);
 }
 
 export function languageOf(language: string | null | undefined): Lang {

@@ -17,7 +17,7 @@ The PanEcho (1.1.x / 1.2.x) and EchoAlign (0.1.x) drawers show one structured ec
    by structure in echo order, measured abnormalities first, then AI findings at the model's released or
    calibrated threshold. When the SR has a value for the finding, the measured grading wins (AI-negative:
    "discordant"; measured normal + AI positive: no conclusion line, a section note instead). No positive
-   finding: "No significant abnormality detected (measured + AI)".
+   finding: one sentence that names only the sources it rests on (`conclusionSources`), see below.
    The percentage of a PanEcho line is the probability of the class its text names: "Moderate or severe LV
    dilation" without the mild class. The Python engine still sums every positive class there; the parity
    tests list these lines (`__fixtures__/enginePercentages.ts`). The percentage of a graded EchoAlign line
@@ -27,14 +27,35 @@ The PanEcho (1.1.x / 1.2.x) and EchoAlign (0.1.x) drawers show one structured ec
    on the class or grade the model called, not on that percentage.
    The aortic stenosis line gives P(any AS), named as such: PanEcho has one class for mild and moderate.
 
+## Conclusion without a finding
+
+"Measured" counts when at least one measured value was compared with a cut-off, "AI" when the model ran
+and at least one AI rule was evaluated.
+
+| Sources | English | French |
+|---|---|---|
+| measured + AI | No significant abnormality detected (measured + AI) | Aucune anomalie significative détectée (mesures + IA) |
+| AI only | No significant abnormality detected (AI only) | Aucune anomalie significative détectée (IA seule) |
+| measured only | No significant abnormality detected (measured) | Aucune anomalie significative détectée (mesures) |
+| none | Not assessed: this report could not interpret any result | Non évalué : ce rapport n'a pu interpréter aucun résultat |
+
+`echoReport/storedReport.ts` completes the report the viewer builds with what the stored result says:
+
+- PanEcho 1.3.1+ / EchoAlign 0.1.11+: a source counts when the viewer read it (the study's SR values may be
+  there only for the viewer) or `structuredReport.conclusionSources` says so. `reportNotAssessed` gives
+  "Not assessed" and the findings the AI flagged, never "no abnormality".
+- Earlier results store "(measured + AI)" in every case; that text is not shown. "Measured" counts only when
+  the study's SR values, or without them the rows of the stored report, have a value with a cut-off.
+- A stored finding of a source that the viewer could not read is kept in the conclusion.
+
 French: `echoReport/echoReportFr.ts` words the class names and the SR terms that the engine leaves in
 English. An SR term it does not have is shown as the echo machine wrote it.
 
 
 ## Source of truth
 
-`echoReport/echo_report_thresholds.json` (schema `echo-report-thresholds/1`, version **2026-12-22.1**) is a
-verbatim copy of `pacs-ai-backend/model-examples/PanEcho/data/echo_report_thresholds.json`; the same file is
+`echoReport/echo_report_thresholds.json` (schema `echo-report-thresholds/1`, version **2026-12-24.1**) is a
+verbatim copy of `pacs-ai-backend/inference-models/PanEcho/data/echo_report_thresholds.json`; the same file is
 used by the PanEcho / EchoAlign HTML reports and CardioAgent's chat summary. `echoReport/echoReport.ts` is a
 port of `echo_report.py`; `echoReport.parity.test.ts` checks it against the Python output
 (`__fixtures__/parityCases.json`, synthetic data). Change the thresholds in every copy and bump the version.

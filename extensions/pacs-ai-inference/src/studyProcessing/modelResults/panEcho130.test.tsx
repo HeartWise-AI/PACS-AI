@@ -83,9 +83,14 @@ describe('PanEcho 1.3.0', () => {
       line('laSize', 'Mild LA enlargement', 'Dilatation OG légère'),
     ]);
     // The stored result keeps the version of the rules it was made with; the later ones change
-    // EchoAlign lines only.
+    // EchoAlign lines and the sentence of a conclusion without a finding only.
     expect(withoutNulls(buildPanEchoReport(payload))).toEqual(
-      withoutNulls({ ...expected, thresholdsVersion: ECHO_REPORT_CONFIG.version })
+      withoutNulls({
+        ...expected,
+        thresholdsVersion: ECHO_REPORT_CONFIG.version,
+        noAbnormalityText: null,
+        conclusionSources: { measured: false, ai: true },
+      })
     );
   });
 
@@ -130,7 +135,7 @@ describe('PanEcho 1.3.0', () => {
 
     const report = buildPanEchoReport(parsePanEchoResultPayload(results[name])!);
     expect(report.noAbnormality).toBe(false);
-    expect(report.noAbnormalityText.en).toContain(reason);
+    expect(report.noAbnormalityText?.en).toContain(reason);
   });
 
   test('the reason is in French for a French viewer', () => {
@@ -163,7 +168,7 @@ describe('PanEcho 1.3.0', () => {
     for (const measured of [null, normalSr]) {
       const report = buildPanEchoReport(payload, measured as never);
       expect(report.noAbnormality).toBe(false);
-      expect(report.noAbnormalityText.en).toContain('the model returned no estimate');
+      expect(report.noAbnormalityText?.en).toContain('the model returned no estimate');
     }
     expect(show(result).text('panecho-not-run')).toBe(
       'No PanEcho estimates: the model returned no estimate.'

@@ -8,6 +8,7 @@ import { ECHO_ALIGN_MODEL_NAME, type EchoAlignResultPayload } from './echoAlignC
 import type { EchoSrResultPayload } from './echoSrContract';
 import { buildReport, type EchoStructuredReport } from './echoReport/echoReport';
 import { EchoStructuredReportView } from './echoReport/EchoStructuredReportView';
+import { hasReportContent, withStoredReport } from './echoReport/storedReport';
 
 // Same structured report as PanEchoResult; the research-use banner stays at the very top.
 export interface EchoAlignResultProps extends EchoModelResultMetadataProps {
@@ -25,7 +26,9 @@ export function buildEchoAlignReport(
   measured: EchoSrResultPayload | null = null,
   patientSex: string | null = null
 ): EchoStructuredReport {
-  return buildReport(ECHO_ALIGN_MODEL_NAME, rawResult(payload), measured, patientSex);
+  const raw = rawResult(payload);
+  const report = buildReport(ECHO_ALIGN_MODEL_NAME, raw, measured, patientSex);
+  return withStoredReport(report, raw, measured);
 }
 
 export function EchoAlignResult({
@@ -90,7 +93,7 @@ export function EchoAlignResult({
         </p>
       )}
 
-      {payload.skipReason ? null : report.sections.length === 0 ? (
+      {payload.skipReason ? null : !hasReportContent(report) ? (
         <p
           className="rounded-lg border border-white/10 bg-white/[0.03] px-4 py-4 text-sm text-[#c5cbc5]"
           role="status"
