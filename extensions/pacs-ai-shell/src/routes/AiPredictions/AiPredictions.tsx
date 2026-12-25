@@ -326,8 +326,13 @@ export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) 
           return metadata?.patientName ? metadata.patientName.replace(/\^+/g, ' ').trim() : null;
         },
         hasKeyResult: modelName => keyResultModel(modelName) !== null,
-        keyResult: async ({ runId, executionId, modelName }) =>
-          summarizeKeyResult(modelName, await results.loadResult({ runId, executionId }), t),
+        keyResult: async ({ runId, executionId, modelName, modelVersion }) =>
+          summarizeKeyResult(
+            modelName,
+            await results.loadResult({ runId, executionId }),
+            t,
+            modelVersion
+          ),
       });
       (depsRef.current.saveFile ?? defaultSaveFile)(exported.fileName, serializeCSV(rows));
       setExportState({

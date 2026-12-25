@@ -8,6 +8,7 @@ export const PATIENT_NAME_COLUMN = 'Patient name';
 export const KEY_RESULT_COLUMN = 'Key result';
 const STUDY_COLUMN = 'Study Instance UID';
 const MODEL_COLUMN = 'Model';
+const VERSION_COLUMN = 'Model version';
 const STATUS_COLUMN = 'Status';
 const RUN_COLUMN = 'Run ID';
 const EXECUTION_COLUMN = 'Execution ID';
@@ -94,6 +95,7 @@ export interface CSVEnrichmentSources {
     runId: string;
     executionId: string;
     modelName: string;
+    modelVersion: string | null;
   }): Promise<string | null>;
   // Whether a model has a key result at all (avoids loading other results).
   hasKeyResult(modelName: string): boolean;
@@ -121,6 +123,7 @@ export async function enrichPredictionsCSV(
   const keyIndex = column(KEY_RESULT_COLUMN);
   const studyIndex = column(STUDY_COLUMN);
   const modelIndex = column(MODEL_COLUMN);
+  const versionIndex = column(VERSION_COLUMN);
   const statusIndex = column(STATUS_COLUMN);
   const runIndex = column(RUN_COLUMN);
   const executionIndex = column(EXECUTION_COLUMN);
@@ -164,6 +167,7 @@ export async function enrichPredictionsCSV(
           runId: row[runIndex],
           executionId: row[executionIndex],
           modelName: row[modelIndex],
+          modelVersion: row[versionIndex] || null,
         })
         .catch(() => null);
       if (value) {

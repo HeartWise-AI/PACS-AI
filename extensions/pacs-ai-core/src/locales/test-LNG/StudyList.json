@@ -180,6 +180,8 @@
   "ProcessingDeepCoroSyntaxSeverity": "Test severity probabilities",
   "ProcessingDeepCoroSyntaxThreshold": "Test intermediate-to-high research threshold",
   "ProcessingDeepCoroSyntaxTitle": "Test DeepCORO-SYNTAX estimates",
+  "ProcessingDeepCoroSyntaxUnreadable": "Test SYNTAX result: could not be read",
+  "ProcessingDeepCoroSyntaxVersionUnsupported": "Test SYNTAX result: version not supported by this viewer",
   "ProcessingDeepRVAssistiveNote": "Test DeepRV assistive note",
   "ProcessingDeepRVDescription": "Test DeepRV description",
   "ProcessingDeepRVDiagnosisNormal": "Test normal RV systolic function",

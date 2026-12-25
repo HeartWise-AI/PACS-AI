@@ -24,10 +24,10 @@ jest.mock('react-i18next', () => ({
   }),
 }));
 
-function shown(result: unknown, language: string) {
+function shown(result: unknown, language: string, version = '6.2.0') {
   mockI18n.language = language;
-  const reading = readDeepCoroSyntaxCall(result);
-  const { getByTestId, queryByTestId } = render(
+  const reading = readDeepCoroSyntaxCall(result, version);
+  const { getByTestId, queryByTestId, unmount } = render(
     <DeepCoroSyntaxCallResult
       reading={reading!}
       result={result}
@@ -37,6 +37,7 @@ function shown(result: unknown, language: string) {
     call: getByTestId('deepcoro-syntax-call'),
     details: queryByTestId('deepcoro-syntax-call-method')?.textContent,
     raw: getByTestId('deepcoro-syntax-call-raw').textContent,
+    unmount,
   };
 }
 
@@ -46,19 +47,21 @@ const sentence = (text: string) => /<strong>(.*)<\/strong>/.exec(text)?.[1];
 describe('DeepCoroSyntaxCallResult', () => {
   test.each(Object.entries(storedDeepCoroSyntaxV620))(
     'gives the class first, then the score, as the model writes them (sum %s)',
-    (_sum, stored) => {
+    (sum, stored) => {
       for (const [language, text] of [
         ['fr', stored.modelRecommendations.fr],
         ['en-US', stored.modelRecommendations.en],
       ]) {
-        const { call, details } = shown(stored, language);
+        const { call, details, unmount } = shown(stored, language);
         const lines = Array.from(call.querySelectorAll('p')).map(item => item.textContent);
         const advice = lines.pop();
         expect(lines.join('. ') + '.').toBe(sentence(text));
         expect(text).toBe(`<strong>${sentence(text)}</strong> ${advice}`);
         expect(call.textContent).not.toMatch(/16[.,]18|26[.,]38|<.?strong>/);
-        expect(details).not.toMatch(/16[.,]18|26[.,]38/);
-        document.body.innerHTML = '';
+        // The model's own sum, to two decimals, is in the closed details only.
+        const separator = language === 'fr' ? ',' : '.';
+        expect(details).toContain(`${Number(sum).toFixed(2).replace('.', separator)}.`);
+        unmount();
       }
     }
   );
@@ -79,8 +82,43 @@ describe('DeepCoroSyntaxCallResult', () => {
     const { call, details } = shown(storedDeepCoroSyntaxV620['20.0'], 'fr');
     expect(call.textContent).not.toContain('20,0');
     expect(details).toContain(
-      "Le score est mis à l'échelle pour que les seuils de dépistage du modèle tombent à 23 et à 33. Somme du modèle : 20,0."
+      "Le score est mis à l'échelle pour que les seuils de dépistage du modèle tombent à 23 et à 33. Somme du modèle : 20,00."
     );
+  });
+
+  test.each([
+    [16.179, '16,17'],
+    [16.17, '16,17'],
+  ])("the model's own sum is never rounded up to a cut-off (%s)", (modelSum, expected) => {
+    const stored = storedDeepCoroSyntaxV620['16.17'];
+    const syntax = { ...stored.predictions.syntax, modelSum };
+    const predictions = { ...stored.predictions, syntax };
+    expect(shown({ ...stored, predictions }, 'fr').details).toContain(`: ${expected}.`);
+  });
+
+  test.each([
+    ['fr-CA', '26,7'],
+    ['fr_CA', '26,7'],
+    ['en_US', '26.7'],
+    ['en-US@POSIX', '26.7'],
+    ['', '26.7'],
+    [undefined, '26.7'],
+  ])('is shown for the language tag %s', (language, score) => {
+    const { call } = shown(storedDeepCoroSyntaxV620['20.0'], language as string);
+    expect(call.textContent).toContain(score);
+    expect(call.textContent).toContain(
+      language?.startsWith('fr') ? 'Confirmer sur les images' : 'Confirm against the images'
+    );
+  });
+
+  test.each(['fr', 'en-US'])('a flagged result always asks to be confirmed (%s)', language => {
+    const strings: Record<string, string> = language === 'fr' ? mockFrench : mockEnglish;
+    for (const modelRecommendations of [{ en: 'Without a marked sentence.' }, undefined]) {
+      const stored = { ...storedDeepCoroSyntaxV620['31.0'], modelRecommendations };
+      const { call, unmount } = shown(stored, language);
+      expect(call.textContent).toContain(strings.ProcessingDeepCoroSyntaxCallConfirm);
+      unmount();
+    }
   });
 
   test.each([
@@ -105,7 +143,8 @@ describe('DeepCoroSyntaxCallResult', () => {
       "Estimated score: at least 23 (model's estimate 22.9)",
     ],
   ])('an earlier result flagged under 23 leads with the class (%s)', (language, lead, estimate) => {
-    const { call, raw } = shown(storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1), language);
+    const stored = storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1);
+    const { call, raw } = shown(stored, language, '6.0.6');
     const lines = Array.from(call.querySelectorAll('p')).map(item => item.textContent);
     expect(lines.slice(0, 2)).toEqual([lead, estimate]);
     expect(call.textContent).not.toMatch(/Low|[Ff]aible/);
@@ -142,7 +181,7 @@ describe('DeepCoroSyntaxCallResult', () => {
     'an earlier flagged result keeps the limits of its page (%s, %s)',
     (name, language, values, limits) => {
       const { result, page } = earlierDeepCoroSyntaxPages[name];
-      const { call } = shown(result, language);
+      const { call } = shown(result, language, name === 'v606' ? '6.0.6' : '6.0.7');
       const shownText = call.textContent ?? '';
       [...values, ...limits].forEach(item => expect(shownText).toContain(item));
       // The words are those of the model's own page of that version.
@@ -155,20 +194,30 @@ describe('DeepCoroSyntaxCallResult', () => {
     }
   );
 
+  const { predictions } = storedDeepCoroSyntaxV620['12.0'];
+  const withoutCall = { ...predictions, screening: { ...predictions.screening, call: undefined } };
   test.each([
+    ['fr', '6.2.0', { predictions: withoutCall }, 'Dépistage SYNTAX : classe non fournie'],
+    ['en-US', '6.2.0', { predictions: withoutCall }, 'SYNTAX screening: call not given'],
+    ['fr', '6.2.0', {}, 'Résultat SYNTAX : lecture impossible'],
+    ['en-US', '6.0.6', {}, 'SYNTAX result: could not be read'],
     [
       'fr',
-      'Dépistage SYNTAX : classe non fournie',
-      'Score estimé : 17,1 (gauche 12,1 + droite 5,0)',
+      '6.3.0',
+      storedDeepCoroSyntaxV620['12.0'],
+      'Résultat SYNTAX : version non prise en charge par cette visionneuse',
     ],
-    ['en-US', 'SYNTAX screening: call not given', 'Estimated score: 17.1 (left 12.1 + right 5.0)'],
-  ])('a 6.2.0 result without its call does not give a class (%s)', (language, lead, estimate) => {
-    const stored = storedDeepCoroSyntaxV620['12.0'];
-    const { screening: _screening, ...predictions } = stored.predictions;
-    const { call } = shown({ ...stored, predictions }, language);
-    expect(Array.from(call.querySelectorAll('p')).map(item => item.textContent)).toEqual([
-      lead,
-      estimate,
-    ]);
+    [
+      'en-US',
+      '7.0.0',
+      storedDeepCoroSyntaxV604(12, 'Low (1-22)', 1),
+      'SYNTAX result: version not supported by this viewer',
+    ],
+  ])('says only why a result is not shown (%s, %s, %#)', (language, version, stored, lead) => {
+    const { call, details, raw } = shown(stored, language, version);
+    expect(Array.from(call.querySelectorAll('p')).map(item => item.textContent)).toEqual([lead]);
+    expect(call.className).not.toMatch(/27ae60|e67e22|c0392b/);
+    expect(details).toBeUndefined();
+    expect(raw).toBeTruthy();
   });
 });

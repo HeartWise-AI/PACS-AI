@@ -38,20 +38,6 @@ describe('key results', () => {
   test('scores and calls of the other main models', () => {
     expect(
       summarizeKeyResult(
-        'DeepCORO-SYNTAX',
-        { predictions: { syntax: { value: 24.36, band: '23-32' } } },
-        t
-      )
-    ).toBe('SYNTAX 24.4 (23-32)');
-    expect(
-      summarizeKeyResult(
-        'DeepCORO-SYNTAX',
-        { predictions: { 'Global Cardiac Syntax': { regression: 7 } } },
-        t
-      )
-    ).toBe('SYNTAX 7');
-    expect(
-      summarizeKeyResult(
         'DeepCORO-CTO',
         {
           predictions: {
@@ -138,52 +124,82 @@ describe('key results', () => {
       `SYNTAX de 33 ou plus ${signale} · score estimé 37,6`,
     ],
   ])('DeepCORO-SYNTAX 6.2.0 gives its class, then the score %#', (result, english, french) => {
-    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t)).toBe(english);
-    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench)).toBe(french);
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t, '6.2.0')).toBe(english);
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench, '6.2.0')).toBe(french);
   });
 
-  test('DeepCORO-SYNTAX 6.2.0 says that a call is missing; no category stands in for it', () => {
-    const { predictions } = samples['20.0'];
-    const result = { predictions: { ...predictions, screening: { call: 'other' } } };
-    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench)).toBe(
-      'SYNTAX 26,7 · dépistage : classe non fournie'
-    );
-  });
-
-  test('DeepCORO-SYNTAX 6.2.0 without its sum and call does not give the stored category', () => {
-    const { syntax, territory } = samples['12.0'].predictions;
-    const result = { predictions: { syntax: { ...syntax, modelSum: undefined }, territory } };
-    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t)).toBe(
-      'SYNTAX 17.1 · screening: call not given'
-    );
-  });
+  const { syntax, territory, screening, ...rest } = samples['12.0'].predictions;
+  const { modelLeft: _left, modelRight: _right, ...sides } = territory;
+  const missing = ['SYNTAX · screening: call not given', 'SYNTAX · dépistage : classe non fournie'];
+  const unreadable = ['SYNTAX · result could not be read', 'SYNTAX · résultat illisible'];
+  const unsupported = [
+    'SYNTAX · version not supported by this viewer',
+    'SYNTAX · version non prise en charge par cette visionneuse',
+  ];
+  test.each([
+    ['no call', '6.2.0', { ...rest, syntax, territory, screening: {} }, missing],
+    [
+      'none of the fields that tell 6.2.0, and the category of an earlier version',
+      '6.2.0',
+      { syntax: { value: 17.1, band: 'Low (1-22)' }, territory: sides },
+      unreadable,
+    ],
+    [
+      'a call that does not agree with a category of zero',
+      '6.2.0',
+      { ...samples['0'].predictions, screening: { ...screening, call: 'high' } },
+      missing,
+    ],
+    [
+      'a negative score',
+      '6.2.0',
+      { ...rest, screening, syntax: { ...syntax, value: -5 } },
+      unreadable,
+    ],
+    [
+      'a huge score',
+      '6.2.0',
+      { ...rest, screening, syntax: { ...syntax, value: 1e21 } },
+      unreadable,
+    ],
+    ['a score in words', '6.0.6', { syntax: { value: 'high' } }, unreadable],
+    ['no screening result', '6.0.6', { syntax: { value: 12, band: 'Low (1-22)' } }, unreadable],
+    ['a later version', '6.3.0', samples['12.0'].predictions, unsupported],
+    ['a later major version', '7.0.0', samples['0'].predictions, unsupported],
+    ['no version', null, samples['12.0'].predictions, unsupported],
+  ])(
+    'DeepCORO-SYNTAX gives no class and no number: %s (%s)',
+    (_name, version, stored, [english, french]) => {
+      const result = { predictions: stored };
+      expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t, version)).toBe(english);
+      expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench, version)).toBe(french);
+    }
+  );
 
   test('an earlier DeepCORO-SYNTAX result flagged under 23 is 23 or more, with its estimate', () => {
     const result = storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1);
-    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t)).toBe(
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t, '6.0.6')).toBe(
       "SYNTAX ≥ 23 (flagged by the model, to verify; model's estimate 22.9)"
     );
-    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench)).toBe(
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench, '6.0.6')).toBe(
       'SYNTAX ≥ 23 (signalé par le modèle, à vérifier ; estimation du modèle 22,9)'
     );
   });
 
   test.each([
-    [0, 'Zero', 'SYNTAX 0 (Zero)'],
-    [17.2, 'Low (1-22)', 'SYNTAX 17.2 (Low (1-22))'],
-    [24, 'Intermediate (23-32)', 'SYNTAX 24 (Intermediate (23-32))'],
-  ])('DeepCORO-SYNTAX without a screening call reads as before %#', (value, band, expected) => {
-    const result = { predictions: { syntax: { value, band, bandIndex: 1 } } };
-    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t)).toBe(expected);
-    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench)).toBe(expected);
+    [0, 'Zero', 0, 'SYNTAX 0 (Zero)'],
+    [12, 'Low (1-22)', 1, 'SYNTAX 12 (Low (1-22))'],
+    [24, 'Intermediate (23-32)', 2, 'SYNTAX 24 (Intermediate (23-32))'],
+    [24.4, 'Intermediate (23-32)', 2, 'SYNTAX 24.4 (Intermediate (23-32))'],
+  ])('an earlier DeepCORO-SYNTAX result reads as before %#', (value, band, index, expected) => {
+    const result = storedDeepCoroSyntaxV604(value, band, index);
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t, '6.0.6')).toBe(expected);
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench, '6.0.6')).toBe(expected);
   });
 
   test('other models and unexpected payloads have no key result', () => {
     expect(keyResultModel('EchoPrime')).toBeNull();
     expect(summarizeKeyResult('EchoPrime', { predictions: {} }, t)).toBeNull();
-    expect(
-      summarizeKeyResult('DeepCORO-SYNTAX', { predictions: { syntax: { value: 'high' } } }, t)
-    ).toBeNull();
     expect(summarizeKeyResult('DeepCORO-JEPA', null, t)).toBeNull();
     expect(summarizeKeyResult('PanEcho', { diagnosis: 'not json' }, t)).toBeNull();
   });

@@ -13,16 +13,21 @@ export type StoredJobResultState =
 
 // Loads the stored JSON of a study-service job (no api-pacs run) when
 // `enabled`; idle otherwise. A change of `reloadKey` asks again for a result that
-// failed to load, and leaves one that is loaded or on its way alone.
+// failed to load, and leaves one that is loaded or on its way alone. Right after
+// a switch of job the state is "loading", never that of the job before.
 export function useStoredJobResult(
   repository: ViewerResultsRepository,
   result: ViewerModelResult | null,
   enabled: boolean,
   reloadKey = ''
 ): StoredJobResultState {
-  const [state, setState] = useState<StoredJobResultState>({ status: 'idle' });
+  const [stored, setStored] = useState<{ key: string | null; state: StoredJobResultState }>({
+    key: null,
+    state: { status: 'idle' },
+  });
   const jobId = result?.studyServiceJobId ?? null;
   const studyInstanceUID = result?.studyInstanceUID ?? null;
+  const jobKey = jobId ? JSON.stringify([studyInstanceUID, jobId]) : null;
   // The last request; an answer to any other one is ignored.
   const requestRef = useRef<{
     repository: ViewerResultsRepository;
@@ -31,6 +36,8 @@ export function useStoredJobResult(
   } | null>(null);
 
   useEffect(() => {
+    const key = jobKey;
+    const setState = (state: StoredJobResultState) => setStored({ key, state });
     if (!enabled || !result || !jobId || !repository.loadJobResult) {
       requestRef.current = null;
       setState(
@@ -40,7 +47,6 @@ export function useStoredJobResult(
       );
       return;
     }
-    const key = JSON.stringify([studyInstanceUID, jobId]);
     const last = requestRef.current;
     if (last && !last.failed && last.key === key && last.repository === repository) {
       return;
@@ -72,7 +78,7 @@ export function useStoredJobResult(
     );
     // The job identifies what is loaded.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repository, enabled, jobId, studyInstanceUID, reloadKey]);
+  }, [repository, enabled, jobKey, reloadKey]);
 
   useEffect(
     () => () => {
@@ -81,5 +87,8 @@ export function useStoredJobResult(
     []
   );
 
-  return state;
+  if (stored.key === jobKey) {
+    return stored.state;
+  }
+  return enabled && jobKey ? { status: 'loading' } : { status: 'idle' };
 }

@@ -476,23 +476,28 @@ describe('model result renderer registry', () => {
     });
   });
 
-  test.each([
-    ['different capitalization', { modelName: 'deepcoro-syntax' }],
-    ['unsupported version', { modelVersion: '1.0.0' }],
-    ['missing version', { modelVersion: null }],
-  ])('keeps the generic renderer for DeepCORO-SYNTAX with %s', (_name, override) => {
-    const executionResult = deepCoroSyntaxResult(override);
-    expect(resolveModelResultRenderer(executionResult)).toEqual({
-      kind: 'generic',
-      payload: executionResult.result,
-    });
-  });
+  test.each([['different capitalization', { modelName: 'deepcoro-syntax' }]])(
+    'keeps the generic renderer for DeepCORO-SYNTAX with %s',
+    (_name, override) => {
+      const executionResult = deepCoroSyntaxResult(override);
+      expect(resolveModelResultRenderer(executionResult)).toEqual({
+        kind: 'generic',
+        payload: executionResult.result,
+      });
+    }
+  );
 
-  test('keeps the generic renderer for malformed DeepCORO-SYNTAX output', () => {
-    const payload = { ...deepCoroSyntaxResultFixtures.validV5, predictions: {} };
-    expect(resolveModelResultRenderer(deepCoroSyntaxResult({ result: payload }))).toEqual({
-      kind: 'generic',
-      payload,
+  test.each([
+    ['1.0.0', 'version'],
+    ['5.0.0', 'unreadable'],
+    ['6.2.0', 'unreadable'],
+    ['6.3.0', 'version'],
+    [null, 'version'],
+  ])('says why a malformed DeepCORO-SYNTAX %s output is not shown', (modelVersion, reason) => {
+    const result = { ...deepCoroSyntaxResultFixtures.validV5, predictions: {} };
+    expect(resolveModelResultRenderer(deepCoroSyntaxResult({ modelVersion, result }))).toEqual({
+      kind: 'deepcoro-syntax-call',
+      payload: { kind: 'not-shown', reason },
     });
   });
 
@@ -562,8 +567,7 @@ describe('model result renderer registry', () => {
   test.each([
     ['6.2.0', storedDeepCoroSyntaxV620['16.18'], 'deepcoro-syntax-call'],
     ['6.2.9', storedDeepCoroSyntaxV620['0'], 'deepcoro-syntax-call'],
-    ['7.0.0', storedDeepCoroSyntaxV620['16.18'], 'generic'],
-    ['6.2.0', { predictions: {} }, 'generic'],
+    ['7.0.0', storedDeepCoroSyntaxV620['16.18'], 'deepcoro-syntax-call'],
     ['6.2.0', { predictions: { syntax: { value: 17.1 } } }, 'deepcoro-syntax-call'],
     ['6.0.6', storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1), 'deepcoro-syntax-call'],
     ['5.0.0', storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1), 'deepcoro-syntax-call'],

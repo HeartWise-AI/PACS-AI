@@ -188,6 +188,12 @@ export function ModelResultRenderer({
         payload={result.result}
         reason="renderer"
       />
+    ) : resolved.kind === 'deepcoro-syntax-call' ? (
+      // Not the readable tables: they print the stored category that the card replaces.
+      <DeepCoroSyntaxCallResult
+        reading={{ kind: 'not-shown', reason: 'unreadable' }}
+        result={result.result}
+      />
     ) : (
       genericFallback
     );

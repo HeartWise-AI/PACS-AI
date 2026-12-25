@@ -187,6 +187,8 @@
   "ProcessingDeepCoroSyntaxSeverity": "Severity probabilities",
   "ProcessingDeepCoroSyntaxThreshold": "Intermediate-to-high research threshold",
   "ProcessingDeepCoroSyntaxTitle": "DeepCORO-SYNTAX estimates",
+  "ProcessingDeepCoroSyntaxUnreadable": "SYNTAX result: could not be read",
+  "ProcessingDeepCoroSyntaxVersionUnsupported": "SYNTAX result: version not supported by this viewer",
   "ProcessingDeepRVAssistiveNote": "AI-generated estimate of right ventricular systolic function. Review the complete angiographic study and clinical context before use.",
   "ProcessingDeepRVDescription": "Model-estimated right ventricular systolic function from coronary angiography.",
   "ProcessingDeepRVDiagnosisNormal": "Normal RV systolic function",

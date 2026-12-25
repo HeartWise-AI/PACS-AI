@@ -8,6 +8,7 @@
 import { parseEmbeddedJSON } from '@pacs-ai/extension-inference/src/studyProcessing/readableResult';
 import {
   type DeepCoroSyntaxCall,
+  type DeepCoroSyntaxNotShownReason,
   readDeepCoroSyntaxCall,
 } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/deepCoroSyntaxContract';
 
@@ -136,40 +137,38 @@ function oneDecimal(score: number): { units: string; tenths: string } {
   return { units, tenths };
 }
 
-function summarizeSyntax(result: Record<string, unknown>, t: Translate): string | null {
-  const values = predictions(result);
-  // DeepCORO-SYNTAX v6 publishes syntax.value/band; earlier versions the
-  // "Global Cardiac Syntax" regression and category.
-  const syntax = isRecord(values.syntax) ? values.syntax : null;
-  const legacy = isRecord(values['Global Cardiac Syntax']) ? values['Global Cardiac Syntax'] : null;
-  const score = finite(syntax?.value) ?? finite(legacy?.regression);
-  if (score === null) {
-    return null;
+const SYNTAX_NOT_SHOWN: Record<DeepCoroSyntaxNotShownReason, string> = {
+  version: 'SYNTAX · version not supported by this viewer',
+  call: 'SYNTAX · screening call not given',
+  unreadable: 'SYNTAX · result could not be read',
+};
+
+function summarizeSyntax(
+  result: Record<string, unknown>,
+  t: Translate,
+  modelVersion: string | null
+): string | null {
+  const reading = readDeepCoroSyntaxCall(result, modelVersion);
+  switch (reading?.kind) {
+    case 'not-shown':
+      return t(SYNTAX_NOT_SHOWN[reading.reason]);
+    case 'earlier':
+      return t(
+        "SYNTAX ≥ 23 (flagged by the model, to verify; model's estimate {{units}}.{{tenths}})",
+        oneDecimal(reading.estimate)
+      );
+    case 'scaled':
+      return reading.score === 0
+        ? t('SYNTAX under 23 · estimated score 0')
+        : t(SYNTAX_CALLS[reading.call], oneDecimal(reading.score));
+    default: {
+      // Before 6.2.0, read and shown as stored.
+      const { value, band } = predictions(result).syntax as { value: number; band: unknown };
+      return typeof band === 'string'
+        ? t('SYNTAX {{score}} ({{band}})', { score: round(value, 1), band })
+        : t('SYNTAX {{score}}', { score: round(value, 1) });
+    }
   }
-  const reading = readDeepCoroSyntaxCall(result);
-  if (reading?.scaled === false) {
-    return t(
-      "SYNTAX ≥ 23 (flagged by the model, to verify; model's estimate {{units}}.{{tenths}})",
-      oneDecimal(reading.estimate)
-    );
-  }
-  if (reading?.call === null) {
-    return t('SYNTAX {{units}}.{{tenths}} · screening call not given', oneDecimal(score));
-  }
-  if (reading) {
-    return score === 0
-      ? t('SYNTAX under 23 · estimated score 0')
-      : t(SYNTAX_CALLS[reading.call], oneDecimal(score));
-  }
-  const band =
-    typeof syntax?.band === 'string'
-      ? syntax.band
-      : typeof legacy?.category === 'string'
-        ? legacy.category
-        : null;
-  return band
-    ? t('SYNTAX {{score}} ({{band}})', { score: round(score, 1), band })
-    : t('SYNTAX {{score}}', { score: round(score, 1) });
 }
 
 function summarizeCto(result: Record<string, unknown>, t: Translate): string | null {
@@ -258,7 +257,7 @@ function summarizePanEcho(result: Record<string, unknown>, t: Translate): string
 
 const SUMMARIZERS: Record<
   KeyResultModel,
-  (result: Record<string, unknown>, t: Translate) => string | null
+  (result: Record<string, unknown>, t: Translate, modelVersion: string | null) => string | null
 > = {
   jepa: summarizeJepa,
   syntax: summarizeSyntax,
@@ -269,18 +268,22 @@ const SUMMARIZERS: Record<
   panecho: summarizePanEcho,
 };
 
-/** The key result, or null when the model is not summarised or the payload is unexpected. */
+/**
+ * The key result, or null when the model is not summarised or the payload is unexpected. The version
+ * is the one of the run: a DeepCORO-SYNTAX result cannot be read without it.
+ */
 export function summarizeKeyResult(
   modelName: string,
   result: unknown,
-  t: Translate
+  t: Translate,
+  modelVersion: string | null = null
 ): string | null {
   const model = keyResultModel(modelName);
   if (!model || !isRecord(result)) {
     return null;
   }
   try {
-    const summary = SUMMARIZERS[model](result, t);
+    const summary = SUMMARIZERS[model](result, t, modelVersion);
     return summary && summary.trim() ? summary.trim() : null;
   } catch (error: unknown) {
     return null;
