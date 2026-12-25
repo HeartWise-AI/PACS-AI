@@ -12,6 +12,8 @@ import {
   hasReportContent,
   namesItsSources,
   reportSex,
+  saysWhatIsMissing,
+  storedSkipCode,
   withStoredReport,
 } from './echoReport/storedReport';
 
@@ -23,7 +25,12 @@ export interface EchoAlignResultProps extends EchoModelResultMetadataProps {
 }
 
 function rawResult(payload: EchoAlignResultPayload): Record<string, unknown> {
-  return payload.raw ?? { diagnosis: payload.diagnosis, predictions: { allHeads: payload.heads } };
+  const raw = payload.raw ?? {
+    diagnosis: payload.diagnosis,
+    predictions: { allHeads: payload.heads },
+  };
+  const skipReason = payload.skipReason ? null : storedSkipCode(raw);
+  return skipReason ? { ...raw, skipReason } : raw;
 }
 
 export function buildEchoAlignReport(
@@ -55,7 +62,8 @@ export function EchoAlignResult({
   const showsReport = payload.skipReason
     ? (report.conclusion.length > 0 && namesItsSources(raw)) ||
       !!report.notAssessed ||
-      !!report.unreadable
+      !!report.unreadable ||
+      (saysWhatIsMissing(raw) && hasReportContent(report, raw))
     : hasReportContent(report, raw);
 
   return (

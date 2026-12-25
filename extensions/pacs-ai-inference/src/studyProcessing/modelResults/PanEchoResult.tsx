@@ -23,9 +23,11 @@ import {
 } from './echoReport/echoReport';
 import { EchoStructuredReportView } from './echoReport/EchoStructuredReportView';
 import {
+  configFor,
   hasReportContent,
   reportSex,
   saysWhatWasAssessed,
+  storedSkipCode,
   withStoredReport,
 } from './echoReport/storedReport';
 
@@ -72,6 +74,7 @@ function rawResult(payload: PanEchoResultPayload): Record<string, unknown> {
   const raw = payload.raw ?? { diagnosis: payload.diagnosis, predictions: payload.predictions };
   const skipReason =
     getPanEchoNotRunCode(payload) ??
+    storedSkipCode(raw) ??
     (hasEstimates(raw) || saysWhatWasAssessed(raw) ? null : PAN_ECHO_NO_ESTIMATES);
   return skipReason ? { ...raw, skipReason } : raw;
 }
@@ -82,14 +85,15 @@ export function buildPanEchoReport(
   patientSex: string | null = null
 ): EchoStructuredReport {
   const raw = rawResult(payload);
+  const cfg = configFor(raw, PAN_ECHO_REPORT_CONFIG);
   const report = buildReport(
     PAN_ECHO_MODEL_NAME,
     raw,
     measured,
     reportSex(patientSex, raw),
-    PAN_ECHO_REPORT_CONFIG
+    cfg
   );
-  return withStoredReport(report, raw, measured, PAN_ECHO_REPORT_CONFIG);
+  return withStoredReport(report, raw, measured, cfg);
 }
 
 export function PanEchoResult({

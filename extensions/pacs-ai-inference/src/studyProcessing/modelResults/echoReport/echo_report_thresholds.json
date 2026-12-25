@@ -1,6 +1,6 @@
 {
   "schema": "echo-report-thresholds/1",
-  "version": "2026-12-24.1",
+  "version": "2026-12-25.2",
   "description": "Structured echo report: section order, SR routing by Finding Site, guideline cut-offs for measured values, and the AI findings that count as positive. Same file in PanEcho, EchoAlign, the PACS-AI viewer and CardioAgent; bump the version on every change.",
   "references": {
     "ase2015": "Lang RM et al. Recommendations for cardiac chamber quantification by echocardiography in adults: an update from the ASE and the EACVI. J Am Soc Echocardiogr 2015;28:1-39.",
@@ -1082,7 +1082,7 @@
     }
   ],
   "aiRules": {
-    "comment": "AI findings that count as positive at the model's released or calibrated threshold. kind: multiclass (positive when the called class is in 'positive'; probability = sum of the positive classes), binary (PanEcho: positive when the released 0.5 rule calls 'positiveLabel'; probability of that label from binaryProbabilities when present), classification (EchoAlign: positive when called at the released threshold), ordinal (EchoAlign: positive when the grade is in 'positive'), regression (positive by the measured rule 'rule' applied to the AI estimate; band = MAE against the MHI SR), asCalibrated (PanEcho 1.1.3+ MHI-calibrated label).",
+    "comment": "AI findings that count as positive at the model's released or calibrated threshold. kind: multiclass (positive when the called class is in 'positive'; probability of the called class, the one its text names; 'alsoNamed': when the class in the key is called and the probability of 'class' is at least 'minProbability', the line gives that probability too), binary (PanEcho: positive when the released 0.5 rule calls 'positiveLabel'; probability of that label from binaryProbabilities when present), classification (EchoAlign: positive when called at the released threshold), ordinal (EchoAlign: positive when the grade is in 'positive'), regression (positive by the measured rule 'rule' applied to the AI estimate; band = MAE against the MHI SR), asCalibrated (PanEcho 1.1.3+ MHI-calibrated label).",
     "PanEcho": [
       {
         "key": "LV size",
@@ -1102,6 +1102,14 @@
           "Moderately|Severely Increased": {
             "en": "Moderate or severe LV dilation",
             "fr": "Dilatation VG modérée ou sévère"
+          }
+        },
+        "alsoNamed": {
+          "Mildly Increased": {
+            "class": "Moderately|Severely Increased",
+            "minProbability": 0.2,
+            "en": "moderate or severe",
+            "fr": "modérée ou sévère"
           }
         }
       },
@@ -1147,6 +1155,14 @@
           "Moderately|Severely Decreased": {
             "en": "Moderately or severely reduced LV systolic function",
             "fr": "Fonction systolique VG modérément ou sévèrement réduite"
+          }
+        },
+        "alsoNamed": {
+          "Mildly Decreased": {
+            "class": "Moderately|Severely Decreased",
+            "minProbability": 0.2,
+            "en": "moderately or severely reduced",
+            "fr": "modérément ou sévèrement réduite"
           }
         }
       },
@@ -1230,6 +1246,14 @@
             "en": "Moderate or severe RV dilation",
             "fr": "Dilatation VD modérée ou sévère"
           }
+        },
+        "alsoNamed": {
+          "Mildly Increased": {
+            "class": "Moderately|Severely Increased",
+            "minProbability": 0.2,
+            "en": "moderate or severe",
+            "fr": "modérée ou sévère"
+          }
         }
       },
       {
@@ -1272,6 +1296,14 @@
           "Moderately|Severely Dilated": {
             "en": "Moderate or severe LA enlargement",
             "fr": "Dilatation OG modérée ou sévère"
+          }
+        },
+        "alsoNamed": {
+          "Mildly Dilated": {
+            "class": "Moderately|Severely Dilated",
+            "minProbability": 0.2,
+            "en": "moderate or severe",
+            "fr": "modérée ou sévère"
           }
         }
       },
@@ -1979,6 +2011,30 @@
       "en": "No significant abnormality in the measured values; the AI model did not run ({reason})",
       "fr": "Aucune anomalie significative dans les valeurs mesurées ; le modèle IA n'a pas été exécuté ({reason})"
     },
+    "aiNotRunMeasuredNotRead": {
+      "en": "Not assessed: the AI model did not run ({reason}) and {missing}",
+      "fr": "Non évalué : le modèle IA n'a pas été exécuté ({reason}) et {missing}"
+    },
+    "notAssessedReason": {
+      "en": "Not assessed: {reason}",
+      "fr": "Non évalué : {reason}"
+    },
+    "incomplete": {
+      "en": "Incomplete report: {reason}",
+      "fr": "Rapport incomplet : {reason}"
+    },
+    "measuredNotRead": {
+      "en": "the measured values of the study were not read",
+      "fr": "les valeurs mesurées de l'étude n'ont pas été lues"
+    },
+    "measuredPartlyNotRead": {
+      "en": "some measured values could not be read",
+      "fr": "des valeurs mesurées n'ont pas pu être lues"
+    },
+    "aiNotRead": {
+      "en": "some AI results could not be read",
+      "fr": "des résultats de l'IA n'ont pas pu être lus"
+    },
     "skipReasons": {
       "TEE_NOT_SUPPORTED": {
         "en": "transesophageal echo is not supported",
@@ -1991,6 +2047,10 @@
       "STUDY_TOO_LARGE": {
         "en": "study too large for this model",
         "fr": "étude trop volumineuse pour ce modèle"
+      },
+      "NO_STANDARD_TTE_VIEWS": {
+        "en": "no standard transthoracic view",
+        "fr": "aucune coupe transthoracique standard"
       }
     },
     "discordantAiNegative": {

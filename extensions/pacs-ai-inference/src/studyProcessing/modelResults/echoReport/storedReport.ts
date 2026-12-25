@@ -11,13 +11,16 @@ import {
   ECHO_REPORT_CONFIG,
   aiFindings,
   buildConclusion,
+  formatPercent,
   measuredFindings,
   measuredMetrics,
+  measuredNotRead,
   noAbnormalityText,
   normalizeSex,
   readMeasured,
   sexNeededValues,
   silentConclusion,
+  type AiFinding,
   type Bilingual,
   type ConclusionItem,
   type ConclusionSources,
@@ -63,6 +66,129 @@ export function rewordsEarlierResults(): boolean {
 export function namesItsSources(result: Rec): boolean {
   return saysWhatWasAssessed(result) || 'reportNotAssessed' in result || rewordsEarlierResults();
 }
+
+// The thresholds of PanEcho 1.3.3 / EchoAlign 0.1.13, the first reports with `alsoNamed` lines and
+// with a sentence for what was not read.
+const NAMES_WHAT_IS_MISSING = '2026-12-25.2';
+
+function isSince(version: unknown, first: string): boolean {
+  const parts = /^(\d{4}-\d{2}-\d{2})\.(\d+)$/.exec(String(version));
+  const [date, number] = first.split('.');
+  return !!parts && (parts[1] > date || (parts[1] === date && Number(parts[2]) >= Number(number)));
+}
+
+/** Whether the stored report has the lines and sentences of PanEcho 1.3.3 / EchoAlign 0.1.13. */
+export function saysWhatIsMissing(result: Rec): boolean {
+  return (
+    isRecord(result.structuredReport) &&
+    isSince(result.structuredReport.thresholdsVersion, NAMES_WHAT_IS_MISSING)
+  );
+}
+
+/** The code of a study that the stored report says was not run. */
+export function storedSkipCode(result: Rec): string | null {
+  const stored = isRecord(result.structuredReport) ? result.structuredReport : {};
+  const code = isRecord(stored.aiSkipped) ? stored.aiSkipped.code : null;
+  return isText(code) ? code.trim() : null;
+}
+
+/** The graded finding of the model's own output for a stored line. */
+const mildFinding = (item: Rec, result: Rec, cfg: EchoReportConfig): AiFinding | undefined =>
+  aiFindings('PanEcho', result, null, cfg).find(
+    finding => finding.concept === item.concept && finding.positive && finding.kind === 'multiclass'
+  );
+
+/** Whether the second probability of a stored mild line agrees with the line and with the model's. */
+function isWorseConsistent(item: Rec, result: Rec, cfg: EchoReportConfig): boolean {
+  const { probability: mild, moderateOrSevereProbability: worse, line } = item;
+  const own = mildFinding(item, result, cfg);
+  const isSame = (a: number | null | undefined, b: number): boolean =>
+    typeof a === 'number' && Math.abs(a - b) < 1e-3;
+  return (
+    item.source === 'ai' &&
+    typeof mild === 'number' &&
+    typeof worse === 'number' &&
+    worse >= 0 &&
+    mild <= 1 &&
+    // The called class is the more probable one.
+    worse <= mild + 1e-6 &&
+    mild + worse <= 1 + 1e-6 &&
+    // The percentage the line says is the one stored beside it.
+    (line as Bilingual).en.includes(`: ${formatPercent(worse)}`) &&
+    (line as Bilingual).fr.includes(` : ${formatPercent(worse)}`) &&
+    // Without its probabilities the model's answer cannot be compared.
+    (typeof own?.probability !== 'number' ||
+      (isSame(own.probability, mild) && isSame(own.also?.probability, worse)))
+  );
+}
+
+/** Whether a stored second probability is not usable, or a report that should have it does not. */
+function isWorseDamaged(item: Rec, result: Rec): boolean {
+  if (hasWorse(item)) {
+    return !isWorseConsistent(item, result, ECHO_REPORT_CONFIG);
+  }
+  return (
+    item.source === 'ai' &&
+    saysWhatIsMissing(result) &&
+    !!mildFinding(item, result, ECHO_REPORT_CONFIG)?.also
+  );
+}
+
+const hasWorse = (item: Rec): boolean => (item.moderateOrSevereProbability ?? null) !== null;
+
+/**
+ * The rules for a stored result: a mild line names the worse class only when the stored report of the
+ * model does. Earlier results keep the line they had.
+ */
+export function configFor(
+  result: Rec,
+  cfg: EchoReportConfig = ECHO_REPORT_CONFIG
+): EchoReportConfig {
+  const stored = isRecord(result.structuredReport) ? result.structuredReport : {};
+  const failed = isRecord(result.reportNotAssessed) ? result.reportNotAssessed.aiFlagged : null;
+  const flagged = Array.isArray(failed) ? failed.filter(isBilingual) : [];
+  const isNamed = (rule: Rec): boolean => {
+    const item = records(stored.conclusion).find(
+      entry => entry.source === 'ai' && entry.concept === rule.concept
+    );
+    const texts = Object.values(rule.alsoNamed as Record<string, Bilingual>).map(also => also.en);
+    return item
+      ? hasWorse(item) && isReadable(item) && isWorseConsistent(item, result, cfg)
+      : saysWhatIsMissing(result) ||
+          flagged.some(line => texts.some(text => line.en.includes(`; ${text}: `)));
+  };
+  return {
+    ...cfg,
+    aiRules: {
+      ...cfg.aiRules,
+      PanEcho: cfg.aiRules.PanEcho.map((rule: Rec) =>
+        rule.alsoNamed && !isNamed(rule) ? { ...rule, alsoNamed: undefined } : rule
+      ),
+    },
+  };
+}
+
+/** The line of a stored mild finding without a second probability that cannot be trusted. */
+function withoutWorse(item: ConclusionItem): ConclusionItem {
+  const strip = (text: Bilingual): Bilingual => ({
+    en: text.en.replace(/(\(AI estimate, [^;)]*);[^)]*\)/, '$1)'),
+    fr: text.fr.replace(/(\(estimation IA, [^;)]*?) ?;[^)]*\)/, '$1)'),
+  });
+  const { moderateOrSevereProbability: _worse, ...rest } = item;
+  return { ...rest, text: strip(item.text), line: strip(item.line) };
+}
+
+/** Whether both languages of a text begin as those of a sentence of the thresholds file. */
+function beginsAs(text: unknown, sentence: Bilingual, until: string): text is Bilingual {
+  return (
+    isBilingual(text) &&
+    text.en.startsWith(sentence.en.split(until)[0].trim()) &&
+    text.fr.startsWith(sentence.fr.split(until)[0].trim())
+  );
+}
+
+const isNotAssessed = (text: unknown, cfg: EchoReportConfig): text is Bilingual =>
+  beginsAs(text, cfg.strings.notAssessed, ':');
 
 /** The sex the cut-offs are for: of the open study, else the one the model read from it. */
 export function reportSex(patientSex: string | null, result: Rec): 'male' | 'female' | null {
@@ -199,7 +325,7 @@ function isLost(item: unknown, report: EchoStructuredReport): boolean {
 }
 
 /** Whether the stored report, or what is stored in its place, is damaged. */
-function isDamaged(result: Rec, report: EchoStructuredReport): boolean {
+function isDamaged(result: Rec, report: EchoStructuredReport, cfg: EchoReportConfig): boolean {
   const { structuredReport: stored, reportNotAssessed: failed } = result;
   if ((failed ?? null) !== null && !isRecord(failed)) {
     return true;
@@ -210,9 +336,15 @@ function isDamaged(result: Rec, report: EchoStructuredReport): boolean {
     return (stored ?? null) !== null || missing;
   }
   const sources = stored.conclusionSources;
+  const incomplete = stored.incompleteText ?? null;
   return (
     !Array.isArray(stored.conclusion) ||
+    (incomplete !== null && !beginsAs(incomplete, cfg.strings.incomplete, '{reason}')) ||
+    (saysWhatIsMissing(result) &&
+      stored.conclusion.length === 0 &&
+      !isBilingual(stored.noAbnormalityText)) ||
     stored.conclusion.some(item => isLost(item, report)) ||
+    records(stored.conclusion).some(item => isReadable(item) && isWorseDamaged(item, result)) ||
     ('conclusionSources' in stored &&
       !(
         isRecord(sources) &&
@@ -292,6 +424,34 @@ function earlierText(
   return noAbnormalityText(report.aiSkipped, sources, hasMeasured, cfg);
 }
 
+/**
+ * The stored sentence of a conclusion without a finding, when the viewer has to repeat it. "Not
+ * assessed" always holds when the model ran. For a study that was not run, the SR values of the
+ * drawer may say more, unless the model says that it did not read them.
+ */
+function storedSentence(
+  result: Rec,
+  report: EchoStructuredReport,
+  sources: ConclusionSources,
+  doubtful: boolean,
+  incomplete: boolean,
+  hasSr: boolean,
+  cfg: EchoReportConfig
+): Bilingual | null {
+  const text = isRecord(result.structuredReport) ? result.structuredReport.noAbnormalityText : null;
+  if (!report.aiSkipped) {
+    return isNotAssessed(text, cfg) ? text : null;
+  }
+  if (!saysWhatIsMissing(result) || (hasSr && !incomplete)) {
+    return null;
+  }
+  if (isNotAssessed(text, cfg)) {
+    return text;
+  }
+  const measuredOnly = beginsAs(text, cfg.strings.aiNotRunMeasured, '{reason}');
+  return measuredOnly && sources.measured && !doubtful ? text : null;
+}
+
 /** The report the viewer built, with what only the stored result knows. */
 export function withStoredReport(
   report: EchoStructuredReport,
@@ -308,7 +468,13 @@ export function withStoredReport(
   const measuredNormal = graded
     .map(finding => finding.concept)
     .filter(concept => !graded.some(f => f.concept === concept && f.positive));
-  const entries = records(stored.conclusion).filter(isReadable);
+  const entries = records(stored.conclusion)
+    .filter(isReadable)
+    .map(item =>
+      hasWorse(item) && !isWorseConsistent(item, result, ECHO_REPORT_CONFIG)
+        ? (withoutWorse(item as unknown as ConclusionItem) as unknown as Rec)
+        : item
+    );
   const readable = entries.filter(item =>
     keepsFinding(item, report, measuredNormal)
   ) as unknown as ConclusionItem[];
@@ -330,7 +496,7 @@ export function withStoredReport(
     ? report.hasMeasured || sources.measured
     : hasSrContent(measured) || measuredConcepts.length > 0;
   // A finding that cannot be read is not the absence of one.
-  const damaged = isDamaged(result, report);
+  const damaged = isDamaged(result, report, cfg);
   const unreadable = { ai: !!report.unreadable?.ai, stored: damaged };
   // The model knew the sex when it stored a measured finding: its limits were applied.
   const needed = hasSrContent(measured)
@@ -339,23 +505,50 @@ export function withStoredReport(
       ? undefined
       : storedSexNeeded(records(stored.sections), cfg);
   const sexNeeded = needed?.filter(value => !measuredConcepts.includes(value.concept));
-  const doubtful = unreadable.ai || damaged || !!sexNeeded?.length;
+  const incomplete = beginsAs(stored.incompleteText, cfg.strings.incomplete, '{reason}')
+    ? stored.incompleteText
+    : null;
+  // Values that the drawer itself could not read.
+  const notRead = measuredNotRead(measured, report.hasMeasured, cfg);
+  const doubtful = unreadable.ai || damaged || !!incomplete || !!notRead || !!sexNeeded?.length;
 
   const failed = isRecord(result.reportNotAssessed) ? result.reportNotAssessed : null;
   const silent = !failed && conclusion.length === 0;
   const assessed = !reworded || sources.measured || sources.ai;
+  const said = silent
+    ? storedSentence(result, report, sources, doubtful, !!incomplete, hasSrContent(measured), cfg)
+    : null;
+  const noFinding =
+    said ??
+    (reworded || doubtful
+      ? silentConclusion(
+          report.aiSkipped,
+          sources,
+          hasMeasured,
+          doubtful,
+          cfg,
+          incomplete ? null : notRead
+        )
+      : earlierText(report, hasMeasured, cfg));
+  const { measuredNotRead: none, measuredPartlyNotRead: some } = cfg.strings;
+  const saysMeasured = [none, some].some(text => incomplete?.en.includes(text.en));
+  const incompleteText =
+    incomplete && notRead && !saysMeasured
+      ? { en: `${incomplete.en}; ${notRead.en}`, fr: `${incomplete.fr} ; ${notRead.fr}` }
+      : (incomplete ?? report.incompleteText);
+  // The model says it already.
+  if ((said ?? incompleteText)?.en.includes(cfg.strings.aiNotRead.en)) {
+    unreadable.ai = false;
+  }
   return {
     ...report,
     sections: withOutrankedNotes(report, outranked, graded, result, cfg),
     conclusion,
     conclusionSources: sources,
     hasMeasured,
-    noAbnormality: silent && !doubtful && !report.aiSkipped && assessed,
-    noAbnormalityText: !silent
-      ? null
-      : reworded || doubtful
-        ? silentConclusion(report.aiSkipped, sources, hasMeasured, doubtful, cfg)
-        : earlierText(report, hasMeasured, cfg),
+    noAbnormality: silent && !said && !doubtful && !report.aiSkipped && assessed,
+    noAbnormalityText: silent ? noFinding : null,
+    incompleteText: incompleteText ?? undefined,
     unreadable: unreadable.ai || damaged ? unreadable : undefined,
     sexNeeded: needed?.length ? sexNeeded : undefined,
     ...(failed ? { notAssessed: readNotAssessed(failed, conclusion, cfg) } : {}),
@@ -369,7 +562,9 @@ export function hasReportContent(report: EchoStructuredReport, result: Rec): boo
     report.conclusion.length > 0 ||
     !!report.notAssessed ||
     !!report.unreadable ||
+    !!report.incompleteText ||
     !!report.sexNeeded?.length ||
-    (!!report.noAbnormalityText && !report.aiSkipped && namesItsSources(result))
+    (!!report.noAbnormalityText &&
+      (saysWhatIsMissing(result) || (!report.aiSkipped && namesItsSources(result))))
   );
 }

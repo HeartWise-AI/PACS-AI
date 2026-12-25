@@ -90,6 +90,8 @@ export interface EchoSrResultPayload {
   asGrading: EchoSrAsGrading | null;
   diagnosis: Record<string, string>;
   rules: Record<string, string>;
+  /** Set when the stored result holds values that are not what they should be. */
+  damaged?: true;
 }
 
 const GRADES: readonly EchoSrGrade[] = ['severe', 'moderate', 'mild', 'none', 'none_or_mild'];
@@ -201,6 +203,29 @@ function parseMeasurement(value: unknown): EchoSrMeasurement | null {
   return measurement;
 }
 
+/**
+ * Whether the stored measurements hold something that cannot be read, as in echo_report.py. A value
+ * that is null is no value.
+ */
+export function isEchoSrDamaged(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return value !== null && value !== undefined;
+  }
+  const measurements = value.measurements ?? [];
+  const summary = value.summary ?? {};
+  const grading = value.asGrading ?? {};
+  if (!Array.isArray(measurements) || !isRecord(summary) || !isRecord(grading)) {
+    return true;
+  }
+  const items = [...measurements, ...Object.values(summary).filter(item => item !== null)];
+  return (
+    items.some(
+      item => !isRecord(item) || ((item.value ?? null) !== null && finite(item.value) === null)
+    ) ||
+    (!!grading.grade && !GRADES.includes(grading.grade as EchoSrGrade))
+  );
+}
+
 export function parseEchoSrResultPayload(value: unknown): EchoSrResultPayload | null {
   if (
     !isRecord(value) ||
@@ -245,6 +270,7 @@ export function parseEchoSrResultPayload(value: unknown): EchoSrResultPayload | 
     asGrading: parseGrading(value.asGrading),
     diagnosis: stringMap(value.diagnosis),
     rules: stringMap(value.rules),
+    ...(isEchoSrDamaged(value) ? { damaged: true as const } : {}),
   };
 }
 

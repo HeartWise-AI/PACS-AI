@@ -19,8 +19,10 @@ The PanEcho (1.1.x / 1.2.x / 1.3.x) and EchoAlign (0.1.x) drawers show one struc
    "discordant"; measured normal + AI positive: no conclusion line, a section note instead). No positive
    finding: one sentence that names only the sources it rests on (`conclusionSources`), see below.
    The percentage of a PanEcho line is the probability of the class its text names: "Moderate or severe LV
-   dilation" without the mild class. The Python engine still sums every positive class there; the parity
-   tests list these lines (`__fixtures__/enginePercentages.ts`). The percentage of a graded EchoAlign line
+   dilation" without the mild class. A mild line of a PanEcho 1.3.3 result also names the worse class when its
+   probability is 20 % or more (`alsoNamed` of the rule): "(AI estimate, 36 %; moderately or severely
+   reduced: 35 %)". Reports stored by 1.3.0 and 1.3.1 hold the sum of every positive class, which the drawer does
+   not show (`__fixtures__/enginePercentages.ts`). The percentage of a graded EchoAlign line
    sums the grades it names, as in the Python engine (`percentages` of the rule): "P(moderate or severe)" for
    a moderate or a severe grade, "P(mild, moderate or severe)" for a mild one. The named grade comes from the
    expected grade and may be less probable than a worse one. Whether a line appears depends
@@ -52,6 +54,21 @@ and at least one AI rule was evaluated.
 - In every result, a stored finding never becomes "no abnormality": a measured one stays unless the viewer
   lists the same finding as measured, and an AI one stays when the conclusion would otherwise be empty or an AI
   output cannot be read, unless a normal measured value of the same concept outranks it (section note).
+- PanEcho 1.3.3 / EchoAlign 0.1.13 (thresholds 2026-12-25.2 and later):
+  - `conclusion[].moderateOrSevereProbability` is the second percentage of a mild line. It has to be a number from 0
+    to 1, not above the mild one, equal to the one in the stored line and to the model's own output. If not, or if it
+    is missing where the rule asks for it, the line has only the first percentage and the "could not be read" notice.
+    Earlier results never show it.
+  - `incompleteText` ("Incomplete report: the measured values of the study were not read" / « Rapport incomplet : les
+    valeurs mesurées de l'étude n'ont pas été lues ») is shown under the conclusion. It is never beside "No
+    significant abnormality".
+  - A stored `noAbnormalityText` that starts with "Not assessed" is shown as it is when the conclusion has no finding,
+    and the report is not normal. So is the sentence of a study that was not run, unless the drawer has SR values and
+    the model did not say that some were not read. A missing sentence gives the "could not be read" notice.
+  - SR values that the drawer itself cannot read give the same two sentences, with any release of the model: "some
+    measured values could not be read" / « des valeurs mesurées n'ont pas pu être lues ».
+  - `aiSkipped.code` (EchoAlign) and `viewSelection.skipReason` (PanEcho, e.g. `NO_STANDARD_TTE_VIEWS`) say that the
+    model did not run.
 - The rows and sentences are always those of the current thresholds file, whose version the drawer carries, also
   for results stored with an earlier one. The viewer does not read `earlierWording`, which is for the HTML pages.
 
@@ -61,6 +78,7 @@ could change it was not read. The conclusion then lists the findings it has and 
 | What is missing | English | French |
 |---|---|---|
 | an AI output that is there but has no known answer | Some AI results could not be read: this conclusion may be incomplete. | Certains résultats de l'IA n'ont pas pu être lus : cette conclusion peut être incomplète. |
+| `allHeads` of EchoAlign (only the key heads are left), or a damaged `predictions`, `binaryProbabilities` or `asScreening` | the same | the same |
 | a stored finding, or the stored report | Some stored findings could not be read: this conclusion may be incomplete. | Certains résultats enregistrés n'ont pas pu être lus : cette conclusion peut être incomplète. |
 | the sex, for a value normal for a man and abnormal for a woman | Sex not available: sex-specific limits not applied (LVIDd 5.5 cm). | Sexe non disponible : limites selon le sexe non appliquées (DTDVG 5,5 cm). |
 
@@ -73,7 +91,7 @@ English. An SR term it does not have is shown as the echo machine wrote it.
 
 ## Source of truth
 
-`echoReport/echo_report_thresholds.json` (schema `echo-report-thresholds/1`, version **2026-12-24.1**) is a
+`echoReport/echo_report_thresholds.json` (schema `echo-report-thresholds/1`, version **2026-12-25.2**) is a
 verbatim copy of `pacs-ai-backend/inference-models/PanEcho/data/echo_report_thresholds.json`; the same file is
 used by the PanEcho / EchoAlign HTML reports and CardioAgent's chat summary. `echoReport/echoReport.ts` is a
 port of `echo_report.py`; `echoReport.parity.test.ts` checks it against the Python output

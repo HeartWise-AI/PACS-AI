@@ -5,6 +5,7 @@ import {
   ECHO_REPORT_CONFIG,
   MODEL_ECHOALIGN,
   formatNumber,
+  incompleteLine,
   formatPercent,
   languageOf,
   sexNeededText,
@@ -389,6 +390,7 @@ function ConclusionNotices({ report }: EchoStructuredReportViewProps) {
 }
 
 export function EchoStructuredReportView({ report }: EchoStructuredReportViewProps) {
+  const incomplete = incompleteLine(report);
   const lang = useLang();
   const strings = ECHO_REPORT_CONFIG.strings;
   const groups = ECHO_REPORT_CONFIG.groups as Record<string, { en: string; fr: string }>;
@@ -460,6 +462,14 @@ export function EchoStructuredReportView({ report }: EchoStructuredReportViewPro
               </li>
             ))}
           </ul>
+        )}
+        {incomplete && (
+          <p
+            className="mt-2 text-sm font-semibold text-orange-100"
+            data-testid="echo-report-incomplete"
+          >
+            {incomplete[lang]}
+          </p>
         )}
         {report.notAssessed && <AiFlagged notAssessed={report.notAssessed} />}
         <ConclusionNotices report={report} />
