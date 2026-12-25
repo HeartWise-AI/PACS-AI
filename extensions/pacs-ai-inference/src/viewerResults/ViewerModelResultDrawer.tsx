@@ -119,6 +119,7 @@ const LEFT_OUT_REASONS: Array<[InputCheck, { key: string; defaultValue: string }
   ['modalities', { key: 'ViewerInputReasonModality', defaultValue: 'wrong modality' }],
   ['minFrames', { key: 'ViewerInputReasonFrames', defaultValue: 'too few images' }],
   ['requiredViews', { key: 'ViewerInputReasonView', defaultValue: 'view not used by the model' }],
+  ['viewUnknown', { key: 'ViewerInputReasonViewUnknown', defaultValue: 'view not determined' }],
   ['minViewConfidence', { key: 'ViewerInputReasonConfidence', defaultValue: 'uncertain view' }],
   ['excludeStatuses', { key: 'ViewerInputReasonStatus', defaultValue: 'PCI or post-PCI run' }],
   ['other', { key: 'ViewerInputReasonOther', defaultValue: 'input check not passed' }],
@@ -207,10 +208,14 @@ export function ViewerModelResultDrawer({
   // the job-result endpoint, shown once the report is known to be unavailable.
   const isJobOnly = !hasExecution && !!result.studyServiceJobId;
   const showsJobResult = isJobOnly && (report.status === 'none' || report.status === 'error');
+  // The stored result is what is shown when the report fails: one that could
+  // not be loaded is asked for again then, and by Retry.
+  const storedResultReload = `${reportAttempt}:${report.status === 'error'}`;
   const jobResult = useStoredJobResult(
     repository,
     result,
-    isJobOnly && (showsJobResult || needsInputRecord)
+    isJobOnly && (showsJobResult || needsInputRecord),
+    storedResultReload
   );
   // A stored result that is empty ({} or []) has no details to show.
   const jobResultShown =
@@ -278,8 +283,21 @@ export function ViewerModelResultDrawer({
   const retryReport = () => setReportAttempt(attempt => attempt + 1);
 
   const { open: openStructured } = structured;
+  const structuredState = structured.state;
+  const openedStructuredRef = useRef<string | null>(null);
   useEffect(() => {
-    if (loadsStructured && result.runId && result.executionId) {
+    if (!loadsStructured) {
+      openedStructuredRef.current = null;
+      return;
+    }
+    if (
+      openedStructuredRef.current === resultKey &&
+      (structuredState.status === 'loading' || structuredState.status === 'ready')
+    ) {
+      return;
+    }
+    openedStructuredRef.current = resultKey;
+    if (result.runId && result.executionId) {
       openStructured({
         studyInstanceUID: result.studyInstanceUID,
         runId: result.runId,
@@ -290,7 +308,7 @@ export function ViewerModelResultDrawer({
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadsStructured, resultKey, openStructured]);
+  }, [loadsStructured, resultKey, openStructured, storedResultReload]);
 
   // A null trigger means study-service ran the model without an api-pacs run.
   const trigger = result.trigger ? TRIGGER_LABELS[result.trigger] : LEGACY_TRIGGER_LABEL;
@@ -306,7 +324,6 @@ export function ViewerModelResultDrawer({
     });
     return numbers;
   }, [seriesScope, input]);
-  const structuredState = structured.state;
 
   const inputRecord = useMemo((): InputRecord => {
     if (!needsInputRecord) {
@@ -361,13 +378,25 @@ export function ViewerModelResultDrawer({
             ...item,
             seriesInstanceUID: item.seriesInstanceUID ?? '',
           }));
-          const total = seriesScope.kind === 'subset' ? seriesScope.total : usedInput.total;
+          // Of the series submitted, as in the input line; of the study when all
+          // of those were used.
+          const total =
+            inputSelection.used === usedInput.total && seriesScope.kind === 'subset'
+              ? seriesScope.total
+              : usedInput.total;
           return inputSelection.used < total
             ? { kind: 'subset', used: inputSelection.used, total, series }
             : { ...seriesScope, series };
         })()
       : seriesScope;
-  const scopeIsSubmitted = !inputSelection && onlyDispatchIsKnown(result);
+  // An automatic run of an exam with one eligible series: nothing to doubt.
+  const singleEligible =
+    result.dispatchSeriesInstanceUIDs === null &&
+    input?.source === 'all' &&
+    input.seriesCount === 1;
+  const isSubmittedOnly = (run: ViewerModelResult) =>
+    onlyDispatchIsKnown(run) && !(singleEligible && run.dispatchSeriesInstanceUIDs === null);
+  const scopeIsSubmitted = !inputSelection && isSubmittedOnly(result);
   const seriesScopeText =
     shownScope?.kind === 'subset'
       ? t('ViewerResultSeriesSubset', {
@@ -421,7 +450,7 @@ export function ViewerModelResultDrawer({
     const series =
       inputSelection && isSameResultRun(run, result)
         ? seriesCountText(inputSelection.used)
-        : seriesText && onlyDispatchIsKnown(run)
+        : seriesText && isSubmittedOnly(run)
           ? submitted(seriesText)
           : seriesText;
     const videos =
@@ -508,7 +537,9 @@ export function ViewerModelResultDrawer({
 
   // Said instead of letting the submitted series pass for the ones used.
   const usedNotKnown =
-    input?.source === 'views' || (input?.source === 'dispatched' && input.seriesCount === 1)
+    singleEligible ||
+    input?.source === 'views' ||
+    (input?.source === 'dispatched' && input.seriesCount === 1)
       ? null
       : inputRecord.status === 'missing'
         ? t('ViewerInputUsedNotRecorded', { defaultValue: 'Series used not recorded' })

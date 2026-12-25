@@ -73,6 +73,7 @@
   "ViewerInputReasonModality": "falsche Modalität",
   "ViewerInputReasonFrames": "zu wenige Bilder",
   "ViewerInputReasonView": "Ansicht vom Modell nicht verwendet",
+  "ViewerInputReasonViewUnknown": "Ansicht nicht bestimmt",
   "ViewerInputReasonConfidence": "unsichere Ansicht",
   "ViewerInputReasonStatus": "Aufnahme während oder nach PCI",
   "ViewerInputReasonOther": "Eingangsprüfung nicht bestanden",

@@ -73,6 +73,7 @@
   "ViewerInputReasonModality": "modalité non acceptée",
   "ViewerInputReasonFrames": "trop peu d’images",
   "ViewerInputReasonView": "vue non utilisée par le modèle",
+  "ViewerInputReasonViewUnknown": "vue non déterminée",
   "ViewerInputReasonConfidence": "vue incertaine",
   "ViewerInputReasonStatus": "acquisition pendant ou après une angioplastie",
   "ViewerInputReasonOther": "contrôle des entrées non réussi",

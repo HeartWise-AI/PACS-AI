@@ -73,6 +73,7 @@
   "ViewerInputReasonModality": "modalidad no aceptada",
   "ViewerInputReasonFrames": "muy pocas imágenes",
   "ViewerInputReasonView": "vista no utilizada por el modelo",
+  "ViewerInputReasonViewUnknown": "vista no determinada",
   "ViewerInputReasonConfidence": "vista incierta",
   "ViewerInputReasonStatus": "adquisición durante o después de una ICP",
   "ViewerInputReasonOther": "control de entrada no superado",

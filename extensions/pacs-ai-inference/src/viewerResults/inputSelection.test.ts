@@ -32,6 +32,21 @@ describe('parseInputSelection', () => {
     ).toBe(false);
   });
 
+  test('does not say that the earliest were kept when a series has no time', () => {
+    const selection = { ...cathEfRecord.selection, withoutTime: 8 };
+    expect(parseInputSelection({ qc: { ...cathEfRecord, selection } })?.earliestKept).toBe(false);
+  });
+
+  test('tells a view that was not determined from one the model does not use', () => {
+    const series = cathEfRecord.series.map(item =>
+      item.index === 2 ? { ...item, viewLabel: undefined } : item
+    );
+    expect(parseInputSelection({ qc: { ...cathEfRecord, series } })?.leftOut).toEqual({
+      requiredViews: 1,
+      viewUnknown: 1,
+    });
+  });
+
   test('counts a check it does not know as another reason', () => {
     const series = [
       { index: 0, passed: true, reasons: [] },

@@ -73,6 +73,7 @@
   "ViewerInputReasonModality": "wrong modality",
   "ViewerInputReasonFrames": "too few images",
   "ViewerInputReasonView": "view not used by the model",
+  "ViewerInputReasonViewUnknown": "view not determined",
   "ViewerInputReasonConfidence": "uncertain view",
   "ViewerInputReasonStatus": "PCI or post-PCI run",
   "ViewerInputReasonOther": "input check not passed",

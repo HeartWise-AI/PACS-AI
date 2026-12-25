@@ -73,6 +73,7 @@
   "ViewerInputReasonModality": "نوع تصوير غير مقبول",
   "ViewerInputReasonFrames": "عدد الصور قليل جدًا",
   "ViewerInputReasonView": "منظر لا يستخدمه النموذج",
+  "ViewerInputReasonViewUnknown": "منظر غير محدد",
   "ViewerInputReasonConfidence": "منظر غير مؤكد",
   "ViewerInputReasonStatus": "تصوير أثناء أو بعد التدخل التاجي",
   "ViewerInputReasonOther": "لم يجتز فحص المدخلات",

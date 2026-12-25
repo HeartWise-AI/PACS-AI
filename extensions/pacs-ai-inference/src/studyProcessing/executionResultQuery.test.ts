@@ -147,6 +147,19 @@ describe('model execution result query coordinator', () => {
     });
   });
 
+  test('accepts a result stored under the former name of EchoAlign, and no other name', async () => {
+    const load = async (modelName: string) => {
+      const loadExecutionResult = jest
+        .fn()
+        .mockResolvedValue({ ...modelExecutionResultFixtures.available, modelName });
+      const coordinator = new ModelExecutionResultQueryCoordinator({ loadExecutionResult });
+      await coordinator.select(selection({ modelName: 'EchoAlign' }));
+      return coordinator.getSnapshot().status;
+    };
+    expect(await load('EchoAlign (research use only)')).toBe('ready');
+    expect(await load('EchoPrime')).toBe('error');
+  });
+
   test('never requests a non-completed execution', async () => {
     const loadExecutionResult = jest.fn();
     const coordinator = new ModelExecutionResultQueryCoordinator({ loadExecutionResult });

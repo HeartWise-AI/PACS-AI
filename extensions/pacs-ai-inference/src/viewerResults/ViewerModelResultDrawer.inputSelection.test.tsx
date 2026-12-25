@@ -8,7 +8,7 @@ import french from '@pacs-ai/extension-core/src/locales/fr/AIModelButton.json';
 import { ViewerModelResultDrawer } from './ViewerModelResultDrawer';
 import { cathEfRecord, deepRvRecord } from './inputSelectionFixtures';
 import { resolveResultInput, resolveResultSeriesScope } from './viewerResultsModel';
-import type { ViewerResultsRepository } from './viewerResultsRepository';
+import { ViewerResultsRequestError, type ViewerResultsRepository } from './viewerResultsRepository';
 import type { ViewerModelResult } from './types';
 
 Object.assign(globalThis, { TextDecoder: globalThis.TextDecoder ?? TextDecoder });
@@ -285,6 +285,113 @@ describe('which series the drawer says were sent to the model', () => {
     expect(inputLine()).toContain('Sent to model: 4 of 9 series');
     // The report is shown; the stored result is only read for its record.
     expect(screen.queryByTestId('viewer-model-result-job-result')).toBeNull();
+  });
+
+  test.each([
+    ['fr', '2 écartées : vue non déterminée'],
+    ['en-US', '2 left out: view not determined'],
+  ] as const)('says that a view was not determined (%s)', async (lang, reason) => {
+    const series = cathEfRecord.series.map(item =>
+      item.viewLabel === 'Right Coronary' ? { ...item, viewLabel: undefined } : item
+    );
+    mockState = stored({ qc: { ...cathEfRecord, series } });
+    await render(lang);
+    expect(inputLine()).toContain(reason);
+  });
+
+  test('the line and the scope give the same total when not every series was submitted', async () => {
+    mockState = stored({ qc: cathEfRecord });
+    const tenth = {
+      ...displaySets[8],
+      displaySetInstanceUID: 'ds-9',
+      SeriesInstanceUID: '1.2.3.10',
+      SeriesNumber: 10,
+    };
+    await render('en-US', run, {}, [...displaySets, tenth]);
+    expect(inputLine()).toContain('4 of 9 series');
+    expect(scope()).toBe('4 of 9 series');
+  });
+
+  test('an automatic run of an exam with one series is not in doubt', async () => {
+    mockState = stored({ ejection_fraction: 50 });
+    await render(
+      'en-US',
+      { ...run, trigger: 'AUTO', dispatchSeriesInstanceUIDs: null },
+      {},
+      displaySets.slice(0, 1)
+    );
+    expect(inputLine()).toBe(
+      'Eligible in viewer: All XA series (1) · Study 2024-05-06 · Acquired 2024-05-06 10:00'
+    );
+    expect(scope()).toBe('All series');
+  });
+
+  describe('a stored result that failed to load at first', () => {
+    const jobRun = { ...run, runId: null, executionId: null };
+    const failed = () => new ViewerResultsRequestError('no', 500);
+    const noReport = () => new ViewerResultsRequestError('no', 422, 'REPORT_RENDER_FAILED');
+    const retry = () =>
+      act(async () => {
+        fireEvent.click(screen.getByTestId('viewer-model-result-report-retry'));
+      });
+
+    test('is asked for again when the report fails too', async () => {
+      let failReport: (error: Error) => void = () => undefined;
+      const loadReport = jest.fn(
+        () => new Promise<never>((_resolve, reject) => (failReport = reject))
+      );
+      const loadJobResult = jest
+        .fn()
+        .mockRejectedValueOnce(failed())
+        .mockResolvedValue({ result: { qc: cathEfRecord } });
+      await render('en-US', jobRun, { loadReport, loadJobResult });
+      expect(loadJobResult).toHaveBeenCalledTimes(1);
+      expect(inputLine()).toContain('Series used could not be loaded');
+
+      await act(async () => failReport(noReport()));
+      expect(loadJobResult).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId('viewer-model-result-job-result')).toBeTruthy();
+      expect(inputLine()).toContain('Sent to model: 4 of 9 series');
+    });
+
+    test('is asked for again by Retry, and not once it is loaded', async () => {
+      const loadReport = jest.fn().mockRejectedValue(noReport());
+      const loadJobResult = jest.fn().mockRejectedValue(failed());
+      await render('en-US', jobRun, { loadReport, loadJobResult });
+      expect(screen.queryByTestId('viewer-model-result-job-result')).toBeNull();
+
+      loadJobResult.mockResolvedValue({ result: { qc: cathEfRecord } });
+      await retry();
+      expect(screen.getByTestId('viewer-model-result-job-result')).toBeTruthy();
+      expect(loadReport).toHaveBeenCalledTimes(2);
+    });
+
+    test('is asked for once when it loads', async () => {
+      const loadReport = jest.fn().mockRejectedValue(noReport());
+      const loadJobResult = jest.fn().mockResolvedValue({ result: { qc: cathEfRecord } });
+      await render('en-US', jobRun, { loadReport, loadJobResult });
+      expect(screen.getByTestId('viewer-model-result-job-result')).toBeTruthy();
+      expect(loadJobResult).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+      ['error', 2],
+      ['ready', 1],
+    ])('of a run with an execution (%s) is opened %i time(s)', async (status, times) => {
+      mockState = {
+        ...stored({ qc: cathEfRecord }),
+        status,
+        failure: status === 'error' ? { kind: 'service_unavailable' } : null,
+      };
+      let failReport: (error: Error) => void = () => undefined;
+      const loadReport = jest.fn(
+        () => new Promise<never>((_resolve, reject) => (failReport = reject))
+      );
+      await render('en-US', run, { loadReport });
+      expect(mockOpen).toHaveBeenCalledTimes(1);
+      await act(async () => failReport(noReport()));
+      expect(mockOpen).toHaveBeenCalledTimes(times);
+    });
   });
 
   test('the run list says what was used by the run shown, and submitted to the others', async () => {

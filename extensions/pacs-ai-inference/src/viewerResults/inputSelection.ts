@@ -16,7 +16,8 @@ const CHECKS = [
   'excludeStatuses',
 ] as const;
 
-export type InputCheck = (typeof CHECKS)[number] | 'other';
+// viewUnknown: a view check failed because the view was not determined.
+export type InputCheck = (typeof CHECKS)[number] | 'viewUnknown' | 'other';
 
 interface CheckedSeries {
   // Position in the list the run was dispatched with.
@@ -32,7 +33,8 @@ export interface InputSelection {
   used: number;
   series: CheckedSeries[];
   // The model's limit, the series left out for it alone, and whether the
-  // record says that the earliest acquired were the ones kept.
+  // record says that the earliest acquired were the ones kept: series without
+  // a time are put last, whenever they were acquired.
   maxSeries: number | null;
   overLimit: number;
   earliestKept: boolean;
@@ -90,7 +92,11 @@ export function parseInputSelection(result: unknown): InputSelection | null {
       if (failed[0] === LIMIT_CHECK) {
         overLimit += 1;
       } else {
-        const check = CHECKS.find(name => name === failed[0]) ?? 'other';
+        const known = CHECKS.find(name => name === failed[0]) ?? 'other';
+        const check =
+          (known === 'requiredViews' || known === 'minViewConfidence') && !text(item.viewLabel)
+            ? 'viewUnknown'
+            : known;
         leftOut[check] = (leftOut[check] ?? 0) + 1;
       }
     }
@@ -113,7 +119,10 @@ export function parseInputSelection(result: unknown): InputSelection | null {
     series,
     maxSeries: typeof limit === 'number' ? limit : null,
     overLimit,
-    earliestKept: isRecord(qc.selection) && qc.selection.order === 'acquisition_time',
+    earliestKept:
+      isRecord(qc.selection) &&
+      qc.selection.order === 'acquisition_time' &&
+      qc.selection.withoutTime === 0,
     leftOut,
   };
 }
