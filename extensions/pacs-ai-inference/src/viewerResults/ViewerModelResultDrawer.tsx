@@ -72,7 +72,7 @@ export interface ViewerModelResultDrawerProps {
   // values are shown first in the PanEcho and EchoPrime drawers.
   measuredResult?: ViewerModelResult | null;
   // DICOM PatientSex of the open study ('M' / 'F'), for sex-specific cut-offs in the
-  // structured echo report; null when unknown (male cut-offs are used).
+  // structured echo report; null when unknown (the sex stored in the result is used).
   patientSex?: string | null;
 }
 

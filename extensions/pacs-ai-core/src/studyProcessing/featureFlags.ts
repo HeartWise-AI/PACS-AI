@@ -82,7 +82,8 @@ export function parseBooleanFeatureFlag(
     return value;
   }
 
-  switch (value?.trim().toLowerCase()) {
+  // app-config.js is not type-checked: a number or an object is no answer.
+  switch (typeof value === 'string' ? value.trim().toLowerCase() : undefined) {
     case 'true':
     case '1':
     case 'yes':

@@ -1,11 +1,13 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  CONCLUSION_NOTICES,
   ECHO_REPORT_CONFIG,
   MODEL_ECHOALIGN,
   formatNumber,
   formatPercent,
   languageOf,
+  sexNeededText,
   type AiRow,
   type AsScreening,
   type EchoStructuredReport,
@@ -342,6 +344,50 @@ function AiFlagged({ notAssessed }: { notAssessed: NotAssessed }) {
   );
 }
 
+/** Why the conclusion may lack a finding, or does not say that there is none. */
+function ConclusionNotices({ report }: EchoStructuredReportViewProps) {
+  const { t } = useTranslation('StudyList');
+  const lang = useLang();
+  const { unreadable, sexNeeded, notAssessed } = report;
+  const className = 'mt-2 text-sm font-semibold text-orange-100';
+  return (
+    <>
+      {unreadable?.ai && notAssessed?.complete !== false && (
+        <p
+          className={className}
+          data-testid="echo-report-ai-unreadable"
+        >
+          {t('EchoReportAiUnreadable', { defaultValue: CONCLUSION_NOTICES.aiUnreadable.en })}
+        </p>
+      )}
+      {unreadable?.stored && (
+        <p
+          className={className}
+          data-testid="echo-report-stored-unreadable"
+        >
+          {t('EchoReportStoredUnreadable', {
+            defaultValue: CONCLUSION_NOTICES.storedUnreadable.en,
+          })}
+        </p>
+      )}
+      {!!sexNeeded?.length && (
+        <p
+          className={className}
+          data-testid="echo-report-sex-needed"
+        >
+          {t('EchoReportSexNeeded', {
+            values: findingText(
+              { en: sexNeededText(sexNeeded, 'en'), fr: sexNeededText(sexNeeded, 'fr') },
+              lang
+            ),
+            defaultValue: CONCLUSION_NOTICES.sexNeeded.en,
+          })}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function EchoStructuredReportView({ report }: EchoStructuredReportViewProps) {
   const lang = useLang();
   const strings = ECHO_REPORT_CONFIG.strings;
@@ -416,9 +462,10 @@ export function EchoStructuredReportView({ report }: EchoStructuredReportViewPro
           </ul>
         )}
         {report.notAssessed && <AiFlagged notAssessed={report.notAssessed} />}
+        <ConclusionNotices report={report} />
         <p className="mt-2 text-[11px] text-[#c5cbc5]">
           {report.hasMeasured ? `${strings.measuredSource[lang]} ` : ''}
-          {report.hasMeasured && report.sexUnknown ? strings.sexUnknown[lang] : ''}
+          {report.hasMeasured && report.sexUnknown && !report.sexNeeded ? strings.sexUnknown[lang] : ''}
         </p>
       </section>
     </div>

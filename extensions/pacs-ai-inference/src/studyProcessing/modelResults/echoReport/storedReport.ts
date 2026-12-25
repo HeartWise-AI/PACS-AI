@@ -9,14 +9,23 @@
 import { parseBooleanFeatureFlag } from '@pacs-ai/extension-core/src/studyProcessing/featureFlags';
 import {
   ECHO_REPORT_CONFIG,
+  aiFindings,
+  buildConclusion,
   measuredFindings,
+  measuredMetrics,
   noAbnormalityText,
+  normalizeSex,
+  readMeasured,
+  sexNeededValues,
+  silentConclusion,
   type Bilingual,
   type ConclusionItem,
   type ConclusionSources,
   type EchoReportConfig,
   type EchoStructuredReport,
+  type MeasuredFinding,
   type NotAssessed,
+  type ReportSection,
 } from './echoReport';
 
 type Rec = Record<string, unknown>;
@@ -24,8 +33,9 @@ type Rec = Record<string, unknown>;
 const isRecord = (value: unknown): value is Rec =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const records = (value: unknown): Rec[] => (Array.isArray(value) ? value.filter(isRecord) : []);
+const isText = (value: unknown): value is string => typeof value === 'string' && !!value.trim();
 const isBilingual = (value: unknown): value is Bilingual =>
-  isRecord(value) && typeof value.en === 'string' && typeof value.fr === 'string';
+  isRecord(value) && isText(value.en) && isText(value.fr);
 
 /** Whether the result comes from a release that says what its conclusion rests on. */
 export function saysWhatWasAssessed(result: Rec): boolean {
@@ -40,6 +50,9 @@ export function saysWhatWasAssessed(result: Rec): boolean {
  * sets `echoReport: { rewordEarlierResults: true }`; read on each call, no rebuild needed.
  */
 export function rewordsEarlierResults(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
   const { config } = window as unknown as {
     config?: { echoReport?: { rewordEarlierResults?: boolean | string } };
   };
@@ -51,25 +64,76 @@ export function namesItsSources(result: Rec): boolean {
   return saysWhatWasAssessed(result) || 'reportNotAssessed' in result || rewordsEarlierResults();
 }
 
+/** The sex the cut-offs are for: of the open study, else the one the model read from it. */
+export function reportSex(patientSex: string | null, result: Rec): 'male' | 'female' | null {
+  const stored = isRecord(result.structuredReport) ? result.structuredReport.sex : null;
+  return normalizeSex(patientSex) ?? normalizeSex(stored);
+}
+
 // Values the graded rules read from the SR summary, by the row they have in a stored report.
 const GRADED_ROWS =
   /^(left ventricular ejection fraction|e velocity to (average )?annulus e velocity|tricuspid annular plane systolic excursion)/i;
 
+/** The qualifiers of a stored row: they are only in its label, "Name (method, flow, phase, mode)". */
+function qualifiersOf(row: Rec): string {
+  const label = String(row.label ?? '');
+  const name = String(row.measurement ?? '');
+  const at = label.toLowerCase().lastIndexOf(name.toLowerCase());
+  return (at < 0 ? label : label.slice(at + name.length)).replace(/^\s*\(|\)$/g, '');
+}
+
+/** The measured rows of a stored report, with the flow and the phase that the rules look at. */
+function storedRows(sections: Rec[]): Rec[] {
+  return sections
+    .flatMap(section => records(section.measured))
+    .filter(row => Number.isFinite(row.value))
+    .map(row => {
+      const qualifiers = qualifiersOf(row).split(', ');
+      return {
+        ...row,
+        flowDirection: qualifiers.find(text => /\bflow$/i.test(text)),
+        cardiacPhase: qualifiers.find(text => /(systole|diastole)$/i.test(text)),
+      };
+    });
+}
+
+/** The TR jet, as the SR summary picks it: regurgitant, or continuous wave without a direction. */
+function isTrGradient(row: Rec): boolean {
+  const qualifiers = qualifiersOf(row);
+  return (
+    /^tricuspid valve$/i.test(String(row.site ?? '')) &&
+    /^peak gradient$/i.test(String(row.measurement ?? '')) &&
+    !/proximal isovelocity/i.test(qualifiers) &&
+    (row.flowDirection
+      ? /regurg/i.test(String(row.flowDirection)) && !/pulsed/i.test(qualifiers)
+      : /continuous/i.test(qualifiers))
+  );
+}
+
+/** The values of a stored report that need the sex, when the drawer has no SR to read them from. */
+function storedSexNeeded(sections: Rec[], cfg: EchoReportConfig) {
+  const rows = storedRows(sections);
+  const metrics = measuredMetrics({ measurements: rows }, cfg);
+  const spec = cfg.derivedMetrics.lvedvi;
+  const index = rows.find(
+    row => row.derived === true && String(row.label).startsWith(`${spec.label.en} (`)
+  );
+  if (index) {
+    metrics.lvedvi = { ...spec, value: index.value as number };
+  }
+  return sexNeededValues(metrics, cfg);
+}
+
 /** Whether an earlier report had a measured value that is compared with a cut-off. */
 function hasGradedValue(sections: Rec[], cfg: EchoReportConfig): boolean {
-  const rows = sections
-    .flatMap(section => records(section.measured))
-    .filter(row => Number.isFinite(row.value));
+  const rows = storedRows(sections);
   const grade = sections.map(section => section.measuredGrade).find(isRecord);
   return (
     measuredFindings({ measurements: rows, asGrading: grade }, null, cfg).length > 0 ||
     rows.some(
       row =>
         // Indexed volumes are computed only to be graded.
-        row.derived === true ||
-        GRADED_ROWS.test(String(row.measurement ?? '')) ||
-        (/^tricuspid valve$/i.test(String(row.site ?? '')) &&
-          /^peak gradient$/i.test(String(row.measurement ?? '')))
+        row.derived === true || GRADED_ROWS.test(String(row.measurement ?? '')) || isTrGradient(row)
     )
   );
 }
@@ -101,7 +165,7 @@ function inEchoOrder(items: ConclusionItem[], cfg: EchoReportConfig): Conclusion
 }
 
 // "Left ventricle — Mild LV dilation" of "Left ventricle — Mild LV dilation (AI estimate, 80 %)".
-const findingOf = (line: Bilingual) => line.en.split(' (')[0];
+const findingOf = (line: Bilingual) => line.en.split(' (AI estimate')[0];
 
 function readNotAssessed(
   value: Rec,
@@ -109,26 +173,57 @@ function readNotAssessed(
   cfg: EchoReportConfig
 ): NotAssessed {
   const listed = conclusion.filter(item => item.source === 'ai').map(item => findingOf(item.line));
+  const flagged = Array.isArray(value.aiFlagged) ? value.aiFlagged : [];
   return {
     text: isBilingual(value.text) ? value.text : cfg.strings.notAssessed,
-    aiFlagged: (Array.isArray(value.aiFlagged) ? value.aiFlagged : [])
-      .filter(isBilingual)
-      .filter(line => !listed.includes(findingOf(line))),
-    complete: value.complete !== false,
+    aiFlagged: flagged.filter(isBilingual).filter(line => !listed.includes(findingOf(line))),
+    complete:
+      value.complete === true && Array.isArray(value.aiFlagged) && flagged.every(isBilingual),
   };
 }
 
-// Whether a section note says that a normal measured value outranks this AI finding.
-const isOutranked = (item: Rec, report: EchoStructuredReport): boolean => {
-  const finding = isBilingual(item.text) ? item.text.en.split(' (')[0] : null;
+const isReadable = (item: unknown): item is Rec =>
+  isRecord(item) && (item.source === 'measured' || item.source === 'ai') && isItem(item);
+
+/** Whether a damaged entry may be a finding that the viewer does not list itself. */
+function isLost(item: unknown, report: EchoStructuredReport): boolean {
   return (
-    finding !== null &&
-    report.sections.some(section => section.notes.some(note => note.en.includes(finding)))
+    !isReadable(item) &&
+    !(
+      isRecord(item) &&
+      report.conclusion.some(
+        own => own.concept === item.concept && (own.source === 'measured' || item.source === 'ai')
+      )
+    )
   );
-};
+}
+
+/** Whether the stored report, or what is stored in its place, is damaged. */
+function isDamaged(result: Rec, report: EchoStructuredReport): boolean {
+  const { structuredReport: stored, reportNotAssessed: failed } = result;
+  if ((failed ?? null) !== null && !isRecord(failed)) {
+    return true;
+  }
+  if (!isRecord(stored)) {
+    // The releases that store `reportNotAssessed` always have one of the two.
+    const missing = 'reportNotAssessed' in result && !isRecord(failed) && !report.aiSkipped;
+    return (stored ?? null) !== null || missing;
+  }
+  const sources = stored.conclusionSources;
+  return (
+    !Array.isArray(stored.conclusion) ||
+    stored.conclusion.some(item => isLost(item, report)) ||
+    ('conclusionSources' in stored &&
+      !(
+        isRecord(sources) &&
+        typeof sources.measured === 'boolean' &&
+        typeof sources.ai === 'boolean'
+      ))
+  );
+}
 
 /** Whether the conclusion has to keep a stored finding that the viewer did not build itself. */
-function keepsFinding(item: Rec, report: EchoStructuredReport): boolean {
+function keepsFinding(item: Rec, report: EchoStructuredReport, measuredNormal: string[]): boolean {
   if (item.source === 'measured') {
     // The drawer may lack the SR value, or the sex its cut-off depends on.
     return !report.conclusion.some(
@@ -136,9 +231,49 @@ function keepsFinding(item: Rec, report: EchoStructuredReport): boolean {
     );
   }
   return (
-    item.source === 'ai' &&
-    (!report.conclusionSources.ai || (report.conclusion.length === 0 && !isOutranked(item, report)))
+    isMissingAi(report) &&
+    !measuredNormal.includes(item.concept as string) &&
+    !report.conclusion.some(own => own.concept === item.concept)
   );
+}
+
+// The viewer did not read every AI output, or has nothing to show: a stored AI finding would be lost.
+const isMissingAi = (report: EchoStructuredReport): boolean =>
+  !report.conclusionSources.ai || !!report.unreadable?.ai || report.conclusion.length === 0;
+
+/** The sections, with a note for each stored AI finding that a normal measured value outranks. */
+function withOutrankedNotes(
+  report: EchoStructuredReport,
+  stored: ConclusionItem[],
+  graded: MeasuredFinding[],
+  result: Rec,
+  cfg: EchoReportConfig
+): ReportSection[] {
+  const noted = buildConclusion(
+    graded,
+    aiFindings(report.model ?? '', result, report.sex, cfg),
+    cfg
+  ).notes.map(note => note.concept);
+  const outranked = stored.filter(item => item.source === 'ai' && !noted.includes(item.concept));
+  const noteOf = (item: ConclusionItem, lang: 'en' | 'fr'): string =>
+    cfg.strings.discordantMeasuredNormal[lang].replace('{ai}', item.text[lang]).replace(
+      '{measured}',
+      graded
+        .filter(finding => finding.concept === item.concept)
+        .map(finding => finding.values[lang])
+        .join('; ')
+    );
+  const sectionOf = (item: ConclusionItem) =>
+    cfg.structures.find((structure: { id: string }) => structure.id === item.structure)?.section;
+  return report.sections.map(section => ({
+    ...section,
+    notes: [
+      ...section.notes,
+      ...outranked
+        .filter(item => sectionOf(item) === section.id)
+        .map(item => ({ en: noteOf(item, 'en'), fr: noteOf(item, 'fr') })),
+    ],
+  }));
 }
 
 /** Whether the SR has anything in it, usable or not: "measured" for the earlier releases. */
@@ -168,8 +303,18 @@ export function withStoredReport(
   const own = report.conclusionSources;
   const known = storedSources(stored, measured, cfg);
 
-  const kept = records(stored.conclusion).filter(item => keepsFinding(item, report));
-  const readable = kept.filter(isItem) as unknown as ConclusionItem[];
+  // An AI finding is outranked when every graded value of the same finding is normal.
+  const graded = readMeasured(measured, report.sex, cfg).findings;
+  const measuredNormal = graded
+    .map(finding => finding.concept)
+    .filter(concept => !graded.some(f => f.concept === concept && f.positive));
+  const entries = records(stored.conclusion).filter(isReadable);
+  const readable = entries.filter(item =>
+    keepsFinding(item, report, measuredNormal)
+  ) as unknown as ConclusionItem[];
+  const outranked = (isMissingAi(report) ? entries : []).filter(item =>
+    measuredNormal.includes(item.concept as string)
+  ) as unknown as ConclusionItem[];
   const measuredConcepts = readable.filter(i => i.source === 'measured').map(i => i.concept);
   const conclusion = inEchoOrder(
     [...report.conclusion.filter(item => !measuredConcepts.includes(item.concept)), ...readable],
@@ -185,23 +330,34 @@ export function withStoredReport(
     ? report.hasMeasured || sources.measured
     : hasSrContent(measured) || measuredConcepts.length > 0;
   // A finding that cannot be read is not the absence of one.
-  const failed = isRecord(result.reportNotAssessed)
-    ? result.reportNotAssessed
-    : readable.length < kept.length
-      ? { complete: false }
-      : null;
+  const damaged = isDamaged(result, report);
+  const unreadable = { ai: !!report.unreadable?.ai, stored: damaged };
+  // The model knew the sex when it stored a measured finding: its limits were applied.
+  const needed = hasSrContent(measured)
+    ? report.sexNeeded
+    : report.sex
+      ? undefined
+      : storedSexNeeded(records(stored.sections), cfg);
+  const sexNeeded = needed?.filter(value => !measuredConcepts.includes(value.concept));
+  const doubtful = unreadable.ai || damaged || !!sexNeeded?.length;
+
+  const failed = isRecord(result.reportNotAssessed) ? result.reportNotAssessed : null;
   const silent = !failed && conclusion.length === 0;
+  const assessed = !reworded || sources.measured || sources.ai;
   return {
     ...report,
+    sections: withOutrankedNotes(report, outranked, graded, result, cfg),
     conclusion,
     conclusionSources: sources,
     hasMeasured,
-    noAbnormality: silent && !report.aiSkipped && (!reworded || sources.measured || sources.ai),
+    noAbnormality: silent && !doubtful && !report.aiSkipped && assessed,
     noAbnormalityText: !silent
       ? null
-      : reworded
-        ? noAbnormalityText(report.aiSkipped, sources, hasMeasured, cfg)
+      : reworded || doubtful
+        ? silentConclusion(report.aiSkipped, sources, hasMeasured, doubtful, cfg)
         : earlierText(report, hasMeasured, cfg),
+    unreadable: unreadable.ai || damaged ? unreadable : undefined,
+    sexNeeded: needed?.length ? sexNeeded : undefined,
     ...(failed ? { notAssessed: readNotAssessed(failed, conclusion, cfg) } : {}),
   };
 }
@@ -212,6 +368,8 @@ export function hasReportContent(report: EchoStructuredReport, result: Rec): boo
     report.sections.length > 0 ||
     report.conclusion.length > 0 ||
     !!report.notAssessed ||
-    (report.noAbnormality && namesItsSources(result))
+    !!report.unreadable ||
+    !!report.sexNeeded?.length ||
+    (!!report.noAbnormalityText && !report.aiSkipped && namesItsSources(result))
   );
 }
