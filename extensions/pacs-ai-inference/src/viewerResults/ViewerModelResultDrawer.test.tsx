@@ -237,7 +237,7 @@ describe('ViewerModelResultDrawer', () => {
       source: 'dispatched',
     });
     expect(byTestId(renderer!, 'viewer-model-result-input').pop()?.textContent).toBe(
-      'Sent to model: 3 series: 2, 7, 9 · Study 2023-01-23 · Acquired 10:02–10:45'
+      'Submitted for the run: 3 series: 2, 7, 9 · Study 2023-01-23 · Acquired 10:02–10:45'
     );
   });
 
