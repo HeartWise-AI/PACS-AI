@@ -48,6 +48,8 @@ export interface ChatModelResultCitation {
   // One line of what the result contributed to the answer.
   summary?: string | null;
   outputMode?: string | null;
+  // The stored read (`output_id`) the result was taken from.
+  outputId?: string | null;
 }
 
 // ...or a published source.
