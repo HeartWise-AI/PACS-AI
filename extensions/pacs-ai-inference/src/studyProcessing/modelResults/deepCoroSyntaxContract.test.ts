@@ -183,11 +183,11 @@ describe('DeepCORO-SYNTAX screening call', () => {
     [storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1), 22.9],
     // 22.97 is stored as 23.0 with the category of the number before rounding.
     [storedDeepCoroSyntaxV604(23, 'Low (1-22)', 1), 23],
-  ])('reads an earlier flagged result under 23 as at least 23 %#', (stored, modelSum) => {
+  ])('reads an earlier flagged result under 23 as at least 23 %#', (stored, estimate) => {
     expect(readDeepCoroSyntaxCall(stored)).toEqual({
       scaled: false,
       call: 'intermediate_or_higher',
-      modelSum,
+      estimate,
     });
   });
 
@@ -196,7 +196,7 @@ describe('DeepCORO-SYNTAX screening call', () => {
     const screening = { call: 'intermediate_or_higher' };
     expect(
       readDeepCoroSyntaxCall({ ...stored, predictions: { ...stored.predictions, screening } })
-    ).toEqual({ scaled: false, call: 'intermediate_or_higher', modelSum: 17.2 });
+    ).toEqual({ scaled: false, call: 'intermediate_or_higher', estimate: 17.2 });
   });
 
   test.each([

@@ -191,7 +191,8 @@ export type DeepCoroSyntaxCallReading =
       /** Before 6.2.0: flagged for 23 or more with a number, or its category, under 23. */
       scaled: false;
       call: 'intermediate_or_higher';
-      modelSum: number;
+      /** The stored number: up to 6.0.6 the network's own total, not a sum of the sides. */
+      estimate: number;
     };
 
 // The scores each call can have: from the first, below the second.
@@ -241,7 +242,7 @@ export function readDeepCoroSyntaxCall(value: unknown): DeepCoroSyntaxCallReadin
       score < CALL_SCORES.intermediate_or_higher[0] ||
       isNumberInRange(syntax.bandIndex, 0, LOW_BAND_INDEX);
     return flagged && low
-      ? { scaled: false, call: 'intermediate_or_higher', modelSum: score }
+      ? { scaled: false, call: 'intermediate_or_higher', estimate: score }
       : null;
   }
 

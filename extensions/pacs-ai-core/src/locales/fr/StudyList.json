@@ -177,7 +177,7 @@
   "ProcessingDeepCoroSyntaxCategory": "Catégorie",
   "ProcessingDeepCoroSyntaxDescription": "Scores SYNTAX modifiés et probabilités de sévérité de recherche estimés par le modèle à partir de la coronarographie.",
   "ProcessingDeepCoroSyntaxEstimate": "Score estimé : {{score}}",
-  "ProcessingDeepCoroSyntaxEstimateAtLeast23": "Score estimé : au moins 23 (somme du modèle {{sum}})",
+  "ProcessingDeepCoroSyntaxEstimateAtLeast23": "Score estimé : au moins 23 (estimation du modèle {{estimate}})",
   "ProcessingDeepCoroSyntaxEstimateSides": "Score estimé : {{score}} (gauche {{left}} + droite {{right}})",
   "ProcessingDeepCoroSyntaxLeftTerritory": "Territoire gauche",
   "ProcessingDeepCoroSyntaxMethod": "Méthode",

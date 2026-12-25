@@ -96,12 +96,12 @@ describe('DeepCoroSyntaxCallResult', () => {
     [
       'fr',
       'Score SYNTAX de 23 ou plus (signalé par le modèle, à vérifier)',
-      'Score estimé : au moins 23 (somme du modèle 22,9)',
+      'Score estimé : au moins 23 (estimation du modèle 22,9)',
     ],
     [
       'en-US',
       'SYNTAX score 23 or more (flagged by the model, to verify)',
-      "Estimated score: at least 23 (model's sum 22.9)",
+      "Estimated score: at least 23 (model's estimate 22.9)",
     ],
   ])('an earlier result flagged under 23 leads with the class (%s)', (language, lead, estimate) => {
     const { call, raw } = shown(storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1), language);

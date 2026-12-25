@@ -43,10 +43,10 @@ export function DeepCoroSyntaxCallResult({ reading, result }: DeepCoroSyntaxCall
   };
 
   const estimate = () => {
-    if (!reading.scaled) {
+    if (reading.scaled === false) {
       return t('ProcessingDeepCoroSyntaxEstimateAtLeast23', {
-        sum: format(reading.modelSum),
-        defaultValue: "Estimated score: at least 23 (model's sum {{sum}})",
+        estimate: format(reading.estimate),
+        defaultValue: "Estimated score: at least 23 (model's estimate {{estimate}})",
       });
     }
     // 0 has no sides to tell apart; it says nothing about lesions, so neither does the card.

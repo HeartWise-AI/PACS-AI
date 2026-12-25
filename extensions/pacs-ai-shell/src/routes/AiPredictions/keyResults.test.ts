@@ -138,10 +138,8 @@ describe('key results', () => {
       `SYNTAX de 33 ou plus ${signale} · score estimé 37,6`,
     ],
   ])('DeepCORO-SYNTAX 6.2.0 gives its class, then the score %#', (result, english, french) => {
-    for (const target of ['list', 'export'] as const) {
-      expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t, target)).toBe(english);
-      expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench, target)).toBe(french);
-    }
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t)).toBe(english);
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench)).toBe(french);
   });
 
   test('DeepCORO-SYNTAX 6.2.0 says that a call is missing; no category stands in for it', () => {
@@ -152,12 +150,14 @@ describe('key results', () => {
     );
   });
 
-  test('an earlier DeepCORO-SYNTAX result flagged under 23 is 23 or more in the list', () => {
+  test('an earlier DeepCORO-SYNTAX result flagged under 23 is 23 or more, with its estimate', () => {
     const result = storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1);
-    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t)).toBe(`SYNTAX ≥ 23 ${flagged}`);
-    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench)).toBe(`SYNTAX ≥ 23 ${signale}`);
-    // The export keeps the stored number, without the category that contradicts the call.
-    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t, 'export')).toBe('SYNTAX 22.9');
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t)).toBe(
+      "SYNTAX ≥ 23 (flagged by the model, to verify; model's estimate 22.9)"
+    );
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench)).toBe(
+      'SYNTAX ≥ 23 (signalé par le modèle, à vérifier ; estimation du modèle 22,9)'
+    );
   });
 
   test.each([

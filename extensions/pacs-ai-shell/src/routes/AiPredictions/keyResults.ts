@@ -14,9 +14,6 @@ import {
 
 export type Translate = (key: string, options?: Record<string, unknown>) => string;
 
-/** The export keeps the stored numbers; the list may show the class in their place. */
-export type KeyResultTarget = 'list' | 'export';
-
 export type KeyResultModel =
   | 'jepa'
   | 'syntax'
@@ -140,11 +137,7 @@ function oneDecimal(score: number): { units: string; tenths: string } {
   return { units, tenths };
 }
 
-function summarizeSyntax(
-  result: Record<string, unknown>,
-  t: Translate,
-  target: KeyResultTarget
-): string | null {
+function summarizeSyntax(result: Record<string, unknown>, t: Translate): string | null {
   const values = predictions(result);
   // DeepCORO-SYNTAX v6 publishes syntax.value/band; earlier versions the
   // "Global Cardiac Syntax" regression and category.
@@ -156,10 +149,10 @@ function summarizeSyntax(
   }
   const reading = readDeepCoroSyntaxCall(result);
   if (reading?.scaled === false) {
-    // Flagged with a number under 23: the class in the list, the stored number in the export.
-    return target === 'export'
-      ? t('SYNTAX {{score}}', { score: round(score, 1) })
-      : t('SYNTAX ≥ 23 (flagged by the model, to verify)');
+    return t(
+      "SYNTAX ≥ 23 (flagged by the model, to verify; model's estimate {{units}}.{{tenths}})",
+      oneDecimal(reading.estimate)
+    );
   }
   if (reading) {
     return score === 0
@@ -266,7 +259,7 @@ function summarizePanEcho(result: Record<string, unknown>, t: Translate): string
 
 const SUMMARIZERS: Record<
   KeyResultModel,
-  (result: Record<string, unknown>, t: Translate, target: KeyResultTarget) => string | null
+  (result: Record<string, unknown>, t: Translate) => string | null
 > = {
   jepa: summarizeJepa,
   syntax: summarizeSyntax,
@@ -281,15 +274,14 @@ const SUMMARIZERS: Record<
 export function summarizeKeyResult(
   modelName: string,
   result: unknown,
-  t: Translate,
-  target: KeyResultTarget = 'list'
+  t: Translate
 ): string | null {
   const model = keyResultModel(modelName);
   if (!model || !isRecord(result)) {
     return null;
   }
   try {
-    const summary = SUMMARIZERS[model](result, t, target);
+    const summary = SUMMARIZERS[model](result, t);
     return summary && summary.trim() ? summary.trim() : null;
   } catch (error: unknown) {
     return null;

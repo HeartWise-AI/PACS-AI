@@ -160,7 +160,7 @@
   "ProcessingDeepCoroSyntaxCategory": "Test category",
   "ProcessingDeepCoroSyntaxDescription": "Test DeepCORO-SYNTAX description",
   "ProcessingDeepCoroSyntaxEstimate": "Test Estimated score: {{score}}",
-  "ProcessingDeepCoroSyntaxEstimateAtLeast23": "Test Estimated score: at least 23 (model's sum {{sum}})",
+  "ProcessingDeepCoroSyntaxEstimateAtLeast23": "Test Estimated score: at least 23 (model's estimate {{estimate}})",
   "ProcessingDeepCoroSyntaxEstimateSides": "Test Estimated score: {{score}} (left {{left}} + right {{right}})",
   "ProcessingDeepCoroSyntaxLeftTerritory": "Test left territory",
   "ProcessingDeepCoroSyntaxMethod": "Test Method",

@@ -127,7 +127,7 @@
   "SYNTAX 23 or more (flagged by the model, to verify) · estimated score {{units}}.{{tenths}}": "SYNTAX 23 or more (flagged by the model, to verify) · estimated score {{units}}.{{tenths}}",
   "SYNTAX 33 or more (flagged by the model, to verify) · estimated score {{units}}.{{tenths}}": "SYNTAX 33 or more (flagged by the model, to verify) · estimated score {{units}}.{{tenths}}",
   "SYNTAX under 23 · estimated score 0": "SYNTAX under 23 · estimated score 0",
-  "SYNTAX ≥ 23 (flagged by the model, to verify)": "SYNTAX ≥ 23 (flagged by the model, to verify)",
+  "SYNTAX ≥ 23 (flagged by the model, to verify; model's estimate {{units}}.{{tenths}})": "SYNTAX ≥ 23 (flagged by the model, to verify; model's estimate {{units}}.{{tenths}})",
   "Search": "Search",
   "Showing {{first}}–{{last}} of {{total}} exams": "Showing {{first}}–{{last}} of {{total}} exams",
   "Significant stenosis {{segments}}": "Significant stenosis: {{segments}}",

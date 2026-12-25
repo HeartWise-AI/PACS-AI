@@ -37,7 +37,7 @@
           "intermediate_or_higher": 16.18,
           "high": 26.38
         },
-        "basis": "The model's own left + right (syntax.modelSum), before scaling and rounding. The cut-offs are on that scale and were chosen on the validation set. syntax.value is the same sum scaled so that they fall at 23 and 33, so its category (syntax.band) always agrees with the call; under 0.5 the band is \"Zero\" and the call negative."
+        "basis": "The model's own left + right (syntax.modelSum), before scaling and rounding. The cut-offs are on that scale and were chosen on the validation set. syntax.value is the same sum scaled so that they fall at 23 and 33, so its category (syntax.band) always agrees with the call; under 0.5 the band is \"Zero\" and the call negative. \"Zero\" is the category of the number: it does not mean that there is no lesion."
       },
       "totalSource": {
         "method": "left + right, scaled to the screening cut-offs",
@@ -49,7 +49,7 @@
         }
       }
     },
-    "diagnosis": "DeepCORO-SYNTAX: SYNTAX score under 23. Estimated score: 0. On the test set, 6 of 400 results under 23 had a reference score of 23 or more.",
+    "diagnosis": "DeepCORO-SYNTAX (modified SYNTAX score): SYNTAX score under 23. Estimated score: 0. On the test set, 6 of 400 results under 23 had a reference score of 23 or more.",
     "modelRecommendations": {
       "en": "<strong>SYNTAX score under 23. Estimated score: 0.</strong> The model's value here is rule-out: negative predictive value was 0.99 and 0.97 in the two held-out cohorts. Confirm against the images; a result just under 23 deserves a closer look.",
       "fr": "<strong>Score SYNTAX inférieur à 23. Score estimé : 0.</strong> Utile pour l'exclusion : valeur prédictive négative de 0,99 et 0,97 dans les deux cohortes de test. Confirmer sur les images ; un résultat juste sous 23 mérite un examen attentif.",
@@ -94,7 +94,7 @@
           "intermediate_or_higher": 16.18,
           "high": 26.38
         },
-        "basis": "The model's own left + right (syntax.modelSum), before scaling and rounding. The cut-offs are on that scale and were chosen on the validation set. syntax.value is the same sum scaled so that they fall at 23 and 33, so its category (syntax.band) always agrees with the call; under 0.5 the band is \"Zero\" and the call negative."
+        "basis": "The model's own left + right (syntax.modelSum), before scaling and rounding. The cut-offs are on that scale and were chosen on the validation set. syntax.value is the same sum scaled so that they fall at 23 and 33, so its category (syntax.band) always agrees with the call; under 0.5 the band is \"Zero\" and the call negative. \"Zero\" is the category of the number: it does not mean that there is no lesion."
       },
       "totalSource": {
         "method": "left + right, scaled to the screening cut-offs",
@@ -106,7 +106,7 @@
         }
       }
     },
-    "diagnosis": "DeepCORO-SYNTAX: SYNTAX score under 23. Estimated score: 17.1 (left 12.1 + right 5.0). On the test set, 6 of 400 results under 23 had a reference score of 23 or more.",
+    "diagnosis": "DeepCORO-SYNTAX (modified SYNTAX score): SYNTAX score under 23. Estimated score: 17.1 (left 12.1 + right 5.0). On the test set, 6 of 400 results under 23 had a reference score of 23 or more.",
     "modelRecommendations": {
       "en": "<strong>SYNTAX score under 23. Estimated score: 17.1 (left 12.1 + right 5.0).</strong> The model's value here is rule-out: negative predictive value was 0.99 and 0.97 in the two held-out cohorts. Confirm against the images; a result just under 23 deserves a closer look.",
       "fr": "<strong>Score SYNTAX inférieur à 23. Score estimé : 17,1 (gauche 12,1 + droite 5,0).</strong> Utile pour l'exclusion : valeur prédictive négative de 0,99 et 0,97 dans les deux cohortes de test. Confirmer sur les images ; un résultat juste sous 23 mérite un examen attentif.",
@@ -151,7 +151,7 @@
           "intermediate_or_higher": 16.18,
           "high": 26.38
         },
-        "basis": "The model's own left + right (syntax.modelSum), before scaling and rounding. The cut-offs are on that scale and were chosen on the validation set. syntax.value is the same sum scaled so that they fall at 23 and 33, so its category (syntax.band) always agrees with the call; under 0.5 the band is \"Zero\" and the call negative."
+        "basis": "The model's own left + right (syntax.modelSum), before scaling and rounding. The cut-offs are on that scale and were chosen on the validation set. syntax.value is the same sum scaled so that they fall at 23 and 33, so its category (syntax.band) always agrees with the call; under 0.5 the band is \"Zero\" and the call negative. \"Zero\" is the category of the number: it does not mean that there is no lesion."
       },
       "totalSource": {
         "method": "left + right, scaled to the screening cut-offs",
@@ -163,7 +163,7 @@
         }
       }
     },
-    "diagnosis": "DeepCORO-SYNTAX: SYNTAX score under 23. Estimated score: 22.9 (left 16.8 + right 6.1). On the test set, 6 of 400 results under 23 had a reference score of 23 or more.",
+    "diagnosis": "DeepCORO-SYNTAX (modified SYNTAX score): SYNTAX score under 23. Estimated score: 22.9 (left 16.8 + right 6.1). On the test set, 6 of 400 results under 23 had a reference score of 23 or more.",
     "modelRecommendations": {
       "en": "<strong>SYNTAX score under 23. Estimated score: 22.9 (left 16.8 + right 6.1).</strong> The model's value here is rule-out: negative predictive value was 0.99 and 0.97 in the two held-out cohorts. Confirm against the images; a result just under 23 deserves a closer look.",
       "fr": "<strong>Score SYNTAX inférieur à 23. Score estimé : 22,9 (gauche 16,8 + droite 6,1).</strong> Utile pour l'exclusion : valeur prédictive négative de 0,99 et 0,97 dans les deux cohortes de test. Confirmer sur les images ; un résultat juste sous 23 mérite un examen attentif.",
@@ -208,7 +208,7 @@
           "intermediate_or_higher": 16.18,
           "high": 26.38
         },
-        "basis": "The model's own left + right (syntax.modelSum), before scaling and rounding. The cut-offs are on that scale and were chosen on the validation set. syntax.value is the same sum scaled so that they fall at 23 and 33, so its category (syntax.band) always agrees with the call; under 0.5 the band is \"Zero\" and the call negative."
+        "basis": "The model's own left + right (syntax.modelSum), before scaling and rounding. The cut-offs are on that scale and were chosen on the validation set. syntax.value is the same sum scaled so that they fall at 23 and 33, so its category (syntax.band) always agrees with the call; under 0.5 the band is \"Zero\" and the call negative. \"Zero\" is the category of the number: it does not mean that there is no lesion."
       },
       "totalSource": {
         "method": "left + right, scaled to the screening cut-offs",
@@ -220,10 +220,10 @@
         }
       }
     },
-    "diagnosis": "DeepCORO-SYNTAX: SYNTAX score 23 or more (flagged by the model, to verify). Estimated score: 23.0 (left 16.8 + right 6.2). On the test set, 7 of 10 results from 23 to 32 had a reference score below 23.",
+    "diagnosis": "DeepCORO-SYNTAX (modified SYNTAX score): SYNTAX score 23 or more (flagged by the model, to verify). Estimated score: 23.0 (left 16.8 + right 6.2). On the test set, 7 of 10 results from 23 to 32 had a reference score below 23.",
     "modelRecommendations": {
       "en": "<strong>SYNTAX score 23 or more (flagged by the model, to verify). Estimated score: 23.0 (left 16.8 + right 6.2).</strong> On the test set, 7 of 10 results from 23 to 32 had a reference score below 23. Confirm against the images before any decision; if confirmed, refer to the Heart Team.",
-      "fr": "<strong>Score SYNTAX de 23 ou plus (signalé par le modèle, à vérifier). Score estimé : 23,0 (gauche 16,8 + droite 6,2).</strong> Dans le test, 7 résultats sur 10 de 23 à 32 avaient une référence sous 23. Confirmer sur les images avant toute décision ; si confirmé, référer à l'équipe cardiaque.",
+      "fr": "<strong>Score SYNTAX de 23 ou plus (signalé par le modèle, à vérifier). Score estimé : 23,0 (gauche 16,8 + droite 6,2).</strong> Dans le test, parmi les résultats de 23 à 32, 7 sur 10 avaient une référence sous 23. Confirmer sur les images avant toute décision ; si confirmé, référer à l'équipe cardiaque.",
       "presentable": null
     }
   },
@@ -265,7 +265,7 @@
           "intermediate_or_higher": 16.18,
           "high": 26.38
         },
-        "basis": "The model's own left + right (syntax.modelSum), before scaling and rounding. The cut-offs are on that scale and were chosen on the validation set. syntax.value is the same sum scaled so that they fall at 23 and 33, so its category (syntax.band) always agrees with the call; under 0.5 the band is \"Zero\" and the call negative."
+        "basis": "The model's own left + right (syntax.modelSum), before scaling and rounding. The cut-offs are on that scale and were chosen on the validation set. syntax.value is the same sum scaled so that they fall at 23 and 33, so its category (syntax.band) always agrees with the call; under 0.5 the band is \"Zero\" and the call negative. \"Zero\" is the category of the number: it does not mean that there is no lesion."
       },
       "totalSource": {
         "method": "left + right, scaled to the screening cut-offs",
@@ -277,10 +277,10 @@
         }
       }
     },
-    "diagnosis": "DeepCORO-SYNTAX: SYNTAX score 23 or more (flagged by the model, to verify). Estimated score: 26.7 (left 19.5 + right 7.2). On the test set, 7 of 10 results from 23 to 32 had a reference score below 23.",
+    "diagnosis": "DeepCORO-SYNTAX (modified SYNTAX score): SYNTAX score 23 or more (flagged by the model, to verify). Estimated score: 26.7 (left 19.5 + right 7.2). On the test set, 7 of 10 results from 23 to 32 had a reference score below 23.",
     "modelRecommendations": {
       "en": "<strong>SYNTAX score 23 or more (flagged by the model, to verify). Estimated score: 26.7 (left 19.5 + right 7.2).</strong> On the test set, 7 of 10 results from 23 to 32 had a reference score below 23. Confirm against the images before any decision; if confirmed, refer to the Heart Team.",
-      "fr": "<strong>Score SYNTAX de 23 ou plus (signalé par le modèle, à vérifier). Score estimé : 26,7 (gauche 19,5 + droite 7,2).</strong> Dans le test, 7 résultats sur 10 de 23 à 32 avaient une référence sous 23. Confirmer sur les images avant toute décision ; si confirmé, référer à l'équipe cardiaque.",
+      "fr": "<strong>Score SYNTAX de 23 ou plus (signalé par le modèle, à vérifier). Score estimé : 26,7 (gauche 19,5 + droite 7,2).</strong> Dans le test, parmi les résultats de 23 à 32, 7 sur 10 avaient une référence sous 23. Confirmer sur les images avant toute décision ; si confirmé, référer à l'équipe cardiaque.",
       "presentable": null
     }
   },
@@ -322,7 +322,7 @@
           "intermediate_or_higher": 16.18,
           "high": 26.38
         },
-        "basis": "The model's own left + right (syntax.modelSum), before scaling and rounding. The cut-offs are on that scale and were chosen on the validation set. syntax.value is the same sum scaled so that they fall at 23 and 33, so its category (syntax.band) always agrees with the call; under 0.5 the band is \"Zero\" and the call negative."
+        "basis": "The model's own left + right (syntax.modelSum), before scaling and rounding. The cut-offs are on that scale and were chosen on the validation set. syntax.value is the same sum scaled so that they fall at 23 and 33, so its category (syntax.band) always agrees with the call; under 0.5 the band is \"Zero\" and the call negative. \"Zero\" is the category of the number: it does not mean that there is no lesion."
       },
       "totalSource": {
         "method": "left + right, scaled to the screening cut-offs",
@@ -334,10 +334,10 @@
         }
       }
     },
-    "diagnosis": "DeepCORO-SYNTAX: SYNTAX score 33 or more (flagged by the model, to verify). Estimated score: 33.0 (left 24.1 + right 8.9). On the test set, half of the results of 33 or more had a reference score below 33.",
+    "diagnosis": "DeepCORO-SYNTAX (modified SYNTAX score): SYNTAX score 33 or more (flagged by the model, to verify). Estimated score: 33.0 (left 24.1 + right 8.9). On the test set, half of the results of 33 or more had a reference score below 33.",
     "modelRecommendations": {
       "en": "<strong>SYNTAX score 33 or more (flagged by the model, to verify). Estimated score: 33.0 (left 24.1 + right 8.9).</strong> On the test set, half of the results of 33 or more had a reference score below 33. Confirm against the images before any decision; if confirmed, refer to the Heart Team.",
-      "fr": "<strong>Score SYNTAX de 33 ou plus (signalé par le modèle, à vérifier). Score estimé : 33,0 (gauche 24,1 + droite 8,9).</strong> Dans le test, la moitié des résultats de 33 ou plus avaient une référence sous 33. Confirmer sur les images avant toute décision ; si confirmé, référer à l'équipe cardiaque.",
+      "fr": "<strong>Score SYNTAX de 33 ou plus (signalé par le modèle, à vérifier). Score estimé : 33,0 (gauche 24,1 + droite 8,9).</strong> Dans le test, parmi les résultats de 33 ou plus, la moitié avaient une référence sous 33. Confirmer sur les images avant toute décision ; si confirmé, référer à l'équipe cardiaque.",
       "presentable": null
     }
   },
@@ -379,7 +379,7 @@
           "intermediate_or_higher": 16.18,
           "high": 26.38
         },
-        "basis": "The model's own left + right (syntax.modelSum), before scaling and rounding. The cut-offs are on that scale and were chosen on the validation set. syntax.value is the same sum scaled so that they fall at 23 and 33, so its category (syntax.band) always agrees with the call; under 0.5 the band is \"Zero\" and the call negative."
+        "basis": "The model's own left + right (syntax.modelSum), before scaling and rounding. The cut-offs are on that scale and were chosen on the validation set. syntax.value is the same sum scaled so that they fall at 23 and 33, so its category (syntax.band) always agrees with the call; under 0.5 the band is \"Zero\" and the call negative. \"Zero\" is the category of the number: it does not mean that there is no lesion."
       },
       "totalSource": {
         "method": "left + right, scaled to the screening cut-offs",
@@ -391,10 +391,10 @@
         }
       }
     },
-    "diagnosis": "DeepCORO-SYNTAX: SYNTAX score 33 or more (flagged by the model, to verify). Estimated score: 37.6 (left 26.7 + right 10.9). On the test set, half of the results of 33 or more had a reference score below 33.",
+    "diagnosis": "DeepCORO-SYNTAX (modified SYNTAX score): SYNTAX score 33 or more (flagged by the model, to verify). Estimated score: 37.6 (left 26.7 + right 10.9). On the test set, half of the results of 33 or more had a reference score below 33.",
     "modelRecommendations": {
       "en": "<strong>SYNTAX score 33 or more (flagged by the model, to verify). Estimated score: 37.6 (left 26.7 + right 10.9).</strong> On the test set, half of the results of 33 or more had a reference score below 33. Confirm against the images before any decision; if confirmed, refer to the Heart Team.",
-      "fr": "<strong>Score SYNTAX de 33 ou plus (signalé par le modèle, à vérifier). Score estimé : 37,6 (gauche 26,7 + droite 10,9).</strong> Dans le test, la moitié des résultats de 33 ou plus avaient une référence sous 33. Confirmer sur les images avant toute décision ; si confirmé, référer à l'équipe cardiaque.",
+      "fr": "<strong>Score SYNTAX de 33 ou plus (signalé par le modèle, à vérifier). Score estimé : 37,6 (gauche 26,7 + droite 10,9).</strong> Dans le test, parmi les résultats de 33 ou plus, la moitié avaient une référence sous 33. Confirmer sur les images avant toute décision ; si confirmé, référer à l'équipe cardiaque.",
       "presentable": null
     }
   }
