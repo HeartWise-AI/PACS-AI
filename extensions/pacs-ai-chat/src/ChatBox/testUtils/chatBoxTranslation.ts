@@ -24,5 +24,5 @@ export function translate(key: string, options: Record<string, any> = {}): strin
 }
 
 export function useTranslationMock() {
-  return { t: translate };
+  return { t: translate, i18n: { language: activeLocale } };
 }

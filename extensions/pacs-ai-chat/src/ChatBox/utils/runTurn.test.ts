@@ -249,7 +249,7 @@ it('can be stopped again when the server did not take it', async () => {
   FakeWebSocket.last.accept();
   FakeWebSocket.last.event(event('done', 1, { stored: true, cancelled: true }));
   await pass();
-  expect(ended).toMatchObject({ state: 'stopped', shown: { text: 'AnswerNotReceived' } }); // not by this page
+  expect(ended).toMatchObject({ state: 'stopped', elsewhere: true }); // not by this page
 });
 
 it('sends no stop for a turn that has ended', async () => {
