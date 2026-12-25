@@ -1,5 +1,10 @@
 import { keyResultModel, summarizeKeyResult } from './keyResults';
 import { translate as t, translateFrench as tFrench } from './testSupport';
+import {
+  storedDeepCoroSyntaxV604,
+  storedDeepCoroSyntaxV620 as samples,
+  storedDeepCoroSyntaxV620NearZero as nearZero,
+} from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/deepCoroSyntaxFixtures';
 
 describe('key results', () => {
   test('DeepCORO-JEPA reports the model flags, occlusions apart', () => {
@@ -96,73 +101,64 @@ describe('key results', () => {
     ).toBe('LVEF 58.4 % (Normal)');
   });
 
-  // DeepCORO-SYNTAX 6.1.0: the call as the model stores it, on left + right before rounding.
-  const screened = (value: number, call: unknown, numberCategory: string, band: string) => ({
-    predictions: {
-      syntax: { value, unit: 'points', band, bandIndex: 1, numberCategory, numberCategoryIndex: 1 },
-      screening: { call, cutoffs: { intermediate_or_higher: 16.18, high: 26.38 } },
-    },
-  });
-  const FLAGGED_23 = 'Flagged for SYNTAX ≥ 23, to verify';
+  const flagged = '(flagged by the model, to verify)';
+  const signale = '(signalé par le modèle, à vérifier)';
 
   test.each([
+    [samples['0'], 'SYNTAX under 23 · estimated score 0', 'SYNTAX inférieur à 23 · score estimé 0'],
+    [nearZero, 'SYNTAX under 23 · estimated score 0.4', 'SYNTAX inférieur à 23 · score estimé 0,4'],
     [
-      screened(0, 'negative', 'Zero', 'Zero'),
-      'SYNTAX 0.0 · negative for SYNTAX ≥ 23',
-      'SYNTAX 0,0 · négatif pour un SYNTAX ≥ 23',
+      samples['12.0'],
+      'SYNTAX under 23 · estimated score 17.1',
+      'SYNTAX inférieur à 23 · score estimé 17,1',
     ],
     [
-      screened(16.1, 'negative', 'Low (1-22)', 'Negative for SYNTAX ≥ 23'),
-      'SYNTAX 16.1 · negative for SYNTAX ≥ 23',
-      'SYNTAX 16,1 · négatif pour un SYNTAX ≥ 23',
+      samples['16.17'],
+      'SYNTAX under 23 · estimated score 22.9',
+      'SYNTAX inférieur à 23 · score estimé 22,9',
     ],
     [
-      screened(16.2, 'intermediate_or_higher', 'Low (1-22)', FLAGGED_23),
-      'SYNTAX 16.2 · flagged for SYNTAX ≥ 23, to verify',
-      'SYNTAX 16,2 · signalé pour SYNTAX ≥ 23, à vérifier',
+      samples['16.18'],
+      `SYNTAX 23 or more ${flagged} · estimated score 23.0`,
+      `SYNTAX de 23 ou plus ${signale} · score estimé 23,0`,
     ],
     [
-      screened(26.4, 'high', 'Intermediate (23-32)', 'Flagged for SYNTAX ≥ 33, to verify'),
-      'SYNTAX 26.4 · flagged for SYNTAX ≥ 33, to verify',
-      'SYNTAX 26,4 · signalé pour SYNTAX ≥ 33, à vérifier',
-    ],
-    // A call that is not known is said to be missing; the category never stands in for it.
-    [
-      screened(17.2, 'other', 'Low (1-22)', 'Low (1-22)'),
-      'SYNTAX 17.2 · screening: call not given',
-      'SYNTAX 17,2 · dépistage : résultat non donné',
+      samples['20.0'],
+      `SYNTAX 23 or more ${flagged} · estimated score 26.7`,
+      `SYNTAX de 23 ou plus ${signale} · score estimé 26,7`,
     ],
     [
-      screened(17, null, 'Low (1-22)', 'Low (1-22)'),
-      'SYNTAX 17.0 · screening: call not given',
-      'SYNTAX 17,0 · dépistage : résultat non donné',
+      samples['26.38'],
+      `SYNTAX 33 or more ${flagged} · estimated score 33.0`,
+      `SYNTAX de 33 ou plus ${signale} · score estimé 33,0`,
     ],
-  ])('DeepCORO-SYNTAX gives its screening call %#', (result, english, french) => {
-    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t)).toBe(english);
-    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench)).toBe(french);
-  });
-
-  test.each([
-    // Rounded, the number reaches the next cut-off: 16.2 for 16.18, 26.4 for 26.38.
-    [12, 4.17, 'negative', '16,17 · négatif pour un SYNTAX ≥ 23'],
-    [12, 4.179, 'negative', '16,17 · négatif pour un SYNTAX ≥ 23'],
-    [20, 6.35, 'intermediate_or_higher', '26,35 · signalé pour SYNTAX ≥ 23, à vérifier'],
-    // It does not, or the call says it already.
-    [12, 4.14, 'negative', '16,1 · négatif pour un SYNTAX ≥ 23'],
-    [12, 4.18, 'intermediate_or_higher', '16,2 · signalé pour SYNTAX ≥ 23, à vérifier'],
-    [20, 6.38, 'high', '26,4 · signalé pour SYNTAX ≥ 33, à vérifier'],
-    // Without the numbers before rounding, the stored one.
-    [12, null, 'negative', '16,2 · négatif pour un SYNTAX ≥ 23', 16.2],
-  ])(
-    'DeepCORO-SYNTAX explains a number rounded up to a cut-off %#',
-    (left, right, call, expected, value = undefined) => {
-      const total = value ?? Math.round((left + (right ?? 0)) * 10) / 10;
-      const { predictions } = screened(total, call, 'Low (1-22)', '');
-      const totalSource = { modelHeads: { syntax: 5, syntax_left: left, syntax_right: right } };
-      const result = { predictions: { ...predictions, totalSource } };
-      expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench)).toBe(`SYNTAX ${expected}`);
+    [
+      samples['31.0'],
+      `SYNTAX 33 or more ${flagged} · estimated score 37.6`,
+      `SYNTAX de 33 ou plus ${signale} · score estimé 37,6`,
+    ],
+  ])('DeepCORO-SYNTAX 6.2.0 gives its class, then the score %#', (result, english, french) => {
+    for (const target of ['list', 'export'] as const) {
+      expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t, target)).toBe(english);
+      expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench, target)).toBe(french);
     }
-  );
+  });
+
+  test('DeepCORO-SYNTAX 6.2.0 says that a call is missing; no category stands in for it', () => {
+    const { predictions } = samples['20.0'];
+    const result = { predictions: { ...predictions, screening: { call: 'other' } } };
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench)).toBe(
+      'SYNTAX 26,7 · dépistage : résultat non donné'
+    );
+  });
+
+  test('an earlier DeepCORO-SYNTAX result flagged under 23 is 23 or more in the list', () => {
+    const result = storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1);
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t)).toBe(`SYNTAX ≥ 23 ${flagged}`);
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench)).toBe(`SYNTAX ≥ 23 ${signale}`);
+    // The export keeps the stored number, without the category that contradicts the call.
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t, 'export')).toBe('SYNTAX 22.9');
+  });
 
   test.each([
     [0, 'Zero', 'SYNTAX 0 (Zero)'],

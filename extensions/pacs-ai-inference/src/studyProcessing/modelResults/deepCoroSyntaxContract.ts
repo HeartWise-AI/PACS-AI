@@ -171,3 +171,103 @@ export function withDeepCoroSyntaxCategory(modelName: string, value: unknown): u
   }
   return { ...value, modelRecommendations };
 }
+
+export type DeepCoroSyntaxCall = 'negative' | 'intermediate_or_higher' | 'high';
+
+export type DeepCoroSyntaxCallReading =
+  | {
+      /** 6.2.x: the score is scaled, so it always agrees with the call. */
+      scaled: true;
+      call: DeepCoroSyntaxCall;
+      score: number;
+      /** Null when they do not add up to the score. */
+      sides: { left: number; right: number } | null;
+      /** The model's own left + right; never shown beside the score. */
+      modelSum: number;
+      /** What the model says after its first sentence, as plain text. */
+      advice: { en: string; fr: string };
+    }
+  | {
+      /** Before 6.2.0: flagged for 23 or more with a number, or its category, under 23. */
+      scaled: false;
+      call: 'intermediate_or_higher';
+      modelSum: number;
+    };
+
+// The scores each call can have: from the first, below the second.
+const CALL_SCORES: Record<DeepCoroSyntaxCall, readonly [number, number]> = {
+  negative: [0, 23],
+  intermediate_or_higher: [23, 33],
+  high: [33, Infinity],
+};
+const LOW_BAND_INDEX = 1;
+
+/** The versions whose stored score is scaled to agree with the screening call. */
+export function isScaledDeepCoroSyntaxVersion(version: string | null): boolean {
+  return /^6\.2\.\d+$/.test(version ?? '');
+}
+
+/** Whether a result of 6.2.0 or later: only these keep the model's own sum apart. */
+export function hasScaledDeepCoroSyntaxScore(syntax: unknown): boolean {
+  return isRecord(syntax) && syntax.modelSum !== undefined;
+}
+
+function adviceAfterSentence(value: unknown): string {
+  return typeof value === 'string'
+    ? value
+        .replace(/^.*<\/strong>/s, '')
+        .replace(/<[^>]*>/g, '')
+        .trim()
+    : '';
+}
+
+/**
+ * The screening call that leads the display of a result, or null when the result is shown as
+ * stored: an earlier one whose number does not contradict its call, or one that cannot be read.
+ */
+export function readDeepCoroSyntaxCall(value: unknown): DeepCoroSyntaxCallReading | null {
+  if (!isRecord(value) || !isRecord(value.predictions)) {
+    return null;
+  }
+  const { syntax, territory, screening, intermediateToHigh } = value.predictions;
+  if (!isRecord(syntax) || !isNumberInRange(syntax.value, 0, Infinity)) {
+    return null;
+  }
+  const score = syntax.value;
+
+  if (!hasScaledDeepCoroSyntaxScore(syntax)) {
+    const flagged = isRecord(intermediateToHigh) && intermediateToHigh.positive === true;
+    const low =
+      score < CALL_SCORES.intermediate_or_higher[0] ||
+      isNumberInRange(syntax.bandIndex, 0, LOW_BAND_INDEX);
+    return flagged && low
+      ? { scaled: false, call: 'intermediate_or_higher', modelSum: score }
+      : null;
+  }
+
+  const call = isRecord(screening) ? screening.call : null;
+  if (
+    !isOneOf(call, ['negative', 'intermediate_or_higher', 'high'] as const) ||
+    !isNumberInRange(syntax.modelSum, 0, Infinity) ||
+    score < CALL_SCORES[call][0] ||
+    score >= CALL_SCORES[call][1]
+  ) {
+    return null;
+  }
+  const texts = isRecord(value.modelRecommendations) ? value.modelRecommendations : {};
+  const sides =
+    isRecord(territory) &&
+    isNumberInRange(territory.left, 0, Infinity) &&
+    isNumberInRange(territory.right, 0, Infinity) &&
+    Math.abs(territory.left + territory.right - score) < 0.05
+      ? { left: territory.left, right: territory.right }
+      : null;
+  return {
+    scaled: true,
+    call,
+    score,
+    sides,
+    modelSum: syntax.modelSum,
+    advice: { en: adviceAfterSentence(texts.en), fr: adviceAfterSentence(texts.fr) },
+  };
+}

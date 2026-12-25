@@ -8,6 +8,7 @@ import { DeepCoroClipResult } from './DeepCoroClipResult';
 import { DeepCoroCtoResult } from './DeepCoroCtoResult';
 import { DeepCoroMaceResult } from './DeepCoroMaceResult';
 import { withDeepCoroSyntaxCategory } from './deepCoroSyntaxContract';
+import { DeepCoroSyntaxCallResult } from './DeepCoroSyntaxCallResult';
 import { DeepCoroSyntaxResult } from './DeepCoroSyntaxResult';
 import { DeepRVClipResult } from './DeepRVClipResult';
 import { DeepRVResult } from './DeepRVResult';
@@ -110,6 +111,14 @@ export function ModelResultRenderer({
       break;
     case 'deepcoro-syntax':
       customResult = <DeepCoroSyntaxResult payload={resolved.payload} />;
+      break;
+    case 'deepcoro-syntax-call':
+      customResult = (
+        <DeepCoroSyntaxCallResult
+          reading={resolved.payload}
+          result={result.result}
+        />
+      );
       break;
     case 'deeprv-clip':
       customResult = <DeepRVClipResult payload={resolved.payload} />;

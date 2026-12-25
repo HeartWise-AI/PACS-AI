@@ -1,8 +1,14 @@
 import {
+  isScaledDeepCoroSyntaxVersion,
   parseDeepCoroSyntaxResultPayload,
+  readDeepCoroSyntaxCall,
   withDeepCoroSyntaxCategory,
 } from './deepCoroSyntaxContract';
-import { deepCoroSyntaxResultFixtures, storedDeepCoroSyntaxV604 } from './deepCoroSyntaxFixtures';
+import {
+  deepCoroSyntaxResultFixtures,
+  storedDeepCoroSyntaxV604,
+  storedDeepCoroSyntaxV620,
+} from './deepCoroSyntaxFixtures';
 import { READABLE_RESULT_MAX_VALUE_LENGTH } from '../readableResult';
 
 describe('DeepCORO-SYNTAX result contract', () => {
@@ -106,5 +112,102 @@ describe('DeepCORO-SYNTAX result contract', () => {
   test('contains no patient or study identifiers in its fixture', () => {
     const text = JSON.stringify(deepCoroSyntaxResultFixtures).toLowerCase();
     expect(text).not.toMatch(/patient|studyinstanceuid|accession/);
+  });
+});
+
+describe('DeepCORO-SYNTAX screening call', () => {
+  const edited = (syntax: object, screening: object = {}, territory: object = {}) => {
+    const stored = storedDeepCoroSyntaxV620['20.0'];
+    return {
+      ...stored,
+      predictions: {
+        ...stored.predictions,
+        syntax: { ...stored.predictions.syntax, ...syntax },
+        screening: { ...stored.predictions.screening, ...screening },
+        territory: { ...stored.predictions.territory, ...territory },
+      },
+    };
+  };
+
+  test.each([
+    ['6.2.0', true],
+    ['6.2.13', true],
+    ['6.1.0', false],
+    ['6.0.6', false],
+    ['6.20.0', false],
+    ['6.2', false],
+    [null, false],
+  ])('version %s stores a scaled score: %s', (version, expected) => {
+    expect(isScaledDeepCoroSyntaxVersion(version)).toBe(expected);
+  });
+
+  test.each([
+    ['0', 'negative', 0],
+    ['12.0', 'negative', 17.1],
+    ['16.17', 'negative', 22.9],
+    ['16.18', 'intermediate_or_higher', 23],
+    ['20.0', 'intermediate_or_higher', 26.7],
+    ['26.38', 'high', 33],
+    ['31.0', 'high', 37.6],
+  ] as const)('reads the scaled score of a sum of %s', (sum, call, score) => {
+    const { territory, syntax } = storedDeepCoroSyntaxV620[sum].predictions;
+    expect(readDeepCoroSyntaxCall(storedDeepCoroSyntaxV620[sum])).toMatchObject({
+      scaled: true,
+      call,
+      score,
+      sides: { left: territory.left, right: territory.right },
+      modelSum: syntax.modelSum,
+    });
+  });
+
+  test.each([
+    ['unknown call', edited({}, { call: 'other' })],
+    ['negative at 23 or more', edited({}, { call: 'negative' })],
+    ['high under 33', edited({}, { call: 'high' })],
+    ['23 or more at 33', edited({ value: 33 })],
+    ['no score', edited({ value: null })],
+  ])('refuses a score that does not agree with its call: %s', (_name, stored) => {
+    expect(readDeepCoroSyntaxCall(stored)).toBeNull();
+  });
+
+  test('leaves out sides that do not add up to the score', () => {
+    expect(readDeepCoroSyntaxCall(edited({}, {}, { left: 3 }))).toMatchObject({
+      score: 26.7,
+      sides: null,
+    });
+  });
+
+  test.each([
+    // Flagged, and the number or its category is under 23.
+    [storedDeepCoroSyntaxV604(17, 'Low (1-22)', 1), 17],
+    [storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1), 22.9],
+    // 22.97 is stored as 23.0 with the category of the number before rounding.
+    [storedDeepCoroSyntaxV604(23, 'Low (1-22)', 1), 23],
+  ])('reads an earlier flagged result under 23 as at least 23 %#', (stored, modelSum) => {
+    expect(readDeepCoroSyntaxCall(stored)).toEqual({
+      scaled: false,
+      call: 'intermediate_or_higher',
+      modelSum,
+    });
+  });
+
+  test('reads a flagged 6.1.0 result, never deployed, like an earlier one', () => {
+    const stored = storedDeepCoroSyntaxV604(17.2, 'Flagged for SYNTAX ≥ 23, to verify', 2);
+    const screening = { call: 'intermediate_or_higher' };
+    expect(
+      readDeepCoroSyntaxCall({ ...stored, predictions: { ...stored.predictions, screening } })
+    ).toEqual({ scaled: false, call: 'intermediate_or_higher', modelSum: 17.2 });
+  });
+
+  test.each([
+    storedDeepCoroSyntaxV604(0, 'Zero', 0),
+    storedDeepCoroSyntaxV604(16.9, 'Low (1-22)', 1),
+    storedDeepCoroSyntaxV604(24, 'Intermediate (23-32)', 2),
+    storedDeepCoroSyntaxV604(35, 'High (>=33)', 3),
+    deepCoroSyntaxResultFixtures.validV5,
+    null,
+    { predictions: {} },
+  ])('leaves every other earlier result as it is %#', stored => {
+    expect(readDeepCoroSyntaxCall(stored)).toBeNull();
   });
 });

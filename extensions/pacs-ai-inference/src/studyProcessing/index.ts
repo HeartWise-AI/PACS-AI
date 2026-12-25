@@ -55,6 +55,7 @@ export * from './modelResults/CathEfResult';
 export * from './modelResults/DeepCoroClipResult';
 export * from './modelResults/DeepCoroCtoResult';
 export * from './modelResults/DeepCoroMaceResult';
+export * from './modelResults/DeepCoroSyntaxCallResult';
 export * from './modelResults/DeepCoroSyntaxResult';
 export * from './modelResults/DeepRVClipResult';
 export * from './modelResults/DeepRVResult';

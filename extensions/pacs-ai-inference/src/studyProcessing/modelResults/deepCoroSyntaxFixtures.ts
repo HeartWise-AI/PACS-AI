@@ -1,4 +1,5 @@
 import type { DeepCoroSyntaxResultPayload } from './deepCoroSyntaxContract';
+import samplesV620 from './deepCoroSyntaxV620Samples.json';
 
 export const deepCoroSyntaxResultFixtures = {
   validV5: {
@@ -49,33 +50,17 @@ export function storedDeepCoroSyntaxV604(value: number, band: string, bandIndex:
 }
 
 /**
- * An invented result as 6.1.0 stores it, written by the model's own code: 17.2 is in the usual
- * category "Low (1-22)" and flagged by the screen, whose words are in `band`.
+ * Invented results written by the 6.2.0 image itself, by the model's own sum. The score of each is
+ * scaled, so that it always agrees with the screening call.
  */
-export const storedDeepCoroSyntaxV610 = {
-  diagnosis:
-    'DeepCORO-SYNTAX: modified SYNTAX = 17.2 points | total = left 12.8 + right 4.4 | Screening: flagged for SYNTAX ≥ 23 (model cut-off 16.18), to verify | On the test set, 7 of 10 such results had a reference score below 23.',
+export const storedDeepCoroSyntaxV620 = samplesV620;
+
+/** The result of a sum of 0.3, whose score is 0.4. */
+export const storedDeepCoroSyntaxV620NearZero = {
+  ...samplesV620['0'],
   predictions: {
-    ...deepCoroSyntaxResultFixtures.validV5.predictions,
-    syntax: {
-      value: 17.2,
-      unit: 'points',
-      band: 'Flagged for SYNTAX ≥ 23, to verify',
-      bandIndex: 2,
-      numberCategory: 'Low (1-22)',
-      numberCategoryIndex: 1,
-    },
-    territory: { left: 12.8, right: 4.4, unit: 'points' },
-    intermediateToHigh: { positive: true, threshold: 16.18, note: 'Rule-out use.' },
-    screening: {
-      call: 'intermediate_or_higher',
-      cutoffs: { intermediate_or_higher: 16.18, high: 26.38 },
-      basis: 'left + right, before rounding.',
-    },
-  },
-  modelRecommendations: {
-    en: '<strong>Estimated modified SYNTAX: 17.2 points. Screening: flagged for SYNTAX ≥ 23 (model cut-off 16.18), to verify.</strong> The cut-off is below 23 because the model underestimates high scores. On the test set, 7 of 10 such results had a reference score below 23. Confirm against the images before any decision; if confirmed, refer to the Heart Team.',
-    fr: "<strong>Score SYNTAX modifié estimé : 17,2 points. Dépistage : signalé pour SYNTAX ≥ 23 (seuil du modèle 16,18), à vérifier.</strong> Le seuil est sous 23 car le modèle sous-estime les scores élevés. Dans le test, 7 résultats semblables sur 10 avaient une référence sous 23. Confirmer sur les images avant toute décision ; si confirmé, référer à l'équipe cardiaque.",
-    presentable: null,
+    ...samplesV620['0'].predictions,
+    syntax: { ...samplesV620['0'].predictions.syntax, value: 0.4, modelSum: 0.3 },
+    territory: { left: 0.3, right: 0.1, unit: 'points', modelLeft: 0.2, modelRight: 0.1 },
   },
 };

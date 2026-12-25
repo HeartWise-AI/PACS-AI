@@ -10,7 +10,7 @@ import { deepCoroMaceResultFixtures } from './deepCoroMaceFixtures';
 import {
   deepCoroSyntaxResultFixtures,
   storedDeepCoroSyntaxV604,
-  storedDeepCoroSyntaxV610,
+  storedDeepCoroSyntaxV620,
 } from './deepCoroSyntaxFixtures';
 import { deepRVClipResultFixtures } from './deepRVClipFixtures';
 import { deepRVResultFixtures } from './deepRVFixtures';
@@ -55,27 +55,24 @@ describe('ModelResultRenderer', () => {
     expect(container.querySelectorAll('[data-testid="cardiosyntax-result"]')).toHaveLength(1);
   });
 
-  test('shows the stored screening call of DeepCORO-SYNTAX 6.1.0 in both languages', () => {
-    const { container, getByTestId } = render(
+  test.each([
+    ['6.2.0', storedDeepCoroSyntaxV620['20.0'], 'intermediate_or_higher'],
+    ['6.2.1', storedDeepCoroSyntaxV620['31.0'], 'high'],
+    ['6.0.4', storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1), 'intermediate_or_higher'],
+  ])('leads with the class of a DeepCORO-SYNTAX %s result', (modelVersion, result, call) => {
+    const { getByTestId, queryByTestId } = render(
       <ModelResultRenderer
         result={{
           ...modelExecutionResultFixtures.available,
           modelName: 'DeepCORO-SYNTAX',
-          modelVersion: '6.1.0',
-          result: storedDeepCoroSyntaxV610,
+          modelVersion,
+          result,
         }}
       />
     );
 
-    expect(container.querySelector('[data-testid="deepcoro-syntax-result"]')).toBeNull();
-    const shown = getByTestId('readable-model-result').textContent;
-    expect(shown).toContain(
-      'Estimated modified SYNTAX: 17.2 points. Screening: flagged for SYNTAX ≥ 23 (model cut-off 16.18), to verify.'
-    );
-    expect(shown).toContain(
-      'Score SYNTAX modifié estimé : 17,2 points. Dépistage : signalé pour SYNTAX ≥ 23 (seuil du modèle 16,18), à vérifier.'
-    );
-    expect(shown).not.toContain('Low (1-22)');
+    expect(getByTestId('deepcoro-syntax-call').getAttribute('data-call')).toBe(call);
+    expect(queryByTestId('readable-model-result')).toBeNull();
   });
 
   test('renders a valid CathEF payload with the custom component', () => {
@@ -203,11 +200,10 @@ describe('ModelResultRenderer', () => {
     ).toHaveLength(0);
   });
 
-  // 33.0 Intermediate and 23.0 Low: the model takes the band before it rounds the score.
+  // 33.0 Intermediate: the model takes the band before it rounds the score.
   test.each([
     [0.2, 'Zero', 0, 'In the zero category.', 'Dans la catégorie zéro.'],
-    [20, 'Low (1-22)', 1, 'In the low category.', 'Dans la catégorie faible.'],
-    [23, 'Low (1-22)', 1, 'In the low category.', 'Dans la catégorie faible.'],
+    [12, 'Low (1-22)', 1, 'In the low category.', 'Dans la catégorie faible.'],
     [
       33,
       'Intermediate (23-32)',

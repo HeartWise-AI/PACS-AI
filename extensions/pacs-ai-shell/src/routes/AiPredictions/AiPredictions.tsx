@@ -327,7 +327,12 @@ export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) 
         },
         hasKeyResult: modelName => keyResultModel(modelName) !== null,
         keyResult: async ({ runId, executionId, modelName }) =>
-          summarizeKeyResult(modelName, await results.loadResult({ runId, executionId }), t),
+          summarizeKeyResult(
+            modelName,
+            await results.loadResult({ runId, executionId }),
+            t,
+            'export'
+          ),
       });
       (depsRef.current.saveFile ?? defaultSaveFile)(exported.fileName, serializeCSV(rows));
       setExportState({
