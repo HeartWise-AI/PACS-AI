@@ -1,5 +1,5 @@
 import { keyResultModel, summarizeKeyResult } from './keyResults';
-import { translate as t } from './testSupport';
+import { translate as t, translateFrench as tFrench } from './testSupport';
 
 describe('key results', () => {
   test('DeepCORO-JEPA reports the model flags, occlusions apart', () => {
@@ -94,6 +94,54 @@ describe('key results', () => {
         t
       )
     ).toBe('LVEF 58.4 % (Normal)');
+  });
+
+  // DeepCORO-SYNTAX 6.1.0: the call as the model stores it, on left + right before rounding.
+  const screened = (value: number, call: unknown, numberCategory: string, band: string) => ({
+    predictions: {
+      syntax: { value, unit: 'points', band, bandIndex: 1, numberCategory, numberCategoryIndex: 1 },
+      screening: { call, cutoffs: { intermediate_or_higher: 16.18, high: 26.38 } },
+    },
+  });
+  const FLAGGED_23 = 'Flagged for SYNTAX ≥ 23, to verify';
+
+  test.each([
+    [
+      screened(0, 'negative', 'Zero', 'Zero'),
+      'SYNTAX 0.0 · negative for SYNTAX ≥ 23',
+      'SYNTAX 0,0 · négatif pour un SYNTAX ≥ 23',
+    ],
+    [
+      screened(16.1, 'negative', 'Low (1-22)', 'Negative for SYNTAX ≥ 23'),
+      'SYNTAX 16.1 · negative for SYNTAX ≥ 23',
+      'SYNTAX 16,1 · négatif pour un SYNTAX ≥ 23',
+    ],
+    [
+      screened(16.2, 'intermediate_or_higher', 'Low (1-22)', FLAGGED_23),
+      'SYNTAX 16.2 · flagged for SYNTAX ≥ 23, to verify',
+      'SYNTAX 16,2 · signalé pour SYNTAX ≥ 23, à vérifier',
+    ],
+    [
+      screened(26.4, 'high', 'Intermediate (23-32)', 'Flagged for SYNTAX ≥ 33, to verify'),
+      'SYNTAX 26.4 · flagged for SYNTAX ≥ 33, to verify',
+      'SYNTAX 26,4 · signalé pour SYNTAX ≥ 33, à vérifier',
+    ],
+    // A call that is not known: the number alone, never a category.
+    [screened(17.2, 'other', 'Low (1-22)', 'Low (1-22)'), 'SYNTAX 17.2', 'SYNTAX 17,2'],
+    [screened(17, null, 'Low (1-22)', 'Low (1-22)'), 'SYNTAX 17.0', 'SYNTAX 17,0'],
+  ])('DeepCORO-SYNTAX gives its screening call %#', (result, english, french) => {
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t)).toBe(english);
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench)).toBe(french);
+  });
+
+  test.each([
+    [0, 'Zero', 'SYNTAX 0 (Zero)'],
+    [17.2, 'Low (1-22)', 'SYNTAX 17.2 (Low (1-22))'],
+    [24, 'Intermediate (23-32)', 'SYNTAX 24 (Intermediate (23-32))'],
+  ])('DeepCORO-SYNTAX without a screening call reads as before %#', (value, band, expected) => {
+    const result = { predictions: { syntax: { value, band, bandIndex: 1 } } };
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t)).toBe(expected);
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench)).toBe(expected);
   });
 
   test('other models and unexpected payloads have no key result', () => {
