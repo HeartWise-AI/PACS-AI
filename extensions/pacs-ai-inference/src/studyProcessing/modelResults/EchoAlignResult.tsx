@@ -8,7 +8,12 @@ import { ECHO_ALIGN_MODEL_NAME, type EchoAlignResultPayload } from './echoAlignC
 import type { EchoSrResultPayload } from './echoSrContract';
 import { buildReport, type EchoStructuredReport } from './echoReport/echoReport';
 import { EchoStructuredReportView } from './echoReport/EchoStructuredReportView';
-import { hasReportContent, namesItsSources, withStoredReport } from './echoReport/storedReport';
+import {
+  hasReportContent,
+  namesItsSources,
+  reportSex,
+  withStoredReport,
+} from './echoReport/storedReport';
 
 // Same structured report as PanEchoResult; the research-use banner stays at the very top.
 export interface EchoAlignResultProps extends EchoModelResultMetadataProps {
@@ -27,7 +32,7 @@ export function buildEchoAlignReport(
   patientSex: string | null = null
 ): EchoStructuredReport {
   const raw = rawResult(payload);
-  const report = buildReport(ECHO_ALIGN_MODEL_NAME, raw, measured, patientSex);
+  const report = buildReport(ECHO_ALIGN_MODEL_NAME, raw, measured, reportSex(patientSex, raw));
   return withStoredReport(report, raw, measured);
 }
 
@@ -45,9 +50,12 @@ export function EchoAlignResult({
     [payload, measured, patientSex]
   );
   const raw = payload.raw ?? {};
-  // A study that was not run has no estimates to show, but may have a measured finding.
+  // A study that was not run has no estimates to show, but may have a measured finding, or a stored
+  // report that could not be built or read.
   const showsReport = payload.skipReason
-    ? report.conclusion.length > 0 && namesItsSources(raw)
+    ? (report.conclusion.length > 0 && namesItsSources(raw)) ||
+      !!report.notAssessed ||
+      !!report.unreadable
     : hasReportContent(report, raw);
 
   return (

@@ -4,9 +4,11 @@
 import React from 'react';
 import { render } from '@testing-library/react';
 import { EchoAlignResult } from '../EchoAlignResult';
-import { PanEchoResult } from '../PanEchoResult';
+import { buildPanEchoReport, PanEchoResult } from '../PanEchoResult';
 import type { EchoSrResultPayload } from '../echoSrContract';
+import { parsePanEchoResultPayload } from '../panEchoContract';
 import { resolveModelResultRenderer } from '../modelResultRendererRegistry';
+import { CONCLUSION_NOTICES, conclusionLines } from './echoReport';
 import fixtures from './__fixtures__/storedReports.json';
 
 let mockLanguage = 'en-US';
@@ -124,6 +126,32 @@ function lines(name: string, measured: EchoSrResultPayload | null = null, result
 }
 const oneLine = ([en, fr]: string[]) => [[en], [fr]];
 
+const AI_UNREADABLE = [
+  'Some AI results could not be read: this conclusion may be incomplete.',
+  "Certains résultats de l'IA n'ont pas pu être lus : cette conclusion peut être incomplète.",
+];
+const STORED_UNREADABLE = [
+  'Some stored findings could not be read: this conclusion may be incomplete.',
+  "Certains résultats enregistrés n'ont pas pu être lus : cette conclusion peut être incomplète.",
+];
+const FLAGGED_INCOMPLETE = [
+  'Some AI results could not be read: what the AI flagged may be incomplete here.',
+  "Des résultats de l'IA n'ont pas pu être lus : la liste de ce que l'IA a signalé peut être incomplète.",
+];
+const WALL_MOTION_ITEM = stored['PanEcho 1.3.1: AI finding, no measurement'].structuredReport
+  .conclusion[0] as Json;
+
+/** Why the conclusion may be incomplete, in English and in French. */
+function notices(name: string, result: Json, measured: EchoSrResultPayload | null = null) {
+  return ['en-US', 'fr'].map(language =>
+    Array.from(
+      show(name, result, measured, language).querySelectorAll(
+        '[data-testid="echo-report-ai-flagged-incomplete"], [data-testid="echo-report-ai-unreadable"], [data-testid="echo-report-stored-unreadable"], [data-testid="echo-report-sex-needed"]'
+      )
+    ).map(element => element.textContent)
+  );
+}
+
 describe('results stored by PanEcho 1.3.1 and EchoAlign 0.1.11', () => {
   test.each([
     ['PanEcho 1.3.1: normal, no measurement', AI_ONLY],
@@ -191,25 +219,192 @@ describe('results stored by PanEcho 1.3.1 and EchoAlign 0.1.11', () => {
     expect(lines(name, LVOT_DIAMETER)).toEqual(oneLine(AI_ONLY));
   });
 
-  test('damaged fields do not hide what the viewer reads itself', () => {
+  test('a damaged stored report never reads as "no abnormality"', () => {
     const name = 'PanEcho 1.3.1: normal, no measurement';
+    const sources = { measured: false, ai: true };
     for (const structuredReport of [
       'x',
-      { conclusionSources: null },
-      { conclusionSources: { measured: 'yes', ai: 1 }, conclusion: [null, 'x'], sections: 'x' },
+      null,
+      { conclusionSources: sources },
+      { conclusionSources: null, conclusion: [] },
+      { conclusionSources: { measured: 'yes', ai: 1 }, conclusion: [] },
+      { conclusionSources: sources, conclusion: [null, 'x'], sections: 'x' },
+      { conclusionSources: sources, conclusion: ['Aortic valve — Severe AS'] },
+      // Without a source, with an unknown one, with an empty text.
+      { conclusionSources: sources, conclusion: [{ ...WALL_MOTION_ITEM, source: undefined }] },
+      { conclusionSources: sources, conclusion: [{ ...WALL_MOTION_ITEM, source: 'other' }] },
+      {
+        conclusionSources: sources,
+        conclusion: [{ ...WALL_MOTION_ITEM, text: { en: ' ', fr: '' } }],
+      },
     ]) {
-      expect(lines(name, null, { ...stored[name], structuredReport })).toEqual(oneLine(AI_ONLY));
+      const result = { ...stored[name], structuredReport };
+      expect(lines(name, null, result)).toEqual([[], []]);
+      expect(notices(name, result)).toEqual(oneLine(STORED_UNREADABLE));
     }
     for (const reportNotAssessed of [{}, { text: 'x', aiFlagged: 'x' }]) {
       const result = { ...stored[name], structuredReport: null, reportNotAssessed };
       expect(lines(name, null, result)).toEqual(oneLine(NOT_ASSESSED));
+      expect(notices(name, result)).toEqual(oneLine(FLAGGED_INCOMPLETE));
     }
     // A stored finding that cannot be read is not the absence of one.
     const structuredReport = {
       conclusionSources: { measured: true, ai: true },
       conclusion: [{ source: 'measured' }],
     };
-    expect(lines(name, null, { ...stored[name], structuredReport })).toEqual(oneLine(NOT_ASSESSED));
+    // It is a stored finding that is lost, not an AI result.
+    const result = { ...stored[name], structuredReport };
+    expect(lines(name, null, result)).toEqual([[], []]);
+    expect(notices(name, result)).toEqual(oneLine(STORED_UNREADABLE));
+  });
+
+  test('flagged findings that cannot be read make the list incomplete, whatever "complete" says', () => {
+    const name = 'PanEcho 1.3.1: report failed, nothing flagged';
+    const failed = stored[name].reportNotAssessed;
+    for (const aiFlagged of [[{ en: 'Severe AS' }], [null], 'Severe AS', undefined]) {
+      const result = {
+        ...stored[name],
+        reportNotAssessed: { ...failed, aiFlagged, complete: true },
+      };
+      expect(lines(name, null, result)).toEqual(oneLine(NOT_ASSESSED));
+      expect(notices(name, result)).toEqual(oneLine(FLAGGED_INCOMPLETE));
+    }
+    const blank = { ...failed, text: { en: '', fr: ' ' } };
+    expect(lines(name, null, { ...stored[name], reportNotAssessed: blank })).toEqual(
+      oneLine(NOT_ASSESSED)
+    );
+    expect(notices(name, stored[name])).toEqual([[], []]);
+  });
+
+  test('fields and a thresholds version the viewer does not know do not make a report unreadable', () => {
+    const name = 'PanEcho 1.3.1: AI finding, no measurement';
+    const { structuredReport } = stored[name];
+    const newer = {
+      ...stored[name],
+      structuredReport: {
+        ...structuredReport,
+        thresholdsVersion: '2099-01-01.1',
+        couldNotBeAssessed: [{ concept: 'as' }],
+        conclusion: [{ ...WALL_MOTION_ITEM, secondProbability: 0.3, extra: { a: null } }],
+      },
+    };
+    expect(lines(name, null, newer)).toEqual(oneLine(WALL_MOTION));
+    expect(notices(name, newer)).toEqual([[], []]);
+    newer.structuredReport.conclusion = [{ concept: 'as', secondProbability: 0.3 } as never];
+    expect(notices(name, newer)).toEqual(oneLine(STORED_UNREADABLE));
+  });
+
+  test('nothing assessed and no reportNotAssessed: "Not assessed", not an empty result', () => {
+    const structuredReport = {
+      conclusionSources: { measured: false, ai: false },
+      sections: [],
+      conclusion: [],
+      noAbnormality: false,
+    };
+    const result = { predictions: {}, diagnosis: '{}', structuredReport, reportNotAssessed: null };
+    expect(lines('PanEcho 1.3.1: x', null, result)).toEqual(oneLine(NOT_ASSESSED));
+    const heads = { ...result, predictions: { allHeads: {} } };
+    expect(lines('EchoAlign 0.1.11: x', null, heads)).toEqual(oneLine(NOT_ASSESSED));
+  });
+
+  test('EchoAlign without heads: the stored reportNotAssessed is shown', () => {
+    const { reportNotAssessed } = stored['EchoAlign 0.1.11: report failed, AI finding'];
+    const result = { predictions: {}, structuredReport: null, reportNotAssessed };
+    expect(lines('EchoAlign 0.1.11: x', null, result)).toEqual(
+      NOT_ASSESSED.map((text, i) => [text, RV_DYSFUNCTION[i]])
+    );
+  });
+});
+
+describe.each([false, true])('AI outputs that cannot be read, rewordEarlierResults: %s', reword => {
+  beforeEach(() => {
+    deployed.config = { echoReport: { rewordEarlierResults: reword } };
+  });
+
+  const RV = 'rv_systolic_dysfunction';
+  const LV = 'lv_enlargement_grade';
+  const damagedHeads: [string, Json][] = [
+    ['no call', { [RV]: { type: 'classification' } }],
+    ['a call that is not a boolean', { [RV]: { type: 'classification', called: 'true' } }],
+    ['no type', { [RV]: { called: false } }],
+    ['another type', { [RV]: { type: 'ordinal', grade: 'normal' } }],
+    ['not an object', { [RV]: 'x' }],
+    ['no grade', { [LV]: { type: 'ordinal' } }],
+    ['a null grade', { [LV]: { type: 'ordinal', grade: null } }],
+    ['an unknown grade', { [LV]: { type: 'ordinal', grade: 'Error' } }],
+    ['no value', { ejection_fraction: { type: 'regression', value: null } }],
+  ];
+  const damagedOutputs: [string, Json][] = [
+    ['an unknown class', { diagnosis: '{"LV size":"Error"}', predictions: {} }],
+    ['an empty class', { diagnosis: '{"LV size":" "}', predictions: { 'LV size': [0, 0, 1] } }],
+    ['an unknown yes/no', { diagnosis: '{"RV systolic function":"?"}', predictions: {} }],
+    [
+      'an unknown calibrated AS label',
+      {
+        diagnosis: '{"Aortic valve stenosis":"x (MHI-calibrated screening)"}',
+        predictions: { 'Aortic valve stenosis': [0, 1, 0] },
+        asScreening: { calibrated: { label: 'x' } },
+      },
+    ],
+  ];
+
+  test.each(damagedHeads)('EchoAlign, %s: alone, then in a normal result', (_what, allHeads) => {
+    for (const [name, normal] of [
+      ['EchoAlign 0.1.11: x', 'EchoAlign 0.1.11: normal, no measurement'],
+      ['EchoAlign 0.1.10: x', 'EchoAlign 0.1.10: normal, no measurement'],
+    ]) {
+      const alone: Json = { ...stored[normal], predictions: { allHeads } };
+      const container = show(name, alone, null, 'en-US');
+      expect(container.textContent).not.toMatch(/No significant|Not flagged/);
+      expect(notices(name, alone)).toEqual(oneLine(AI_UNREADABLE));
+      // Nothing at all is known without the stored report.
+      const { structuredReport: _report, reportNotAssessed: _failed, ...outputs } = alone;
+      expect(lines(name, null, outputs)).toEqual(oneLine(NOT_ASSESSED));
+
+      const { predictions } = stored[normal];
+      const among = {
+        ...stored[normal],
+        predictions: { ...predictions, allHeads: { ...predictions.allHeads, ...allHeads } },
+      };
+      expect(lines(name, null, among)).toEqual([[], []]);
+      expect(notices(name, among)).toEqual(oneLine(AI_UNREADABLE));
+      expect(lines(name, tapse(2.2), among)).toEqual([[], []]);
+      expect(lines(name, tapse(1.2), among)[0]).toHaveLength(1);
+    }
+  });
+
+  test.each(damagedOutputs)('PanEcho, %s', (_what, result) => {
+    for (const name of ['PanEcho 1.3.1: x', 'PanEcho 1.3.0: x']) {
+      expect(lines(name, null, result)).toEqual(oneLine(NOT_ASSESSED));
+      expect(notices(name, result)).toEqual(oneLine(AI_UNREADABLE));
+    }
+  });
+
+  test.each(['{}', '{"LV size":"Nor', null])('PanEcho, classes without names: %j', diagnosis => {
+    const predictions = { 'LV size': [0, 1, 0], 'Left ventricular (LV) ejection fraction': 61 };
+    for (const name of ['PanEcho 1.3.1: x', 'PanEcho 1.3.0: x']) {
+      expect(lines(name, null, { diagnosis, predictions })).toEqual([[], []]);
+      expect(notices(name, { diagnosis, predictions })).toEqual(oneLine(AI_UNREADABLE));
+    }
+  });
+
+  test('the stored finding of an output that cannot be read stays beside the others', () => {
+    const name = 'EchoAlign 0.1.10: AI finding, no measurement';
+    const { predictions } = stored[name];
+    const allHeads = {
+      ...predictions.allHeads,
+      [RV]: { type: 'classification' },
+      rwma: { type: 'classification', called: true, probability: 0.9, threshold: 0.1 },
+    };
+    const [en] = lines(name, null, { ...stored[name], predictions: { ...predictions, allHeads } });
+    expect(en).toEqual([
+      expect.stringContaining('Regional wall motion abnormality'),
+      RV_DYSFUNCTION[0],
+    ]);
+  });
+
+  test.each(Object.keys(stored))('%s: every output is readable', name => {
+    expect(notices(name, stored[name])).toEqual([[], []]);
   });
 });
 
@@ -335,7 +530,7 @@ describe.each([false, true])('stored findings, with rewordEarlierResults: %s', r
 test('a new EchoAlign result that was not run shows a measured finding of the study', () => {
   const skipped = {
     predictions: { skipReason: 'TEE_NOT_SUPPORTED', allHeads: {} },
-    structuredReport: { conclusionSources: { measured: false, ai: false } },
+    structuredReport: { conclusionSources: { measured: false, ai: false }, conclusion: [] },
   };
   const name = 'EchoAlign 0.1.11: not run';
   expect(lines(name, tapse(1.2), skipped)[0]).toEqual([
@@ -345,6 +540,124 @@ test('a new EchoAlign result that was not run shows a measured finding of the st
   // Unchanged for an earlier result until the switch is on.
   const { structuredReport: _new, ...earlier } = skipped;
   expect(lines(name, tapse(1.2), earlier)[0]).toEqual([]);
+
+  // What the result says of its own report is never hidden.
+  const { reportNotAssessed } = stored['EchoAlign 0.1.11: report failed, AI finding'];
+  const failed = { ...earlier, structuredReport: null, reportNotAssessed };
+  expect(lines(name, null, failed)[0]).toEqual([NOT_ASSESSED[0], RV_DYSFUNCTION[0]]);
+  const damaged = { ...skipped, structuredReport: { conclusion: [{ source: 'measured' }] } };
+  expect(notices(name, damaged)).toEqual(oneLine(STORED_UNREADABLE));
+});
+
+describe('a normal measured value and a stored AI finding that the current rules do not flag', () => {
+  const name = 'EchoAlign 0.1.10: normal, no measurement';
+  const item = stored['EchoAlign 0.1.10: AI finding, no measurement'].structuredReport
+    .conclusion[0] as Json;
+  const withItem = (conclusionItem: Json) => ({
+    ...stored[name],
+    structuredReport: { ...stored[name].structuredReport, conclusion: [conclusionItem] },
+  });
+
+  test('the measured value outranks the finding, which goes to a note', () => {
+    expect(lines(name, null, withItem(item))).toEqual(oneLine(RV_DYSFUNCTION));
+    expect(lines(name, tapse(2.2), withItem(item))).toEqual(oneLine(BOTH));
+    const note = '[data-testid="echo-report-discordance"]';
+    const found = show(name, withItem(item), tapse(2.2), 'fr').querySelectorAll(note);
+    expect(Array.from(found).map(element => element.textContent)).toEqual([
+      "l'estimation IA le signale (Dysfonction systolique VD (estimation IA, 90 %, seuil 10 %)) mais les valeurs mesurées sont normales (TAPSE 2,2 cm) : discordant, les mesures prévalent",
+    ]);
+  });
+
+  test('a finding of another concept stays, though a note has the same words', () => {
+    const other = { ...item, concept: 'rvSize' };
+    expect(lines(name, tapse(2.2), withItem(other))).toEqual(oneLine(RV_DYSFUNCTION));
+  });
+});
+
+describe('the sex of the patient, unknown to the drawer', () => {
+  const LVIDD = (value: number) =>
+    sr({}, [
+      {
+        site: 'Left Ventricle',
+        measurement: 'Left Ventricle Internal End Diastolic Dimension',
+        value,
+        unit: 'cm',
+      },
+    ]);
+  const SEX_NEEDED = [
+    'Sex not available: sex-specific limits not applied (LVIDd 5.5 cm).',
+    'Sexe non disponible : limites selon le sexe non appliquées (DTDVG 5,5 cm).',
+  ];
+  const name = 'EchoAlign 0.1.11: normal, no measurement';
+  const flagged = {
+    ...stored[name],
+    predictions: {
+      ...stored[name].predictions,
+      allHeads: {
+        ...stored[name].predictions.allHeads,
+        lv_enlargement_grade: {
+          type: 'ordinal',
+          grade: 'mild_enlargement',
+          probabilities: { mild_enlargement: 0.8, moderate_enlargement: 0, severe_enlargement: 0 },
+        },
+      },
+    },
+  };
+  const ofWoman = (result: Json) => ({
+    ...result,
+    structuredReport: { ...result.structuredReport, sex: 'female' },
+  });
+  const MALE_NOTE = 'male cut-offs used';
+
+  test('the sex the model stored is used', () => {
+    for (const result of [ofWoman(stored[name]), ofWoman(flagged)]) {
+      const container = show(name, result, LVIDD(5.5), 'en-US');
+      expect(conclusion(container)).toEqual([
+        expect.stringContaining('Mild LV dilation (measured: LVIDd 5.5 cm)'),
+      ]);
+      expect(container.textContent).not.toMatch(/male cut-offs|measured values are normal/);
+      expect(notices(name, result, LVIDD(5.5))).toEqual([[], []]);
+    }
+  });
+
+  test('without it, a value that only one sex makes abnormal is not called normal', () => {
+    expect(lines(name, LVIDD(5.5))).toEqual([[], []]);
+    expect(notices(name, stored[name], LVIDD(5.5))).toEqual(oneLine(SEX_NEEDED));
+    const container = show(name, flagged, LVIDD(5.5), 'en-US');
+    expect(conclusion(container)).toEqual([
+      expect.stringContaining('Mild LV dilation (AI estimate'),
+    ]);
+    expect(container.textContent).not.toMatch(/male cut-offs|measured values are normal/);
+  });
+
+  test('a value that is the same for both keeps its sentence', () => {
+    expect(lines(name, LVIDD(4.6))).toEqual(oneLine(BOTH));
+    expect(show(name, stored[name], LVIDD(4.6), 'en-US').textContent).toContain(MALE_NOTE);
+    expect(lines(name, LVIDD(7))[0]).toEqual([expect.stringContaining('Severe LV dilation')]);
+  });
+
+  test('the rows of the stored report count when the drawer has no SR values', () => {
+    const { structuredReport } = stored[name];
+    for (const row of [
+      {
+        label: 'Left Ventricle Internal End Diastolic Dimension (2D)',
+        site: 'Left Ventricle',
+        measurement: 'Left Ventricle Internal End Diastolic Dimension',
+        value: 5.5,
+      },
+      { label: 'LVEDV index (computed from the SR volume and BSA)', value: 65, derived: true },
+    ]) {
+      const result = {
+        ...stored[name],
+        structuredReport: { ...structuredReport, sections: [{ id: 'lv', measured: [row] }] },
+      };
+      expect(lines(name, null, result)).toEqual([[], []]);
+      expect(notices(name, result)[0]).toEqual([
+        expect.stringMatching(/^Sex not available: .*(LVIDd 5\.5 cm|LVEDV index 65 mL\/m²)/),
+      ]);
+      expect(lines(name, null, ofWoman(result))).toEqual(oneLine(AI_ONLY));
+    }
+  });
 });
 
 describe('earlier results with echoReport.rewordEarlierResults on', () => {
@@ -377,6 +690,26 @@ describe('earlier results with echoReport.rewordEarlierResults on', () => {
     ]);
   });
 
+  const TV = { site: 'Tricuspid Valve', measurement: 'Peak Gradient' };
+  const RV = { site: 'Right Ventricle', measurement: 'Peak Tissue Velocity' };
+  const LVOT = { site: 'Left Ventricle Outflow Tract', measurement: 'Peak Gradient' };
+  test.each([
+    [RV, 'Right Ventricle peak Tissue Velocity (Early Diastole)', AI_ONLY],
+    [RV, 'Right Ventricle peak Tissue Velocity (Atrial Systole)', AI_ONLY],
+    [RV, 'Right Ventricle peak Tissue Velocity (Systole)', BOTH],
+    [RV, 'Right Ventricle peak Tissue Velocity', BOTH],
+    [TV, 'Tricuspid Valve peak Gradient (Antegrade Flow, Doppler Pulsed)', AI_ONLY],
+    [TV, 'Tricuspid Valve peak Gradient (Regurgitant Flow, Doppler Continuous Wave)', BOTH],
+    [TV, 'Tricuspid Valve peak Gradient (Doppler Continuous Wave)', BOTH],
+    [LVOT, 'Left Ventricle Outflow Tract peak Gradient (Regurgitant Flow)', AI_ONLY],
+    [LVOT, 'Left Ventricle Outflow Tract peak Gradient (Antegrade Flow)', BOTH],
+  ])('a stored row counts as measured when it has a cut-off: %j %s', (row, label, expected) => {
+    const name = 'PanEcho 1.3.0: normal, no measurement';
+    const sections = [{ id: 'x', measured: [{ ...row, label, value: 11 }] }];
+    const structuredReport = { ...stored[name].structuredReport, sections };
+    expect(lines(name, null, { ...stored[name], structuredReport })).toEqual(oneLine(expected));
+  });
+
   test('a measured finding they stored never becomes "no abnormality"', () => {
     const report = stored['PanEcho 1.3.1: measured finding'].structuredReport;
     const { conclusionSources, ...earlier } = report;
@@ -387,12 +720,55 @@ describe('earlier results with echoReport.rewordEarlierResults on', () => {
   });
 });
 
-test.each(Object.keys(stored))('%s: a finding is never beside "no abnormality"', name => {
-  const flagged =
-    stored[name].structuredReport?.conclusion?.length || stored[name].reportNotAssessed;
-  for (const text of lines(name).flat()) {
-    if (flagged) {
-      expect(text).not.toMatch(/No significant|Aucune anomalie/);
+describe.each([false, true])('with rewordEarlierResults: %s', reword => {
+  test.each(Object.keys(stored))('%s: a finding is never beside "no abnormality"', name => {
+    deployed.config = { echoReport: { rewordEarlierResults: reword } };
+    const flagged =
+      stored[name].structuredReport?.conclusion?.length || stored[name].reportNotAssessed;
+    const reassuring = /No significant|Aucune anomalie/;
+    for (const measured of [null, tapse(2.2), tapse(1.2)]) {
+      for (const texts of lines(name, measured)) {
+        expect(texts.length).toBeGreaterThan(0);
+        const outranked =
+          measured && stored[name].structuredReport?.conclusion?.[0]?.source === 'ai';
+        if (texts.length > 1 || (flagged && !outranked)) {
+          expect(texts.join()).not.toMatch(reassuring);
+        }
+      }
     }
+  });
+});
+
+test('the exported lines have the state of a report without a finding', () => {
+  const linesOf = (name: string, change: Json = {}, lang: 'en' | 'fr' = 'en') =>
+    conclusionLines(
+      buildPanEchoReport(parsePanEchoResultPayload({ ...stored[name], ...change })!),
+      lang
+    );
+  expect(linesOf('PanEcho 1.3.1: nothing assessed')).toEqual([NOT_ASSESSED[0]]);
+  expect(linesOf('PanEcho 1.3.1: nothing assessed', {}, 'fr')).toEqual([NOT_ASSESSED[1]]);
+  expect(linesOf('PanEcho 1.3.1: report failed, AI finding')).toEqual([
+    NOT_ASSESSED[0],
+    WALL_MOTION[0],
+  ]);
+  expect(linesOf('PanEcho 1.3.1: normal, no measurement', { structuredReport: 'x' })).toEqual([
+    STORED_UNREADABLE[0],
+  ]);
+});
+
+test('the notices are the same in the locale files and in the exported lines', () => {
+  const locale = (language: string) =>
+    jest.requireActual(`@pacs-ai/extension-core/src/locales/${language}/StudyList.json`);
+  for (const [key, notice] of [
+    ['EchoReportAiUnreadable', CONCLUSION_NOTICES.aiUnreadable],
+    ['EchoReportStoredUnreadable', CONCLUSION_NOTICES.storedUnreadable],
+    ['EchoReportSexNeeded', CONCLUSION_NOTICES.sexNeeded],
+  ] as const) {
+    expect({ en: locale('en-US')[key], fr: locale('fr')[key] }).toEqual(notice);
   }
+});
+
+test.each([1, {}, [], null])('rewordEarlierResults: %j is not an answer, and no crash', flag => {
+  deployed.config = { echoReport: { rewordEarlierResults: flag } };
+  expect(lines('PanEcho 1.3.0: normal, no measurement')).toEqual(oneLine(BOTH));
 });

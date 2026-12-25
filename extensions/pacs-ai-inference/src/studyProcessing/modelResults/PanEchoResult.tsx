@@ -22,13 +22,18 @@ import {
   type EchoStructuredReport,
 } from './echoReport/echoReport';
 import { EchoStructuredReportView } from './echoReport/EchoStructuredReportView';
-import { hasReportContent, saysWhatWasAssessed, withStoredReport } from './echoReport/storedReport';
+import {
+  hasReportContent,
+  reportSex,
+  saysWhatWasAssessed,
+  withStoredReport,
+} from './echoReport/storedReport';
 
 export interface PanEchoResultProps extends EchoModelResultMetadataProps {
   payload: PanEchoResultPayload;
   // The study's measured echo SR values (echo-sr-measurements), shown first in each section.
   measured?: EchoSrResultPayload | null;
-  // DICOM PatientSex ('M' / 'F'), for sex-specific cut-offs; male cut-offs when unknown.
+  // DICOM PatientSex ('M' / 'F'), for sex-specific cut-offs; the sex the model stored when unknown.
   patientSex?: string | null;
 }
 
@@ -81,7 +86,7 @@ export function buildPanEchoReport(
     PAN_ECHO_MODEL_NAME,
     raw,
     measured,
-    patientSex,
+    reportSex(patientSex, raw),
     PAN_ECHO_REPORT_CONFIG
   );
   return withStoredReport(report, raw, measured, PAN_ECHO_REPORT_CONFIG);

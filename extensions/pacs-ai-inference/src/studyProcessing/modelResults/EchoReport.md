@@ -1,6 +1,6 @@
 # Structured echo report (PanEcho, EchoAlign)
 
-The PanEcho (1.1.x / 1.2.x) and EchoAlign (0.1.x) drawers show one structured echo report:
+The PanEcho (1.1.x / 1.2.x / 1.3.x) and EchoAlign (0.1.x) drawers show one structured echo report:
 
 1. Sections in standard echo order: left ventricle, right ventricle, atria, valves (aortic, mitral,
    tricuspid, pulmonic), aorta, pericardium / other. Empty sections are omitted.
@@ -44,13 +44,28 @@ and at least one AI rule was evaluated.
 - PanEcho 1.3.1+ / EchoAlign 0.1.11+: a source counts when the viewer read it (the study's SR values may be
   there only for the viewer) or `structuredReport.conclusionSources` says so. `reportNotAssessed` gives
   "Not assessed" and the findings the AI flagged, never "no abnormality".
+  A skipped EchoAlign study shows it too.
 - Earlier results keep the sentence they always had, "(measured + AI)", unless app-config.js sets
   `echoReport: { rewordEarlierResults: true }` (off by default; needs the clinical owner's approval). When on,
   "measured" counts only when the study's SR values, or without them the rows of the stored report, have a
-  value with a cut-off.
+  value with a cut-off. The flow and the phase of a row are read from its label.
 - In every result, a stored finding never becomes "no abnormality": a measured one stays unless the viewer
-  lists the same finding as measured, and an AI one stays when the conclusion would otherwise be empty, unless
-  a normal measured value outranks it (section note).
+  lists the same finding as measured, and an AI one stays when the conclusion would otherwise be empty or an AI
+  output cannot be read, unless a normal measured value of the same concept outranks it (section note).
+- The rows and sentences are always those of the current thresholds file, whose version the drawer carries, also
+  for results stored with an earlier one. The viewer does not read `earlierWording`, which is for the HTML pages.
+
+The sentence "No significant abnormality" is never shown, whatever the release, when a part of the result that
+could change it was not read. The conclusion then lists the findings it has and says why it may be incomplete:
+
+| What is missing | English | French |
+|---|---|---|
+| an AI output that is there but has no known answer | Some AI results could not be read: this conclusion may be incomplete. | Certains résultats de l'IA n'ont pas pu être lus : cette conclusion peut être incomplète. |
+| a stored finding, or the stored report | Some stored findings could not be read: this conclusion may be incomplete. | Certains résultats enregistrés n'ont pas pu être lus : cette conclusion peut être incomplète. |
+| the sex, for a value normal for a man and abnormal for a woman | Sex not available: sex-specific limits not applied (LVIDd 5.5 cm). | Sexe non disponible : limites selon le sexe non appliquées (DTDVG 5,5 cm). |
+
+Fields the viewer does not know are ignored; a newer thresholds version is read if the fields used here are
+well-formed.
 
 French: `echoReport/echoReportFr.ts` words the class names and the SR terms that the engine leaves in
 English. An SR term it does not have is shown as the echo machine wrote it.
@@ -68,8 +83,9 @@ SR routing: each SR measurement goes to a section by its Finding Site (`srRoutin
 overrides win (TAPSE recorded under Tricuspid Valve → right ventricle; mitral E, A, E/A, deceleration time
 and E/e' → left ventricle diastolic function); Patient / Unspecified sites are not shown.
 
-Sex-specific cut-offs use the DICOM PatientSex of the open study (from the loaded display sets); the male
-cut-offs are used when it is unknown.
+Sex-specific cut-offs use the DICOM PatientSex of the open study (from the loaded display sets), else the sex
+stored in the result (`structuredReport.sex`). When both are unknown, a value above the male cut-off is abnormal
+for both and is graded with the male cut-offs (footnote); a value between the two cut-offs is not graded.
 
 ## Measured cut-offs
 
