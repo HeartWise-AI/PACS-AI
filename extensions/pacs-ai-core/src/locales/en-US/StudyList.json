@@ -422,6 +422,8 @@
   "EchoReportAsModerateOrSevere": "P(moderate or severe AS), released classifier",
   "EchoReportCalled": "Flagged",
   "EchoReportNotCalled": "Not flagged",
+  "EchoReportAiFlagged": "Flagged by the AI, not interpreted by this report",
+  "EchoReportAiFlaggedIncomplete": "Some AI results could not be read: what the AI flagged may be incomplete here.",
   "ProcessingMedGemmaTitle": "Chest radiograph description (MedGemma {{version}})",
   "ProcessingMedGemmaBanner": "Generative AI description, not a diagnosis: it must be read by a radiologist.",
   "ProcessingMedGemmaFindings": "Findings",

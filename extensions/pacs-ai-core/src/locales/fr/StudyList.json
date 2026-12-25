@@ -413,6 +413,8 @@
   "EchoReportAsModerateOrSevere": "P(SA modérée ou sévère), classificateur publié",
   "EchoReportCalled": "Signalé",
   "EchoReportNotCalled": "Non signalé",
+  "EchoReportAiFlagged": "Signalé par l'IA, non interprété par ce rapport",
+  "EchoReportAiFlaggedIncomplete": "Des résultats de l'IA n'ont pas pu être lus : la liste de ce que l'IA a signalé peut être incomplète.",
   "ProcessingEchoModelName": "Modèle",
   "ProcessingEchoModelVersion": "Version",
   "ProcessingEchoModelStatus": "État du traitement",

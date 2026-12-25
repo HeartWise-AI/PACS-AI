@@ -10,6 +10,7 @@ import {
   type AsScreening,
   type EchoStructuredReport,
   type Lang,
+  type NotAssessed,
   type ReportSection,
 } from './echoReport';
 import {
@@ -301,6 +302,46 @@ function SectionView({ section, model }: { section: ReportSection; model: string
   );
 }
 
+/** What the model flagged in a result whose report it could not build. */
+function AiFlagged({ notAssessed }: { notAssessed: NotAssessed }) {
+  const { t } = useTranslation('StudyList');
+  const lang = useLang();
+  return (
+    <>
+      {notAssessed.aiFlagged.length > 0 && (
+        <>
+          <p className="mt-2 text-xs font-bold text-[#c5cbc5]">
+            {t('EchoReportAiFlagged', {
+              defaultValue: 'Flagged by the AI, not interpreted by this report',
+            })}
+          </p>
+          <ul className="space-y-1 text-sm text-white">
+            {notAssessed.aiFlagged.map((line, index) => (
+              <li
+                key={index}
+                data-testid="echo-report-ai-flagged-item"
+              >
+                {findingText(line, lang)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {!notAssessed.complete && (
+        <p
+          className="mt-2 text-xs text-[#c5cbc5]"
+          data-testid="echo-report-ai-flagged-incomplete"
+        >
+          {t('EchoReportAiFlaggedIncomplete', {
+            defaultValue:
+              'Some AI results could not be read: what the AI flagged may be incomplete here.',
+          })}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function EchoStructuredReportView({ report }: EchoStructuredReportViewProps) {
   const lang = useLang();
   const strings = ECHO_REPORT_CONFIG.strings;
@@ -345,11 +386,20 @@ export function EchoStructuredReportView({ report }: EchoStructuredReportViewPro
         >
           {strings.conclusionTitle[lang]}
         </h4>
-        {report.conclusion.length === 0 ? (
+        {report.notAssessed && (
+          <p
+            className="mb-1 text-sm font-semibold text-white"
+            data-testid="echo-report-not-assessed"
+          >
+            {report.notAssessed.text[lang]}
+          </p>
+        )}
+        {report.noAbnormalityText && (
           <p className="text-sm font-semibold text-white" data-testid="echo-report-no-abnormality">
             {report.noAbnormalityText[lang]}
           </p>
-        ) : (
+        )}
+        {report.conclusion.length > 0 && (
           <ul className="space-y-1 text-sm text-white">
             {report.conclusion.map((item, index) => (
               <li
@@ -365,6 +415,7 @@ export function EchoStructuredReportView({ report }: EchoStructuredReportViewPro
             ))}
           </ul>
         )}
+        {report.notAssessed && <AiFlagged notAssessed={report.notAssessed} />}
         <p className="mt-2 text-[11px] text-[#c5cbc5]">
           {report.hasMeasured ? `${strings.measuredSource[lang]} ` : ''}
           {report.hasMeasured && report.sexUnknown ? strings.sexUnknown[lang] : ''}
