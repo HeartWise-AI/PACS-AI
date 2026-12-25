@@ -94,6 +94,13 @@ export interface Message {
   reportId?: string;
   // The reply above is stored in the chat backend, which is still writing its answer.
   replyStored?: boolean;
+  // The turn of the question above was stopped by the user.
+  stopped?: boolean;
+  // Id of that question in the chat backend.
+  stoppedQuestionId?: string;
+  // The server did not say that the turn of the question above ended: "Try again" sends the
+  // same turn, which never runs twice.
+  retryTurnId?: string;
 }
 
 // Interface for the initial series selection prop for the modal

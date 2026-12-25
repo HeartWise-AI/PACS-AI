@@ -94,7 +94,8 @@ export function readQuestionCard(answer: string | null | undefined): QuestionCar
   return found;
 }
 
-const failed = (answer?: Message) => answer?.status === 'error' && !answer.replyStored;
+const failed = (answer?: Message) =>
+  !!answer?.stopped || (answer?.status === 'error' && !answer.replyStored);
 
 /**
  * The last question asked in a chat, and whether it still waits for a reply.
@@ -126,13 +127,16 @@ export function lastQuestion(all: Message[]): { id: string; open: boolean } | nu
 // chat has no other sign of it. Not recognised, the turn counts as answered.
 const INTERRUPTED = /^(This answer was interrupted before|Cette réponse a été interrompue avant)/;
 
+/** Whether a stored answer only says that its turn was cut short. */
+export const isInterrupted = (answer: string): boolean => INTERRUPTED.test(answer);
+
 /** How many replies made after a question the chat backend is known to have stored. */
 function storedReplies(all: Message[], questionId: string): number {
   const messages = all.filter(message => !message.reportId);
   const asked = messages.map(message => readQuestionCard(message.text)?.id).lastIndexOf(questionId);
   return messages.slice(asked + 1).filter((message, i, later) => {
     const answer = later[i + 1];
-    const notStored = answer?.status === 'error' && !answer.backendMessageId;
+    const notStored = !!answer?.stopped || (answer?.status === 'error' && !answer.backendMessageId);
     return message.sender === 'user' && !notStored && !INTERRUPTED.test(answer?.text ?? '');
   }).length;
 }
@@ -144,10 +148,14 @@ function storedReplies(all: Message[], questionId: string): number {
  * its turn failed, or the backend has since refused a message because of the question.
  */
 export function repliedElsewhere(shown: Message[], stored: Message[], questionId: string): boolean {
+  // A reply stopped here is stored too, sometimes without a word that it was cut short.
+  const stopped = new Set(shown.map(message => message.stoppedQuestionId));
+  const replies = stored.filter(message => !stopped.has(message.id));
   const last = lastQuestion(stored);
   return (
     !!last &&
-    (last.id !== questionId || storedReplies(stored, questionId) > storedReplies(shown, questionId))
+    (last.id !== questionId ||
+      storedReplies(replies, questionId) > storedReplies(shown, questionId))
   );
 }
 

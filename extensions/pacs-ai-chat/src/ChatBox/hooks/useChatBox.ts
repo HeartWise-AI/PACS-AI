@@ -1,47 +1,24 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import orchestratorRepository from '@pacs-ai/extension-core/src/api/orchestratorRepository';
-import type {
-  ChatProgressResponse,
-  ChatThreadSummary,
-} from '@pacs-ai/extension-core/src/api/orchestratorDTO';
-import type { ChatActivity, ChatCitation, Message, ModalityData } from '../types';
-import type { ChatFeedbackEntry } from './useChatFeedback';
+import { chatStreamingEnabled } from '@pacs-ai/extension-core/src/api/chatStream';
+import type { ChatThreadSummary } from '@pacs-ai/extension-core/src/api/orchestratorDTO';
+import type { ChatActivity, Message, ModalityData } from '../types';
 import { chatResponseLanguage } from '@pacs-ai/extension-core/src/service/appLanguage';
-import { toCitations } from '../utils/citations';
+import { toActivity, toSendMessageResponse } from '../utils/chatAnswer';
+import type { SendMessageResponse } from '../utils/chatAnswer';
 import { answerTo, historyToFeedback, historyToMessages } from '../utils/chatHistory';
 import { lastQuestion, repliedElsewhere } from '../utils/questionCard';
 import type { QuestionAnswer } from '../utils/questionCard';
 import { openStudyMetadata } from '../utils/getOpenStudyContext';
 import type { OpenStudyContext } from '../utils/getOpenStudyContext';
+import { forgetTurn, newTurnId, pendingTurn } from '../utils/pendingTurn';
+import { readStoredChat, readTurn } from '../utils/storedChat';
+import type { RestoredChat } from '../utils/storedChat';
+import { useChatTurn } from './useChatTurn';
+import { newTurnScope, within } from '../utils/turnScope';
+import type { TurnScope } from '../utils/turnScope';
 
-interface SendMessageResponse {
-  message_id?: string;
-  // Stored id of the answer in the chat backend (chat feedback targets it).
-  assistant_message_id?: string;
-  response_id?: string;
-  content: string;
-  role: string;
-  thread_id?: string;
-  created_at?: string;
-  completed_at?: string;
-  user_content?: string;
-  metadata?: any;
-  status?: string;
-  error?: string;
-  tool_results?: any[];
-  activity?: ChatActivity;
-  // What the "[n]" markers of the answer refer to; absent when it has none.
-  citations?: ChatCitation[];
-  // Answer language from the chat backend (message.metadata); absent with an older backend.
-  response_language?: 'en' | 'fr';
-  response_language_source?: string;
-  // True when the chat moved on (New chat, another thread, the chat box closed
-  // for good) while this answer was running: the answer stays stored in its own
-  // thread and must not be shown in the current chat.
-  superseded?: boolean;
-  // Set when a reply was not sent, because its question already has one: the stored chat.
-  storedChat?: RestoredChat;
-}
+export type { RestoredChat } from '../utils/storedChat';
 
 // Creating a thread is retried with exponential backoff and jitter while the
 // chat backend is down or restarting (5xx, 409, 429, network error): 1 s, 2 s,
@@ -103,51 +80,10 @@ export function lastThreadOf(studyInstanceUID: string | undefined): string | nul
   }
 }
 
-/** The answer language the chat backend reports in message.metadata, if any. */
-function toResponseLanguage(
-  metadata: { response_language?: unknown; response_language_source?: unknown } | undefined
-): Pick<SendMessageResponse, 'response_language' | 'response_language_source'> {
-  const language = metadata?.response_language;
-  if (language !== 'en' && language !== 'fr') {
-    return {};
-  }
-  const source = metadata?.response_language_source;
-  return {
-    response_language: language,
-    ...(typeof source === 'string' ? { response_language_source: source } : {}),
-  };
-}
-
-// A restored thread: its messages and the signed-in user's votes on them.
-export interface RestoredChat {
-  messages: Message[];
-  feedback: Record<string, ChatFeedbackEntry>;
-}
-
-/** The chat backend's state of the thread's latest turn; null when it cannot tell. */
-async function readTurn(threadId: string): Promise<ChatProgressResponse | null> {
-  try {
-    const { data } = await orchestratorRepository.GetChatProgress({ threadId });
-    return data || null;
-  } catch (_error) {
-    return null;
-  }
-}
-
 /** Whether the chat backend is writing an answer in the thread; null when it cannot tell. */
 async function turnRunning(threadId: string): Promise<boolean | null> {
   const turn = await readTurn(threadId);
   return turn && !!turn.active;
-}
-
-/** The stored chat, or null when it cannot be read. */
-async function readStoredChat(threadId: string): Promise<RestoredChat | null> {
-  try {
-    const { data } = await orchestratorRepository.GetChatThreadHistory({ threadId });
-    return { messages: historyToMessages(data), feedback: historyToFeedback(data) };
-  } catch (_error) {
-    return null;
-  }
 }
 
 interface Refusal {
@@ -175,12 +111,11 @@ async function explainRefusal(threadId: string): Promise<Refusal> {
   };
 }
 
-type ChatRequest = Parameters<typeof orchestratorRepository.CreateMessage>[0];
-
 /** Sends a message. A refusal (409) is thrown with its reason, see Refusal. */
-async function postMessage(request: ChatRequest, current: () => boolean) {
+async function postMessage<T>(threadId: string, send: () => Promise<T>, scope: TurnScope) {
+  const { current } = scope;
   const attempt = () =>
-    orchestratorRepository.CreateMessage(request).then(
+    send().then(
       response => ({ response, refused: null }),
       failure => {
         if (failure?.errorCode === CHAT_TURN_IN_PROGRESS) {
@@ -193,7 +128,7 @@ async function postMessage(request: ChatRequest, current: () => boolean) {
   if (first.response || !current()) {
     return first.response;
   }
-  const refusal = await explainRefusal(request.threadId);
+  const refusal = await explainRefusal(threadId);
   if (!refusal.unexplained || !current()) {
     throw { ...first.refused, ...refusal };
   }
@@ -203,9 +138,17 @@ async function postMessage(request: ChatRequest, current: () => boolean) {
   if (second.response) {
     return second.response;
   }
-  const running = await turnRunning(request.threadId);
+  const running = await turnRunning(threadId);
   throw { ...second.refused, ...refusal, questionWaiting: running === false };
 }
+
+/** For a message whose chat was left: its answer is in its own thread. */
+const superseded = (threadId: string): SendMessageResponse => ({
+  content: '',
+  role: 'assistant',
+  thread_id: threadId,
+  superseded: true,
+});
 
 // A restored chat whose last message has no answer: its turn may still run in the chat
 // backend (page reloaded meanwhile). GET .../chat/progress tells, and says "done" for 15 s
@@ -241,6 +184,15 @@ export interface UnansweredQuestion {
   unreadable?: boolean;
 }
 
+/** A turn of this tab found again when its thread was restored. */
+interface ResumedTurn {
+  threadId: string;
+  turnId: string;
+  // Not known when the page was reloaded before the server had the question.
+  questionId?: string;
+  messages: Message[];
+}
+
 // Earlier threads listed for the open study.
 export const CHAT_HISTORY_LIMIT = 20;
 
@@ -248,22 +200,6 @@ export const CHAT_HISTORY_LIMIT = 20;
 export const PROGRESS_POLL_INTERVAL_MS = 1000;
 // Consecutive failed polls after which polling stops for the current message.
 const PROGRESS_MAX_FAILURES = 3;
-
-/** A usable activity object, or undefined for anything else the server sent. */
-function toActivity(value: any): ChatActivity | undefined {
-  if (!value || !Array.isArray(value.steps)) {
-    return undefined;
-  }
-  return {
-    status: value.status,
-    started_at: value.started_at,
-    ended_at: value.ended_at,
-    elapsed_ms: value.elapsed_ms,
-    steps: value.steps.filter(
-      (step: any) => step && typeof step.label === 'string' && typeof step.key === 'string'
-    ),
-  };
-}
 
 interface UseChatBoxReturn {
   threadId: string | null;
@@ -286,7 +222,9 @@ interface UseChatBoxReturn {
     studyContext?: Record<string, string>,
     // Only for a reply made on a question card, with the messages shown in the chat box.
     questionAnswer?: QuestionAnswer,
-    shown?: Message[]
+    shown?: Message[],
+    // Only for a question sent again whose turn the server may have.
+    turnId?: string
   ) => Promise<SendMessageResponse>;
   uploadDicomPayload: (
     threadId: string,
@@ -312,6 +250,14 @@ interface UseChatBoxReturn {
   // "Try again" on that question: true when it must be sent again, false when its
   // answer has come meanwhile, is still being written, or cannot be looked up.
   retryUnanswered: () => Promise<boolean>;
+  // A question sent before a reload, or before another chat was opened, is being followed.
+  resuming: boolean;
+  // The message in flight, null when there is none. Set as soon as it is sent.
+  turnInFlight: () => TurnScope | null;
+  // Questions sent as turns (chat.streaming), see useChatTurn.
+  turnNotice: string | null;
+  canStop: boolean;
+  stopTurn: () => void;
 }
 
 /**
@@ -335,7 +281,7 @@ async function attachOpenStudy(threadId: string, openStudy: OpenStudyContext | n
       },
     });
   } catch (error) {
-    console.warn('Could not attach the open study to the chat thread:', error);
+    console.warn('Could not attach the open study to the chat thread:', (error as any)?.status);
   }
 }
 
@@ -346,7 +292,15 @@ export function useChatBox(
   // Without it the chat box never restores a stored thread (always a new one).
   onRestore?: (restored: RestoredChat) => void,
   // The answer to an unanswered question of the restored chat has been stored.
-  onAnswer?: (question: Message, answer: Message) => void
+  onAnswer?: (question: Message, answer: Message) => void,
+  // The turn of an earlier question has ended. The question is null when it is not stored.
+  // `chat` is then the stored chat, when it has to be shown first.
+  onTurnEnd?: (
+    question: Message | null,
+    end: SendMessageResponse,
+    threadId: string,
+    chat?: RestoredChat | null
+  ) => void
 ): UseChatBoxReturn {
   const [threadId, setThreadId] = useState<string | null>(null);
   const [threadCreationPending, setThreadCreationPending] = useState(false);
@@ -385,22 +339,12 @@ export function useChatBox(
   unansweredRef.current = unanswered;
   const onAnswerRef = useRef(onAnswer);
   onAnswerRef.current = onAnswer;
-  // Bumped by every message sent and by every chat change (New chat, a thread
-  // opened): the answer of an older message no longer updates the chat box.
-  const turnSeq = useRef(0);
-
-  // The message in flight (if any) no longer belongs to the chat on screen: it
-  // finishes into its own thread, and the input is free for the new chat.
-  const releaseTurn = useCallback(() => {
-    turnSeq.current += 1;
-    if (progressTimer.current !== null) {
-      clearInterval(progressTimer.current);
-      progressTimer.current = null;
-    }
-    setProgress(null);
-    setIsProcessing(false);
-    setIsLoading(false);
-  }, []);
+  const onTurnEndRef = useRef(onTurnEnd);
+  onTurnEndRef.current = onTurnEnd;
+  const [resumed, setResumed] = useState<ResumedTurn | null>(null);
+  // The latest message sent or followed. Replaced by the next one and cancelled by every chat
+  // change (New chat, a thread opened): from then on its answer updates nothing here.
+  const latestTurn = useRef<{ scope: TurnScope; cancel: () => void; over: boolean } | null>(null);
 
   const stopProgressPolling = useCallback(() => {
     if (progressTimer.current !== null) {
@@ -466,11 +410,47 @@ export function useChatBox(
     [stopProgressPolling]
   );
 
+  const turns = useChatTurn(setProgress, startProgressPolling, stopProgressPolling);
+  const { follow: followTurn, outcome: turnOutcome, waitForOther, clear: clearTurn } = turns;
+
+  const enterTurn = useCallback((turnThreadId: string, turnId: string): TurnScope => {
+    latestTurn.current?.cancel();
+    const { scope, cancel } = newTurnScope(turnThreadId, turnId);
+    latestTurn.current = { scope, cancel, over: false };
+    return scope;
+  }, []);
+
+  /** The message is over; the chat box is free for the next one. */
+  const endTurn = useCallback(
+    (scope: TurnScope) => {
+      if (latestTurn.current?.scope === scope && scope.current()) {
+        latestTurn.current.over = true;
+        clearTurn();
+        stopProgressPolling();
+        setProgress(null);
+      }
+    },
+    [clearTurn, stopProgressPolling]
+  );
+
+  // The message in flight (if any) no longer belongs to the chat on screen: it
+  // finishes into its own thread, and the input is free for the new chat.
+  const releaseTurn = useCallback(() => {
+    latestTurn.current?.cancel();
+    latestTurn.current = null;
+    clearTurn();
+    stopProgressPolling();
+    setProgress(null);
+    setIsProcessing(false);
+    setIsLoading(false);
+  }, [clearTurn, stopProgressPolling]);
+
   // Stop polling when the chat unmounts.
   useEffect(() => {
     isMounted.current = true;
     return () => {
       isMounted.current = false;
+      latestTurn.current?.cancel();
       stopProgressPolling();
       clearThreadRetry();
     };
@@ -478,97 +458,98 @@ export function useChatBox(
 
   // Creates a new thread, without the pending guard (the initializer sets it first).
   // A creation superseded by a newer chat action (New chat, a thread opened) is dropped.
-  const startThread = useCallback(async (token: number) => {
-    const current = () => isMounted.current && token === chatSeq.current;
-    // A failed creation: retried later (the pending flag stays set until the
-    // retry is due, so the initializer does not fire again at once), or, once
-    // the attempts are used up or for a non-retryable error, the chat is shown
-    // as unavailable until the user presses Retry.
-    const failThread = (message: string, retryable: boolean) => {
-      threadAttempts.current += 1;
-      clearThreadRetry();
-      if (retryable && threadAttempts.current < THREAD_CREATE_MAX_ATTEMPTS) {
-        const delay = threadRetryDelay(threadAttempts.current - 1);
-        console.log(
-          `Chat thread creation failed (attempt ${threadAttempts.current}/${THREAD_CREATE_MAX_ATTEMPTS}), retrying in ${delay} ms`
-        );
-        setErrorDetails('');
-        threadRetryTimer.current = setTimeout(() => {
-          threadRetryTimer.current = null;
-          if (current()) {
-            setThreadCreationPending(false);
-          }
-        }, delay);
-        return;
-      }
-      setThreadUnavailable(true);
-      setErrorDetails(
-        retryable ? `${CHAT_UNAVAILABLE_MESSAGE} (${message})` : message
-      );
-      setThreadCreationPending(false);
-    };
-    try {
-      setThreadCreationPending(true);
-      setIsLoading(true);
-      setErrorDetails('');
-      console.log('Creating thread...');
-
-      const openStudy = getOpenStudy?.() ?? null;
-      const metadata = openStudyMetadata(openStudy);
-      const response = await orchestratorRepository.CreateThread(metadata ? { metadata } : {});
-
-      if (!current()) {
-        return;
-      }
-      if (response.success && response.data) {
-        const newThreadId = response.data.thread_id;
-
-        if (newThreadId) {
-          console.log('Thread created with ID:', newThreadId);
-          await attachOpenStudy(newThreadId, openStudy);
-          if (!current()) {
-            return;
-          }
-          threadAttempts.current = 0;
-          setThreadUnavailable(false);
-          setThreadId(newThreadId);
-          rememberLastThread(openStudy?.studyInstanceUID, newThreadId);
+  const startThread = useCallback(
+    async (token: number) => {
+      const current = () => isMounted.current && token === chatSeq.current;
+      // A failed creation: retried later (the pending flag stays set until the
+      // retry is due, so the initializer does not fire again at once), or, once
+      // the attempts are used up or for a non-retryable error, the chat is shown
+      // as unavailable until the user presses Retry.
+      const failThread = (message: string, retryable: boolean) => {
+        threadAttempts.current += 1;
+        clearThreadRetry();
+        if (retryable && threadAttempts.current < THREAD_CREATE_MAX_ATTEMPTS) {
+          const delay = threadRetryDelay(threadAttempts.current - 1);
+          console.log(
+            `Chat thread creation failed (attempt ${threadAttempts.current}/${THREAD_CREATE_MAX_ATTEMPTS}), retrying in ${delay} ms`
+          );
           setErrorDetails('');
-        } else {
-          console.error('Thread ID not found in response:', response);
-          failThread('Thread ID not found in server response', false);
+          threadRetryTimer.current = setTimeout(() => {
+            threadRetryTimer.current = null;
+            if (current()) {
+              setThreadCreationPending(false);
+            }
+          }, delay);
+          return;
         }
-      } else {
-        console.error('Invalid response format:', response);
-        failThread(response.message || 'Invalid response format from server', false);
-      }
-    } catch (error: any) {
-      console.error('Error creating thread:', error);
-      if (!current()) {
-        return;
-      }
+        setThreadUnavailable(true);
+        setErrorDetails(retryable ? `${CHAT_UNAVAILABLE_MESSAGE} (${message})` : message);
+        setThreadCreationPending(false);
+      };
+      try {
+        setThreadCreationPending(true);
+        setIsLoading(true);
+        setErrorDetails('');
+        console.log('Creating thread...');
 
-      let errorMessage = 'Unknown error occurred while creating thread';
-      if (error?.message) {
-        errorMessage = error.message;
-      } else if (error?.response?.data?.message) {
-        errorMessage = error.response.data.message;
-      } else if (error?.response?.data?.error) {
-        errorMessage = error.response.data.error;
-      } else if (error?.response?.statusText) {
-        errorMessage = `HTTP Error: ${error.response.statusText}`;
-      } else if (errorStatus(error) !== undefined) {
-        errorMessage = `HTTP ${errorStatus(error)}`;
-      }
+        const openStudy = getOpenStudy?.() ?? null;
+        const metadata = openStudyMetadata(openStudy);
+        const response = await orchestratorRepository.CreateThread(metadata ? { metadata } : {});
 
-      failThread(errorMessage, isRetryableThreadError(error));
-    } finally {
-      // Keep the spinner while a retry is scheduled.
-      if (current() && threadRetryTimer.current === null) {
-        setIsLoading(false);
+        if (!current()) {
+          return;
+        }
+        if (response.success && response.data) {
+          const newThreadId = response.data.thread_id;
+
+          if (newThreadId) {
+            console.log('Thread created');
+            await attachOpenStudy(newThreadId, openStudy);
+            if (!current()) {
+              return;
+            }
+            threadAttempts.current = 0;
+            setThreadUnavailable(false);
+            setThreadId(newThreadId);
+            rememberLastThread(openStudy?.studyInstanceUID, newThreadId);
+            setErrorDetails('');
+          } else {
+            console.error('Thread ID not found in response');
+            failThread('Thread ID not found in server response', false);
+          }
+        } else {
+          console.error('Invalid response format');
+          failThread(response.message || 'Invalid response format from server', false);
+        }
+      } catch (error: any) {
+        console.error('Error creating thread:', (error as any)?.status);
+        if (!current()) {
+          return;
+        }
+
+        let errorMessage = 'Unknown error occurred while creating thread';
+        if (error?.message) {
+          errorMessage = error.message;
+        } else if (error?.response?.data?.message) {
+          errorMessage = error.response.data.message;
+        } else if (error?.response?.data?.error) {
+          errorMessage = error.response.data.error;
+        } else if (error?.response?.statusText) {
+          errorMessage = `HTTP Error: ${error.response.statusText}`;
+        } else if (errorStatus(error) !== undefined) {
+          errorMessage = `HTTP ${errorStatus(error)}`;
+        }
+
+        failThread(errorMessage, isRetryableThreadError(error));
+      } finally {
+        // Keep the spinner while a retry is scheduled.
+        if (current() && threadRetryTimer.current === null) {
+          setIsLoading(false);
+        }
       }
-    }
-  }, [getOpenStudy, clearThreadRetry]);
+    },
+    [getOpenStudy, clearThreadRetry]
+  );
 
   // Function to create a new thread
   const createThread = useCallback(async () => {
@@ -609,39 +590,62 @@ export function useChatBox(
 
   // Loads a stored thread and, unless a newer chat action (New chat, another
   // thread) superseded it meanwhile, replaces the chat box content with it.
-  const loadThread = useCallback(async (storedThreadId: string, token: number): Promise<boolean> => {
-    if (!onRestoreRef.current) {
-      return false;
-    }
-    setHistoryLoading(true);
-    try {
-      const response = await orchestratorRepository.GetChatThreadHistory({
-        threadId: storedThreadId,
-      });
-      if (!response?.success || !response.data || !isMounted.current || token !== chatSeq.current) {
+  const loadThread = useCallback(
+    async (storedThreadId: string, token: number): Promise<boolean> => {
+      if (!onRestoreRef.current) {
         return false;
       }
-      const messages = historyToMessages(response.data);
-      onRestoreRef.current?.({ messages, feedback: historyToFeedback(response.data) });
-      const last = messages[messages.length - 1];
-      setUnanswered(
-        last?.sender === 'user'
-          ? { threadId: storedThreadId, question: last, phase: 'waiting' }
-          : null
-      );
-      setErrorDetails('');
-      setIsLoading(false);
-      setThreadId(storedThreadId);
-      return true;
-    } catch (error) {
-      console.warn('Could not open the earlier chat.');
-      return false;
-    } finally {
-      if (isMounted.current && token === chatSeq.current) {
-        setHistoryLoading(false);
+      setHistoryLoading(true);
+      try {
+        const response = await orchestratorRepository.GetChatThreadHistory({
+          threadId: storedThreadId,
+        });
+        if (
+          !response?.success ||
+          !response.data ||
+          !isMounted.current ||
+          token !== chatSeq.current
+        ) {
+          return false;
+        }
+        const messages = historyToMessages(response.data);
+        const pending = chatStreamingEnabled() ? pendingTurn(storedThreadId) : null;
+        const answered = !!pending?.questionId && !!answerTo(messages, pending.questionId);
+        if (pending && answered) {
+          forgetTurn(storedThreadId, pending.turnId);
+        }
+        // In one step: a message of the chat left behind must not find it half replaced.
+        releaseTurn();
+        setResumed(
+          pending && !answered ? { threadId: storedThreadId, ...pending, messages } : null
+        );
+        onRestoreRef.current?.({ messages, feedback: historyToFeedback(response.data) });
+        const last = messages[messages.length - 1];
+        setUnanswered(
+          // An older question is not the one that is followed.
+          last?.sender === 'user' && (!pending || answered || last.id === pending.questionId)
+            ? {
+                threadId: storedThreadId,
+                question: last,
+                phase: 'waiting',
+              }
+            : null
+        );
+        setErrorDetails('');
+        setIsLoading(false);
+        setThreadId(storedThreadId);
+        return true;
+      } catch (error) {
+        console.warn('Could not open the earlier chat.');
+        return false;
+      } finally {
+        if (isMounted.current && token === chatSeq.current) {
+          setHistoryLoading(false);
+        }
       }
-    }
-  }, []);
+    },
+    [releaseTurn]
+  );
 
   // Opens a stored thread picked in the history. If it cannot be opened while no
   // thread is active, thread creation starts again (the attempt superseded it).
@@ -650,7 +654,6 @@ export function useChatBox(
       const token = ++chatSeq.current;
       const opened = await loadThread(storedThreadId, token);
       if (opened) {
-        releaseTurn();
         rememberLastThread(getOpenStudy?.()?.studyInstanceUID, storedThreadId);
       }
       if (!opened && isMounted.current && token === chatSeq.current && !threadIdRef.current) {
@@ -659,7 +662,36 @@ export function useChatBox(
       }
       return opened;
     },
-    [loadThread, releaseTurn, getOpenStudy]
+    [loadThread, getOpenStudy]
+  );
+
+  // A question sent as a turn: it goes on in the server whatever happens to the connection.
+  const askAsTurn = useCallback(
+    async (
+      scope: TurnScope,
+      request: Parameters<typeof orchestratorRepository.CreateMessage>[0]
+    ): Promise<SendMessageResponse> => {
+      const { threadId: turnThreadId, turnId } = scope;
+      const end = await postMessage(
+        turnThreadId,
+        async () => {
+          const sent = await followTurn(scope, { request });
+          if (sent.refusal && sent.refusal.code !== 'turn_running') {
+            throw sent.refusal;
+          }
+          return sent;
+        },
+        scope
+      ).catch(refusal => {
+        forgetTurn(turnThreadId, turnId);
+        throw { ...refusal, turnId };
+      });
+      if (!end || !scope.current()) {
+        return superseded(turnThreadId);
+      }
+      return end.refusal ? waitForOther(scope, end.refusal.runningTurnId) : turnOutcome(scope, end);
+    },
+    [followTurn, waitForOther, turnOutcome]
   );
 
   // Function to send a message to the backend
@@ -670,22 +702,27 @@ export function useChatBox(
       selectedSeries: string[],
       studyContext?: Record<string, string>,
       questionAnswer?: QuestionAnswer,
-      shown: Message[] = []
+      shown: Message[] = [],
+      turnId?: string
     ): Promise<SendMessageResponse> => {
-      const turn = ++turnSeq.current;
+      const scope = enterTurn(currentThreadId, turnId ?? newTurnId());
       // Still the chat on screen: not replaced by New chat or another thread, not unmounted.
-      const current = () => isMounted.current && turn === turnSeq.current;
+      const { current } = scope;
       rememberLastThread(getOpenStudy?.()?.studyInstanceUID, currentThreadId);
       try {
         setIsLoading(true);
         setIsProcessing(true);
         setProgress(null);
-        startProgressPolling(currentThreadId);
+        const streaming = chatStreamingEnabled();
+        if (!streaming) {
+          startProgressPolling(currentThreadId);
+        }
 
-        if (questionAnswer) {
+        // The same turn sent again needs no look: it never runs twice.
+        if (questionAnswer && !turnId) {
           const storedChat = await readStoredChat(currentThreadId);
           if (!current()) {
-            return { content: '', role: 'assistant', thread_id: currentThreadId, superseded: true };
+            return superseded(currentThreadId);
           }
           if (
             storedChat &&
@@ -708,52 +745,39 @@ export function useChatBox(
             ...(questionAnswer ? { question_answer: questionAnswer } : {}),
           },
         };
-        const response = await postMessage(request, current);
+        if (streaming) {
+          const result = await askAsTurn(scope, request);
+          return current() ? result : superseded(currentThreadId);
+        }
+        const response = await postMessage(
+          currentThreadId,
+          () => orchestratorRepository.CreateMessage(request),
+          scope
+        );
 
         if (!current()) {
-          return { content: '', role: 'assistant', thread_id: currentThreadId, superseded: true };
+          return superseded(currentThreadId);
         }
         if (response.success) {
-          const responseData = response.data;
-          const responseText = responseData.message?.content || responseData.response || '';
-
-          return {
-            message_id: responseData.message_id,
-            assistant_message_id: responseData.assistant_message_id,
-            response_id: responseData.response_id,
-            content: responseText,
-            role: responseData.message?.role || 'assistant',
-            thread_id: responseData.thread_id,
-            created_at: responseData.created_at,
-            completed_at: responseData.completed_at,
-            user_content: responseData.content,
-            metadata: responseData.metadata,
-            status: responseData.status,
-            error: responseData.error,
-            tool_results: responseData.message?.tool_results || [],
-            activity: toActivity(responseData.activity),
-            citations: toCitations(responseData.citations),
-            ...toResponseLanguage(responseData.message?.metadata),
-          };
+          return toSendMessageResponse(response.data);
         } else {
           throw new Error(response.message || 'Failed to send message');
         }
       } catch (error) {
         if (!current()) {
-          return { content: '', role: 'assistant', thread_id: currentThreadId, superseded: true };
+          return superseded(currentThreadId);
         }
         throw error;
       } finally {
         // An older message ending must not stop the polling or free the input of the current one.
         if (current()) {
-          stopProgressPolling();
-          setProgress(null);
+          endTurn(scope);
           setIsLoading(false);
           setIsProcessing(false);
         }
       }
     },
-    [getOpenStudy, startProgressPolling, stopProgressPolling]
+    [getOpenStudy, askAsTurn, enterTurn, endTurn, startProgressPolling]
   );
 
   // Function to upload DICOM payload
@@ -797,13 +821,6 @@ export function useChatBox(
 
         modality = Array.from(modalities).join(', ') || '';
 
-        console.log('Uploading DICOM payload:', {
-          studyInstanceUID,
-          seriesInstanceUIDs,
-          modality,
-          hasPreviewImage: !!previewImageBase64,
-        });
-
         const response = await orchestratorRepository.UploadDicomPayload({
           threadId: currentThreadId,
           studyInstanceUID,
@@ -835,7 +852,7 @@ export function useChatBox(
           throw new Error(errorMsg);
         }
       } catch (error: any) {
-        console.error('Error uploading DICOM payload:', error);
+        console.error('Error uploading DICOM payload:', (error as any)?.status);
 
         let errorMessage = 'Failed to upload DICOM payload';
         if (error.message) {
@@ -873,8 +890,7 @@ export function useChatBox(
         // The thread the user last created, opened or wrote in (kept even with no
         // message yet, e.g. right after New chat); else the latest one with messages.
         const last = lastThreadOf(getOpenStudy?.()?.studyInstanceUID);
-        let restored =
-          !!last && token === chatSeq.current ? await loadThread(last, token) : false;
+        let restored = !!last && token === chatSeq.current ? await loadThread(last, token) : false;
         if (!restored && token === chatSeq.current && list && list.length > 0) {
           restored = await loadThread(list[0].thread_id, token);
         }
@@ -893,7 +909,17 @@ export function useChatBox(
       }
       await startThread(token);
     })();
-  }, [isOpen, threadId, messagesLength, threadCreationPending, threadUnavailable, refreshThreads, loadThread, startThread, getOpenStudy]);
+  }, [
+    isOpen,
+    threadId,
+    messagesLength,
+    threadCreationPending,
+    threadUnavailable,
+    refreshThreads,
+    loadThread,
+    startThread,
+    getOpenStudy,
+  ]);
 
   threadIdRef.current = threadId;
 
@@ -918,12 +944,73 @@ export function useChatBox(
     []
   );
 
+  // Goes on with the turn of this tab found in a restored chat, by its id.
+  useEffect(() => {
+    if (!resumed) {
+      return undefined;
+    }
+    const { threadId: turnThreadId, turnId, messages } = resumed;
+    const scope = enterTurn(turnThreadId, turnId);
+    let { questionId } = resumed;
+    const find = (id?: string, among = messages) => among.find(message => message.id === id);
+    let question = find(questionId) ?? null;
+    // The chat may have been read before the question was stored in it.
+    const findQuestion = async () => {
+      const chat = question ? null : await within(readStoredChat(turnThreadId), null, scope);
+      const found = question ?? find(questionId, chat?.messages);
+      if (!scope.current() || !found) {
+        return;
+      }
+      if (chat) {
+        onRestoreRef.current?.(chat);
+      }
+      question = found;
+      setUnanswered({ threadId: turnThreadId, question, phase: 'waiting' });
+    };
+    (async () => {
+      let looking: Promise<void> | undefined;
+      const end = await followTurn(scope, {
+        patient: true,
+        onQuestion: id => {
+          questionId = id ?? questionId;
+          looking = looking ?? findQuestion();
+        },
+      });
+      await looking;
+      const result = scope.current() ? await turnOutcome(scope, end) : null;
+      // An answer whose question is not shown: the stored chat has it by now, if it can be read.
+      const chat =
+        !result || question || result.noAnswer
+          ? null
+          : await within(readStoredChat(turnThreadId), null, scope);
+      if (!result || !scope.current()) {
+        return;
+      }
+      const id = questionId ?? end.questionId;
+      endTurn(scope);
+      setUnanswered(null);
+      setResumed(null);
+      onTurnEndRef.current?.(
+        question ?? find(id, chat?.messages) ?? null,
+        result,
+        turnThreadId,
+        chat
+      );
+    })();
+    return () => {
+      if (latestTurn.current?.scope === scope) {
+        latestTurn.current.cancel();
+      }
+    };
+  }, [resumed, enterTurn, endTurn, followTurn, turnOutcome]);
+
   // Follows the turn of the unanswered question until its answer is stored. Paused while
   // a new message is in flight or the chat is closed; ended by New chat or another thread.
   useEffect(() => {
     if (
       !isOpen ||
       isProcessing ||
+      resumed ||
       unanswered?.phase !== 'waiting' ||
       unanswered.threadId !== threadId
     ) {
@@ -936,6 +1023,7 @@ export function useChatBox(
     let idleReads = 0;
     let blindReads = 0;
     let blindSince = 0;
+    let turnStart: string | null | undefined;
     const check = async () => {
       const turn = await readTurn(unanswered.threadId);
       if (!live) {
@@ -943,6 +1031,19 @@ export function useChatBox(
       }
       let delay: number | undefined;
       let unreadable = false;
+      // Another tab may have asked the next question: the answer to this one is then stored.
+      const nextTurn = !!turn?.active && turnSeen && turn.started_at !== turnStart;
+      if (turn?.active) {
+        turnStart = turn.started_at;
+      } else if (!turn) {
+        setProgress(null); // the steps last read may be over
+      }
+      if (nextTurn && (await showStoredAnswer(unanswered, () => live)) === 'shown') {
+        return;
+      }
+      if (!live) {
+        return;
+      }
       if (turn?.active) {
         turnSeen = true;
         idleReads = 0;
@@ -984,7 +1085,12 @@ export function useChatBox(
       // The steps shown were those of this turn.
       setProgress(null);
     };
-  }, [isOpen, isProcessing, unanswered, threadId, showStoredAnswer]);
+  }, [isOpen, isProcessing, resumed, unanswered, threadId, showStoredAnswer]);
+
+  const turnInFlight = useCallback(
+    () => (latestTurn.current?.over === false ? latestTurn.current.scope : null),
+    []
+  );
 
   const retryUnanswered = useCallback(async () => {
     const target = unansweredRef.current;
@@ -994,11 +1100,11 @@ export function useChatBox(
     const checking: UnansweredQuestion = { ...target, phase: 'checking' };
     setUnanswered(checking);
     const current = () => isMounted.current && unansweredRef.current === checking;
-    const running = await turnRunning(target.threadId);
+    const turn = await readTurn(target.threadId);
     if (!current()) {
       return false;
     }
-    if (running) {
+    if (turn?.active) {
       setUnanswered({ ...target, phase: 'waiting' });
       return false;
     }
@@ -1009,6 +1115,11 @@ export function useChatBox(
     if (result === 'unreadable') {
       // The answer may be stored: asking again could answer twice.
       setUnanswered({ ...target, unreadable: true });
+      return false;
+    }
+    if (turn?.status === 'done') {
+      // The turn has just ended: its answer is about to be stored.
+      setUnanswered({ ...target, phase: 'waiting' });
       return false;
     }
     setUnanswered(null);
@@ -1040,6 +1151,7 @@ export function useChatBox(
     chatSeq.current += 1;
     releaseTurn();
     setUnanswered(null);
+    setResumed(null);
     clearThreadRetry();
     threadAttempts.current = 0;
     setThreadUnavailable(false);
@@ -1071,5 +1183,10 @@ export function useChatBox(
     openThread,
     unanswered,
     retryUnanswered,
+    resuming: !!resumed,
+    turnInFlight,
+    turnNotice: turns.notice,
+    canStop: turns.canStop,
+    stopTurn: turns.stopTurn,
   };
 }

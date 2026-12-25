@@ -20,6 +20,8 @@ interface MessageBubbleProps {
   message: Message;
   // Live steps while this message is the thinking placeholder.
   progress?: ChatActivity | null;
+  // Shown in it instead of "Thinking".
+  notice?: string;
   feedback?: ChatFeedbackEntry | null;
   onFeedback?: (message: Message, type: 'up' | 'down') => void;
   // Saves the reason and comment of a thumbs down.
@@ -114,6 +116,7 @@ const AnswerLanguageBadge: React.FC<{ language: 'en' | 'fr'; source?: string }> 
 export const MessageBubble: React.FC<MessageBubbleProps> = ({
   message,
   progress = null,
+  notice,
   feedback,
   onFeedback,
   onFeedbackDetails,
@@ -158,6 +161,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             <ThinkingIndicator
               activity={progress}
               startedAt={message.timestamp}
+              notice={notice}
             />
           ) : clinical ? (
             <div
@@ -252,7 +256,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             !message.isThinking &&
             message.retryText &&
             onRetryMessage &&
-            (message.retryAnswer || !openQuestionId) && (
+            (message.retryAnswer
+              ? message.replyStored || message.retryAnswer.question_id === openQuestionId
+              : !openQuestionId) && (
               <button
                 type="button"
                 data-cy="chat-retry-button"
@@ -270,6 +276,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
           {isAssistant &&
             !message.isThinking &&
             onFeedback &&
+            !message.stopped &&
             !(message.status === 'error' && !message.backendMessageId) && (
               <div className="flex gap-2 text-gray-400">
                 <button

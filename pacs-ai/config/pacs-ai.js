@@ -72,6 +72,12 @@ window.config = {
   // really had, e.g. "(AI only)". Off until the clinical owner approves it.
   // Display only. Change it in the deployed app-config.js, no rebuild needed.
   echoReport: { rewordEarlierResults: false },
+  // PACS-AI: a chat question is sent as a turn that goes on when the connection is
+  // cut, its steps and answer come on a WebSocket, and it can be stopped. Off: needs
+  // CHAT_STREAMING_ENABLED in api-pacs, a chat service with turns, and the nginx
+  // location of .../threads/{id}/stream with the upgrade headers. Change it in the
+  // deployed app-config.js, no rebuild needed.
+  chat: { streaming: false },
   maxNumRequests: {
     interaction: 100,
     // PACS-AI: 75 (upstream lowered its default to 5 in 3.13). Our study
