@@ -176,11 +176,11 @@ export type DeepCoroSyntaxCall = 'negative' | 'intermediate_or_higher' | 'high';
 
 /** Why no class and no number of a result are shown. */
 export type DeepCoroSyntaxNotShownReason =
-  // The version is not known to this viewer, so neither is what its fields mean.
+  // The version is missing or not known to this viewer, so neither is what its fields mean.
   | 'version'
   // 6.2.x: the call is missing or does not agree with the rest of the result.
   | 'call'
-  // The stored fields are missing, out of range or contradict each other.
+  // The stored fields are missing, out of range or, before 6.2.0, contradict each other.
   | 'unreadable';
 
 export type DeepCoroSyntaxCallReading =
@@ -188,12 +188,11 @@ export type DeepCoroSyntaxCallReading =
       /** 6.2.x: the score is scaled, so it always agrees with the call. */
       kind: 'scaled';
       call: DeepCoroSyntaxCall;
-      /** As shown, with one decimal; so are the sides. */
       score: number;
-      /** Null when they do not add up to the score. */
-      sides: { left: number; right: number } | null;
+      /** They add up to the score. */
+      sides: { left: number; right: number };
       /** The model's own left + right; never shown beside the score. */
-      modelSum: number | null;
+      modelSum: number;
       /** What the model says after its first sentence, as plain text; '' when not found. */
       advice: { en: string; fr: string };
     }
@@ -211,37 +210,68 @@ export type DeepCoroSyntaxCallReading =
     }
   | { kind: 'not-shown'; reason: DeepCoroSyntaxNotShownReason };
 
-// The scores and the categories each call can have: from the first score, below the second.
-const CALLS: Record<
-  DeepCoroSyntaxCall,
-  { scores: readonly [number, number]; bandIndexes: readonly number[]; words: RegExp }
-> = {
-  negative: { scores: [0, 23], bandIndexes: [0, 1], words: /^(?:Zero|Low)\b/ },
-  intermediate_or_higher: { scores: [23, 33], bandIndexes: [2], words: /^Intermediate\b/ },
-  high: { scores: [33, Infinity], bandIndexes: [3], words: /^High\b/ },
-};
+// The checks below are those of study-service (cardio-agent, report_elements/checks.py), so that a
+// result is read here and in the reports, or in neither.
+
+const CALLS = ['negative', 'intermediate_or_higher', 'high'] as const;
+// How the stored text of each category starts, in every version.
+const CATEGORY_WORDS = ['Zero', 'Low', 'Intermediate', 'High'];
+const LOW = 1;
 // No modified SYNTAX score comes near it: a larger number is not a score.
 const MAX_SCORE = 200;
-// What rounding to one decimal can add to a number.
-const ROUNDING = 0.0501;
 
-/** How a stored result is read. A version that is missing or later than 6.2.x is never guessed. */
-export function deepCoroSyntaxVersionKind(
-  version: string | null | undefined
-): 'earlier' | 'scaled' | 'unsupported' {
-  const parts = /^(\d+)\.(\d+)\.\d+$/.exec(version ?? '');
-  if (!parts) {
-    return 'unsupported';
+type VersionKind =
+  // Up to 6.0.6: the total of the network. The category and the call were read before it was
+  // rounded: 22.96 is stored as 23.0 with the category under 23.
+  | 'own-total'
+  // 6.0.7: left + right, rounded once. That sum and the total of the network count for the call.
+  | 'sum'
+  // 6.2.x.
+  | 'scaled'
+  // Missing, later, or never deployed (6.1.x): never guessed.
+  | 'unsupported';
+
+export function deepCoroSyntaxVersionKind(version: string | null | undefined): VersionKind {
+  const parts = /^(\d+)\.(\d+)\.(\d+)$/.exec(version ?? '');
+  const [major, minor, patch] = (parts ?? []).slice(1).map(Number);
+  if (major === 5 || (major === 6 && minor === 0 && patch < 7)) {
+    return 'own-total';
   }
-  const [major, minor] = [Number(parts[1]), Number(parts[2])];
-  if (major === 6 && minor === 2) {
-    return 'scaled';
+  if (major === 6 && minor === 0 && patch === 7) {
+    return 'sum';
   }
-  return major < 6 || (major === 6 && minor < 2) ? 'earlier' : 'unsupported';
+  return major === 6 && minor === 2 ? 'scaled' : 'unsupported';
 }
 
 function toTenth(value: number): number {
   return Number(value.toFixed(1));
+}
+
+/** Every version stores its scores with one decimal. */
+function isStoredScore(value: unknown): value is number {
+  return isNumberInRange(value, 0, MAX_SCORE) && toTenth(value) === value;
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return isNumberInRange(value, -Infinity, Infinity);
+}
+
+/** The index of the stored category, which its text repeats; null when they disagree. */
+function readCategory(syntax: Record<string, unknown>): number | null {
+  const { band, bandIndex } = syntax;
+  const words = typeof bandIndex === 'number' ? CATEGORY_WORDS[bandIndex] : undefined;
+  return words && typeof band === 'string' && band.startsWith(words) ? (bandIndex as number) : null;
+}
+
+/** The category of a number: zero under 0.5, low, 23 or more, 33 or more. */
+function categoryOf(score: number): number {
+  return score < 0.5 ? 0 : LOW + Number(score >= 23) + Number(score >= 33);
+}
+
+function readSides(territory: unknown): { left: number; right: number } | null {
+  return isRecord(territory) && isStoredScore(territory.left) && isStoredScore(territory.right)
+    ? { left: territory.left, right: territory.right }
+    : null;
 }
 
 function adviceAfterSentence(value: unknown): string {
@@ -256,22 +286,14 @@ function adviceAfterSentence(value: unknown): string {
         .trim();
 }
 
-function readSides(territory: unknown): { left: number; right: number } | null {
-  return isRecord(territory) &&
-    isNumberInRange(territory.left, 0, MAX_SCORE) &&
-    isNumberInRange(territory.right, 0, MAX_SCORE)
-    ? { left: toTenth(territory.left), right: toTenth(territory.right) }
-    : null;
-}
-
 function notShown(reason: DeepCoroSyntaxNotShownReason): DeepCoroSyntaxCallReading {
   return { kind: 'not-shown', reason };
 }
 
 /**
  * What to show of a stored result, by the version that wrote it. Null when it is one from before
- * 6.2.0 that was read and does not contradict itself: it is then shown as stored. A result that is
- * malformed, contradictory or of an unknown version gives no class and no number.
+ * 6.2.0 that agrees with itself: it is then shown as stored. A result that is malformed,
+ * contradictory or of an unknown version gives no class and no number.
  */
 export function readDeepCoroSyntaxCall(
   value: unknown,
@@ -282,123 +304,132 @@ export function readDeepCoroSyntaxCall(
     return notShown('version');
   }
   const predictions = isRecord(value) && isRecord(value.predictions) ? value.predictions : {};
-  const { syntax } = predictions;
+  const syntax = isRecord(predictions.syntax) ? predictions.syntax : {};
+  const category = readCategory(syntax);
+  const score = syntax.value;
   if (
-    !isRecord(syntax) ||
-    !isNumberInRange(syntax.value, 0, MAX_SCORE) ||
+    category === null ||
+    !isStoredScore(score) ||
     (syntax.unit !== undefined && syntax.unit !== 'points')
   ) {
     return notShown('unreadable');
   }
-  return versionKind === 'scaled'
-    ? readScaled(value as Record<string, unknown>, predictions, syntax, syntax.value)
-    : readEarlier(predictions, syntax, syntax.value);
+  if (versionKind === 'scaled') {
+    const { modelRecommendations } = value as Record<string, unknown>;
+    return readScaled(predictions, syntax, score, category, modelRecommendations);
+  }
+  return readEarlier(predictions, score, category, versionKind === 'sum');
 }
 
 function readEarlier(
   { territory, intermediateToHigh, totalSource }: Record<string, unknown>,
-  syntax: Record<string, unknown>,
-  score: number
+  score: number,
+  category: number,
+  isSum: boolean
 ): DeepCoroSyntaxCallReading | null {
-  if (!isRecord(intermediateToHigh) || typeof intermediateToHigh.positive !== 'boolean') {
+  const { positive, threshold } = isRecord(intermediateToHigh)
+    ? intermediateToHigh
+    : ({} as Record<string, unknown>);
+  if (
+    typeof positive !== 'boolean' ||
+    !isFiniteNumber(threshold) ||
+    threshold <= 0 ||
+    threshold >= 23 ||
+    (category > LOW && !positive)
+  ) {
     return notShown('unreadable');
   }
-  const { positive, threshold } = intermediateToHigh;
-  const lowIndex = CALLS.negative.bandIndexes.some(index => index === syntax.bandIndex);
-  const lowWords = typeof syntax.band === 'string' && CALLS.negative.words.test(syntax.band);
-  const from23 = CALLS.intermediate_or_higher.scores[0];
 
-  if (!positive) {
-    // Every version flags what reaches its threshold, which is under 23.
-    const limit = isNumberInRange(threshold, 0, from23) ? threshold : from23;
-    const highWords =
-      typeof syntax.band === 'string' &&
-      (CALLS.intermediate_or_higher.words.test(syntax.band) || CALLS.high.words.test(syntax.band));
-    return score > limit + ROUNDING || !lowIndex || highWords ? notShown('unreadable') : null;
+  let separateTotal: number | null = null;
+  if (isSum) {
+    const heads = isRecord(totalSource) && totalSource.modelHeads;
+    if (
+      !isRecord(heads) ||
+      !isNumberInRange(heads.syntax, 0, Infinity) ||
+      !isNumberInRange(heads.syntax_left, 0, Infinity) ||
+      !isNumberInRange(heads.syntax_right, 0, Infinity)
+    ) {
+      return notShown('unreadable');
+    }
+    const sum = heads.syntax_left + heads.syntax_right;
+    if (
+      Math.abs(sum - score) > 0.0501 ||
+      category !== categoryOf(score) ||
+      positive !== Math.max(sum, heads.syntax) >= threshold
+    ) {
+      return notShown('unreadable');
+    }
+    separateTotal = positive && sum < threshold ? heads.syntax : null;
+  } else {
+    // Both limits of a category are allowed, as for the threshold: the number was rounded after.
+    const limits = [0, 0.5, 23, 33, MAX_SCORE];
+    const limit = toTenth(threshold);
+    if (
+      score < limits[category] ||
+      score > limits[category + 1] ||
+      (positive ? score < limit : score > limit) ||
+      (totalSource !== undefined && totalSource !== null)
+    ) {
+      return notShown('unreadable');
+    }
   }
-  if (score >= from23 && !lowIndex && !lowWords) {
+
+  if (!positive || category > LOW) {
     return null;
   }
-  const heads = isRecord(totalSource) && totalSource.modelHeads;
-  const alone =
-    isRecord(heads) &&
-    isNumberInRange(heads.syntax, 0, MAX_SCORE) &&
-    isNumberInRange(heads.syntax_left, 0, MAX_SCORE) &&
-    isNumberInRange(heads.syntax_right, 0, MAX_SCORE) &&
-    isNumberInRange(threshold, 0, heads.syntax) &&
-    heads.syntax_left + heads.syntax_right < threshold;
   return {
     kind: 'earlier',
     call: 'intermediate_or_higher',
-    estimate: toTenth(score),
+    estimate: score,
     sides: readSides(territory),
-    separateTotal: alone ? toTenth(heads.syntax as number) : null,
-    sumOfSides: isRecord(totalSource),
+    separateTotal,
+    sumOfSides: isSum,
   };
 }
 
-// Whether the rest of the result says the same as its call. A field that is not there says nothing.
-function agreesWithCall(
-  call: DeepCoroSyntaxCall,
-  score: number,
-  { territory, screening, intermediateToHigh }: Record<string, unknown>,
-  syntax: Record<string, unknown>
-): boolean {
-  const { scores, bandIndexes, words } = CALLS[call];
-  if (score < scores[0] || score >= scores[1]) {
-    return false;
-  }
-  if (syntax.bandIndex !== undefined && !bandIndexes.some(index => index === syntax.bandIndex)) {
-    return false;
-  }
-  if (syntax.band !== undefined && !(typeof syntax.band === 'string' && words.test(syntax.band))) {
-    return false;
-  }
-  if (
-    isRecord(intermediateToHigh) &&
-    intermediateToHigh.positive !== undefined &&
-    intermediateToHigh.positive !== (call !== 'negative')
-  ) {
-    return false;
-  }
-  if (call !== 'negative') {
-    return true;
-  }
-  // Nothing may speak for 23 or more in a result that is shown as under 23.
-  const cutoffs = isRecord(screening) && isRecord(screening.cutoffs) ? screening.cutoffs : {};
-  const cutoff = cutoffs.intermediate_or_higher;
-  const reached =
-    isNumberInRange(syntax.modelSum, 0, Infinity) &&
-    isNumberInRange(cutoff, 0, Infinity) &&
-    syntax.modelSum >= cutoff;
-  const sides = readSides(territory);
-  return !reached && !(sides && toTenth(sides.left + sides.right) >= scores[1]);
-}
-
 function readScaled(
-  value: Record<string, unknown>,
-  predictions: Record<string, unknown>,
-  syntax: Record<string, unknown>,
-  stored: number
+  { territory, screening, intermediateToHigh }: Record<string, unknown>,
+  { modelSum }: Record<string, unknown>,
+  score: number,
+  category: number,
+  texts: unknown
 ): DeepCoroSyntaxCallReading {
-  const { screening, territory } = predictions;
   const call = isRecord(screening) ? screening.call : null;
-  // Compared as shown, with one decimal.
-  const score = toTenth(stored);
+  if (!isOneOf(call, CALLS)) {
+    return notShown('call');
+  }
+  // The cut-offs are on the scale of the model's own sum.
+  const cutoffs = isRecord(screening) && isRecord(screening.cutoffs) ? screening.cutoffs : {};
+  const { intermediate_or_higher: from23, high: from33 } = cutoffs;
+  const sides = readSides(territory);
   if (
-    !isOneOf(call, ['negative', 'intermediate_or_higher', 'high'] as const) ||
-    !agreesWithCall(call, score, predictions, syntax)
+    !sides ||
+    !isNumberInRange(modelSum, 0, Infinity) ||
+    !isFiniteNumber(from23) ||
+    !isFiniteNumber(from33) ||
+    from23 <= 0 ||
+    from23 >= from33
+  ) {
+    return notShown('unreadable');
+  }
+  const level = Number(modelSum >= from23) + Number(modelSum >= from33);
+  if (
+    call !== CALLS[level] ||
+    !isRecord(intermediateToHigh) ||
+    intermediateToHigh.positive !== level > 0 ||
+    level !== Number(score >= 23) + Number(score >= 33) ||
+    category !== categoryOf(score) ||
+    toTenth(sides.left + sides.right) !== score
   ) {
     return notShown('call');
   }
-  const sides = readSides(territory);
-  const texts = isRecord(value.modelRecommendations) ? value.modelRecommendations : {};
+  const { en, fr } = isRecord(texts) ? texts : ({} as Record<string, unknown>);
   return {
     kind: 'scaled',
     call,
     score,
-    sides: sides && toTenth(sides.left + sides.right) === score ? sides : null,
-    modelSum: isNumberInRange(syntax.modelSum, 0, MAX_SCORE) ? syntax.modelSum : null,
-    advice: { en: adviceAfterSentence(texts.en), fr: adviceAfterSentence(texts.fr) },
+    sides,
+    modelSum,
+    advice: { en: adviceAfterSentence(en), fr: adviceAfterSentence(fr) },
   };
 }

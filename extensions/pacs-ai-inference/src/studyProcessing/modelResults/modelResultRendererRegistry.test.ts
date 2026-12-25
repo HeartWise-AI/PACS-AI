@@ -476,18 +476,19 @@ describe('model result renderer registry', () => {
     });
   });
 
-  test.each([
-    ['different capitalization', { modelName: 'deepcoro-syntax' }],
-    ['unsupported version', { modelVersion: '1.0.0' }],
-  ])('keeps the generic renderer for DeepCORO-SYNTAX with %s', (_name, override) => {
-    const executionResult = deepCoroSyntaxResult(override);
-    expect(resolveModelResultRenderer(executionResult)).toEqual({
-      kind: 'generic',
-      payload: executionResult.result,
-    });
-  });
+  test.each([['different capitalization', { modelName: 'deepcoro-syntax' }]])(
+    'keeps the generic renderer for DeepCORO-SYNTAX with %s',
+    (_name, override) => {
+      const executionResult = deepCoroSyntaxResult(override);
+      expect(resolveModelResultRenderer(executionResult)).toEqual({
+        kind: 'generic',
+        payload: executionResult.result,
+      });
+    }
+  );
 
   test.each([
+    ['1.0.0', 'version'],
     ['5.0.0', 'unreadable'],
     ['6.2.0', 'unreadable'],
     ['6.3.0', 'version'],

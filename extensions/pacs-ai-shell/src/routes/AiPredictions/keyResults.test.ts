@@ -137,17 +137,17 @@ describe('key results', () => {
     'SYNTAX · version non prise en charge par cette visionneuse',
   ];
   test.each([
-    ['no call', '6.2.0', { ...rest, syntax, territory }, missing],
+    ['no call', '6.2.0', { ...rest, syntax, territory, screening: {} }, missing],
     [
       'none of the fields that tell 6.2.0, and the category of an earlier version',
       '6.2.0',
       { syntax: { value: 17.1, band: 'Low (1-22)' }, territory: sides },
-      missing,
+      unreadable,
     ],
     [
       'a call that does not agree with a category of zero',
       '6.2.0',
-      { syntax: { value: 0, band: 'Zero' }, screening: { call: 'high' } },
+      { ...samples['0'].predictions, screening: { ...screening, call: 'high' } },
       missing,
     ],
     [
@@ -190,7 +190,7 @@ describe('key results', () => {
     [0, 'Zero', 0, 'SYNTAX 0 (Zero)'],
     [12, 'Low (1-22)', 1, 'SYNTAX 12 (Low (1-22))'],
     [24, 'Intermediate (23-32)', 2, 'SYNTAX 24 (Intermediate (23-32))'],
-    [24.36, 'Intermediate (23-32)', 2, 'SYNTAX 24.4 (Intermediate (23-32))'],
+    [24.4, 'Intermediate (23-32)', 2, 'SYNTAX 24.4 (Intermediate (23-32))'],
   ])('an earlier DeepCORO-SYNTAX result reads as before %#', (value, band, index, expected) => {
     const result = storedDeepCoroSyntaxV604(value, band, index);
     expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t, '6.0.6')).toBe(expected);

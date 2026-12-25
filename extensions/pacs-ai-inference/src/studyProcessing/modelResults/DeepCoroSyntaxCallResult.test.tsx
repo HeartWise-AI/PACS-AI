@@ -194,7 +194,8 @@ describe('DeepCoroSyntaxCallResult', () => {
     }
   );
 
-  const { screening: _screening, ...withoutCall } = storedDeepCoroSyntaxV620['12.0'].predictions;
+  const { predictions } = storedDeepCoroSyntaxV620['12.0'];
+  const withoutCall = { ...predictions, screening: { ...predictions.screening, call: undefined } };
   test.each([
     ['fr', '6.2.0', { predictions: withoutCall }, 'Dépistage SYNTAX : classe non fournie'],
     ['en-US', '6.2.0', { predictions: withoutCall }, 'SYNTAX screening: call not given'],

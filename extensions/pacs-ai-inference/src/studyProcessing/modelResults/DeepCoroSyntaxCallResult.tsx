@@ -76,7 +76,7 @@ export function DeepCoroSyntaxCallResult({ reading, result }: DeepCoroSyntaxCall
     }
     // 0 has no sides to tell apart; it says nothing about lesions, so neither does the card.
     const score = reading.score === 0 ? '0' : format(reading.score);
-    return reading.sides && reading.score > 0
+    return reading.score > 0
       ? t('ProcessingDeepCoroSyntaxEstimateSides', {
           score,
           left: format(reading.sides.left),
@@ -155,7 +155,7 @@ export function DeepCoroSyntaxCallResult({ reading, result }: DeepCoroSyntaxCall
           </p>
         )}
       </div>
-      {reading.kind === 'scaled' && reading.modelSum !== null && (
+      {reading.kind === 'scaled' && (
         <details
           className="mt-4"
           data-testid="deepcoro-syntax-call-method"
