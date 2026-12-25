@@ -12,6 +12,9 @@ export type KeyResultState =
   | { status: 'ready'; text: string | null }
   | { status: 'error' };
 
+// What was loaded, without its text: the text is made when shown, so it follows a change of language.
+type LoadedResult = { status: 'ready'; result: unknown } | { status: 'error' };
+
 export interface ExecutionResults {
   /** The result payload of a completed execution, loaded once per page. */
   loadResult(execution: Pick<PredictionExecution, 'runId' | 'executionId'>): Promise<unknown>;
@@ -29,10 +32,8 @@ export function useExecutionResults(
     clientRef.current = client ?? createModelExecutionResultClient();
   }
   const resultsRef = useRef(new Map<string, Promise<unknown>>());
-  const [keyResults, setKeyResults] = useState<Record<string, KeyResultState>>({});
+  const [keyResults, setKeyResults] = useState<Record<string, LoadedResult>>({});
   const requestedRef = useRef(new Set<string>());
-  const tRef = useRef(t);
-  tRef.current = t;
 
   const loadResult = useCallback(
     (execution: Pick<PredictionExecution, 'runId' | 'executionId'>) => {
@@ -56,9 +57,14 @@ export function useExecutionResults(
       if (execution.state !== 'completed' || !keyResultModel(execution.modelName)) {
         return { status: 'none' };
       }
-      return keyResults[execution.executionId] ?? { status: 'loading' };
+      const loaded = keyResults[execution.executionId];
+      if (loaded?.status === 'ready') {
+        const text = summarizeKeyResult(execution.modelName, loaded.result, t);
+        return { status: 'ready', text };
+      }
+      return loaded ?? { status: 'loading' };
     },
-    [keyResults]
+    [keyResults, t]
   );
 
   const requestKeyResult = useCallback(
@@ -75,10 +81,7 @@ export function useExecutionResults(
         result =>
           setKeyResults(current => ({
             ...current,
-            [execution.executionId]: {
-              status: 'ready',
-              text: summarizeKeyResult(execution.modelName, result, tRef.current),
-            },
+            [execution.executionId]: { status: 'ready', result },
           })),
         () => {
           requestedRef.current.delete(execution.executionId);

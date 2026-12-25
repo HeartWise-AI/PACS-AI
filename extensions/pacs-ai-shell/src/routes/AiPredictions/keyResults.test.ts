@@ -126,13 +126,43 @@ describe('key results', () => {
       'SYNTAX 26.4 · flagged for SYNTAX ≥ 33, to verify',
       'SYNTAX 26,4 · signalé pour SYNTAX ≥ 33, à vérifier',
     ],
-    // A call that is not known: the number alone, never a category.
-    [screened(17.2, 'other', 'Low (1-22)', 'Low (1-22)'), 'SYNTAX 17.2', 'SYNTAX 17,2'],
-    [screened(17, null, 'Low (1-22)', 'Low (1-22)'), 'SYNTAX 17.0', 'SYNTAX 17,0'],
+    // A call that is not known is said to be missing; the category never stands in for it.
+    [
+      screened(17.2, 'other', 'Low (1-22)', 'Low (1-22)'),
+      'SYNTAX 17.2 · screening: call not given',
+      'SYNTAX 17,2 · dépistage : résultat non donné',
+    ],
+    [
+      screened(17, null, 'Low (1-22)', 'Low (1-22)'),
+      'SYNTAX 17.0 · screening: call not given',
+      'SYNTAX 17,0 · dépistage : résultat non donné',
+    ],
   ])('DeepCORO-SYNTAX gives its screening call %#', (result, english, french) => {
     expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t)).toBe(english);
     expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench)).toBe(french);
   });
+
+  test.each([
+    // Rounded, the number reaches the next cut-off: 16.2 for 16.18, 26.4 for 26.38.
+    [12, 4.17, 'negative', '16,17 · négatif pour un SYNTAX ≥ 23'],
+    [12, 4.179, 'negative', '16,17 · négatif pour un SYNTAX ≥ 23'],
+    [20, 6.35, 'intermediate_or_higher', '26,35 · signalé pour SYNTAX ≥ 23, à vérifier'],
+    // It does not, or the call says it already.
+    [12, 4.14, 'negative', '16,1 · négatif pour un SYNTAX ≥ 23'],
+    [12, 4.18, 'intermediate_or_higher', '16,2 · signalé pour SYNTAX ≥ 23, à vérifier'],
+    [20, 6.38, 'high', '26,4 · signalé pour SYNTAX ≥ 33, à vérifier'],
+    // Without the numbers before rounding, the stored one.
+    [12, null, 'negative', '16,2 · négatif pour un SYNTAX ≥ 23', 16.2],
+  ])(
+    'DeepCORO-SYNTAX explains a number rounded up to a cut-off %#',
+    (left, right, call, expected, value = undefined) => {
+      const total = value ?? Math.round((left + (right ?? 0)) * 10) / 10;
+      const { predictions } = screened(total, call, 'Low (1-22)', '');
+      const totalSource = { modelHeads: { syntax: 5, syntax_left: left, syntax_right: right } };
+      const result = { predictions: { ...predictions, totalSource } };
+      expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench)).toBe(`SYNTAX ${expected}`);
+    }
+  );
 
   test.each([
     [0, 'Zero', 'SYNTAX 0 (Zero)'],

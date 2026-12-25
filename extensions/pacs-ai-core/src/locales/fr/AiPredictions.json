@@ -122,7 +122,7 @@
   "Running…": "En cours…",
   "SYNTAX {{score}}": "SYNTAX {{score}}",
   "SYNTAX {{score}} ({{band}})": "SYNTAX {{score}} ({{band}})",
-  "SYNTAX {{units}}.{{tenths}}": "SYNTAX {{units}},{{tenths}}",
+  "SYNTAX {{units}}.{{tenths}} · screening call not given": "SYNTAX {{units}},{{tenths}} · dépistage : résultat non donné",
   "SYNTAX {{units}}.{{tenths}} · negative for SYNTAX ≥ 23": "SYNTAX {{units}},{{tenths}} · négatif pour un SYNTAX ≥ 23",
   "SYNTAX {{units}}.{{tenths}} · flagged for SYNTAX ≥ 23, to verify": "SYNTAX {{units}},{{tenths}} · signalé pour SYNTAX ≥ 23, à vérifier",
   "SYNTAX {{units}}.{{tenths}} · flagged for SYNTAX ≥ 33, to verify": "SYNTAX {{units}},{{tenths}} · signalé pour SYNTAX ≥ 33, à vérifier",
