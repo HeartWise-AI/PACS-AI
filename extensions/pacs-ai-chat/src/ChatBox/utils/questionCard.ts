@@ -148,10 +148,14 @@ function storedReplies(all: Message[], questionId: string): number {
  * its turn failed, or the backend has since refused a message because of the question.
  */
 export function repliedElsewhere(shown: Message[], stored: Message[], questionId: string): boolean {
+  // A reply stopped here is stored too, sometimes without a word that it was cut short.
+  const stopped = new Set(shown.map(message => message.stoppedQuestionId));
+  const replies = stored.filter(message => !stopped.has(message.id));
   const last = lastQuestion(stored);
   return (
     !!last &&
-    (last.id !== questionId || storedReplies(stored, questionId) > storedReplies(shown, questionId))
+    (last.id !== questionId ||
+      storedReplies(replies, questionId) > storedReplies(shown, questionId))
   );
 }
 

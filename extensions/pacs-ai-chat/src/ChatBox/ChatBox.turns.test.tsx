@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import orchestratorRepository from '@pacs-ai/extension-core/src/api/orchestratorRepository';
+import { clearAuthenticatedSession } from '@pacs-ai/extension-core/src/utils/authenticatedSession';
 import ChatBox from './ChatBox';
 import { chatBoxLocales, setTestLocale } from './testUtils/chatBoxTranslation';
 import { FakeWebSocket, installFakeWebSocket } from './testUtils/fakeWebSocket';
@@ -373,7 +374,7 @@ describe('a POST without an answer of the server', () => {
     expect(posts()).toHaveLength(1);
   });
 
-  it('shows the answer when the turn is done and no socket works', async () => {
+  it('shows the answer when the turn is done', async () => {
     repository.StartChatTurn.mockImplementationOnce(async ({ turnId }) => {
       stored['thread-1'] = [
         ...FIRST,
@@ -385,11 +386,9 @@ describe('a POST without an answer of the server', () => {
     turnIs('done');
     await openChat();
     await ask('Invented question');
-    await server('').drop(1006);
-    await pass(500);
-    await server('').drop(1006);
     expect(times('Invented answer')).toBe(1);
     expect(posts()).toHaveLength(1);
+    expect(FakeWebSocket.all).toHaveLength(0);
   });
 
   it('says that it checks, then offers to send the same turn again', async () => {
@@ -806,6 +805,555 @@ describe('leaving and coming back', () => {
     expect(repository.CancelChatTurn).not.toHaveBeenCalled();
     await ask('Question in the new chat');
     expect(posts()[1].threadId).toBe('new');
+  });
+});
+
+// The review of #739.
+describe('one turn, one owner', () => {
+  const deferred = <T,>() => {
+    let resolve: (value: T) => void = () => undefined;
+    let reject: (reason: unknown) => void = () => undefined;
+    const promise = new Promise<T>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    return { promise, resolve, reject };
+  };
+  const pick = async (title: string) => {
+    await press(EN.HistoryButton);
+    await act(async () => {
+      fireEvent.click(screen.getByText(title));
+    });
+    await pass();
+  };
+  const onlyTheOtherChat = () => {
+    expect(page()).toContain('Other chat');
+    expect(page()).not.toMatch(/Invented|Earlier/);
+    expect(FakeWebSocket.open).toHaveLength(0);
+    expect(jest.getTimerCount()).toBe(0);
+    expect(input().getAttribute('aria-disabled')).toBeNull();
+  };
+
+  // 1. The other chat is read and the request of this one ends in the same instant.
+  it.each([
+    ['the POST is refused, after the other chat is read', 'refuse', false],
+    ['the POST is refused, before the other chat is read', 'refuse', true],
+    ['the POST is answered', 'accept', false],
+    ['the answer comes from an older server', 'answer', false],
+    ['the POST is lost', 'lose', false],
+  ])('opens another chat as %s', async (_, what, first) => {
+    const post = deferred<any>();
+    repository.StartChatTurn.mockReturnValue(post.promise);
+    await openChat();
+    await ask('Invented question');
+    const history = deferred<any>();
+    const read = repository.GetChatThreadHistory.getMockImplementation()!;
+    const other = await read({ threadId: 'thread-2' });
+    repository.GetChatThreadHistory.mockReturnValueOnce(history.promise);
+    await pick('Second chat');
+    const end = () =>
+      ({
+        refuse: () => post.reject({ status: 422 }),
+        lose: () => post.reject(lost),
+        accept: () => post.resolve(state(turnOf(0), 'running')),
+        answer: () =>
+          post.resolve({
+            success: true,
+            data: { message: { role: 'assistant', content: 'Invented answer' } },
+          }),
+      })[what as 'refuse']();
+    await act(async () => {
+      if (first) {
+        end();
+      }
+      history.resolve(other);
+      if (!first) {
+        end();
+      }
+      // Whatever step of the opening the end falls on.
+      await jest.advanceTimersByTimeAsync(0);
+    });
+    await pass(60_000);
+    onlyTheOtherChat();
+  });
+
+  // Every step of the opening of the other chat, one microtask apart, in both orders.
+  it.each(
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].flatMap(n => [
+      ['the refusal', n, false],
+      ['the other chat', n, true],
+    ]) as [string, number, boolean][]
+  )('is not mixed up when %s comes %s steps earlier', async (_, n, chatFirst) => {
+    const post = deferred<any>();
+    repository.StartChatTurn.mockReturnValue(post.promise);
+    await openChat();
+    await ask('Invented question');
+    const history = deferred<any>();
+    const other = await repository.GetChatThreadHistory.getMockImplementation()!({
+      threadId: 'thread-2',
+    });
+    repository.GetChatThreadHistory.mockReturnValueOnce(history.promise);
+    await pick('Second chat');
+    const events = [() => history.resolve(other), () => post.reject({ status: 422 })];
+    await act(async () => {
+      (chatFirst ? events : events.reverse())[0]();
+      for (let i = 0; i < n; i++) {
+        await Promise.resolve();
+      }
+      events[1]();
+    });
+    await pass(60_000);
+    onlyTheOtherChat();
+  });
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])(
+    'does not send a refused question again from another chat (%s steps)',
+    async n => {
+      // Refused although nothing runs and no card is open: it is sent once more.
+      repository.StartChatTurn.mockRejectedValueOnce({
+        status: 409,
+        errorCode: 'chat_turn_in_progress',
+        code: 'question_pending',
+      });
+      repository.StartChatTurn.mockReturnValue(new Promise(() => undefined));
+      await openChat();
+      stored['thread-1'] = [FIRST[0], CARD, ['r', 'user', 'Skipped'], ['a', 'assistant', 'Said']];
+      const read = repository.GetChatThreadHistory.getMockImplementation()!;
+      const [mine, others] = [
+        await read({ threadId: 'thread-1' }),
+        await read({ threadId: 'thread-2' }),
+      ];
+      const [explained, history] = [deferred<any>(), deferred<any>()];
+      repository.GetChatThreadHistory.mockReturnValueOnce(explained.promise);
+      repository.GetChatThreadHistory.mockReturnValueOnce(history.promise);
+      await ask('Invented question');
+      await pick('Second chat');
+      await act(async () => {
+        explained.resolve(mine);
+        for (let i = 0; i < n; i++) {
+          await Promise.resolve();
+        }
+        history.resolve(others);
+      });
+      await pass(60_000);
+      onlyTheOtherChat();
+    }
+  );
+
+  it('opens another chat while the state of the turn is asked', async () => {
+    repository.StartChatTurn.mockRejectedValueOnce(lost);
+    const get = deferred<any>();
+    repository.GetChatTurn.mockReturnValue(get.promise);
+    await openChat();
+    await ask('Invented question');
+    await pick('Second chat');
+    get.resolve(state(turnOf(0), 'done'));
+    await pass(60_000);
+    onlyTheOtherChat();
+  });
+
+  it('opens another chat while the socket opens', async () => {
+    await openChat();
+    await ask('Invented question');
+    const { last } = FakeWebSocket;
+    await pick('Second chat');
+    act(() => last.accept());
+    await server(turnOf(0), last).done(1, 'Invented answer');
+    await server(turnOf(0), last).drop(1006);
+    await pass(60_000);
+    onlyTheOtherChat();
+  });
+
+  it('opens another chat while the turn is polled', async () => {
+    await openChat();
+    await ask('Invented question');
+    await server(turnOf(0)).drop(1000);
+    const get = deferred<any>();
+    repository.GetChatTurn.mockReturnValue(get.promise);
+    await pass(3000);
+    await pick('Second chat');
+    get.resolve(state(turnOf(0), 'done'));
+    await pass(60_000);
+    onlyTheOtherChat();
+  });
+
+  it('sends nothing for a card reply whose chat was left', async () => {
+    stored['thread-1'] = [FIRST[0], CARD];
+    await openChat();
+    const read = repository.GetChatThreadHistory.getMockImplementation()!;
+    const [before, other] = [deferred<any>(), deferred<any>()];
+    repository.GetChatThreadHistory.mockReturnValueOnce(before.promise);
+    await press(EN.QuestionSkip);
+    repository.GetChatThreadHistory.mockReturnValueOnce(other.promise);
+    await pick('Second chat');
+    const [first, second] = [
+      await read({ threadId: 'thread-1' }),
+      await read({ threadId: 'thread-2' }),
+    ];
+    await act(async () => {
+      other.resolve(second);
+      before.resolve(first);
+    });
+    await pass(60_000);
+    expect(repository.StartChatTurn).not.toHaveBeenCalled();
+    onlyTheOtherChat();
+  });
+
+  // 2
+  it('shows a stored answer although every socket closes with 1012', async () => {
+    await openChat();
+    await ask('Invented question');
+    const id = turnOf(0);
+    stored['thread-1'] = [
+      ...FIRST,
+      [`q-${id}`, 'user', 'Invented question'],
+      [`a-${id}`, 'assistant', 'Invented answer'],
+    ];
+    turnIs('done');
+    await server(id).drop(1012);
+    await pass(1000);
+    expect(times('Invented answer')).toBe(1);
+    expect(FakeWebSocket.all).toHaveLength(1);
+  });
+
+  it('ends the wait 9 minutes after the question, whatever answers', async () => {
+    await openChat();
+    await ask('Invented question');
+    for (let i = 0; i < 600; i++) {
+      if (FakeWebSocket.open.length) {
+        await server(turnOf(0)).drop(1012);
+      }
+      await pass(1000);
+    }
+    expect(page()).toContain(EN.AnswerUnknown);
+    expect(jest.getTimerCount()).toBe(0);
+    await press(EN.RetryQuestion);
+    expect(turnOf(1)).toBe(turnOf(0));
+  });
+
+  // 3
+  it('4403: a request finds the new policies to accept, and the turn is kept', async () => {
+    await openChat();
+    await ask('Invented question');
+    repository.GetChatTurn.mockRejectedValue({
+      status: 403,
+      errorCode: 'POLICY_ACCEPTANCE_REQUIRED',
+    });
+    await server(turnOf(0)).drop(4403);
+    expect(repository.GetChatTurn).toHaveBeenCalledTimes(1);
+    expect(page()).not.toContain(EN.ChatErrorConversation);
+    expect(JSON.stringify({ ...window.sessionStorage })).toContain(turnOf(0));
+  });
+
+  // 4
+  it('4429 twice: asks for the state instead of more sockets', async () => {
+    await openChat();
+    await ask('Invented question');
+    const id = turnOf(0);
+    stored['thread-1'] = [
+      ...FIRST,
+      [`q-${id}`, 'user', 'Invented question'],
+      [`a-${id}`, 'assistant', 'Invented answer'],
+    ];
+    await server(id).drop(4429);
+    await pass(500);
+    await server(id).drop(4429);
+    await pass(1000);
+    turnIs('done');
+    await pass(3000);
+    expect(times('Invented answer')).toBe(1);
+    expect(FakeWebSocket.all).toHaveLength(2);
+  });
+
+  describe('found again after a reload', () => {
+    const reload = async (before: Stored[] = FIRST, questionStored = true) => {
+      stored['thread-1'] = before;
+      const view = await openChat();
+      await ask('Invented question');
+      const id = turnOf(0);
+      if (questionStored) {
+        stored['thread-1'] = [...before, [`q-${id}`, 'user', 'Invented question']];
+      }
+      view.unmount();
+      return id;
+    };
+    const thinking = () => page().includes(EN.Thinking);
+
+    // 5A
+    it.each([
+      ['the case has ended', { status: 409 }, 'ChatErrorCaseEnded'],
+      ['it is refused', { status: 403 }, 'ChatErrorConversation'],
+      ['the session has ended', { status: 401 }, 'ChatErrorSignedOut'],
+      ['the server has no turns', { status: 404 }, 'AnswerUnknown'],
+    ])('says once that %s, and waits no more', async (_, failure, key) => {
+      await reload();
+      repository.GetChatTurn.mockRejectedValue(failure);
+      await openChat();
+      await pass(5000);
+      inOrder('Invented question', EN[key]);
+      expect(times(EN[key])).toBe(1);
+      expect(thinking()).toBe(false);
+      expect(repository.GetChatProgress).not.toHaveBeenCalled();
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    // 5B
+    it('keeps the answer of the socket when the question was read too early', async () => {
+      const id = await reload(FIRST, false);
+      await openChat();
+      act(() => FakeWebSocket.last.accept());
+      stored['thread-1'] = [...FIRST, [`q-${id}`, 'user', 'Invented question']];
+      await server(id).done(1, 'Invented answer');
+      await pass(10_000);
+      expect(times('Invented answer')).toBe(1);
+      expect(times('Invented question')).toBe(1);
+      inOrder('Earlier answer', 'Invented question', 'Invented answer');
+    });
+
+    it('keeps the answer when the first reading of the chat failed', async () => {
+      const id = await reload(FIRST, false);
+      const read = repository.GetChatThreadHistory.getMockImplementation()!;
+      let reads = 0;
+      repository.GetChatThreadHistory.mockImplementation(async request => {
+        reads += 1;
+        if (reads === 2) {
+          throw { status: 502 };
+        }
+        return read(request);
+      });
+      await openChat();
+      stored['thread-1'] = [...FIRST, [`q-${id}`, 'user', 'Invented question']];
+      act(() => FakeWebSocket.last.accept());
+      await server(id).done(1, 'Invented answer');
+      await pass(10_000);
+      expect(times('Invented answer')).toBe(1);
+      inOrder('Earlier answer', 'Invented question', 'Invented answer');
+    });
+
+    // 5C
+    it('does not put its steps under an older question without an answer', async () => {
+      await reload([...FIRST, ['q1', 'user', 'Older question']], false);
+      repository.GetChatTurn.mockReturnValue(new Promise(() => undefined));
+      await openChat();
+      expect(page()).toContain('Older question');
+      expect(thinking()).toBe(false);
+    });
+  });
+
+  // 6
+  it('offers "Try again" once the card that held the question up is answered', async () => {
+    repository.StartChatTurn.mockRejectedValueOnce({
+      status: 409,
+      errorCode: 'chat_turn_in_progress',
+      code: 'question_pending',
+    });
+    await openChat();
+    stored['thread-1'] = [FIRST[0], CARD];
+    await ask('Invented question');
+    expect(button(EN.RetryQuestion)).toBeNull();
+    await press(EN.QuestionSkip);
+    act(() => FakeWebSocket.last.accept());
+    await server(turnOf(1)).done(1, 'Answer to the skip');
+    expect(button(EN.RetryQuestion)).toBeTruthy();
+    await press(EN.RetryQuestion);
+    expect(posts()[2].message).toBe('Invented question');
+  });
+
+  // 7
+  it.each([
+    [4409, { status: 409 }, 'ChatErrorCaseEnded'],
+    [4403, { status: 403 }, 'ChatErrorConversation'],
+    [4401, { status: 401 }, 'ChatErrorSignedOut'],
+  ])('%s while another question is answered: says it at once', async (code, failure, key) => {
+    repository.StartChatTurn.mockRejectedValueOnce({
+      status: 409,
+      errorCode: 'chat_turn_in_progress',
+      code: 'turn_running',
+      runningTurnId: OTHER_TURN,
+    });
+    await openChat();
+    await ask('Invented question');
+    repository.GetChatTurn.mockRejectedValue(failure);
+    repository.GetChatProgress.mockRejectedValue(failure);
+    repository.GetChatThreadHistory.mockRejectedValue(failure);
+    await server(OTHER_TURN).drop(code);
+    await pass(1000);
+    expect(page()).toContain(EN[key]);
+    expect(page()).not.toContain(EN.MessageNotSentBusy);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('does not wait 9 minutes for another question nobody can tell about', async () => {
+    repository.StartChatTurn.mockRejectedValueOnce({
+      status: 409,
+      errorCode: 'chat_turn_in_progress',
+      code: 'turn_running',
+    });
+    repository.GetChatProgress.mockRejectedValue({ status: 503 });
+    await openChat();
+    stored['thread-1'] = [...FIRST, ['q5', 'user', 'Question of the other tab']];
+    await ask('Invented question');
+    await pass(30_000);
+    expect(page()).toContain(EN.MessageNotSentBusy);
+  });
+
+  // 8
+  it.each([
+    ['nothing', []],
+    ['the cut', [['cut', 'assistant', 'This answer was interrupted before it finished.']]],
+  ] as [string, Stored[]][])('stops a polled turn that stored %s', async (_, end) => {
+    await openChat();
+    await ask('Invented question');
+    const id = turnOf(0);
+    await server(id).drop(1000);
+    stored['thread-1'] = [...FIRST, [`q-${id}`, 'user', 'Invented question'], ...end];
+    turnIs('done');
+    await press(EN.ChatInputStop);
+    await pass(3000);
+    expect(page()).toContain(EN.AnswerStopped);
+    expect(button(EN.RetryQuestion)).toBeNull();
+    expect(window.sessionStorage).toHaveLength(0);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('shows the answer that was complete before Stop', async () => {
+    await openChat();
+    await ask('Invented question');
+    const id = turnOf(0);
+    await server(id).drop(1000);
+    stored['thread-1'] = [
+      ...FIRST,
+      [`q-${id}`, 'user', 'Invented question'],
+      [`a-${id}`, 'assistant', 'Invented answer'],
+    ];
+    turnIs('done');
+    await press(EN.ChatInputStop);
+    await pass(3000);
+    expect(times('Invented answer')).toBe(1);
+    expect(page()).not.toContain(EN.AnswerStopped);
+  });
+
+  it('takes a reply on the card whose first reply was stopped', async () => {
+    stored['thread-1'] = [FIRST[0], CARD];
+    await openChat();
+    await press(EN.QuestionSkip);
+    const id = turnOf(0);
+    const turn = server(id);
+    turn.accept();
+    stored['thread-1'] = [FIRST[0], CARD, [`q-${id}`, 'user', 'Skipped']];
+    await press(EN.ChatInputStop);
+    await turn.emit({ type: 'done', seq: 1, stored: true, cancelled: true });
+    await press(EN.QuestionSkip);
+    expect(posts()).toHaveLength(2);
+    expect(page()).not.toContain(EN.AnswerStillWriting);
+  });
+
+  // 9
+  it('forgets the turns of a session that ends', async () => {
+    await openChat();
+    await ask('Invented question');
+    expect(window.sessionStorage).toHaveLength(1);
+    act(() => clearAuthenticatedSession());
+    expect(JSON.stringify({ ...window.sessionStorage })).not.toContain('pacsAiChat');
+  });
+
+  // 10
+  it('says that the case has ended when the question is refused for it', async () => {
+    repository.StartChatTurn.mockRejectedValueOnce({ status: 409 });
+    await openChat();
+    await ask('Invented question');
+    expect(page()).toContain(EN.ChatErrorCaseEnded);
+    expect(button(EN.RetryQuestion)).toBeNull();
+  });
+
+  // 11
+  it('4404: a failed look is not an answer', async () => {
+    await openChat();
+    await ask('Invented question');
+    repository.GetChatTurn.mockRejectedValueOnce({ status: 502 });
+    await server(turnOf(0)).drop(4404);
+    expect(page()).not.toContain(EN.ChatErrorConversation);
+    await pass(1000);
+    const turn = server(turnOf(0));
+    turn.accept();
+    await turn.done(1, 'Invented answer');
+    expect(times('Invented answer')).toBe(1);
+  });
+
+  // 12
+  it('sends one question for a double click', async () => {
+    stored['thread-1'] = [FIRST[0], CARD];
+    await openChat();
+    const skip = button(EN.QuestionSkip);
+    await act(async () => {
+      fireEvent.click(skip);
+      fireEvent.click(skip);
+    });
+    await pass();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('sends one question for a double click on "Try again"', async () => {
+    await openChat();
+    await ask('Invented question');
+    const turn = server(turnOf(0));
+    turn.accept();
+    await turn.emit({ type: 'error', seq: 1, status: 500, detail: 'Invented', retryable: true });
+    const again = button(EN.RetryQuestion);
+    await act(async () => {
+      fireEvent.click(again);
+      fireEvent.click(again);
+    });
+    await pass();
+    expect(posts()).toHaveLength(2);
+  });
+
+  it('shows in two tabs each answer once, in the order of the server', async () => {
+    const first = render(<Host />);
+    await pass();
+    const within = (view: { container: HTMLElement }) => ({
+      ask: async (value: string) => {
+        const field = view.container.querySelector('[data-cy="chat-input"]') as HTMLElement;
+        fireEvent.change(field, { target: { value } });
+        await act(async () => {
+          fireEvent.keyDown(field, { key: 'Enter' });
+        });
+        await pass();
+      },
+      count: (text: string) => (view.container.textContent as string).split(text).length - 1,
+      at: (text: string) => (view.container.textContent as string).indexOf(text),
+    });
+    const one = within(first);
+    await one.ask('Same question');
+    const id = turnOf(0);
+    const socketOne = FakeWebSocket.last;
+    act(() => socketOne.accept());
+
+    window.sessionStorage.clear(); // each tab has its own
+    const two = within(render(<Host />));
+    await pass();
+    repository.StartChatTurn.mockRejectedValueOnce({
+      status: 409,
+      errorCode: 'chat_turn_in_progress',
+      code: 'turn_running',
+      runningTurnId: id,
+    });
+    await two.ask('Same question');
+    const socketTwo = FakeWebSocket.last;
+    expect(socketTwo).not.toBe(socketOne);
+    act(() => socketTwo.accept());
+    stored['thread-1'] = [
+      ...FIRST,
+      [`q-${id}`, 'user', 'Same question'],
+      [`a-${id}`, 'assistant', 'Invented answer'],
+    ];
+    await server(id, socketOne).done(1, 'Invented answer');
+    await server(id, socketTwo).done(1, 'Invented answer');
+    expect(one.count('Invented answer')).toBe(1);
+    expect(one.count('Same question')).toBe(1);
+    expect(two.count('Invented answer')).toBe(1);
+    expect(two.count('Same question')).toBe(2);
+    expect(two.at('Invented answer')).toBeLessThan(two.at(EN.MessageNotSentBusy));
   });
 });
 

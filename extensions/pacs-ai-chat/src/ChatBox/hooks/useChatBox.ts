@@ -15,7 +15,8 @@ import { forgetTurn, newTurnId, pendingTurn } from '../utils/pendingTurn';
 import { readStoredChat, readTurn } from '../utils/storedChat';
 import type { RestoredChat } from '../utils/storedChat';
 import { useChatTurn } from './useChatTurn';
-import type { SentTurn } from './useChatTurn';
+import { newTurnScope, within } from '../utils/turnScope';
+import type { TurnScope } from '../utils/turnScope';
 
 export type { RestoredChat } from '../utils/storedChat';
 
@@ -111,7 +112,8 @@ async function explainRefusal(threadId: string): Promise<Refusal> {
 }
 
 /** Sends a message. A refusal (409) is thrown with its reason, see Refusal. */
-async function postMessage<T>(threadId: string, send: () => Promise<T>, current: () => boolean) {
+async function postMessage<T>(threadId: string, send: () => Promise<T>, scope: TurnScope) {
+  const { current } = scope;
   const attempt = () =>
     send().then(
       response => ({ response, refused: null }),
@@ -139,6 +141,14 @@ async function postMessage<T>(threadId: string, send: () => Promise<T>, current:
   const running = await turnRunning(threadId);
   throw { ...second.refused, ...refusal, questionWaiting: running === false };
 }
+
+/** For a message whose chat was left: its answer is in its own thread. */
+const superseded = (threadId: string): SendMessageResponse => ({
+  content: '',
+  role: 'assistant',
+  thread_id: threadId,
+  superseded: true,
+});
 
 // A restored chat whose last message has no answer: its turn may still run in the chat
 // backend (page reloaded meanwhile). GET .../chat/progress tells, and says "done" for 15 s
@@ -172,14 +182,14 @@ export interface UnansweredQuestion {
   phase: 'waiting' | 'checking' | 'expired';
   // The stored chat could not be read: whether the answer came is not known.
   unreadable?: boolean;
-  // Its turn was sent from this tab and is followed (useChatTurn).
-  turnId?: string;
 }
 
 /** A turn of this tab found again when its thread was restored. */
 interface ResumedTurn {
   threadId: string;
   turnId: string;
+  // Not known when the page was reloaded before the server had the question.
+  questionId?: string;
   messages: Message[];
 }
 
@@ -242,6 +252,8 @@ interface UseChatBoxReturn {
   retryUnanswered: () => Promise<boolean>;
   // A question sent before a reload, or before another chat was opened, is being followed.
   resuming: boolean;
+  // The message in flight, null when there is none. Set as soon as it is sent.
+  turnInFlight: () => TurnScope | null;
   // Questions sent as turns (chat.streaming), see useChatTurn.
   turnNotice: string | null;
   canStop: boolean;
@@ -282,7 +294,13 @@ export function useChatBox(
   // The answer to an unanswered question of the restored chat has been stored.
   onAnswer?: (question: Message, answer: Message) => void,
   // The turn of an earlier question has ended. The question is null when it is not stored.
-  onTurnEnd?: (question: Message | null, end: SendMessageResponse, threadId: string) => void
+  // `chat` is then the stored chat, when it has to be shown first.
+  onTurnEnd?: (
+    question: Message | null,
+    end: SendMessageResponse,
+    threadId: string,
+    chat?: RestoredChat | null
+  ) => void
 ): UseChatBoxReturn {
   const [threadId, setThreadId] = useState<string | null>(null);
   const [threadCreationPending, setThreadCreationPending] = useState(false);
@@ -324,9 +342,9 @@ export function useChatBox(
   const onTurnEndRef = useRef(onTurnEnd);
   onTurnEndRef.current = onTurnEnd;
   const [resumed, setResumed] = useState<ResumedTurn | null>(null);
-  // Bumped by every message sent and by every chat change (New chat, a thread
-  // opened): the answer of an older message no longer updates the chat box.
-  const turnSeq = useRef(0);
+  // The latest message sent or followed. Replaced by the next one and cancelled by every chat
+  // change (New chat, a thread opened): from then on its answer updates nothing here.
+  const latestTurn = useRef<{ scope: TurnScope; cancel: () => void; over: boolean } | null>(null);
 
   const stopProgressPolling = useCallback(() => {
     if (progressTimer.current !== null) {
@@ -393,34 +411,46 @@ export function useChatBox(
   );
 
   const turns = useChatTurn(setProgress, startProgressPolling, stopProgressPolling);
-  const {
-    leave: leaveTurn,
-    begin: beginTurn,
-    send: sendTurn,
-    follow: followOwnTurn,
-    outcome: turnOutcome,
-    finish: finishTurn,
-    waitForOther,
-  } = turns;
+  const { follow: followTurn, outcome: turnOutcome, waitForOther, clear: clearTurn } = turns;
+
+  const enterTurn = useCallback((turnThreadId: string, turnId: string): TurnScope => {
+    latestTurn.current?.cancel();
+    const { scope, cancel } = newTurnScope(turnThreadId, turnId);
+    latestTurn.current = { scope, cancel, over: false };
+    return scope;
+  }, []);
+
+  /** The message is over; the chat box is free for the next one. */
+  const endTurn = useCallback(
+    (scope: TurnScope) => {
+      if (latestTurn.current?.scope === scope && scope.current()) {
+        latestTurn.current.over = true;
+        clearTurn();
+        stopProgressPolling();
+        setProgress(null);
+      }
+    },
+    [clearTurn, stopProgressPolling]
+  );
 
   // The message in flight (if any) no longer belongs to the chat on screen: it
   // finishes into its own thread, and the input is free for the new chat.
   const releaseTurn = useCallback(() => {
-    turnSeq.current += 1;
-    if (progressTimer.current !== null) {
-      clearInterval(progressTimer.current);
-      progressTimer.current = null;
-    }
+    latestTurn.current?.cancel();
+    latestTurn.current = null;
+    clearTurn();
+    stopProgressPolling();
     setProgress(null);
     setIsProcessing(false);
     setIsLoading(false);
-  }, []);
+  }, [clearTurn, stopProgressPolling]);
 
   // Stop polling when the chat unmounts.
   useEffect(() => {
     isMounted.current = true;
     return () => {
       isMounted.current = false;
+      latestTurn.current?.cancel();
       stopProgressPolling();
       clearThreadRetry();
     };
@@ -584,18 +614,20 @@ export function useChatBox(
         if (pending && answered) {
           forgetTurn(storedThreadId, pending.turnId);
         }
-        const turnId = answered ? undefined : pending?.turnId;
-        leaveTurn();
-        setResumed(turnId ? { threadId: storedThreadId, turnId, messages } : null);
+        // In one step: a message of the chat left behind must not find it half replaced.
+        releaseTurn();
+        setResumed(
+          pending && !answered ? { threadId: storedThreadId, ...pending, messages } : null
+        );
         onRestoreRef.current?.({ messages, feedback: historyToFeedback(response.data) });
         const last = messages[messages.length - 1];
         setUnanswered(
-          last?.sender === 'user'
+          // An older question is not the one that is followed.
+          last?.sender === 'user' && (!pending || answered || last.id === pending.questionId)
             ? {
                 threadId: storedThreadId,
                 question: last,
                 phase: 'waiting',
-                ...(turnId && { turnId }),
               }
             : null
         );
@@ -612,7 +644,7 @@ export function useChatBox(
         }
       }
     },
-    [leaveTurn]
+    [releaseTurn]
   );
 
   // Opens a stored thread picked in the history. If it cannot be opened while no
@@ -622,7 +654,6 @@ export function useChatBox(
       const token = ++chatSeq.current;
       const opened = await loadThread(storedThreadId, token);
       if (opened) {
-        releaseTurn();
         rememberLastThread(getOpenStudy?.()?.studyInstanceUID, storedThreadId);
       }
       if (!opened && isMounted.current && token === chatSeq.current && !threadIdRef.current) {
@@ -631,51 +662,36 @@ export function useChatBox(
       }
       return opened;
     },
-    [loadThread, releaseTurn, getOpenStudy]
+    [loadThread, getOpenStudy]
   );
 
   // A question sent as a turn: it goes on in the server whatever happens to the connection.
   const askAsTurn = useCallback(
     async (
-      request: Parameters<typeof orchestratorRepository.CreateMessage>[0],
-      turnId: string,
-      current: () => boolean
+      scope: TurnScope,
+      request: Parameters<typeof orchestratorRepository.CreateMessage>[0]
     ): Promise<SendMessageResponse> => {
-      const { threadId: turnThreadId } = request;
-      const own = beginTurn(turnThreadId, turnId);
-      try {
-        const sent: SentTurn | null = await postMessage(
-          turnThreadId,
-          () => sendTurn(own, request),
-          current
-        ).catch(refusal => {
-          forgetTurn(turnThreadId, turnId);
-          throw { ...refusal, turnId };
-        });
-        let result: SendMessageResponse | null = null;
-        if (sent && 'answer' in sent) {
-          forgetTurn(turnThreadId, turnId);
-          result = toSendMessageResponse(sent.answer);
-        } else if (sent && 'busyWith' in sent) {
-          const storedChat = await waitForOther(own, sent.busyWith);
-          result = {
-            content: '',
-            role: 'assistant',
-            thread_id: turnThreadId,
-            ...(storedChat ? { storedChat } : {}),
-            noAnswer: { text: 'MessageNotSentBusy', turnId },
-          };
-        } else if (sent && 'received' in sent && current()) {
-          result = await turnOutcome(own, await followOwnTurn(own, sent));
-        }
-        return result && current() && !own.signal.aborted
-          ? result
-          : { content: '', role: 'assistant', thread_id: turnThreadId, superseded: true };
-      } finally {
-        finishTurn(own);
+      const { threadId: turnThreadId, turnId } = scope;
+      const end = await postMessage(
+        turnThreadId,
+        async () => {
+          const sent = await followTurn(scope, { request });
+          if (sent.refusal && sent.refusal.code !== 'turn_running') {
+            throw sent.refusal;
+          }
+          return sent;
+        },
+        scope
+      ).catch(refusal => {
+        forgetTurn(turnThreadId, turnId);
+        throw { ...refusal, turnId };
+      });
+      if (!end || !scope.current()) {
+        return superseded(turnThreadId);
       }
+      return end.refusal ? waitForOther(scope, end.refusal.runningTurnId) : turnOutcome(scope, end);
     },
-    [beginTurn, sendTurn, waitForOther, turnOutcome, followOwnTurn, finishTurn]
+    [followTurn, waitForOther, turnOutcome]
   );
 
   // Function to send a message to the backend
@@ -689,9 +705,9 @@ export function useChatBox(
       shown: Message[] = [],
       turnId?: string
     ): Promise<SendMessageResponse> => {
-      const turn = ++turnSeq.current;
+      const scope = enterTurn(currentThreadId, turnId ?? newTurnId());
       // Still the chat on screen: not replaced by New chat or another thread, not unmounted.
-      const current = () => isMounted.current && turn === turnSeq.current;
+      const { current } = scope;
       rememberLastThread(getOpenStudy?.()?.studyInstanceUID, currentThreadId);
       try {
         setIsLoading(true);
@@ -706,7 +722,7 @@ export function useChatBox(
         if (questionAnswer && !turnId) {
           const storedChat = await readStoredChat(currentThreadId);
           if (!current()) {
-            return { content: '', role: 'assistant', thread_id: currentThreadId, superseded: true };
+            return superseded(currentThreadId);
           }
           if (
             storedChat &&
@@ -730,16 +746,17 @@ export function useChatBox(
           },
         };
         if (streaming) {
-          return await askAsTurn(request, turnId ?? newTurnId(), current);
+          const result = await askAsTurn(scope, request);
+          return current() ? result : superseded(currentThreadId);
         }
         const response = await postMessage(
           currentThreadId,
           () => orchestratorRepository.CreateMessage(request),
-          current
+          scope
         );
 
         if (!current()) {
-          return { content: '', role: 'assistant', thread_id: currentThreadId, superseded: true };
+          return superseded(currentThreadId);
         }
         if (response.success) {
           return toSendMessageResponse(response.data);
@@ -748,20 +765,19 @@ export function useChatBox(
         }
       } catch (error) {
         if (!current()) {
-          return { content: '', role: 'assistant', thread_id: currentThreadId, superseded: true };
+          return superseded(currentThreadId);
         }
         throw error;
       } finally {
         // An older message ending must not stop the polling or free the input of the current one.
         if (current()) {
-          stopProgressPolling();
-          setProgress(null);
+          endTurn(scope);
           setIsLoading(false);
           setIsProcessing(false);
         }
       }
     },
-    [getOpenStudy, askAsTurn, startProgressPolling, stopProgressPolling]
+    [getOpenStudy, askAsTurn, enterTurn, endTurn, startProgressPolling]
   );
 
   // Function to upload DICOM payload
@@ -934,57 +950,59 @@ export function useChatBox(
       return undefined;
     }
     const { threadId: turnThreadId, turnId, messages } = resumed;
-    const own = beginTurn(turnThreadId, turnId);
-    const { signal } = own;
-    let question: Message | null = null;
+    const scope = enterTurn(turnThreadId, turnId);
+    let { questionId } = resumed;
+    const find = (id?: string, among = messages) => among.find(message => message.id === id);
+    let question = find(questionId) ?? null;
     // The chat may have been read before the question was stored in it.
-    const findQuestion = async (questionId?: string) => {
-      let known = messages;
-      if (!known.some(message => message.id === questionId)) {
-        const chat = await readStoredChat(turnThreadId);
-        if (signal.aborted || !chat) {
-          return;
-        }
-        onRestoreRef.current?.(chat);
-        known = chat.messages;
-      }
-      question = known.find(message => message.id === questionId) ?? null;
-      setUnanswered(
-        question && !answerTo(known, question.id)
-          ? { threadId: turnThreadId, question, phase: 'waiting', turnId }
-          : null
-      );
-    };
-    (async () => {
-      let found: Promise<void> | undefined;
-      const end = await followOwnTurn(own, {
-        received: false,
-        patient: true,
-        onQuestion: id => (found = found ?? findQuestion(id)),
-      });
-      await found;
-      const result = signal.aborted ? null : await turnOutcome(own, end);
-      if (!result || signal.aborted) {
+    const findQuestion = async () => {
+      const chat = question ? null : await within(readStoredChat(turnThreadId), null, scope);
+      const found = question ?? find(questionId, chat?.messages);
+      if (!scope.current() || !found) {
         return;
       }
-      const last = messages[messages.length - 1];
-      const other = !question && last?.sender === 'user' ? last : null;
-      const chat = question || result.noAnswer ? null : await readStoredChat(turnThreadId);
-      if (signal.aborted) {
-        return;
-      }
-      setUnanswered(
-        other && !chat ? { threadId: turnThreadId, question: other, phase: 'waiting' } : null
-      );
-      setResumed(null);
       if (chat) {
         onRestoreRef.current?.(chat);
-      } else {
-        onTurnEndRef.current?.(question, result, turnThreadId);
       }
+      question = found;
+      setUnanswered({ threadId: turnThreadId, question, phase: 'waiting' });
+    };
+    (async () => {
+      let looking: Promise<void> | undefined;
+      const end = await followTurn(scope, {
+        patient: true,
+        onQuestion: id => {
+          questionId = id ?? questionId;
+          looking = looking ?? findQuestion();
+        },
+      });
+      await looking;
+      const result = scope.current() ? await turnOutcome(scope, end) : null;
+      // An answer whose question is not shown: the stored chat has it by now, if it can be read.
+      const chat =
+        !result || question || result.noAnswer
+          ? null
+          : await within(readStoredChat(turnThreadId), null, scope);
+      if (!result || !scope.current()) {
+        return;
+      }
+      const id = questionId ?? end.questionId;
+      endTurn(scope);
+      setUnanswered(null);
+      setResumed(null);
+      onTurnEndRef.current?.(
+        question ?? find(id, chat?.messages) ?? null,
+        result,
+        turnThreadId,
+        chat
+      );
     })();
-    return () => finishTurn(own);
-  }, [resumed, beginTurn, followOwnTurn, turnOutcome, finishTurn]);
+    return () => {
+      if (latestTurn.current?.scope === scope) {
+        latestTurn.current.cancel();
+      }
+    };
+  }, [resumed, enterTurn, endTurn, followTurn, turnOutcome]);
 
   // Follows the turn of the unanswered question until its answer is stored. Paused while
   // a new message is in flight or the chat is closed; ended by New chat or another thread.
@@ -992,8 +1010,8 @@ export function useChatBox(
     if (
       !isOpen ||
       isProcessing ||
+      resumed ||
       unanswered?.phase !== 'waiting' ||
-      unanswered.turnId ||
       unanswered.threadId !== threadId
     ) {
       return undefined;
@@ -1067,7 +1085,12 @@ export function useChatBox(
       // The steps shown were those of this turn.
       setProgress(null);
     };
-  }, [isOpen, isProcessing, unanswered, threadId, showStoredAnswer]);
+  }, [isOpen, isProcessing, resumed, unanswered, threadId, showStoredAnswer]);
+
+  const turnInFlight = useCallback(
+    () => (latestTurn.current?.over === false ? latestTurn.current.scope : null),
+    []
+  );
 
   const retryUnanswered = useCallback(async () => {
     const target = unansweredRef.current;
@@ -1127,7 +1150,6 @@ export function useChatBox(
   const resetThread = useCallback(() => {
     chatSeq.current += 1;
     releaseTurn();
-    leaveTurn();
     setUnanswered(null);
     setResumed(null);
     clearThreadRetry();
@@ -1137,7 +1159,7 @@ export function useChatBox(
     setHistoryLoading(false);
     setThreadId(null);
     setThreadCreationPending(false);
-  }, [releaseTurn, leaveTurn, clearThreadRetry]);
+  }, [releaseTurn, clearThreadRetry]);
 
   return {
     threadId,
@@ -1162,6 +1184,7 @@ export function useChatBox(
     unanswered,
     retryUnanswered,
     resuming: !!resumed,
+    turnInFlight,
     turnNotice: turns.notice,
     canStop: turns.canStop,
     stopTurn: turns.stopTurn,

@@ -1,3 +1,5 @@
+import { onAuthenticatedSessionCleared } from '@pacs-ai/extension-core/src/utils/authenticatedSession';
+
 /**
  * The question of this tab that is being answered in a thread, so that a reload, or coming
  * back to the thread, goes on following it. Ids only: never the question.
@@ -10,9 +12,22 @@ export interface PendingTurn {
 
 const KEY = 'pacsAiChat.turn.';
 
-export function rememberTurn(threadId: string, turn: PendingTurn): void {
+// The next user of this tab has nothing to do with them.
+onAuthenticatedSessionCleared(() => {
   try {
-    window.sessionStorage.setItem(KEY + threadId, JSON.stringify(turn));
+    Object.keys(window.sessionStorage)
+      .filter(key => key.startsWith(KEY))
+      .forEach(key => window.sessionStorage.removeItem(key));
+  } catch {
+    // Nothing was stored.
+  }
+});
+
+export function rememberTurn(threadId: string, { turnId, questionId }: PendingTurn): void {
+  try {
+    const known = pendingTurn(threadId);
+    const id = questionId ?? (known?.turnId === turnId ? known.questionId : undefined);
+    window.sessionStorage.setItem(KEY + threadId, JSON.stringify({ turnId, questionId: id }));
   } catch {
     // Storage blocked: the stored conversation is looked at after a reload.
   }

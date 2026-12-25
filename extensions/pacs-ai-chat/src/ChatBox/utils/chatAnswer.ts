@@ -15,6 +15,8 @@ export interface UnansweredTurn {
   turnId?: string;
   // The server may have the question.
   mayBeStored?: boolean;
+  // Id of the stored question, when it is known.
+  questionId?: string;
 }
 
 export interface SendMessageResponse {

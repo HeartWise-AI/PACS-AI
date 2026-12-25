@@ -30,6 +30,7 @@ import { ReportCard } from './components/ReportCard';
 
 // Styles & Types
 import { chatBoxStyles } from './ChatBox.styles';
+import type { TurnScope } from './utils/turnScope';
 import { isolateChatKeyEvent } from './utils/keyboardIsolation';
 import type { ChatBoxProps, Message, ModalityData } from './types';
 
@@ -66,7 +67,7 @@ function answerMessage(
 
 /** The message shown for a turn without an answer. Without its question, it cannot be sent again. */
 function noAnswerMessage(
-  { text, stopped, final, turnId, mayBeStored }: UnansweredTurn,
+  { text, stopped, final, turnId, mayBeStored, questionId }: UnansweredTurn,
   t: (key: string) => string,
   question?: string,
   mark?: QuestionAnswer
@@ -76,7 +77,7 @@ function noAnswerMessage(
     text: t(text),
     sender: 'assistant',
     timestamp: new Date(),
-    ...(stopped ? { stopped } : { status: 'error' as const }),
+    ...(stopped ? { stopped, stoppedQuestionId: questionId } : { status: 'error' as const }),
     ...(question && !stopped && !final
       ? { retryText: question, retryAnswer: mark, retryTurnId: turnId, replyStored: mayBeStored }
       : {}),
@@ -86,6 +87,9 @@ function noAnswerMessage(
 /** The chat without a failed message and the question above it. */
 function withoutQuestionOf(messages: Message[], failed: Message): Message[] {
   const at = messages.findIndex(message => message.id === failed.id);
+  if (at < 0) {
+    return messages;
+  }
   const question = messages
     .slice(0, at)
     .filter(message => !message.reportId)
@@ -113,8 +117,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   // A stored thread restored (latest of the study on open, or picked in the history):
   // its messages replace the chat box content and its thumbs show as selected.
   const restoreFeedback = useRef<(entries: RestoredChat['feedback']) => void>(() => {});
+  // The latest messages, also those set since the last render.
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const handleRestore = useCallback(
     ({ messages: restored, feedback }: RestoredChat) => {
+      messagesRef.current = restored;
       onMessagesChange(restored);
       restoreFeedback.current(feedback);
     },
@@ -122,8 +130,6 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   );
 
   // An answer stored after the chat was restored goes right after its question.
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
   const [lateAnswerId, setLateAnswerId] = useState<string | null>(null);
   const handleAnswer = useCallback(
     (question: Message, answer: Message) => {
@@ -143,7 +149,15 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   );
   // A question sent as a turn before the chat was restored has ended.
   const handleTurnEnd = useCallback(
-    (question: Message | null, end: SendMessageResponse, threadId: string) => {
+    (
+      question: Message | null,
+      end: SendMessageResponse,
+      threadId: string,
+      chat?: RestoredChat | null
+    ) => {
+      if (chat) {
+        handleRestore(chat);
+      }
       const message = end.noAnswer
         ? noAnswerMessage(end.noAnswer, t, question?.text)
         : answerMessage(end, threadId, question?.text ?? '');
@@ -153,7 +167,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         onMessagesChange([...messagesRef.current, message]);
       }
     },
-    [handleAnswer, onMessagesChange, t]
+    [handleAnswer, handleRestore, onMessagesChange, t]
   );
 
   // Custom hooks
@@ -196,6 +210,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         chat.isProcessing ||
         chat.resuming ||
         chat.historyLoading ||
+        // Known at once, unlike the state above: a second click of a double click.
+        chat.turnInFlight() ||
         !chat.threadId
       ) {
         return;
@@ -229,6 +245,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       onMessagesChange(messagesWithThinking);
 
       const threadAtSend = chat.threadId;
+      let scope: TurnScope | null = null;
       try {
         // Explicitly selected series define the study; otherwise the open study.
         const studyContext =
@@ -237,7 +254,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             : openStudyMetadata(getOpenStudy());
 
         // Send the message to the backend
-        const responseData = await chat.sendMessage(
+        const sending = chat.sendMessage(
           threadAtSend,
           savedInput,
           series.selectedSeries,
@@ -247,9 +264,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           again?.retryTurnId
         );
 
+        scope = chat.turnInFlight();
+        const responseData = await sending;
+
         // The user started a new chat (or opened another one) meanwhile: this
         // answer stays stored in its own thread and is not shown here.
-        if (responseData?.superseded) {
+        if (responseData?.superseded || !scope?.current()) {
           return;
         }
 
@@ -260,10 +280,17 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           if (storedChat) {
             restoreFeedback.current(storedChat.feedback);
           }
+          // Held up by a card, it is sent again after the reply: a new question by then.
+          const held = !!storedChat && !!lastQuestion(storedChat.messages)?.open;
           onMessagesChange([
             ...(storedChat ? [...storedChat.messages, ...reportMessages] : messages),
             userMessage,
-            noAnswerMessage(noAnswer, t, savedInput, mark),
+            noAnswerMessage(
+              held ? { ...noAnswer, turnId: undefined } : noAnswer,
+              t,
+              savedInput,
+              mark
+            ),
           ]);
           return;
         }
@@ -315,6 +342,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           }
         }
       } catch (error: any) {
+        if (scope && !scope.current()) {
+          return;
+        }
         // Never the error itself: it can hold the stored chat.
         console.error('Error handling message submission:', error?.status, error?.errorCode);
 
@@ -360,12 +390,15 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           status: 'error',
           // Sending again is pointless when the conversation is not available.
           retryText:
-            error?.turnId && (error.status === 403 || error.status === 404)
+            error?.turnId &&
+            error.errorCode !== CHAT_TURN_IN_PROGRESS &&
+            [403, 404, 409].includes(error.status)
               ? undefined
               : savedInput,
           // A reply to a question replaced by a newer one is not sent again as a reply.
           retryAnswer: storedChat ? undefined : mark,
-          ...(error?.turnId ? { retryTurnId: error.turnId } : {}),
+          // Held up by a card, it is sent again after the reply: a new question by then.
+          ...(error?.turnId && !questionWaiting ? { retryTurnId: error.turnId } : {}),
           ...(questionWaiting ? { questionWaiting } : {}),
         };
 
