@@ -26,6 +26,14 @@ jest.mock('react-i18next', () => ({
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- stored JSON
 type Json = Record<string, any>;
+const deployed = window as unknown as { config?: Json };
+const { config } = deployed;
+beforeEach(() => {
+  deployed.config = {};
+});
+afterAll(() => {
+  deployed.config = config;
+});
 const stored = fixtures as unknown as Record<string, Json>;
 
 const BOTH = [
@@ -205,7 +213,145 @@ describe('results stored by PanEcho 1.3.1 and EchoAlign 0.1.11', () => {
   });
 });
 
-describe('results stored by earlier releases, whose text says "(measured + AI)" in every case', () => {
+describe('earlier results by default: the sentence they always had', () => {
+  const earlier = Object.keys(stored).filter(name => / (1\.3\.0|0\.1\.10): normal/.test(name));
+
+  test.each(earlier)('%s', name => {
+    for (const measured of [null, EMPTY_SR, LVOT_DIAMETER, tapse(2.2)]) {
+      expect(lines(name, measured)).toEqual(oneLine(BOTH));
+    }
+  });
+
+  test.each([undefined, {}, { rewordEarlierResults: false }, { rewordEarlierResults: 'maybe' }])(
+    'echoReport: %j in app-config.js',
+    echoReport => {
+      deployed.config = { echoReport };
+      expect(lines(earlier[0])).toEqual(oneLine(BOTH));
+      // New results do not depend on the switch.
+      expect(lines('PanEcho 1.3.1: normal, no measurement')).toEqual(oneLine(AI_ONLY));
+    }
+  );
+
+  test('a study that was not run, with measured values that have no cut-off', () => {
+    const result = {
+      diagnosis: null,
+      predictions: {},
+      viewSelection: { skipReason: 'NO_VIDEO_CLIPS' },
+    };
+    const name = 'PanEcho 1.3.0: not run';
+    expect(lines(name, LVOT_DIAMETER, result)[0]).toEqual([
+      'No significant abnormality in the measured values; the AI model did not run (no usable video clips)',
+    ]);
+    // The new results name no source that was not assessed.
+    for (const [given, flags] of [
+      [{ ...result, reportNotAssessed: null }, {}],
+      [result, { echoReport: { rewordEarlierResults: true } }],
+    ]) {
+      deployed.config = flags;
+      expect(lines(name, LVOT_DIAMETER, given)[0]).toEqual([
+        'Not assessed: the AI model did not run (no usable video clips) and no measured value was graded in this report',
+      ]);
+    }
+  });
+});
+
+describe.each([false, true])('stored findings, with rewordEarlierResults: %s', reword => {
+  beforeEach(() => {
+    deployed.config = { echoReport: { rewordEarlierResults: reword } };
+  });
+  const measuredFinding = stored['PanEcho 1.3.1: measured finding'];
+  const { conclusionSources: _new, ...earlierReport } = measuredFinding.structuredReport;
+  const { reportNotAssessed: _none, ...outputs } = measuredFinding;
+  const LV_DILATION = {
+    ...earlierReport.conclusion[0],
+    concept: 'lvSize',
+    text: {
+      en: 'Mild LV dilation (measured: LVIDd 5.5 cm)',
+      fr: 'Dilatation VG légère (mesuré: DTDVG 5,5 cm)',
+    },
+    line: {
+      en: 'Left ventricle — Mild LV dilation (measured: LVIDd 5.5 cm)',
+      fr: 'Ventricule gauche — Dilatation VG légère (mesuré: DTDVG 5,5 cm)',
+    },
+  };
+  // Mild for a woman, normal at the male cut-offs used when the drawer does not know the sex.
+  const LVIDD = sr({}, [
+    {
+      site: 'Left Ventricle',
+      measurement: 'Left Ventricle Internal End Diastolic Dimension',
+      value: 5.5,
+      unit: 'cm',
+    },
+  ]);
+
+  describe.each([
+    ['new result', measuredFinding],
+    ['earlier result', { ...outputs, structuredReport: earlierReport }],
+  ])('%s', (_when, result: Json) => {
+    const name = result === measuredFinding ? 'PanEcho 1.3.1: x' : 'PanEcho 1.3.0: x';
+    const withDilation = {
+      ...result,
+      structuredReport: { ...result.structuredReport, conclusion: [LV_DILATION] },
+    };
+
+    test('a woman with an LVIDd of 5.5 cm, in a drawer without the sex', () => {
+      const line = [LV_DILATION.line.en, LV_DILATION.line.fr];
+      expect(lines(name, LVIDD, withDilation)).toEqual(oneLine(line));
+      expect(lines(name, null, withDilation)).toEqual(oneLine(line));
+    });
+
+    test('an LVEF of 33 %, in a drawer whose SR has only a TAPSE', () => {
+      const lvef = expect.stringContaining('Moderately reduced LVEF (measured: LVEF 33 %');
+      expect(lines(name, tapse(2.2), result)[0]).toEqual([lvef]);
+      const [en] = lines(name, tapse(1.2), result);
+      expect(en).toEqual([lvef, expect.stringContaining('RV systolic dysfunction')]);
+      expect(lines(name, null, result)[0]).toEqual([lvef]);
+    });
+
+    test('a finding that the drawer reads itself is listed once', () => {
+      const lvef = sr({ lvef: { value: 33, unit: '%' } }, []);
+      expect(lines(name, lvef, result)[0]).toHaveLength(1);
+    });
+  });
+
+  test('an AI finding that the current rules do not flag', () => {
+    const finding = stored['PanEcho 1.3.0: AI finding, no measurement'].structuredReport;
+    const name = 'PanEcho 1.3.0: normal, no measurement';
+    const result = { ...stored[name], structuredReport: finding };
+    expect(lines(name, null, result)).toEqual(oneLine(WALL_MOTION));
+    expect(lines(name, tapse(2.2), result)).toEqual(oneLine(WALL_MOTION));
+  });
+
+  test('a normal measured value still outranks the AI finding, which stays in a note', () => {
+    const name = 'EchoAlign 0.1.10: AI finding, no measurement';
+    expect(lines(name, tapse(2.2))).toEqual(oneLine(BOTH));
+    const notes = show(name, stored[name], tapse(2.2), 'en-US').querySelectorAll(
+      '[data-testid="echo-report-discordance"]'
+    );
+    expect(notes).toHaveLength(1);
+  });
+});
+
+test('a new EchoAlign result that was not run shows a measured finding of the study', () => {
+  const skipped = {
+    predictions: { skipReason: 'TEE_NOT_SUPPORTED', allHeads: {} },
+    structuredReport: { conclusionSources: { measured: false, ai: false } },
+  };
+  const name = 'EchoAlign 0.1.11: not run';
+  expect(lines(name, tapse(1.2), skipped)[0]).toEqual([
+    expect.stringContaining('RV systolic dysfunction'),
+  ]);
+  expect(lines(name, tapse(2.2), skipped)[0]).toEqual([]);
+  // Unchanged for an earlier result until the switch is on.
+  const { structuredReport: _new, ...earlier } = skipped;
+  expect(lines(name, tapse(1.2), earlier)[0]).toEqual([]);
+});
+
+describe('earlier results with echoReport.rewordEarlierResults on', () => {
+  beforeEach(() => {
+    deployed.config = { echoReport: { rewordEarlierResults: true } };
+  });
+
   test.each([
     ['PanEcho 1.3.0: normal, no measurement', AI_ONLY],
     ['PanEcho 1.3.0: normal, a measured value without a cut-off', AI_ONLY],

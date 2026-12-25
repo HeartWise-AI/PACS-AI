@@ -124,7 +124,7 @@ describe('PanEchoResult structured report', () => {
     expect(container.textContent).toContain('Screening scores, not a diagnosis');
     // An uncalibrated screening score is never a positive finding.
     expect(container.querySelector('[data-testid="echo-report-no-abnormality"]')?.textContent).toBe(
-      'Not assessed: this report could not interpret any result'
+      'No significant abnormality detected (measured + AI)'
     );
   });
 

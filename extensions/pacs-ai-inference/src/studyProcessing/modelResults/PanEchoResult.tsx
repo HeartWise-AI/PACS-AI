@@ -155,7 +155,7 @@ export function PanEchoResult({
         </p>
       )}
 
-      {hasReportContent(report) ? (
+      {hasReportContent(report, payload.raw ?? {}) ? (
         <EchoStructuredReportView report={report} />
       ) : notRun ? null : (
         <p

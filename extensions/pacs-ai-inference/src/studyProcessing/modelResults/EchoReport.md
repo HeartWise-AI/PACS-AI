@@ -44,9 +44,13 @@ and at least one AI rule was evaluated.
 - PanEcho 1.3.1+ / EchoAlign 0.1.11+: a source counts when the viewer read it (the study's SR values may be
   there only for the viewer) or `structuredReport.conclusionSources` says so. `reportNotAssessed` gives
   "Not assessed" and the findings the AI flagged, never "no abnormality".
-- Earlier results store "(measured + AI)" in every case; that text is not shown. "Measured" counts only when
-  the study's SR values, or without them the rows of the stored report, have a value with a cut-off.
-- A stored finding of a source that the viewer could not read is kept in the conclusion.
+- Earlier results keep the sentence they always had, "(measured + AI)", unless app-config.js sets
+  `echoReport: { rewordEarlierResults: true }` (off by default; needs the clinical owner's approval). When on,
+  "measured" counts only when the study's SR values, or without them the rows of the stored report, have a
+  value with a cut-off.
+- In every result, a stored finding never becomes "no abnormality": a measured one stays unless the viewer
+  lists the same finding as measured, and an AI one stays when the conclusion would otherwise be empty, unless
+  a normal measured value outranks it (section note).
 
 French: `echoReport/echoReportFr.ts` words the class names and the SR terms that the engine leaves in
 English. An SR term it does not have is shown as the echo machine wrote it.

@@ -4,7 +4,9 @@
 //
 // PanEcho 1.3.1 / EchoAlign 0.1.11: `structuredReport.conclusionSources`, and `reportNotAssessed` in
 // the place of a report that could not be built. Earlier releases have neither and their text always
-// says "(measured + AI)": their sources are read from the values the stored report contains.
+// says "(measured + AI)". The viewer keeps that wording for them unless app-config.js turns
+// `echoReport.rewordEarlierResults` on; their sources are then read from the values they contain.
+import { parseBooleanFeatureFlag } from '@pacs-ai/extension-core/src/studyProcessing/featureFlags';
 import {
   ECHO_REPORT_CONFIG,
   measuredFindings,
@@ -31,6 +33,22 @@ export function saysWhatWasAssessed(result: Rec): boolean {
     isRecord(result.reportNotAssessed) ||
     (isRecord(result.structuredReport) && isRecord(result.structuredReport.conclusionSources))
   );
+}
+
+/**
+ * Whether earlier results get the sentences of the new ones. Off unless the deployed app-config.js
+ * sets `echoReport: { rewordEarlierResults: true }`; read on each call, no rebuild needed.
+ */
+export function rewordsEarlierResults(): boolean {
+  const { config } = window as unknown as {
+    config?: { echoReport?: { rewordEarlierResults?: boolean | string } };
+  };
+  return parseBooleanFeatureFlag(config?.echoReport?.rewordEarlierResults, false);
+}
+
+/** Whether the conclusion names only its sources. The new releases always store `reportNotAssessed`. */
+export function namesItsSources(result: Rec): boolean {
+  return saysWhatWasAssessed(result) || 'reportNotAssessed' in result || rewordsEarlierResults();
 }
 
 // Values the graded rules read from the SR summary, by the row they have in a stored report.
@@ -100,6 +118,45 @@ function readNotAssessed(
   };
 }
 
+// Whether a section note says that a normal measured value outranks this AI finding.
+const isOutranked = (item: Rec, report: EchoStructuredReport): boolean => {
+  const finding = isBilingual(item.text) ? item.text.en.split(' (')[0] : null;
+  return (
+    finding !== null &&
+    report.sections.some(section => section.notes.some(note => note.en.includes(finding)))
+  );
+};
+
+/** Whether the conclusion has to keep a stored finding that the viewer did not build itself. */
+function keepsFinding(item: Rec, report: EchoStructuredReport): boolean {
+  if (item.source === 'measured') {
+    // The drawer may lack the SR value, or the sex its cut-off depends on.
+    return !report.conclusion.some(
+      own => own.source === 'measured' && own.concept === item.concept
+    );
+  }
+  return (
+    item.source === 'ai' &&
+    (!report.conclusionSources.ai || (report.conclusion.length === 0 && !isOutranked(item, report)))
+  );
+}
+
+/** Whether the SR has anything in it, usable or not: "measured" for the earlier releases. */
+const hasSrContent = (measured: unknown): boolean =>
+  isRecord(measured) &&
+  ((Array.isArray(measured.measurements) && measured.measurements.length > 0) ||
+    (isRecord(measured.summary) && Object.keys(measured.summary).length > 0));
+
+/** The sentence of the earlier releases: "(measured + AI)" whenever the model ran. */
+function earlierText(
+  report: EchoStructuredReport,
+  hasMeasured: boolean,
+  cfg: EchoReportConfig
+): Bilingual {
+  const sources = { measured: !report.aiSkipped || hasMeasured, ai: !report.aiSkipped };
+  return noAbnormalityText(report.aiSkipped, sources, hasMeasured, cfg);
+}
+
 /** The report the viewer built, with what only the stored result knows. */
 export function withStoredReport(
   report: EchoStructuredReport,
@@ -111,10 +168,7 @@ export function withStoredReport(
   const own = report.conclusionSources;
   const known = storedSources(stored, measured, cfg);
 
-  // The stored findings of a source that the viewer could not read itself.
-  const kept = records(stored.conclusion).filter(item =>
-    item.source === 'measured' ? !own.measured : item.source === 'ai' && !own.ai
-  );
+  const kept = records(stored.conclusion).filter(item => keepsFinding(item, report));
   const readable = kept.filter(isItem) as unknown as ConclusionItem[];
   const measuredConcepts = readable.filter(i => i.source === 'measured').map(i => i.concept);
   const conclusion = inEchoOrder(
@@ -126,7 +180,10 @@ export function withStoredReport(
     measured: own.measured || known.measured || measuredConcepts.length > 0,
     ai: own.ai || known.ai,
   };
-  const hasMeasured = report.hasMeasured || sources.measured;
+  const reworded = namesItsSources(result);
+  const hasMeasured = reworded
+    ? report.hasMeasured || sources.measured
+    : hasSrContent(measured) || measuredConcepts.length > 0;
   // A finding that cannot be read is not the absence of one.
   const failed = isRecord(result.reportNotAssessed)
     ? result.reportNotAssessed
@@ -139,20 +196,22 @@ export function withStoredReport(
     conclusion,
     conclusionSources: sources,
     hasMeasured,
-    noAbnormality: silent && !report.aiSkipped && (sources.measured || sources.ai),
-    noAbnormalityText: silent
-      ? noAbnormalityText(report.aiSkipped, sources, hasMeasured, cfg)
-      : null,
+    noAbnormality: silent && !report.aiSkipped && (!reworded || sources.measured || sources.ai),
+    noAbnormalityText: !silent
+      ? null
+      : reworded
+        ? noAbnormalityText(report.aiSkipped, sources, hasMeasured, cfg)
+        : earlierText(report, hasMeasured, cfg),
     ...(failed ? { notAssessed: readNotAssessed(failed, conclusion, cfg) } : {}),
   };
 }
 
 /** Whether there is something to draw: a section, or a conclusion of what the model stored. */
-export function hasReportContent(report: EchoStructuredReport): boolean {
+export function hasReportContent(report: EchoStructuredReport, result: Rec): boolean {
   return (
     report.sections.length > 0 ||
     report.conclusion.length > 0 ||
     !!report.notAssessed ||
-    report.noAbnormality
+    (report.noAbnormality && namesItsSources(result))
   );
 }
