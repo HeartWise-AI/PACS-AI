@@ -7,7 +7,11 @@ import { cathEfResultFixtures } from './cathEfFixtures';
 import { deepCoroClipResultFixtures } from './deepCoroClipFixtures';
 import { deepCoroCtoResultFixtures } from './deepCoroCtoFixtures';
 import { deepCoroMaceResultFixtures } from './deepCoroMaceFixtures';
-import { deepCoroSyntaxResultFixtures, storedDeepCoroSyntaxV604 } from './deepCoroSyntaxFixtures';
+import {
+  deepCoroSyntaxResultFixtures,
+  storedDeepCoroSyntaxV604,
+  storedDeepCoroSyntaxV610,
+} from './deepCoroSyntaxFixtures';
 import { deepRVClipResultFixtures } from './deepRVClipFixtures';
 import { deepRVResultFixtures } from './deepRVFixtures';
 import { echoPrimeResultFixtures } from './echoPrimeFixtures';
@@ -49,6 +53,29 @@ describe('ModelResultRenderer', () => {
     );
 
     expect(container.querySelectorAll('[data-testid="cardiosyntax-result"]')).toHaveLength(1);
+  });
+
+  test('shows the stored screening call of DeepCORO-SYNTAX 6.1.0 in both languages', () => {
+    const { container, getByTestId } = render(
+      <ModelResultRenderer
+        result={{
+          ...modelExecutionResultFixtures.available,
+          modelName: 'DeepCORO-SYNTAX',
+          modelVersion: '6.1.0',
+          result: storedDeepCoroSyntaxV610,
+        }}
+      />
+    );
+
+    expect(container.querySelector('[data-testid="deepcoro-syntax-result"]')).toBeNull();
+    const shown = getByTestId('readable-model-result').textContent;
+    expect(shown).toContain(
+      'Estimated modified SYNTAX: 17.2 points. Screening: flagged for SYNTAX ≥ 23 (model cut-off 16.18), to verify.'
+    );
+    expect(shown).toContain(
+      'Score SYNTAX modifié estimé : 17,2 points. Dépistage : signalé pour SYNTAX ≥ 23 (seuil du modèle 16,18), à vérifier.'
+    );
+    expect(shown).not.toContain('Low (1-22)');
   });
 
   test('renders a valid CathEF payload with the custom component', () => {

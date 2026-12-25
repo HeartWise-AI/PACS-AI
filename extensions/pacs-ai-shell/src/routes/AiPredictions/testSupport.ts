@@ -1,15 +1,17 @@
 // Test helpers for the AI Predictions page. Synthetic values only.
 import english from '@pacs-ai/extension-core/src/locales/en-US/AiPredictions.json';
+import french from '@pacs-ai/extension-core/src/locales/fr/AiPredictions.json';
 import type { PredictionExam, PredictionModel } from './types';
 
-const strings = english as Record<string, string>;
-
-export function translate(key: string, options?: Record<string, unknown>): string {
-  const template = strings[key] ?? key;
-  return template.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
-    options && name in options ? String(options[name]) : `{{${name}}}`
-  );
+function translator(strings: Record<string, string>) {
+  return (key: string, options?: Record<string, unknown>): string =>
+    (strings[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
+      options && name in options ? String(options[name]) : `{{${name}}}`
+    );
 }
+
+export const translate = translator(english);
+export const translateFrench = translator(french);
 
 export const NOW = new Date('2026-11-16T10:00:00Z');
 

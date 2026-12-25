@@ -118,6 +118,60 @@ function summarizeJepa(result: Record<string, unknown>, t: Translate): string | 
   return parts.length ? parts.join(' · ') : t('No significant stenosis');
 }
 
+// The words of the screening call that DeepCORO-SYNTAX stores since 6.1.0. The number is cut at its
+// decimal so that each language writes its own separator.
+const SYNTAX_CALLS: Record<string, string> = {
+  negative: 'SYNTAX {{units}}.{{tenths}} · negative for SYNTAX ≥ 23',
+  intermediate_or_higher: 'SYNTAX {{units}}.{{tenths}} · flagged for SYNTAX ≥ 23, to verify',
+  high: 'SYNTAX {{units}}.{{tenths}} · flagged for SYNTAX ≥ 33, to verify',
+};
+
+const SYNTAX_CALL_MISSING = 'SYNTAX {{units}}.{{tenths}} · screening call not given';
+// The cut-off a call stays under; `high` has none above it.
+const SYNTAX_NEXT_CUTOFF: Record<string, string> = {
+  negative: 'intermediate_or_higher',
+  intermediate_or_higher: 'high',
+};
+
+/**
+ * The number to show with a call: the stored one, or left + right with two decimals, not rounded up,
+ * when rounding makes it reach the next cut-off (16.17 is stored as 16.2 and negative).
+ */
+function screenedSyntaxScore(
+  score: number,
+  call: string,
+  values: Record<string, unknown>,
+  screening: Record<string, unknown>
+): string {
+  const cutoffs = isRecord(screening.cutoffs) ? screening.cutoffs : {};
+  const next = finite(cutoffs[SYNTAX_NEXT_CUTOFF[call]]);
+  const heads = isRecord(values.totalSource) ? values.totalSource.modelHeads : null;
+  const left = finite(isRecord(heads) ? heads.syntax_left : null);
+  const right = finite(isRecord(heads) ? heads.syntax_right : null);
+  if (next === null || score < next || left === null || right === null || left + right >= next) {
+    return score.toFixed(1);
+  }
+  return (Math.floor((left + right) * 100) / 100).toFixed(2);
+}
+
+/**
+ * The number and the model's screening call. The usual category of the number is never shown: 17.2 is
+ * "Low (1-22)" there, and flagged for 23 or more. A call that is not known is said to be missing.
+ */
+function summarizeSyntaxScreening(
+  score: number,
+  values: Record<string, unknown>,
+  screening: Record<string, unknown>,
+  t: Translate
+): string {
+  const { call } = screening;
+  const known =
+    typeof call === 'string' && Object.prototype.hasOwnProperty.call(SYNTAX_CALLS, call);
+  const shown = known ? screenedSyntaxScore(score, call, values, screening) : score.toFixed(1);
+  const [units, tenths] = shown.split('.');
+  return t(known ? SYNTAX_CALLS[call] : SYNTAX_CALL_MISSING, { units, tenths });
+}
+
 function summarizeSyntax(result: Record<string, unknown>, t: Translate): string | null {
   const values = predictions(result);
   // DeepCORO-SYNTAX v6 publishes syntax.value/band; earlier versions the
@@ -127,6 +181,9 @@ function summarizeSyntax(result: Record<string, unknown>, t: Translate): string 
   const score = finite(syntax?.value) ?? finite(legacy?.regression);
   if (score === null) {
     return null;
+  }
+  if (isRecord(values.screening)) {
+    return summarizeSyntaxScreening(score, values, values.screening, t);
   }
   const band =
     typeof syntax?.band === 'string'
