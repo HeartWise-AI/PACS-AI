@@ -160,6 +160,42 @@ export interface MessageResponse {
   completed_at?: string;
 }
 
+export interface ChatTurnRequest {
+  threadId: string;
+  // Lowercase UUID made by the page, one per question.
+  turnId: string;
+}
+
+export interface StartChatTurnRequest extends CreateMessageRequest {
+  turnId: string;
+}
+
+// Fields of the chat service, passed through by the gateway.
+export interface ChatTurnState {
+  turn_id: string;
+  status: 'running' | 'done' | 'error' | 'unknown';
+  last_seq?: number;
+  user_message_id?: string;
+  // Id of the stored answer, known from the start.
+  message_id?: string;
+  error?: ChatTurnError | null;
+}
+
+export interface ChatTurnError {
+  status?: number;
+  detail?: unknown;
+  retryable?: boolean;
+}
+
+export interface ChatTurnFailure {
+  // Absent without an HTTP answer.
+  status?: number;
+  errorCode?: string;
+  // Details of a 409: why, and which turn runs.
+  code?: string;
+  runningTurnId?: string;
+}
+
 export interface ThreadMessage {
   id: string;
   content: string;

@@ -11,12 +11,14 @@ interface MessageListProps {
   errorDetails: string;
   // Live steps of the message in flight, shown in the thinking bubble.
   progress?: ChatActivity | null;
+  // Shown in the thinking bubble instead of "Thinking".
+  notice?: string;
   onRetry: () => void;
   messageFeedback: Record<string, ChatFeedbackEntry>;
   onFeedback: (message: Message, type: 'up' | 'down') => void;
   onFeedbackDetails?: (message: Message, category: string, comment: string) => void;
   // Sends the question of a failed answer again; absent while the chat is busy.
-  onRetryMessage?: (question: string, mark?: QuestionAnswer) => void;
+  onRetryMessage?: (question: string, mark: QuestionAnswer | undefined, failedId: string) => void;
   // Sends the reply to a question card; absent while the chat is busy.
   onQuestionReply?: (message: string, mark: QuestionAnswer) => void;
   // The report of a message made from a dot phrase.
@@ -28,6 +30,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   isLoading,
   errorDetails,
   progress = null,
+  notice,
   onRetry,
   messageFeedback,
   onFeedback,
@@ -39,6 +42,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const question = useMemo(() => lastQuestion(messages), [messages]);
+  const last = messages.filter(message => !message.reportId).pop();
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -61,10 +65,17 @@ export const MessageList: React.FC<MessageListProps> = ({
               key={message.id}
               message={message}
               progress={message.isThinking ? progress : null}
+              notice={message.isThinking ? notice : undefined}
               feedback={messageFeedback[message.id]}
               onFeedback={onFeedback}
               onFeedbackDetails={onFeedbackDetails}
-              onRetryMessage={onRetryMessage}
+              onRetryMessage={
+                onRetryMessage &&
+                // Once the chat went on, its place is gone.
+                (!message.retryTurnId || message === last)
+                  ? (question, mark) => onRetryMessage(question, mark, message.id)
+                  : undefined
+              }
               openQuestionId={question?.open ? question.id : undefined}
               onQuestionReply={onQuestionReply}
             />

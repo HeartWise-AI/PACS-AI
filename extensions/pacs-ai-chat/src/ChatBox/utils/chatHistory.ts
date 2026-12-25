@@ -40,8 +40,9 @@ export function historyToMessages(history: ChatThreadHistory): Message[] {
 }
 
 /** The answer stored right after a question, if any. */
-export function answerTo(stored: Message[], questionId: string): Message | undefined {
-  const next = stored[stored.findIndex(message => message.id === questionId) + 1];
+export function answerTo(stored: Message[], questionId?: string): Message | undefined {
+  const at = stored.findIndex(message => message.id === questionId);
+  const next = at < 0 ? undefined : stored[at + 1];
   return next?.sender === 'assistant' ? next : undefined;
 }
 

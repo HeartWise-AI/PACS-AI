@@ -6,11 +6,14 @@ import SelectSeriesModal from '../seriesSelection/SelectSeriesModal';
 // Hooks
 import { CHAT_TURN_IN_PROGRESS, useChatBox } from './hooks/useChatBox';
 import type { RestoredChat } from './hooks/useChatBox';
+import { turnErrorText } from './hooks/useChatTurn';
+import type { SendMessageResponse, UnansweredTurn } from './utils/chatAnswer';
 import { useSeriesSelection } from './hooks/useSeriesSelection';
 import { useDraggable } from './hooks/useDraggable';
 import { useResizable } from './hooks/useResizable';
 import { useChatFeedback } from './hooks/useChatFeedback';
 import { useReports } from './hooks/useReports';
+import { chatStreamingEnabled } from '@pacs-ai/extension-core/src/api/chatStream';
 import { reportTemplatesEnabled } from '@pacs-ai/extension-core/src/reportTemplates/flag';
 import type { ReportTemplate } from '@pacs-ai/extension-core/src/reportTemplates/types';
 import { lastQuestion } from './utils/questionCard';
@@ -29,6 +32,68 @@ import { ReportCard } from './components/ReportCard';
 import { chatBoxStyles } from './ChatBox.styles';
 import { isolateChatKeyEvent } from './utils/keyboardIsolation';
 import type { ChatBoxProps, Message, ModalityData } from './types';
+
+/** The message shown for an answer of the chat backend. */
+function answerMessage(
+  answer: SendMessageResponse,
+  threadId: string,
+  question: string,
+  mark?: QuestionAnswer
+): Message {
+  return {
+    id: answer.response_id || (Date.now() + 2).toString(),
+    ...(answer.assistant_message_id
+      ? { backendMessageId: answer.assistant_message_id, backendThreadId: threadId }
+      : {}),
+    text: answer.content.trim(),
+    sender: 'assistant',
+    // A turn the chat backend answered with a timeout or an error:
+    // stored (it can be voted on) and the question can be asked again.
+    ...(answer.status === 'timeout' || answer.status === 'error'
+      ? { status: 'error' as const, retryText: question, retryAnswer: mark }
+      : {}),
+    timestamp: answer.completed_at ? new Date(answer.completed_at) : new Date(),
+    ...(answer.activity?.steps?.length ? { activity: answer.activity } : {}),
+    ...(answer.citations?.length ? { citations: answer.citations } : {}),
+    ...(answer.response_language
+      ? {
+          responseLanguage: answer.response_language,
+          responseLanguageSource: answer.response_language_source,
+        }
+      : {}),
+  };
+}
+
+/** The message shown for a turn without an answer. Without its question, it cannot be sent again. */
+function noAnswerMessage(
+  { text, stopped, final, turnId, mayBeStored }: UnansweredTurn,
+  t: (key: string) => string,
+  question?: string,
+  mark?: QuestionAnswer
+): Message {
+  return {
+    id: (Date.now() + 2).toString(),
+    text: t(text),
+    sender: 'assistant',
+    timestamp: new Date(),
+    ...(stopped ? { stopped } : { status: 'error' as const }),
+    ...(question && !stopped && !final
+      ? { retryText: question, retryAnswer: mark, retryTurnId: turnId, replyStored: mayBeStored }
+      : {}),
+  };
+}
+
+/** The chat without a failed message and the question above it. */
+function withoutQuestionOf(messages: Message[], failed: Message): Message[] {
+  const at = messages.findIndex(message => message.id === failed.id);
+  const question = messages
+    .slice(0, at)
+    .filter(message => !message.reportId)
+    .pop();
+  return messages.filter(
+    message => message !== messages[at] && !(message === question && question.sender === 'user')
+  );
+}
 
 const ChatBox: React.FC<ChatBoxProps> = ({
   servicesManager,
@@ -64,16 +129,42 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     (question: Message, answer: Message) => {
       const current = messagesRef.current;
       const at = current.findIndex(message => message.id === question.id);
-      if (at >= 0 && !current.some(message => message.id === answer.id)) {
+      const shown = current.some(
+        message =>
+          message.id === answer.id ||
+          (!!answer.backendMessageId && message.backendMessageId === answer.backendMessageId)
+      );
+      if (at >= 0 && !shown) {
         onMessagesChange([...current.slice(0, at + 1), answer, ...current.slice(at + 1)]);
         setLateAnswerId(answer.id);
       }
     },
     [onMessagesChange]
   );
+  // A question sent as a turn before the chat was restored has ended.
+  const handleTurnEnd = useCallback(
+    (question: Message | null, end: SendMessageResponse, threadId: string) => {
+      const message = end.noAnswer
+        ? noAnswerMessage(end.noAnswer, t, question?.text)
+        : answerMessage(end, threadId, question?.text ?? '');
+      if (question) {
+        handleAnswer(question, message);
+      } else {
+        onMessagesChange([...messagesRef.current, message]);
+      }
+    },
+    [handleAnswer, onMessagesChange, t]
+  );
 
   // Custom hooks
-  const chat = useChatBox(isOpen, messages.length, getOpenStudy, handleRestore, handleAnswer);
+  const chat = useChatBox(
+    isOpen,
+    messages.length,
+    getOpenStudy,
+    handleRestore,
+    handleAnswer,
+    handleTurnEnd
+  );
   // Thumbs up/down on answers, saved in the chat backend (PACS-448).
   const chatFeedback = useChatFeedback(chat.threadId);
   restoreFeedback.current = chatFeedback.restore;
@@ -95,11 +186,21 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   });
 
   // Handle message submission
+  const shownBefore = messages;
   const handleSubmit = useCallback(
-    async (inputValue: string, mark?: QuestionAnswer) => {
-      if (inputValue.trim() === '' || chat.isProcessing || chat.historyLoading || !chat.threadId) {
+    // `again`: the message of a question whose turn the server may have. The same turn is
+    // sent, so its question is shown once.
+    async (inputValue: string, mark?: QuestionAnswer, again?: Message) => {
+      if (
+        inputValue.trim() === '' ||
+        chat.isProcessing ||
+        chat.resuming ||
+        chat.historyLoading ||
+        !chat.threadId
+      ) {
         return;
       }
+      const messages = again ? withoutQuestionOf(shownBefore, again) : shownBefore;
 
       const savedInput = inputValue.trim();
       // The stored chat has no report: they stay when it replaces the messages shown.
@@ -142,12 +243,28 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           series.selectedSeries,
           studyContext,
           mark,
-          messages
+          messages,
+          again?.retryTurnId
         );
 
         // The user started a new chat (or opened another one) meanwhile: this
         // answer stays stored in its own thread and is not shown here.
         if (responseData?.superseded) {
+          return;
+        }
+
+        // A question sent as a turn has no answer. Refused because of another question, it is
+        // shown after that one's answer, in the stored chat.
+        if (responseData?.noAnswer) {
+          const { storedChat, noAnswer } = responseData;
+          if (storedChat) {
+            restoreFeedback.current(storedChat.feedback);
+          }
+          onMessagesChange([
+            ...(storedChat ? [...storedChat.messages, ...reportMessages] : messages),
+            userMessage,
+            noAnswerMessage(noAnswer, t, savedInput, mark),
+          ]);
           return;
         }
 
@@ -179,31 +296,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
         // Remove thinking message and add the assistant's response
         if (responseData && responseData.content) {
-          const assistantMessage: Message = {
-            id: responseData.response_id || (Date.now() + 2).toString(),
-            ...(responseData.assistant_message_id
-              ? {
-                  backendMessageId: responseData.assistant_message_id,
-                  backendThreadId: threadAtSend,
-                }
-              : {}),
-            text: responseData.content.trim(),
-            sender: 'assistant',
-            // A turn the chat backend answered with a timeout or an error:
-            // stored (it can be voted on) and the question can be asked again.
-            ...(responseData.status === 'timeout' || responseData.status === 'error'
-              ? { status: 'error' as const, retryText: savedInput, retryAnswer: mark }
-              : {}),
-            timestamp: responseData.completed_at ? new Date(responseData.completed_at) : new Date(),
-            ...(responseData.activity?.steps?.length ? { activity: responseData.activity } : {}),
-            ...(responseData.citations?.length ? { citations: responseData.citations } : {}),
-            ...(responseData.response_language
-              ? {
-                  responseLanguage: responseData.response_language,
-                  responseLanguageSource: responseData.response_language_source,
-                }
-              : {}),
-          };
+          const assistantMessage = answerMessage(responseData, threadAtSend, savedInput, mark);
 
           // Filter out the thinking message and add the real response
           const updatedMessages = messages
@@ -222,7 +315,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           }
         }
       } catch (error: any) {
-        console.error('Error handling message submission:', error);
+        // Never the error itself: it can hold the stored chat.
+        console.error('Error handling message submission:', error?.status, error?.errorCode);
 
         let errorText: string;
         // The backend waits for a reply to its question. One this chat box never received
@@ -240,6 +334,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           errorText = t(mark && !storedChat ? 'QuestionRefused' : 'QuestionWaiting');
         } else if (error?.errorCode === CHAT_TURN_IN_PROGRESS) {
           errorText = t('AnswerStillWriting');
+        } else if (error?.turnId) {
+          errorText = t(turnErrorText(error.status));
         } else {
           let errorMessage = 'Unknown error';
           if (error.message) {
@@ -262,9 +358,14 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           sender: 'assistant',
           timestamp: new Date(),
           status: 'error',
-          retryText: savedInput,
+          // Sending again is pointless when the conversation is not available.
+          retryText:
+            error?.turnId && (error.status === 403 || error.status === 404)
+              ? undefined
+              : savedInput,
           // A reply to a question replaced by a newer one is not sent again as a reply.
           retryAnswer: storedChat ? undefined : mark,
+          ...(error?.turnId ? { retryTurnId: error.turnId } : {}),
           ...(questionWaiting ? { questionWaiting } : {}),
         };
 
@@ -281,7 +382,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     },
     [
       chat,
-      messages,
+      shownBefore,
       onMessagesChange,
       series.selectedSeries,
       series.currentStudyInstanceUID,
@@ -331,12 +432,19 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     message => message.id === `${unanswered?.question.id}-unanswered` && !message.isThinking
   );
   const lateAnswerShown = messages.some(message => message.id === lateAnswerId);
-  const announcement = noAnswer ? noAnswer.text : lateAnswerShown ? t('AnswerArrived') : '';
+  const notice = chat.turnNotice ? t(chat.turnNotice) : undefined;
+  const announcement = noAnswer
+    ? noAnswer.text
+    : (notice ?? (lateAnswerShown ? t('AnswerArrived') : ''));
 
   // While "Try again" looks for the answer, a typed message waits: it would be mixed up with
   // the answer found or the question sent again.
   const busy =
-    chat.isProcessing || chat.historyLoading || !chat.threadId || unanswered?.phase === 'checking';
+    chat.isProcessing ||
+    chat.resuming ||
+    chat.historyLoading ||
+    !chat.threadId ||
+    unanswered?.phase === 'checking';
   const send = busy ? undefined : handleSubmit;
 
   const focusInput = () =>
@@ -381,8 +489,13 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   // The unanswered question is sent again only if its answer has not come meanwhile.
   const retryMessage =
     sendFromButton &&
-    (async (message: string, mark?: QuestionAnswer) => {
-      if (mark || unanswered?.phase !== 'expired' || message !== unanswered.question.text) {
+    (async (message: string, mark: QuestionAnswer | undefined, failedId: string) => {
+      const failed = messages.find(shown => shown.id === failedId);
+      if (failed?.retryTurnId) {
+        focusInput();
+        return handleSubmit(message, mark, failed);
+      }
+      if (unanswered?.phase !== 'expired' || failedId !== `${unanswered.question.id}-unanswered`) {
         return sendFromButton(message, mark);
       }
       focusInput();
@@ -548,7 +661,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({
               threads={chat.threads}
               currentThreadId={chat.threadId}
               loading={chat.historyLoading || chat.threadsLoading}
-              disabled={chat.isProcessing || chat.historyLoading || chat.threadCreationPending}
+              // A question sent as a turn goes on in the server: another chat can be opened.
+              disabled={
+                (chat.isProcessing && !chatStreamingEnabled()) ||
+                chat.historyLoading ||
+                chat.threadCreationPending
+              }
               onSelect={handleSelectThread}
               onNewChat={handleClearChat}
               onClose={() => setHistoryOpen(false)}
@@ -571,6 +689,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             isLoading={chat.isLoading}
             errorDetails={chat.errorDetails}
             progress={chat.progress}
+            notice={notice}
             onRetry={chat.handleRetryThreadCreation}
             messageFeedback={chatFeedback.feedback}
             onFeedback={chatFeedback.toggle}
@@ -590,9 +709,17 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           </div>
 
           <InputArea
-            onSubmit={handleSubmit}
+            onSubmit={message => handleSubmit(message)}
+            onStop={
+              chat.canStop
+                ? () => {
+                    focusInput();
+                    chat.stopTurn();
+                  }
+                : undefined
+            }
             disabled={busy}
-            isProcessing={chat.isProcessing}
+            isProcessing={chat.isProcessing || chat.resuming}
             threadId={chat.threadId}
             threadCreationPending={chat.threadCreationPending}
             heldHint={lastQuestion(messages)?.open ? t('QuestionHint') : undefined}
@@ -600,6 +727,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             onDotPhrase={
               reportTemplatesEnabled() &&
               !chat.isProcessing &&
+              !chat.resuming &&
               !chat.historyLoading &&
               unanswered?.phase !== 'checking' &&
               !lastQuestion(messages)?.open
