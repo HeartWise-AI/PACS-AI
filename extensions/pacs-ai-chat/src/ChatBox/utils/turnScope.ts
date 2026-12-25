@@ -54,24 +54,30 @@ export function sleep(ms: number, { signal }: Pick<TurnScope, 'signal'>): Promis
 // The gateway gives up on the chat service after 10 s.
 export const REQUEST_TIMEOUT_MS = 15_000;
 
-/** The answer to a request, or `otherwise` when it takes too long or the scope ends. */
+/**
+ * The answer to a request, or `otherwise` when it takes too long or the scope ends. Once
+ * the scope has ended, nothing is sent.
+ */
 export function within<T, U>(
-  request: Promise<T>,
+  request: () => Promise<T>,
   otherwise: U,
-  scope: Pick<TurnScope, 'signal'>
+  { signal }: Pick<TurnScope, 'signal'>
 ): Promise<T | U> {
+  if (signal.aborted) {
+    return Promise.resolve(otherwise);
+  }
   return new Promise((resolve, reject) => {
     const over = () => {
       clearTimeout(timer);
-      scope.signal.removeEventListener('abort', late);
+      signal.removeEventListener('abort', late);
     };
     const late = () => {
       over();
       resolve(otherwise);
     };
     const timer = setTimeout(late, REQUEST_TIMEOUT_MS);
-    scope.signal.addEventListener('abort', late);
-    request.then(
+    signal.addEventListener('abort', late);
+    request().then(
       value => {
         over();
         resolve(value);

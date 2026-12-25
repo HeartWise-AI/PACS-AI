@@ -4,6 +4,7 @@ import type {
 } from '@pacs-ai/extension-core/src/api/orchestratorDTO';
 import type { ChatFeedbackEntry } from '../hooks/useChatFeedback';
 import type { Message } from '../types';
+import { toActivity, toResponseLanguage } from './chatAnswer';
 import { toCitations } from './citations';
 
 /**
@@ -27,6 +28,8 @@ export function historyToMessages(history: ChatThreadHistory): Message[] {
     .map(message => {
       const isAssistant = message.role === 'assistant';
       const citations = isAssistant ? toCitations(message.citations) : undefined;
+      const activity = isAssistant ? toActivity(message.activity) : undefined;
+      const language = isAssistant ? toResponseLanguage(message as Record<string, any>) : {};
       return {
         id: message.message_id,
         text: isAssistant ? message.content.trim() : message.content,
@@ -35,6 +38,13 @@ export function historyToMessages(history: ChatThreadHistory): Message[] {
         status: 'sent',
         ...(isAssistant ? { backendMessageId: message.message_id, backendThreadId: threadId } : {}),
         ...(citations?.length ? { citations } : {}),
+        ...(activity?.steps.length ? { activity } : {}),
+        ...(language.response_language
+          ? {
+              responseLanguage: language.response_language,
+              responseLanguageSource: language.response_language_source,
+            }
+          : {}),
       } as Message;
     });
 }

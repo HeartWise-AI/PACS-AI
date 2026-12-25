@@ -101,6 +101,10 @@ export interface ChatHistoryMessage {
   content: string;
   created_at?: string | null;
   citations?: any[] | null;
+  // As in the answer to a message; absent while the chat backend does not return them here.
+  activity?: ChatActivityResponse | null;
+  response_language?: string | null;
+  response_language_source?: string | null;
 }
 
 export interface ChatHistoryVote {
@@ -178,6 +182,8 @@ export interface ChatTurnState {
   user_message_id?: string;
   // Id of the stored answer, known from the start.
   message_id?: string;
+  // The turn was cut short: by Stop, or by a restart of the server.
+  cancelled?: boolean;
   error?: ChatTurnError | null;
 }
 

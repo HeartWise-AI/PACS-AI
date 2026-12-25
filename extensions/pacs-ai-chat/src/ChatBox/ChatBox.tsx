@@ -67,7 +67,7 @@ function answerMessage(
 
 /** The message shown for a turn without an answer. Without its question, it cannot be sent again. */
 function noAnswerMessage(
-  { text, stopped, final, turnId, mayBeStored, questionId }: UnansweredTurn,
+  { text, stopped, final, turnId, mayBeStored, questionId, cut }: UnansweredTurn,
   t: (key: string) => string,
   question?: string,
   mark?: QuestionAnswer
@@ -77,7 +77,8 @@ function noAnswerMessage(
     text: t(text),
     sender: 'assistant',
     timestamp: new Date(),
-    ...(stopped ? { stopped, stoppedQuestionId: questionId } : { status: 'error' as const }),
+    ...(stopped ? { stopped } : { status: 'error' as const }),
+    ...(cut ? { stoppedQuestionId: questionId } : {}),
     ...(question && !stopped && !final
       ? { retryText: question, retryAnswer: mark, retryTurnId: turnId, replyStored: mayBeStored }
       : {}),
@@ -131,16 +132,17 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
   // An answer stored after the chat was restored goes right after its question.
   const [lateAnswerId, setLateAnswerId] = useState<string | null>(null);
+  const isShown = (answer: Message) =>
+    messagesRef.current.find(
+      message =>
+        message.id === answer.id ||
+        (!!answer.backendMessageId && message.backendMessageId === answer.backendMessageId)
+    );
   const handleAnswer = useCallback(
     (question: Message, answer: Message) => {
       const current = messagesRef.current;
       const at = current.findIndex(message => message.id === question.id);
-      const shown = current.some(
-        message =>
-          message.id === answer.id ||
-          (!!answer.backendMessageId && message.backendMessageId === answer.backendMessageId)
-      );
-      if (at >= 0 && !shown) {
+      if (at >= 0 && !isShown(answer)) {
         onMessagesChange([...current.slice(0, at + 1), answer, ...current.slice(at + 1)]);
         setLateAnswerId(answer.id);
       }
@@ -161,10 +163,15 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       const message = end.noAnswer
         ? noAnswerMessage(end.noAnswer, t, question?.text)
         : answerMessage(end, threadId, question?.text ?? '');
-      if (question) {
+      const shown = isShown(message);
+      if (shown) {
+        setLateAnswerId(shown.id); // it came with the stored chat
+      } else if (question) {
         handleAnswer(question, message);
-      } else {
+      } else if (end.noAnswer) {
+        // An answer without its question is never shown: it would read as that of the last one.
         onMessagesChange([...messagesRef.current, message]);
+        setLateAnswerId(message.id);
       }
     },
     [handleAnswer, handleRestore, onMessagesChange, t]
@@ -464,11 +471,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   const noAnswer = shownMessages.find(
     message => message.id === `${unanswered?.question.id}-unanswered` && !message.isThinking
   );
-  const lateAnswerShown = messages.some(message => message.id === lateAnswerId);
+  const lateAnswer = messages.find(message => message.id === lateAnswerId);
+  const cameLate =
+    lateAnswer && (lateAnswer.backendMessageId ? t('AnswerArrived') : lateAnswer.text);
   const notice = chat.turnNotice ? t(chat.turnNotice) : undefined;
-  const announcement = noAnswer
-    ? noAnswer.text
-    : (notice ?? (lateAnswerShown ? t('AnswerArrived') : ''));
+  const elsewhere = chat.runningElsewhere ? t('OtherQuestionRunning') : undefined;
+  const announcement = noAnswer ? noAnswer.text : (notice ?? elsewhere ?? cameLate ?? '');
 
   // While "Try again" looks for the answer, a typed message waits: it would be mixed up with
   // the answer found or the question sent again.
@@ -740,6 +748,15 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           >
             {announcement}
           </div>
+
+          {elsewhere && (
+            <div
+              className="px-3 pb-1 text-xs opacity-70"
+              data-cy="chat-running-elsewhere"
+            >
+              {elsewhere}
+            </div>
+          )}
 
           <InputArea
             onSubmit={message => handleSubmit(message)}

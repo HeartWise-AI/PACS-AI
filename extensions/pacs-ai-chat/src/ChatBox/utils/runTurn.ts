@@ -208,16 +208,19 @@ export function runTurn(options: RunTurnOptions): RunningTurn {
   };
 
   const accept = (questionId?: string) => {
+    const news = !accepted || (!!questionId && questionId !== question);
     accepted = true;
     question = questionId ?? question;
-    onAccepted?.(questionId);
+    if (news) {
+      onAccepted?.(question);
+    }
   };
 
   /** Asks for the state of the turn. */
   const look = () => {
     const number = ++lookNumber;
     const mine = () => !over && number === lookNumber;
-    within(orchestratorRepository.GetChatTurn({ threadId, turnId }), null, requests).then(
+    within(() => orchestratorRepository.GetChatTurn({ threadId, turnId }), null, requests).then(
       answer => mine() && looked(answer?.data),
       (failure: ChatTurnFailure) => {
         if (mine()) {
@@ -225,7 +228,7 @@ export function runTurn(options: RunTurnOptions): RunningTurn {
           if (event === 'noAnswer') {
             noAnswer();
           } else {
-            on(event === 'unknown' ? unknown() : event);
+            on(event);
           }
         }
       }
@@ -258,12 +261,15 @@ export function runTurn(options: RunTurnOptions): RunningTurn {
       return;
     }
     lost = false;
+    failures = 0;
     accept(turn.user_message_id);
     if (over) {
       return;
     }
     const payload = { messageId: turn.message_id, questionId: turn.user_message_id };
-    if (turn.status === 'done') {
+    if (turn.cancelled) {
+      on(stopping ? 'stopEnded' : 'cutElsewhere', { ...payload, cancelled: true });
+    } else if (turn.status === 'done') {
       on(stopping ? 'stopEnded' : 'done', payload);
     } else if (turn.status === 'error') {
       on(stopping ? 'stopEnded' : 'error', {
@@ -306,7 +312,7 @@ export function runTurn(options: RunTurnOptions): RunningTurn {
       onActivity?.({ status: 'running', started_at: startedAt, steps: [...steps.values()] });
     } else if (event.type === 'done') {
       const cancelled = event.cancelled === true;
-      on(cancelled && stopping ? 'stopEnded' : 'eventDone', {
+      on(!cancelled ? 'eventDone' : stopping ? 'stopEnded' : 'cutElsewhere', {
         response: event.response,
         messageId: event.message_id,
         questionId: event.user_message_id ?? event.response?.user_message_id,
@@ -427,10 +433,13 @@ export function runTurn(options: RunTurnOptions): RunningTurn {
   return {
     end,
     stop: async () => {
+      if (over) {
+        return;
+      }
       stopping = true;
       try {
         const taken = await within(
-          orchestratorRepository.CancelChatTurn({ threadId, turnId }),
+          () => orchestratorRepository.CancelChatTurn({ threadId, turnId }),
           null,
           requests
         );

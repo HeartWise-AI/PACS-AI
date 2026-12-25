@@ -3,7 +3,7 @@ import { getRequestToken } from '@pacs-ai/extension-core/src/service/pageSession
 import { FakeWebSocket, installFakeWebSocket } from '../testUtils/fakeWebSocket';
 import { runTurn } from './runTurn';
 import type { RunningTurn, TurnEnd, TurnView } from './runTurn';
-import { closeEvent, tableRow, TURN_TABLE } from './turnMachine';
+import { closeEvent, failureEvent, tableRow, TURN_TABLE } from './turnMachine';
 import type { ActiveState, TurnEvent } from './turnMachine';
 import { newTurnScope, TURN_DEADLINE_MS } from './turnScope';
 
@@ -54,7 +54,8 @@ close1012       | x           | x           | checking    | x           | backof
 closeFinal      | x           | x           | checking    | x           | now      | lost
 closeLost       | x           | x           | checking    | x           | backoff  | lost
 stopTaken       | .           | .           | .           | poll        | now      | ok
-stopEnded       | stopped     | stopped     | stopped     | stopped     |          |
+stopEnded       | stopped     | stopped     | stopped     | stopped     |          | AnswerStopped none
+cutElsewhere    | stopped     | stopped     | stopped     | stopped     |          | AnswerNotReceived new
 deadline        | checking    | checking    | checking    | checking    | now      |
 `;
 const STATES: ActiveState[] = ['sending', 'checking', 'socket', 'poll'];
@@ -209,6 +210,14 @@ const FIRE: Record<TurnEvent, (state: ActiveState) => unknown> = {
       await answerGet('done');
     }
   },
+  cutElsewhere: async state => {
+    if (state === 'socket') {
+      event({ type: 'done', stored: true, cancelled: true });
+    } else {
+      const { data } = turnIs('done');
+      lastGet().resolve({ success: true, data: { ...data, cancelled: true } });
+    }
+  },
   deadline: async state => {
     await reach(state, 30_000);
     await pass(state === 'poll' ? 7000 : 10_000);
@@ -290,6 +299,22 @@ it.each(cells.filter(({ next }) => next !== 'x'))(
     }
   }
 );
+
+// The gateway's 404 is about the conversation. A turn it does not know is "unknown", with 200.
+it.each([
+  [{ status: 401 }, 'signedOut', 'signedOut'],
+  [{ status: 403, errorCode: 'chat_turn_forbidden' }, 'gone', 'gone'],
+  [{ status: 403, errorCode: 'ACCOUNT_SUSPENDED' }, 'redirected', 'redirected'],
+  [{ status: 404, errorCode: 'chat_turn_not_found' }, 'gone', 'gone'],
+  [{ status: 404 }, 'noTurns', 'gone'],
+  [{ status: 409 }, 'caseEnded', 'caseEnded'],
+  [{ status: 429 }, 'noAnswer', 'noAnswer'],
+  [{ status: 502 }, 'noAnswer', 'noAnswer'],
+  [{}, 'noAnswer', 'noAnswer'],
+])('GET refused with %j', (failure, before, after) => {
+  expect(failureEvent(failure, false)).toBe(before);
+  expect(failureEvent(failure, true)).toBe(after);
+});
 
 it('knows every close code of the gateway', () => {
   expect(

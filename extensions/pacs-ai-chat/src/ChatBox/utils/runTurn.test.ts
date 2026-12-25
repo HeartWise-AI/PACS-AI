@@ -249,7 +249,39 @@ it('can be stopped again when the server did not take it', async () => {
   FakeWebSocket.last.accept();
   FakeWebSocket.last.event(event('done', 1, { stored: true, cancelled: true }));
   await pass();
-  expect(ended).toMatchObject({ state: 'done', cancelled: true }); // not by this page
+  expect(ended).toMatchObject({ state: 'stopped', shown: { text: 'AnswerNotReceived' } }); // not by this page
+});
+
+it('sends no stop for a turn that has ended', async () => {
+  const cancel = orchestratorRepository.CancelChatTurn as jest.Mock;
+  cancel.mockReturnValue(new Promise(() => undefined));
+  await follow();
+  FakeWebSocket.last.accept();
+  FakeWebSocket.last.event(event('done', 1, { response: answer }));
+  turn.stop();
+  await pass();
+  expect(cancel).not.toHaveBeenCalled();
+  nothingLeft();
+});
+
+it('waits half a second again after a failure between two answers', async () => {
+  await follow();
+  FakeWebSocket.last.drop(4400);
+  await pass();
+  for (let i = 0; i < 4; i++) {
+    getTurn.mockRejectedValueOnce({ status: 502 });
+    await pass(3000);
+    const { length } = getTurn.mock.calls;
+    await pass(500);
+    expect(getTurn).toHaveBeenCalledTimes(length + 1);
+  }
+});
+
+it('says once that the server has the question', async () => {
+  await follow({ accepted: false });
+  FakeWebSocket.last.drop(4400);
+  await pass(30_000);
+  expect(onAccepted.mock.calls).toEqual([['q1']]);
 });
 
 it.each([
