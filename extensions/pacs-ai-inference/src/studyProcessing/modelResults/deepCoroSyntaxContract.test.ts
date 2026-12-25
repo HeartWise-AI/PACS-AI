@@ -223,8 +223,9 @@ describe('DeepCORO-SYNTAX screening call', () => {
     ['negative with a sum at the cut-off', negative({ modelSum: 16.18 })],
     ['sides that do not add up to the score', edited({}, {}, { left: 3 })],
     ['sides off by a tenth', edited({}, {}, { left: 19.4 })],
-  ])('gives no class and no score when the call is missing or contradicted: %s', (_n, stored) => {
-    expect(readDeepCoroSyntaxCall(stored, '6.2.0')).toEqual({ kind: 'not-shown', reason: 'call' });
+  ])('gives no class and no score when the call is missing or contradicted: %s', (name, stored) => {
+    const reason = ['unknown call', 'no call'].includes(name) ? 'call' : 'unreadable';
+    expect(readDeepCoroSyntaxCall(stored, '6.2.0')).toEqual({ kind: 'not-shown', reason });
   });
 
   test.each([

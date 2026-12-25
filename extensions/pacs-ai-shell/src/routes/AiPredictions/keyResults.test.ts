@@ -1,4 +1,4 @@
-import { keyResultModel, summarizeKeyResult } from './keyResults';
+import { compareKeyResults, keyResultModel, summarizeKeyResult } from './keyResults';
 import { translate as t, translateFrench as tFrench } from './testSupport';
 import {
   storedDeepCoroSyntaxV604,
@@ -148,7 +148,7 @@ describe('key results', () => {
       'a call that does not agree with a category of zero',
       '6.2.0',
       { ...samples['0'].predictions, screening: { ...screening, call: 'high' } },
-      missing,
+      unreadable,
     ],
     [
       'a negative score',
@@ -202,5 +202,53 @@ describe('key results', () => {
     expect(summarizeKeyResult('EchoPrime', { predictions: {} }, t)).toBeNull();
     expect(summarizeKeyResult('DeepCORO-JEPA', null, t)).toBeNull();
     expect(summarizeKeyResult('PanEcho', { diagnosis: 'not json' }, t)).toBeNull();
+  });
+
+  describe('against the previous run', () => {
+    const old = storedDeepCoroSyntaxV604;
+    const low = old(12, 'Low (1-22)', 1);
+    const flaggedLow = old(22.9, 'Low (1-22)', 1);
+    const middle = old(24, 'Intermediate (23-32)', 2);
+    const other = samples['20.0'];
+    const compare = (
+      [latest, latestVersion]: [unknown, string],
+      [previous, previousVersion]: [unknown, string]
+    ) =>
+      compareKeyResults(
+        'DeepCORO-SYNTAX',
+        { result: latest, modelVersion: latestVersion },
+        { result: previous, modelVersion: previousVersion },
+        t
+      );
+
+    test.each<[string, [unknown, string], [unknown, string], string | null]>([
+      ['flagged, both', [other, '6.2.0'], [flaggedLow, '6.0.6'], null],
+      ['flagged, by the category too', [other, '6.2.0'], [middle, '6.0.6'], null],
+      ['33 or more, against a flag for 23', [samples['31.0'], '6.2.0'], [middle, '6.0.6'], null],
+      ['under 23, both', [samples['12.0'], '6.2.0'], [low, '6.0.4'], null],
+      ['newly flagged', [other, '6.2.0'], [low, '6.0.6'], 'screening-call'],
+      ['no more flagged', [samples['12.0'], '6.2.1'], [flaggedLow, '6.0.6'], 'screening-call'],
+      ['a return to the old scale', [low, '6.0.6'], [other, '6.2.0'], 'screening-call'],
+      ['the same scale', [other, '6.2.0'], [samples['16.18'], '6.2.0'], 'result'],
+      ['the same result', [other, '6.2.0'], [other, '6.2.1'], null],
+      ['the same old scale', [middle, '6.0.6'], [flaggedLow, '6.0.4'], 'result'],
+      ['a previous result that cannot be read', [other, '6.2.0'], [{}, '6.0.6'], null],
+      ['a result that cannot be read', [{}, '6.2.0'], [low, '6.0.6'], null],
+      ['a version that is not known', [other, '6.3.0'], [other, '6.2.0'], null],
+    ])('DeepCORO-SYNTAX: %s', (_name, latest, previous, expected) => {
+      expect(compare(latest, previous)).toBe(expected);
+    });
+
+    test('another model differs by its key result', () => {
+      const lvef = (value: number) => ({
+        result: { predictions: { LVEF: { value } } },
+        modelVersion: '1.0.0',
+      });
+      expect(compareKeyResults('CathEF-CLIP', lvef(44), lvef(60), t)).toBe('result');
+      expect(compareKeyResults('CathEF-CLIP', lvef(44), lvef(44.1), t)).toBeNull();
+      expect(
+        compareKeyResults('CathEF-CLIP', lvef(44), { result: {}, modelVersion: null }, t)
+      ).toBeNull();
+    });
   });
 });

@@ -178,9 +178,9 @@ export type DeepCoroSyntaxCall = 'negative' | 'intermediate_or_higher' | 'high';
 export type DeepCoroSyntaxNotShownReason =
   // The version is missing or not known to this viewer, so neither is what its fields mean.
   | 'version'
-  // 6.2.x: the call is missing or does not agree with the rest of the result.
+  // 6.2.x: the call is missing, or not one that this viewer knows.
   | 'call'
-  // The stored fields are missing, out of range or, before 6.2.0, contradict each other.
+  // The stored fields are missing, out of range or contradict each other.
   | 'unreadable';
 
 export type DeepCoroSyntaxCallReading =
@@ -421,7 +421,7 @@ function readScaled(
     category !== categoryOf(score) ||
     toTenth(sides.left + sides.right) !== score
   ) {
-    return notShown('call');
+    return notShown('unreadable');
   }
   const { en, fr } = isRecord(texts) ? texts : ({} as Record<string, unknown>);
   return {
@@ -432,4 +432,21 @@ function readScaled(
     modelSum,
     advice: { en: adviceAfterSentence(en), fr: adviceAfterSentence(fr) },
   };
+}
+
+/**
+ * Whether the model flagged a result for 23 or more, the one call that every version makes. Null
+ * when the result is not shown.
+ */
+export function readDeepCoroSyntaxFlag(
+  value: unknown,
+  version: string | null | undefined
+): boolean | null {
+  const reading = readDeepCoroSyntaxCall(value, version);
+  if (reading === null) {
+    // Read and shown as stored: the flag was checked.
+    const { predictions } = value as { predictions: { intermediateToHigh: { positive: boolean } } };
+    return predictions.intermediateToHigh.positive;
+  }
+  return reading.kind === 'not-shown' ? null : reading.call !== 'negative';
 }

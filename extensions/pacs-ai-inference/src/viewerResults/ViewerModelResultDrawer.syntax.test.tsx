@@ -195,15 +195,93 @@ describe('ViewerModelResultDrawer with DeepCORO-SYNTAX', () => {
     expect(await show({})).toEqual([LOADING]);
   });
 
-  test('keeps the page of 6.2.0 without waiting for the stored result', async () => {
-    mockState = { ...mockState, status: 'loading' };
-    expect(await show({ modelVersion: '6.2.0' })).toEqual([REPORT]);
+  describe('6.2.x', () => {
+    const PAGE = 'viewer-model-result-model-page';
+    const VERSION = { modelVersion: '6.2.0' };
+    const html = '<p>modelSum 20.0, cut-offs 16.18 and 26.38</p>';
+    const loadReport = () => jest.fn().mockResolvedValue({ htmlBase64: btoa(html) });
+    const stored = storedDeepCoroSyntaxV620['20.0'];
+    const contradicted = {
+      ...stored,
+      predictions: { ...stored.predictions, screening: { call: 'negative' } },
+    };
+    const page = () => document.querySelector<HTMLDetailsElement>(`[data-testid="${PAGE}"]`);
+    // The text outside every closed section; the page itself is a document of its own.
+    const openText = () => {
+      const copy = document.body.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('details:not([open]) > :not(summary)').forEach(item => item.remove());
+      return copy.innerHTML;
+    };
+    // The same stored result, of a run or of a job without one.
+    const showStored = (kind: string, result: unknown, repository = {}) => {
+      if (kind === 'run') {
+        mockState = { ...mockState, status: 'ready', result: execution('6.2.0', result) };
+        return show(VERSION, { loadReport: loadReport(), ...repository });
+      }
+      const loadJobResult = jest.fn().mockResolvedValue(jobResult('6.2.0', result));
+      return show(
+        { ...JOB, ...VERSION },
+        { loadReport: loadReport(), loadJobResult, ...repository }
+      );
+    };
+
+    test.each(['run', 'job'])(
+      'leads with the card, the page in a closed section: %s',
+      async kind => {
+        expect(await showStored(kind, stored)).toEqual([REPORT, CARD]);
+        expect(page()?.open).toBe(false);
+        expect(page()?.querySelector('summary')?.textContent).toBe("Model's page");
+        expect(page()?.querySelector('iframe')?.getAttribute('srcdoc')).toBe(html);
+        expect(document.querySelectorAll('iframe')).toHaveLength(1);
+        expect(openText()).toContain('SYNTAX score 23 or more');
+        expect(openText()).not.toMatch(/modelSum|16\.18|26\.38|20\.0/);
+        fireEvent.click(page()!.querySelector('summary')!);
+        expect(page()?.open).toBe(true);
+      }
+    );
+
+    test.each([
+      ['run', 'contradicts itself', contradicted],
+      ['job', 'contradicts itself', contradicted],
+      ['run', 'is empty', {}],
+      ['job', 'is empty', {}],
+    ])('shows no page when the stored result of a %s %s', async (kind, _name, result) => {
+      expect(await showStored(kind, result)).toEqual([CARD]);
+      expect(page()).toBeNull();
+      expect(document.body.textContent).toContain('SYNTAX result: could not be read');
+    });
+
+    test('shows no page while the stored result is read, nor when it cannot be loaded', async () => {
+      mockState = { ...mockState, status: 'loading' };
+      expect(await show(VERSION)).toEqual([LOADING]);
+      mockState = { ...mockState, status: 'error', failure: { kind: 'unknown', retryable: true } };
+      document.body.innerHTML = '';
+      expect(await show(VERSION)).toEqual([]);
+      expect(document.body.textContent).toContain('The model result could not be displayed.');
+    });
+
+    test('shows the card before its page is loaded', async () => {
+      const pending = jest.fn(() => new Promise<never>(() => undefined));
+      expect(await showStored('run', stored, { loadReport: pending })).toEqual([CARD]);
+      expect(page()?.textContent).toContain('Loading report…');
+    });
+
+    test('keeps the card when its page fails, and asks for the page again', async () => {
+      const failing = jest.fn().mockRejectedValue({ status: 404 });
+      expect(await showStored('run', stored, { loadReport: failing })).toEqual([CARD]);
+      expect(openText()).not.toContain('The report could not be');
+      expect(page()?.textContent).toContain('The report could not be loaded.');
+      const before = failing.mock.calls.length;
+      fireEvent.click(page()!.querySelector('button')!);
+      await waitFor(() => expect(failing.mock.calls.length).toBeGreaterThan(before));
+    });
   });
 
   test('shows the card of 6.2.0 when it has no page', async () => {
     const result = execution('6.2.0', storedDeepCoroSyntaxV620['20.0']);
     mockState = { ...mockState, status: 'ready', result };
     expect(await show({ modelVersion: '6.2.0', reportAvailable: false })).toEqual([CARD]);
+    expect(document.querySelector('[data-testid="viewer-model-result-model-page"]')).toBeNull();
   });
 
   test.each([
