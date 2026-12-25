@@ -62,6 +62,58 @@ const popover = () => document.querySelector<HTMLElement>('[data-cy="chat-citati
 
 afterEach(() => setTestLocale('en-US'));
 
+describe('a line of a run without a marker', () => {
+  const SYNTAX: ChatCitation = {
+    ...MODEL,
+    index: 1,
+    modelName: 'DeepCORO-SYNTAX',
+    modelVersion: '6.2.0',
+    completedAt: '2026-12-25 14:31:24',
+    title: 'DeepCORO-SYNTAX',
+  } as ChatCitation;
+  const items = (container: HTMLElement) =>
+    [...container.querySelectorAll('li')].map(item => item.textContent);
+
+  it.each([
+    ['en-US', 'DeepCORO-SYNTAX 6.2.0: SYNTAX global 29.3 points.', 'Completed 2026-12-25 14:31'],
+    ['fr', 'DeepCORO-SYNTAX 6.2.0 : SYNTAX global 29.3 points.', 'Terminé le 2026-12-25 14:31'],
+  ])('says when the run was completed, with its source (%s)', (locale, line, completed) => {
+    setTestLocale(locale);
+    const { container } = renderMessage(
+      `## Coronary angiogram\n- DeepCORO-SYNTAX: SYNTAX 29.3\n- ${line}`,
+      [SYNTAX]
+    );
+    const name = 'DeepCORO-SYNTAX 6.2.0';
+    expect(items(container)).toEqual([
+      'DeepCORO-SYNTAX: SYNTAX 29.3',
+      `${name} (${completed})1${line.slice(name.length)}`,
+    ]);
+    fireEvent.click(chips(container)[0]);
+    expect(popover()?.textContent).toContain(completed);
+  });
+
+  it('keeps the number of the run', () => {
+    const { container } = renderMessage('- DeepCORO-SYNTAX 6.2.0, run 1 of 3: 29.3.', [SYNTAX]);
+    expect(items(container)).toEqual([
+      'DeepCORO-SYNTAX 6.2.0 (Completed 2026-12-25 14:31)1, run 1 of 3: 29.3.',
+    ]);
+  });
+
+  it.each([
+    ['another version', '- DeepCORO-SYNTAX 6.2.01: 29.3.', [SYNTAX]],
+    ['a line with its marker', '- DeepCORO-SYNTAX 6.2.0: 29.3 [1].', [SYNTAX]],
+    [
+      'two runs that cannot be told apart',
+      '- DeepCORO-SYNTAX 6.2.0: 29.3.',
+      [SYNTAX, { ...SYNTAX, index: 2, completedAt: '2026-12-24 08:00:00' }],
+    ],
+    ['a run without a time', '- DeepCORO-SYNTAX 6.2.0: 29.3.', [{ ...SYNTAX, completedAt: null }]],
+  ])('adds no time to %s', (_, text, citations) => {
+    const { container } = renderMessage(text, citations as ChatCitation[]);
+    expect(container.textContent).not.toContain('Completed');
+  });
+});
+
 describe('citation markers in an answer', () => {
   it('renders the markers that have a citation as chips, in the middle of Markdown', () => {
     const { container } = renderMessage(

@@ -149,6 +149,12 @@ const BACKEND_STEP_KEYS = [
   'edit_file',
   'execute',
   'skills',
+  'ask_question',
+  'echo_ensemble',
+  'model_runs',
+  'read_attached_ecg',
+  'stored_ecg',
+  'web_search_mode',
 ];
 
 describe('step templates', () => {
@@ -166,18 +172,15 @@ describe('step templates', () => {
     expect(STEP_TEMPLATES).toHaveProperty(key);
   });
 
-  it.each(Object.entries(STEP_TEMPLATES))(
-    '%s has its texts in English and French',
-    (_key, item) => {
-      const names = Object.values(item);
-      expect(names.length).toBeGreaterThan(0);
-      for (const name of names) {
-        expect(chatBoxLocales['en-US'][name]).toBeTruthy();
-        expect(chatBoxLocales.fr[name]).toBeTruthy();
-        expect(chatBoxLocales.fr[name]).not.toBe(chatBoxLocales['en-US'][name]);
-      }
+  it.each(Object.entries(STEP_TEMPLATES))('%s has its texts in every language', (_key, item) => {
+    const names = Object.values(item);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) {
+      const texts = Object.values(chatBoxLocales).map(messages => messages[name]);
+      expect(texts.every(Boolean)).toBe(true);
+      expect(new Set(texts).size).toBe(texts.length);
     }
-  );
+  });
 });
 
 describe('ChatBox locale files', () => {

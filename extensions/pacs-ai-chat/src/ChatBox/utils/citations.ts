@@ -133,6 +133,8 @@ const GROUP = new RegExp(`${BRACKET}(?: ?${BRACKET})*`, 'g');
 const MAX_RANGE = 20;
 
 export const CITATION_INDEX_ATTRIBUTE = 'data-citation-index';
+// On the marker of a run: its completion time is shown before the chip.
+export const CITATION_RUN_ATTRIBUTE = 'data-citation-run';
 
 interface MarkdownNode {
   type: string;
@@ -253,6 +255,53 @@ function markChildren(node: MarkdownNode, indexes: ReadonlySet<number>): void {
     }
   }
   node.children = children;
+}
+
+const textOf = (node: MarkdownNode): string =>
+  node.value ?? (node.children ?? []).map(textOf).join('');
+
+/** The one run a line of an answer names: "DeepCORO-SYNTAX 6.2.0: …". Null when it can be several. */
+function runNamed(line: string, runs: ChatModelResultCitation[]) {
+  const named = runs.flatMap(citation => {
+    const name = `${citation.modelName} ${citation.modelVersion}`;
+    return line.startsWith(name) && /^\s*[:,]/.test(line.slice(name.length))
+      ? [{ citation, name }]
+      : [];
+  });
+  return new Set(named.map(({ citation }) => citation.completedAt)).size === 1 ? named[0] : null;
+}
+
+/**
+ * remark plugin: the chat backend writes a stored result as a list line that begins with the
+ * model and its version, without a "[n]" marker. Such a line gets the source of the answer it
+ * names, with the time the run was completed.
+ */
+export function remarkRunSources(options?: { citations?: ChatCitation[] } | null) {
+  const runs = (options?.citations ?? []).filter(
+    (citation): citation is ChatModelResultCitation =>
+      citation.kind === 'model_result' && !!citation.modelVersion && !!citation.completedAt
+  );
+  const visit = (node: MarkdownNode) => {
+    const line = node.type === 'listItem' ? node.children?.[0] : undefined;
+    const first = line?.children?.[0];
+    if (line?.children && first?.type === 'text' && first.value) {
+      const run = runNamed(first.value, runs);
+      if (run && !textOf(line).includes(`[${run.citation.index}]`)) {
+        const marker = markerNode(run.citation.index);
+        Object.assign(marker.data?.hProperties as object, { [CITATION_RUN_ATTRIBUTE]: 'true' });
+        line.children.splice(0, 1, { type: 'text', value: run.name }, marker, {
+          type: 'text',
+          value: first.value.slice(run.name.length),
+        });
+      }
+    }
+    node.children?.forEach(visit);
+  };
+  return (tree: unknown) => {
+    if (runs.length) {
+      visit(tree as MarkdownNode);
+    }
+  };
 }
 
 /**

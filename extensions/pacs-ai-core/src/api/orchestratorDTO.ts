@@ -101,7 +101,9 @@ export interface ChatHistoryMessage {
   content: string;
   created_at?: string | null;
   citations?: any[] | null;
-  // As in the answer to a message; absent while the chat backend does not return them here.
+  // How the turn of an answer ended: success, cancelled, timeout, error… As the three below,
+  // null for a question and for an answer whose turn is no longer kept.
+  turn_status?: string | null;
   activity?: ChatActivityResponse | null;
   response_language?: string | null;
   response_language_source?: string | null;
@@ -182,8 +184,8 @@ export interface ChatTurnState {
   user_message_id?: string;
   // Id of the stored answer, known from the start.
   message_id?: string;
-  // The turn was cut short: by Stop, or by a restart of the server.
-  cancelled?: boolean;
+  // The turn was cut short: by Stop, or by a restart of the server. Null when not known.
+  cancelled?: boolean | null;
   error?: ChatTurnError | null;
 }
 
