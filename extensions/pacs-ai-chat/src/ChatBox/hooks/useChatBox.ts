@@ -303,7 +303,9 @@ export function useChatBox(
     end: SendMessageResponse,
     threadId: string,
     chat?: RestoredChat | null
-  ) => void
+  ) => void,
+  // A question asked in another tab has been answered: the stored chat.
+  onOtherTab?: (chat: RestoredChat) => void
 ): UseChatBoxReturn {
   const [threadId, setThreadId] = useState<string | null>(null);
   const [threadCreationPending, setThreadCreationPending] = useState(false);
@@ -418,7 +420,8 @@ export function useChatBox(
   const turns = useChatTurn(progressRef, setProgress, startProgressPolling, stopProgressPolling);
   const runningElsewhere = useRunningElsewhere(
     threadId,
-    isOpen && !isProcessing && !resumed && !unanswered
+    isOpen && !isProcessing && !resumed && !unanswered,
+    onOtherTab
   );
   const { follow: followTurn, outcome: turnOutcome, waitForOther, clear: clearTurn } = turns;
 

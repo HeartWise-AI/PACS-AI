@@ -94,7 +94,7 @@ export interface Message {
   reportId?: string;
   // The reply above is stored in the chat backend, which is still writing its answer.
   replyStored?: boolean;
-  // The turn of the question above was stopped by the user.
+  // The turn of the question above was stopped: by the user, or by the server, whose text says why.
   stopped?: boolean;
   // Id in the chat backend of the question above, whose turn was stopped here or elsewhere.
   stoppedQuestionId?: string;

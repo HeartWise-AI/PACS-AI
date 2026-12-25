@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import orchestratorRepository from '@pacs-ai/extension-core/src/api/orchestratorRepository';
 import { clearAuthenticatedSession } from '@pacs-ai/extension-core/src/utils/authenticatedSession';
 import ChatBox from './ChatBox';
@@ -59,7 +59,7 @@ const EN = chatBoxLocales['en-US'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const OTHER_TURN = '99999999-2222-4333-8444-555555555555';
 
-type Stored = [id: string, role: 'user' | 'assistant', content: string];
+type Stored = [id: string, role: 'user' | 'assistant', content: string, more?: object];
 const FIRST: Stored[] = [
   ['q0', 'user', 'Earlier question'],
   ['a0', 'assistant', 'Earlier answer'],
@@ -214,11 +214,12 @@ beforeEach(() => {
         success: true,
         data: {
           thread_id: threadId,
-          messages: (stored[threadId] ?? []).map(([message_id, role, content]) => ({
+          messages: (stored[threadId] ?? []).map(([message_id, role, content, more]) => ({
             message_id,
             role,
             content,
             created_at: '2026-12-20T10:00:00',
+            ...more,
           })),
           feedback: [],
         },
@@ -1694,7 +1695,22 @@ describe('what an answer was made with', () => {
     expect(summary()).toBeNull();
   });
 
-  it('shows the steps and the language of a stored answer, once the server returns them', async () => {
+  it('shows the steps and the language stored with an answer that came by polling', async () => {
+    const id = await polled('running');
+    stored['thread-1'][3] = [
+      `a-${id}`,
+      'assistant',
+      'Invented answer',
+      { activity: activity(false, ['done', 'done']).data, response_language: 'fr' },
+    ];
+    repository.GetChatProgress.mockRejectedValue({ status: 502 });
+    turnIs('done');
+    await pass(3000);
+    expect(summary()).toContain('Used 2 tools · 25 s');
+    expect(document.querySelector('[data-testid="answer-language"]')?.textContent).toBe('fr');
+  });
+
+  it('shows the steps and the language of a stored answer after a reload', async () => {
     const read = repository.GetChatThreadHistory.getMockImplementation()!;
     repository.GetChatThreadHistory.mockImplementation(async request => {
       const chat = (await read(request)) as any;
@@ -1744,6 +1760,58 @@ describe('a question asked in another tab', () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  const asked: Stored[] = [
+    ['q-b', 'user', 'Question of the other tab'],
+    ['a-b', 'assistant', 'Answer of the other tab'],
+  ];
+
+  it('is shown with its answer when it ends, read once', async () => {
+    await openChat();
+    fireEvent.change(input(), { target: { value: 'Being typed' } });
+    running(true);
+    await comeBack();
+    const reads = () => repository.GetChatThreadHistory.mock.calls.length;
+    const before = reads();
+    stored['thread-1'] = [...FIRST, ...asked];
+    running(false);
+    await pass(3000);
+    inOrder('Earlier answer', 'Question of the other tab', 'Answer of the other tab');
+    expect(times('Earlier answer')).toBe(1);
+    expect(input().value).toBe('Being typed');
+    await comeBack();
+    await pass(60_000);
+    expect(reads()).toBe(before + 1);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('does not take away a question that was not sent', async () => {
+    await openChat();
+    repository.StartChatTurn.mockRejectedValueOnce({ status: 429 });
+    await ask('Question not sent');
+    expect(button(EN.RetryQuestion)).toBeTruthy();
+    running(true);
+    await comeBack();
+    stored['thread-1'] = [...FIRST, ...asked];
+    running(false);
+    await pass(3000);
+    inOrder('Answer of the other tab', 'Question not sent');
+    expect(button(EN.RetryQuestion)).toBeTruthy();
+  });
+
+  it('is read again when the chat cannot be read, a few times', async () => {
+    await openChat();
+    running(true);
+    await comeBack();
+    stored['thread-1'] = [...FIRST, ...asked];
+    repository.GetChatThreadHistory.mockRejectedValueOnce({ status: 502 });
+    running(false);
+    await pass(3000);
+    expect(page()).not.toContain('Answer of the other tab');
+    await pass(1000);
+    expect(page()).toContain('Answer of the other tab');
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
   it('is not looked for while this tab asks, nor in a hidden tab', async () => {
     await openChat();
     running(true);
@@ -1763,6 +1831,122 @@ describe('a question asked in another tab', () => {
     await openChat();
     await comeBack();
     expect(looks()).toBe(0);
+  });
+});
+
+describe('a stopped answer in the stored chat', () => {
+  const USER_FR = "Réponse arrêtée par l'utilisateur.";
+  const RESTART =
+    'This answer was interrupted before it finished (the server restarted). Ask again.';
+  it.each([
+    ['its status', 'Any text', { turn_status: 'cancelled' }],
+    ['the French text', USER_FR, {}],
+    ['the English text', 'Answer stopped by the user.', { turn_status: null }],
+  ])('reads as when it was stopped, by %s', async (_, text, more) => {
+    stored['thread-1'] = [
+      ...FIRST,
+      ['q1', 'user', 'Invented question'],
+      ['a1', 'assistant', text, more],
+    ];
+    await openChat();
+    expect(times(EN.AnswerStopped)).toBe(1);
+    expect(page()).not.toContain(text);
+    expect(buttons(EN.FeedbackThumbsUp)).toHaveLength(1); // the earlier answer
+    expect(button(EN.RetryQuestion)).toBeNull();
+    // The chat goes on.
+    await ask('Next question');
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('says that the server restarted, without thumbs', async () => {
+    stored['thread-1'] = [
+      ...FIRST,
+      ['q1', 'user', 'Invented question'],
+      ['a1', 'assistant', RESTART, { turn_status: 'cancelled' }],
+    ];
+    await openChat();
+    expect(page()).toContain(RESTART);
+    expect(buttons(EN.FeedbackThumbsUp)).toHaveLength(1);
+  });
+
+  it('is an answer when it only quotes the words', async () => {
+    stored['thread-1'] = [
+      FIRST[0],
+      ['a1', 'assistant', `The chat said: ${USER_FR}`, { turn_status: 'success' }],
+    ];
+    await openChat();
+    expect(page()).toContain(USER_FR);
+    expect(buttons(EN.FeedbackThumbsUp)).toHaveLength(1);
+  });
+
+  it('leaves its question card open', async () => {
+    stored['thread-1'] = [
+      FIRST[0],
+      CARD,
+      ['q1', 'user', 'Skipped'],
+      ['a1', 'assistant', USER_FR, { turn_status: 'cancelled' }],
+    ];
+    await openChat();
+    await press(EN.QuestionSkip);
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('is said once when the turn is found stopped after a reload', async () => {
+    await openChat();
+    await ask('Invented question');
+    const id = turnOf(0);
+    cleanup();
+    window.sessionStorage.setItem('pacsAiChat.turn.thread-1', JSON.stringify({ turnId: id }));
+    await openChat();
+    stored['thread-1'] = [
+      ...FIRST,
+      [`q-${id}`, 'user', 'Invented question'],
+      [`a-${id}`, 'assistant', USER_FR, { turn_status: 'cancelled' }],
+    ];
+    act(() => FakeWebSocket.last.accept());
+    await server(id).emit({
+      type: 'done',
+      seq: 1,
+      stored: true,
+      cancelled: true,
+      user_message_id: `q-${id}`,
+      message_id: `a-${id}`,
+    });
+    await pass(20_000);
+    expect(times(EN.AnswerStopped)).toBe(1);
+    expect(page()).not.toContain(EN.AnswerNotReceived);
+    expect(document.querySelector('[data-cy="chat-announcement"]')?.textContent).toBe(
+      EN.AnswerStopped
+    );
+  });
+});
+
+describe('Try again', () => {
+  it('leaves the first message once the question is asked again', async () => {
+    await openChat();
+    await ask('Invented question');
+    const id = turnOf(0);
+    act(() => FakeWebSocket.last.accept());
+    await server(id).emit({ type: 'done', seq: 1, stored: true, cancelled: true });
+    await press(EN.RetryQuestion);
+    expect(posts()).toHaveLength(2);
+    expect(button(EN.RetryQuestion)).toBeNull();
+    act(() => FakeWebSocket.last.accept());
+    await server(turnOf(1)).done(1, 'Invented answer');
+    expect(page()).toContain(EN.AnswerNotReceived);
+    expect(times('Invented answer')).toBe(1);
+    expect(button(EN.RetryQuestion)).toBeNull();
+  });
+
+  it('is there again when the second try fails too', async () => {
+    await openChat();
+    await ask('Invented question');
+    act(() => FakeWebSocket.last.accept());
+    await server(turnOf(0)).emit({ type: 'done', seq: 1, stored: true, cancelled: true });
+    await press(EN.RetryQuestion);
+    act(() => FakeWebSocket.last.accept());
+    await server(turnOf(1)).emit({ type: 'done', seq: 1, stored: true, cancelled: true });
+    expect(buttons(EN.RetryQuestion)).toHaveLength(1);
   });
 });
 

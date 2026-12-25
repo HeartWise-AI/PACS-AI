@@ -6,6 +6,7 @@ import type { ChatFeedbackEntry } from '../hooks/useChatFeedback';
 import type { Message } from '../types';
 import { toActivity, toResponseLanguage } from './chatAnswer';
 import { toCitations } from './citations';
+import { isStopped } from './questionCard';
 
 /**
  * A chat-service time as a Date. The service stores naive local times (no
@@ -25,8 +26,21 @@ export function historyToMessages(history: ChatThreadHistory): Message[] {
   const threadId = history.thread_id;
   return (history.messages || [])
     .filter(message => message && typeof message.content === 'string' && message.message_id)
-    .map(message => {
+    .map((message, i, all) => {
       const isAssistant = message.role === 'assistant';
+      if (isAssistant && isStopped(message.content, message.turn_status)) {
+        const question = all[i - 1];
+        return {
+          id: message.message_id,
+          text: message.content.trim(),
+          sender: 'assistant',
+          timestamp: parseServerTime(message.created_at),
+          backendMessageId: message.message_id,
+          backendThreadId: threadId,
+          stopped: true,
+          stoppedQuestionId: question?.role === 'user' ? question.message_id : undefined,
+        } as Message;
+      }
       const citations = isAssistant ? toCitations(message.citations) : undefined;
       const activity = isAssistant ? toActivity(message.activity) : undefined;
       const language = isAssistant ? toResponseLanguage(message as Record<string, any>) : {};

@@ -41,6 +41,12 @@ export const STEP_TEMPLATES: Record<string, { withModel?: string; plain?: string
   execute: { plain: 'StepExecute' },
   skills: { plain: 'StepSkills' },
   plan: { plain: 'StepPlan' },
+  ask_question: { plain: 'StepAskQuestion' },
+  echo_ensemble: { plain: 'StepEchoEnsemble' },
+  model_runs: { plain: 'StepModelRuns' },
+  read_attached_ecg: { plain: 'StepReadAttachedEcg' },
+  stored_ecg: { plain: 'StepStoredEcg' },
+  web_search_mode: { plain: 'StepWebSearchMode' },
   tool: { plain: 'StepTool' },
 };
 

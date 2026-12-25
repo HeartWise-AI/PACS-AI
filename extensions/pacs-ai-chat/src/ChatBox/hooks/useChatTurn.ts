@@ -190,6 +190,9 @@ export function useChatTurn(
         const answer =
           chat?.messages.find(message => message.id === end.messageId) ??
           answerTo(chat?.messages ?? [], end.questionId);
+        if (answer?.stopped && !isInterrupted(answer.text)) {
+          return cut('AnswerStopped');
+        }
         if (answer && !isInterrupted(answer.text)) {
           forgetTurn(threadId, turnId);
           return {

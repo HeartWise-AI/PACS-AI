@@ -16,7 +16,7 @@ import { useReports } from './hooks/useReports';
 import { chatStreamingEnabled } from '@pacs-ai/extension-core/src/api/chatStream';
 import { reportTemplatesEnabled } from '@pacs-ai/extension-core/src/reportTemplates/flag';
 import type { ReportTemplate } from '@pacs-ai/extension-core/src/reportTemplates/types';
-import { lastQuestion } from './utils/questionCard';
+import { isInterrupted, lastQuestion } from './utils/questionCard';
 import type { QuestionAnswer } from './utils/questionCard';
 import { getOpenStudyContext, openStudyMetadata } from './utils/getOpenStudyContext';
 
@@ -130,6 +130,27 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     [onMessagesChange]
   );
 
+  // A question of another tab has been answered: the stored chat is shown. What only this
+  // tab has stays under it: reports, and messages that were not sent.
+  const handleOtherTab = useCallback(
+    (chat: RestoredChat) => {
+      const stored = new Set(chat.messages.map(message => message.text.trim()));
+      const local = messagesRef.current.filter((message, i, all) => {
+        const failed = message.sender === 'user' ? all[i + 1] : message;
+        const question = message.sender === 'user' ? message : all[i - 1];
+        return (
+          message.reportId ||
+          (failed?.status === 'error' &&
+            !failed.backendMessageId &&
+            question?.sender === 'user' &&
+            !stored.has(question.text.trim()))
+        );
+      });
+      handleRestore({ ...chat, messages: [...chat.messages, ...local] });
+    },
+    [handleRestore]
+  );
+
   // An answer stored after the chat was restored goes right after its question.
   const [lateAnswerId, setLateAnswerId] = useState<string | null>(null);
   const isShown = (answer: Message) =>
@@ -163,7 +184,10 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       const message = end.noAnswer
         ? noAnswerMessage(end.noAnswer, t, question?.text)
         : answerMessage(end, threadId, question?.text ?? '');
-      const shown = isShown(message);
+      const at = messagesRef.current.findIndex(shown => shown.id === question?.id);
+      const next = at < 0 ? undefined : messagesRef.current[at + 1];
+      // The stored chat may say itself that the turn was stopped.
+      const shown = isShown(message) ?? (end.noAnswer && next?.stopped ? next : undefined);
       if (shown) {
         setLateAnswerId(shown.id); // it came with the stored chat
       } else if (question) {
@@ -184,7 +208,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     getOpenStudy,
     handleRestore,
     handleAnswer,
-    handleTurnEnd
+    handleTurnEnd,
+    handleOtherTab
   );
   // Thumbs up/down on answers, saved in the chat backend (PACS-448).
   const chatFeedback = useChatFeedback(chat.threadId);
@@ -211,7 +236,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   const handleSubmit = useCallback(
     // `again`: the message of a question whose turn the server may have. The same turn is
     // sent, so its question is shown once.
-    async (inputValue: string, mark?: QuestionAnswer, again?: Message) => {
+    // `failedId`: the message whose "Try again" was pressed; it has none any more.
+    async (inputValue: string, mark?: QuestionAnswer, again?: Message, failedId?: string) => {
       if (
         inputValue.trim() === '' ||
         chat.isProcessing ||
@@ -223,7 +249,11 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       ) {
         return;
       }
-      const messages = again ? withoutQuestionOf(shownBefore, again) : shownBefore;
+      const messages = again
+        ? withoutQuestionOf(shownBefore, again)
+        : shownBefore.map(message =>
+            message.id === failedId ? { ...message, retryText: undefined } : message
+          );
 
       const savedInput = inputValue.trim();
       // The stored chat has no report: they stay when it replaces the messages shown.
@@ -473,7 +503,14 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   );
   const lateAnswer = messages.find(message => message.id === lateAnswerId);
   const cameLate =
-    lateAnswer && (lateAnswer.backendMessageId ? t('AnswerArrived') : lateAnswer.text);
+    lateAnswer &&
+    (lateAnswer.stopped
+      ? isInterrupted(lateAnswer.text)
+        ? lateAnswer.text
+        : t('AnswerStopped')
+      : lateAnswer.backendMessageId
+        ? t('AnswerArrived')
+        : lateAnswer.text);
   const notice = chat.turnNotice ? t(chat.turnNotice) : undefined;
   const elsewhere = chat.runningElsewhere ? t('OtherQuestionRunning') : undefined;
   const announcement = noAnswer ? noAnswer.text : (notice ?? elsewhere ?? cameLate ?? '');
@@ -522,9 +559,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   // field: left on the page, the next keys typed would act on the image.
   const sendFromButton =
     send &&
-    ((message: string, mark?: QuestionAnswer) => {
+    ((message: string, mark?: QuestionAnswer, failedId?: string) => {
       focusInput();
-      return send(message, mark);
+      return send(message, mark, undefined, failedId);
     });
 
   // The unanswered question is sent again only if its answer has not come meanwhile.
@@ -537,7 +574,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         return handleSubmit(message, mark, failed);
       }
       if (unanswered?.phase !== 'expired' || failedId !== `${unanswered.question.id}-unanswered`) {
-        return sendFromButton(message, mark);
+        return sendFromButton(message, mark, failedId);
       }
       focusInput();
       if (await chat.retryUnanswered()) {

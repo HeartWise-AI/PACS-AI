@@ -3,10 +3,16 @@ import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ChatActivity, ChatCitation, Message } from '../types';
-import { CITATION_INDEX_ATTRIBUTE, remarkCitationMarkers } from '../utils/citations';
+import {
+  CITATION_INDEX_ATTRIBUTE,
+  CITATION_RUN_ATTRIBUTE,
+  formatCitationDate,
+  remarkCitationMarkers,
+  remarkRunSources,
+} from '../utils/citations';
 import { parseStructuredAnswer } from '../utils/structuredAnswer';
 import { splitClinicalCards, withoutCardBlocks } from '../utils/clinicalCards';
-import { readQuestionCard, type QuestionAnswer } from '../utils/questionCard';
+import { isInterrupted, readQuestionCard, type QuestionAnswer } from '../utils/questionCard';
 import { DictationCard, RecommendationCard } from './ClinicalCards';
 import { QuestionCard } from './QuestionCard';
 import { ThinkingIndicator } from './ThinkingIndicator';
@@ -49,6 +55,20 @@ function ScrollingTable(props: React.TableHTMLAttributes<HTMLTableElement>) {
   );
 }
 
+/** " (Completed Dec 25, 2026, 2:31 PM)" after the model of a result. */
+function RunCompleted({ at }: { at?: string | null }) {
+  const { t } = useTranslation('ChatBox');
+  const date = formatCitationDate(at);
+  return (
+    <span
+      className="opacity-75"
+      data-cy="chat-run-completed"
+    >
+      {` (${t('CitationCompletedAt', { date, defaultValue: `Completed ${date}` })})`}
+    </span>
+  );
+}
+
 // Built once per set of citations: react-markdown mounts these as component
 // types, so a new function on every render would remount the chips and close
 // an open citation popover.
@@ -58,6 +78,7 @@ function useMarkdownRendering(citations: ChatCitation[]) {
     return {
       remarkPlugins: [
         remarkGfm,
+        [remarkRunSources, { citations }],
         [remarkCitationMarkers, { indexes: Array.from(byIndex.keys()) }],
       ] as React.ComponentProps<typeof ReactMarkdown>['remarkPlugins'],
       components: {
@@ -73,7 +94,17 @@ function useMarkdownRendering(citations: ChatCitation[]) {
         // A "[n]" marker with a citation (see remarkCitationMarkers).
         sup: ({ node: _node, children, ...props }) => {
           const citation = byIndex.get(Number(props[CITATION_INDEX_ATTRIBUTE]));
-          return citation ? <CitationChip citation={citation} /> : <sup {...props}>{children}</sup>;
+          if (!citation) {
+            return <sup {...props}>{children}</sup>;
+          }
+          return (
+            <>
+              {props[CITATION_RUN_ATTRIBUTE] && citation.kind === 'model_result' && (
+                <RunCompleted at={citation.completedAt} />
+              )}
+              <CitationChip citation={citation} />
+            </>
+          );
         },
       } as React.ComponentProps<typeof ReactMarkdown>['components'],
     };
@@ -222,7 +253,10 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               components={markdown.components}
               remarkPlugins={markdown.remarkPlugins}
             >
-              {withoutCardBlocks(message.text || '').trim()}
+              {/* The server's own reason (a restart) is kept. */}
+              {message.stopped && !isInterrupted(message.text)
+                ? t('AnswerStopped')
+                : withoutCardBlocks(message.text || '').trim()}
             </ReactMarkdown>
           )}
         </div>

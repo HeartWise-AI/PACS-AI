@@ -127,6 +127,13 @@ export function lastQuestion(all: Message[]): { id: string; open: boolean } | nu
 // chat has no other sign of it. Not recognised, the turn counts as answered.
 const INTERRUPTED = /^(This answer was interrupted before|Cette réponse a été interrompue avant)/;
 
+// What it stores for a turn stopped by the user, word for word.
+const STOPPED = new Set(["Réponse arrêtée par l'utilisateur.", 'Answer stopped by the user.']);
+
+/** Whether a stored answer is that of a turn that was stopped. `status` is missing for an old one. */
+export const isStopped = (answer: string, status?: string | null): boolean =>
+  status ? status === 'cancelled' : STOPPED.has(answer.trim());
+
 /** Whether a stored answer only says that its turn was cut short. */
 export const isInterrupted = (answer: string): boolean => INTERRUPTED.test(answer);
 
