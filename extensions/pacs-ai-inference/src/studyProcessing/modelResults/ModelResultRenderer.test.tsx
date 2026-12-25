@@ -7,6 +7,7 @@ import { cathEfResultFixtures } from './cathEfFixtures';
 import { deepCoroClipResultFixtures } from './deepCoroClipFixtures';
 import { deepCoroCtoResultFixtures } from './deepCoroCtoFixtures';
 import { deepCoroMaceResultFixtures } from './deepCoroMaceFixtures';
+import * as deepCoroSyntaxCard from './DeepCoroSyntaxCallResult';
 import {
   deepCoroSyntaxResultFixtures,
   storedDeepCoroSyntaxV604,
@@ -198,6 +199,34 @@ describe('ModelResultRenderer', () => {
     expect(
       container.querySelectorAll('[data-testid="generic-model-result-collection"]')
     ).toHaveLength(0);
+  });
+
+  test('shows no stored category when the DeepCORO-SYNTAX card itself fails', () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const original = deepCoroSyntaxCard.DeepCoroSyntaxCallResult;
+    const card = jest
+      .spyOn(deepCoroSyntaxCard, 'DeepCoroSyntaxCallResult')
+      .mockImplementation(props => {
+        if (props.reading.kind === 'earlier') {
+          throw new Error('synthetic');
+        }
+        return original(props);
+      });
+    const { container, getByTestId } = render(
+      <ModelResultRenderer
+        result={{
+          ...modelExecutionResultFixtures.available,
+          modelName: 'DeepCORO-SYNTAX',
+          modelVersion: '6.0.6',
+          result: storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1),
+        }}
+      />
+    );
+    expect(getByTestId('deepcoro-syntax-call').getAttribute('data-call')).toBe('unreadable');
+    container.querySelectorAll('details').forEach(item => item.remove());
+    expect(container.textContent).not.toMatch(/22[.,]9|[Ll]ow|faible/);
+    card.mockRestore();
+    consoleError.mockRestore();
   });
 
   // 33.0 Intermediate: the model takes the band before it rounds the score.

@@ -52,6 +52,7 @@ describe('formatStudyProcessingTimestamp', () => {
 describe('resolveStudyProcessingLocale', () => {
   it('keeps valid tags and drops invalid or missing ones', () => {
     expect(resolveStudyProcessingLocale('fr-CA')).toBe('fr-CA');
+    expect(resolveStudyProcessingLocale('fr_CA')).toBe('fr-CA');
     expect(resolveStudyProcessingLocale('en-US@POSIX')).toBeUndefined();
     expect(resolveStudyProcessingLocale(undefined)).toBeUndefined();
   });

@@ -23,7 +23,7 @@ import {
 } from '../studyProcessing/modelResults/echoSrContract';
 import {
   DEEP_CORO_SYNTAX_MODEL_NAME,
-  isScaledDeepCoroSyntaxVersion,
+  deepCoroSyntaxVersionKind,
   readDeepCoroSyntaxCall,
 } from '../studyProcessing/modelResults/deepCoroSyntaxContract';
 import {
@@ -197,9 +197,12 @@ export function ViewerModelResultDrawer({
       ? JSON.stringify([result.studyInstanceUID, result.runId, result.executionId])
       : viewerResultKey(result);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-  const [loadedReport, setReport] = useState<ReportState>(() =>
-    canLoadReport(result) ? { status: 'loading' } : { status: 'none' }
-  );
+  const [keyedReport, setKeyedReport] = useState<{ key: string; report: ReportState } | null>(null);
+  // Right after a switch of run the state is still the previous run's report: never shown.
+  const loadedReport: ReportState =
+    keyedReport?.key === resultKey
+      ? keyedReport.report
+      : { status: canLoadReport(result) ? 'loading' : 'none' };
   // Incremented by the Retry button to request the report again.
   const [reportAttempt, setReportAttempt] = useState(0);
   const structured = useModelExecutionResultViewer(resultKey);
@@ -209,10 +212,11 @@ export function ViewerModelResultDrawer({
   const needsInputRecord = result.modelName !== ECHO_SR_MODEL_NAME && !result.selectedViews?.length;
   // The model's page of a DeepCORO-SYNTAX result from before 6.2.0 can call a flagged score low
   // ("22.9 (Low)"). The stored result says so: such a page gives way to the result card, and no
-  // page is shown before that is known.
+  // page is shown before that is known. Nor is the page of a version this viewer does not know.
+  const isSyntax = result.modelName === DEEP_CORO_SYNTAX_MODEL_NAME;
   const checksSyntaxCall =
-    result.modelName === DEEP_CORO_SYNTAX_MODEL_NAME &&
-    !isScaledDeepCoroSyntaxVersion(result.modelVersion) &&
+    isSyntax &&
+    deepCoroSyntaxVersionKind(result.modelVersion) !== 'scaled' &&
     canLoadReport(result);
   const reportFailed = loadedReport.status === 'none' || loadedReport.status === 'error';
   // A study-service job without an api-pacs run: its stored JSON comes from
@@ -232,9 +236,10 @@ export function ViewerModelResultDrawer({
     // Right after a switch of run the state is still the previous run's.
     const current = !hasExecution || structured.state.selection?.executionId === result.executionId;
     if (current && stored.status === 'ready') {
-      return readDeepCoroSyntaxCall(stored.result?.result)?.scaled === false
-        ? { status: 'none' }
-        : loadedReport;
+      // Null: read, and nothing in it contradicts the page.
+      return readDeepCoroSyntaxCall(stored.result?.result, result.modelVersion) === null
+        ? loadedReport
+        : { status: 'none' };
     }
     if (current && (stored.status === 'error' || stored.status === 'unavailable')) {
       // Whether the page is right is not known: the error is shown, never the page.
@@ -246,9 +251,10 @@ export function ViewerModelResultDrawer({
   const showStructured = report.status === 'none' || (report.status === 'error' && hasExecution);
   const loadsStructured = showStructured || needsInputRecord || checksSyntaxCall;
   const showsJobResult = isJobOnly && (report.status === 'none' || report.status === 'error');
-  // A stored result that is empty ({} or []) has no details to show.
-  const jobResultShown =
-    jobResult.status === 'ready' && !isEmptyModelExecutionResult(jobResult.result.result);
+  // A stored result that is empty ({} or []) has no details to show. The card of DeepCORO-SYNTAX
+  // says that it could not be read.
+  const hasDetails = (stored: unknown) => isSyntax || !isEmptyModelExecutionResult(stored);
+  const jobResultShown = jobResult.status === 'ready' && hasDetails(jobResult.result.result);
   const showsMeasured =
     MEASURED_FIRST_MODELS.has(result.modelName) &&
     !!measuredResult &&
@@ -262,6 +268,7 @@ export function ViewerModelResultDrawer({
   }, [resultKey]);
 
   useEffect(() => {
+    const setReport = (report: ReportState) => setKeyedReport({ key: resultKey, report });
     if (!canLoadReport(result)) {
       setReport({ status: 'none' });
       return;
@@ -1130,7 +1137,7 @@ export function ViewerModelResultDrawer({
             )}
             {structuredState.status === 'ready' &&
               structuredState.result &&
-              !isEmptyModelExecutionResult(structuredState.result.result) && (
+              hasDetails(structuredState.result.result) && (
                 <ModelResultRenderer
                   result={structuredState.result}
                   measured={measuredPayload}

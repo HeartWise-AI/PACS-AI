@@ -1,5 +1,5 @@
 import {
-  isScaledDeepCoroSyntaxVersion,
+  deepCoroSyntaxVersionKind,
   parseDeepCoroSyntaxResultPayload,
   readDeepCoroSyntaxCall,
   withDeepCoroSyntaxCategory,
@@ -128,18 +128,64 @@ describe('DeepCORO-SYNTAX screening call', () => {
       },
     };
   };
+  const negative = (syntax: object, other: object = {}) => {
+    const stored = storedDeepCoroSyntaxV620['12.0'];
+    return {
+      ...stored,
+      predictions: {
+        ...stored.predictions,
+        ...other,
+        syntax: { ...stored.predictions.syntax, ...syntax },
+      },
+    };
+  };
+  const earlier = (syntax: object, other: object = {}, flagged = false) => {
+    const stored = storedDeepCoroSyntaxV604(flagged ? 22.9 : 12, 'Low (1-22)', 1);
+    return {
+      ...stored,
+      predictions: {
+        ...stored.predictions,
+        ...other,
+        syntax: { ...stored.predictions.syntax, ...syntax },
+      },
+    };
+  };
 
   test.each([
-    ['6.2.0', true],
-    ['6.2.13', true],
-    ['6.1.0', false],
-    ['6.0.6', false],
-    ['6.20.0', false],
-    ['6.2', false],
-    [null, false],
-  ])('version %s stores a scaled score: %s', (version, expected) => {
-    expect(isScaledDeepCoroSyntaxVersion(version)).toBe(expected);
+    ['6.2.0', 'scaled'],
+    ['6.2.13', 'scaled'],
+    ['6.1.0', 'earlier'],
+    ['6.0.6', 'earlier'],
+    ['5.0.0', 'earlier'],
+    ['6.3.0', 'unsupported'],
+    ['6.20.0', 'unsupported'],
+    ['7.0.0', 'unsupported'],
+    ['10.0.0', 'unsupported'],
+    ['6.2', 'unsupported'],
+    ['6.2.0-rc1', 'unsupported'],
+    ['latest', 'unsupported'],
+    ['', 'unsupported'],
+    [null, 'unsupported'],
+  ])('version %s is %s', (version, expected) => {
+    expect(deepCoroSyntaxVersionKind(version)).toBe(expected);
   });
+
+  test.each(['6.3.0', '7.0.0', 'latest', null])(
+    'reads nothing from a result of version %s, whatever it holds',
+    version => {
+      for (const stored of [
+        storedDeepCoroSyntaxV620['12.0'],
+        storedDeepCoroSyntaxV604(12, 'Low (1-22)', 1),
+        storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1),
+        {},
+      ]) {
+        expect(readDeepCoroSyntaxCall(stored, version)).toEqual({
+          kind: 'not-shown',
+          reason: 'version',
+        });
+      }
+    }
+  );
 
   test.each([
     ['0', 'negative', 0],
@@ -151,8 +197,8 @@ describe('DeepCORO-SYNTAX screening call', () => {
     ['31.0', 'high', 37.6],
   ] as const)('reads the scaled score of a sum of %s', (sum, call, score) => {
     const { territory, syntax } = storedDeepCoroSyntaxV620[sum].predictions;
-    expect(readDeepCoroSyntaxCall(storedDeepCoroSyntaxV620[sum])).toMatchObject({
-      scaled: true,
+    expect(readDeepCoroSyntaxCall(storedDeepCoroSyntaxV620[sum], '6.2.0')).toMatchObject({
+      kind: 'scaled',
       call,
       score,
       sides: { left: territory.left, right: territory.right },
@@ -162,33 +208,89 @@ describe('DeepCORO-SYNTAX screening call', () => {
 
   test.each([
     ['unknown call', edited({}, { call: 'other' })],
+    ['no call', edited({}, { call: undefined })],
     ['negative at 23 or more', edited({}, { call: 'negative' })],
     ['high under 33', edited({}, { call: 'high' })],
     ['23 or more at 33', edited({ value: 33 })],
-    ['no score', edited({ value: null })],
-    ['negative that rounds to 23', edited({ value: 22.96 }, { call: 'negative' })],
-    ['no call', edited({}, { call: undefined })],
-    ['no call and no sum', edited({ modelSum: undefined }, { call: undefined })],
-  ])('gives no class when the call is missing or does not agree: %s', (_name, stored) => {
-    expect(readDeepCoroSyntaxCall(stored)).toMatchObject({ scaled: true, call: null });
+    ['negative that rounds to 23', negative({ value: 22.96 })],
+    ['negative with the category of 23 or more', negative({ bandIndex: 2 })],
+    ['negative with a category that is not one', negative({ bandIndex: 0.5 })],
+    ['negative with the words of 33 or more', negative({ band: 'High (33 or more), flagged' })],
+    ['23 or more with the words of low', edited({ band: 'Low (under 23)' })],
+    ['negative with a positive screen', negative({}, { intermediateToHigh: { positive: true } })],
+    ['negative with a sum at the cut-off', negative({ modelSum: 16.18 })],
+    ['negative with sides of 23 or more', negative({}, { territory: { left: 20, right: 9 } })],
+  ])('gives no class and no score when the call is missing or does not agree: %s', (_n, stored) => {
+    expect(readDeepCoroSyntaxCall(stored, '6.2.0')).toEqual({ kind: 'not-shown', reason: 'call' });
   });
 
-  test('knows a 6.2.0 result without its sum, by its other fields or its version', () => {
+  test.each([
+    ['nothing stored', null],
+    ['empty', {}],
+    ['no predictions', { predictions: {} }],
+    ['no score', negative({ value: null })],
+    ['a score in words', negative({ value: '17.1' })],
+    ['a negative score', negative({ value: -5 })],
+    ['a huge score', edited({ value: 1e21 }, { call: 'high' })],
+    ['another unit', negative({ unit: '%' })],
+  ])('gives no class when the score is not one, 6.2.0: %s', (_name, stored) => {
+    expect(readDeepCoroSyntaxCall(stored, '6.2.0')).toEqual({
+      kind: 'not-shown',
+      reason: 'unreadable',
+    });
+  });
+
+  test('reads a 6.2.0 result without its sum by its version', () => {
     const { predictions } = edited({ modelSum: undefined });
-    expect(readDeepCoroSyntaxCall({ predictions })).toMatchObject({
-      scaled: true,
+    expect(readDeepCoroSyntaxCall({ predictions }, '6.2.0')).toMatchObject({
+      kind: 'scaled',
       call: 'intermediate_or_higher',
       modelSum: null,
     });
-    const bare = { predictions: { syntax: { value: 17.1 } } };
-    expect(readDeepCoroSyntaxCall(bare)).toBeNull();
-    expect(readDeepCoroSyntaxCall(bare, '6.2.0')).toMatchObject({ scaled: true, call: null });
   });
 
-  test('leaves out sides that do not add up to the score', () => {
-    expect(readDeepCoroSyntaxCall(edited({}, {}, { left: 3 }))).toMatchObject({
+  test('leaves out the sides of a flagged result that do not add up to the score', () => {
+    expect(readDeepCoroSyntaxCall(edited({}, {}, { left: 3 }), '6.2.0')).toMatchObject({
       score: 26.7,
       sides: null,
+    });
+  });
+
+  test.each([
+    [26.64, 19.45, 7.23],
+    [26.64, 19.42, 7.22],
+    [26.7, 19.5, 7.2],
+    [26.75, 19.55, 7.2],
+  ])('the numbers shown add up as shown: %s, %s, %s', (value, left, right) => {
+    const reading = readDeepCoroSyntaxCall(edited({ value }, {}, { left, right }), '6.2.0');
+    if (reading?.kind !== 'scaled') {
+      throw new Error('not read');
+    }
+    expect(reading.score).toBe(Number(value.toFixed(1)));
+    if (reading.sides) {
+      expect((reading.sides.left + reading.sides.right).toFixed(1)).toBe(reading.score.toFixed(1));
+    }
+  });
+
+  test('a score that rounds to 0 is 0', () => {
+    const stored = storedDeepCoroSyntaxV620['0'];
+    const predictions = {
+      ...stored.predictions,
+      syntax: { ...stored.predictions.syntax, value: 0.04 },
+      territory: { left: 0.02, right: 0.02, unit: 'points' },
+    };
+    expect(readDeepCoroSyntaxCall({ ...stored, predictions }, '6.2.0')).toMatchObject({ score: 0 });
+  });
+
+  test.each([
+    ['<strong>S.</strong> Confirm.', 'Confirm.'],
+    ['<strong>S.</strong> Test set. <strong>Confirm</strong> first.', 'Test set. Confirm first.'],
+    ['Without a marked sentence.', ''],
+    [undefined, ''],
+  ])('reads the whole text after the first sentence %#', (en, expected) => {
+    const stored = { ...storedDeepCoroSyntaxV620['20.0'], modelRecommendations: { en } };
+    expect(readDeepCoroSyntaxCall(stored, '6.2.0')).toMatchObject({
+      advice: { en: expected, fr: '' },
     });
   });
 
@@ -198,9 +300,14 @@ describe('DeepCORO-SYNTAX screening call', () => {
     [storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1), 22.9],
     // 22.97 is stored as 23.0 with the category of the number before rounding.
     [storedDeepCoroSyntaxV604(23, 'Low (1-22)', 1), 23],
+    // The category in words only, or a category number that is not one.
+    [earlier({ value: 23, bandIndex: undefined }, {}, true), 23],
+    [earlier({ value: 22.9, bandIndex: 0.5 }, {}, true), 22.9],
+    // An empty field of 6.2.0 does not make it one.
+    [earlier({ modelSum: null }, {}, true), 22.9],
   ])('reads an earlier flagged result under 23 as at least 23 %#', (stored, estimate) => {
-    expect(readDeepCoroSyntaxCall(stored)).toEqual({
-      scaled: false,
+    expect(readDeepCoroSyntaxCall(stored, '6.0.6')).toEqual({
+      kind: 'earlier',
       call: 'intermediate_or_higher',
       estimate,
       sides: { left: 17.2, right: 7.3 },
@@ -209,12 +316,20 @@ describe('DeepCORO-SYNTAX screening call', () => {
     });
   });
 
+  test('a category number that is not one does not lower a flagged score of 35', () => {
+    const stored = storedDeepCoroSyntaxV604(35, 'High (>=33)', 0.5);
+    expect(readDeepCoroSyntaxCall(stored, '6.0.6')).toBeNull();
+  });
+
   test('reads a flagged 6.1.0 result, never deployed, like an earlier one', () => {
     const stored = storedDeepCoroSyntaxV604(17.2, 'Flagged for SYNTAX ≥ 23, to verify', 2);
     const screening = { call: 'intermediate_or_higher' };
     expect(
-      readDeepCoroSyntaxCall({ ...stored, predictions: { ...stored.predictions, screening } })
-    ).toMatchObject({ scaled: false, call: 'intermediate_or_higher', estimate: 17.2 });
+      readDeepCoroSyntaxCall(
+        { ...stored, predictions: { ...stored.predictions, screening } },
+        '6.1.0'
+      )
+    ).toMatchObject({ kind: 'earlier', call: 'intermediate_or_higher', estimate: 17.2 });
   });
 
   test.each([
@@ -222,10 +337,38 @@ describe('DeepCORO-SYNTAX screening call', () => {
     storedDeepCoroSyntaxV604(16.9, 'Low (1-22)', 1),
     storedDeepCoroSyntaxV604(24, 'Intermediate (23-32)', 2),
     storedDeepCoroSyntaxV604(35, 'High (>=33)', 3),
+    // 16.96 is under the threshold and is stored as 17.0.
+    earlier({ value: 17 }),
     deepCoroSyntaxResultFixtures.validV5,
-    null,
-    { predictions: {} },
   ])('leaves every other earlier result as it is %#', stored => {
-    expect(readDeepCoroSyntaxCall(stored)).toBeNull();
+    expect(readDeepCoroSyntaxCall(stored, '6.0.6')).toBeNull();
+  });
+
+  const screen = (positive: unknown) => ({
+    intermediateToHigh: { positive, threshold: 16.979706 },
+  });
+  test.each([
+    ['nothing stored', null],
+    ['empty', {}],
+    ['no predictions', { predictions: {} }],
+    ['no score', earlier({ value: null }, screen(true))],
+    ['a negative score', earlier({ value: -5 })],
+    ['a huge score', earlier({ value: 1e21 }, screen(true))],
+    ['another unit', earlier({ value: 20, unit: '%' }, screen(true))],
+    ['no screening result', earlier({}, { intermediateToHigh: undefined })],
+    ['a screening result that is not one', earlier({}, screen('yes'))],
+    ['not flagged above the threshold', earlier({ value: 20 }, screen(false))],
+    [
+      'not flagged at 23 or more',
+      earlier({ value: 24 }, { intermediateToHigh: { positive: false } }),
+    ],
+    ['not flagged with a high category', earlier({ bandIndex: 3 })],
+    ['not flagged with the words of high', earlier({ band: 'High (>=33)' })],
+    ['not flagged without a category', earlier({ bandIndex: undefined })],
+  ])('says that an earlier result cannot be read: %s', (_name, stored) => {
+    expect(readDeepCoroSyntaxCall(stored, '6.0.6')).toEqual({
+      kind: 'not-shown',
+      reason: 'unreadable',
+    });
   });
 });

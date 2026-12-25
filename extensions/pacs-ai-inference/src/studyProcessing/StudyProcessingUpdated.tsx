@@ -4,13 +4,13 @@ import { useStudyProcessing } from '@pacs-ai/extension-core/src/studyProcessing/
 
 // i18n can report a language that is not a valid BCP 47 tag (seen:
 // "en-US@POSIX"), which makes Intl and toLocaleString throw a RangeError.
-// Such a tag falls back to the runtime's default locale.
+// "fr_CA" is read as "fr-CA"; any other such tag falls back to the runtime's default locale.
 export function resolveStudyProcessingLocale(locale: string | undefined): string | undefined {
   if (!locale) {
     return undefined;
   }
   try {
-    return Intl.getCanonicalLocales(locale)[0];
+    return Intl.getCanonicalLocales(locale.replace(/_/g, '-'))[0];
   } catch {
     return undefined;
   }
@@ -65,7 +65,7 @@ export function StudyProcessingUpdated({ studyInstanceUID }: StudyProcessingUpda
   const summary = getStudySummary(studyInstanceUID);
 
   if (!summary) {
-    return <span className="text-xs text-white/35">—</span>;
+    return <span className="text-white/35 text-xs">—</span>;
   }
 
   const exactTimestamp = formatStudyProcessingTimestamp(summary.updatedAt, i18n.language);

@@ -124,7 +124,8 @@ function setup(overrides: Partial<AiPredictionsDependencies> = {}, role = 'USER'
     exportCSV: jest.fn(async () => ({
       text:
         '﻿Run time,Study Instance UID,Accession number,MRN,Patient name,Modality,Model,Model version,Trigger,Launched by,Status,Duration (s),Key result,Failure or skip reason,Run ID,Execution ID\r\n' +
-        `2026-11-16T09:00:00Z,${STUDY},SYN-ACC-1,SYN-MRN-1,,XA,DeepCORO-JEPA,2.1.0,Automatic,Automatic,completed,240.0,,,run-1,execution-DeepCORO-JEPA\r\n`,
+        `2026-11-16T09:00:00Z,${STUDY},SYN-ACC-1,SYN-MRN-1,,XA,DeepCORO-JEPA,2.1.0,Automatic,Automatic,completed,240.0,,,run-1,execution-DeepCORO-JEPA\r\n` +
+        `2026-11-16T09:00:00Z,${STUDY},SYN-ACC-1,SYN-MRN-1,,XA,DeepCORO-SYNTAX,6.2.0,Automatic,Automatic,completed,240.0,,,run-1,execution-DeepCORO-SYNTAX\r\n`,
       fileName: 'ai-predictions-20261116-100000.csv',
       truncated: false,
     })),
@@ -344,6 +345,8 @@ describe('AI Predictions page', () => {
     expect(fileName).toBe('ai-predictions-20261116-100000.csv');
     expect(text).toContain('SYN-MRN-1,SYNTHETIC PATIENT,XA,DeepCORO-JEPA');
     expect(text).toContain('Significant stenosis: Proximal LAD 80%');
+    // The version of the row is known; what is stored is not a SYNTAX result.
+    expect(text).toContain('SYNTAX · result could not be read');
     expect(screen.getByText('Export saved.')).toBeTruthy();
   });
 

@@ -197,6 +197,8 @@
   "ProcessingDeepCoroSyntaxSeverity": "Probabilités de sévérité",
   "ProcessingDeepCoroSyntaxThreshold": "Seuil de recherche intermédiaire à élevé",
   "ProcessingDeepCoroSyntaxTitle": "Estimations DeepCORO-SYNTAX",
+  "ProcessingDeepCoroSyntaxUnreadable": "Résultat SYNTAX : lecture impossible",
+  "ProcessingDeepCoroSyntaxVersionUnsupported": "Résultat SYNTAX : version non prise en charge par cette visionneuse",
   "ProcessingDeepRVAssistiveNote": "Estimation de la fonction systolique ventriculaire droite générée par IA. Examinez l’angiographie complète et le contexte clinique avant utilisation.",
   "ProcessingDeepRVDescription": "Fonction systolique ventriculaire droite estimée par le modèle à partir de la coronarographie.",
   "ProcessingDeepRVDiagnosisNormal": "Fonction systolique du VD normale",

@@ -66,6 +66,13 @@ function viewerResult(overrides: Partial<ViewerModelResult>): ViewerModelResult 
   };
 }
 
+// As the repository gives it: a job has no run and no execution.
+const jobResult = (modelVersion: string, result: unknown) => ({
+  ...execution(modelVersion, result),
+  runId: '',
+  executionId: '',
+});
+
 async function show(
   overrides: Partial<ViewerModelResult>,
   repository: Partial<ViewerResultsRepository> = {}
@@ -141,6 +148,47 @@ describe('ViewerModelResultDrawer with DeepCORO-SYNTAX', () => {
     await waitFor(() => expect(loadJobResult).toHaveBeenCalledTimes(2));
   });
 
+  // 200, but nothing in it that can be read as a result that the page may call low.
+  const unreadable: [string, unknown][] = [
+    ['nothing', null],
+    ['an empty result', {}],
+    ['no predictions', { predictions: {} }],
+    [
+      'no score',
+      { predictions: { ...flagged.predictions, syntax: { value: null, band: 'Low (1-22)' } } },
+    ],
+    ['no screening result', { predictions: { syntax: { value: 12, band: 'Low (1-22)' } } }],
+  ];
+  const JOB = { runId: null, executionId: null, studyServiceJobId: 'job-1' };
+
+  test.each(unreadable)(
+    'does not show the page when the stored result holds %s',
+    async (_n, stored) => {
+      mockState = { ...mockState, status: 'ready', result: execution('6.0.6', stored) };
+      expect(await show({})).toEqual([CARD]);
+      expect(document.body.textContent).toContain('SYNTAX result: could not be read');
+    }
+  );
+
+  test.each(unreadable)(
+    'does the same for a job whose stored result holds %s',
+    async (_n, stored) => {
+      const loadJobResult = jest.fn().mockResolvedValue(jobResult('6.0.6', stored));
+      expect(await show(JOB, { loadJobResult })).toEqual([CARD]);
+      expect(document.body.textContent).toContain('SYNTAX result: could not be read');
+    }
+  );
+
+  test.each(['6.3.0', '7.0.0', null])(
+    'does not show the page of version %s, nor read it as an earlier one',
+    async modelVersion => {
+      const result = { ...execution('', flagged), modelVersion };
+      mockState = { ...mockState, status: 'ready', result };
+      expect(await show({ modelVersion })).toEqual([CARD]);
+      expect(document.body.textContent).toContain('version not supported by this viewer');
+    }
+  );
+
   test('does not judge a page by the result of the run shown before', async () => {
     const selection = { executionId: 'execution-0' };
     mockState = { ...mockState, selection, status: 'ready', result: execution('6.0.6', flagged) };
@@ -162,8 +210,55 @@ describe('ViewerModelResultDrawer with DeepCORO-SYNTAX', () => {
     [flagged, [CARD]],
     [storedDeepCoroSyntaxV604(12, 'Low (1-22)', 1), [REPORT]],
   ])('does the same for a job without an api-pacs run %#', async (stored, expected) => {
-    const loadJobResult = jest.fn().mockResolvedValue(execution('6.0.6', stored));
-    const job = { runId: null, executionId: null, studyServiceJobId: 'job-1' };
-    expect(await show(job, { loadJobResult })).toEqual(expected);
+    const loadJobResult = jest.fn().mockResolvedValue(jobResult('6.0.6', stored));
+    expect(await show(JOB, { loadJobResult })).toEqual(expected);
+  });
+
+  test.each([
+    ['job-low', 'job-flagged'],
+    ['job-flagged', 'job-low'],
+  ])('never shows %s under the header of %s', async (first, second) => {
+    const pages: Record<string, string> = { 'job-low': '12.0 Low', 'job-flagged': '22.9 Low' };
+    const results: Record<string, unknown> = {
+      'job-low': storedDeepCoroSyntaxV604(12, 'Low (1-22)', 1),
+      'job-flagged': flagged,
+    };
+    const id = (run: ViewerModelResult) => String(run.studyServiceJobId);
+    const repository = {
+      loadReport: jest.fn(async run => ({ htmlBase64: btoa(pages[id(run)]) })),
+      loadJobResult: jest.fn(async run => jobResult('6.0.6', results[id(run)])),
+    } as unknown as ViewerResultsRepository;
+    // What is on screen at every commit, before any effect of the new run.
+    const commits: string[][] = [];
+    const Shown = ({ job }: { job: string }) => {
+      const root = React.useRef<HTMLDivElement>(null);
+      React.useLayoutEffect(() => {
+        const page = root.current?.querySelector(`[data-testid="${REPORT}"]`);
+        const card = root.current?.querySelector(`[data-testid="${CARD}"]`);
+        commits.push([job, page?.getAttribute('srcdoc') ?? '', card ? 'card' : '']);
+      });
+      return (
+        <div ref={root}>
+          <ViewerModelResultDrawer
+            result={viewerResult({ ...JOB, studyServiceJobId: job })}
+            repository={repository}
+            onClose={jest.fn()}
+            onMinimize={jest.fn()}
+            onSelectView={() => true}
+          />
+        </div>
+      );
+    };
+    let shown!: ReturnType<typeof render>;
+    await act(async () => {
+      shown = render(<Shown job={first} />);
+    });
+    const has = (testId: string) => shown.queryByTestId(testId) !== null;
+    expect([has(REPORT), has(CARD)]).toEqual([first === 'job-low', first === 'job-flagged']);
+    await act(async () => {
+      shown.rerender(<Shown job={second} />);
+    });
+    expect(commits.filter(([job]) => job === second)[0]).toEqual([second, '', '']);
+    expect([has(REPORT), has(CARD)]).toEqual([second === 'job-low', second === 'job-flagged']);
   });
 });

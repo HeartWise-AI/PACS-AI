@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { GenericModelResult } from '../GenericModelResult';
+import { resolveStudyProcessingLocale } from '../StudyProcessingUpdated';
 import type { DeepCoroSyntaxCall, DeepCoroSyntaxCallReading } from './deepCoroSyntaxContract';
 
 export interface DeepCoroSyntaxCallResultProps {
@@ -22,17 +23,34 @@ const SUMMARY_CLASS =
 /** The class the model screened for, then the score. */
 export function DeepCoroSyntaxCallResult({ reading, result }: DeepCoroSyntaxCallResultProps) {
   const { t, i18n } = useTranslation('StudyList');
-  const format = new Intl.NumberFormat(i18n?.language, {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  }).format;
+  const locale = resolveStudyProcessingLocale(i18n?.language);
+  const decimals = (digits: number) =>
+    new Intl.NumberFormat(locale, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format;
+  const format = decimals(1);
+  // Two decimals, never rounded up: 16.179 is under the cut-off that 16.18 reaches.
+  const formatSum = (sum: number) => decimals(2)(Math.floor(sum * 100 + 1e-6) / 100);
 
   const lead = () => {
+    if (reading.kind === 'not-shown') {
+      switch (reading.reason) {
+        case 'version':
+          return t('ProcessingDeepCoroSyntaxVersionUnsupported', {
+            defaultValue: 'SYNTAX result: version not supported by this viewer',
+          });
+        case 'call':
+          return t('ProcessingDeepCoroSyntaxCallMissing', {
+            defaultValue: 'SYNTAX screening: call not given',
+          });
+        default:
+          return t('ProcessingDeepCoroSyntaxUnreadable', {
+            defaultValue: 'SYNTAX result: could not be read',
+          });
+      }
+    }
     switch (reading.call) {
-      case null:
-        return t('ProcessingDeepCoroSyntaxCallMissing', {
-          defaultValue: 'SYNTAX screening: call not given',
-        });
       case 'negative':
         return t('ProcessingDeepCoroSyntaxCallUnder23', { defaultValue: 'SYNTAX score under 23' });
       case 'high':
@@ -47,14 +65,14 @@ export function DeepCoroSyntaxCallResult({ reading, result }: DeepCoroSyntaxCall
   };
 
   const estimate = () => {
-    if (reading.scaled === false) {
+    if (reading.kind === 'not-shown') {
+      return null;
+    }
+    if (reading.kind === 'earlier') {
       return t('ProcessingDeepCoroSyntaxEstimateAtLeast23', {
         estimate: format(reading.estimate),
         defaultValue: "Estimated score: at least 23 (model's estimate {{estimate}})",
       });
-    }
-    if (reading.score === null) {
-      return null;
     }
     // 0 has no sides to tell apart; it says nothing about lesions, so neither does the card.
     const score = reading.score === 0 ? '0' : format(reading.score);
@@ -73,7 +91,7 @@ export function DeepCoroSyntaxCallResult({ reading, result }: DeepCoroSyntaxCall
 
   const estimateText = estimate();
   // Before 6.2.0, what the model's own page says of such a result, in the words of its version.
-  const earlier = reading.scaled === false ? reading : null;
+  const earlier = reading.kind === 'earlier' ? reading : null;
   const limits = earlier?.sumOfSides
     ? t('ProcessingDeepCoroSyntaxLimitsSum', {
         defaultValue:
@@ -84,12 +102,16 @@ export function DeepCoroSyntaxCallResult({ reading, result }: DeepCoroSyntaxCall
           'This estimate is a triage aid: its positive predictive value is modest, and it is biased downward in occlusive and multivessel disease.',
       });
 
-  const advice = reading.scaled
-    ? reading.advice[i18n?.language?.toLowerCase().startsWith('fr') ? 'fr' : 'en']
-    : t('ProcessingDeepCoroSyntaxCallConfirm', {
+  const flagged = reading.kind !== 'not-shown' && reading.call !== 'negative';
+  // The model's own words; a flagged result asks to be confirmed even without them.
+  const advice =
+    (reading.kind === 'scaled' &&
+      reading.advice[i18n?.language?.toLowerCase().startsWith('fr') ? 'fr' : 'en']) ||
+    (flagged &&
+      t('ProcessingDeepCoroSyntaxCallConfirm', {
         defaultValue:
           'Confirm against the images before any decision; if confirmed, refer to the Heart Team.',
-      });
+      }));
 
   return (
     <section aria-labelledby="deepcoro-syntax-call-title">
@@ -100,9 +122,9 @@ export function DeepCoroSyntaxCallResult({ reading, result }: DeepCoroSyntaxCall
         {t('ProcessingDeepCoroSyntaxTitle', { defaultValue: 'DeepCORO-SYNTAX estimates' })}
       </h3>
       <div
-        className={`rounded-lg border border-l-8 border-white/10 bg-white/[0.03] px-4 py-4 ${reading.call ? CALL_CLASSES[reading.call] : 'border-l-white/40'}`}
+        className={`rounded-lg border border-l-8 border-white/10 bg-white/[0.03] px-4 py-4 ${reading.kind === 'not-shown' ? 'border-l-white/40' : CALL_CLASSES[reading.call]}`}
         data-testid="deepcoro-syntax-call"
-        data-call={reading.call ?? 'missing'}
+        data-call={reading.kind === 'not-shown' ? reading.reason : reading.call}
       >
         <p className="text-lg font-bold text-white">{lead()}</p>
         {estimateText && <p className="mt-2 text-base text-white">{estimateText}</p>}
@@ -133,7 +155,7 @@ export function DeepCoroSyntaxCallResult({ reading, result }: DeepCoroSyntaxCall
           </p>
         )}
       </div>
-      {reading.scaled && reading.modelSum !== null && (
+      {reading.kind === 'scaled' && reading.modelSum !== null && (
         <details
           className="mt-4"
           data-testid="deepcoro-syntax-call-method"
@@ -143,7 +165,7 @@ export function DeepCoroSyntaxCallResult({ reading, result }: DeepCoroSyntaxCall
           </summary>
           <p className="mt-2 text-xs leading-5 text-[#c5cbc5]">
             {t('ProcessingDeepCoroSyntaxMethodScaled', {
-              sum: format(reading.modelSum),
+              sum: formatSum(reading.modelSum),
               defaultValue:
                 "The score is scaled so that the model's screening cut-offs fall at 23 and 33. The model's own sum: {{sum}}.",
             })}

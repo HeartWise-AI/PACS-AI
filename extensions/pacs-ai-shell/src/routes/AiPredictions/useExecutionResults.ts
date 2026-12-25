@@ -59,7 +59,12 @@ export function useExecutionResults(
       }
       const loaded = keyResults[execution.executionId];
       if (loaded?.status === 'ready') {
-        const text = summarizeKeyResult(execution.modelName, loaded.result, t);
+        const text = summarizeKeyResult(
+          execution.modelName,
+          loaded.result,
+          t,
+          execution.modelVersion
+        );
         return { status: 'ready', text };
       }
       return loaded ?? { status: 'loading' };

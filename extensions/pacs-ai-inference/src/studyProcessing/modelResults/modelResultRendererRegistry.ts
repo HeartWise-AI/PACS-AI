@@ -45,7 +45,6 @@ import {
   DEEP_CORO_SYNTAX_SUPPORTED_MODEL_VERSIONS,
   type DeepCoroSyntaxCallReading,
   type DeepCoroSyntaxResultPayload,
-  isScaledDeepCoroSyntaxVersion,
   parseDeepCoroSyntaxResultPayload,
   readDeepCoroSyntaxCall,
 } from './deepCoroSyntaxContract';
@@ -233,13 +232,9 @@ const deepCoroMaceAdapter: ModelResultRendererAdapter = {
 
 // Any version: 6.2.x by its own reader, and an earlier result whose number contradicts its call.
 const deepCoroSyntaxCallAdapter: ModelResultRendererAdapter = {
-  matches: ({ modelName, modelVersion, result }) => {
-    if (modelName !== DEEP_CORO_SYNTAX_MODEL_NAME) {
-      return false;
-    }
-    const reading = readDeepCoroSyntaxCall(result, modelVersion);
-    return reading !== null && (!reading.scaled || isScaledDeepCoroSyntaxVersion(modelVersion));
-  },
+  matches: ({ modelName, modelVersion, result }) =>
+    modelName === DEEP_CORO_SYNTAX_MODEL_NAME &&
+    readDeepCoroSyntaxCall(result, modelVersion) !== null,
   resolve: ({ result, modelVersion }) => {
     const payload = readDeepCoroSyntaxCall(result, modelVersion);
     return payload ? { kind: 'deepcoro-syntax-call', payload } : null;
