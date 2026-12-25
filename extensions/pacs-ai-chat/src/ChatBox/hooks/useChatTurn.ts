@@ -48,8 +48,31 @@ export interface AskOptions {
   onQuestion?: (id?: string) => void;
 }
 
+/**
+ * The steps of a turn that has just ended, whose answer was read in the stored chat. For a
+ * few seconds the server still has them all; it does not say of which turn, so they must
+ * begin like the ones seen here. Otherwise those are shown if they had all ended.
+ */
+async function stepsOf(
+  scope: TurnScope,
+  seen: ChatActivity | null
+): Promise<ChatActivity | undefined> {
+  const first = seen?.steps[0];
+  if (!first) {
+    return undefined;
+  }
+  const last = await within(() => readTurn(scope.threadId), null, scope);
+  const all = last && !last.active ? toActivity(last) : undefined;
+  if (all?.steps[0]?.key === first.key && all.steps[0].started_at === first.started_at) {
+    return all;
+  }
+  return seen.steps.some(step => step.status === 'running') ? undefined : seen;
+}
+
 /** Shows the turn of the chat on screen (utils/runTurn.ts) and what it ends with. */
 export function useChatTurn(
+  // The steps on screen.
+  shownSteps: React.MutableRefObject<ChatActivity | null>,
   setProgress: (progress: ChatActivity | null) => void,
   startPolling: (threadId: string) => void,
   stopPolling: () => void
@@ -81,6 +104,7 @@ export function useChatTurn(
       if (request) {
         rememberTurn(threadId, { turnId });
       }
+      setProgress(null); // those of another turn
       const turn = runTurn({
         scope,
         request,
@@ -117,13 +141,18 @@ export function useChatTurn(
   const outcome = useCallback(
     async (scope: TurnScope, end: TurnEnd): Promise<SendMessageResponse> => {
       const { threadId, turnId } = scope;
+      const seen = shownSteps.current;
       const none = (noAnswer: UnansweredTurn): SendMessageResponse => ({
         content: '',
         role: 'assistant',
         thread_id: threadId,
         noAnswer: { ...noAnswer, questionId: end.questionId },
       });
-      const stopped = end.state === 'stopped';
+      // The turn is over and has no answer: by Stop here, or cut short elsewhere.
+      const cut = (text = 'AnswerNotReceived') => {
+        forgetTurn(threadId, turnId);
+        return none({ text, cut: true, stopped: text === 'AnswerStopped' });
+      };
       if (end.state === 'left') {
         return none({ text: 'AnswerUnknown' });
       }
@@ -142,22 +171,26 @@ export function useChatTurn(
       if (end.response) {
         forgetTurn(threadId, turnId);
         // Here `message_id` is the stored answer; the gateway calls it `assistant_message_id`.
+        const { assistant_message_id: id, message_id: storedId } = end.response;
         const answer = toSendMessageResponse({
           ...end.response,
-          assistant_message_id: end.response.assistant_message_id ?? end.response.message_id,
+          assistant_message_id: id ?? storedId ?? end.messageId,
         });
         return answer.content.trim() ? answer : none({ text: 'ChatErrorService' });
       }
+      const stopped = end.state === 'stopped';
+      if (end.cancelled || (stopped && !end.messageId)) {
+        return cut(end.shown?.text);
+      }
       // The answer is in the stored conversation. A stopped turn may have none there, or
       // one that was complete before the stop.
-      const cut = stopped && (end.cancelled || !end.messageId);
-      for (let attempt = 0; !cut && scope.current(); attempt++) {
-        const chat = await within(readStoredChat(threadId), null, scope);
-        const answer = chat
-          ? (chat.messages.find(message => message.id === end.messageId) ??
-            answerTo(chat.messages, end.questionId))
-          : undefined;
-        if (answer && !end.cancelled && !isInterrupted(answer.text)) {
+      let chat: RestoredChat | null = null;
+      for (let attempt = 0; scope.current(); attempt++) {
+        chat = await within(() => readStoredChat(threadId), null, scope);
+        const answer =
+          chat?.messages.find(message => message.id === end.messageId) ??
+          answerTo(chat?.messages ?? [], end.questionId);
+        if (answer && !isInterrupted(answer.text)) {
           forgetTurn(threadId, turnId);
           return {
             content: answer.text,
@@ -167,24 +200,23 @@ export function useChatTurn(
             assistant_message_id: answer.id,
             completed_at: answer.timestamp.toISOString(),
             citations: answer.citations,
+            activity: answer.activity || (await stepsOf(scope, seen)),
+            response_language: answer.responseLanguage,
+            response_language_source: answer.responseLanguageSource,
           };
         }
-        if (answer || (chat && stopped)) {
+        if (answer || (chat && stopped) || attempt >= STORED_READ_DELAYS_MS.length) {
           break;
-        }
-        if (attempt >= STORED_READ_DELAYS_MS.length) {
-          if (stopped) {
-            break;
-          }
-          return none({ text: 'AnswerUnknown', turnId, mayBeStored: true });
         }
         await sleep(STORED_READ_DELAYS_MS[attempt], scope);
       }
-      forgetTurn(threadId, turnId);
-      // Cut short: by Stop here, or by another tab or a restart of the server.
-      return none(stopped ? { text: 'AnswerStopped', stopped } : { text: 'AnswerNotReceived' });
+      if (!scope.current() || (!chat && !stopped)) {
+        // Found again when the chat is opened.
+        return none({ text: 'AnswerUnknown', turnId, mayBeStored: true });
+      }
+      return cut(end.shown?.text);
     },
-    []
+    [shownSteps]
   );
 
   /**
@@ -229,8 +261,8 @@ export function useChatTurn(
         }
       }
       let chat: RestoredChat | null = null;
-      for (let idle = 0; scope.current() && idle < BUSY_IDLE_LOOKS; ) {
-        const turn = await within(readTurn(threadId), null, scope);
+      for (let idle = 0; scope.current(); ) {
+        const turn = await within(() => readTurn(threadId), null, scope);
         if (!scope.current() || Date.now() > scope.deadline) {
           break;
         }
@@ -238,11 +270,14 @@ export function useChatTurn(
           idle = 0;
           setProgress(toActivity(turn) ?? null);
         } else {
-          chat = (await within(readStoredChat(threadId), null, scope)) || chat;
+          chat = (await within(() => readStoredChat(threadId), null, scope)) || chat;
           if (chat && chat.messages[chat.messages.length - 1]?.sender !== 'user') {
             break;
           }
           idle += 1; // not stored yet, or never answered
+          if (idle === BUSY_IDLE_LOOKS) {
+            break;
+          }
         }
         await sleep(BUSY_POLL_MS, scope);
       }

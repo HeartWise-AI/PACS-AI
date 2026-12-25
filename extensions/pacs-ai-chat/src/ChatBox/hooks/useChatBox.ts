@@ -11,11 +11,12 @@ import { lastQuestion, repliedElsewhere } from '../utils/questionCard';
 import type { QuestionAnswer } from '../utils/questionCard';
 import { openStudyMetadata } from '../utils/getOpenStudyContext';
 import type { OpenStudyContext } from '../utils/getOpenStudyContext';
-import { forgetTurn, newTurnId, pendingTurn } from '../utils/pendingTurn';
+import { forgetTurn, newTurnId, pendingTurn, rememberTurn } from '../utils/pendingTurn';
 import { readStoredChat, readTurn } from '../utils/storedChat';
 import type { RestoredChat } from '../utils/storedChat';
-import { useChatTurn } from './useChatTurn';
-import { newTurnScope, within } from '../utils/turnScope';
+import { STORED_READ_DELAYS_MS, useChatTurn } from './useChatTurn';
+import { useRunningElsewhere } from './useRunningElsewhere';
+import { newTurnScope, sleep, within } from '../utils/turnScope';
 import type { TurnScope } from '../utils/turnScope';
 
 export type { RestoredChat } from '../utils/storedChat';
@@ -81,8 +82,8 @@ export function lastThreadOf(studyInstanceUID: string | undefined): string | nul
 }
 
 /** Whether the chat backend is writing an answer in the thread; null when it cannot tell. */
-async function turnRunning(threadId: string): Promise<boolean | null> {
-  const turn = await readTurn(threadId);
+async function turnRunning(threadId: string, scope: TurnScope): Promise<boolean | null> {
+  const turn = await within(() => readTurn(threadId), null, scope);
   return turn && !!turn.active;
 }
 
@@ -96,12 +97,12 @@ interface Refusal {
 }
 
 /** Why the backend refused a message: the gateway has one code for both reasons. */
-async function explainRefusal(threadId: string): Promise<Refusal> {
-  const running = await turnRunning(threadId);
+async function explainRefusal(threadId: string, scope: TurnScope): Promise<Refusal> {
+  const running = await turnRunning(threadId, scope);
   if (running) {
     return { questionWaiting: false, storedChat: null, unexplained: false };
   }
-  const storedChat = await readStoredChat(threadId);
+  const storedChat = await within(() => readStoredChat(threadId), null, scope);
   const question = storedChat ? lastQuestion(storedChat.messages) : null;
   return {
     // The stored chat decides; when it cannot be read, the chat box uses the card it has.
@@ -128,7 +129,7 @@ async function postMessage<T>(threadId: string, send: () => Promise<T>, scope: T
   if (first.response || !current()) {
     return first.response;
   }
-  const refusal = await explainRefusal(threadId);
+  const refusal = await explainRefusal(threadId, scope);
   if (!refusal.unexplained || !current()) {
     throw { ...first.refused, ...refusal };
   }
@@ -138,7 +139,7 @@ async function postMessage<T>(threadId: string, send: () => Promise<T>, scope: T
   if (second.response) {
     return second.response;
   }
-  const running = await turnRunning(threadId);
+  const running = await turnRunning(threadId, scope);
   throw { ...second.refused, ...refusal, questionWaiting: running === false };
 }
 
@@ -256,6 +257,8 @@ interface UseChatBoxReturn {
   turnInFlight: () => TurnScope | null;
   // Questions sent as turns (chat.streaming), see useChatTurn.
   turnNotice: string | null;
+  // A question of another tab is being answered in this chat.
+  runningElsewhere: boolean;
   canStop: boolean;
   stopTurn: () => void;
 }
@@ -319,6 +322,8 @@ export function useChatBox(
   const [errorDetails, setErrorDetails] = useState<string>('');
   const [thinkingMessageId, setThinkingMessageId] = useState<string | null>(null);
   const [progress, setProgress] = useState<ChatActivity | null>(null);
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
   const progressTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   // Set once the backend answers that it has no progress endpoint.
   const progressUnsupported = useRef(false);
@@ -410,7 +415,11 @@ export function useChatBox(
     [stopProgressPolling]
   );
 
-  const turns = useChatTurn(setProgress, startProgressPolling, stopProgressPolling);
+  const turns = useChatTurn(progressRef, setProgress, startProgressPolling, stopProgressPolling);
+  const runningElsewhere = useRunningElsewhere(
+    threadId,
+    isOpen && !isProcessing && !resumed && !unanswered
+  );
   const { follow: followTurn, outcome: turnOutcome, waitForOther, clear: clearTurn } = turns;
 
   const enterTurn = useCallback((turnThreadId: string, turnId: string): TurnScope => {
@@ -720,7 +729,7 @@ export function useChatBox(
 
         // The same turn sent again needs no look: it never runs twice.
         if (questionAnswer && !turnId) {
-          const storedChat = await readStoredChat(currentThreadId);
+          const storedChat = await within(() => readStoredChat(currentThreadId), null, scope);
           if (!current()) {
             return superseded(currentThreadId);
           }
@@ -952,50 +961,65 @@ export function useChatBox(
     const { threadId: turnThreadId, turnId, messages } = resumed;
     const scope = enterTurn(turnThreadId, turnId);
     let { questionId } = resumed;
-    const find = (id?: string, among = messages) => among.find(message => message.id === id);
-    let question = find(questionId) ?? null;
-    // The chat may have been read before the question was stored in it.
+    const read = () => within(() => readStoredChat(turnThreadId), null, scope);
+    const find = (id: string | undefined, among: Message[]) =>
+      id ? among.find(message => message.id === id) : undefined;
+    let question = find(questionId, messages) ?? null;
+    // Only by the id the server gives. The chat may have been read before it was stored.
     const findQuestion = async () => {
-      const chat = question ? null : await within(readStoredChat(turnThreadId), null, scope);
-      const found = question ?? find(questionId, chat?.messages);
-      if (!scope.current() || !found) {
+      if (question || !questionId) {
         return;
       }
-      if (chat) {
-        onRestoreRef.current?.(chat);
+      let found = find(questionId, messages);
+      if (!found) {
+        const chat = await read();
+        found = find(questionId, chat?.messages ?? []);
+        if (!scope.current() || !found) {
+          return;
+        }
+        onRestoreRef.current?.(chat!);
       }
       question = found;
       setUnanswered({ threadId: turnThreadId, question, phase: 'waiting' });
     };
     (async () => {
-      let looking: Promise<void> | undefined;
+      let looking = Promise.resolve();
       const end = await followTurn(scope, {
         patient: true,
         onQuestion: id => {
           questionId = id ?? questionId;
-          looking = looking ?? findQuestion();
+          looking = looking.then(findQuestion);
         },
       });
       await looking;
-      const result = scope.current() ? await turnOutcome(scope, end) : null;
-      // An answer whose question is not shown: the stored chat has it by now, if it can be read.
-      const chat =
-        !result || question || result.noAnswer
-          ? null
-          : await within(readStoredChat(turnThreadId), null, scope);
-      if (!result || !scope.current()) {
+      let result = await turnOutcome(scope, end);
+      questionId = questionId ?? end.questionId;
+      // Its question is not on screen: the stored chat is shown, with the question found by
+      // its id or the answer by its own. An answer is never shown under another question.
+      let chat: RestoredChat | null = null;
+      let answered = false;
+      for (let attempt = 0; scope.current() && !question; attempt++) {
+        chat = (await read()) || chat;
+        const stored = chat?.messages ?? [];
+        question = find(questionId, stored) ?? null;
+        answered = !!find(result.assistant_message_id, stored);
+        if (question || answered || result.noAnswer) {
+          break;
+        }
+        if (attempt >= STORED_READ_DELAYS_MS.length) {
+          rememberTurn(turnThreadId, { turnId, questionId }); // for the next opening
+          result = { ...result, content: '', noAnswer: { text: 'AnswerUnknown' } };
+          break;
+        }
+        await sleep(STORED_READ_DELAYS_MS[attempt], scope);
+      }
+      if (!scope.current()) {
         return;
       }
-      const id = questionId ?? end.questionId;
       endTurn(scope);
       setUnanswered(null);
       setResumed(null);
-      onTurnEndRef.current?.(
-        question ?? find(id, chat?.messages) ?? null,
-        result,
-        turnThreadId,
-        chat
-      );
+      onTurnEndRef.current?.(question, result, turnThreadId, chat);
     })();
     return () => {
       if (latestTurn.current?.scope === scope) {
@@ -1186,6 +1210,7 @@ export function useChatBox(
     resuming: !!resumed,
     turnInFlight,
     turnNotice: turns.notice,
+    runningElsewhere,
     canStop: turns.canStop,
     stopTurn: turns.stopTurn,
   };

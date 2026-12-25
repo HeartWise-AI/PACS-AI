@@ -9,6 +9,8 @@ export interface UnansweredTurn {
   text: string;
   // Stopped by the user: not an error.
   stopped?: boolean;
+  // The turn is over without an answer, whoever stopped it: its question is not answered.
+  cut?: boolean;
   // The conversation cannot be used: sending again is pointless.
   final?: boolean;
   // The server did not say that the turn ended: only this id may be sent again.
@@ -50,8 +52,8 @@ export interface SendMessageResponse {
   noAnswer?: UnansweredTurn;
 }
 
-/** The answer language the chat backend reports in message.metadata, if any. */
-function toResponseLanguage(
+/** The answer language the chat backend reports with an answer, if any. */
+export function toResponseLanguage(
   metadata: { response_language?: unknown; response_language_source?: unknown } | undefined
 ): Pick<SendMessageResponse, 'response_language' | 'response_language_source'> {
   const language = metadata?.response_language;

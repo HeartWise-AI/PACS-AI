@@ -75,7 +75,7 @@ export const TURN_TABLE = {
   unknownYet: row(null, 'checking', null, null, { wait: 'backoff' }),
   // 404 of a server without turns: it cannot tell what became of the question.
   noTurns: row(null, 'failed', null, null, { shown: NOT_KNOWN }),
-  // 403, or 404 for a turn that was accepted.
+  // 403, or 404: the conversation cannot be read. (A turn the server never had is `unknown`.)
   gone: row(null, 'unavailable', null, 'unavailable', { shown: NO_CONVERSATION }),
   // 409.
   caseEnded: row(null, 'unavailable', null, 'unavailable', { shown: CASE_ENDED }),
@@ -107,7 +107,13 @@ export const TURN_TABLE = {
 
   // Stop: the server took it; then the turn ended in any way but with an answer it sent.
   stopTaken: row(null, null, null, 'poll', { wait: 'now' }),
-  stopEnded: row('stopped', 'stopped', 'stopped', 'stopped'),
+  stopEnded: row('stopped', 'stopped', 'stopped', 'stopped', {
+    shown: { text: 'AnswerStopped', again: 'none' },
+  }),
+  // Cut short, but not by this page: Stop in another tab or before a reload, or a restart.
+  cutElsewhere: row('stopped', 'stopped', 'stopped', 'stopped', {
+    shown: { text: 'AnswerNotReceived', again: 'new' },
+  }),
   // One look more, for a page that slept past its deadline.
   deadline: row('checking', 'checking', 'checking', 'checking', { wait: 'now' }),
 } satisfies Record<string, Row>;
@@ -156,10 +162,7 @@ export function failureEvent(
         ? 'redirected'
         : 'gone';
     case 404:
-      if (accepted) {
-        return 'gone';
-      }
-      return errorCode === 'chat_turn_not_found' ? 'unknown' : 'noTurns';
+      return accepted || errorCode === 'chat_turn_not_found' ? 'gone' : 'noTurns';
     case 409:
       return 'caseEnded';
     default:

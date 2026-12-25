@@ -96,7 +96,7 @@ export interface Message {
   replyStored?: boolean;
   // The turn of the question above was stopped by the user.
   stopped?: boolean;
-  // Id of that question in the chat backend.
+  // Id in the chat backend of the question above, whose turn was stopped here or elsewhere.
   stoppedQuestionId?: string;
   // The server did not say that the turn of the question above ended: "Try again" sends the
   // same turn, which never runs twice.
