@@ -5,6 +5,10 @@ import { StoreFileButton } from '@pacs-ai/ui';
 import { useWriteToStudy } from '../writeToStudy/useWriteToStudy';
 import { decodeReportBytes, pdfBlob, HTML_REPORT_IFRAME_SANDBOX } from '../htmlReport';
 import { ModelResultRenderer } from '../studyProcessing/modelResults/ModelResultRenderer';
+import {
+  initialModelExecutionResultQueryState,
+  type ModelExecutionResultQueryState,
+} from '../studyProcessing/executionResultQuery';
 import { useModelExecutionResultViewer } from '../studyProcessing/useModelExecutionResultViewer';
 import {
   getModelExecutionResultFailurePresentation,
@@ -142,12 +146,11 @@ type InputRecord =
 
 // Whether the list a run was dispatched with is all the viewer has on it: more
 // than one series (a completed run used the only one it was given), and no
-// recorded views or video counts.
+// recorded views. A count of video clips does not tell which series they are of.
 function onlyDispatchIsKnown(run: ViewerModelResult): boolean {
   return (
     run.modelName !== ECHO_SR_MODEL_NAME &&
     !run.selectedViews?.length &&
-    typeof run.eligibleVideoCount !== 'number' &&
     run.dispatchSeriesInstanceUIDs?.length !== 1
   );
 }
@@ -207,9 +210,16 @@ export function ViewerModelResultDrawer({
   const [reportAttempt, setReportAttempt] = useState(0);
   const structured = useModelExecutionResultViewer(resultKey);
   const hasExecution = !!(result.runId && result.executionId);
+  // Right after a switch of run the state is still the previous run's: as for the report and the
+  // job result, it then reads as loading.
+  const { selection: storedSelection } = structured.state;
+  const structuredState: ModelExecutionResultQueryState =
+    storedSelection && storedSelection.executionId !== result.executionId
+      ? { ...initialModelExecutionResultQueryState, status: hasExecution ? 'loading' : 'idle' }
+      : structured.state;
   // The series sent to the model are only recorded in the stored result, so it
-  // is also loaded beside a report, unless the run recorded its views.
-  const needsInputRecord = result.modelName !== ECHO_SR_MODEL_NAME && !result.selectedViews?.length;
+  // is also loaded beside a report, unless the run recorded its views, be it none.
+  const needsInputRecord = result.modelName !== ECHO_SR_MODEL_NAME && !result.selectedViews;
   // The model's page of a DeepCORO-SYNTAX result from before 6.2.0 can call a flagged score low
   // ("22.9 (Low)"). The stored result says so: such a page gives way to the result card, and no
   // page is shown before that is known. Nor is the page of a version this viewer does not know.
@@ -232,16 +242,14 @@ export function ViewerModelResultDrawer({
     storedResultReload
   );
   const syntaxPage = (): ReportState => {
-    const stored = hasExecution ? structured.state : jobResult;
-    // Right after a switch of run the state is still the previous run's.
-    const current = !hasExecution || structured.state.selection?.executionId === result.executionId;
-    if (current && stored.status === 'ready') {
+    const stored = hasExecution ? structuredState : jobResult;
+    if (stored.status === 'ready') {
       // Null: read, and nothing in it contradicts the page.
       return readDeepCoroSyntaxCall(stored.result?.result, result.modelVersion) === null
         ? loadedReport
         : { status: 'none' };
     }
-    if (current && (stored.status === 'error' || stored.status === 'unavailable')) {
+    if (stored.status === 'error' || stored.status === 'unavailable') {
       // Whether the page is right is not known: the error is shown, never the page.
       return { status: hasExecution ? 'none' : 'error' };
     }
@@ -319,7 +327,6 @@ export function ViewerModelResultDrawer({
   const retryReport = () => setReportAttempt(attempt => attempt + 1);
 
   const { open: openStructured } = structured;
-  const structuredState = structured.state;
   const openedStructuredRef = useRef<string | null>(null);
   useEffect(() => {
     if (!loadsStructured) {
@@ -366,14 +373,10 @@ export function ViewerModelResultDrawer({
       return { status: 'not_needed' };
     }
     const read = (stored: unknown): InputRecord => {
-      const selection = parseInputSelection(stored);
+      const selection = parseInputSelection(stored, result.dispatchSeriesInstanceUIDs);
       return selection ? { status: 'known', selection } : { status: 'missing' };
     };
     if (hasExecution) {
-      // Right after a switch of run the state is still the previous run's.
-      if (structuredState.selection?.executionId !== result.executionId) {
-        return { status: structuredState.status === 'error' ? 'unavailable' : 'loading' };
-      }
       return structuredState.status === 'ready'
         ? read(structuredState.result?.result)
         : { status: structuredState.status === 'error' ? 'unavailable' : 'loading' };
@@ -414,14 +417,23 @@ export function ViewerModelResultDrawer({
             ...item,
             seriesInstanceUID: item.seriesInstanceUID ?? '',
           }));
+          const { used } = inputSelection;
           // Of the series submitted, as in the input line; of the study when all
-          // of those were used.
-          const total =
-            inputSelection.used === usedInput.total && seriesScope.kind === 'subset'
+          // of those were used. An automatic run lists none, and the study may
+          // have more series now than when it ran.
+          const inStudy =
+            seriesScope.kind === 'subset'
               ? seriesScope.total
-              : usedInput.total;
-          return inputSelection.used < total
-            ? { kind: 'subset', used: inputSelection.used, total, series }
+              : input?.source === 'all'
+                ? input.seriesCount
+                : 0;
+          const total =
+            used === usedInput.total ? Math.max(usedInput.total, inStudy) : usedInput.total;
+          if (used < total) {
+            return { kind: 'subset', used, total, series };
+          }
+          return seriesScope.kind === 'count'
+            ? { kind: 'count', used, series }
             : { ...seriesScope, series };
         })()
       : seriesScope;
@@ -559,7 +571,7 @@ export function ViewerModelResultDrawer({
     const list = numbers.length > 8 ? `${numbers.slice(0, 8).join(', ')}, …` : numbers.join(', ');
     return [
       reasons ? `${count} (${reasons})` : count,
-      numbers.length === used
+      used && numbers.length === used
         ? t('ViewerInputSeriesNumbers', {
             count: used,
             numbers: list,
@@ -613,7 +625,10 @@ export function ViewerModelResultDrawer({
         modality: shown.modality ?? '',
         defaultValue: `All ${shown.modality ?? ''} series (${shown.seriesCount})`,
       }).replace(/\s+/g, ' ');
-    } else if (shown.seriesCount === 1 && shown.series.length === 1) {
+    } else if (
+      shown.seriesCount === 1 &&
+      (shown.series[0]?.seriesNumber || shown.series[0]?.description)
+    ) {
       const [only] = shown.series;
       seriesText = [
         only.seriesNumber
@@ -748,9 +763,9 @@ export function ViewerModelResultDrawer({
                               defaultValue: 'Series sent to this run',
                             })}
                       </span>
-                      {describedSeries.map(series => (
+                      {describedSeries.map((series, index) => (
                         <span
-                          key={series.seriesInstanceUID || `number-${series.seriesNumber}`}
+                          key={series.seriesInstanceUID || `position-${index}`}
                           className="block truncate"
                         >
                           {[series.seriesNumber, series.description].filter(Boolean).join(' · ')}
