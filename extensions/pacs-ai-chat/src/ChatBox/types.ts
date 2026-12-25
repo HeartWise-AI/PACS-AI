@@ -94,6 +94,11 @@ export interface Message {
   reportId?: string;
   // The reply above is stored in the chat backend, which is still writing its answer.
   replyStored?: boolean;
+  // The server failed on the message above, which may be stored and even answered:
+  // "Try again" reads the stored chat before sending it again.
+  mayBeStored?: boolean;
+  // The connection was lost while the answer was being written: it is being looked for.
+  connectionLost?: boolean;
 }
 
 // Interface for the initial series selection prop for the modal

@@ -28,6 +28,8 @@ import { ReportCard } from './components/ReportCard';
 // Styles & Types
 import { chatBoxStyles } from './ChatBox.styles';
 import { isolateChatKeyEvent } from './utils/keyboardIsolation';
+import { errorStatus, sendErrorText, threadErrorText } from './utils/chatErrors';
+import { unsentEnd } from './utils/chatHistory';
 import type { ChatBoxProps, Message, ModalityData } from './types';
 
 const ChatBox: React.FC<ChatBoxProps> = ({
@@ -48,17 +50,28 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   // A stored thread restored (latest of the study on open, or picked in the history):
   // its messages replace the chat box content and its thumbs show as selected.
   const restoreFeedback = useRef<(entries: RestoredChat['feedback']) => void>(() => {});
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const handleRestore = useCallback(
-    ({ messages: restored, feedback }: RestoredChat) => {
-      onMessagesChange(restored);
+    ({ messages: restored, feedback, reloaded }: RestoredChat) => {
+      // The same chat read again keeps what the chat backend does not have: the reports
+      // made here, and a last question that never reached it.
+      const shown = messagesRef.current;
+      onMessagesChange(
+        reloaded
+          ? [
+              ...restored,
+              ...shown.filter(message => message.reportId),
+              ...unsentEnd(shown, restored),
+            ]
+          : restored
+      );
       restoreFeedback.current(feedback);
     },
     [onMessagesChange]
   );
 
   // An answer stored after the chat was restored goes right after its question.
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
   const [lateAnswerId, setLateAnswerId] = useState<string | null>(null);
   const handleAnswer = useCallback(
     (question: Message, answer: Message) => {
@@ -95,13 +108,16 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   });
 
   // Handle message submission
+  const shownBefore = messages;
   const handleSubmit = useCallback(
-    async (inputValue: string, mark?: QuestionAnswer) => {
+    async (inputValue: string, mark?: QuestionAnswer, resentId?: string) => {
       if (inputValue.trim() === '' || chat.isProcessing || chat.historyLoading || !chat.threadId) {
         return;
       }
 
       const savedInput = inputValue.trim();
+      // A question sent again is shown once.
+      const messages = shownBefore.filter(message => message.id !== resentId);
       // The stored chat has no report: they stay when it replaces the messages shown.
       const reportMessages = messages.filter(message => message.reportId);
 
@@ -224,6 +240,13 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       } catch (error: any) {
         console.error('Error handling message submission:', error);
 
+        if (error?.networkError) {
+          // The chat backend may have the message and go on writing: its answer is looked for.
+          onMessagesChange([...messages, userMessage]);
+          chat.followLost(userMessage, messages, mark);
+          return;
+        }
+
         let errorText: string;
         // The backend waits for a reply to its question. One this chat box never received
         // comes with the stored messages; they then replace the ones shown.
@@ -241,17 +264,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         } else if (error?.errorCode === CHAT_TURN_IN_PROGRESS) {
           errorText = t('AnswerStillWriting');
         } else {
-          let errorMessage = 'Unknown error';
-          if (error.message) {
-            errorMessage = error.message;
-          } else if (error.response?.data?.message) {
-            errorMessage = error.response.data.message;
-          } else if (error.response?.data?.error) {
-            errorMessage = error.response.data.error;
-          }
-          errorText = /try again/i.test(errorMessage)
-            ? `Error: ${errorMessage}`
-            : `Error: ${errorMessage.replace(/\.$/, '')}. Please try again.`;
+          errorText = sendErrorText(error, t);
         }
 
         // Add error message, replacing the thinking message. Nothing was stored
@@ -266,6 +279,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           // A reply to a question replaced by a newer one is not sent again as a reply.
           retryAnswer: storedChat ? undefined : mark,
           ...(questionWaiting ? { questionWaiting } : {}),
+          ...(!mark && (errorStatus(error) ?? 0) >= 500 ? { mayBeStored: true } : {}),
         };
 
         // Filter out the thinking message and add the error message
@@ -281,7 +295,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     },
     [
       chat,
-      messages,
+      shownBefore,
       onMessagesChange,
       series.selectedSeries,
       series.currentStudyInstanceUID,
@@ -301,9 +315,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     if (!unanswered || at < 0 || chat.isProcessing) {
       return messages;
     }
-    const { question, phase, unreadable } = unanswered;
+    const { question, phase, unreadable, notStored, lost } = unanswered;
     const expired = phase === 'expired';
-    if (expired && messages.slice(at + 1).some(message => !message.reportId)) {
+    if (expired && !lost && messages.slice(at + 1).some(message => !message.reportId)) {
       return messages; // the chat went on without that answer
     }
     const status: Message = {
@@ -311,16 +325,21 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       sender: 'assistant',
       ...(expired
         ? {
-            text: t(unreadable ? 'AnswerUnknown' : 'AnswerNotReceived'),
+            text: t(
+              unreadable ? 'AnswerUnknown' : notStored ? 'MessageNotStored' : 'AnswerNotReceived'
+            ),
             timestamp: new Date(),
             status: 'error' as const,
             retryText: question.text,
-            replyStored: true,
+            retryAnswer: lost?.mark,
+            // A reply that never arrived leaves its question open.
+            replyStored: !notStored,
           }
         : {
             text: '',
             timestamp: turnStartedAt ? new Date(turnStartedAt) : question.timestamp,
             isThinking: true,
+            connectionLost: phase === 'waiting' && !!lost?.connection,
           }),
     };
     return [...messages.slice(0, at + 1), status, ...messages.slice(at + 1)];
@@ -331,12 +350,25 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     message => message.id === `${unanswered?.question.id}-unanswered` && !message.isThinking
   );
   const lateAnswerShown = messages.some(message => message.id === lateAnswerId);
-  const announcement = noAnswer ? noAnswer.text : lateAnswerShown ? t('AnswerArrived') : '';
+  const connectionLost = shownMessages.some(message => message.connectionLost);
+  const announcement = noAnswer
+    ? noAnswer.text
+    : connectionLost
+      ? t('ConnectionLost')
+      : lateAnswerShown
+        ? t('AnswerArrived')
+        : '';
 
   // While "Try again" looks for the answer, a typed message waits: it would be mixed up with
-  // the answer found or the question sent again.
+  // the answer found or the question sent again. So it does while a lost answer is looked for,
+  // as before the connection was lost; New chat and the history stay free.
+  const recovering = !!unanswered?.lost && unanswered.phase === 'waiting';
   const busy =
-    chat.isProcessing || chat.historyLoading || !chat.threadId || unanswered?.phase === 'checking';
+    chat.isProcessing ||
+    chat.historyLoading ||
+    !chat.threadId ||
+    recovering ||
+    unanswered?.phase === 'checking';
   const send = busy ? undefined : handleSubmit;
 
   const focusInput = () =>
@@ -378,16 +410,31 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       return send(message, mark);
     });
 
-  // The unanswered question is sent again only if its answer has not come meanwhile.
+  // A question whose answer may have come meanwhile is sent again only if it has not.
   const retryMessage =
     sendFromButton &&
     (async (message: string, mark?: QuestionAnswer) => {
-      if (mark || unanswered?.phase !== 'expired' || message !== unanswered.question.text) {
+      if (
+        unanswered?.phase === 'expired' &&
+        message === unanswered.question.text &&
+        mark === unanswered.lost?.mark
+      ) {
+        focusInput();
+        const { lost, question } = unanswered;
+        if (await chat.retryUnanswered()) {
+          await handleSubmitRef.current(message, mark, lost && question.id);
+        }
+        return;
+      }
+      const at = messages.findIndex(shown => shown.mayBeStored && shown.retryText === message);
+      if (mark || at < 1) {
         return sendFromButton(message, mark);
       }
       focusInput();
-      if (await chat.retryUnanswered()) {
-        await handleSubmitRef.current(message);
+      const question = messages[at - 1];
+      onMessagesChange(messages.filter((_, index) => index !== at));
+      if (await chat.retryFailed(question, messages.slice(0, at - 1))) {
+        await handleSubmitRef.current(message, undefined, question.id);
       }
     });
 
@@ -415,9 +462,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
   const handleSelectThread = useCallback(
     async (storedThreadId: string) => {
+      const reloaded = storedThreadId === chat.threadId;
       // The restore replaces the feedback; on failure the current thread keeps its own.
       if (await chat.openThread(storedThreadId)) {
-        series.resetSelection();
+        if (!reloaded) {
+          series.resetSelection();
+        }
         setHistoryOpen(false);
       }
     },
@@ -569,7 +619,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           <MessageList
             messages={shownMessages}
             isLoading={chat.isLoading}
-            errorDetails={chat.errorDetails}
+            errorDetails={threadErrorText(chat.threadError, t)}
             progress={chat.progress}
             onRetry={chat.handleRetryThreadCreation}
             messageFeedback={chatFeedback.feedback}
@@ -590,19 +640,19 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           </div>
 
           <InputArea
-            onSubmit={handleSubmit}
+            onSubmit={message => handleSubmit(message)}
             disabled={busy}
-            isProcessing={chat.isProcessing}
+            isProcessing={chat.isProcessing || recovering}
             threadId={chat.threadId}
             threadCreationPending={chat.threadCreationPending}
-            heldHint={lastQuestion(messages)?.open ? t('QuestionHint') : undefined}
+            heldHint={lastQuestion(shownMessages)?.open ? t('QuestionHint') : undefined}
             onHeld={showQuestion}
             onDotPhrase={
               reportTemplatesEnabled() &&
               !chat.isProcessing &&
               !chat.historyLoading &&
               unanswered?.phase !== 'checking' &&
-              !lastQuestion(messages)?.open
+              !lastQuestion(shownMessages)?.open
                 ? startReport
                 : undefined
             }

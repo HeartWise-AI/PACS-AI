@@ -243,7 +243,7 @@ describe('useChatBox live progress', () => {
 
     expect(repository.GetChatProgress).toHaveBeenCalledTimes(1);
     expect(result.current.progress).toBeNull();
-    expect(result.current.errorDetails).toBe('');
+    expect(result.current.threadError).toBeNull();
     expect(result.current.isProcessing).toBe(true); // the message itself is unaffected
 
     await act(async () => {

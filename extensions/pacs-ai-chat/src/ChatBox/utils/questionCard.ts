@@ -126,6 +126,9 @@ export function lastQuestion(all: Message[]): { id: string; open: boolean } | nu
 // chat has no other sign of it. Not recognised, the turn counts as answered.
 const INTERRUPTED = /^(This answer was interrupted before|Cette réponse a été interrompue avant)/;
 
+/** Whether a stored answer only says that its turn was cut short. */
+export const isInterrupted = (answer: string): boolean => INTERRUPTED.test(answer);
+
 /** How many replies made after a question the chat backend is known to have stored. */
 function storedReplies(all: Message[], questionId: string): number {
   const messages = all.filter(message => !message.reportId);

@@ -8,8 +8,15 @@ import type { ChatActivity, ChatCitation, Message, ModalityData } from '../types
 import type { ChatFeedbackEntry } from './useChatFeedback';
 import { chatResponseLanguage } from '@pacs-ai/extension-core/src/service/appLanguage';
 import { toCitations } from '../utils/citations';
-import { answerTo, historyToFeedback, historyToMessages } from '../utils/chatHistory';
-import { lastQuestion, repliedElsewhere } from '../utils/questionCard';
+import {
+  answerTo,
+  historyToFeedback,
+  historyToMessages,
+  storedQuestion,
+} from '../utils/chatHistory';
+import { errorStatus } from '../utils/chatErrors';
+import type { ThreadError } from '../utils/chatErrors';
+import { isInterrupted, lastQuestion, repliedElsewhere } from '../utils/questionCard';
 import type { QuestionAnswer } from '../utils/questionCard';
 import { openStudyMetadata } from '../utils/getOpenStudyContext';
 import type { OpenStudyContext } from '../utils/getOpenStudyContext';
@@ -52,17 +59,11 @@ interface SendMessageResponse {
 export const THREAD_CREATE_MAX_ATTEMPTS = 5;
 export const THREAD_RETRY_BASE_MS = 1000;
 export const THREAD_RETRY_MAX_MS = 30000;
-export const CHAT_UNAVAILABLE_MESSAGE = 'The chat is unavailable right now. Please retry.';
 
 /** Delay before retry number `attempt` (0 = first retry): exponential, capped, 50-100 % jitter. */
 export function threadRetryDelay(attempt: number, random: () => number = Math.random): number {
   const capped = Math.min(THREAD_RETRY_MAX_MS, THREAD_RETRY_BASE_MS * 2 ** Math.max(0, attempt));
   return Math.round(capped * (0.5 + 0.5 * random()));
-}
-
-function errorStatus(error: any): number | undefined {
-  const status = error?.status ?? error?.response?.status;
-  return typeof status === 'number' ? status : undefined;
 }
 
 /** Server errors, conflicts, rate limits and network errors are retried; other 4xx are not. */
@@ -122,6 +123,8 @@ function toResponseLanguage(
 export interface RestoredChat {
   messages: Message[];
   feedback: Record<string, ChatFeedbackEntry>;
+  // The chat on screen was read again, not replaced by another one.
+  reloaded?: boolean;
 }
 
 /** The chat backend's state of the thread's latest turn; null when it cannot tell. */
@@ -230,7 +233,16 @@ export function turnPollDelay(waitedMs: number): number {
   return waitedMs < 120_000 ? 2000 : 5000;
 }
 
-/** The last question of a restored chat, stored without an answer. */
+// A message whose POST got no HTTP answer: the stored chat is looked at every 4 s until the
+// turn must be over (counted from the sending, with a margin for storing its last message).
+export const LOST_ANSWER_POLL_MS = 4000;
+export const LOST_ANSWER_MAX_MS = 480_000 + 15_000;
+// While offline or while nothing can be read, the delay doubles up to this one.
+export const LOST_ANSWER_RETRY_MAX_MS = 30_000;
+// Looks in a row at which the backend says that it writes nothing and no answer is stored.
+export const LOST_ANSWER_IDLE_LOOKS = 5;
+
+/** The last question of a restored chat, or one just sent, without an answer. */
 export interface UnansweredQuestion {
   threadId: string;
   question: Message;
@@ -239,6 +251,37 @@ export interface UnansweredQuestion {
   phase: 'waiting' | 'checking' | 'expired';
   // The stored chat could not be read: whether the answer came is not known.
   unreadable?: boolean;
+  // The stored chat was read and does not have the question.
+  notStored?: boolean;
+  // Set for a question sent from this chat box: its id here is not the stored one.
+  lost?: LostTurn;
+  // An older question that was being followed; followed again once this one is settled.
+  earlier?: UnansweredQuestion;
+}
+
+export interface LostTurn {
+  // The messages shown before the question.
+  before: Message[];
+  // Set when the question was a reply to a question card.
+  mark?: QuestionAnswer;
+  // The connection was lost (not an error of the server).
+  connection: boolean;
+  // When the turn must be over.
+  deadline: number;
+}
+
+/** The stored copy of an unanswered question; undefined when it is not stored. */
+function findQuestion({ lost, question }: UnansweredQuestion, stored: Message[]) {
+  return lost
+    ? storedQuestion(stored, lost.before, question)
+    : stored.find(message => message.id === question.id);
+}
+
+/** A lost question whose turn was cut short can be asked again, with its mark. */
+function toShownAnswer({ lost, question }: UnansweredQuestion, answer: Message): Message {
+  return lost && isInterrupted(answer.text)
+    ? { ...answer, status: 'error', retryText: question.text, retryAnswer: lost.mark }
+    : answer;
 }
 
 // Earlier threads listed for the open study.
@@ -269,7 +312,8 @@ interface UseChatBoxReturn {
   threadId: string | null;
   isLoading: boolean;
   isProcessing: boolean;
-  errorDetails: string;
+  // Why no thread could be made; null otherwise.
+  threadError: ThreadError | null;
   thinkingMessageId: string | null;
   // Steps so far of the message in flight; null when none is known (no request,
   // older backend, or the progress endpoint failing): show the plain indicator.
@@ -294,7 +338,6 @@ interface UseChatBoxReturn {
     seriesInstanceUIDs: string[],
     selectedModalities: Record<string, ModalityData>
   ) => Promise<any>;
-  setErrorDetails: (error: string) => void;
   handleRetryThreadCreation: () => void;
   resetThread: () => void;
   // The signed-in user's earlier threads about the open study, latest first.
@@ -312,6 +355,10 @@ interface UseChatBoxReturn {
   // "Try again" on that question: true when it must be sent again, false when its
   // answer has come meanwhile, is still being written, or cannot be looked up.
   retryUnanswered: () => Promise<boolean>;
+  // Looks for the answer to a message whose connection was lost.
+  followLost: (question: Message, before: Message[], mark?: QuestionAnswer) => void;
+  // Same answer as retryUnanswered, for a message on which the server failed.
+  retryFailed: (question: Message, before: Message[]) => Promise<boolean>;
 }
 
 /**
@@ -362,7 +409,7 @@ export function useChatBox(
   }, []);
   const [isLoading, setIsLoading] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [errorDetails, setErrorDetails] = useState<string>('');
+  const [threadError, setThreadError] = useState<ThreadError | null>(null);
   const [thinkingMessageId, setThinkingMessageId] = useState<string | null>(null);
   const [progress, setProgress] = useState<ChatActivity | null>(null);
   const progressTimer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -484,7 +531,11 @@ export function useChatBox(
     // retry is due, so the initializer does not fire again at once), or, once
     // the attempts are used up or for a non-retryable error, the chat is shown
     // as unavailable until the user presses Retry.
-    const failThread = (message: string, retryable: boolean) => {
+    const failThread = (
+      message: string | undefined,
+      retryable: boolean,
+      status?: number
+    ) => {
       threadAttempts.current += 1;
       clearThreadRetry();
       if (retryable && threadAttempts.current < THREAD_CREATE_MAX_ATTEMPTS) {
@@ -492,7 +543,7 @@ export function useChatBox(
         console.log(
           `Chat thread creation failed (attempt ${threadAttempts.current}/${THREAD_CREATE_MAX_ATTEMPTS}), retrying in ${delay} ms`
         );
-        setErrorDetails('');
+        setThreadError(null);
         threadRetryTimer.current = setTimeout(() => {
           threadRetryTimer.current = null;
           if (current()) {
@@ -502,15 +553,13 @@ export function useChatBox(
         return;
       }
       setThreadUnavailable(true);
-      setErrorDetails(
-        retryable ? `${CHAT_UNAVAILABLE_MESSAGE} (${message})` : message
-      );
+      setThreadError({ message, status, unavailable: retryable });
       setThreadCreationPending(false);
     };
     try {
       setThreadCreationPending(true);
       setIsLoading(true);
-      setErrorDetails('');
+      setThreadError(null);
       console.log('Creating thread...');
 
       const openStudy = getOpenStudy?.() ?? null;
@@ -533,14 +582,14 @@ export function useChatBox(
           setThreadUnavailable(false);
           setThreadId(newThreadId);
           rememberLastThread(openStudy?.studyInstanceUID, newThreadId);
-          setErrorDetails('');
+          setThreadError(null);
         } else {
           console.error('Thread ID not found in response:', response);
-          failThread('Thread ID not found in server response', false);
+          failThread(undefined, false);
         }
       } else {
         console.error('Invalid response format:', response);
-        failThread(response.message || 'Invalid response format from server', false);
+        failThread(response.message, false);
       }
     } catch (error: any) {
       console.error('Error creating thread:', error);
@@ -548,20 +597,12 @@ export function useChatBox(
         return;
       }
 
-      let errorMessage = 'Unknown error occurred while creating thread';
-      if (error?.message) {
-        errorMessage = error.message;
-      } else if (error?.response?.data?.message) {
-        errorMessage = error.response.data.message;
-      } else if (error?.response?.data?.error) {
-        errorMessage = error.response.data.error;
-      } else if (error?.response?.statusText) {
-        errorMessage = `HTTP Error: ${error.response.statusText}`;
-      } else if (errorStatus(error) !== undefined) {
-        errorMessage = `HTTP ${errorStatus(error)}`;
-      }
-
-      failThread(errorMessage, isRetryableThreadError(error));
+      const { data } = error?.response ?? {};
+      failThread(
+        error?.message || data?.message || data?.error,
+        isRetryableThreadError(error),
+        errorStatus(error)
+      );
     } finally {
       // Keep the spinner while a retry is scheduled.
       if (current() && threadRetryTimer.current === null) {
@@ -622,14 +663,21 @@ export function useChatBox(
         return false;
       }
       const messages = historyToMessages(response.data);
-      onRestoreRef.current?.({ messages, feedback: historyToFeedback(response.data) });
+      const reloaded = storedThreadId === threadIdRef.current;
+      onRestoreRef.current?.({ messages, feedback: historyToFeedback(response.data), reloaded });
       const last = messages[messages.length - 1];
-      setUnanswered(
-        last?.sender === 'user'
-          ? { threadId: storedThreadId, question: last, phase: 'waiting' }
-          : null
-      );
-      setErrorDetails('');
+      const target = unansweredRef.current;
+      if (reloaded && target?.lost && !findQuestion(target, messages)) {
+        // Not stored (yet): the question stays on screen, and is looked for as before.
+        setUnanswered({ ...target, lost: { ...target.lost, before: messages } });
+      } else {
+        setUnanswered(
+          last?.sender === 'user'
+            ? { threadId: storedThreadId, question: last, phase: 'waiting' }
+            : null
+        );
+      }
+      setThreadError(null);
       setIsLoading(false);
       setThreadId(storedThreadId);
       return true;
@@ -902,17 +950,18 @@ export function useChatBox(
     async (
       target: UnansweredQuestion,
       current: () => boolean
-    ): Promise<'shown' | 'missing' | 'unreadable'> => {
+    ): Promise<'shown' | 'missing' | 'notStored' | 'unreadable'> => {
       const storedChat = await readStoredChat(target.threadId);
       if (!storedChat) {
         return 'unreadable';
       }
-      const answer = answerTo(storedChat.messages, target.question.id);
+      const question = findQuestion(target, storedChat.messages);
+      const answer = question && answerTo(storedChat.messages, question.id);
       if (!answer || !current()) {
-        return 'missing';
+        return question ? 'missing' : 'notStored';
       }
-      setUnanswered(null);
-      onAnswerRef.current?.(target.question, answer);
+      setUnanswered(target.earlier ?? null);
+      onAnswerRef.current?.(target.question, toShownAnswer(target, answer));
       return 'shown';
     },
     []
@@ -925,6 +974,7 @@ export function useChatBox(
       !isOpen ||
       isProcessing ||
       unanswered?.phase !== 'waiting' ||
+      unanswered.lost ||
       unanswered.threadId !== threadId
     ) {
       return undefined;
@@ -986,34 +1036,156 @@ export function useChatBox(
     };
   }, [isOpen, isProcessing, unanswered, threadId, showStoredAnswer]);
 
+  // Looks for the answer to a message whose POST got no HTTP answer. One look at a time;
+  // ended like the effect above.
+  useEffect(() => {
+    if (
+      !isOpen ||
+      isProcessing ||
+      unanswered?.phase !== 'waiting' ||
+      !unanswered.lost ||
+      unanswered.threadId !== threadId
+    ) {
+      return undefined;
+    }
+    const { deadline } = unanswered.lost;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let idleLooks = 0;
+    let failures = 0;
+    const look = async () => {
+      timer = undefined;
+      const late = Date.now() >= deadline;
+      const turn = await readTurn(unanswered.threadId);
+      if (!live) {
+        return;
+      }
+      let result: Awaited<ReturnType<typeof showStoredAnswer>> | undefined;
+      if (turn?.active) {
+        setProgress(toActivity(turn) || null);
+      }
+      if (!turn?.active || late) {
+        result = await showStoredAnswer(unanswered, () => live);
+        if (!live || result === 'shown') {
+          return;
+        }
+      }
+      const unreadable = result === 'unreadable';
+      idleLooks = turn && !turn.active && !unreadable ? idleLooks + 1 : 0;
+      failures = unreadable || navigator.onLine === false ? failures + 1 : 0;
+      if (late || idleLooks >= LOST_ANSWER_IDLE_LOOKS) {
+        setUnanswered({
+          ...unanswered,
+          phase: 'expired',
+          unreadable,
+          notStored: result === 'notStored',
+        });
+        return;
+      }
+      const delay = Math.min(
+        LOST_ANSWER_POLL_MS * 2 ** Math.min(failures, 4),
+        LOST_ANSWER_RETRY_MAX_MS
+      );
+      timer = setTimeout(look, Math.min(delay, Math.max(0, deadline - Date.now())));
+    };
+    // Back online: no need to wait for the next look.
+    const onOnline = () => {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        failures = 0;
+        look();
+      }
+    };
+    window.addEventListener('online', onOnline);
+    look();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      window.removeEventListener('online', onOnline);
+      setProgress(null);
+    };
+  }, [isOpen, isProcessing, unanswered, threadId, showStoredAnswer]);
+
+  // An older question still followed in the same thread is not forgotten.
+  const lostQuestion = useCallback(
+    (question: Message, lost: Omit<LostTurn, 'deadline'>): UnansweredQuestion => {
+      const earlier = unansweredRef.current;
+      return {
+        threadId: threadIdRef.current as string,
+        question,
+        phase: 'waiting',
+        lost: { ...lost, deadline: question.timestamp.getTime() + LOST_ANSWER_MAX_MS },
+        ...(earlier?.phase === 'waiting' && earlier.threadId === threadIdRef.current
+          ? { earlier }
+          : {}),
+      };
+    },
+    []
+  );
+
+  const followLost = useCallback(
+    (question: Message, before: Message[], mark?: QuestionAnswer) =>
+      setUnanswered(lostQuestion(question, { before, mark, connection: true })),
+    [lostQuestion]
+  );
+
+  const mustSendAgain = useCallback(
+    async (target: UnansweredQuestion): Promise<boolean> => {
+      const { lost } = target;
+      const checking: UnansweredQuestion = { ...target, phase: 'checking' };
+      setUnanswered(checking);
+      const current = () => isMounted.current && unansweredRef.current === checking;
+      const running = await turnRunning(target.threadId);
+      if (!current()) {
+        return false;
+      }
+      // At least one more look, also after the limit.
+      const waiting: UnansweredQuestion = {
+        ...target,
+        phase: 'waiting',
+        ...(lost
+          ? {
+              lost: {
+                ...lost,
+                deadline: Math.max(lost.deadline, Date.now() + LOST_ANSWER_POLL_MS),
+              },
+            }
+          : {}),
+      };
+      if (running) {
+        setUnanswered(waiting);
+        return false;
+      }
+      const result = await showStoredAnswer(target, current);
+      if (!current() || result === 'shown') {
+        return false;
+      }
+      if (result === 'unreadable') {
+        // The answer may be stored: asking again could answer twice.
+        setUnanswered({ ...target, phase: 'expired', unreadable: true, notStored: false });
+        return false;
+      }
+      if (lost && result === 'missing' && running === null && Date.now() < lost.deadline) {
+        // Stored, and nothing says that its turn is over.
+        setUnanswered(waiting);
+        return false;
+      }
+      setUnanswered(target.earlier ?? null);
+      return true;
+    },
+    [showStoredAnswer]
+  );
+
   const retryUnanswered = useCallback(async () => {
     const target = unansweredRef.current;
-    if (target?.phase !== 'expired') {
-      return false;
-    }
-    const checking: UnansweredQuestion = { ...target, phase: 'checking' };
-    setUnanswered(checking);
-    const current = () => isMounted.current && unansweredRef.current === checking;
-    const running = await turnRunning(target.threadId);
-    if (!current()) {
-      return false;
-    }
-    if (running) {
-      setUnanswered({ ...target, phase: 'waiting' });
-      return false;
-    }
-    const result = await showStoredAnswer(target, current);
-    if (!current() || result === 'shown') {
-      return false;
-    }
-    if (result === 'unreadable') {
-      // The answer may be stored: asking again could answer twice.
-      setUnanswered({ ...target, unreadable: true });
-      return false;
-    }
-    setUnanswered(null);
-    return true;
-  }, [showStoredAnswer]);
+    return target?.phase === 'expired' ? mustSendAgain(target) : false;
+  }, [mustSendAgain]);
+
+  const retryFailed = useCallback(
+    async (question: Message, before: Message[]) =>
+      mustSendAgain(lostQuestion(question, { before, connection: false })),
+    [mustSendAgain, lostQuestion]
+  );
 
   // Reset thread creation pending when threadId is set
   useEffect(() => {
@@ -1027,7 +1199,7 @@ export function useChatBox(
     clearThreadRetry();
     threadAttempts.current = 0;
     setThreadUnavailable(false);
-    setErrorDetails('');
+    setThreadError(null);
     setThreadCreationPending(false);
     setThreadId(null);
     createThread();
@@ -1053,7 +1225,7 @@ export function useChatBox(
     threadId,
     isLoading,
     isProcessing,
-    errorDetails,
+    threadError,
     thinkingMessageId,
     progress,
     threadCreationPending,
@@ -1061,7 +1233,6 @@ export function useChatBox(
     createThread,
     sendMessage,
     uploadDicomPayload,
-    setErrorDetails,
     handleRetryThreadCreation,
     resetThread,
     threads,
@@ -1071,5 +1242,7 @@ export function useChatBox(
     openThread,
     unanswered,
     retryUnanswered,
+    followLost,
+    retryFailed,
   };
 }

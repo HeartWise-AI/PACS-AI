@@ -158,6 +158,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             <ThinkingIndicator
               activity={progress}
               startedAt={message.timestamp}
+              notice={message.connectionLost ? t('ConnectionLost') : undefined}
             />
           ) : clinical ? (
             <div

@@ -90,7 +90,7 @@ export const ChatHistoryPanel: React.FC<ChatHistoryPanelProps> = ({
                   className={`w-full rounded px-2 py-1 text-left hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60 ${
                     current ? 'bg-white/10 ring-1 ring-[#C8F469]/60' : ''
                   }`}
-                  onClick={() => !current && onSelect(thread.thread_id)}
+                  onClick={() => onSelect(thread.thread_id)}
                   disabled={disabled}
                   aria-current={current ? 'true' : undefined}
                   data-cy="chat-history-item"

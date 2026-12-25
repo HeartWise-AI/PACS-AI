@@ -165,6 +165,6 @@ describe('useChatBox open-study context', () => {
     const { result } = renderHook(() => useChatBox(true, 0, () => OPEN_STUDY));
 
     await waitFor(() => expect(result.current.threadId).toBe('thread-1'));
-    expect(result.current.errorDetails).toBe('');
+    expect(result.current.threadError).toBeNull();
   });
 });

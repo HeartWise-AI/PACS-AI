@@ -99,7 +99,12 @@ const orchestratorRepository = {
       })
       .catch((error: AxiosError<ErrorAPIResponse>) => {
         const { response } = error;
-        throw response?.data !== undefined ? response.data : object;
+        if (!response) {
+          // No HTTP answer: the chat backend may still be writing, and store, the answer.
+          throw { networkError: true, message: error.message };
+        }
+        const body = response.data;
+        throw body && typeof body === 'object' ? body : { status: response.status };
       });
   },
 

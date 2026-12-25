@@ -74,7 +74,7 @@ describe('chat thread creation retry', () => {
     expect(result.current.threadUnavailable).toBe(true);
     expect(result.current.threadId).toBeNull();
     expect(result.current.isLoading).toBe(false);
-    expect(result.current.errorDetails).toMatch(/unavailable/i);
+    expect(result.current.threadError?.unavailable).toBe(true);
 
     // Retry starts a fresh series and succeeds.
     repository.CreateThread.mockResolvedValue({ success: true, data: { thread_id: 'thread-9' } } as any);
@@ -85,7 +85,7 @@ describe('chat thread creation retry', () => {
     expect(repository.CreateThread).toHaveBeenCalledTimes(THREAD_CREATE_MAX_ATTEMPTS + 1);
     expect(result.current.threadId).toBe('thread-9');
     expect(result.current.threadUnavailable).toBe(false);
-    expect(result.current.errorDetails).toBe('');
+    expect(result.current.threadError).toBeNull();
   });
 
   it('retries a network error (no status) and recovers when the backend is back', async () => {
@@ -112,7 +112,11 @@ describe('chat thread creation retry', () => {
     await advance(60 * 1000);
     expect(repository.CreateThread).toHaveBeenCalledTimes(1);
     expect(result.current.threadUnavailable).toBe(true);
-    expect(result.current.errorDetails).toBe('Forbidden');
+    expect(result.current.threadError).toEqual({
+      message: 'Forbidden',
+      status: 403,
+      unavailable: false,
+    });
   });
 
   it('retries a 409', async () => {
