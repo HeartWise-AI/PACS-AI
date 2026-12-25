@@ -96,8 +96,8 @@ describe('conclusion', () => {
   test('no positive finding gives the no-abnormality line', () => {
     const report = buildReport('PanEcho', { diagnosis: JSON.stringify({ 'LV size': 'Normal' }), predictions: { 'LV size': [0.01, 0.01, 0.98] } });
     expect(report.noAbnormality).toBe(true);
-    expect(conclusionLines(report, 'en')).toEqual(['No significant abnormality detected (measured + AI)']);
-    expect(conclusionLines(report, 'fr')).toEqual(['Aucune anomalie significative détectée (mesures + IA)']);
+    expect(conclusionLines(report, 'en')).toEqual(['No significant abnormality detected (AI only)']);
+    expect(conclusionLines(report, 'fr')).toEqual(['Aucune anomalie significative détectée (IA seule)']);
   });
 });
 

@@ -1,6 +1,6 @@
 {
   "schema": "echo-report-thresholds/1",
-  "version": "2026-12-22.1",
+  "version": "2026-12-24.1",
   "description": "Structured echo report: section order, SR routing by Finding Site, guideline cut-offs for measured values, and the AI findings that count as positive. Same file in PanEcho, EchoAlign, the PACS-AI viewer and CardioAgent; bump the version on every change.",
   "references": {
     "ase2015": "Lang RM et al. Recommendations for cardiac chamber quantification by echocardiography in adults: an update from the ASE and the EACVI. J Am Soc Echocardiogr 2015;28:1-39.",
@@ -1930,6 +1930,10 @@
       }
     ]
   },
+  "earlierWording": {
+    "comment": "Results stored up to this version of the file say noAbnormality (measured + AI) also when no measurement was read. They are drawn again with that wording and this version.",
+    "version": "2026-12-22.1"
+  },
   "strings": {
     "measured": {
       "en": "measured",
@@ -1951,9 +1955,25 @@
       "en": "No significant abnormality detected (measured + AI)",
       "fr": "Aucune anomalie significative détectée (mesures + IA)"
     },
+    "noAbnormalityAiOnly": {
+      "en": "No significant abnormality detected (AI only)",
+      "fr": "Aucune anomalie significative détectée (IA seule)"
+    },
+    "noAbnormalityMeasuredOnly": {
+      "en": "No significant abnormality detected (measured)",
+      "fr": "Aucune anomalie significative détectée (mesures)"
+    },
+    "notAssessed": {
+      "en": "Not assessed: this report could not interpret any result",
+      "fr": "Non évalué : ce rapport n'a pu interpréter aucun résultat"
+    },
     "aiNotRun": {
       "en": "Not assessed: the AI model did not run ({reason}) and the study has no measured values",
       "fr": "Non évalué : le modèle IA n'a pas été exécuté ({reason}) et l'étude n'a pas de valeurs mesurées"
+    },
+    "aiNotRunNotGraded": {
+      "en": "Not assessed: the AI model did not run ({reason}) and no measured value was graded in this report",
+      "fr": "Non évalué : le modèle IA n'a pas été exécuté ({reason}) et aucune valeur mesurée n'a été classée dans ce rapport"
     },
     "aiNotRunMeasured": {
       "en": "No significant abnormality in the measured values; the AI model did not run ({reason})",

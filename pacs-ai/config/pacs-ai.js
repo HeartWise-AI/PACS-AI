@@ -67,6 +67,11 @@ window.config = {
   // REPORT_TEMPLATES_ENABLED in api-pacs and REPORT_ELEMENTS_ENABLED in
   // study-service. Change it in the deployed app-config.js, no rebuild needed.
   reportTemplates: { enabled: false },
+  // PACS-AI: PanEcho before 1.3.1 and EchoAlign before 0.1.11 say "(measured + AI)"
+  // even when no measurement was read. On: the viewer shows the sources they
+  // really had, e.g. "(AI only)". Off until the clinical owner approves it.
+  // Display only. Change it in the deployed app-config.js, no rebuild needed.
+  echoReport: { rewordEarlierResults: false },
   maxNumRequests: {
     interaction: 100,
     // PACS-AI: 75 (upstream lowered its default to 5 in 3.13). Our study
