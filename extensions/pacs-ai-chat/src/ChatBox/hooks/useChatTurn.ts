@@ -168,6 +168,19 @@ export function useChatTurn(
           mayBeStored: open,
         });
       }
+      const stopped = end.state === 'stopped';
+      const answerIn = (chat: RestoredChat | null) =>
+        chat?.messages.find(message => message.id === end.messageId) ??
+        answerTo(chat?.messages ?? [], end.questionId);
+      if (end.elsewhere) {
+        // A restart of the server is no stop: the question can be asked again.
+        const chat = await within(() => readStoredChat(threadId), null, scope);
+        const restarted = isInterrupted(answerIn(chat)?.text ?? '');
+        return cut(restarted ? 'AnswerNotReceived' : end.shown?.text);
+      }
+      if (end.cancelled || (stopped && !end.messageId)) {
+        return cut(end.shown?.text);
+      }
       if (end.response) {
         forgetTurn(threadId, turnId);
         // Here `message_id` is the stored answer; the gateway calls it `assistant_message_id`.
@@ -178,18 +191,12 @@ export function useChatTurn(
         });
         return answer.content.trim() ? answer : none({ text: 'ChatErrorService' });
       }
-      const stopped = end.state === 'stopped';
-      if (end.cancelled || (stopped && !end.messageId)) {
-        return cut(end.shown?.text);
-      }
       // The answer is in the stored conversation. A stopped turn may have none there, or
       // one that was complete before the stop.
       let chat: RestoredChat | null = null;
       for (let attempt = 0; scope.current(); attempt++) {
         chat = await within(() => readStoredChat(threadId), null, scope);
-        const answer =
-          chat?.messages.find(message => message.id === end.messageId) ??
-          answerTo(chat?.messages ?? [], end.questionId);
+        const answer = answerIn(chat);
         if (answer?.stopped && !isInterrupted(answer.text)) {
           return cut('AnswerStopped');
         }

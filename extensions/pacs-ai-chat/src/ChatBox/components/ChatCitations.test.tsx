@@ -92,6 +92,27 @@ describe('a line of a run without a marker', () => {
     expect(popover()?.textContent).toContain(completed);
   });
 
+  it('writes the dates in the language of the viewer, on the line and in its source', () => {
+    setTestLocale('fr');
+    const { container } = renderMessage('- DeepCORO-SYNTAX 6.2.0 : 29.3.', [
+      { ...SYNTAX, completedAt: '2026-12-25T14:31:24Z' } as ChatCitation,
+    ]);
+    expect(items(container)[0]).toMatch(/Terminé le 25 déc\. 2026/);
+    fireEvent.click(chips(container)[0]);
+    expect(popover()?.textContent).toMatch(/Terminé le 25 déc\. 2026/);
+  });
+
+  it('writes the time of a message in the language of the viewer', () => {
+    setTestLocale('de');
+    const { container } = renderMessage('Text');
+    const time = new Date('2026-11-13T12:00:00Z').toLocaleTimeString('de', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    expect(container.textContent).toBe(`Text${time}`);
+    expect(time).not.toMatch(/[AP]M/);
+  });
+
   it('keeps the number of the run', () => {
     const { container } = renderMessage('- DeepCORO-SYNTAX 6.2.0, run 1 of 3: 29.3.', [SYNTAX]);
     expect(items(container)).toEqual([

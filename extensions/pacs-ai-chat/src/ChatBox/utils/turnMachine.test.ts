@@ -55,7 +55,7 @@ closeFinal      | x           | x           | checking    | x           | now   
 closeLost       | x           | x           | checking    | x           | backoff  | lost
 stopTaken       | .           | .           | .           | poll        | now      | ok
 stopEnded       | stopped     | stopped     | stopped     | stopped     |          | AnswerStopped none
-cutElsewhere    | stopped     | stopped     | stopped     | stopped     |          | AnswerNotReceived new
+cutElsewhere    | stopped     | stopped     | stopped     | stopped     |          | AnswerStopped none
 deadline        | checking    | checking    | checking    | checking    | now      |
 `;
 const STATES: ActiveState[] = ['sending', 'checking', 'socket', 'poll'];

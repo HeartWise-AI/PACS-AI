@@ -123,6 +123,15 @@ describe('citation texts', () => {
     expect(formatCitationDate('2026-11-13T14:00:00Z')).toBe(
       formatCitationDate('2026-11-13T09:00:00-05:00')
     );
+    // The language of the viewer, not that of the browser.
+    const at = '2026-12-25T14:31:24-05:00';
+    for (const locale of ['fr', 'de', 'es', 'ar', 'en-US']) {
+      expect(formatCitationDate(at, locale)).toBe(
+        new Date(at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
+      );
+    }
+    expect(formatCitationDate(at, 'fr')).toContain('25 déc. 2026');
+    expect(formatCitationDate(at, 'not a locale')).toBe(formatCitationDate(at));
     expect(formatCitationDate('yesterday')).toBe('yesterday');
     expect(formatCitationDate(null)).toBe('');
   });

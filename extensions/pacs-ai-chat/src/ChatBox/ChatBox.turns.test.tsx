@@ -1377,18 +1377,56 @@ describe('ends that are said as they are', () => {
   const announced = () => document.querySelector('[data-cy="chat-announcement"]')?.textContent;
 
   // 1
-  it('says at once that a turn was cut elsewhere, and asks anew', async () => {
+  it.each([
+    ['the event', true],
+    ['the state of the turn', false],
+  ])('says at once that a turn was stopped elsewhere, by %s', async (_, bySocket) => {
     await openChat();
     await ask('Invented question');
     const id = turnOf(0);
     stored['thread-1'] = [...FIRST, [`q-${id}`, 'user', 'Invented question']];
     act(() => FakeWebSocket.last.accept());
-    await server(id).emit({ ...cut, message_id: `a-${id}`, user_message_id: `q-${id}` });
-    expect(page()).toContain(EN.AnswerNotReceived);
+    if (bySocket) {
+      await server(id).emit({ ...cut, message_id: `a-${id}`, user_message_id: `q-${id}` });
+    } else {
+      const { data } = state(id, 'done');
+      repository.GetChatTurn.mockResolvedValue({
+        success: true,
+        data: { ...data, cancelled: true },
+      } as any);
+      await server(id).drop(1000);
+    }
+    expect(times(EN.AnswerStopped)).toBe(1);
+    expect(page()).not.toContain(EN.AnswerNotReceived);
+    expect(button(EN.RetryQuestion)).toBeNull();
+    expect(buttons(EN.FeedbackThumbsUp)).toHaveLength(1); // the earlier answer
     expect(window.sessionStorage).toHaveLength(0);
     expect(jest.getTimerCount()).toBe(0);
-    await press(EN.RetryQuestion);
+    await ask('Next question');
     expect(turnOf(1)).not.toBe(id);
+  });
+
+  it('does not take the text of a stopped turn for an answer', async () => {
+    await openChat();
+    await ask('Invented question');
+    act(() => FakeWebSocket.last.accept());
+    await server(turnOf(0)).emit({
+      ...cut,
+      response: { message: { role: 'assistant', content: 'Answer stopped by the user.' } },
+    });
+    expect(times(EN.AnswerStopped)).toBe(1);
+    expect(page()).not.toContain('by the user');
+    expect(buttons(EN.FeedbackThumbsUp)).toHaveLength(1);
+  });
+
+  it('says that a turn was stopped elsewhere although the chat cannot be read', async () => {
+    await openChat();
+    await ask('Invented question');
+    repository.GetChatThreadHistory.mockRejectedValue({ status: 502 });
+    act(() => FakeWebSocket.last.accept());
+    await server(turnOf(0)).emit(cut);
+    expect(page()).toContain(EN.AnswerStopped);
+    expect(jest.getTimerCount()).toBe(0);
   });
 
   it('opens the card again when its reply was cut elsewhere, and takes a reply', async () => {
@@ -1590,7 +1628,7 @@ describe('ends that are said as they are', () => {
   // 6
   it.each([
     ['an error', { type: 'error', seq: 1, status: 500 }, 'ChatErrorService'],
-    ['a cut', cut, 'AnswerNotReceived'],
+    ['a stop', cut, 'AnswerStopped'],
   ])('tells a screen reader of %s after a reload, not of an answer', async (_, event, key) => {
     const id = await reload(FIRST);
     stored['thread-1'] = [...FIRST, [`q-${id}`, 'user', 'Invented question']];
@@ -1927,13 +1965,13 @@ describe('Try again', () => {
     await ask('Invented question');
     const id = turnOf(0);
     act(() => FakeWebSocket.last.accept());
-    await server(id).emit({ type: 'done', seq: 1, stored: true, cancelled: true });
+    await server(id).emit({ type: 'error', seq: 1, status: 500 });
     await press(EN.RetryQuestion);
     expect(posts()).toHaveLength(2);
     expect(button(EN.RetryQuestion)).toBeNull();
     act(() => FakeWebSocket.last.accept());
     await server(turnOf(1)).done(1, 'Invented answer');
-    expect(page()).toContain(EN.AnswerNotReceived);
+    expect(page()).toContain(EN.ChatErrorService);
     expect(times('Invented answer')).toBe(1);
     expect(button(EN.RetryQuestion)).toBeNull();
   });
@@ -1942,10 +1980,10 @@ describe('Try again', () => {
     await openChat();
     await ask('Invented question');
     act(() => FakeWebSocket.last.accept());
-    await server(turnOf(0)).emit({ type: 'done', seq: 1, stored: true, cancelled: true });
+    await server(turnOf(0)).emit({ type: 'error', seq: 1, status: 500 });
     await press(EN.RetryQuestion);
     act(() => FakeWebSocket.last.accept());
-    await server(turnOf(1)).emit({ type: 'done', seq: 1, stored: true, cancelled: true });
+    await server(turnOf(1)).emit({ type: 'error', seq: 1, status: 500 });
     expect(buttons(EN.RetryQuestion)).toHaveLength(1);
   });
 });

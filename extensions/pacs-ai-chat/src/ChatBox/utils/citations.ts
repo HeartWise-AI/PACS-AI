@@ -105,10 +105,10 @@ const ZONED_TIMESTAMP =
 const NAIVE_TIMESTAMP = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2}(\.\d+)?)?$/;
 
 /**
- * Completion time for display. A timestamp with a time zone is shown in the
- * reader's locale; one without is shown as written, since its zone is unknown.
+ * Completion time for display. A timestamp with a time zone is shown in `locale`,
+ * the language of the viewer; one without is shown as written, since its zone is unknown.
  */
-export function formatCitationDate(value: string | null | undefined): string {
+export function formatCitationDate(value: string | null | undefined, locale?: string): string {
   const text = value?.trim();
   if (!text) {
     return '';
@@ -116,7 +116,12 @@ export function formatCitationDate(value: string | null | undefined): string {
   if (ZONED_TIMESTAMP.test(text)) {
     const time = Date.parse(text.replace(' ', 'T').replace(/\s+/g, ''));
     if (Number.isFinite(time)) {
-      return new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+      const style = { dateStyle: 'medium', timeStyle: 'short' } as const;
+      try {
+        return new Date(time).toLocaleString(locale, style);
+      } catch (error: unknown) {
+        return new Date(time).toLocaleString(undefined, style); // not a language
+      }
     }
   }
   const naive = NAIVE_TIMESTAMP.exec(text);

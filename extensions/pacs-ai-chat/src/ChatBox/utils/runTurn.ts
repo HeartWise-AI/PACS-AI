@@ -45,6 +45,8 @@ interface Payload {
   questionId?: string;
   // The server said that the turn was cut short.
   cancelled?: boolean;
+  // And this page had not asked for it.
+  elsewhere?: boolean;
   error?: ChatTurnError;
   // Why the POST was refused.
   refusal?: ChatTurnFailure;
@@ -268,7 +270,11 @@ export function runTurn(options: RunTurnOptions): RunningTurn {
     }
     const payload = { messageId: turn.message_id, questionId: turn.user_message_id };
     if (turn.cancelled) {
-      on(stopping ? 'stopEnded' : 'cutElsewhere', { ...payload, cancelled: true });
+      on(stopping ? 'stopEnded' : 'cutElsewhere', {
+        ...payload,
+        cancelled: true,
+        elsewhere: !stopping,
+      });
     } else if (turn.status === 'done') {
       on(stopping ? 'stopEnded' : 'done', payload);
     } else if (turn.status === 'error') {
@@ -317,6 +323,7 @@ export function runTurn(options: RunTurnOptions): RunningTurn {
         messageId: event.message_id,
         questionId: event.user_message_id ?? event.response?.user_message_id,
         cancelled,
+        elsewhere: cancelled && !stopping,
       });
     } else if (event.type === 'error') {
       const { status, detail, retryable } = event;

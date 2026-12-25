@@ -224,7 +224,7 @@ const ModelResultCitationDetails: React.FC<{
   citation: ChatModelResultCitation;
   onClose: (returnFocus: boolean) => void;
 }> = ({ citation, onClose }) => {
-  const { t } = useTranslation('ChatBox');
+  const { t, i18n } = useTranslation('ChatBox');
   const { open, loadRawResult, loading } = useChatCitationResultActions(citation);
   const [raw, setRaw] = useState<RawResultState>({ status: 'hidden' });
   const mounted = useRef(true);
@@ -234,7 +234,7 @@ const ModelResultCitationDetails: React.FC<{
     },
     []
   );
-  const completedAt = formatCitationDate(citation.completedAt);
+  const completedAt = formatCitationDate(citation.completedAt, i18n?.language);
   const unavailable = t('CitationResultUnavailable', {
     defaultValue: 'This result is not available in the viewer',
   });

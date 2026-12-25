@@ -110,9 +110,10 @@ export const TURN_TABLE = {
   stopEnded: row('stopped', 'stopped', 'stopped', 'stopped', {
     shown: { text: 'AnswerStopped', again: 'none' },
   }),
-  // Cut short, but not by this page: Stop in another tab or before a reload, or a restart.
+  // Stopped, but not by this page: in another tab, before a reload, or by a restart, which
+  // only the stored answer tells.
   cutElsewhere: row('stopped', 'stopped', 'stopped', 'stopped', {
-    shown: { text: 'AnswerNotReceived', again: 'new' },
+    shown: { text: 'AnswerStopped', again: 'none' },
   }),
   // One look more, for a page that slept past its deadline.
   deadline: row('checking', 'checking', 'checking', 'checking', { wait: 'now' }),

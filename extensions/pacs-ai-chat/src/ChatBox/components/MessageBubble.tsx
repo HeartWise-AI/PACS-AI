@@ -57,8 +57,8 @@ function ScrollingTable(props: React.TableHTMLAttributes<HTMLTableElement>) {
 
 /** " (Completed Dec 25, 2026, 2:31 PM)" after the model of a result. */
 function RunCompleted({ at }: { at?: string | null }) {
-  const { t } = useTranslation('ChatBox');
-  const date = formatCitationDate(at);
+  const { t, i18n } = useTranslation('ChatBox');
+  const date = formatCitationDate(at, i18n?.language);
   return (
     <span
       className="opacity-75"
@@ -155,7 +155,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   openQuestionId,
   onQuestionReply,
 }) => {
-  const { t } = useTranslation('ChatBox');
+  const { t, i18n } = useTranslation('ChatBox');
   const vote = feedback?.vote ?? null;
   const isUser = message.sender === 'user';
   const isAssistant = message.sender === 'assistant';
@@ -274,7 +274,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         )}
         <div className="mt-1 flex items-center justify-between">
           <span className="flex items-center gap-2 text-xs opacity-70">
-            {message.timestamp.toLocaleTimeString([], {
+            {message.timestamp.toLocaleTimeString(i18n?.language || [], {
               hour: '2-digit',
               minute: '2-digit',
             })}
