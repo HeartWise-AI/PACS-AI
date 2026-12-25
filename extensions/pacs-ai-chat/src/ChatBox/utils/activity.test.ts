@@ -1,4 +1,4 @@
-import { countTools, formatDuration, stepLabel, totalDuration } from './activity';
+import { STEP_TEMPLATES, countTools, formatDuration, stepLabel, totalDuration } from './activity';
 import { chatBoxLocales, setTestLocale, translate } from '../testUtils/chatBoxTranslation';
 import type { ChatActivityStep } from '../types';
 
@@ -108,6 +108,76 @@ describe('chat activity labels', () => {
     ).toBe(12_500);
     expect(totalDuration({ steps: [] })).toBeNull();
   });
+});
+
+// Every step key of the chat backend (observability/activity.py and the optional skills).
+const BACKEND_STEP_KEYS = [
+  'delegate_angiogram',
+  'delegate_echo',
+  'delegate_ecg',
+  'delegate_web',
+  'delegate',
+  'model_result',
+  'model_result_or_run',
+  'run_model',
+  'study_models',
+  'all_model_results',
+  'coronary_findings',
+  'verify_study',
+  'web_search',
+  'web_read',
+  'read_reference',
+  'plan',
+  'tool',
+  'delegate_reports',
+  'delegate_management',
+  'delegate_dictation',
+  'delegate_tavi',
+  'findings_summary',
+  'revascularization_evidence',
+  'select_patient_studies',
+  'angiogram_history_results',
+  'echo_history_results',
+  'read_tavi_report',
+  'tavi_sizing',
+  'tavi_angiogram',
+  'tavi_ecg',
+  'list_files',
+  'find_files',
+  'search_files',
+  'write_file',
+  'edit_file',
+  'execute',
+  'skills',
+];
+
+describe('step templates', () => {
+  afterEach(() => setTestLocale('en-US'));
+
+  it.each([
+    ['en-US', 'Summarizing the findings of the study'],
+    ['fr', "Synthèse des résultats de l'examen"],
+  ])('%s: the summary of the findings', (locale, text) => {
+    setTestLocale(locale);
+    expect(stepLabel(step({ key: 'findings_summary', label: 'backend' }), translate)).toBe(text);
+  });
+
+  it.each(BACKEND_STEP_KEYS)('%s has a template', key => {
+    expect(STEP_TEMPLATES).toHaveProperty(key);
+  });
+
+  it.each(Object.entries(STEP_TEMPLATES))(
+    '%s has its texts in English and French',
+    (_key, item) => {
+      const names = Object.values(item);
+      expect(names.length).toBeGreaterThan(0);
+      for (const name of names) {
+        expect(chatBoxLocales['en-US'][name]).toBeTruthy();
+        expect(chatBoxLocales.fr[name]).toBeTruthy();
+        expect(chatBoxLocales.fr[name]).not.toBe(chatBoxLocales['en-US'][name]);
+      }
+    }
+  );
 });
 
 describe('ChatBox locale files', () => {
