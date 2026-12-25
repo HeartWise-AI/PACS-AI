@@ -177,6 +177,7 @@ describe('which series the drawer says were sent to the model', () => {
         ...cathEfRecord,
         policy: { maxSeries: 1 },
         passed: 1,
+        excluded: 8,
         series: cathEfRecord.series.map((series, index) => ({
           ...series,
           passed: index === 0,
@@ -201,7 +202,7 @@ describe('which series the drawer says were sent to the model', () => {
 
   test('says all were sent when the record says so', async () => {
     const series = cathEfRecord.series.slice(0, 2);
-    mockState = stored({ qc: { ...cathEfRecord, evaluated: 2, passed: 2, series } });
+    mockState = stored({ qc: { ...cathEfRecord, evaluated: 2, passed: 2, excluded: 0, series } });
     await render('en-US', { ...run, dispatchSeriesInstanceUIDs: uids.slice(0, 2) });
     expect(inputLine()).toContain('Sent to model: 2 series: 1, 2 ·');
     // 2 of the 9 series of the exam were picked, and both were used.
@@ -277,6 +278,94 @@ describe('which series the drawer says were sent to the model', () => {
     expect(inputLine()).toContain('Sent to model: 4 of 9 series');
     expect(scope()).toBe('4 of 9 series');
   });
+
+  // An automatic run made when the exam had 4 series; it now has 9.
+  const fourOfFour = {
+    ...cathEfRecord,
+    evaluated: 4,
+    passed: 4,
+    excluded: 0,
+    series: [0, 1, 2, 3].map(index => ({
+      ...cathEfRecord.series[0],
+      index,
+      seriesNumber: String(index + 1),
+    })),
+  };
+
+  test('an automatic run of an exam that grew does not read as all series', async () => {
+    mockState = stored({ qc: fourOfFour });
+    await render('en-US', { ...run, trigger: 'AUTO', dispatchSeriesInstanceUIDs: null });
+    expect(inputLine()).toContain('Sent to model: 4 series: 1, 2, 3, 4');
+    expect(scope()).toBe('4 of 9 series');
+    cleanup();
+    await render(
+      'en-US',
+      { ...run, trigger: 'AUTO', dispatchSeriesInstanceUIDs: null },
+      {},
+      displaySets.slice(0, 4)
+    );
+    expect(scope()).toBe('All series');
+  });
+
+  test('a record that contradicts itself is not a record', async () => {
+    mockState = stored({ qc: { ...fourOfFour, evaluated: 9, excluded: 5 } });
+    await render('fr', { ...run, trigger: 'AUTO', dispatchSeriesInstanceUIDs: null });
+    expect(inputLine()).not.toContain('Envoyé au modèle');
+    expect(inputLine()).toContain('Séries utilisées non enregistrées');
+    expect(scope()).toBe('Soumis : Toutes les séries');
+  });
+
+  test('says that no series was sent', async () => {
+    const series = [{ ...cathEfRecord.series[2], index: 0, seriesNumber: '5' }];
+    mockState = stored({ qc: { ...cathEfRecord, evaluated: 1, passed: 0, excluded: 1, series } });
+    await render('fr', { ...run, dispatchSeriesInstanceUIDs: [uids[4]] });
+    expect(inputLine()).toBe(
+      'Envoyé au modèle : 0 série sur 1 (1 écartée : vue non utilisée par le modèle) · Examen du 2024-05-06'
+    );
+    expect(viewsSection()).toBe('Séries utilisées (0)');
+  });
+
+  test('one series without a number that is not loaded is still counted', async () => {
+    const series = [{ ...cathEfRecord.series[0], seriesNumber: undefined }];
+    mockState = stored({ qc: { ...cathEfRecord, evaluated: 1, passed: 1, excluded: 0, series } });
+    await render('en-US', { ...run, dispatchSeriesInstanceUIDs: ['1.2.3.99'] });
+    expect(inputLine()).toContain('Sent to model: 1 series');
+  });
+
+  test('a clip count does not tell which series were used', async () => {
+    mockState = stored({ ejection_fraction: 50 });
+    await render('en-US', { ...run, eligibleVideoCount: 4, inputVideoCount: 5 });
+    expect(inputLine()).toMatch(/^Submitted for the run: 9 series.*Series used not recorded$/);
+    expect(scope()).toBe('Submitted: All series');
+    expect(screen.getAllByTestId('viewer-model-result-run')[0].textContent).toContain(
+      'Submitted: 9 series · Videos used: 4 of 5'
+    );
+  });
+
+  test('a model that selected no view says so, whatever passed the input check', async () => {
+    mockState = stored({ qc: cathEfRecord });
+    await render('en-US', { ...run, selectedViews: [] });
+    expect(viewsSection()).toBe('Selected views (0)');
+    expect(inputLine()).toMatch(/^Submitted for the run: 9 series/);
+    expect(inputLine()).not.toContain('not recorded');
+    expect(scope()).toBe('Submitted: All series');
+  });
+
+  test.each(['error', 'ready'])(
+    'shows nothing of the run before when its result is %s',
+    async status => {
+      mockState = {
+        ...stored({ qc: cathEfRecord }, 'execution-0'),
+        status,
+        failure: status === 'error' ? { kind: 'service_unavailable', retryable: true } : null,
+      };
+      await render('en-US', { ...run, reportAvailable: false });
+      expect(inputLine()).not.toMatch(/could not be loaded|not recorded|Sent to model/);
+      expect(screen.queryByTestId('structured-result')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByTestId('viewer-model-result-loading')).toBeTruthy();
+    }
+  );
 
   test('a job without an api-pacs run reads its record from the job result', async () => {
     const loadJobResult = jest.fn().mockResolvedValue({ result: { qc: cathEfRecord } });
@@ -359,11 +448,14 @@ describe('which series the drawer says were sent to the model', () => {
       const loadJobResult = jest.fn().mockRejectedValue(failed());
       await render('en-US', jobRun, { loadReport, loadJobResult });
       expect(screen.queryByTestId('viewer-model-result-job-result')).toBeNull();
+      const failures = loadJobResult.mock.calls.length;
 
       loadJobResult.mockResolvedValue({ result: { qc: cathEfRecord } });
       await retry();
       expect(screen.getByTestId('viewer-model-result-job-result')).toBeTruthy();
       expect(loadReport).toHaveBeenCalledTimes(2);
+      // Retry, not the report that fails again after it.
+      expect(loadJobResult).toHaveBeenCalledTimes(failures + 1);
     });
 
     test('is asked for once when it loads', async () => {

@@ -6,7 +6,7 @@ import type { ResultInputSeries } from './types';
 // study-service/docs/input-qc.md). The list a run was dispatched with is not
 // that: it is what the check started from.
 
-const SCHEMA_PREFIX = 'pacs-ai-input-qc-';
+const SCHEMA = 'pacs-ai-input-qc-v1';
 const LIMIT_CHECK = 'maxSeries';
 const CHECKS = [
   'modalities',
@@ -15,12 +15,14 @@ const CHECKS = [
   'minViewConfidence',
   'excludeStatuses',
 ] as const;
+// The statuses of a run made during or after an angioplasty.
+const PCI_STATUSES: unknown[] = ['PCI', 'POST_PCI'];
 
 // viewUnknown: a view check failed because the view was not determined.
 export type InputCheck = (typeof CHECKS)[number] | 'viewUnknown' | 'other';
 
 interface CheckedSeries {
-  // Position in the list the run was dispatched with.
+  // Position in the list the run was dispatched with, when no series of it was dropped before.
   index: number;
   passed: boolean;
   seriesNumber: string | null;
@@ -70,54 +72,92 @@ function text(value: unknown): string | null {
   return (typeof value === 'string' && value.trim()) || null;
 }
 
-/** The input check of a stored result; null when it has none, or one that contradicts itself. */
-export function parseInputSelection(result: unknown): InputSelection | null {
+function seriesNumberOf(value: unknown): string | null {
+  return typeof value === 'number' && Number.isInteger(value) ? String(value) : text(value);
+}
+
+/**
+ * The input check of a stored result; null when it has none, or one that is malformed or
+ * contradicts itself or the list the run was dispatched with: the series used are then not known.
+ */
+export function parseInputSelection(
+  result: unknown,
+  dispatched?: string[] | null
+): InputSelection | null {
   const qc = isRecord(result) ? result.qc : null;
+  if (!isRecord(qc) || qc.schema !== SCHEMA || !Array.isArray(qc.series) || !qc.series.length) {
+    return null;
+  }
+  const items: unknown[] = qc.series;
+  const failedChecks = (item: Record<string, unknown>): unknown[] =>
+    Array.isArray(item.failedChecks) ? item.failedChecks : [];
   if (
-    !isRecord(qc) ||
-    !text(qc.schema)?.startsWith(SCHEMA_PREFIX) ||
-    !Array.isArray(qc.series) ||
-    !qc.series.every(
-      item => isRecord(item) && Number.isInteger(item.index) && typeof item.passed === 'boolean'
-    )
+    !items.every(
+      (item): item is Record<string, unknown> =>
+        isRecord(item) &&
+        Number.isInteger(item.index) &&
+        (item.index as number) >= 0 &&
+        typeof item.passed === 'boolean' &&
+        !(item.passed && failedChecks(item).length)
+    ) ||
+    new Set(items.map(item => item.index)).size !== items.length
   ) {
     return null;
   }
 
+  const policy = isRecord(qc.policy) ? qc.policy : {};
+  const statuses = policy.excludeStatuses;
+  const onlyPci =
+    Array.isArray(statuses) &&
+    statuses.length > 0 &&
+    statuses.every(status => PCI_STATUSES.includes(status));
   let overLimit = 0;
   const leftOut: InputSelection['leftOut'] = {};
-  const series = (qc.series as Array<Record<string, unknown>>).map(item => {
+  const series = items.map(item => {
     if (!item.passed) {
-      const failed = Array.isArray(item.failedChecks) ? item.failedChecks : [];
-      if (failed[0] === LIMIT_CHECK) {
+      const [failed] = failedChecks(item);
+      if (failed === LIMIT_CHECK) {
         overLimit += 1;
       } else {
-        const known = CHECKS.find(name => name === failed[0]) ?? 'other';
+        const known = CHECKS.find(name => name === failed) ?? 'other';
         const check =
           (known === 'requiredViews' || known === 'minViewConfidence') && !text(item.viewLabel)
             ? 'viewUnknown'
-            : known;
+            : known === 'excludeStatuses' && !onlyPci
+              ? 'other'
+              : known;
         leftOut[check] = (leftOut[check] ?? 0) + 1;
       }
     }
     return {
       index: item.index as number,
       passed: item.passed as boolean,
-      seriesNumber: text(item.seriesNumber),
+      seriesNumber: seriesNumberOf(item.seriesNumber),
       viewLabel: text(item.viewLabel),
     };
   });
+
   const used = series.filter(item => item.passed).length;
-  if (!used || used !== qc.passed) {
+  const limit = policy[LIMIT_CHECK] ?? null;
+  const maxSeries = Number.isInteger(limit) && (limit as number) > 0 ? (limit as number) : null;
+  if (
+    qc.evaluated !== series.length ||
+    qc.passed !== used ||
+    qc.excluded !== series.length - used ||
+    (limit !== null && maxSeries === null) ||
+    (maxSeries !== null && used > maxSeries) ||
+    // Series are left out for the limit only once it is reached.
+    (overLimit > 0 && used !== maxSeries) ||
+    (dispatched?.length && Math.max(...series.map(item => item.index)) >= dispatched.length)
+  ) {
     return null;
   }
 
-  const limit = isRecord(qc.policy) ? qc.policy[LIMIT_CHECK] : null;
   return {
     evaluated: series.length,
     used,
     series,
-    maxSeries: typeof limit === 'number' ? limit : null,
+    maxSeries,
     overLimit,
     earliestKept:
       isRecord(qc.selection) &&
@@ -127,33 +167,51 @@ export function parseInputSelection(result: unknown): InputSelection | null {
   };
 }
 
+// Series without a number, or with one that is not a number, come last.
+function listPosition(seriesNumber: string | null): number {
+  const value = seriesNumber === null ? NaN : Number(seriesNumber);
+  return Number.isFinite(value) ? value : Number.MAX_SAFE_INTEGER;
+}
+
 /**
- * The series used, named. The record holds no UID: a series is the one at its
- * position in the dispatched list, unless the viewer knows that one under
- * another number; without a list it is the only `known` series of its number.
+ * The series used, named. The record holds no UID, so a series is linked only when it is certain:
+ * - every series of the run reached the check: the one at its position, known under its number;
+ * - some did not, so positions may have moved: the only one of its number, when every series of
+ *   the run is known with a number;
+ * - the run reports no list: the only `known` series of its number.
+ * Any other series keeps what the record says of it, without a link.
  */
 export function describeInputSelection(
   selection: InputSelection,
   dispatched: string[] | null | undefined,
   known: ResultInputSeries[]
 ): DescribedInputSelection {
-  const find = (item: CheckedSeries) => {
-    const uid = dispatched?.[item.index];
-    const atPosition = known.find(series => series.seriesInstanceUID === uid);
-    if (
-      uid &&
-      (!atPosition?.seriesNumber ||
-        !item.seriesNumber ||
-        atPosition.seriesNumber === item.seriesNumber)
-    ) {
-      return { uid, series: atPosition };
+  const total = Math.max(
+    selection.evaluated,
+    dispatched?.length ?? 0,
+    ...selection.series.map(item => item.index + 1)
+  );
+  const beforeCheck = total - selection.evaluated;
+  const byUID = (uid: string) => known.find(series => series.seriesInstanceUID === uid);
+  const candidates = dispatched?.length ? dispatched.map(byUID) : known;
+  const allNumbered = candidates.every(series => series?.seriesNumber);
+
+  const find = (item: CheckedSeries): ResultInputSeries | undefined => {
+    if (dispatched?.length && !beforeCheck) {
+      const atPosition = candidates[item.index];
+      return atPosition && (atPosition.seriesNumber ?? null) === item.seriesNumber
+        ? atPosition
+        : undefined;
     }
-    const sameNumber = known.filter(
-      series => !!item.seriesNumber && series.seriesNumber === item.seriesNumber
-    );
-    return sameNumber.length === 1
-      ? { uid: sameNumber[0].seriesInstanceUID, series: sameNumber[0] }
-      : { uid: null, series: undefined };
+    if (!item.seriesNumber || (dispatched?.length && !allNumbered)) {
+      return undefined;
+    }
+    const sameNumber = (series: { seriesNumber: string | null } | undefined) =>
+      series?.seriesNumber === item.seriesNumber;
+    const found = candidates.filter(sameNumber);
+    return found.length === 1 && selection.series.filter(sameNumber).length === 1
+      ? found[0]
+      : undefined;
   };
 
   const series = selection.series
@@ -161,25 +219,20 @@ export function describeInputSelection(
     .map(item => {
       const match = find(item);
       return {
-        seriesInstanceUID: match.uid,
-        seriesNumber: item.seriesNumber ?? match.series?.seriesNumber ?? null,
-        description: match.series?.description ?? null,
-        acquiredAt: match.series?.acquiredAt ?? null,
+        seriesInstanceUID: match?.seriesInstanceUID ?? null,
+        seriesNumber: item.seriesNumber,
+        description: match?.description ?? null,
+        acquiredAt: match?.acquiredAt ?? null,
         viewLabel: item.viewLabel,
       };
     })
-    .sort((left, right) => Number(left.seriesNumber) - Number(right.seriesNumber) || 0);
+    .sort((left, right) => listPosition(left.seriesNumber) - listPosition(right.seriesNumber));
 
   const times = series.map(item => item.acquiredAt).sort();
-  const timed = times.every(Boolean);
-  const total = Math.max(
-    selection.evaluated,
-    dispatched?.length ?? 0,
-    ...selection.series.map(item => item.index + 1)
-  );
+  const timed = times.length > 0 && times.every(Boolean);
   return {
     total,
-    beforeCheck: total - selection.evaluated,
+    beforeCheck,
     series,
     acquiredFrom: timed ? times[0] : null,
     acquiredTo: timed ? times[times.length - 1] : null,
