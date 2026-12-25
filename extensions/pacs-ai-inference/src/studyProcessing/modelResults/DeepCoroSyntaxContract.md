@@ -4,8 +4,8 @@ The class the model screened for leads every display; the number follows and nev
 
 | Stored result | Shown |
 |---|---|
-| 6.2.x | The class, then the scaled score and its two sides. `syntax.modelSum` is named in the closed "Method" only; the model's cut-offs are never shown beside the score. A score that does not agree with its call is not read: the generic view shows it. |
-| Before 6.2.0, `intermediateToHigh.positive` with a number or a category under 23 | "SYNTAX score 23 or more (flagged by the model, to verify)", then "at least 23 (model's estimate 22.9)". In the result drawer this card replaces the model's own page, which says "22.9 (Low)". |
+| 6.2.x | The class, then the scaled score and its two sides. `syntax.modelSum` is named in the closed "Method" only; the model's cut-offs are never shown beside the score. Without a call that agrees with the score: "call not given", and no class. |
+| Before 6.2.0, `intermediateToHigh.positive` with a number or a category under 23 | "SYNTAX score 23 or more (flagged by the model, to verify)", then "at least 23 (model's estimate 22.9)". In the result drawer this card replaces the model's own page, which says "22.9 (Low)", and keeps its limits, in its words, and its two sides. When the stored result cannot be read, the drawer shows the error, not the page. |
 | Any other result before 6.2.0 | As before (below). |
 
 The list of AI Predictions and its CSV export give the same text, by the same rule. 6.1.0 was never deployed and has no reader of its own.

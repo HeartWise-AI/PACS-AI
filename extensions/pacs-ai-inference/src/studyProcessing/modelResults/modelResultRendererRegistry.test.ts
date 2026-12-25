@@ -564,6 +564,7 @@ describe('model result renderer registry', () => {
     ['6.2.9', storedDeepCoroSyntaxV620['0'], 'deepcoro-syntax-call'],
     ['7.0.0', storedDeepCoroSyntaxV620['16.18'], 'generic'],
     ['6.2.0', { predictions: {} }, 'generic'],
+    ['6.2.0', { predictions: { syntax: { value: 17.1 } } }, 'deepcoro-syntax-call'],
     ['6.0.6', storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1), 'deepcoro-syntax-call'],
     ['5.0.0', storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1), 'deepcoro-syntax-call'],
     ['6.0.6', storedDeepCoroSyntaxV604(12, 'Low (1-22)', 1), 'generic'],

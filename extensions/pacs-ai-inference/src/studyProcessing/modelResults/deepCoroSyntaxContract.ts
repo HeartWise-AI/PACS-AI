@@ -178,12 +178,13 @@ export type DeepCoroSyntaxCallReading =
   | {
       /** 6.2.x: the score is scaled, so it always agrees with the call. */
       scaled: true;
-      call: DeepCoroSyntaxCall;
-      score: number;
+      /** Null when the call is missing or does not agree with the score: no class is then given. */
+      call: DeepCoroSyntaxCall | null;
+      score: number | null;
       /** Null when they do not add up to the score. */
       sides: { left: number; right: number } | null;
       /** The model's own left + right; never shown beside the score. */
-      modelSum: number;
+      modelSum: number | null;
       /** What the model says after its first sentence, as plain text. */
       advice: { en: string; fr: string };
     }
@@ -193,6 +194,11 @@ export type DeepCoroSyntaxCallReading =
       call: 'intermediate_or_higher';
       /** The stored number: up to 6.0.6 the network's own total, not a sum of the sides. */
       estimate: number;
+      sides: { left: number; right: number } | null;
+      /** 6.0.7: the network's own total, when it alone reached the screening threshold. */
+      separateTotal: number | null;
+      /** 6.0.7: the number is left + right. */
+      sumOfSides: boolean;
     };
 
 // The scores each call can have: from the first, below the second.
@@ -208,67 +214,94 @@ export function isScaledDeepCoroSyntaxVersion(version: string | null): boolean {
   return /^6\.2\.\d+$/.test(version ?? '');
 }
 
-/** Whether a result of 6.2.0 or later: only these keep the model's own sum apart. */
-export function hasScaledDeepCoroSyntaxScore(syntax: unknown): boolean {
-  return isRecord(syntax) && syntax.modelSum !== undefined;
+// Only 6.2.0 and later store these, so a result that lacks one of them is still known.
+function hasScaledScore(predictions: Record<string, unknown>): boolean {
+  const { syntax, territory } = predictions;
+  return (
+    (isRecord(syntax) &&
+      (syntax.modelSum !== undefined ||
+        (typeof syntax.band === 'string' && /under 23|flagged by the model/.test(syntax.band)))) ||
+    (isRecord(territory) && territory.modelLeft !== undefined)
+  );
 }
 
 function adviceAfterSentence(value: unknown): string {
-  return typeof value === 'string'
-    ? value
-        .replace(/^.*<\/strong>/s, '')
-        .replace(/<[^>]*>/g, '')
-        .trim()
-    : '';
+  const end = '</strong>';
+  const position = typeof value === 'string' ? value.lastIndexOf(end) : -1;
+  return position < 0 ? '' : (value as string).slice(position + end.length).trim();
+}
+
+function readSides(territory: unknown): { left: number; right: number } | null {
+  return isRecord(territory) &&
+    isNumberInRange(territory.left, 0, Infinity) &&
+    isNumberInRange(territory.right, 0, Infinity)
+    ? { left: territory.left, right: territory.right }
+    : null;
 }
 
 /**
  * The screening call that leads the display of a result, or null when the result is shown as
- * stored: an earlier one whose number does not contradict its call, or one that cannot be read.
+ * stored: one from before 6.2.0 whose number does not contradict its call. The version is optional;
+ * the stored fields of 6.2.0 tell it too.
  */
-export function readDeepCoroSyntaxCall(value: unknown): DeepCoroSyntaxCallReading | null {
-  if (!isRecord(value) || !isRecord(value.predictions)) {
+export function readDeepCoroSyntaxCall(
+  value: unknown,
+  version: string | null = null
+): DeepCoroSyntaxCallReading | null {
+  if (!isRecord(value) || !isRecord(value.predictions) || !isRecord(value.predictions.syntax)) {
     return null;
   }
-  const { syntax, territory, screening, intermediateToHigh } = value.predictions;
-  if (!isRecord(syntax) || !isNumberInRange(syntax.value, 0, Infinity)) {
-    return null;
-  }
-  const score = syntax.value;
+  const { syntax, territory, screening, intermediateToHigh, totalSource } = value.predictions;
+  const score = isNumberInRange(syntax.value, 0, Infinity) ? syntax.value : null;
+  const sides = readSides(territory);
 
-  if (!hasScaledDeepCoroSyntaxScore(syntax)) {
+  if (!isScaledDeepCoroSyntaxVersion(version) && !hasScaledScore(value.predictions)) {
     const flagged = isRecord(intermediateToHigh) && intermediateToHigh.positive === true;
     const low =
       score < CALL_SCORES.intermediate_or_higher[0] ||
       isNumberInRange(syntax.bandIndex, 0, LOW_BAND_INDEX);
-    return flagged && low
-      ? { scaled: false, call: 'intermediate_or_higher', estimate: score }
-      : null;
+    if (score === null || !flagged || !low) {
+      return null;
+    }
+    const heads = isRecord(totalSource) && totalSource.modelHeads;
+    const alone =
+      isRecord(heads) &&
+      isNumberInRange(heads.syntax, 0, Infinity) &&
+      isNumberInRange(heads.syntax_left, 0, Infinity) &&
+      isNumberInRange(heads.syntax_right, 0, Infinity) &&
+      isNumberInRange(intermediateToHigh.threshold, 0, heads.syntax) &&
+      heads.syntax_left + heads.syntax_right < intermediateToHigh.threshold;
+    return {
+      scaled: false,
+      call: 'intermediate_or_higher',
+      estimate: score,
+      sides,
+      separateTotal: alone ? (heads.syntax as number) : null,
+      sumOfSides: isRecord(totalSource),
+    };
   }
 
-  const call = isRecord(screening) ? screening.call : null;
-  if (
-    !isOneOf(call, ['negative', 'intermediate_or_higher', 'high'] as const) ||
-    !isNumberInRange(syntax.modelSum, 0, Infinity) ||
-    score < CALL_SCORES[call][0] ||
-    score >= CALL_SCORES[call][1]
-  ) {
-    return null;
-  }
+  const stored = isRecord(screening) ? screening.call : null;
+  const known = isOneOf(stored, ['negative', 'intermediate_or_higher', 'high'] as const)
+    ? stored
+    : null;
+  // Compared as shown, with one decimal.
+  const shown = score === null ? null : Number(score.toFixed(1));
+  const agrees =
+    known !== null &&
+    shown !== null &&
+    shown >= CALL_SCORES[known][0] &&
+    shown < CALL_SCORES[known][1];
   const texts = isRecord(value.modelRecommendations) ? value.modelRecommendations : {};
-  const sides =
-    isRecord(territory) &&
-    isNumberInRange(territory.left, 0, Infinity) &&
-    isNumberInRange(territory.right, 0, Infinity) &&
-    Math.abs(territory.left + territory.right - score) < 0.05
-      ? { left: territory.left, right: territory.right }
-      : null;
   return {
     scaled: true,
-    call,
+    call: agrees ? known : null,
     score,
-    sides,
-    modelSum: syntax.modelSum,
-    advice: { en: adviceAfterSentence(texts.en), fr: adviceAfterSentence(texts.fr) },
+    sides:
+      sides && score !== null && Math.abs(sides.left + sides.right - score) < 0.05 ? sides : null,
+    modelSum: isNumberInRange(syntax.modelSum, 0, Infinity) ? syntax.modelSum : null,
+    advice: agrees
+      ? { en: adviceAfterSentence(texts.en), fr: adviceAfterSentence(texts.fr) }
+      : { en: '', fr: '' },
   };
 }

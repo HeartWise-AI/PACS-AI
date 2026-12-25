@@ -29,6 +29,10 @@ export function DeepCoroSyntaxCallResult({ reading, result }: DeepCoroSyntaxCall
 
   const lead = () => {
     switch (reading.call) {
+      case null:
+        return t('ProcessingDeepCoroSyntaxCallMissing', {
+          defaultValue: 'SYNTAX screening: call not given',
+        });
       case 'negative':
         return t('ProcessingDeepCoroSyntaxCallUnder23', { defaultValue: 'SYNTAX score under 23' });
       case 'high':
@@ -49,6 +53,9 @@ export function DeepCoroSyntaxCallResult({ reading, result }: DeepCoroSyntaxCall
         defaultValue: "Estimated score: at least 23 (model's estimate {{estimate}})",
       });
     }
+    if (reading.score === null) {
+      return null;
+    }
     // 0 has no sides to tell apart; it says nothing about lesions, so neither does the card.
     const score = reading.score === 0 ? '0' : format(reading.score);
     return reading.sides && reading.score > 0
@@ -63,6 +70,19 @@ export function DeepCoroSyntaxCallResult({ reading, result }: DeepCoroSyntaxCall
           defaultValue: 'Estimated score: {{score}}',
         });
   };
+
+  const estimateText = estimate();
+  // Before 6.2.0, what the model's own page says of such a result, in the words of its version.
+  const earlier = reading.scaled === false ? reading : null;
+  const limits = earlier?.sumOfSides
+    ? t('ProcessingDeepCoroSyntaxLimitsSum', {
+        defaultValue:
+          'Triage aid: modest positive predictive value, biased downward in occlusive and multivessel disease. This sum has not been evaluated against the reference score. The model does not check that both coronary arteries were filmed. If one was not, its score is not based on images of it, and the total is not reliable.',
+      })
+    : t('ProcessingDeepCoroSyntaxLimitsEarlier', {
+        defaultValue:
+          'This estimate is a triage aid: its positive predictive value is modest, and it is biased downward in occlusive and multivessel disease.',
+      });
 
   const advice = reading.scaled
     ? reading.advice[i18n?.language?.toLowerCase().startsWith('fr') ? 'fr' : 'en']
@@ -80,15 +100,40 @@ export function DeepCoroSyntaxCallResult({ reading, result }: DeepCoroSyntaxCall
         {t('ProcessingDeepCoroSyntaxTitle', { defaultValue: 'DeepCORO-SYNTAX estimates' })}
       </h3>
       <div
-        className={`rounded-lg border border-l-8 border-white/10 bg-white/[0.03] px-4 py-4 ${CALL_CLASSES[reading.call]}`}
+        className={`rounded-lg border border-l-8 border-white/10 bg-white/[0.03] px-4 py-4 ${reading.call ? CALL_CLASSES[reading.call] : 'border-l-white/40'}`}
         data-testid="deepcoro-syntax-call"
-        data-call={reading.call}
+        data-call={reading.call ?? 'missing'}
       >
         <p className="text-lg font-bold text-white">{lead()}</p>
-        <p className="mt-2 text-base text-white">{estimate()}</p>
+        {estimateText && <p className="mt-2 text-base text-white">{estimateText}</p>}
+        {earlier?.sides && (
+          <p className="mt-1 text-sm text-white">
+            {t('ProcessingDeepCoroSyntaxEarlierSides', {
+              left: format(earlier.sides.left),
+              right: format(earlier.sides.right),
+              defaultValue: "Model's estimate: left {{left}}, right {{right}}",
+            })}
+          </p>
+        )}
+        {earlier && earlier.separateTotal !== null && (
+          <p className="mt-1 text-sm text-white">
+            {t('ProcessingDeepCoroSyntaxSeparateTotal', {
+              total: format(earlier.separateTotal),
+              defaultValue: "Model's separate total: {{total}}",
+            })}
+          </p>
+        )}
         {advice && <p className="mt-3 text-sm leading-5 text-[#c5cbc5]">{advice}</p>}
+        {earlier && (
+          <p
+            className="mt-2 text-sm leading-5 text-[#c5cbc5]"
+            data-testid="deepcoro-syntax-call-limits"
+          >
+            {limits}
+          </p>
+        )}
       </div>
-      {reading.scaled && (
+      {reading.scaled && reading.modelSum !== null && (
         <details
           className="mt-4"
           data-testid="deepcoro-syntax-call-method"

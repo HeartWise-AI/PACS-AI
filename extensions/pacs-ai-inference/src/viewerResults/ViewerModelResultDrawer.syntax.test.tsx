@@ -1,6 +1,6 @@
 import React from 'react';
 import { TextDecoder } from 'util';
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { ViewerModelResultDrawer } from './ViewerModelResultDrawer';
 import type { ViewerResultsRepository } from './viewerResultsRepository';
 import type { ViewerModelResult } from './types';
@@ -120,10 +120,25 @@ describe('ViewerModelResultDrawer with DeepCORO-SYNTAX', () => {
         result: execution('6.0.6', storedDeepCoroSyntaxV604(12, 'Low (1-22)', 1)),
       },
     ],
-    ['a result that cannot be read', { status: 'error' }],
   ])('keeps the page of %s', async (_name, state) => {
     mockState = { ...mockState, ...state };
     expect(await show({})).toEqual([REPORT]);
+  });
+
+  test('does not show the page when the stored result cannot be read, but the error', async () => {
+    mockState = { ...mockState, status: 'error', failure: { kind: 'unknown', retryable: true } };
+    expect(await show({})).toEqual([]);
+    expect(document.body.textContent).toContain('The model result could not be displayed.');
+    expect(document.body.textContent).toContain('Try again');
+  });
+
+  test.each([500, 404])('does the same for a job when the gateway answers %s', async status => {
+    const loadJobResult = jest.fn().mockRejectedValue({ status });
+    const job = { runId: null, executionId: null, studyServiceJobId: 'job-1' };
+    expect(await show(job, { loadJobResult })).toEqual([]);
+    expect(document.body.textContent).toContain('The report could not be loaded.');
+    fireEvent.click(document.querySelector('[data-testid="viewer-model-result-report-retry"]')!);
+    await waitFor(() => expect(loadJobResult).toHaveBeenCalledTimes(2));
   });
 
   test('does not judge a page by the result of the run shown before', async () => {

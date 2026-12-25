@@ -8,7 +8,6 @@
 import { parseEmbeddedJSON } from '@pacs-ai/extension-inference/src/studyProcessing/readableResult';
 import {
   type DeepCoroSyntaxCall,
-  hasScaledDeepCoroSyntaxScore,
   readDeepCoroSyntaxCall,
 } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/deepCoroSyntaxContract';
 
@@ -154,13 +153,13 @@ function summarizeSyntax(result: Record<string, unknown>, t: Translate): string 
       oneDecimal(reading.estimate)
     );
   }
+  if (reading?.call === null) {
+    return t('SYNTAX {{units}}.{{tenths}} · screening call not given', oneDecimal(score));
+  }
   if (reading) {
     return score === 0
       ? t('SYNTAX under 23 · estimated score 0')
       : t(SYNTAX_CALLS[reading.call], oneDecimal(score));
-  }
-  if (hasScaledDeepCoroSyntaxScore(syntax)) {
-    return t('SYNTAX {{units}}.{{tenths}} · screening call not given', oneDecimal(score));
   }
   const band =
     typeof syntax?.band === 'string'

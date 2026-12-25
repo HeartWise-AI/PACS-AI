@@ -236,8 +236,11 @@ export function ViewerModelResultDrawer({
         ? { status: 'none' }
         : loadedReport;
     }
-    const settled = stored.status === 'error' || stored.status === 'unavailable';
-    return settled || reportFailed ? loadedReport : { status: 'loading' };
+    if (current && (stored.status === 'error' || stored.status === 'unavailable')) {
+      // Whether the page is right is not known: the error is shown, never the page.
+      return { status: hasExecution ? 'none' : 'error' };
+    }
+    return reportFailed ? loadedReport : { status: 'loading' };
   };
   const report = checksSyntaxCall ? syntaxPage() : loadedReport;
   const showStructured = report.status === 'none' || (report.status === 'error' && hasExecution);

@@ -146,7 +146,15 @@ describe('key results', () => {
     const { predictions } = samples['20.0'];
     const result = { predictions: { ...predictions, screening: { call: 'other' } } };
     expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench)).toBe(
-      'SYNTAX 26,7 · dépistage : résultat non donné'
+      'SYNTAX 26,7 · dépistage : classe non fournie'
+    );
+  });
+
+  test('DeepCORO-SYNTAX 6.2.0 without its sum and call does not give the stored category', () => {
+    const { syntax, territory } = samples['12.0'].predictions;
+    const result = { predictions: { syntax: { ...syntax, modelSum: undefined }, territory } };
+    expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t)).toBe(
+      'SYNTAX 17.1 · screening: call not given'
     );
   });
 

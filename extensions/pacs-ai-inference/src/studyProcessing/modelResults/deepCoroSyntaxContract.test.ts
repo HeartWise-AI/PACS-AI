@@ -166,8 +166,23 @@ describe('DeepCORO-SYNTAX screening call', () => {
     ['high under 33', edited({}, { call: 'high' })],
     ['23 or more at 33', edited({ value: 33 })],
     ['no score', edited({ value: null })],
-  ])('refuses a score that does not agree with its call: %s', (_name, stored) => {
-    expect(readDeepCoroSyntaxCall(stored)).toBeNull();
+    ['negative that rounds to 23', edited({ value: 22.96 }, { call: 'negative' })],
+    ['no call', edited({}, { call: undefined })],
+    ['no call and no sum', edited({ modelSum: undefined }, { call: undefined })],
+  ])('gives no class when the call is missing or does not agree: %s', (_name, stored) => {
+    expect(readDeepCoroSyntaxCall(stored)).toMatchObject({ scaled: true, call: null });
+  });
+
+  test('knows a 6.2.0 result without its sum, by its other fields or its version', () => {
+    const { predictions } = edited({ modelSum: undefined });
+    expect(readDeepCoroSyntaxCall({ predictions })).toMatchObject({
+      scaled: true,
+      call: 'intermediate_or_higher',
+      modelSum: null,
+    });
+    const bare = { predictions: { syntax: { value: 17.1 } } };
+    expect(readDeepCoroSyntaxCall(bare)).toBeNull();
+    expect(readDeepCoroSyntaxCall(bare, '6.2.0')).toMatchObject({ scaled: true, call: null });
   });
 
   test('leaves out sides that do not add up to the score', () => {
@@ -188,6 +203,9 @@ describe('DeepCORO-SYNTAX screening call', () => {
       scaled: false,
       call: 'intermediate_or_higher',
       estimate,
+      sides: { left: 17.2, right: 7.3 },
+      separateTotal: null,
+      sumOfSides: false,
     });
   });
 
@@ -196,7 +214,7 @@ describe('DeepCORO-SYNTAX screening call', () => {
     const screening = { call: 'intermediate_or_higher' };
     expect(
       readDeepCoroSyntaxCall({ ...stored, predictions: { ...stored.predictions, screening } })
-    ).toEqual({ scaled: false, call: 'intermediate_or_higher', estimate: 17.2 });
+    ).toMatchObject({ scaled: false, call: 'intermediate_or_higher', estimate: 17.2 });
   });
 
   test.each([

@@ -237,11 +237,11 @@ const deepCoroSyntaxCallAdapter: ModelResultRendererAdapter = {
     if (modelName !== DEEP_CORO_SYNTAX_MODEL_NAME) {
       return false;
     }
-    const reading = readDeepCoroSyntaxCall(result);
+    const reading = readDeepCoroSyntaxCall(result, modelVersion);
     return reading !== null && (!reading.scaled || isScaledDeepCoroSyntaxVersion(modelVersion));
   },
-  resolve: ({ result }) => {
-    const payload = readDeepCoroSyntaxCall(result);
+  resolve: ({ result, modelVersion }) => {
+    const payload = readDeepCoroSyntaxCall(result, modelVersion);
     return payload ? { kind: 'deepcoro-syntax-call', payload } : null;
   },
 };
