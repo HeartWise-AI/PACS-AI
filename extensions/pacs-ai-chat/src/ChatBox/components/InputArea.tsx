@@ -23,6 +23,8 @@ interface InputAreaProps {
    * while the feature is off, an answer is on its way or a question of the chat is open.
    */
   onDotPhrase?: (template: ReportTemplate) => void;
+  /** Stops the answer in flight. Present while it can be stopped, in place of the send button. */
+  onStop?: () => void;
 }
 
 const MAX_INPUT_HEIGHT_PX = 120;
@@ -45,6 +47,7 @@ export const InputArea: React.FC<InputAreaProps> = ({
   heldHint,
   onHeld,
   onDotPhrase,
+  onStop,
 }) => {
   const { t } = useTranslation('ChatBox');
   const [inputValue, setInputValue] = useState('');
@@ -207,31 +210,57 @@ export const InputArea: React.FC<InputAreaProps> = ({
           style={{ maxHeight: MAX_INPUT_HEIGHT_PX }}
           autoFocus={threadId !== null}
         />
-        <button
-          type="submit"
-          data-cy="chat-send"
-          disabled={!canSend}
-          // keep the keyboard focus in the text field when the button is clicked
-          onMouseDown={e => e.preventDefault()}
-          aria-label={t('ChatInputSend')}
-          className={`absolute right-2 top-1/2 -translate-y-1/2 transform rounded-full p-1 ${
-            canSend ? 'opacity-100 hover:bg-[#444844]' : 'cursor-not-allowed opacity-50'
-          }`}
-        >
-          <svg
-            className="h-5 w-5 text-white"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
+        {onStop ? (
+          <button
+            type="button"
+            data-cy="chat-stop"
+            onClick={onStop}
+            onMouseDown={e => e.preventDefault()}
+            aria-label={t('ChatInputStop')}
+            title={t('ChatInputStop')}
+            className="absolute right-2 top-1/2 -translate-y-1/2 transform rounded-full p-1 hover:bg-[#444844]"
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
-            />
-          </svg>
-        </button>
+            <svg
+              className="h-5 w-5 text-white"
+              fill="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <rect
+                x="6"
+                y="6"
+                width="12"
+                height="12"
+                rx="2"
+              />
+            </svg>
+          </button>
+        ) : (
+          <button
+            type="submit"
+            data-cy="chat-send"
+            disabled={!canSend}
+            // keep the keyboard focus in the text field when the button is clicked
+            onMouseDown={e => e.preventDefault()}
+            aria-label={t('ChatInputSend')}
+            className={`absolute right-2 top-1/2 -translate-y-1/2 transform rounded-full p-1 ${
+              canSend ? 'opacity-100 hover:bg-[#444844]' : 'cursor-not-allowed opacity-50'
+            }`}
+          >
+            <svg
+              className="h-5 w-5 text-white"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2"
+                d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
+              />
+            </svg>
+          </button>
+        )}
       </div>
     </form>
   );

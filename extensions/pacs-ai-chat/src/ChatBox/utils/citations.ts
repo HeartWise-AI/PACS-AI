@@ -40,6 +40,7 @@ export function toCitations(value: unknown): ChatCitation[] | undefined {
         title: optionalText(raw.title),
         summary: optionalText(raw.summary),
         outputMode: optionalText(raw.outputMode),
+        outputId: optionalText(raw.outputId),
       };
       citations.push(citation);
     } else if (raw.kind === 'web_source') {
@@ -105,10 +106,10 @@ const ZONED_TIMESTAMP =
 const NAIVE_TIMESTAMP = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2}(\.\d+)?)?$/;
 
 /**
- * Completion time for display. A timestamp with a time zone is shown in the
- * reader's locale; one without is shown as written, since its zone is unknown.
+ * Completion time for display. A timestamp with a time zone is shown in `locale`,
+ * the language of the viewer; one without is shown as written, since its zone is unknown.
  */
-export function formatCitationDate(value: string | null | undefined): string {
+export function formatCitationDate(value: string | null | undefined, locale?: string): string {
   const text = value?.trim();
   if (!text) {
     return '';
@@ -116,7 +117,12 @@ export function formatCitationDate(value: string | null | undefined): string {
   if (ZONED_TIMESTAMP.test(text)) {
     const time = Date.parse(text.replace(' ', 'T').replace(/\s+/g, ''));
     if (Number.isFinite(time)) {
-      return new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+      const style = { dateStyle: 'medium', timeStyle: 'short' } as const;
+      try {
+        return new Date(time).toLocaleString(locale, style);
+      } catch (error: unknown) {
+        return new Date(time).toLocaleString(undefined, style); // not a language
+      }
     }
   }
   const naive = NAIVE_TIMESTAMP.exec(text);
@@ -133,6 +139,8 @@ const GROUP = new RegExp(`${BRACKET}(?: ?${BRACKET})*`, 'g');
 const MAX_RANGE = 20;
 
 export const CITATION_INDEX_ATTRIBUTE = 'data-citation-index';
+// On the marker of a run: its completion time is shown before the chip.
+export const CITATION_RUN_ATTRIBUTE = 'data-citation-run';
 
 interface MarkdownNode {
   type: string;
@@ -253,6 +261,79 @@ function markChildren(node: MarkdownNode, indexes: ReadonlySet<number>): void {
     }
   }
   node.children = children;
+}
+
+const textOf = (node: MarkdownNode): string =>
+  node.value ?? (node.children ?? []).map(textOf).join('');
+
+const runName = (run: ChatModelResultCitation) => `${run.modelName} ${run.modelVersion}`;
+
+/** What follows `name` in a line that begins with it (": …", ", run 1 of 3: …"), else null. */
+function afterName(line: string, name: string): string | null {
+  const rest = line.startsWith(name) ? line.slice(name.length) : '';
+  return /^\s*[:,]/.test(rest) ? rest : null;
+}
+
+// The stored read a citation points to; an older backend does not give its id.
+const readOf = ({
+  outputId,
+  studyInstanceUID,
+  studyServiceJobId,
+  completedAt,
+}: ChatModelResultCitation) =>
+  outputId || JSON.stringify([studyInstanceUID, studyServiceJobId, completedAt]);
+
+/**
+ * The one run a line of an answer names: "DeepCORO-SYNTAX 6.2.0: …". A line has no id of its read,
+ * so null when it can be several: the run named is then not known, whether they have a time or not.
+ */
+function runNamed(line: string, lines: string[], runs: ChatModelResultCitation[]) {
+  const named = runs.filter(run => afterName(line, runName(run)) !== null);
+  if (new Set(named.map(readOf)).size !== 1 || !named[0].completedAt) {
+    return null;
+  }
+  const name = runName(named[0]);
+  // ", run 1 of 3" beside the line of the default run: the one source is that of the default run.
+  const isDefault = (text: string) => !!afterName(text, name)?.trimStart().startsWith(':');
+  return isDefault(line) || !lines.some(isDefault) ? { citation: named[0], name } : null;
+}
+
+/**
+ * remark plugin: the chat backend writes a stored result as a list line that begins with the
+ * model and its version, without a "[n]" marker. Such a line gets the source of the answer it
+ * names, with the time the run was completed.
+ */
+export function remarkRunSources(options?: { citations?: ChatCitation[] } | null) {
+  const runs = (options?.citations ?? []).filter(
+    (citation): citation is ChatModelResultCitation =>
+      citation.kind === 'model_result' && !!citation.modelVersion
+  );
+  return (tree: unknown) => {
+    const found: { line: MarkdownNode; text: string }[] = [];
+    const visit = (node: MarkdownNode) => {
+      const line = node.type === 'listItem' ? node.children?.[0] : undefined;
+      const first = line?.children?.[0];
+      if (line && first?.type === 'text' && first.value) {
+        found.push({ line, text: first.value });
+      }
+      node.children?.forEach(visit);
+    };
+    if (runs.length) {
+      visit(tree as MarkdownNode);
+    }
+    const lines = found.map(({ text }) => text);
+    for (const { line, text } of found) {
+      const run = runNamed(text, lines, runs);
+      if (run && !textOf(line).includes(`[${run.citation.index}]`)) {
+        const marker = markerNode(run.citation.index);
+        Object.assign(marker.data?.hProperties as object, { [CITATION_RUN_ATTRIBUTE]: 'true' });
+        line.children?.splice(0, 1, { type: 'text', value: run.name }, marker, {
+          type: 'text',
+          value: text.slice(run.name.length),
+        });
+      }
+    }
+  };
 }
 
 /**

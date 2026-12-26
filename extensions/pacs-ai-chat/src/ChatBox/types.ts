@@ -48,6 +48,8 @@ export interface ChatModelResultCitation {
   // One line of what the result contributed to the answer.
   summary?: string | null;
   outputMode?: string | null;
+  // The stored read (`output_id`) the result was taken from.
+  outputId?: string | null;
 }
 
 // ...or a published source.
@@ -94,6 +96,13 @@ export interface Message {
   reportId?: string;
   // The reply above is stored in the chat backend, which is still writing its answer.
   replyStored?: boolean;
+  // The turn of the question above was stopped: by the user, or by the server, whose text says why.
+  stopped?: boolean;
+  // Id in the chat backend of the question above, whose turn was stopped here or elsewhere.
+  stoppedQuestionId?: string;
+  // The server did not say that the turn of the question above ended: "Try again" sends the
+  // same turn, which never runs twice.
+  retryTurnId?: string;
 }
 
 // Interface for the initial series selection prop for the modal
