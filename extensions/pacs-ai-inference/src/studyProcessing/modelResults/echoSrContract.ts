@@ -94,6 +94,12 @@ export interface EchoSrResultPayload {
   damaged?: true;
 }
 
+/** In the place of the SR values of a study that could not be loaded or read: the report then says so. */
+export interface EchoSrNotRead {
+  notRead: true;
+}
+export const ECHO_SR_NOT_READ: EchoSrNotRead = { notRead: true };
+
 const GRADES: readonly EchoSrGrade[] = ['severe', 'moderate', 'mild', 'none', 'none_or_mild'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -203,9 +209,11 @@ function parseMeasurement(value: unknown): EchoSrMeasurement | null {
   return measurement;
 }
 
+const isMissing = (value: unknown): boolean => value === null || value === undefined;
+
 /**
- * Whether the stored measurements hold something that cannot be read, as in echo_report.py. A value
- * that is null is no value.
+ * Whether the stored measurements hold something that cannot be read: a value, or one without the
+ * name or the grade that says what it is. A value that is null is no value.
  */
 export function isEchoSrDamaged(value: unknown): boolean {
   if (!isRecord(value)) {
@@ -220,9 +228,11 @@ export function isEchoSrDamaged(value: unknown): boolean {
   const items = [...measurements, ...Object.values(summary).filter(item => item !== null)];
   return (
     items.some(
-      item => !isRecord(item) || ((item.value ?? null) !== null && finite(item.value) === null)
+      item => !isRecord(item) || (!isMissing(item.value) && finite(item.value) === null)
     ) ||
-    (!!grading.grade && !GRADES.includes(grading.grade as EchoSrGrade))
+    measurements.some(item => !isMissing(item.value) && parseMeasurement(item) === null) ||
+    (Object.keys(grading).length > 0 && parseGrading(grading) === null) ||
+    (!isMissing(grading.discordant) && typeof grading.discordant !== 'boolean')
   );
 }
 

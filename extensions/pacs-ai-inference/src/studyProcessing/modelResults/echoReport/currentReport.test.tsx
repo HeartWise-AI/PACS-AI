@@ -4,10 +4,16 @@ import React from 'react';
 import { render } from '@testing-library/react';
 import { EchoAlignResult } from '../EchoAlignResult';
 import { PanEchoResult } from '../PanEchoResult';
-import { parseEchoSrResultPayload, type EchoSrResultPayload } from '../echoSrContract';
+import {
+  ECHO_SR_NOT_READ,
+  parseEchoSrResultPayload,
+  type EchoSrNotRead,
+  type EchoSrResultPayload,
+} from '../echoSrContract';
+import { panEchoResultFixtures } from '../panEchoFixtures';
 import { resolveModelResultRenderer } from '../modelResultRendererRegistry';
-import { isPrinted, reassures } from './currentReport';
-import { ECHO_REPORT_CONFIG } from './echoReport';
+import { buildCurrentReport, reassures } from './currentReport';
+import { ECHO_REPORT_CONFIG, aiFindings, incompleteLine } from './echoReport';
 import fixtures from './__fixtures__/storedReports.json';
 
 let mockLanguage = 'en-US';
@@ -41,6 +47,10 @@ const ALIGN_NORMAL = 'EchoAlign 0.1.13: normal, no measurement';
 const ALIGN_FINDING = 'EchoAlign 0.1.13: AI finding, no measurement';
 const TOO_LARGE = 'EchoAlign 0.1.13: study too large, no measurement';
 
+const PAN_IMPOSSIBLE = 'PanEcho 1.3.3: impossible value';
+const PAN_MEASURED_FINDING = 'PanEcho 1.3.3: measured finding';
+const STENOSIS_GRADE = 'EchoAlign 0.1.13: stenosis grade without a call';
+
 const both = (texts: Texts) => [[texts.en], [texts.fr]];
 const withText = (text: Texts, name: string, value: Texts): Texts => ({
   en: text.en.replace(name, value.en),
@@ -50,13 +60,14 @@ const withText = (text: Texts, name: string, value: Texts): Texts => ({
 function show(
   name: string,
   result: Json = stored[name],
-  measured: EchoSrResultPayload | null = null,
-  language = 'en-US'
+  measured: EchoSrResultPayload | EchoSrNotRead | null = null,
+  language = 'en-US',
+  patientSex: string | null = null
 ) {
   mockLanguage = language;
   const [modelName, modelVersion] = name.split(':')[0].split(' ');
   const resolved = resolveModelResultRenderer({ modelName, modelVersion, result });
-  const shared = { modelName, modelVersion, status: 'completed', measured } as const;
+  const shared = { modelName, modelVersion, status: 'completed', measured, patientSex } as const;
   if (resolved.kind === 'panecho') {
     return render(
       <PanEchoResult
@@ -90,8 +101,12 @@ const CONCLUSION = [
 const lines = (
   name: string,
   result: Json = stored[name],
-  measured: EchoSrResultPayload | null = null
-) => ['en-US', 'fr'].map(language => textsOf(show(name, result, measured, language), CONCLUSION));
+  measured: EchoSrResultPayload | EchoSrNotRead | null = null,
+  patientSex: string | null = null
+) =>
+  ['en-US', 'fr'].map(language =>
+    textsOf(show(name, result, measured, language, patientSex), CONCLUSION)
+  );
 const changed = (name: string, change: (result: Json) => void): Json => {
   const copy = JSON.parse(JSON.stringify(stored[name]));
   change(copy);
@@ -205,18 +220,6 @@ describe('what the rows say', () => {
     const fr = rowOf(show(name, stored[name], null, 'fr'), row.label.fr);
     expect(fr?.textContent).toContain(row.displayFr);
     expect(fr?.textContent).toContain(row.detail.fr);
-    const size = changed(name, result => {
-      const rows = result.structuredReport.sections.flatMap((section: Json) => section.ai);
-      Object.assign(
-        rows.find((item: Json) => item.key === 'LV size'),
-        {
-          flagged: true,
-          detail: { en: 'mild, moderate or severe dilation: 55 %', fr: 'dilatation : 55 %' },
-        }
-      );
-    });
-    expect(rowOf(show(name, size), 'LV size')?.textContent).toContain('Normal');
-    expect(rowOf(show(name, size), 'LV size')?.textContent).not.toContain('Flagged');
   });
 
   test('a stenosis grade that the classifier does not call is shown', () => {
@@ -311,8 +314,8 @@ describe('a result that cannot be read is "not assessed"', () => {
     ]);
   });
 
-  test.each([PAN_HIGHLIGHTED, 'EchoAlign 0.1.13: stenosis grade without a call'])(
-    '%s: no damage to one field of the report gives a normal exam or an error',
+  test.each([PAN_HIGHLIGHTED, PAN_MEASURED_FINDING, STENOSIS_GRADE, PAN_IMPOSSIBLE])(
+    '%s: a report with one changed field is not shown',
     name => {
       const paths: (string | number)[][] = [];
       const walk = (value: unknown, path: (string | number)[]) => {
@@ -321,7 +324,7 @@ describe('a result that cannot be read is "not assessed"', () => {
           Object.entries(value).forEach(([key, item]) => walk(item, [...path, key]));
         }
       };
-      walk(stored[name].structuredReport, ['structuredReport']);
+      walk(stored[name].structuredReport, []);
       const others = [
         null,
         undefined,
@@ -334,22 +337,308 @@ describe('a result that cannot be read is "not assessed"', () => {
         [],
         {},
         strings.noAbnormalityAiOnly,
+        'Normal echocardiogram — within normal limits',
       ];
-      paths
-        .filter(path => !['label', 'title'].includes(String(path[path.length - 2])))
-        .forEach((path, index) => {
-          const other = others[index % others.length];
-          const result = changed(name, copy => {
-            const holder = path.slice(0, -1).reduce((value, key) => value[key], copy);
-            holder[path[path.length - 1]] = other;
-          });
-          const container = show(name, result);
-          expect(container).not.toBeNull();
-          expect([path, reassures(container!.textContent)]).toEqual([path, false]);
-        });
+      const family = name.startsWith('Pan') ? 'PanEcho' : 'EchoAlign';
+      // The code of a measurement is not shown, and nothing else in the report can confirm it.
+      const text = (value: unknown) =>
+        JSON.stringify(value, (key, item) => (key === 'code' ? undefined : item));
+      const asStored = text(buildCurrentReport(family, stored[name]));
+      const asJson = JSON.stringify(stored[name].structuredReport);
+      const unnoticed: string[] = [];
+      for (const path of paths.slice(1)) {
+        for (const other of others) {
+          const structuredReport = JSON.parse(asJson);
+          const holder = path.slice(0, -1).reduce((value, key) => value[key], structuredReport);
+          holder[path[path.length - 1]] = other;
+          const result = { ...stored[name], structuredReport };
+          const shown = buildCurrentReport(family, result);
+          // Some of these values are the one that was there, or say the same (null and none).
+          const isAsStored = text(shown) === asStored;
+          if (!shown.notAssessed && !isAsStored) {
+            unnoticed.push(`${path.join('.')}: ${JSON.stringify(other)}`);
+          }
+          expect([path, other, reassures(shown)]).toEqual([path, other, false]);
+        }
+      }
+      // Normal measured rows that are gone: nothing that is left says that they were there.
+      const normal = [1, 2, 5, 6].map(section => `sections.${section}.measured: []`);
+      expect(unnoticed).toEqual(name === PAN_MEASURED_FINDING ? normal : []);
     },
-    60000
+    120000
   );
+});
+
+describe('a report and its outputs that contradict each other', () => {
+  const noAbnormality = (text: Texts) => (result: Json) =>
+    Object.assign(result.structuredReport, {
+      conclusion: [],
+      noAbnormality: true,
+      noAbnormalityText: text,
+    });
+  const NORMAL_WORDS = {
+    en: 'Normal echocardiogram — within normal limits',
+    fr: 'Échocardiogramme normal — examen normal',
+  };
+  const rowsOf = (result: Json): Json[] =>
+    result.structuredReport.sections.flatMap((section: Json) => section.ai);
+  const clearFlags = (result: Json) =>
+    rowsOf(result)
+      .filter(row => row.flagged)
+      .forEach(row => {
+        row.flagged = false;
+        delete row.detail;
+      });
+  const all =
+    (...changes: ((result: Json) => void)[]) =>
+    (result: Json) =>
+      changes.forEach(change => change(result));
+  const NOT_READ = withText(strings.incomplete, '{reason}', strings.measuredNotRead);
+  const ALIGN_LOST = 'EchoAlign 0.1.13: AI finding, measured values not read';
+  const PAN_ABNORMAL = 'PanEcho 1.3.3: abnormal exam';
+
+  const cases: [string, string, (result: Json) => void][] = [
+    [
+      'an abnormal measured value without its finding',
+      PAN_MEASURED_FINDING,
+      noAbnormality(strings.noAbnormality),
+    ],
+    [
+      'an impossible measured value',
+      'PanEcho 1.3.3: normal, measured values',
+      r =>
+        Object.assign(
+          r.structuredReport.sections
+            .flatMap((section: Json) => section.measured)
+            .find((row: Json) => row.measurement === 'Left Ventricular Ejection Fraction'),
+          { value: -50, display: '-50 %' }
+        ),
+    ],
+    [
+      'another normal sentence beside highlighted rows',
+      PAN_HIGHLIGHTED,
+      r => (r.structuredReport.noAbnormalityText = NORMAL_WORDS),
+    ],
+    [
+      'another normal sentence beside an impossible value',
+      PAN_IMPOSSIBLE,
+      r => (r.structuredReport.noAbnormalityText = NORMAL_WORDS),
+    ],
+    [
+      'an impossible value that is not named',
+      PAN_IMPOSSIBLE,
+      all(noAbnormality(strings.noAbnormalityAiOnly), r => {
+        delete r.structuredReport.incompleteText;
+        delete r.structuredReport.impossibleValues;
+      }),
+    ],
+    [
+      'a stenosis grade read as normal',
+      STENOSIS_GRADE,
+      all(noAbnormality(strings.noAbnormalityAiOnly), r =>
+        Object.assign(
+          r.structuredReport.sections.find((section: Json) => section.id === 'av').asScreening,
+          { grade: 'normal', flagged: false }
+        )
+      ),
+    ],
+    [
+      'highlights that were taken away',
+      PAN_HIGHLIGHTED,
+      all(noAbnormality(strings.noAbnormalityAiOnly), clearFlags),
+    ],
+    [
+      'a doubtful class whose highlight was taken away',
+      'PanEcho 1.3.3: normal class less likely than the others',
+      all(noAbnormality(strings.noAbnormalityAiOnly), clearFlags),
+    ],
+    [
+      'an impossible output and its row',
+      PAN_NORMAL,
+      r => {
+        r.predictions['Left ventricular (LV) ejection fraction'] = 150;
+        Object.assign(
+          rowsOf(r).find(row => row.key === 'Left ventricular (LV) ejection fraction')!,
+          { value: 150, display: '150.0 %' }
+        );
+      },
+    ],
+    [
+      'an output that its threshold calls',
+      ALIGN_NORMAL,
+      r => {
+        const values = { probability: 0.95, threshold: 0.0043 };
+        Object.assign(r.predictions.allHeads.rv_systolic_dysfunction, values, { called: false });
+        Object.assign(rowsOf(r).find(row => row.key === 'rv_systolic_dysfunction')!, values);
+      },
+    ],
+    [
+      'a normal class beside an abnormal probability',
+      PAN_NORMAL,
+      r => (r.predictions['LV systolic function'] = [0.05, 0.9, 0.05]),
+    ],
+    [
+      'findings left out of an incomplete report',
+      ALIGN_LOST,
+      all(clearFlags, r =>
+        Object.assign(r.structuredReport, {
+          conclusion: [],
+          noAbnormalityText: withText(
+            strings.notAssessedReason,
+            '{reason}',
+            strings.measuredNotRead
+          ),
+        })
+      ),
+    ],
+    [
+      'findings left out of a report that says it is incomplete',
+      PAN_ABNORMAL,
+      all(clearFlags, r =>
+        Object.assign(r.structuredReport, {
+          conclusion: [],
+          incompleteText: NOT_READ,
+          noAbnormalityText: withText(
+            strings.notAssessedReason,
+            '{reason}',
+            strings.measuredNotRead
+          ),
+        })
+      ),
+    ],
+    [
+      'findings left out beside one note',
+      PAN_ABNORMAL,
+      r => {
+        r.structuredReport.sections[0].notes = [{ en: 'Note', fr: 'Note' }];
+        Object.assign(r.structuredReport, {
+          conclusion: [],
+          noAbnormalityText: strings.abnormalNotRetained,
+        });
+      },
+    ],
+    [
+      'a row with another probability than its finding',
+      ALIGN_FINDING,
+      r =>
+        Object.assign(rowsOf(r).find(row => row.key === 'rv_systolic_dysfunction')!, {
+          probability: 0.01,
+          threshold: 0.95,
+        }),
+    ],
+    [
+      'a French class that is not the English one',
+      PAN_ABNORMAL,
+      r => (rowsOf(r).find(row => row.key === 'LV systolic function')!.displayFr = 'Normale'),
+    ],
+    [
+      'a finding in the words of a normal one',
+      PAN_ABNORMAL,
+      r => {
+        const item = r.structuredReport.conclusion.find(
+          (line: Json) => line.concept === 'lvSystolic'
+        );
+        item.text.en = 'Normal LV systolic function (AI estimate, 90 %)';
+        item.line.en = `Left ventricle — ${item.text.en}`;
+      },
+    ],
+    ...(
+      [
+        ['a unit that is no text', { unit: {} }],
+        ['another unit', { display: '61.0 mmHg' }],
+        ['another error band', { band: 0.01 }],
+      ] as [string, Json][]
+    ).map(([what, values]): [string, string, (result: Json) => void] => [
+      what,
+      PAN_NORMAL,
+      r =>
+        Object.assign(
+          rowsOf(r).find(row => row.key === 'Left ventricular (LV) ejection fraction')!,
+          values
+        ),
+    ]),
+    [
+      'other words on an output that is no measurement',
+      ALIGN_NORMAL,
+      r =>
+        (rowsOf(r).find(row => row.key === 'rvsp')!.detail = {
+          en: 'accurate measurement',
+          fr: 'mesure précise',
+        }),
+    ],
+    [
+      'a peak velocity without error',
+      PAN_NORMAL,
+      r =>
+        (r.structuredReport.sections.find(
+          (section: Json) => section.id === 'av'
+        ).asScreening.vmaxBand = 0),
+    ],
+  ];
+  test.each(cases)('%s', (_what, name, change) => {
+    const result = changed(name, change);
+    const shown = lines(name, result);
+    expect(shown.map(texts => texts[0])).toEqual([strings.notAssessed.en, strings.notAssessed.fr]);
+    for (const texts of shown) {
+      expect(reassures(texts.join())).toBe(false);
+      expect(texts.join()).not.toMatch(/normal limits|examen normal|Normal LV/);
+    }
+  });
+
+  test('findings left out are listed from the outputs', () => {
+    const lost = changed(ALIGN_LOST, r => (r.structuredReport.conclusion = []));
+    expect(lines(ALIGN_LOST, lost)[0][1]).toContain('RV systolic dysfunction');
+    const abnormal = changed(PAN_ABNORMAL, r => (r.structuredReport.conclusion = []));
+    expect(lines(PAN_ABNORMAL, abnormal)[0].length).toBeGreaterThan(10);
+  });
+
+  test('a report without any output, or whose sources gave nothing', () => {
+    const empty = changed(PAN_NORMAL, r => {
+      Object.assign(r, { diagnosis: '{}', predictions: {} });
+      delete r.binaryProbabilities;
+      delete r.asScreening;
+      r.structuredReport.sections = [];
+    });
+    expect(lines(PAN_NORMAL, empty)).toEqual(both(strings.notAssessed));
+    const oneHead = changed(ALIGN_NORMAL, r => {
+      r.predictions.allHeads = { heart_failure: r.predictions.allHeads.heart_failure };
+    });
+    expect(lines(ALIGN_NORMAL, oneHead)).toEqual(both(strings.notAssessed));
+    const skipped = changed(TOO_LARGE, r => {
+      const { skip } = { skip: r.structuredReport.aiSkipped };
+      Object.assign(r.structuredReport, {
+        conclusionSources: { measured: true, ai: false },
+        noAbnormalityText: withText(strings.aiNotRunMeasured, '{reason}', skip.reason),
+      });
+    });
+    expect(lines(TOO_LARGE, skipped)).toEqual(both(strings.notAssessed));
+  });
+
+  test('rounded grades that add up to a little more than 1 are a probability of 1', () => {
+    const probabilities = {
+      normal: 0,
+      mild_enlargement: 0.7,
+      moderate_enlargement: 0.15,
+      severe_enlargement: 0.1501,
+    };
+    const head = { type: 'ordinal', grade: 'mild_enlargement', probabilities };
+    const [finding] = aiFindings(
+      'EchoAlign',
+      { predictions: { allHeads: { lv_enlargement_grade: head } } },
+      null
+    );
+    expect(finding.probability).toBe(1);
+  });
+});
+
+test('PanEcho 1.4.0 of the worklist, which has no report, keeps its display', () => {
+  const [en, fr] = lines('PanEcho 1.4.0: x', panEchoResultFixtures.successfulV1);
+  expect(en.join()).not.toContain('Not assessed');
+  expect(fr.join()).not.toContain('Non évalué');
+  // One with a report is read as the others.
+  expect(lines('PanEcho 1.4.0: x', stored[PAN_NORMAL])).toEqual(both(strings.noAbnormalityAiOnly));
+  const failed = changed(PAN_NORMAL, r => (r.structuredReport = null));
+  expect(lines('PanEcho 1.4.0: x', failed)).toEqual(both(strings.notAssessed));
 });
 
 describe('the SR values of the drawer, when the model had none', () => {
@@ -414,6 +703,126 @@ describe('the SR values of the drawer, when the model had none', () => {
     expect(lines(ALIGN_NORMAL, damaged, tapse(2.2))).toEqual(both(strings.notAssessed));
   });
 
+  test('only the impossible measurement is left out, not others of the same number', () => {
+    const values = sr({ tapse: { value: 20, unit: 'cm' } }, [
+      tapse(20)!.measurements[0] as unknown as Json,
+      { site: 'Mitral Valve', measurement: 'Mean Gradient', value: 20, unit: 'mmHg' },
+      { site: 'Right Atrium', measurement: 'Right Atrium Systolic Area', value: 20, unit: 'cm2' },
+    ]);
+    const [en, fr] = lines(ALIGN_NORMAL, stored[ALIGN_NORMAL], values);
+    expect(en).toEqual([
+      expect.stringContaining('RA enlargement'),
+      expect.stringContaining('mitral mean gradient'),
+      'Incomplete report: impossible value left out: TAPSE 20 cm',
+    ]);
+    expect(fr).toHaveLength(3);
+    expect(
+      textsOf(show(ALIGN_NORMAL, stored[ALIGN_NORMAL], values), ['measured-row'])
+    ).toHaveLength(2);
+  });
+
+  const LV = 'Left Ventricle';
+  const LVIDD = `${LV} Internal End Diastolic Dimension`;
+  test.each([
+    [
+      'the second of two',
+      [
+        { site: LV, measurement: LVIDD, value: 4.8, unit: 'cm' },
+        { site: LV, measurement: LVIDD, value: 400, unit: 'cm' },
+      ],
+      'impossible value left out: LVIDd 400 cm',
+    ],
+    [
+      'one without a cut-off',
+      [{ site: LV, measurement: `${LV} Internal Systolic Dimension`, value: -50, unit: 'cm' }],
+      'impossible value left out: ',
+    ],
+    [
+      'one in another unit',
+      [{ ...tapse(2.2)!.measurements[0], unit: 'mm' }],
+      'the measured values of the study were not read',
+    ],
+  ] as [string, Json[], string][])('a measurement that cannot be true: %s', (_w, extra, why) => {
+    const isTapse = extra[0].unit === 'mm';
+    const normal = tapse(2.2)!;
+    const values = isTapse
+      ? sr({ tapse: { value: 2.2, unit: 'mm' } }, extra)
+      : sr(normal.summary as unknown as Json, [
+          ...(normal.measurements as unknown as Json[]),
+          ...extra,
+        ]);
+    const [en, fr] = lines(ALIGN_NORMAL, stored[ALIGN_NORMAL], values);
+    expect(en).toEqual([expect.stringMatching(/^Not assessed: /)]);
+    expect(en[0]).toContain(why);
+    expect(fr).toEqual([expect.stringMatching(/^Non évalué : /)]);
+    expect(show(ALIGN_NORMAL, stored[ALIGN_NORMAL], values)!.textContent).not.toMatch(
+      /400\.00|-50\.00/
+    );
+  });
+
+  test('SR values that could not be loaded or read are not silent', () => {
+    const missing = withText(strings.notAssessedReason, '{reason}', strings.measuredNotRead);
+    const noGrade = parseEchoSrResultPayload({
+      schema: 'echo-sr-measurements/1',
+      summary: {},
+      measurements: [],
+      asGrading: { grade: 'severe', label: null, basis: ['AV Vmax 4.5 m/s'], discordant: false },
+    });
+    const noName = sr({}, [{ site: LV, measurement: null, value: 20, unit: '%' }]);
+    for (const name of [PAN_NORMAL, ALIGN_NORMAL]) {
+      for (const values of [ECHO_SR_NOT_READ, noGrade, noName]) {
+        expect(lines(name, stored[name], values)).toEqual(both(missing));
+      }
+      const failed = changed(name, r => (r.structuredReport = null));
+      expect(lines(name, failed, ECHO_SR_NOT_READ)[0]).toEqual([
+        strings.notAssessed.en,
+        withText(strings.incomplete, '{reason}', strings.measuredNotRead).en,
+      ]);
+    }
+    expect(lines(ALIGN_FINDING, stored[ALIGN_FINDING], ECHO_SR_NOT_READ)[0]).toEqual([
+      expect.stringContaining('RV systolic dysfunction'),
+      withText(strings.incomplete, '{reason}', strings.measuredNotRead).en,
+    ]);
+  });
+
+  test('a value without a Finding Site has its row', () => {
+    const lvef = { measurement: 'Left Ventricular Ejection Fraction', value: 32, unit: '%' };
+    const container = show(
+      PAN_NORMAL,
+      stored[PAN_NORMAL],
+      sr({ lvef: { value: 32, unit: '%' } }, [{ site: '', ...lvef }])
+    );
+    expect(textsOf(container, ['conclusion-item'])).toEqual([
+      expect.stringContaining('reduced LVEF (measured: LVEF 32 %)'),
+    ]);
+    const section = container!.querySelector('[data-testid="echo-report-section-lv"]')!;
+    expect(
+      section.querySelector('[data-testid="echo-report-measured-row"]')?.textContent
+    ).toContain('32');
+  });
+
+  test('a value that only one sex makes abnormal', () => {
+    const values = sr({}, [{ site: LV, measurement: LVIDD, value: 5.5, unit: 'cm' }]);
+    const shownFor = (sex: string | null) => lines(PAN_NORMAL, stored[PAN_NORMAL], values, sex);
+    expect(shownFor(null)).toEqual([[], []]);
+    expect(textsOf(show(PAN_NORMAL, stored[PAN_NORMAL], values), ['sex-needed'])[0]).toMatch(
+      /^Sex not available: .*LVIDd 5\.5 cm/
+    );
+    expect(shownFor('M')).toEqual(both(strings.noAbnormality));
+    expect(shownFor('F')[0]).toEqual([expect.stringContaining('LV dilation (measured: LVIDd')]);
+  });
+
+  test('the sex of the open study does not hide with which cut-offs a stored report was made', () => {
+    const name = 'PanEcho 1.3.3: normal, measured values';
+    const result = changed(name, r =>
+      Object.assign(r.structuredReport, { sex: null, sexUnknown: true })
+    );
+    for (const values of [null, tapse(1.2)]) {
+      expect(lines(name, result, values, 'F')).toEqual(both(strings.noAbnormality));
+      expect(show(name, result, values, 'en-US', 'F')!.textContent).toContain('male cut-offs used');
+    }
+  });
+
   test('the values that the model read are the ones of its report', () => {
     const name = 'EchoAlign 0.1.13: normal, measured values';
     expect(lines(name, stored[name], tapse(1.2))).toEqual(both(strings.noAbnormality));
@@ -442,10 +851,11 @@ test('no AI finding depends on the sex, which the reader does not apply to a sto
   }
 });
 
-test('printed numbers are compared as numbers', () => {
-  expect(isPrinted('61.0 %', 60.96)).toBe(true);
-  expect(isPrinted('61,0 %', 60.96)).toBe(true);
-  expect(isPrinted('2.0 cm', 2)).toBe(true);
-  expect(isPrinted('61.0 %', 61.2)).toBe(false);
-  expect(isPrinted('—', 61)).toBe(false);
+test('the reason of an incomplete report is left out only when both sentences have it', () => {
+  const { incompleteText, noAbnormalityText } = stored[PAN_IMPOSSIBLE].structuredReport;
+  const report = buildCurrentReport('PanEcho', stored[PAN_IMPOSSIBLE]);
+  expect(incompleteLine(report)).toBeNull();
+  expect(
+    incompleteLine({ ...report, noAbnormalityText: { ...noAbnormalityText, fr: 'Non évalué' } })
+  ).toEqual(incompleteText);
 });

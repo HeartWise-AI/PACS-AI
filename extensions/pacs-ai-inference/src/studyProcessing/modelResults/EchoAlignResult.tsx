@@ -5,31 +5,23 @@ import {
   type EchoModelResultMetadataProps,
 } from './EchoModelResultMetadata';
 import { ECHO_ALIGN_MODEL_NAME, type EchoAlignResultPayload } from './echoAlignContract';
-import type { EchoSrResultPayload } from './echoSrContract';
-import {
-  ECHO_REPORT_CONFIG,
-  buildReport,
-  type EchoStructuredReport,
-} from './echoReport/echoReport';
+import type { EchoSrNotRead, EchoSrResultPayload } from './echoSrContract';
+import type { EchoStructuredReport } from './echoReport/echoReport';
 import { EchoStructuredReportView } from './echoReport/EchoStructuredReportView';
 import { buildCurrentReport, isCurrentResult } from './echoReport/currentReport';
 import {
+  buildEarlierReport,
   hasReportContent,
   namesItsSources,
-  reportSex,
   storedSkipCode,
-  withEarlierRules,
-  withStoredReport,
 } from './echoReport/storedReport';
 
 // Same structured report as PanEchoResult; the research-use banner stays at the very top.
 export interface EchoAlignResultProps extends EchoModelResultMetadataProps {
   payload: EchoAlignResultPayload;
-  measured?: EchoSrResultPayload | null;
+  measured?: EchoSrResultPayload | EchoSrNotRead | null;
   patientSex?: string | null;
 }
-
-const EARLIER_CONFIG = withEarlierRules(ECHO_REPORT_CONFIG);
 
 function rawResult(payload: EchoAlignResultPayload): Record<string, unknown> {
   const raw = payload.raw ?? {
@@ -42,7 +34,7 @@ function rawResult(payload: EchoAlignResultPayload): Record<string, unknown> {
 
 export function buildEchoAlignReport(
   payload: EchoAlignResultPayload,
-  measured: EchoSrResultPayload | null = null,
+  measured: EchoSrResultPayload | EchoSrNotRead | null = null,
   patientSex: string | null = null,
   modelVersion: string | null = null
 ): EchoStructuredReport {
@@ -50,14 +42,7 @@ export function buildEchoAlignReport(
   if (isCurrentResult(ECHO_ALIGN_MODEL_NAME, raw, modelVersion)) {
     return buildCurrentReport(ECHO_ALIGN_MODEL_NAME, payload.raw ?? raw, measured, patientSex);
   }
-  const report = buildReport(
-    ECHO_ALIGN_MODEL_NAME,
-    raw,
-    measured,
-    reportSex(patientSex, raw),
-    EARLIER_CONFIG
-  );
-  return withStoredReport(report, raw, measured);
+  return buildEarlierReport(ECHO_ALIGN_MODEL_NAME, raw, measured, patientSex);
 }
 
 export function EchoAlignResult({

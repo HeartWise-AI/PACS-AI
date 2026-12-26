@@ -38,6 +38,24 @@ describe('echo-sr-measurements contract', () => {
     expect(minimal.measurements).toEqual([]);
   });
 
+  test('a grade or a measurement that is dropped makes the result damaged', () => {
+    const parse = (parts: object) =>
+      parseEchoSrResultPayload({ schema: 'echo-sr-measurements/1', summary: {}, ...parts })!;
+    const measurement = { site: 'Left Ventricle', measurement: null, value: 20, unit: '%' };
+    const grading = { grade: 'severe', label: null, basis: [], discordant: false };
+    expect(parse({ asGrading: grading }).damaged).toBe(true);
+    expect(parse({ measurements: [measurement] }).damaged).toBe(true);
+    for (const parts of [
+      {},
+      { asGrading: null },
+      { asGrading: {} },
+      { measurements: [{ ...measurement, value: null }] },
+      echoSrResultFixtures.severeGe,
+    ]) {
+      expect(parse(parts)).not.toHaveProperty('damaged');
+    }
+  });
+
   test('rejects other payloads', () => {
     expect(parseEchoSrResultPayload({ predictions: {} })).toBeNull();
     expect(parseEchoSrResultPayload(null)).toBeNull();

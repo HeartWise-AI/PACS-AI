@@ -23,6 +23,7 @@ import { EchoSrCompactSummary } from '../studyProcessing/modelResults/EchoSrResu
 import { ECHO_ALIGN_MODEL_NAMES } from '../studyProcessing/modelResults/echoAlignContract';
 import {
   ECHO_SR_MODEL_NAME,
+  ECHO_SR_NOT_READ,
   parseEchoSrResultPayload,
 } from '../studyProcessing/modelResults/echoSrContract';
 import {
@@ -271,6 +272,14 @@ export function ViewerModelResultDrawer({
   const measuredJob = useStoredJobResult(repository, measuredResult, showsMeasured);
   const measuredPayload =
     measuredJob.status === 'ready' ? parseEchoSrResultPayload(measuredJob.result.result) : null;
+  // The structured report rests on the SR values of the study: it waits for them, and says when they
+  // could not be loaded or read.
+  const awaitsMeasured =
+    showsMeasured &&
+    STRUCTURED_REPORT_MODELS.has(result.modelName) &&
+    (measuredJob.status === 'loading' ||
+      (measuredJob.status === 'idle' && !!measuredResult?.studyServiceJobId));
+  const reportMeasured = measuredPayload ?? (showsMeasured ? ECHO_SR_NOT_READ : null);
 
   useEffect(() => {
     closeButtonRef.current?.focus();
@@ -1084,7 +1093,9 @@ export function ViewerModelResultDrawer({
           </div>
         )}
         {(report.status === 'loading' ||
-          (showStructured && structuredState.status === 'loading')) && (
+          (showStructured &&
+            (structuredState.status === 'loading' ||
+              (structuredState.status === 'ready' && awaitsMeasured)))) && (
           <p
             role="status"
             className="px-5 py-5 text-sm text-[#c5cbc5]"
@@ -1138,23 +1149,24 @@ export function ViewerModelResultDrawer({
             </button>
           </p>
         )}
-        {showsJobResult && jobResult.status === 'loading' && (
-          <p
-            role="status"
-            className="px-5 py-5 text-sm text-[#c5cbc5]"
-            data-testid="viewer-model-result-loading"
-          >
-            {t('ViewerResultLoading', { defaultValue: 'Loading result…' })}
-          </p>
-        )}
-        {showsJobResult && jobResultShown && jobResult.status === 'ready' && (
+        {showsJobResult &&
+          (jobResult.status === 'loading' || (jobResultShown && awaitsMeasured)) && (
+            <p
+              role="status"
+              className="px-5 py-5 text-sm text-[#c5cbc5]"
+              data-testid="viewer-model-result-loading"
+            >
+              {t('ViewerResultLoading', { defaultValue: 'Loading result…' })}
+            </p>
+          )}
+        {showsJobResult && jobResultShown && !awaitsMeasured && jobResult.status === 'ready' && (
           <div
             className="px-5 py-5"
             data-testid="viewer-model-result-job-result"
           >
             <ModelResultRenderer
               result={jobResult.result}
-              measured={measuredPayload}
+              measured={reportMeasured}
               patientSex={patientSex}
             />
             {modelPage}
@@ -1197,11 +1209,12 @@ export function ViewerModelResultDrawer({
               </p>
             )}
             {structuredState.status === 'ready' &&
+              !awaitsMeasured &&
               structuredState.result &&
               hasDetails(structuredState.result.result) && (
                 <ModelResultRenderer
                   result={structuredState.result}
-                  measured={measuredPayload}
+                  measured={reportMeasured}
                   patientSex={patientSex}
                 />
               )}

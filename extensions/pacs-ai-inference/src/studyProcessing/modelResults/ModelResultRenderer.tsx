@@ -16,7 +16,7 @@ import { EchoAlignResult } from './EchoAlignResult';
 import { EchoPrimeResult } from './EchoPrimeResult';
 import { MedGemmaResult } from './MedGemmaResult';
 import { EchoSrResult } from './EchoSrResult';
-import type { EchoSrResultPayload } from './echoSrContract';
+import type { EchoSrNotRead, EchoSrResultPayload } from './echoSrContract';
 import { PanEchoResult } from './PanEchoResult';
 import { UnsupportedModelResult } from './UnsupportedModelResult';
 import { resolveModelResultRenderer } from './modelResultRendererRegistry';
@@ -56,7 +56,7 @@ export interface ModelResultRendererProps {
   result: ModelExecutionResult;
   // Echo AI results (PanEcho, EchoAlign): the study's measured SR values, shown first in each
   // section of the structured report, and the DICOM PatientSex for sex-specific cut-offs.
-  measured?: EchoSrResultPayload | null;
+  measured?: EchoSrResultPayload | EchoSrNotRead | null;
   patientSex?: string | null;
 }
 

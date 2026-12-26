@@ -12,30 +12,28 @@ import {
   getPanEchoNotRunCode,
   type PanEchoResultPayload,
 } from './panEchoContract';
-import type { EchoSrResultPayload } from './echoSrContract';
+import type { EchoSrNotRead, EchoSrResultPayload } from './echoSrContract';
 import {
   ECHO_REPORT_CONFIG,
   aiRows,
   asScreening,
-  buildReport,
   languageOf,
   type EchoStructuredReport,
 } from './echoReport/echoReport';
 import { EchoStructuredReportView } from './echoReport/EchoStructuredReportView';
 import { buildCurrentReport, isCurrentResult } from './echoReport/currentReport';
 import {
+  buildEarlierReport,
   hasReportContent,
-  reportSex,
   saysWhatWasAssessed,
   storedSkipCode,
   withEarlierRules,
-  withStoredReport,
 } from './echoReport/storedReport';
 
 export interface PanEchoResultProps extends EchoModelResultMetadataProps {
   payload: PanEchoResultPayload;
   // The study's measured echo SR values (echo-sr-measurements), shown first in each section.
-  measured?: EchoSrResultPayload | null;
+  measured?: EchoSrResultPayload | EchoSrNotRead | null;
   // DICOM PatientSex ('M' / 'F'), for sex-specific cut-offs; the sex the model stored when unknown.
   patientSex?: string | null;
 }
@@ -82,7 +80,7 @@ function rawResult(payload: PanEchoResultPayload): Record<string, unknown> {
 
 export function buildPanEchoReport(
   payload: PanEchoResultPayload,
-  measured: EchoSrResultPayload | null = null,
+  measured: EchoSrResultPayload | EchoSrNotRead | null = null,
   patientSex: string | null = null,
   modelVersion: string | null = null
 ): EchoStructuredReport {
@@ -96,10 +94,13 @@ export function buildPanEchoReport(
       PAN_ECHO_REPORT_CONFIG
     );
   }
-  const raw = rawResult(payload);
-  const cfg = PAN_ECHO_REPORT_CONFIG;
-  const report = buildReport(PAN_ECHO_MODEL_NAME, raw, measured, reportSex(patientSex, raw), cfg);
-  return withStoredReport(report, raw, measured, cfg);
+  return buildEarlierReport(
+    PAN_ECHO_MODEL_NAME,
+    rawResult(payload),
+    measured,
+    patientSex,
+    PAN_ECHO_REPORT_CONFIG
+  );
 }
 
 export function PanEchoResult({

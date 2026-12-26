@@ -6,7 +6,11 @@ import React from 'react';
 import { render } from '@testing-library/react';
 import { EchoAlignResult } from '../EchoAlignResult';
 import { buildPanEchoReport, PanEchoResult } from '../PanEchoResult';
-import { parseEchoSrResultPayload, type EchoSrResultPayload } from '../echoSrContract';
+import {
+  ECHO_SR_NOT_READ,
+  parseEchoSrResultPayload,
+  type EchoSrResultPayload,
+} from '../echoSrContract';
 import { parsePanEchoResultPayload } from '../panEchoContract';
 import { resolveModelResultRenderer } from '../modelResultRendererRegistry';
 import { CONCLUSION_NOTICES, conclusionLines } from './echoReport';
@@ -139,6 +143,7 @@ const FLAGGED_INCOMPLETE = [
   'Some AI results could not be read: what the AI flagged may be incomplete here.',
   "Des résultats de l'IA n'ont pas pu être lus : la liste de ce que l'IA a signalé peut être incomplète.",
 ];
+const REASSURING = /No significant abnormality|Aucune anomalie significative/;
 const WALL_MOTION_ITEM = stored['PanEcho 1.3.1: AI finding, no measurement'].structuredReport
   .conclusion[0] as Json;
 
@@ -655,7 +660,9 @@ describe('the sex of the patient, unknown to the drawer', () => {
       expect(notices(name, result)[0]).toEqual([
         expect.stringMatching(/^Sex not available: .*(LVIDd 5\.5 cm|LVEDV index 65 mL\/m²)/),
       ]);
-      expect(lines(name, null, ofWoman(result))).toEqual(oneLine(AI_ONLY));
+      // With this sex the model would have made it a finding.
+      expect(lines(name, null, ofWoman(result)).flat().join()).not.toMatch(REASSURING);
+      expect(notices(name, ofWoman(result))).toEqual(oneLine(STORED_UNREADABLE));
     }
   });
 });
@@ -772,6 +779,192 @@ describe('results of any earlier release with a part that cannot be read', () =>
       `Incomplete report: ${PARTLY[0]}`,
     ]);
     expect(fr[1]).toBe(`Rapport incomplet : ${PARTLY[1]}`);
+  });
+
+  const NORMAL = {
+    PanEcho: 'PanEcho 1.3.2: normal',
+    EchoAlign: 'EchoAlign 0.1.12: normal',
+  };
+  const sources: Record<string, string> = {
+    [NORMAL.PanEcho]: 'PanEcho 1.3.1: normal, no measurement',
+    [NORMAL.EchoAlign]: 'EchoAlign 0.1.11: normal, no measurement',
+  };
+  const earlier = (name: string, change: (result: Json) => void) =>
+    changed(sources[name] ?? name, r => {
+      r.structuredReport.thresholdsVersion = '2026-12-25.1';
+      change(r);
+    });
+  const head = (key: string, values: Json) => (r: Json) => (r.predictions.allHeads[key] = values);
+
+  test.each([
+    ['no abnormality false', NORMAL.PanEcho, r => (r.structuredReport.noAbnormality = false)],
+    [
+      'an incomplete report',
+      NORMAL.PanEcho,
+      r =>
+        Object.assign(r.structuredReport, {
+          incompleteText: {
+            en: 'Incomplete report: the measured values of the study were not read',
+            fr: "Rapport incomplet : les valeurs mesurées de l'étude n'ont pas été lues",
+          },
+        }),
+    ],
+    ['sections that are none', NORMAL.PanEcho, r => (r.structuredReport.sections = 'corrupt')],
+    [
+      'other normal words',
+      NORMAL.PanEcho,
+      r => (r.structuredReport.noAbnormalityText = { en: 'Normal exam', fr: 'Examen normal' }),
+    ],
+    [
+      'a class without numbers',
+      NORMAL.PanEcho,
+      r => (r.predictions['LV systolic function'] = 'corrupt'),
+    ],
+    [
+      'a class that its numbers contradict',
+      NORMAL.PanEcho,
+      r => (r.predictions['LV systolic function'] = [0.05, 0.9, 0.05]),
+    ],
+    [
+      'a probability that is a text',
+      NORMAL.PanEcho,
+      r => (r.binaryProbabilities['Pericardial effusion'] = 'corrupt'),
+    ],
+    [
+      'a probability of another class',
+      NORMAL.PanEcho,
+      r => (r.binaryProbabilities['Pericardial effusion'] = 0.01),
+    ],
+    [
+      'an impossible LVEF',
+      NORMAL.PanEcho,
+      r => (r.predictions['Left ventricular (LV) ejection fraction'] = 500),
+    ],
+    [
+      'an impossible LVEF',
+      NORMAL.EchoAlign,
+      r => (r.predictions.allHeads.ejection_fraction.value = 500),
+    ],
+    [
+      'a probability that is a text',
+      NORMAL.EchoAlign,
+      head('rv_systolic_dysfunction', {
+        type: 'classification',
+        called: false,
+        probability: 'corrupt',
+        threshold: 'corrupt',
+      }),
+    ],
+    [
+      'a call that its threshold contradicts',
+      NORMAL.EchoAlign,
+      head('rv_systolic_dysfunction', {
+        type: 'classification',
+        called: false,
+        probability: 0.95,
+        threshold: 0.0043,
+      }),
+    ],
+    [
+      'a grade without numbers',
+      NORMAL.EchoAlign,
+      head('lv_enlargement_grade', {
+        type: 'ordinal',
+        grade: 'normal',
+        probabilities: { normal: 'corrupt' },
+      }),
+    ],
+    [
+      'a severe stenosis grade that is not called',
+      NORMAL.EchoAlign,
+      head('aortic_stenosis_grade', {
+        type: 'ordinal',
+        grade: 'severe',
+        probabilities: { normal: 0, mild: 0, moderate: 0.1, severe: 0.9 },
+      }),
+    ],
+    [
+      'a stenosis grade without numbers',
+      NORMAL.EchoAlign,
+      head('aortic_stenosis_grade', {
+        type: 'ordinal',
+        grade: 'severe',
+        probabilities: { normal: 'corrupt' },
+      }),
+    ],
+  ] as [string, string, (result: Json) => void][])(
+    '%s, %s: never a normal exam',
+    (_w, name, change) => {
+      expect(
+        lines(
+          name,
+          null,
+          earlier(name, () => null)
+        )
+      ).toEqual(oneLine(AI_ONLY));
+      const damaged = earlier(name, change);
+      for (const values of [null, tapse(2.2)]) {
+        const shown = ['en-US', 'fr'].map(lang => show(name, damaged, values, lang));
+        shown.forEach(container => {
+          expect(container.textContent).not.toMatch(REASSURING);
+          expect(container.textContent).not.toMatch(/Normal exam|Examen normal/);
+          // Not silent either.
+          expect(
+            container.querySelector(
+              '[data-testid="echo-report-no-abnormality"], [data-testid="echo-report-incomplete"], [data-testid="echo-report-ai-unreadable"], [data-testid="echo-report-stored-unreadable"]'
+            )
+          ).not.toBeNull();
+        });
+      }
+    }
+  );
+
+  test('a report that failed: its own sentence, without words of a normal exam', () => {
+    const name = 'PanEcho 1.3.1: report failed, nothing flagged';
+    const result = changed(name, r => {
+      const normal = { en: AI_ONLY[0], fr: AI_ONLY[1] };
+      Object.assign(r.reportNotAssessed, { text: normal, aiFlagged: [normal] });
+    });
+    expect(lines(name, null, result)).toEqual(oneLine(NOT_ASSESSED));
+  });
+
+  test('an abnormal or impossible stored measured value without its finding', () => {
+    for (const [label, value] of [
+      ['Left Ventricular Ejection Fraction', 32],
+      ['Left Ventricular Ejection Fraction', -50],
+    ] as [string, number][]) {
+      const name = 'PanEcho 1.3.1: normal, no measurement';
+      const result = changed(name, r => {
+        r.structuredReport.sections = [
+          {
+            id: 'lv',
+            measured: [{ label, site: 'Left Ventricle', measurement: label, value, unit: '%' }],
+          },
+        ];
+      });
+      expect(lines(name, null, result).flat().join()).not.toMatch(REASSURING);
+      expect(notices(name, result)).toEqual(oneLine(STORED_UNREADABLE));
+    }
+  });
+
+  test('SR values that could not be loaded, or that no patient can have', () => {
+    for (const name of [
+      'PanEcho 1.3.0: normal, no measurement',
+      'EchoAlign 0.1.11: normal, no measurement',
+    ]) {
+      expect(lines(name, ECHO_SR_NOT_READ as unknown as EchoSrResultPayload)).toEqual(
+        oneLine([
+          'Not assessed: the measured values of the study were not read',
+          "Non évalué : les valeurs mesurées de l'étude n'ont pas été lues",
+        ])
+      );
+      expect(lines(name, tapse(40))).toEqual(
+        oneLine([
+          'Not assessed: impossible value left out: TAPSE 40 cm',
+          'Non évalué : valeur impossible écartée : TAPSE 40 cm',
+        ])
+      );
+    }
   });
 
   test('SR values that are null are not damaged', () => {

@@ -77,32 +77,47 @@ English. An SR term it does not have is shown as the echo machine wrote it.
 
 ## PanEcho 1.3.3 / EchoAlign 0.1.13 and later
 
-`echoReport/currentReport.ts` shows the stored `structuredReport` as it is; the viewer does not build it again.
-Everything above about `storedReport.ts` is for the earlier results (thresholds 2026-12-25.1 and before), which open as
-they always did.
+The viewer makes the report again from the model outputs and the stored measured rows (`readResult.ts` reads them,
+`assembleReport.ts` applies the rules of `echo_report.py`) and `currentReport.ts` shows the stored one only when the two
+are equal: rows, flags, numbers, units, both languages, notes, findings and sentence. If not, or if an output or a row
+cannot be read, the drawer says "Not assessed: this report could not interpret any result" and lists what the AI flagged.
 
 - The thresholds version has to be one of `READABLE_THRESHOLDS` (2026-12-25.11). Add a version there only after its
-  report was read against this file.
-- An empty conclusion is not a normal exam: "No significant abnormality" is shown only when `noAbnormality` is true.
-  The one other case is the stored sentence of a study that the AI did not run on and whose measured values the model
-  graded itself. Else the stored sentence is shown: "Abnormal AI estimate(s) shown in the sections but not listed here
-  ..." or "Not assessed: ...", with `incompleteText`, which also names the `impossibleValues`.
+  report was read against these files.
+- An empty conclusion is not a normal exam: "No significant abnormality" is shown only when every output and row was
+  read and none is abnormal, highlighted or impossible. The one other case is the sentence of a study that the AI did
+  not run on and whose measured values the model graded itself. Else the sentence is "Abnormal AI estimate(s) shown in
+  the sections but not listed here ..." or "Not assessed: ...".
 - A row shows its `detail` ("PanEcho class: ...", "cut-off not indexed to body size", "do not read it as a
   measurement") and in French its `displayFr`. It is highlighted when `flagged`, with or without a conclusion line.
   `band` and `vmaxBand` can be null.
-- The report must say one thing only: printed numbers equal the stored ones after rounding, rows, findings and
-  screening equal the model outputs stored beside them, and the sentence follows from the rest. If not, or if a field is
-  damaged, the drawer says "Not assessed: this report could not interpret any result" and lists what the AI flagged.
+- What the comparison cannot see: the `code` of a measured row (not shown), and normal measured rows that are missing.
 - When the report has no measured value and the study has SR values, the drawer adds them with the measured cut-offs
-  below. A normal one never changes a sentence into "no abnormality"; an impossible or unreadable one makes a normal
-  exam "Not assessed".
+  below. A normal one never changes a sentence into "no abnormality"; an impossible or unreadable one is left out and
+  makes a normal exam "Not assessed". A report that has measured values keeps them, and the sex it was graded with.
+- PanEcho 1.4.0 without a report is the result of the worklist (outputs of 1.0.0) and goes the earlier way.
+
+For every release, the drawer waits for the SR result of the study before it shows a conclusion. One that could not be
+loaded or read counts as measured values that were not read.
+
+Earlier results open as before, except that these no longer read "No significant abnormality":
+
+- an output that contradicts its probabilities or its threshold, or that no patient can have;
+- a stored report that says it is incomplete or not normal, or has an abnormal or impossible measured row without a
+  finding;
+- SR values that are impossible, in another unit, or not loaded;
+- an aortic stenosis screening that is abnormal without a call (EchoAlign grade moderate or severe, PanEcho before 1.1.3
+  above the threshold of P(any AS)): "Abnormal AI estimate(s) shown in the sections but not listed here ...".
+
+An AI finding that a normal measured value overrules keeps its note and, in the earlier results only, the sentence "No
+significant abnormality" that these releases stored.
 
 ## Source of truth
 
 `echoReport/echo_report_thresholds.json` (schema `echo-report-thresholds/1`, version **2026-12-25.11**) is a
 verbatim copy of `pacs-ai-backend/inference-models/PanEcho/data/echo_report_thresholds.json`; the same file is
 used by the PanEcho / EchoAlign HTML reports and CardioAgent's chat summary. `echoReport/echoReport.ts` is a
-port of `echo_report.py` up to thresholds 2026-12-25.2, for the earlier results; `echoReport.parity.test.ts` checks it
+port of the rules of `echo_report.py` that all the releases share; `echoReport.parity.test.ts` checks it
 against the Python output (`__fixtures__/parityCases.json`, synthetic data). Change the thresholds in every copy and bump the version.
 
 SR routing: each SR measurement goes to a section by its Finding Site (`srRouting`); measurement-name

@@ -179,10 +179,13 @@ describe('PanEchoResult structured report', () => {
       '57 %'
     );
     expect(container.textContent).toContain('Screening scores, not a diagnosis');
-    // An uncalibrated screening score is never a positive finding.
-    expect(container.querySelector('[data-testid="echo-report-no-abnormality"]')?.textContent).toBe(
-      'No significant abnormality detected (measured + AI)'
+    // An uncalibrated screening score is never a positive finding, and P(any AS) 57 % is no normal exam.
+    expect(container.querySelectorAll('[data-testid="echo-report-conclusion-item"]')).toHaveLength(
+      0
     );
+    expect(
+      container.querySelector('[data-testid="echo-report-no-abnormality"]')?.textContent
+    ).toMatch(/^Abnormal AI estimate\(s\) shown in the sections but not listed here/);
   });
 
   test('French strings come from the report config', () => {
