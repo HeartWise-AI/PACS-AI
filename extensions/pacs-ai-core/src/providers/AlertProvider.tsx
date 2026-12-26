@@ -1,8 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 
-export const AlertContext = React.createContext<(message: string, variant?: AlertVariant) => void>(null);
+export const AlertContext =
+  React.createContext<(message: string, variant?: AlertVariant, options?: AlertOptions) => void>(
+    null
+  );
 
 type AlertVariant = 'error' | 'success' | 'info' | string;
+
+interface AlertOptions {
+  // Shown until closed, as an error is: the user must not miss it.
+  stays?: boolean;
+}
 
 // Readable on every background (WCAG ≥ 4.5:1): dark text on lime, white on
 // dark red and on the dark card.
@@ -16,21 +24,35 @@ export const ALERT_AUTO_HIDE_MS = 5000;
 
 // eslint-disable-next-line react/prop-types
 export const AlertProvider = ({ children }) => {
-  const [alert, setAlert] = useState<{ message: string; variant: AlertVariant; id: number }>({
+  const [alert, setAlert] = useState<{
+    message: string;
+    variant: AlertVariant;
+    stays: boolean;
+    id: number;
+  }>({
     message: '',
     variant: '',
+    stays: false,
     id: 0,
   });
 
-  const showAlert = useCallback((message: string, variant: AlertVariant) => {
-    setAlert(previous => ({ message, variant: variant || 'info', id: previous.id + 1 }));
-  }, []);
+  const showAlert = useCallback(
+    (message: string, variant: AlertVariant, options?: AlertOptions) => {
+      setAlert(previous => ({
+        message,
+        variant: variant || 'info',
+        stays: variant === 'error' || !!options?.stays,
+        id: previous.id + 1,
+      }));
+    },
+    []
+  );
 
   const close = useCallback(() => setAlert(previous => ({ ...previous, message: '' })), []);
 
   useEffect(() => {
-    // Errors stay until closed; the others leave after a few seconds.
-    if (!alert.message || alert.variant === 'error') {
+    // Errors, and what is asked to stay, are shown until closed; the others leave after a few seconds.
+    if (!alert.message || alert.stays) {
       return undefined;
     }
     const timer = setTimeout(close, ALERT_AUTO_HIDE_MS);

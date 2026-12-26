@@ -26,12 +26,12 @@ describe('AlertProvider', () => {
     expect(observedCallbacks.at(-1)).toBe(initialCallback);
   });
 
-  function mount(variant: string) {
+  function mount(variant: string, options?: { stays: boolean }) {
     function Consumer() {
       const showAlert = useContext(AlertContext);
       return React.createElement(
         'button',
-        { 'data-testid': 'trigger', onClick: () => showAlert('Done.', variant) },
+        { 'data-testid': 'trigger', onClick: () => showAlert('Done.', variant, options) },
         'go'
       );
     }
@@ -63,6 +63,21 @@ describe('AlertProvider', () => {
     });
     const toast = view.getByTestId('pacs-ai-alert');
     expect(toast.getAttribute('role')).toBe('alert');
+    fireEvent.click(view.getByLabelText('Close'));
+    expect(view.queryByTestId('pacs-ai-alert')).toBeNull();
+    jest.useRealTimers();
+  });
+
+  test('a notice asked to stay is shown until closed, still as information', () => {
+    jest.useFakeTimers();
+    const view = mount('info', { stays: true });
+    fireEvent.click(view.getByTestId('trigger'));
+    act(() => {
+      jest.advanceTimersByTime(ALERT_AUTO_HIDE_MS * 3);
+    });
+    const toast = view.getByTestId('pacs-ai-alert');
+    expect(toast.getAttribute('data-variant')).toBe('info');
+    expect(toast.getAttribute('role')).toBe('status');
     fireEvent.click(view.getByLabelText('Close'));
     expect(view.queryByTestId('pacs-ai-alert')).toBeNull();
     jest.useRealTimers();

@@ -719,7 +719,11 @@ describe('ViewerModelResultsProvider', () => {
       await tick(1000);
 
       expect(outcome()).toEqual({ status: 'failed', failure: status, reason: null });
-      expect(showAlert).toHaveBeenCalledWith(message, variant);
+      expect(showAlert).toHaveBeenCalledWith(
+        message,
+        variant,
+        ...(status === 'skipped' ? [{ stays: true }] : [])
+      );
       expect(context!.getPendingRun(model)).toBeNull();
       expect(context!.openedResult).toBeNull();
       expect(readyNotices()).toHaveLength(0);

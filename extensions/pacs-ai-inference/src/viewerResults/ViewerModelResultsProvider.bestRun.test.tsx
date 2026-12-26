@@ -450,7 +450,11 @@ describe('a viewer rerun that is not the best run', () => {
       await tick();
 
       expect(run.outcome()).toEqual({ status: 'failed', failure, reason });
-      expect(showAlert).toHaveBeenCalledWith(message, variant);
+      expect(showAlert).toHaveBeenCalledWith(
+        message,
+        variant,
+        ...(failure === 'skipped' ? [{ stays: true }] : [])
+      );
       expect(context!.getPendingRun(model)).toBeNull();
       expect(context!.openedResult).toBeNull();
     }
