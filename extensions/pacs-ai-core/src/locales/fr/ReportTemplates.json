@@ -108,6 +108,8 @@
   "CopyFailed": "La copie a échoué. Sélectionnez le texte et copiez-le.",
   "SwitchLanguage": "English",
   "EditLine": "Modifier : {{name}}",
+  "LineLength": "{{used}} caractères sur {{max}}",
+  "LineFull": "Limite de {{max}} caractères atteinte. Retirez du texte pour en ajouter.",
   "SourceYou": "Modifié par vous",
   "SourceAnswer": "Votre réponse",
   "SourceText": "Texte du modèle de rapport",

@@ -171,9 +171,9 @@ export function SectionBlock({
           className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[shown.kind]}`}
         />
         <span
-          className={
+          className={`whitespace-pre-line ${
             shown.missing ? 'text-white/60' : shown.kind === 'predicted' ? 'text-[#FBBF24]' : ''
-          }
+          }`}
         >
           {withLabel && shown.label && shown.kind !== 'question' && `${shown.label} : `}
           {shown.text}

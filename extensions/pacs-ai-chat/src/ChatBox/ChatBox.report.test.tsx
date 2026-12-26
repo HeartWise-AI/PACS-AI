@@ -488,6 +488,98 @@ describe('the report card', () => {
     expect(line('LCx').textContent).toContain('mid severe');
   });
 
+  describe('with a conclusion of several lines', () => {
+    const NOTE = {
+      fr: 'Fonction VG normale.\nNote : fraction inventée, à vérifier',
+      en: 'Normal LV function.\nNote: invented fraction, to verify',
+    };
+    const field = () =>
+      screen.getAllByRole<HTMLTextAreaElement>('textbox', { name: 'Modifier : Conclusion' })[0];
+    const shown = () =>
+      [...card().querySelectorAll<HTMLElement>('.chat-report-text')].find(text =>
+        plain(text.textContent).includes('Note')
+      )!;
+    const write = (value: string) => fireEvent.change(field(), { target: { value } });
+    async function open(text = NOTE) {
+      const report = clone(coro.filled);
+      report.sections[2].sentences[0].label = undefined;
+      report.sections[2].sentences[0].text = text;
+      templates.Render.mockResolvedValue(report);
+      await start();
+    }
+
+    it('shows its line breaks, with a label or without, and copies them', async () => {
+      await open();
+      expect(plain(shown().textContent)).toBe(NOTE.fr);
+      const texts = card().querySelectorAll('.chat-report-text');
+      expect(texts).toHaveLength(within(card()).getAllByRole('listitem').length);
+      texts.forEach(text => expect(getComputedStyle(text).whiteSpace).toBe('pre-line'));
+      expect(await copied()).toContain(NOTE.fr);
+      fireEvent.click(button('English'));
+      expect(plain(shown().textContent)).toBe(NOTE.en);
+    });
+
+    it('keeps its line breaks when it is edited', async () => {
+      await open();
+      fireEvent.click(button('Modifier'));
+      expect(field().value).toBe(NOTE.fr);
+      // A row for each line, also for short ones.
+      expect(field().rows).toBe(2);
+      write(`  ${NOTE.fr.replace('normale', 'normale  basse')} \n\nSuivi. \n`);
+      fireEvent.click(button('Terminé'));
+      const edited = 'Fonction VG normale basse.\nNote : fraction inventée, à vérifier\n\nSuivi.';
+      expect(plain(shown().textContent)).toBe(edited);
+      expect(await copied()).toContain(`\n${edited}\n`);
+      fireEvent.click(button('Modifier'));
+      expect(field().value).toBe(edited);
+    });
+
+    it('is removed when only blank lines are left', async () => {
+      await open();
+      fireEvent.click(button('Modifier'));
+      write(' \n \n');
+      fireEvent.click(button('Terminé'));
+      expect(card().textContent).not.toContain('Fonction VG');
+      expect(document.querySelector('[data-cy="chat-report-left-out"]')?.textContent).toContain(
+        'Conclusion (retirée à la relecture)'
+      );
+    });
+
+    it('has room for more than the longest text of a model', async () => {
+      await open({ fr: `${'a'.repeat(1060)}\nNote : b`, en: 'c' });
+      fireEvent.click(button('Modifier'));
+      expect(field().maxLength).toBe(4000);
+      expect(card().querySelector('[data-cy="chat-report-length"]')).toBeNull();
+    });
+
+    it('can be added to when it is longer than the limit', async () => {
+      await open({ fr: 'a'.repeat(4100), en: 'b'.repeat(4200) });
+      fireEvent.click(button('Modifier'));
+      expect(field().maxLength).toBe(5200);
+    });
+
+    it.each([
+      ['fr', '3 900 caractères sur 4 000', 'Limite de 4 000 caractères atteinte'],
+      ['en', '3,900 of 4,000 characters', 'Limit of 4,000 characters reached'],
+    ])('counts the characters near the limit and says when it is reached (%s)', async (...row) => {
+      const [language, near, full] = row;
+      await open();
+      if (language === 'en') {
+        fireEvent.click(button('English'));
+      }
+      fireEvent.click(button(/^(Modifier|Edit)$/));
+      const [text] = screen.getAllByRole('textbox', { name: /Conclusion|Impression/ });
+      const length = () => card().querySelectorAll('[data-cy="chat-report-length"]');
+      fireEvent.change(text, { target: { value: 'a'.repeat(3900) } });
+      expect(length()).toHaveLength(1);
+      expect(plain(length()[0].textContent)).toBe(near);
+      expect(within(card()).queryByRole('alert')).toBeNull();
+      fireEvent.change(text, { target: { value: 'a'.repeat(4000) } });
+      expect(plain(within(card()).getByRole('alert').textContent)).toContain(full);
+      expect(text.getAttribute('aria-describedby')).toBe(length()[0].id);
+    });
+  });
+
   it('changes language without asking the server', async () => {
     await toCard();
     const calls = templates.Render.mock.calls.length;

@@ -621,6 +621,10 @@ export const chatBoxStyles = `
   .chat-report-line[data-kind='predicted'] .chat-report-pair > span:first-child {
     color: inherit;
   }
+  /* A conclusion can have several lines. */
+  .chat-report-text {
+    white-space: pre-line;
+  }
   .chat-report-dot {
     width: 0.375rem;
     height: 0.375rem;
@@ -683,6 +687,14 @@ export const chatBoxStyles = `
   .chat-report-edit textarea:focus {
     border-color: #C8F469;
     outline: none;
+  }
+  .chat-report-length {
+    grid-column: 2;
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.65);
+  }
+  .chat-report-length[data-full='true'] {
+    color: #FBBF24;
   }
   .chat-report-left-out {
     margin-top: 0.9rem;

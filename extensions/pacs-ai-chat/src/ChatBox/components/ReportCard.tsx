@@ -26,7 +26,51 @@ export const reportWords = (language: ReportLanguage): Words => {
   return (key, values) => t(key, { ...values, interpolation: { escapeValue: false } }) as string;
 };
 
-const MAX_LINE_CHARS = 600;
+const MAX_LINE_CHARS = 4000;
+
+/** What may be written on a line: a text of a model leaves room to add to it, however long. */
+const maxLength = ({ sentence: { text } }: ReportLine) =>
+  Math.max(MAX_LINE_CHARS, Math.max(text.fr?.length ?? 0, text.en?.length ?? 0) + 1000);
+
+/** The user's line, without stray spaces; its line breaks stay. */
+const tidyLines = (text: string) =>
+  text
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .trim();
+
+const textRows = (text: string) =>
+  text.split('\n').reduce((rows, line) => rows + Math.max(1, Math.ceil(line.length / 42)), 0);
+
+/** Near the limit, how many characters there are; at the limit, why no more can be typed. */
+function LineLength({
+  id,
+  used,
+  max,
+  language,
+}: {
+  id: string;
+  used: number;
+  max: number;
+  language: ReportLanguage;
+}) {
+  const words = reportWords(language);
+  const number = (value: number) => value.toLocaleString(language === 'fr' ? 'fr-CA' : 'en-US');
+  const full = used >= max;
+  return (
+    <small
+      id={id}
+      className="chat-report-length"
+      data-cy="chat-report-length"
+      data-full={full}
+      role={full ? 'alert' : undefined}
+    >
+      {full
+        ? words('LineFull', { max: number(max) })
+        : words('LineLength', { used: number(used), max: number(max) })}
+    </small>
+  );
+}
 
 interface ReportCardProps {
   state: ReportState;
@@ -287,7 +331,7 @@ function ReportCardContent({
   const finishEditing = () => {
     onChange({
       edits: Object.fromEntries(
-        Object.entries(edits).map(([key, value]) => [key, value.replace(/\s+/g, ' ').trim()])
+        Object.entries(edits).map(([key, value]) => [key, tidyLines(value)])
       ),
     });
     onButtonLeaves();
@@ -352,6 +396,9 @@ function ReportCardContent({
               const amber = !!line.sentence.predicted && !line.edited;
               const kind = line.edited ? 'you' : line.sentence.source.kind;
               const value = edits[line.key] ?? line.text;
+              const max = maxLength(line);
+              const lengthId =
+                editing && value.length >= max * 0.9 ? `${state.id}-${line.key}-length` : undefined;
               return (
                 <li
                   key={line.key}
@@ -370,10 +417,11 @@ function ReportCardContent({
                       {line.label && <span>{line.label}</span>}
                       <textarea
                         value={value}
-                        rows={Math.max(1, Math.ceil(value.length / 42))}
-                        maxLength={MAX_LINE_CHARS}
+                        rows={textRows(value)}
+                        maxLength={max}
                         autoFocus={block === blocks[0] && index === 0}
                         aria-label={words('EditLine', { name: line.label || block.title })}
+                        aria-describedby={lengthId}
                         onChange={event => edit(line, event.target.value)}
                       />
                     </label>
@@ -385,8 +433,16 @@ function ReportCardContent({
                           <span className="sr-only">{labelSeparator(language)}</span>
                         </span>
                       )}
-                      <span>{unbroken(line.text)}</span>
+                      <span className="chat-report-text">{unbroken(line.text)}</span>
                     </div>
+                  )}
+                  {lengthId && (
+                    <LineLength
+                      id={lengthId}
+                      used={value.length}
+                      max={max}
+                      language={language}
+                    />
                   )}
                   {!editing && (
                     <small className="chat-report-source">
