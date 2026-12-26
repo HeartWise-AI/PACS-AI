@@ -6,7 +6,7 @@ import type { ChatFeedbackEntry } from '../hooks/useChatFeedback';
 import type { Message } from '../types';
 import { toActivity, toResponseLanguage } from './chatAnswer';
 import { toCitations } from './citations';
-import { isStopped } from './questionCard';
+import { isInterrupted, isStopped } from './questionCard';
 
 /**
  * A chat-service time as a Date. The service stores naive local times (no
@@ -30,9 +30,11 @@ export function historyToMessages(history: ChatThreadHistory): Message[] {
       const isAssistant = message.role === 'assistant';
       if (isAssistant && isStopped(message.content, message.turn_status)) {
         const question = all[i - 1];
+        const text = message.content.trim();
         return {
           id: message.message_id,
-          text: message.content.trim(),
+          // Only why it was cut short: what was written of it is not an answer.
+          text: isInterrupted(text) ? text : '',
           sender: 'assistant',
           timestamp: parseServerTime(message.created_at),
           backendMessageId: message.message_id,
@@ -44,12 +46,21 @@ export function historyToMessages(history: ChatThreadHistory): Message[] {
       const citations = isAssistant ? toCitations(message.citations) : undefined;
       const activity = isAssistant ? toActivity(message.activity) : undefined;
       const language = isAssistant ? toResponseLanguage(message as Record<string, any>) : {};
+      const text = isAssistant ? message.content.trim() : message.content;
+      const failed =
+        isAssistant &&
+        (!text || message.turn_status === 'timeout' || message.turn_status === 'error');
+      const question = all[i - 1];
       return {
         id: message.message_id,
-        text: isAssistant ? message.content.trim() : message.content,
+        text,
         sender: isAssistant ? 'assistant' : 'user',
         timestamp: parseServerTime(message.created_at),
-        status: 'sent',
+        status: failed ? 'error' : 'sent',
+        // Once the chat went on, the question was asked again or left.
+        ...(failed && i === all.length - 1 && question?.role === 'user'
+          ? { retryText: question.content }
+          : {}),
         ...(isAssistant ? { backendMessageId: message.message_id, backendThreadId: threadId } : {}),
         ...(citations?.length ? { citations } : {}),
         ...(activity?.steps.length ? { activity } : {}),

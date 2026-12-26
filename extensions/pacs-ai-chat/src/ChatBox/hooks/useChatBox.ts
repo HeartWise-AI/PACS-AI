@@ -16,7 +16,7 @@ import { readStoredChat, readTurn } from '../utils/storedChat';
 import type { RestoredChat } from '../utils/storedChat';
 import { STORED_READ_DELAYS_MS, useChatTurn } from './useChatTurn';
 import { useRunningElsewhere } from './useRunningElsewhere';
-import { newTurnScope, sleep, within } from '../utils/turnScope';
+import { newTurnScope, sleep, within, withinTime } from '../utils/turnScope';
 import type { TurnScope } from '../utils/turnScope';
 
 export type { RestoredChat } from '../utils/storedChat';
@@ -418,19 +418,30 @@ export function useChatBox(
   );
 
   const turns = useChatTurn(progressRef, setProgress, startProgressPolling, stopProgressPolling);
-  const runningElsewhere = useRunningElsewhere(
+  const { running: runningElsewhere, leave: leaveElsewhere } = useRunningElsewhere(
     threadId,
-    isOpen && !isProcessing && !resumed && !unanswered,
-    onOtherTab
+    isOpen && !isProcessing && !resumed && !unanswered && !historyLoading,
+    chat => {
+      onOtherTab?.(chat);
+      const last = chat.messages[chat.messages.length - 1];
+      if (threadId && last?.sender === 'user') {
+        // Its answer is stored shortly after the turn, or never was.
+        setUnanswered({ threadId, question: last, phase: 'waiting' });
+      }
+    }
   );
   const { follow: followTurn, outcome: turnOutcome, waitForOther, clear: clearTurn } = turns;
 
-  const enterTurn = useCallback((turnThreadId: string, turnId: string): TurnScope => {
-    latestTurn.current?.cancel();
-    const { scope, cancel } = newTurnScope(turnThreadId, turnId);
-    latestTurn.current = { scope, cancel, over: false };
-    return scope;
-  }, []);
+  const enterTurn = useCallback(
+    (turnThreadId: string, turnId: string): TurnScope => {
+      leaveElsewhere();
+      latestTurn.current?.cancel();
+      const { scope, cancel } = newTurnScope(turnThreadId, turnId);
+      latestTurn.current = { scope, cancel, over: false };
+      return scope;
+    },
+    [leaveElsewhere]
+  );
 
   /** The message is over; the chat box is free for the next one. */
   const endTurn = useCallback(
@@ -448,6 +459,7 @@ export function useChatBox(
   // The message in flight (if any) no longer belongs to the chat on screen: it
   // finishes into its own thread, and the input is free for the new chat.
   const releaseTurn = useCallback(() => {
+    leaveElsewhere();
     latestTurn.current?.cancel();
     latestTurn.current = null;
     clearTurn();
@@ -455,7 +467,7 @@ export function useChatBox(
     setProgress(null);
     setIsProcessing(false);
     setIsLoading(false);
-  }, [clearTurn, stopProgressPolling]);
+  }, [clearTurn, stopProgressPolling, leaveElsewhere]);
 
   // Stop polling when the chat unmounts.
   useEffect(() => {
@@ -579,10 +591,9 @@ export function useChatBox(
     const token = ++listSeq.current;
     setThreadsLoading(true);
     try {
-      const response = await orchestratorRepository.ListChatThreads({
-        studyInstanceUID,
-        limit: CHAT_HISTORY_LIMIT,
-      });
+      const response = await withinTime(() =>
+        orchestratorRepository.ListChatThreads({ studyInstanceUID, limit: CHAT_HISTORY_LIMIT })
+      );
       const list =
         response?.success && Array.isArray(response.data?.threads) ? response.data.threads : [];
       if (isMounted.current && token === listSeq.current) {
@@ -607,11 +618,12 @@ export function useChatBox(
       if (!onRestoreRef.current) {
         return false;
       }
+      leaveElsewhere();
       setHistoryLoading(true);
       try {
-        const response = await orchestratorRepository.GetChatThreadHistory({
-          threadId: storedThreadId,
-        });
+        const response = await withinTime(() =>
+          orchestratorRepository.GetChatThreadHistory({ threadId: storedThreadId })
+        );
         if (
           !response?.success ||
           !response.data ||
@@ -656,7 +668,7 @@ export function useChatBox(
         }
       }
     },
-    [releaseTurn]
+    [releaseTurn, leaveElsewhere]
   );
 
   // Opens a stored thread picked in the history. If it cannot be opened while no

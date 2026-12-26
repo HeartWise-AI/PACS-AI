@@ -309,3 +309,31 @@ it.each([
   expect(ended).toEqual({ state: 'left' });
   nothingLeft();
 });
+
+it('waits longer each time for a socket that says hello and is cut, although the turn runs', async () => {
+  await follow();
+  const waits: number[] = [];
+  for (let n = 0; n < 6; n++) {
+    const { length } = FakeWebSocket.all;
+    FakeWebSocket.last.accept();
+    FakeWebSocket.last.event({ type: 'ping' });
+    FakeWebSocket.last.drop(1012);
+    let waited = 0;
+    while (FakeWebSocket.all.length === length && waited < 20_000) {
+      await pass(500);
+      waited += 500;
+    }
+    waits.push(waited);
+  }
+  expect(waits).toEqual([500, 1000, 2000, 4000, 8000, 10_000]);
+  // An event of the turn: the connection works again.
+  FakeWebSocket.last.accept();
+  FakeWebSocket.last.event(event('step', 2, { step: step(1, 'running') }));
+  FakeWebSocket.last.drop(1012);
+  const { length } = FakeWebSocket.all;
+  await pass(500);
+  expect(FakeWebSocket.all).toHaveLength(length + 1);
+  leave();
+  await pass();
+  nothingLeft();
+});

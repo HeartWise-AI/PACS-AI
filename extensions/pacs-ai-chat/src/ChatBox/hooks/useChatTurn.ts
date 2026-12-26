@@ -63,7 +63,8 @@ async function stepsOf(
   }
   const last = await within(() => readTurn(scope.threadId), null, scope);
   const all = last && !last.active ? toActivity(last) : undefined;
-  if (all?.steps[0]?.key === first.key && all.steps[0].started_at === first.started_at) {
+  const [step] = all?.steps ?? [];
+  if (first.started_at && step?.key === first.key && step.started_at === first.started_at) {
     return all;
   }
   return seen.steps.some(step => step.status === 'running') ? undefined : seen;
@@ -174,9 +175,17 @@ export function useChatTurn(
         answerTo(chat?.messages ?? [], end.questionId);
       if (end.elsewhere) {
         // A restart of the server is no stop: the question can be asked again.
-        const chat = await within(() => readStoredChat(threadId), null, scope);
-        const restarted = isInterrupted(answerIn(chat)?.text ?? '');
-        return cut(restarted ? 'AnswerNotReceived' : end.shown?.text);
+        // While it restarts, the chat cannot be read either.
+        let chat: RestoredChat | null = null;
+        for (let attempt = 0; scope.current(); attempt++) {
+          chat = await within(() => readStoredChat(threadId), null, scope);
+          if (chat || attempt >= STORED_READ_DELAYS_MS.length) {
+            break;
+          }
+          await sleep(STORED_READ_DELAYS_MS[attempt], scope);
+        }
+        const stopKnown = !!chat && !isInterrupted(answerIn(chat)?.text ?? '');
+        return cut(stopKnown ? end.shown?.text : 'AnswerNotReceived');
       }
       if (end.cancelled || (stopped && !end.messageId)) {
         return cut(end.shown?.text);
@@ -202,7 +211,11 @@ export function useChatTurn(
         }
         if (answer && !isInterrupted(answer.text)) {
           forgetTurn(threadId, turnId);
+          if (!answer.text) {
+            return none({ text: 'ChatErrorService' });
+          }
           return {
+            ...(answer.status === 'error' ? { status: 'error' } : {}),
             content: answer.text,
             role: 'assistant',
             thread_id: threadId,

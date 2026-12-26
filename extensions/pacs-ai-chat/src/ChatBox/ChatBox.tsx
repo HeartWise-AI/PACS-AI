@@ -8,6 +8,7 @@ import { CHAT_TURN_IN_PROGRESS, useChatBox } from './hooks/useChatBox';
 import type { RestoredChat } from './hooks/useChatBox';
 import { turnErrorText } from './hooks/useChatTurn';
 import type { SendMessageResponse, UnansweredTurn } from './utils/chatAnswer';
+import { answerTo } from './utils/chatHistory';
 import { useSeriesSelection } from './hooks/useSeriesSelection';
 import { useDraggable } from './hooks/useDraggable';
 import { useResizable } from './hooks/useResizable';
@@ -134,7 +135,22 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   // tab has stays under it: reports, and messages that were not sent.
   const handleOtherTab = useCallback(
     (chat: RestoredChat) => {
-      const stored = new Set(chat.messages.map(message => message.text.trim()));
+      // The questions stored since: one asked before may have had the same words.
+      const shown = new Set(
+        messagesRef.current.flatMap(({ id, backendMessageId, stoppedQuestionId }) => [
+          id,
+          backendMessageId,
+          stoppedQuestionId,
+        ])
+      );
+      const stored = new Set(
+        chat.messages
+          .filter(
+            ({ id, sender }) =>
+              sender === 'user' && !shown.has(id) && !shown.has(answerTo(chat.messages, id)?.id)
+          )
+          .map(message => message.text.trim())
+      );
       const local = messagesRef.current.filter((message, i, all) => {
         const failed = message.sender === 'user' ? all[i + 1] : message;
         const question = message.sender === 'user' ? message : all[i - 1];
@@ -186,8 +202,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         : answerMessage(end, threadId, question?.text ?? '');
       const at = messagesRef.current.findIndex(shown => shown.id === question?.id);
       const next = at < 0 ? undefined : messagesRef.current[at + 1];
-      // The stored chat may say itself that the turn was stopped.
-      const shown = isShown(message) ?? (end.noAnswer && next?.stopped ? next : undefined);
+      // The stored chat may say itself that the turn was stopped or failed.
+      const said = !!end.noAnswer && (next?.stopped || next?.status === 'error');
+      const shown = isShown(message) ?? (said ? next : undefined);
       if (shown) {
         setLateAnswerId(shown.id); // it came with the stored chat
       } else if (question) {
@@ -508,9 +525,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       ? isInterrupted(lateAnswer.text)
         ? lateAnswer.text
         : t('AnswerStopped')
-      : lateAnswer.backendMessageId
+      : lateAnswer.backendMessageId && lateAnswer.status !== 'error'
         ? t('AnswerArrived')
-        : lateAnswer.text);
+        : lateAnswer.text || t('ChatErrorService'));
   const notice = chat.turnNotice ? t(chat.turnNotice) : undefined;
   const elsewhere = chat.runningElsewhere ? t('OtherQuestionRunning') : undefined;
   const announcement = noAnswer ? noAnswer.text : (notice ?? elsewhere ?? cameLate ?? '');
