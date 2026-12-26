@@ -1,3 +1,4 @@
+import { knownErrorKey, skipReasonKey } from '@pacs-ai/extension-core/src/utils/runEndReason';
 import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
 import type { Translate } from './keyResults';
 import type {
@@ -245,38 +246,6 @@ export function launchedBySummary(
   };
 }
 
-// What the errors of api-pacs, study-service and the model containers say to a reader; the first
-// that matches counts. An error can hold paths, addresses, identifiers or a stack trace, so its own
-// text is never shown: any other error says only that the run failed.
-const KNOWN_ERRORS: readonly [RegExp, string][] = [
-  [/^cancelled by user\.?$/i, 'It was cancelled'],
-  [/\bout of memory\b/i, 'The model ran out of memory'],
-  [/\bPAYLOAD_TOO_LARGE\b/, 'The exam is too large for the model'],
-  [
-    /\bNO_VALID_DICOM\b|\bno valid DICOM files\b|\bunreadable video\b|\bno multi-frame XA videos\b|\bno video could be extracted\b/i,
-    'The exam has no video or image that the model can read',
-  ],
-  [/\bdoes not support modality\b/i, 'The model does not support this input'],
-  [/\bDICOM fetch failed\b/i, 'The images of the exam could not be read'],
-  [
-    /\bstudy was not sent to the model\b|\bstudy-service dispatch failed\b/i,
-    'The exam was not sent to the model',
-  ],
-  [
-    /\bMODEL_RESTARTING\b|\bMODELS_NOT_INITIALIZED\b|\bMODEL_LOAD_ERROR\b|\bmodels not initialized\b|\bmodel could not be loaded\b|\binference process is restarting\b|\badmission timed out\b|\b(?:container|gateway) returned HTTP 50[234]\b|\bmodel '[^']*' is not configured\b|\bnever picked up by a worker\b|\bretry never started\b/i,
-    'The model was not available',
-  ],
-  [
-    /\bexceeded the configured soft time limit\b|\bwithin the time limit\b|\btimed out\b/i,
-    'It took too long',
-  ],
-];
-
-function knownError(message: string | null, t: Translate): string | null {
-  const known = message && KNOWN_ERRORS.find(([pattern]) => pattern.test(message.trim()));
-  return known ? t(known[1]) : null;
-}
-
 export function failureReason(execution: PredictionExecution, t: Translate): string | null {
   const parts: string[] = [];
   if (execution.skipReason) {
@@ -285,35 +254,17 @@ export function failureReason(execution: PredictionExecution, t: Translate): str
       parts.push(label);
     }
   }
-  const error = knownError(execution.errorMessage, t);
+  const error = knownErrorKey(execution.errorMessage);
   if (error && execution.state !== 'completed') {
-    parts.push(error);
+    parts.push(t(error));
   }
   return parts.length ? parts.join(' — ') : null;
 }
 
 /** Null for a code this page does not know. */
 export function skipReasonLabel(code: string, t: Translate): string | null {
-  switch (code) {
-    case 'NO_USABLE_DICOM':
-      return t('No usable images in the exam');
-    case 'UNSUPPORTED_MODALITY':
-      return t('The exam modality is not supported by this model');
-    case 'REQUIRED_SERIES_MISSING':
-      return t('The images this model needs are missing');
-    case 'MODEL_NOT_APPLICABLE':
-      return t('The model does not apply to this exam');
-    case 'PREREQUISITE_NOT_MET':
-      return t('A prerequisite of this model was not met');
-    case 'MODEL_DISABLED':
-      return t('The model is disabled');
-    case 'EXPIRED_NEVER_RAN':
-      return t('Closed automatically because it did not complete in time');
-    case 'INPUT_QC_FAILED':
-      return t('The image quality is not sufficient for this model');
-    default:
-      return null;
-  }
+  const key = skipReasonKey(code);
+  return key && t(key);
 }
 
 /** What the key result column says when a run has no result. */

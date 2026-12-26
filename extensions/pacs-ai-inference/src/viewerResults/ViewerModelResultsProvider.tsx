@@ -62,7 +62,6 @@ import { getCachedUserAccess } from '@pacs-ai/extension-core/src/access/userAcce
 import { Permission } from '@pacs-ai/extension-core/src/access/permissions';
 import ViewerModelResultDrawer from './ViewerModelResultDrawer';
 import { patientSexFromDisplaySets } from './patientSex';
-import { isModelNotConfiguredReason } from './viewerResultsModel';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
 import ViewerModelResultReadyNotice from './ViewerModelResultReadyNotice';
 import { ViewerRunningJobsIndicator } from '../runningJobs/ViewerRunningJobsIndicator';
@@ -105,7 +104,7 @@ export type ViewerRunOrigin = 'viewer-request' | 'upload-autorun' | 'wake-run';
 export type ForegroundRunOutcome =
   | { status: 'fallback' }
   | { status: 'completed'; result: ViewerModelResult }
-  // The run ended without a result; `reason` is the backend's explanation.
+  // The run ended without a result; `reason` is a key of the AiPredictions locale.
   | { status: 'failed'; failure: PendingRunFailure; reason: string | null }
   | { status: 'timedOut' }
   | { status: 'dismissed' };
@@ -734,7 +733,7 @@ export function ViewerModelResultsProvider({
       const completed = new Map<PendingViewerModelRun, ViewerModelResult>();
       const failed = new Map<
         PendingViewerModelRun,
-        { failure: PendingRunFailure; reason: string | null }
+        { failure: PendingRunFailure; reason: string | null; notConfigured?: boolean }
       >();
       const timedOut: PendingViewerModelRun[] = [];
       const stillPending = pending.filter(run => {
@@ -773,7 +772,11 @@ export function ViewerModelResultsProvider({
         }
         // A cancellation awaiting its answer settles the run itself.
         if (end && end.kind !== 'completed' && !cancellingRunsRef.current.has(run)) {
-          failed.set(run, { failure: end.kind, reason: end.reason });
+          failed.set(run, {
+            failure: end.kind,
+            reason: end.reason,
+            notConfigured: end.notConfigured,
+          });
           return false;
         }
         if (now - run.requestedAt > maxPendingMs) {
@@ -833,7 +836,7 @@ export function ViewerModelResultsProvider({
           ...ready,
         ]);
       }
-      failed.forEach(({ failure, reason }, run) => {
+      failed.forEach(({ failure, reason, notConfigured }, run) => {
         if (cancelledRunsRef.current.has(run)) {
           return;
         }
@@ -842,7 +845,7 @@ export function ViewerModelResultsProvider({
         const messageKey =
           failure === 'cancelled'
             ? 'ViewerRunEndedCancelled'
-            : failure !== 'skipped' && isModelNotConfiguredReason(reason)
+            : notConfigured
               ? 'ViewerRunEndedNotConfigured'
               : failure === 'skipped'
                 ? reason
@@ -852,7 +855,10 @@ export function ViewerModelResultsProvider({
                   ? 'ViewerRunEndedFailedReason'
                   : 'ViewerRunEndedFailed';
         alert(
-          t(messageKey, { modelName: run.modelName, reason }),
+          t(messageKey, {
+            modelName: run.modelName,
+            reason: reason && t(`AiPredictions:${reason}`, { defaultValue: reason }),
+          }),
           failure === 'cancelled' ? 'info' : 'error'
         );
       });

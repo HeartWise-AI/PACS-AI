@@ -389,20 +389,43 @@ describe('a viewer rerun that is not the best run', () => {
         skipReasonCode: 'NO_USABLE_DICOM',
         skipReasonMessage: 'No diagnostic left/right coronary contrast videos were identified',
       },
-      'ViewerRunEndedSkippedReason:DeepCORO-JEPA:No diagnostic left/right coronary contrast videos were identified',
+      'ViewerRunEndedSkippedReason:DeepCORO-JEPA:AiPredictions:No usable images in the exam',
       'error',
-      'No diagnostic left/right coronary contrast videos were identified',
+      'No usable images in the exam',
     ],
     [
       'failed',
       {
         executionId: 'execution-viewer',
         status: 'failed',
-        errorMessage: 'model container crashed',
+        errorMessage: 'CUDA out of memory for study 1.2.3.4.5 at /app/run.py',
       },
-      'ViewerRunEndedFailedReason:DeepCORO-JEPA:model container crashed',
+      'ViewerRunEndedFailedReason:DeepCORO-JEPA:AiPredictions:The model ran out of memory',
       'error',
-      'model container crashed',
+      'The model ran out of memory',
+    ],
+    [
+      'failed',
+      {
+        executionId: 'execution-viewer',
+        status: 'failed',
+        errorMessage: 'File "/app/run.py" patient_MRN00000 http://model.invalid:8000 1.2.3.4.5',
+      },
+      'ViewerRunEndedFailed:DeepCORO-JEPA',
+      'error',
+      null,
+    ],
+    [
+      'failed',
+      {
+        executionId: 'execution-viewer',
+        status: 'failed',
+        errorMessage:
+          'study-service dispatch failed with status 422: {"detail":"Model X is not configured"}',
+      },
+      'ViewerRunEndedNotConfigured:DeepCORO-JEPA:AiPredictions:The exam was not sent to the model',
+      'error',
+      'The exam was not sent to the model',
     ],
     [
       'cancelled',
