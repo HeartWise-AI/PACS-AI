@@ -13,11 +13,19 @@ import {
   readDeepCoroSyntaxCall,
   readDeepCoroSyntaxFlag,
 } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/deepCoroSyntaxContract';
+import {
+  clipGenericReading,
+  type CoronaryReading,
+  type CoronarySegmentReading,
+  jepaReading,
+} from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/coronaryReading';
+import { viewerLocale } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 export type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 export type KeyResultModel =
   | 'jepa'
+  | 'clip-generic'
   | 'syntax'
   | 'cto'
   | 'mace'
@@ -27,6 +35,7 @@ export type KeyResultModel =
 
 const MODEL_KEYS: Record<string, KeyResultModel> = {
   deepcorojepa: 'jepa',
+  deepcoroclipgeneric: 'clip-generic',
   deepcorosyntax: 'syntax',
   deepcorocto: 'cto',
   deepcoromace: 'mace',
@@ -87,11 +96,98 @@ function listed(items: string[], t: Translate): string {
     : shown;
 }
 
-function summarizeJepa(result: Record<string, unknown>, t: Translate): string | null {
+/** What the page adds to segments shown below their severe limit; without a % it is all it says. */
+function flagWords(segments: CoronarySegmentReading[], language: 'en' | 'fr'): string {
+  const masculine = ['left_main', 'bx'].includes(segments[0].segment);
+  const flag =
+    language === 'en'
+      ? 'flagged by the model, to verify'
+      : `${segments.length > 1 ? 'signalées' : masculine ? 'signalé' : 'signalée'} par le modèle, à vérifier`;
+  return segments.every(({ percent }) => percent === null) ? flag : `(${flag})`;
+}
+
+/**
+ * The severe and the flagged segments in the words of the model's report page: "Mid LAD severe ~80% ·
+ * D2 moderate ~65% (flagged by the model, to verify)".
+ */
+function summarizeCoronaries(
+  { segments, notImaged }: CoronaryReading,
+  t: Translate,
+  language: string,
+  none: string
+): string {
+  const key = language.toLowerCase().startsWith('fr') ? 'fr' : 'en';
+  // The highest % first: only the first few are listed.
+  const named = segments
+    .filter(segment => segment.flagged && segment.words)
+    .sort((a, b) => (b.percent ?? -1) - (a.percent ?? -1));
+  const list = (items: typeof named) =>
+    listed(
+      items.map(({ words }) => words![key]),
+      t
+    );
+  const severe = named.filter(segment => segment.severe);
+  const below = named.filter(segment => !segment.severe);
+  const parts: string[] = [];
+  if (severe.length) {
+    parts.push(list(severe));
+  }
+  if (below.length) {
+    parts.push(below[0].toVerify ? `${list(below)} ${flagWords(below, key)}` : list(below));
+  }
+  if (!parts.length) {
+    parts.push(t(none));
+  }
+  if (notImaged.length) {
+    parts.push(
+      t('Not imaged {{vessels}}', { vessels: notImaged.map(name => name[key]).join(', ') })
+    );
+  }
+  const text = parts.join(' · ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** What two runs of a coronary model are compared by: the exact % and flags, not their words. */
+function coronaryFindings({ segments, notImaged }: CoronaryReading): string {
+  return JSON.stringify([
+    segments.filter(({ flagged }) => flagged).map(({ segment, percent }) => [segment, percent]),
+    notImaged.map(({ en }) => en),
+  ]);
+}
+
+function coronaryReading(model: KeyResultModel | null, result: unknown): CoronaryReading | null {
+  return model === 'jepa'
+    ? jepaReading(result)
+    : model === 'clip-generic'
+      ? clipGenericReading(result)
+      : null;
+}
+
+function summarizeClipGeneric(
+  result: Record<string, unknown>,
+  t: Translate,
+  _modelVersion: string | null,
+  language: string
+): string | null {
+  const reading = clipGenericReading(result);
+  return reading && summarizeCoronaries(reading, t, language, 'No stenosis flagged');
+}
+
+function summarizeJepa(
+  result: Record<string, unknown>,
+  t: Translate,
+  _modelVersion: string | null,
+  language: string
+): string | null {
   const segments = predictions(result).segments;
   if (!isRecord(segments)) {
     return null;
   }
+  if (Object.values(segments).some(data => isRecord(data) && 'display_state' in data)) {
+    const reading = jepaReading(result);
+    return reading && summarizeCoronaries(reading, t, language, 'No significant stenosis');
+  }
+  // Before 2.2.3 the result has no display states: the model's own flags, as stored.
   const significant: string[] = [];
   const occluded: string[] = [];
   let assessed = 0;
@@ -259,9 +355,15 @@ function summarizePanEcho(result: Record<string, unknown>, t: Translate): string
 
 const SUMMARIZERS: Record<
   KeyResultModel,
-  (result: Record<string, unknown>, t: Translate, modelVersion: string | null) => string | null
+  (
+    result: Record<string, unknown>,
+    t: Translate,
+    modelVersion: string | null,
+    language: string
+  ) => string | null
 > = {
   jepa: summarizeJepa,
+  'clip-generic': summarizeClipGeneric,
   syntax: summarizeSyntax,
   cto: summarizeCto,
   mace: summarizeMace,
@@ -278,14 +380,15 @@ export function summarizeKeyResult(
   modelName: string,
   result: unknown,
   t: Translate,
-  modelVersion: string | null = null
+  modelVersion: string | null = null,
+  language: string = viewerLocale()
 ): string | null {
   const model = keyResultModel(modelName);
   if (!model || !isRecord(result)) {
     return null;
   }
   try {
-    const summary = SUMMARIZERS[model](result, t, modelVersion);
+    const summary = SUMMARIZERS[model](result, t, modelVersion, language);
     return summary && summary.trim() ? summary.trim() : null;
   } catch (error: unknown) {
     return null;
@@ -303,8 +406,9 @@ export type KeyResultDifference = 'result' | 'screening-call';
 /**
  * What to say of a run beside the previous one; null when there is nothing to say. The score of
  * DeepCORO-SYNTAX 6.2.x is on another scale than the ones before, so the same exam gives another
- * number: across that change only the model's flag is compared. A result that is not shown is
- * compared with nothing.
+ * number: across that change only the model's flag is compared. The coronary models are compared by
+ * the exact % of what they flag, since each version words the same % in its own way. A result that
+ * is not shown is compared with nothing.
  */
 export function compareKeyResults(
   modelName: string,
@@ -323,6 +427,16 @@ export function compareKeyResults(
     if (isScaled(latest) !== isScaled(previous)) {
       return flag === previousFlag ? null : 'screening-call';
     }
+  }
+  const model = keyResultModel(modelName);
+  const reading = coronaryReading(model, latest.result);
+  const previousReading = coronaryReading(model, previous.result);
+  if (reading || previousReading) {
+    return reading &&
+      previousReading &&
+      coronaryFindings(reading) !== coronaryFindings(previousReading)
+      ? 'result'
+      : null;
   }
   const [text, previousText] = [latest, previous].map(({ result, modelVersion }) =>
     summarizeKeyResult(modelName, result, t, modelVersion)

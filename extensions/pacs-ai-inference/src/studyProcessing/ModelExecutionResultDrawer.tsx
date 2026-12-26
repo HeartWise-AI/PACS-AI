@@ -6,6 +6,7 @@ import {
   getModelExecutionResultFailurePresentation,
   isEmptyModelExecutionResult,
 } from './modelExecutionResultPresentation';
+import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 export interface ModelExecutionResultDrawerProps {
   state: ModelExecutionResultQueryState;
@@ -124,7 +125,7 @@ export function ModelExecutionResultDrawer({
             >
               <span className="font-semibold text-white">{selection.modelName}</span>
               {selection.modelVersion && ` · v${selection.modelVersion}`}
-              {completedAt && ` · ${new Date(completedAt).toLocaleString()}`}
+              {completedAt && ` · ${formatViewerDate(completedAt)}`}
             </p>
           </div>
           <button

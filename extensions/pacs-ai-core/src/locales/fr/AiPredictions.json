@@ -91,6 +91,8 @@
   "No result. It never ran": "Aucun résultat. Jamais exécuté.",
   "No result. {{reason}}": "Aucun résultat. {{reason}}",
   "No significant stenosis": "Aucune sténose significative",
+  "No stenosis flagged": "Aucune sténose signalée",
+  "Not imaged {{vessels}}": "Non imagé : {{vessels}}",
   "No usable images in the exam": "Aucune image utilisable dans l’examen",
   "No value changed.": "Aucune valeur n’a changé.",
   "Occlusion {{segments}}": "Occlusion : {{segments}}",

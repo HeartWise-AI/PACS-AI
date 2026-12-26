@@ -35,6 +35,152 @@ describe('key results', () => {
     ).toBe('No significant stenosis');
   });
 
+  // The display fields of an invented DeepCORO-JEPA result, as the container stores them.
+  const jepa = (segments: Record<string, [number, string, string?]>, rules = 'fr8', more = {}) => ({
+    predictions: {
+      final_reading: { rules },
+      segments: Object.fromEntries(
+        Object.entries(segments).map(([name, [display_pct, display_state, display_category]]) => [
+          name,
+          {
+            display_pct,
+            display_state,
+            display_category: display_category ?? 'intermediate',
+            significant: display_state !== 'not_flagged',
+          },
+        ])
+      ),
+      ...more,
+    },
+  });
+  const CLIP_NAMES = [
+    'Proximal RCA',
+    'Mid RCA',
+    'Distal RCA',
+    'Posterior Descending Artery',
+    'Posterolateral Branch',
+    'Left Main Branch',
+    'Proximal LAD',
+    'Mid LAD',
+    'Distal LAD',
+    'D1 Branch',
+    'D2 Branch',
+    'Proximal LCX',
+    'Mid LCX',
+    'Distal LCX',
+    'OM1 (Obtuse Marginal 1)',
+    'OM2 (Obtuse Marginal 2)',
+    'Branch Vessel',
+  ];
+  const clip = (flagged: Record<string, number>) => ({
+    final_reading: { rules: 'fr8' },
+    predictions: Object.fromEntries(
+      CLIP_NAMES.map(name => [
+        name,
+        {
+          regression: flagged[name] ?? 0.6,
+          diagnosis_stenosis: name in flagged ? 'blocked' : 'normal',
+        },
+      ])
+    ),
+  });
+  const inFrench = (model: string, result: unknown) =>
+    summarizeKeyResult(model, result, tFrench, null, 'fr');
+  const inEnglish = (model: string, result: unknown) =>
+    summarizeKeyResult(model, result, t, null, 'en-US');
+
+  test('DeepCORO-JEPA reads as its report page: a flagged D2 of 67% is moderate, to verify', () => {
+    // Invented values. 67% is flagged but below the severe limit: never "significant" nor ~70%.
+    const result = jepa({
+      mid_lad: [82, 'severe', 'severe'],
+      dist_lad: [28, 'possible', 'mild'],
+      D2: [67, 'possible'],
+      om1: [68, 'not_flagged'],
+    });
+    expect(inFrench('DeepCORO-JEPA', result)).toBe(
+      'IVA moyenne sévère ~80 % · D2 modérée ~65 %, IVA distale légère ~25 % (signalées par le modèle, à vérifier)'
+    );
+    expect(inEnglish('DeepCORO-JEPA', result)).toBe(
+      'Mid LAD severe ~80% · D2 moderate ~65%, dist LAD mild ~25% (flagged by the model, to verify)'
+    );
+    expect(inFrench('DeepCORO-JEPA', jepa({ D2: [66, 'possible'] }))).toBe(
+      'D2 modérée ~65 % (signalée par le modèle, à vérifier)'
+    );
+    expect(inFrench('DeepCORO-JEPA', jepa({ left_main: [20, 'possible'] }))).toBe(
+      'Tronc commun léger ~20 % (signalé par le modèle, à vérifier)'
+    );
+  });
+
+  test('a result of earlier rules keeps the words of its page', () => {
+    expect(inFrench('DeepCORO-JEPA', jepa({ D2: [66, 'possible'] }, 'fr3'))).toBe(
+      'D2 modérée à sévère ~70 %'
+    );
+    // What is severe comes first, whatever the rules: it is never only one of "and 2 more".
+    const many = jepa(
+      {
+        prox_lad: [40, 'possible'],
+        mid_lad: [50, 'possible'],
+        dist_lad: [20, 'possible'],
+        D1: [60, 'possible'],
+        dist_rca: [100, 'severe', 'occluded'],
+      },
+      'fr3'
+    );
+    expect(inFrench('DeepCORO-JEPA', many)).toBe(
+      'CD distale occluse · D1 modérée à sévère ~60 %, IVA moyenne modérée à sévère ~50 %, IVA proximale modérée à sévère ~40 % et 1 autres'
+    );
+  });
+
+  test('nothing flagged, arteries that were not imaged, and more segments than fit', () => {
+    expect(inFrench('DeepCORO-JEPA', jepa({ D2: [66, 'not_flagged'] }))).toBe(
+      'Aucune sténose significative'
+    );
+    const oneSide = jepa({ mid_rca: [80, 'severe'] });
+    Object.assign(oneSide.predictions.segments, {
+      mid_lad: { assessed: false },
+      mid_lcx: { assessed: false },
+    });
+    expect(inFrench('DeepCORO-JEPA', oneSide)).toBe(
+      'CD moyenne sévère ~80 % · Non imagé : IVA, Cx'
+    );
+    expect(
+      inEnglish(
+        'DeepCORO-JEPA',
+        jepa({
+          prox_lad: [80, 'severe'],
+          mid_lad: [80, 'severe'],
+          D1: [80, 'severe'],
+          D2: [80, 'severe'],
+        })
+      )
+    ).toBe('Prox LAD severe ~80%, mid LAD severe ~80%, D1 severe ~80% and 1 more');
+  });
+
+  test('DeepCoro CLIP generic has a key result, in the words of its page', () => {
+    const result = clip({ 'Mid RCA': 69.96, 'Mid LAD': 61, 'D2 Branch': 0.1, 'D1 Branch': 40 });
+    expect(inFrench('DeepCoro_CLIP_generic', result)).toBe(
+      'CD moyenne sévère ~70 % · IVA moyenne modérée ~60 %, D1, D2 (signalées par le modèle, à vérifier)'
+    );
+    expect(inFrench('DeepCoro_CLIP_generic', clip({ 'D2 Branch': 0.1 }))).toBe(
+      'D2 signalée par le modèle, à vérifier'
+    );
+    expect(inFrench('DeepCoro_CLIP_generic', clip({}))).toBe('Aucune sténose signalée');
+    expect(inFrench('DeepCoro_CLIP_generic', { predictions: {} })).toBeNull();
+  });
+
+  test('two versions that word the same reading differently do not differ', () => {
+    const stored = (result: unknown) => ({ result, modelVersion: null });
+    const compare = (a: unknown, b: unknown) =>
+      compareKeyResults('DeepCORO-JEPA', stored(a), stored(b), t);
+    expect(
+      compare(jepa({ D2: [66, 'possible'] }), jepa({ D2: [66, 'possible'] }, 'fr3'))
+    ).toBeNull();
+    expect(compare(jepa({ D2: [66, 'possible'] }), jepa({ D2: [68, 'possible'] }))).toBe('result');
+    expect(compare(jepa({ D2: [66, 'possible'] }), jepa({ D2: [66, 'not_flagged'] }))).toBe(
+      'result'
+    );
+  });
+
   test('scores and calls of the other main models', () => {
     expect(
       summarizeKeyResult(

@@ -1,3 +1,4 @@
+import i18n from 'i18next';
 import {
   describeResultRun,
   findPendingRunEnd,
@@ -327,6 +328,13 @@ describe('describeResultRun', () => {
     expect(formatRunDateTime('2026-11-26T14:16:15Z')).toBe(expected);
     expect(formatRunDateTime(null)).toBe('');
     expect(formatRunDateTime('not a date')).toBe('');
+  });
+
+  test('writes the date of a run in the language of the viewer, not of the browser', () => {
+    const { language } = i18n;
+    i18n.language = 'fr';
+    expect(formatRunDateTime('2026-12-25T17:54:11')).toBe('25 déc. 2026, 17:54');
+    i18n.language = language;
   });
 });
 

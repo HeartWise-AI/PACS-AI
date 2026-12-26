@@ -11,6 +11,7 @@ import ecsRepository from '@pacs-ai/extension-core/src/api/ecsRepository';
 import { Error } from '@pacs-ai/extension-core/src/api/dto';
 import { AlertContext } from '../../alerts';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
+import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 /** Keep raw event fields, including run origin, visible in the audit record. */
 export function formatLogCell(value: unknown): React.ReactNode {
@@ -133,7 +134,7 @@ const KibanaLogsPage = () => {
           if (row && typeof row.timestamp === 'number') {
             return {
               ...row,
-              timestamp: new Date(row.timestamp * 1000).toLocaleString(undefined, {
+              timestamp: formatViewerDate(row.timestamp * 1000, {
                 year: 'numeric',
                 month: 'short',
                 day: 'numeric',

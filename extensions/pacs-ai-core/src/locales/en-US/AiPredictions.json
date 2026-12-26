@@ -91,6 +91,8 @@
   "No result. It never ran": "No result. It never ran.",
   "No result. {{reason}}": "No result. {{reason}}",
   "No significant stenosis": "No significant stenosis",
+  "No stenosis flagged": "No stenosis flagged",
+  "Not imaged {{vessels}}": "Not imaged: {{vessels}}",
   "No usable images in the exam": "No usable images in the exam",
   "No value changed.": "No value changed.",
   "Occlusion {{segments}}": "Occlusion: {{segments}}",

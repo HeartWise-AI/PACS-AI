@@ -100,6 +100,7 @@ import UploadStudiesButton from './uploads/UploadStudiesButton';
 import { useStudyUploads } from './uploads/useStudyUploads';
 import { fetchUploadedStudyRows } from './uploads/uploadedStudyRows';
 import { uploadChipLabel } from './uploads/uploadsModel';
+import { formatViewerDate, viewerMonthNames } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 function WorkList() {
   const { t } = useTranslation('StudyList');
@@ -1026,8 +1027,7 @@ function WorkList() {
 
     const date = new Date(year, month, day);
 
-    const options = { year: 'numeric', month: 'short', day: 'numeric' };
-    return new Intl.DateTimeFormat('en-US', options).format(date);
+    return formatViewerDate(date, { year: 'numeric', month: 'short', day: 'numeric' });
   }
 
   const selectCustomStyles = {
@@ -1168,7 +1168,7 @@ function WorkList() {
           value={month.month()}
           onChange={e => onMonthSelect(month, e.target.value)}
         >
-          {moment.months().map((label, index) => (
+          {viewerMonthNames().map((label, index) => (
             <option
               key={index}
               value={index}

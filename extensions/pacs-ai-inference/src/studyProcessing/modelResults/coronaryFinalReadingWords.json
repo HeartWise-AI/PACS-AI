@@ -1,0 +1,941 @@
+{
+  "_comment": "How final_reading.py (cardio-agent study-service, the same file as in DeepCORO-JEPA 2.2.13 and DeepCoro CLIP generic 1.2.3) words one displayed segment. Key: segment:display_state:rules, or segment:display_state:rules:below_severe for a segment DeepCoro CLIP generic draws. A row holds from its first % to that of the next row: [first %, line EN, line FR]. Row \"null\": no usable %. Invented percentages.",
+  "left_main:severe:fr3": [
+    [0, "left main significant ~10%", "tronc commun significatif ~10 %"],
+    [15, "left main significant ~20%", "tronc commun significatif ~20 %"],
+    [25, "left main significant ~30%", "tronc commun significatif ~30 %"],
+    [35, "left main significant ~40%", "tronc commun significatif ~40 %"],
+    [45, "left main significant ~50%", "tronc commun significatif ~50 %"],
+    [55, "left main significant ~60%", "tronc commun significatif ~60 %"],
+    [65, "left main significant ~70%", "tronc commun significatif ~70 %"],
+    [70, "left main severe ~70%", "tronc commun sévère ~70 %"],
+    [75, "left main severe ~80%", "tronc commun sévère ~80 %"],
+    [85, "left main severe ~90%", "tronc commun sévère ~90 %"],
+    [90, "left main critical ~90%", "tronc commun critique ~90 %"],
+    [100, "left main occluded", "tronc commun occlus"]
+  ],
+  "left_main:severe:fr3:below_severe": [
+    [0, "left main significant ~10%", "tronc commun significatif ~10 %"],
+    [15, "left main significant ~20%", "tronc commun significatif ~20 %"],
+    [25, "left main significant ~30%", "tronc commun significatif ~30 %"],
+    [35, "left main significant ~40%", "tronc commun significatif ~40 %"],
+    [45, "left main significant ~50%", "tronc commun significatif ~50 %"],
+    [55, "left main significant ~60%", "tronc commun significatif ~60 %"],
+    [65, "left main significant ~70%", "tronc commun significatif ~70 %"],
+    [70, "left main severe ~70%", "tronc commun sévère ~70 %"],
+    [75, "left main severe ~80%", "tronc commun sévère ~80 %"],
+    [85, "left main severe ~90%", "tronc commun sévère ~90 %"],
+    [90, "left main critical ~90%", "tronc commun critique ~90 %"]
+  ],
+  "left_main:possible:fr3": [
+    [null, "left main possible significant lesion", "tronc commun lésion significative possible"],
+    [0, "left main mild to moderate ~10%", "tronc commun léger à modéré ~10 %"],
+    [15, "left main mild to moderate ~20%", "tronc commun léger à modéré ~20 %"],
+    [25, "left main mild to moderate ~30%", "tronc commun léger à modéré ~30 %"],
+    [30, "left main moderate to severe ~30%", "tronc commun modéré à sévère ~30 %"],
+    [35, "left main moderate to severe ~40%", "tronc commun modéré à sévère ~40 %"],
+    [45, "left main moderate to severe ~50%", "tronc commun modéré à sévère ~50 %"],
+    [55, "left main moderate to severe ~60%", "tronc commun modéré à sévère ~60 %"],
+    [65, "left main moderate to severe ~70%", "tronc commun modéré à sévère ~70 %"],
+    [75, "left main moderate to severe ~80%", "tronc commun modéré à sévère ~80 %"],
+    [85, "left main moderate to severe ~90%", "tronc commun modéré à sévère ~90 %"]
+  ],
+  "left_main:possible:fr3:below_severe": [
+    [null, "left main possible significant lesion", "tronc commun lésion significative possible"],
+    [0, "left main mild to moderate ~10%", "tronc commun léger à modéré ~10 %"],
+    [15, "left main mild to moderate ~20%", "tronc commun léger à modéré ~20 %"],
+    [25, "left main mild to moderate ~30%", "tronc commun léger à modéré ~30 %"],
+    [30, "left main moderate to severe ~30%", "tronc commun modéré à sévère ~30 %"],
+    [35, "left main moderate to severe ~40%", "tronc commun modéré à sévère ~40 %"],
+    [45, "left main moderate to severe ~50%", "tronc commun modéré à sévère ~50 %"],
+    [55, "left main moderate to severe ~60%", "tronc commun modéré à sévère ~60 %"],
+    [65, "left main moderate to severe ~65%", "tronc commun modéré à sévère ~65 %"]
+  ],
+  "left_main:not_flagged:fr3": [
+    [null, "no stenosis flagged", "aucune sténose signalée"],
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "left main moderate ~30%", "tronc commun modéré ~30 %"],
+    [35, "left main moderate ~40%", "tronc commun modéré ~40 %"],
+    [45, "left main moderate ~50%", "tronc commun modéré ~50 %"],
+    [50, "left main intermediate ~50%", "tronc commun intermédiaire ~50 %"],
+    [55, "left main intermediate ~60%", "tronc commun intermédiaire ~60 %"],
+    [65, "left main intermediate ~70%", "tronc commun intermédiaire ~70 %"],
+    [75, "left main intermediate ~80%", "tronc commun intermédiaire ~80 %"],
+    [85, "left main intermediate ~90%", "tronc commun intermédiaire ~90 %"]
+  ],
+  "left_main:not_flagged:fr3:below_severe": [
+    [null, "no stenosis flagged", "aucune sténose signalée"],
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "left main moderate ~30%", "tronc commun modéré ~30 %"],
+    [35, "left main moderate ~40%", "tronc commun modéré ~40 %"],
+    [45, "left main moderate ~50%", "tronc commun modéré ~50 %"],
+    [50, "left main intermediate ~50%", "tronc commun intermédiaire ~50 %"],
+    [55, "left main intermediate ~60%", "tronc commun intermédiaire ~60 %"],
+    [65, "left main intermediate ~65%", "tronc commun intermédiaire ~65 %"]
+  ],
+  "mid_lad:severe:fr3": [
+    [0, "mid LAD severe ~10%", "IVA moyenne sévère ~10 %"],
+    [15, "mid LAD severe ~20%", "IVA moyenne sévère ~20 %"],
+    [25, "mid LAD severe ~30%", "IVA moyenne sévère ~30 %"],
+    [35, "mid LAD severe ~40%", "IVA moyenne sévère ~40 %"],
+    [45, "mid LAD severe ~50%", "IVA moyenne sévère ~50 %"],
+    [55, "mid LAD severe ~60%", "IVA moyenne sévère ~60 %"],
+    [65, "mid LAD severe ~70%", "IVA moyenne sévère ~70 %"],
+    [75, "mid LAD severe ~80%", "IVA moyenne sévère ~80 %"],
+    [85, "mid LAD severe ~90%", "IVA moyenne sévère ~90 %"],
+    [90, "mid LAD critical ~90%", "IVA moyenne critique ~90 %"],
+    [100, "mid LAD occluded", "IVA moyenne occluse"]
+  ],
+  "mid_lad:severe:fr3:below_severe": [
+    [0, "mid LAD severe ~10%", "IVA moyenne sévère ~10 %"],
+    [15, "mid LAD severe ~20%", "IVA moyenne sévère ~20 %"],
+    [25, "mid LAD severe ~30%", "IVA moyenne sévère ~30 %"],
+    [35, "mid LAD severe ~40%", "IVA moyenne sévère ~40 %"],
+    [45, "mid LAD severe ~50%", "IVA moyenne sévère ~50 %"],
+    [55, "mid LAD severe ~60%", "IVA moyenne sévère ~60 %"],
+    [65, "mid LAD severe ~70%", "IVA moyenne sévère ~70 %"],
+    [75, "mid LAD severe ~80%", "IVA moyenne sévère ~80 %"],
+    [85, "mid LAD severe ~90%", "IVA moyenne sévère ~90 %"],
+    [90, "mid LAD critical ~90%", "IVA moyenne critique ~90 %"]
+  ],
+  "mid_lad:possible:fr3": [
+    [null, "mid LAD possible significant lesion", "IVA moyenne lésion significative possible"],
+    [0, "mid LAD mild to moderate ~10%", "IVA moyenne légère à modérée ~10 %"],
+    [15, "mid LAD mild to moderate ~20%", "IVA moyenne légère à modérée ~20 %"],
+    [25, "mid LAD mild to moderate ~30%", "IVA moyenne légère à modérée ~30 %"],
+    [30, "mid LAD moderate to severe ~30%", "IVA moyenne modérée à sévère ~30 %"],
+    [35, "mid LAD moderate to severe ~40%", "IVA moyenne modérée à sévère ~40 %"],
+    [45, "mid LAD moderate to severe ~50%", "IVA moyenne modérée à sévère ~50 %"],
+    [55, "mid LAD moderate to severe ~60%", "IVA moyenne modérée à sévère ~60 %"],
+    [65, "mid LAD moderate to severe ~70%", "IVA moyenne modérée à sévère ~70 %"],
+    [75, "mid LAD moderate to severe ~80%", "IVA moyenne modérée à sévère ~80 %"],
+    [85, "mid LAD moderate to severe ~90%", "IVA moyenne modérée à sévère ~90 %"]
+  ],
+  "mid_lad:possible:fr3:below_severe": [
+    [null, "mid LAD possible significant lesion", "IVA moyenne lésion significative possible"],
+    [0, "mid LAD mild to moderate ~10%", "IVA moyenne légère à modérée ~10 %"],
+    [15, "mid LAD mild to moderate ~20%", "IVA moyenne légère à modérée ~20 %"],
+    [25, "mid LAD mild to moderate ~30%", "IVA moyenne légère à modérée ~30 %"],
+    [30, "mid LAD moderate to severe ~30%", "IVA moyenne modérée à sévère ~30 %"],
+    [35, "mid LAD moderate to severe ~40%", "IVA moyenne modérée à sévère ~40 %"],
+    [45, "mid LAD moderate to severe ~50%", "IVA moyenne modérée à sévère ~50 %"],
+    [55, "mid LAD moderate to severe ~60%", "IVA moyenne modérée à sévère ~60 %"],
+    [65, "mid LAD moderate to severe ~65%", "IVA moyenne modérée à sévère ~65 %"]
+  ],
+  "mid_lad:not_flagged:fr3": [
+    [null, "no stenosis flagged", "aucune sténose signalée"],
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "mid LAD moderate ~30%", "IVA moyenne modérée ~30 %"],
+    [35, "mid LAD moderate ~40%", "IVA moyenne modérée ~40 %"],
+    [45, "mid LAD moderate ~50%", "IVA moyenne modérée ~50 %"],
+    [50, "mid LAD intermediate ~50%", "IVA moyenne intermédiaire ~50 %"],
+    [55, "mid LAD intermediate ~60%", "IVA moyenne intermédiaire ~60 %"],
+    [65, "mid LAD intermediate ~70%", "IVA moyenne intermédiaire ~70 %"],
+    [75, "mid LAD intermediate ~80%", "IVA moyenne intermédiaire ~80 %"],
+    [85, "mid LAD intermediate ~90%", "IVA moyenne intermédiaire ~90 %"]
+  ],
+  "mid_lad:not_flagged:fr3:below_severe": [
+    [null, "no stenosis flagged", "aucune sténose signalée"],
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "mid LAD moderate ~30%", "IVA moyenne modérée ~30 %"],
+    [35, "mid LAD moderate ~40%", "IVA moyenne modérée ~40 %"],
+    [45, "mid LAD moderate ~50%", "IVA moyenne modérée ~50 %"],
+    [50, "mid LAD intermediate ~50%", "IVA moyenne intermédiaire ~50 %"],
+    [55, "mid LAD intermediate ~60%", "IVA moyenne intermédiaire ~60 %"],
+    [65, "mid LAD intermediate ~65%", "IVA moyenne intermédiaire ~65 %"]
+  ],
+  "D2:severe:fr3": [
+    [0, "D2 severe ~10%", "D2 sévère ~10 %"],
+    [15, "D2 severe ~20%", "D2 sévère ~20 %"],
+    [25, "D2 severe ~30%", "D2 sévère ~30 %"],
+    [35, "D2 severe ~40%", "D2 sévère ~40 %"],
+    [45, "D2 severe ~50%", "D2 sévère ~50 %"],
+    [55, "D2 severe ~60%", "D2 sévère ~60 %"],
+    [65, "D2 severe ~70%", "D2 sévère ~70 %"],
+    [75, "D2 severe ~80%", "D2 sévère ~80 %"],
+    [85, "D2 severe ~90%", "D2 sévère ~90 %"],
+    [90, "D2 critical ~90%", "D2 critique ~90 %"],
+    [100, "D2 occluded", "D2 occluse"]
+  ],
+  "D2:severe:fr3:below_severe": [
+    [0, "D2 severe ~10%", "D2 sévère ~10 %"],
+    [15, "D2 severe ~20%", "D2 sévère ~20 %"],
+    [25, "D2 severe ~30%", "D2 sévère ~30 %"],
+    [35, "D2 severe ~40%", "D2 sévère ~40 %"],
+    [45, "D2 severe ~50%", "D2 sévère ~50 %"],
+    [55, "D2 severe ~60%", "D2 sévère ~60 %"],
+    [65, "D2 severe ~70%", "D2 sévère ~70 %"],
+    [75, "D2 severe ~80%", "D2 sévère ~80 %"],
+    [85, "D2 severe ~90%", "D2 sévère ~90 %"],
+    [90, "D2 critical ~90%", "D2 critique ~90 %"]
+  ],
+  "D2:possible:fr3": [
+    [null, "D2 possible significant lesion", "D2 lésion significative possible"],
+    [0, "D2 mild to moderate ~10%", "D2 légère à modérée ~10 %"],
+    [15, "D2 mild to moderate ~20%", "D2 légère à modérée ~20 %"],
+    [25, "D2 mild to moderate ~30%", "D2 légère à modérée ~30 %"],
+    [30, "D2 moderate to severe ~30%", "D2 modérée à sévère ~30 %"],
+    [35, "D2 moderate to severe ~40%", "D2 modérée à sévère ~40 %"],
+    [45, "D2 moderate to severe ~50%", "D2 modérée à sévère ~50 %"],
+    [55, "D2 moderate to severe ~60%", "D2 modérée à sévère ~60 %"],
+    [65, "D2 moderate to severe ~70%", "D2 modérée à sévère ~70 %"],
+    [75, "D2 moderate to severe ~80%", "D2 modérée à sévère ~80 %"],
+    [85, "D2 moderate to severe ~90%", "D2 modérée à sévère ~90 %"]
+  ],
+  "D2:possible:fr3:below_severe": [
+    [null, "D2 possible significant lesion", "D2 lésion significative possible"],
+    [0, "D2 mild to moderate ~10%", "D2 légère à modérée ~10 %"],
+    [15, "D2 mild to moderate ~20%", "D2 légère à modérée ~20 %"],
+    [25, "D2 mild to moderate ~30%", "D2 légère à modérée ~30 %"],
+    [30, "D2 moderate to severe ~30%", "D2 modérée à sévère ~30 %"],
+    [35, "D2 moderate to severe ~40%", "D2 modérée à sévère ~40 %"],
+    [45, "D2 moderate to severe ~50%", "D2 modérée à sévère ~50 %"],
+    [55, "D2 moderate to severe ~60%", "D2 modérée à sévère ~60 %"],
+    [65, "D2 moderate to severe ~65%", "D2 modérée à sévère ~65 %"]
+  ],
+  "D2:not_flagged:fr3": [
+    [null, "no stenosis flagged", "aucune sténose signalée"],
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "D2 moderate ~30%", "D2 modérée ~30 %"],
+    [35, "D2 moderate ~40%", "D2 modérée ~40 %"],
+    [45, "D2 moderate ~50%", "D2 modérée ~50 %"],
+    [50, "D2 intermediate ~50%", "D2 intermédiaire ~50 %"],
+    [55, "D2 intermediate ~60%", "D2 intermédiaire ~60 %"],
+    [65, "D2 intermediate ~70%", "D2 intermédiaire ~70 %"],
+    [75, "D2 intermediate ~80%", "D2 intermédiaire ~80 %"],
+    [85, "D2 intermediate ~90%", "D2 intermédiaire ~90 %"]
+  ],
+  "D2:not_flagged:fr3:below_severe": [
+    [null, "no stenosis flagged", "aucune sténose signalée"],
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "D2 moderate ~30%", "D2 modérée ~30 %"],
+    [35, "D2 moderate ~40%", "D2 modérée ~40 %"],
+    [45, "D2 moderate ~50%", "D2 modérée ~50 %"],
+    [50, "D2 intermediate ~50%", "D2 intermédiaire ~50 %"],
+    [55, "D2 intermediate ~60%", "D2 intermédiaire ~60 %"],
+    [65, "D2 intermediate ~65%", "D2 intermédiaire ~65 %"]
+  ],
+  "bx:severe:fr3": [
+    [0, "ramus severe ~10%", "ramus sévère ~10 %"],
+    [15, "ramus severe ~20%", "ramus sévère ~20 %"],
+    [25, "ramus severe ~30%", "ramus sévère ~30 %"],
+    [35, "ramus severe ~40%", "ramus sévère ~40 %"],
+    [45, "ramus severe ~50%", "ramus sévère ~50 %"],
+    [55, "ramus severe ~60%", "ramus sévère ~60 %"],
+    [65, "ramus severe ~70%", "ramus sévère ~70 %"],
+    [75, "ramus severe ~80%", "ramus sévère ~80 %"],
+    [85, "ramus severe ~90%", "ramus sévère ~90 %"],
+    [90, "ramus critical ~90%", "ramus critique ~90 %"],
+    [100, "ramus occluded", "ramus occlus"]
+  ],
+  "bx:severe:fr3:below_severe": [
+    [0, "ramus severe ~10%", "ramus sévère ~10 %"],
+    [15, "ramus severe ~20%", "ramus sévère ~20 %"],
+    [25, "ramus severe ~30%", "ramus sévère ~30 %"],
+    [35, "ramus severe ~40%", "ramus sévère ~40 %"],
+    [45, "ramus severe ~50%", "ramus sévère ~50 %"],
+    [55, "ramus severe ~60%", "ramus sévère ~60 %"],
+    [65, "ramus severe ~70%", "ramus sévère ~70 %"],
+    [75, "ramus severe ~80%", "ramus sévère ~80 %"],
+    [85, "ramus severe ~90%", "ramus sévère ~90 %"],
+    [90, "ramus critical ~90%", "ramus critique ~90 %"]
+  ],
+  "bx:possible:fr3": [
+    [null, "ramus possible significant lesion", "ramus lésion significative possible"],
+    [0, "ramus mild to moderate ~10%", "ramus léger à modéré ~10 %"],
+    [15, "ramus mild to moderate ~20%", "ramus léger à modéré ~20 %"],
+    [25, "ramus mild to moderate ~30%", "ramus léger à modéré ~30 %"],
+    [30, "ramus moderate to severe ~30%", "ramus modéré à sévère ~30 %"],
+    [35, "ramus moderate to severe ~40%", "ramus modéré à sévère ~40 %"],
+    [45, "ramus moderate to severe ~50%", "ramus modéré à sévère ~50 %"],
+    [55, "ramus moderate to severe ~60%", "ramus modéré à sévère ~60 %"],
+    [65, "ramus moderate to severe ~70%", "ramus modéré à sévère ~70 %"],
+    [75, "ramus moderate to severe ~80%", "ramus modéré à sévère ~80 %"],
+    [85, "ramus moderate to severe ~90%", "ramus modéré à sévère ~90 %"]
+  ],
+  "bx:possible:fr3:below_severe": [
+    [null, "ramus possible significant lesion", "ramus lésion significative possible"],
+    [0, "ramus mild to moderate ~10%", "ramus léger à modéré ~10 %"],
+    [15, "ramus mild to moderate ~20%", "ramus léger à modéré ~20 %"],
+    [25, "ramus mild to moderate ~30%", "ramus léger à modéré ~30 %"],
+    [30, "ramus moderate to severe ~30%", "ramus modéré à sévère ~30 %"],
+    [35, "ramus moderate to severe ~40%", "ramus modéré à sévère ~40 %"],
+    [45, "ramus moderate to severe ~50%", "ramus modéré à sévère ~50 %"],
+    [55, "ramus moderate to severe ~60%", "ramus modéré à sévère ~60 %"],
+    [65, "ramus moderate to severe ~65%", "ramus modéré à sévère ~65 %"]
+  ],
+  "bx:not_flagged:fr3": [
+    [null, "no stenosis flagged", "aucune sténose signalée"],
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "ramus moderate ~30%", "ramus modéré ~30 %"],
+    [35, "ramus moderate ~40%", "ramus modéré ~40 %"],
+    [45, "ramus moderate ~50%", "ramus modéré ~50 %"],
+    [50, "ramus intermediate ~50%", "ramus intermédiaire ~50 %"],
+    [55, "ramus intermediate ~60%", "ramus intermédiaire ~60 %"],
+    [65, "ramus intermediate ~70%", "ramus intermédiaire ~70 %"],
+    [75, "ramus intermediate ~80%", "ramus intermédiaire ~80 %"],
+    [85, "ramus intermediate ~90%", "ramus intermédiaire ~90 %"]
+  ],
+  "bx:not_flagged:fr3:below_severe": [
+    [null, "no stenosis flagged", "aucune sténose signalée"],
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "ramus moderate ~30%", "ramus modéré ~30 %"],
+    [35, "ramus moderate ~40%", "ramus modéré ~40 %"],
+    [45, "ramus moderate ~50%", "ramus modéré ~50 %"],
+    [50, "ramus intermediate ~50%", "ramus intermédiaire ~50 %"],
+    [55, "ramus intermediate ~60%", "ramus intermédiaire ~60 %"],
+    [65, "ramus intermediate ~65%", "ramus intermédiaire ~65 %"]
+  ],
+  "left_main:severe:fr7": [
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "left main mild to moderate ~30%", "tronc commun léger à modéré ~30 %"],
+    [35, "left main mild to moderate ~40%", "tronc commun léger à modéré ~40 %"],
+    [45, "left main severe ~50%", "tronc commun sévère ~50 %"],
+    [55, "left main severe ~60%", "tronc commun sévère ~60 %"],
+    [65, "left main severe ~70%", "tronc commun sévère ~70 %"],
+    [75, "left main severe ~80%", "tronc commun sévère ~80 %"],
+    [85, "left main severe ~85%", "tronc commun sévère ~85 %"],
+    [90, "left main critical ~90%", "tronc commun critique ~90 %"],
+    [95, "left main critical ~95%", "tronc commun critique ~95 %"],
+    [100, "left main occluded", "tronc commun occlus"]
+  ],
+  "left_main:possible:fr7": [
+    [null, "left main possible significant lesion", "tronc commun lésion significative possible"],
+    [
+      0,
+      "left main mild ~10% (flagged by the model, to verify)",
+      "tronc commun léger ~10 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      15,
+      "left main mild ~20% (flagged by the model, to verify)",
+      "tronc commun léger ~20 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      25,
+      "left main mild ~25% (flagged by the model, to verify)",
+      "tronc commun léger ~25 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      30,
+      "left main mild to moderate ~30% (flagged by the model, to verify)",
+      "tronc commun léger à modéré ~30 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      35,
+      "left main mild to moderate ~40% (flagged by the model, to verify)",
+      "tronc commun léger à modéré ~40 % (signalé par le modèle, à vérifier)"
+    ],
+    [45, "left main severe ~50%", "tronc commun sévère ~50 %"],
+    [55, "left main severe ~60%", "tronc commun sévère ~60 %"],
+    [65, "left main severe ~70%", "tronc commun sévère ~70 %"],
+    [75, "left main severe ~80%", "tronc commun sévère ~80 %"],
+    [85, "left main severe ~85%", "tronc commun sévère ~85 %"],
+    [90, "left main critical ~90%", "tronc commun critique ~90 %"],
+    [95, "left main critical ~95%", "tronc commun critique ~95 %"]
+  ],
+  "left_main:not_flagged:fr7": [
+    [null, "no stenosis flagged", "aucune sténose signalée"],
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "left main mild to moderate ~30%", "tronc commun léger à modéré ~30 %"],
+    [35, "left main mild to moderate ~40%", "tronc commun léger à modéré ~40 %"],
+    [45, "left main severe ~50%", "tronc commun sévère ~50 %"],
+    [55, "left main severe ~60%", "tronc commun sévère ~60 %"],
+    [65, "left main severe ~70%", "tronc commun sévère ~70 %"],
+    [75, "left main severe ~80%", "tronc commun sévère ~80 %"],
+    [85, "left main severe ~85%", "tronc commun sévère ~85 %"],
+    [90, "left main critical ~90%", "tronc commun critique ~90 %"],
+    [95, "left main critical ~95%", "tronc commun critique ~95 %"]
+  ],
+  "mid_lad:severe:fr7": [
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "mid LAD mild to moderate ~30%", "IVA moyenne légère à modérée ~30 %"],
+    [35, "mid LAD mild to moderate ~40%", "IVA moyenne légère à modérée ~40 %"],
+    [45, "mid LAD mild to moderate ~45%", "IVA moyenne légère à modérée ~45 %"],
+    [50, "mid LAD moderate ~50%", "IVA moyenne modérée ~50 %"],
+    [55, "mid LAD moderate ~60%", "IVA moyenne modérée ~60 %"],
+    [65, "mid LAD moderate ~65%", "IVA moyenne modérée ~65 %"],
+    [70, "mid LAD severe ~70%", "IVA moyenne sévère ~70 %"],
+    [75, "mid LAD severe ~80%", "IVA moyenne sévère ~80 %"],
+    [85, "mid LAD severe ~85%", "IVA moyenne sévère ~85 %"],
+    [90, "mid LAD critical ~90%", "IVA moyenne critique ~90 %"],
+    [95, "mid LAD critical ~95%", "IVA moyenne critique ~95 %"],
+    [100, "mid LAD occluded", "IVA moyenne occluse"]
+  ],
+  "mid_lad:possible:fr7": [
+    [null, "mid LAD possible significant lesion", "IVA moyenne lésion significative possible"],
+    [
+      0,
+      "mid LAD mild ~10% (flagged by the model, to verify)",
+      "IVA moyenne légère ~10 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      15,
+      "mid LAD mild ~20% (flagged by the model, to verify)",
+      "IVA moyenne légère ~20 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      25,
+      "mid LAD mild ~25% (flagged by the model, to verify)",
+      "IVA moyenne légère ~25 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      30,
+      "mid LAD mild to moderate ~30% (flagged by the model, to verify)",
+      "IVA moyenne légère à modérée ~30 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      35,
+      "mid LAD mild to moderate ~40% (flagged by the model, to verify)",
+      "IVA moyenne légère à modérée ~40 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      45,
+      "mid LAD mild to moderate ~45% (flagged by the model, to verify)",
+      "IVA moyenne légère à modérée ~45 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      50,
+      "mid LAD moderate ~50% (flagged by the model, to verify)",
+      "IVA moyenne modérée ~50 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      55,
+      "mid LAD moderate ~60% (flagged by the model, to verify)",
+      "IVA moyenne modérée ~60 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      65,
+      "mid LAD moderate ~65% (flagged by the model, to verify)",
+      "IVA moyenne modérée ~65 % (signalée par le modèle, à vérifier)"
+    ],
+    [70, "mid LAD severe ~70%", "IVA moyenne sévère ~70 %"],
+    [75, "mid LAD severe ~80%", "IVA moyenne sévère ~80 %"],
+    [85, "mid LAD severe ~85%", "IVA moyenne sévère ~85 %"],
+    [90, "mid LAD critical ~90%", "IVA moyenne critique ~90 %"],
+    [95, "mid LAD critical ~95%", "IVA moyenne critique ~95 %"]
+  ],
+  "mid_lad:not_flagged:fr7": [
+    [null, "no stenosis flagged", "aucune sténose signalée"],
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "mid LAD mild to moderate ~30%", "IVA moyenne légère à modérée ~30 %"],
+    [35, "mid LAD mild to moderate ~40%", "IVA moyenne légère à modérée ~40 %"],
+    [45, "mid LAD mild to moderate ~45%", "IVA moyenne légère à modérée ~45 %"],
+    [50, "mid LAD moderate ~50%", "IVA moyenne modérée ~50 %"],
+    [55, "mid LAD moderate ~60%", "IVA moyenne modérée ~60 %"],
+    [65, "mid LAD moderate ~65%", "IVA moyenne modérée ~65 %"],
+    [70, "mid LAD severe ~70%", "IVA moyenne sévère ~70 %"],
+    [75, "mid LAD severe ~80%", "IVA moyenne sévère ~80 %"],
+    [85, "mid LAD severe ~85%", "IVA moyenne sévère ~85 %"],
+    [90, "mid LAD critical ~90%", "IVA moyenne critique ~90 %"],
+    [95, "mid LAD critical ~95%", "IVA moyenne critique ~95 %"]
+  ],
+  "D2:severe:fr7": [
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "D2 mild to moderate ~30%", "D2 légère à modérée ~30 %"],
+    [35, "D2 mild to moderate ~40%", "D2 légère à modérée ~40 %"],
+    [45, "D2 mild to moderate ~45%", "D2 légère à modérée ~45 %"],
+    [50, "D2 moderate ~50%", "D2 modérée ~50 %"],
+    [55, "D2 moderate ~60%", "D2 modérée ~60 %"],
+    [65, "D2 moderate ~65%", "D2 modérée ~65 %"],
+    [70, "D2 severe ~70%", "D2 sévère ~70 %"],
+    [75, "D2 severe ~80%", "D2 sévère ~80 %"],
+    [85, "D2 severe ~85%", "D2 sévère ~85 %"],
+    [90, "D2 critical ~90%", "D2 critique ~90 %"],
+    [95, "D2 critical ~95%", "D2 critique ~95 %"],
+    [100, "D2 occluded", "D2 occluse"]
+  ],
+  "D2:possible:fr7": [
+    [null, "D2 possible significant lesion", "D2 lésion significative possible"],
+    [
+      0,
+      "D2 mild ~10% (flagged by the model, to verify)",
+      "D2 légère ~10 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      15,
+      "D2 mild ~20% (flagged by the model, to verify)",
+      "D2 légère ~20 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      25,
+      "D2 mild ~25% (flagged by the model, to verify)",
+      "D2 légère ~25 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      30,
+      "D2 mild to moderate ~30% (flagged by the model, to verify)",
+      "D2 légère à modérée ~30 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      35,
+      "D2 mild to moderate ~40% (flagged by the model, to verify)",
+      "D2 légère à modérée ~40 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      45,
+      "D2 mild to moderate ~45% (flagged by the model, to verify)",
+      "D2 légère à modérée ~45 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      50,
+      "D2 moderate ~50% (flagged by the model, to verify)",
+      "D2 modérée ~50 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      55,
+      "D2 moderate ~60% (flagged by the model, to verify)",
+      "D2 modérée ~60 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      65,
+      "D2 moderate ~65% (flagged by the model, to verify)",
+      "D2 modérée ~65 % (signalée par le modèle, à vérifier)"
+    ],
+    [70, "D2 severe ~70%", "D2 sévère ~70 %"],
+    [75, "D2 severe ~80%", "D2 sévère ~80 %"],
+    [85, "D2 severe ~85%", "D2 sévère ~85 %"],
+    [90, "D2 critical ~90%", "D2 critique ~90 %"],
+    [95, "D2 critical ~95%", "D2 critique ~95 %"]
+  ],
+  "D2:not_flagged:fr7": [
+    [null, "no stenosis flagged", "aucune sténose signalée"],
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "D2 mild to moderate ~30%", "D2 légère à modérée ~30 %"],
+    [35, "D2 mild to moderate ~40%", "D2 légère à modérée ~40 %"],
+    [45, "D2 mild to moderate ~45%", "D2 légère à modérée ~45 %"],
+    [50, "D2 moderate ~50%", "D2 modérée ~50 %"],
+    [55, "D2 moderate ~60%", "D2 modérée ~60 %"],
+    [65, "D2 moderate ~65%", "D2 modérée ~65 %"],
+    [70, "D2 severe ~70%", "D2 sévère ~70 %"],
+    [75, "D2 severe ~80%", "D2 sévère ~80 %"],
+    [85, "D2 severe ~85%", "D2 sévère ~85 %"],
+    [90, "D2 critical ~90%", "D2 critique ~90 %"],
+    [95, "D2 critical ~95%", "D2 critique ~95 %"]
+  ],
+  "bx:severe:fr7": [
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "ramus mild to moderate ~30%", "ramus léger à modéré ~30 %"],
+    [35, "ramus mild to moderate ~40%", "ramus léger à modéré ~40 %"],
+    [45, "ramus mild to moderate ~45%", "ramus léger à modéré ~45 %"],
+    [50, "ramus moderate ~50%", "ramus modéré ~50 %"],
+    [55, "ramus moderate ~60%", "ramus modéré ~60 %"],
+    [65, "ramus moderate ~65%", "ramus modéré ~65 %"],
+    [70, "ramus severe ~70%", "ramus sévère ~70 %"],
+    [75, "ramus severe ~80%", "ramus sévère ~80 %"],
+    [85, "ramus severe ~85%", "ramus sévère ~85 %"],
+    [90, "ramus critical ~90%", "ramus critique ~90 %"],
+    [95, "ramus critical ~95%", "ramus critique ~95 %"],
+    [100, "ramus occluded", "ramus occlus"]
+  ],
+  "bx:possible:fr7": [
+    [null, "ramus possible significant lesion", "ramus lésion significative possible"],
+    [
+      0,
+      "ramus mild ~10% (flagged by the model, to verify)",
+      "ramus léger ~10 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      15,
+      "ramus mild ~20% (flagged by the model, to verify)",
+      "ramus léger ~20 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      25,
+      "ramus mild ~25% (flagged by the model, to verify)",
+      "ramus léger ~25 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      30,
+      "ramus mild to moderate ~30% (flagged by the model, to verify)",
+      "ramus léger à modéré ~30 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      35,
+      "ramus mild to moderate ~40% (flagged by the model, to verify)",
+      "ramus léger à modéré ~40 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      45,
+      "ramus mild to moderate ~45% (flagged by the model, to verify)",
+      "ramus léger à modéré ~45 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      50,
+      "ramus moderate ~50% (flagged by the model, to verify)",
+      "ramus modéré ~50 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      55,
+      "ramus moderate ~60% (flagged by the model, to verify)",
+      "ramus modéré ~60 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      65,
+      "ramus moderate ~65% (flagged by the model, to verify)",
+      "ramus modéré ~65 % (signalé par le modèle, à vérifier)"
+    ],
+    [70, "ramus severe ~70%", "ramus sévère ~70 %"],
+    [75, "ramus severe ~80%", "ramus sévère ~80 %"],
+    [85, "ramus severe ~85%", "ramus sévère ~85 %"],
+    [90, "ramus critical ~90%", "ramus critique ~90 %"],
+    [95, "ramus critical ~95%", "ramus critique ~95 %"]
+  ],
+  "bx:not_flagged:fr7": [
+    [null, "no stenosis flagged", "aucune sténose signalée"],
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "ramus mild to moderate ~30%", "ramus léger à modéré ~30 %"],
+    [35, "ramus mild to moderate ~40%", "ramus léger à modéré ~40 %"],
+    [45, "ramus mild to moderate ~45%", "ramus léger à modéré ~45 %"],
+    [50, "ramus moderate ~50%", "ramus modéré ~50 %"],
+    [55, "ramus moderate ~60%", "ramus modéré ~60 %"],
+    [65, "ramus moderate ~65%", "ramus modéré ~65 %"],
+    [70, "ramus severe ~70%", "ramus sévère ~70 %"],
+    [75, "ramus severe ~80%", "ramus sévère ~80 %"],
+    [85, "ramus severe ~85%", "ramus sévère ~85 %"],
+    [90, "ramus critical ~90%", "ramus critique ~90 %"],
+    [95, "ramus critical ~95%", "ramus critique ~95 %"]
+  ],
+  "left_main:severe:fr8": [
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "left main mild to moderate ~30%", "tronc commun léger à modéré ~30 %"],
+    [35, "left main mild to moderate ~40%", "tronc commun léger à modéré ~40 %"],
+    [45, "left main severe ~50%", "tronc commun sévère ~50 %"],
+    [55, "left main severe ~60%", "tronc commun sévère ~60 %"],
+    [65, "left main severe ~70%", "tronc commun sévère ~70 %"],
+    [75, "left main severe ~80%", "tronc commun sévère ~80 %"],
+    [85, "left main severe ~85%", "tronc commun sévère ~85 %"],
+    [90, "left main critical ~90%", "tronc commun critique ~90 %"],
+    [95, "left main critical ~95%", "tronc commun critique ~95 %"],
+    [100, "left main occluded", "tronc commun occlus"]
+  ],
+  "left_main:possible:fr8": [
+    [
+      null,
+      "left main flagged by the model, to verify",
+      "tronc commun signalé par le modèle, à vérifier"
+    ],
+    [
+      0,
+      "left main mild ~10% (flagged by the model, to verify)",
+      "tronc commun léger ~10 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      15,
+      "left main mild ~20% (flagged by the model, to verify)",
+      "tronc commun léger ~20 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      25,
+      "left main mild ~25% (flagged by the model, to verify)",
+      "tronc commun léger ~25 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      30,
+      "left main mild to moderate ~30% (flagged by the model, to verify)",
+      "tronc commun léger à modéré ~30 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      35,
+      "left main mild to moderate ~40% (flagged by the model, to verify)",
+      "tronc commun léger à modéré ~40 % (signalé par le modèle, à vérifier)"
+    ],
+    [45, "left main severe ~50%", "tronc commun sévère ~50 %"],
+    [55, "left main severe ~60%", "tronc commun sévère ~60 %"],
+    [65, "left main severe ~70%", "tronc commun sévère ~70 %"],
+    [75, "left main severe ~80%", "tronc commun sévère ~80 %"],
+    [85, "left main severe ~85%", "tronc commun sévère ~85 %"],
+    [90, "left main critical ~90%", "tronc commun critique ~90 %"],
+    [95, "left main critical ~95%", "tronc commun critique ~95 %"]
+  ],
+  "left_main:not_flagged:fr8": [
+    [null, "no stenosis flagged", "aucune sténose signalée"],
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "left main mild to moderate ~30%", "tronc commun léger à modéré ~30 %"],
+    [35, "left main mild to moderate ~40%", "tronc commun léger à modéré ~40 %"],
+    [45, "left main severe ~50%", "tronc commun sévère ~50 %"],
+    [55, "left main severe ~60%", "tronc commun sévère ~60 %"],
+    [65, "left main severe ~70%", "tronc commun sévère ~70 %"],
+    [75, "left main severe ~80%", "tronc commun sévère ~80 %"],
+    [85, "left main severe ~85%", "tronc commun sévère ~85 %"],
+    [90, "left main critical ~90%", "tronc commun critique ~90 %"],
+    [95, "left main critical ~95%", "tronc commun critique ~95 %"]
+  ],
+  "mid_lad:severe:fr8": [
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "mid LAD mild to moderate ~30%", "IVA moyenne légère à modérée ~30 %"],
+    [35, "mid LAD mild to moderate ~40%", "IVA moyenne légère à modérée ~40 %"],
+    [45, "mid LAD mild to moderate ~45%", "IVA moyenne légère à modérée ~45 %"],
+    [50, "mid LAD moderate ~50%", "IVA moyenne modérée ~50 %"],
+    [55, "mid LAD moderate ~60%", "IVA moyenne modérée ~60 %"],
+    [65, "mid LAD moderate ~65%", "IVA moyenne modérée ~65 %"],
+    [70, "mid LAD severe ~70%", "IVA moyenne sévère ~70 %"],
+    [75, "mid LAD severe ~80%", "IVA moyenne sévère ~80 %"],
+    [85, "mid LAD severe ~85%", "IVA moyenne sévère ~85 %"],
+    [90, "mid LAD critical ~90%", "IVA moyenne critique ~90 %"],
+    [95, "mid LAD critical ~95%", "IVA moyenne critique ~95 %"],
+    [100, "mid LAD occluded", "IVA moyenne occluse"]
+  ],
+  "mid_lad:possible:fr8": [
+    [
+      null,
+      "mid LAD flagged by the model, to verify",
+      "IVA moyenne signalée par le modèle, à vérifier"
+    ],
+    [
+      0,
+      "mid LAD mild ~10% (flagged by the model, to verify)",
+      "IVA moyenne légère ~10 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      15,
+      "mid LAD mild ~20% (flagged by the model, to verify)",
+      "IVA moyenne légère ~20 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      25,
+      "mid LAD mild ~25% (flagged by the model, to verify)",
+      "IVA moyenne légère ~25 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      30,
+      "mid LAD mild to moderate ~30% (flagged by the model, to verify)",
+      "IVA moyenne légère à modérée ~30 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      35,
+      "mid LAD mild to moderate ~40% (flagged by the model, to verify)",
+      "IVA moyenne légère à modérée ~40 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      45,
+      "mid LAD mild to moderate ~45% (flagged by the model, to verify)",
+      "IVA moyenne légère à modérée ~45 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      50,
+      "mid LAD moderate ~50% (flagged by the model, to verify)",
+      "IVA moyenne modérée ~50 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      55,
+      "mid LAD moderate ~60% (flagged by the model, to verify)",
+      "IVA moyenne modérée ~60 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      65,
+      "mid LAD moderate ~65% (flagged by the model, to verify)",
+      "IVA moyenne modérée ~65 % (signalée par le modèle, à vérifier)"
+    ],
+    [70, "mid LAD severe ~70%", "IVA moyenne sévère ~70 %"],
+    [75, "mid LAD severe ~80%", "IVA moyenne sévère ~80 %"],
+    [85, "mid LAD severe ~85%", "IVA moyenne sévère ~85 %"],
+    [90, "mid LAD critical ~90%", "IVA moyenne critique ~90 %"],
+    [95, "mid LAD critical ~95%", "IVA moyenne critique ~95 %"]
+  ],
+  "mid_lad:not_flagged:fr8": [
+    [null, "no stenosis flagged", "aucune sténose signalée"],
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "mid LAD mild to moderate ~30%", "IVA moyenne légère à modérée ~30 %"],
+    [35, "mid LAD mild to moderate ~40%", "IVA moyenne légère à modérée ~40 %"],
+    [45, "mid LAD mild to moderate ~45%", "IVA moyenne légère à modérée ~45 %"],
+    [50, "mid LAD moderate ~50%", "IVA moyenne modérée ~50 %"],
+    [55, "mid LAD moderate ~60%", "IVA moyenne modérée ~60 %"],
+    [65, "mid LAD moderate ~65%", "IVA moyenne modérée ~65 %"],
+    [70, "mid LAD severe ~70%", "IVA moyenne sévère ~70 %"],
+    [75, "mid LAD severe ~80%", "IVA moyenne sévère ~80 %"],
+    [85, "mid LAD severe ~85%", "IVA moyenne sévère ~85 %"],
+    [90, "mid LAD critical ~90%", "IVA moyenne critique ~90 %"],
+    [95, "mid LAD critical ~95%", "IVA moyenne critique ~95 %"]
+  ],
+  "D2:severe:fr8": [
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "D2 mild to moderate ~30%", "D2 légère à modérée ~30 %"],
+    [35, "D2 mild to moderate ~40%", "D2 légère à modérée ~40 %"],
+    [45, "D2 mild to moderate ~45%", "D2 légère à modérée ~45 %"],
+    [50, "D2 moderate ~50%", "D2 modérée ~50 %"],
+    [55, "D2 moderate ~60%", "D2 modérée ~60 %"],
+    [65, "D2 moderate ~65%", "D2 modérée ~65 %"],
+    [70, "D2 severe ~70%", "D2 sévère ~70 %"],
+    [75, "D2 severe ~80%", "D2 sévère ~80 %"],
+    [85, "D2 severe ~85%", "D2 sévère ~85 %"],
+    [90, "D2 critical ~90%", "D2 critique ~90 %"],
+    [95, "D2 critical ~95%", "D2 critique ~95 %"],
+    [100, "D2 occluded", "D2 occluse"]
+  ],
+  "D2:possible:fr8": [
+    [null, "D2 flagged by the model, to verify", "D2 signalée par le modèle, à vérifier"],
+    [
+      0,
+      "D2 mild ~10% (flagged by the model, to verify)",
+      "D2 légère ~10 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      15,
+      "D2 mild ~20% (flagged by the model, to verify)",
+      "D2 légère ~20 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      25,
+      "D2 mild ~25% (flagged by the model, to verify)",
+      "D2 légère ~25 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      30,
+      "D2 mild to moderate ~30% (flagged by the model, to verify)",
+      "D2 légère à modérée ~30 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      35,
+      "D2 mild to moderate ~40% (flagged by the model, to verify)",
+      "D2 légère à modérée ~40 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      45,
+      "D2 mild to moderate ~45% (flagged by the model, to verify)",
+      "D2 légère à modérée ~45 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      50,
+      "D2 moderate ~50% (flagged by the model, to verify)",
+      "D2 modérée ~50 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      55,
+      "D2 moderate ~60% (flagged by the model, to verify)",
+      "D2 modérée ~60 % (signalée par le modèle, à vérifier)"
+    ],
+    [
+      65,
+      "D2 moderate ~65% (flagged by the model, to verify)",
+      "D2 modérée ~65 % (signalée par le modèle, à vérifier)"
+    ],
+    [70, "D2 severe ~70%", "D2 sévère ~70 %"],
+    [75, "D2 severe ~80%", "D2 sévère ~80 %"],
+    [85, "D2 severe ~85%", "D2 sévère ~85 %"],
+    [90, "D2 critical ~90%", "D2 critique ~90 %"],
+    [95, "D2 critical ~95%", "D2 critique ~95 %"]
+  ],
+  "D2:not_flagged:fr8": [
+    [null, "no stenosis flagged", "aucune sténose signalée"],
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "D2 mild to moderate ~30%", "D2 légère à modérée ~30 %"],
+    [35, "D2 mild to moderate ~40%", "D2 légère à modérée ~40 %"],
+    [45, "D2 mild to moderate ~45%", "D2 légère à modérée ~45 %"],
+    [50, "D2 moderate ~50%", "D2 modérée ~50 %"],
+    [55, "D2 moderate ~60%", "D2 modérée ~60 %"],
+    [65, "D2 moderate ~65%", "D2 modérée ~65 %"],
+    [70, "D2 severe ~70%", "D2 sévère ~70 %"],
+    [75, "D2 severe ~80%", "D2 sévère ~80 %"],
+    [85, "D2 severe ~85%", "D2 sévère ~85 %"],
+    [90, "D2 critical ~90%", "D2 critique ~90 %"],
+    [95, "D2 critical ~95%", "D2 critique ~95 %"]
+  ],
+  "bx:severe:fr8": [
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "ramus mild to moderate ~30%", "ramus léger à modéré ~30 %"],
+    [35, "ramus mild to moderate ~40%", "ramus léger à modéré ~40 %"],
+    [45, "ramus mild to moderate ~45%", "ramus léger à modéré ~45 %"],
+    [50, "ramus moderate ~50%", "ramus modéré ~50 %"],
+    [55, "ramus moderate ~60%", "ramus modéré ~60 %"],
+    [65, "ramus moderate ~65%", "ramus modéré ~65 %"],
+    [70, "ramus severe ~70%", "ramus sévère ~70 %"],
+    [75, "ramus severe ~80%", "ramus sévère ~80 %"],
+    [85, "ramus severe ~85%", "ramus sévère ~85 %"],
+    [90, "ramus critical ~90%", "ramus critique ~90 %"],
+    [95, "ramus critical ~95%", "ramus critique ~95 %"],
+    [100, "ramus occluded", "ramus occlus"]
+  ],
+  "bx:possible:fr8": [
+    [null, "ramus flagged by the model, to verify", "ramus signalé par le modèle, à vérifier"],
+    [
+      0,
+      "ramus mild ~10% (flagged by the model, to verify)",
+      "ramus léger ~10 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      15,
+      "ramus mild ~20% (flagged by the model, to verify)",
+      "ramus léger ~20 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      25,
+      "ramus mild ~25% (flagged by the model, to verify)",
+      "ramus léger ~25 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      30,
+      "ramus mild to moderate ~30% (flagged by the model, to verify)",
+      "ramus léger à modéré ~30 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      35,
+      "ramus mild to moderate ~40% (flagged by the model, to verify)",
+      "ramus léger à modéré ~40 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      45,
+      "ramus mild to moderate ~45% (flagged by the model, to verify)",
+      "ramus léger à modéré ~45 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      50,
+      "ramus moderate ~50% (flagged by the model, to verify)",
+      "ramus modéré ~50 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      55,
+      "ramus moderate ~60% (flagged by the model, to verify)",
+      "ramus modéré ~60 % (signalé par le modèle, à vérifier)"
+    ],
+    [
+      65,
+      "ramus moderate ~65% (flagged by the model, to verify)",
+      "ramus modéré ~65 % (signalé par le modèle, à vérifier)"
+    ],
+    [70, "ramus severe ~70%", "ramus sévère ~70 %"],
+    [75, "ramus severe ~80%", "ramus sévère ~80 %"],
+    [85, "ramus severe ~85%", "ramus sévère ~85 %"],
+    [90, "ramus critical ~90%", "ramus critique ~90 %"],
+    [95, "ramus critical ~95%", "ramus critique ~95 %"]
+  ],
+  "bx:not_flagged:fr8": [
+    [null, "no stenosis flagged", "aucune sténose signalée"],
+    [0, "no significant disease", "pas de maladie significative"],
+    [1, "mild disease, no significant stenosis", "atteinte légère, sans sténose significative"],
+    [30, "ramus mild to moderate ~30%", "ramus léger à modéré ~30 %"],
+    [35, "ramus mild to moderate ~40%", "ramus léger à modéré ~40 %"],
+    [45, "ramus mild to moderate ~45%", "ramus léger à modéré ~45 %"],
+    [50, "ramus moderate ~50%", "ramus modéré ~50 %"],
+    [55, "ramus moderate ~60%", "ramus modéré ~60 %"],
+    [65, "ramus moderate ~65%", "ramus modéré ~65 %"],
+    [70, "ramus severe ~70%", "ramus sévère ~70 %"],
+    [75, "ramus severe ~80%", "ramus sévère ~80 %"],
+    [85, "ramus severe ~85%", "ramus sévère ~85 %"],
+    [90, "ramus critical ~90%", "ramus critique ~90 %"],
+    [95, "ramus critical ~95%", "ramus critique ~95 %"]
+  ]
+}

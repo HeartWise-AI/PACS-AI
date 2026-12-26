@@ -25,6 +25,7 @@ import { Permission } from '@pacs-ai/extension-core/src/access/permissions';
 import { useUserAccess } from '@pacs-ai/extension-core/src/hooks/useUserAccess';
 import type { CustomRoleResponse } from '@pacs-ai/extension-core/src/api/userDTO';
 import { canAssignCustomRole, getCustomRoleChange, getCustomRoleName } from './memberCustomRoles';
+import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 const userInvitesPerPage = 5;
 
@@ -641,8 +642,7 @@ const MembersPage = () => {
 
                 // created at
                 if (header.value === 'createdAt') {
-                  const date = new Date(cell * 1000);
-                  return date.toLocaleString('en-US', {
+                  return formatViewerDate(cell * 1000, {
                     month: 'short',
                     day: '2-digit',
                     year: 'numeric',

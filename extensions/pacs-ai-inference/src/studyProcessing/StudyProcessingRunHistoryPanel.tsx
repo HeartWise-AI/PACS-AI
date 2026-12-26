@@ -20,6 +20,7 @@ import { getRunStatusPresentation, type StudyProcessingStatusTone } from './stat
 import { StudyReprocessAction } from './StudyReprocessAction';
 import type { ModelExecutionResultSelection } from './executionResultQuery';
 import { createModelExecutionResultSelection } from './executionResultSelection';
+import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 const executionToneClassNames: Record<ModelExecution['status'], string> = {
   pending: 'text-[#c3c9c3]',
@@ -82,7 +83,7 @@ function formatTimestamp(timestamp: string | null): string {
     return '—';
   }
 
-  return new Date(timestamp).toLocaleTimeString([], {
+  return formatViewerDate(timestamp, {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -90,7 +91,7 @@ function formatTimestamp(timestamp: string | null): string {
 }
 
 function formatDateTime(timestamp: string | null): string {
-  return timestamp ? new Date(timestamp).toLocaleString() : '—';
+  return formatViewerDate(timestamp) || '—';
 }
 
 function formatDuration(startedAt: string | null, completedAt: string | null): string {
@@ -396,7 +397,7 @@ export function StudyProcessingRunHistoryPanel({
                         {t('ProcessingModelsComplete', { defaultValue: 'models complete' })}
                       </span>
                       <span className="ml-auto text-xs text-[#aeb6ae]">
-                        {new Date(run.updatedAt).toLocaleString()}
+                        {formatDateTime(run.updatedAt)}
                       </span>
                       <span
                         className="text-base text-[#aeb6ae]"

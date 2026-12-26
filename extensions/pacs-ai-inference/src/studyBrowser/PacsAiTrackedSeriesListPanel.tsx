@@ -15,7 +15,7 @@ import { usePanelStudyBrowserProps } from './usePanelStudyBrowserProps';
 export const TRACKED_MEASUREMENTS_CONTEXT_ID =
   '@ohif/extension-measurement-tracking.contextModule.TrackedMeasurementsContext';
 
-const { thumbnailNoImageModalities } = utils;
+const { formatDate, thumbnailNoImageModalities } = utils;
 
 const NO_CONTEXT = React.createContext(null);
 
@@ -111,7 +111,7 @@ export default function PacsAiTrackedSeriesListPanel() {
           description: ds.SeriesDescription || '',
           seriesNumber: ds.SeriesNumber,
           modality: ds.Modality,
-          seriesDate: ds.SeriesDate ? new Date(ds.SeriesDate).toLocaleDateString() : '',
+          seriesDate: formatDate(ds.SeriesDate),
           numInstances: ds.numImageFrames ?? ds.instances?.length,
           loadingProgress,
           countIcon: ds.countIcon,

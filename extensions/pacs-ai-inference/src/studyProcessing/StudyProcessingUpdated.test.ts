@@ -1,7 +1,6 @@
 import {
   formatStudyProcessingRelativeTime,
   formatStudyProcessingTimestamp,
-  resolveStudyProcessingLocale,
 } from './StudyProcessingUpdated';
 
 describe('formatStudyProcessingRelativeTime', () => {
@@ -36,24 +35,15 @@ describe('formatStudyProcessingTimestamp', () => {
   it('formats with a valid locale', () => {
     const updatedAt = '2026-08-04T15:56:00.000Z';
     expect(formatStudyProcessingTimestamp(updatedAt, 'fr')).toBe(
-      new Date(updatedAt).toLocaleString('fr')
+      new Date(updatedAt).toLocaleString('fr', { dateStyle: 'medium', timeStyle: 'short' })
     );
   });
 
-  it('falls back to the default locale instead of throwing on an invalid language tag', () => {
+  it('reads the language of an invalid language tag', () => {
     const updatedAt = '2026-08-04T15:56:00.000Z';
     expect(() => new Date(updatedAt).toLocaleString('en-US@POSIX')).toThrow(RangeError);
     expect(formatStudyProcessingTimestamp(updatedAt, 'en-US@POSIX')).toBe(
-      new Date(updatedAt).toLocaleString()
+      new Date(updatedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
     );
-  });
-});
-
-describe('resolveStudyProcessingLocale', () => {
-  it('keeps valid tags and drops invalid or missing ones', () => {
-    expect(resolveStudyProcessingLocale('fr-CA')).toBe('fr-CA');
-    expect(resolveStudyProcessingLocale('fr_CA')).toBe('fr-CA');
-    expect(resolveStudyProcessingLocale('en-US@POSIX')).toBeUndefined();
-    expect(resolveStudyProcessingLocale(undefined)).toBeUndefined();
   });
 });
