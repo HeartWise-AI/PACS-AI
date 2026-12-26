@@ -57,12 +57,26 @@ describe('dates in the language of the viewer', () => {
   test('a date without a time is that day in every time zone', () => {
     i18n.language = 'fr';
     expect(formatViewerDate('2026-12-25', {})).toBe('25/12/2026');
+    expect(formatViewerDate('2028-02-29', {})).toBe('29/02/2028');
+    expect(formatViewerDate('2026-02-31', {})).toBe('');
+    expect(formatViewerDate('2026-02-31T10:00:00', {})).toBe('');
+    expect(formatViewerDate('2026-02-31T10:00:00Z', {})).toBe('');
+    expect(formatViewerDate('2026-02-28T10:00:00', {})).toBe('28/02/2026');
   });
 
   test('writes a DICOM date, and nothing for one that is empty or not a date', () => {
     i18n.language = 'fr';
     expect(formatViewerDICOMDate('20261225')).toBe('25 déc. 2026');
-    for (const value of ['', undefined, null, '2026', '20261399', 'unknown']) {
+    for (const value of [
+      '',
+      undefined,
+      null,
+      '2026',
+      '20261399',
+      '20260231',
+      '20260229',
+      'unknown',
+    ]) {
       expect(formatViewerDICOMDate(value)).toBe('');
     }
   });

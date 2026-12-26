@@ -23,11 +23,21 @@ export function viewerLocale(language: string | undefined = i18n.language): stri
   return knownLocale(language) ?? knownLocale(i18n.language) ?? FALLBACK_LOCALE;
 }
 
-/** A date without a time is that day here: Date would read it as midnight UTC, the day before. */
+/**
+ * A date without a time is that day here: Date would read it as midnight UTC, the day before. One
+ * that no calendar has (February 31) is not a date: Date would go on to March.
+ */
 function readDate(value: Date | string | number): Date {
-  return new Date(
-    typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value
-  );
+  const parts = typeof value === 'string' ? /^(\d{4}-\d{2}-(\d{2}))([T ]|$)/.exec(value) : null;
+  if (!parts) {
+    return new Date(value);
+  }
+  const [, day, dayOfMonth, time] = parts;
+  const midnight = new Date(`${day}T00:00:00`);
+  if (midnight.getDate() !== Number(dayOfMonth)) {
+    return new Date(NaN);
+  }
+  return time ? new Date(value) : midnight;
 }
 
 /** "25 déc. 2026, 17:54", or as `options` asks; empty when the date is missing or cannot be read. */

@@ -42,13 +42,14 @@ export function storedJepa(name: string): any {
       return [
         segment,
         stored === null
-          ? { ...flags, assessed: false }
+          ? { ...flags, occluded: false, occlusion_tag: '', assessed: false }
           : {
               ...flags,
               display_pct: pct,
               display_state: state,
               display_category: category,
               occlusion_tag: tag,
+              occluded: category === 'occluded',
             },
       ];
     })
