@@ -224,6 +224,10 @@ describe('the builder', () => {
     fireEvent.change(screen.getByLabelText('Sample case'), { target: { value: 'single-lad' } });
     expect(chips(sections()[1])[1]).toContain('moyenne sévère ~85 %');
     expect(chips(sections()[1])[5]).toContain('non évalué');
+    // An element can read on several lines, as in the filled report.
+    document
+      .querySelectorAll('[data-cy="template-chip"] > span:nth-child(2)')
+      .forEach(text => expect(text.classList).toContain('whitespace-pre-line'));
     expect(api.Render).not.toHaveBeenCalled();
   });
 

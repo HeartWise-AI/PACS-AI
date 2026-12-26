@@ -108,6 +108,8 @@
   "CopyFailed": "Copy failed. Select the text and copy it.",
   "SwitchLanguage": "Français",
   "EditLine": "Edit: {{name}}",
+  "LineLength": "{{used}} of {{max}} characters",
+  "LineFull": "Limit of {{max}} characters reached. Remove some text to add more.",
   "SourceYou": "Edited by you",
   "SourceAnswer": "Your answer",
   "SourceText": "Text of the template",
