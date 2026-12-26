@@ -40,6 +40,8 @@ export interface ChatModelResultCitation {
   kind: 'model_result';
   modelName: string;
   modelVersion?: string | null;
+  // Which run it is when it is not the default one of its model ("run 1 of 3").
+  runNumber?: number | null;
   completedAt?: string | null;
   studyInstanceUID?: string | null;
   // The study-service job that produced the result.
