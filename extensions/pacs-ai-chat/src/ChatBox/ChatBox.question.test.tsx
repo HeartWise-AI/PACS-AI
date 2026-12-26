@@ -388,6 +388,11 @@ describe('the keyboard', () => {
       { commandName: 'resetViewport', keys: ['space'] },
       { commandName: 'acceptTracking', keys: ['enter'] },
       { commandName: 'invertViewport', keys: ['i'] },
+      ...['up', 'down', 'left', 'right', 'pageup', 'pagedown', 'home', 'end'].map(key => ({
+        commandName: 'changeImage',
+        commandOptions: { key },
+        keys: [key],
+      })),
     ]);
   });
   afterEach(() => hotkeys.destroy());
@@ -412,6 +417,64 @@ describe('the keyboard', () => {
     // Outside the chat both keys still reach the viewer.
     pressKey(document.body, ' ', 32);
     expect(runCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it('scrolls the chat, not the images, with the arrow and page keys', async () => {
+    stored(['assistant', '| Vessel | Stenosis |\n| --- | --- |\n| Invented | 10% |']);
+    await openChat();
+    const keys: [string, number][] = [
+      ['PageUp', 33],
+      ['PageDown', 34],
+      ['End', 35],
+      ['Home', 36],
+      ['ArrowLeft', 37],
+      ['ArrowUp', 38],
+      ['ArrowRight', 39],
+      ['ArrowDown', 40],
+    ];
+    const region = document.querySelector('.markdown-table-wrapper') as HTMLElement;
+    region.focus();
+    expect(document.activeElement).toBe(region);
+    for (const target of [region, button('Close chat'), input()]) {
+      for (const [key, keyCode] of keys) {
+        // Not prevented: the browser scrolls the region, or moves the caret.
+        expect(pressKey(target, key, keyCode)).toBe(true);
+      }
+    }
+    expect(runCommand).not.toHaveBeenCalled();
+    // On the image they still are the viewer's.
+    pressKey(document.body, 'ArrowDown', 40);
+    expect(runCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps these keys after a click on plain text of the chat', async () => {
+    stored(['assistant', 'An invented answer.']);
+    await openChat();
+    // A browser focuses the nearest focusable ancestor of what is clicked.
+    const clickedOn = (element: Element) => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      element.closest<HTMLElement>('[tabindex], button, input')?.focus();
+      return document.activeElement!;
+    };
+    const text = screen.getByText('An invented answer.');
+    const list = clickedOn(text);
+    expect(list.contains(text)).toBe(true);
+    // What has the focus is what the keys scroll.
+    expect(list.className).toContain('overflow-y-auto');
+    const header = clickedOn(document.querySelector('.draggable-header')!);
+    expect(header).not.toBe(document.body);
+    for (const target of [list, header]) {
+      for (const [key, keyCode] of [
+        ['ArrowDown', 40],
+        ['PageDown', 34],
+        ['Home', 36],
+        ['Enter', 13],
+        [' ', 32],
+      ] as const) {
+        expect(pressKey(target, key, keyCode)).toBe(true);
+      }
+    }
+    expect(runCommand).not.toHaveBeenCalled();
   });
 
   it.each(['Send answers', 'Skip'])('returns to the text field after %s', async name => {

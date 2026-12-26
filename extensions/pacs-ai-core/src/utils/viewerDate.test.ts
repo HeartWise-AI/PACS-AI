@@ -3,6 +3,7 @@ import {
   formatViewerDate,
   formatViewerDay,
   formatViewerDICOMDate,
+  viewerDateFormatLabel,
   viewerDateInputFormat,
   viewerLocale,
   viewerMonthNames,
@@ -130,10 +131,24 @@ describe('the day of an exam', () => {
 
 test.each([
   ['fr', 'DD/MM/YYYY'],
+  ['fr-CA', 'DD/MM/YYYY'],
+  ['fr-FR', 'DD/MM/YYYY'],
+  ['fr_CA.UTF-8', 'DD/MM/YYYY'],
+  ['en', 'MM/DD/YYYY'],
   ['en-US', 'MM/DD/YYYY'],
   ['de', 'DD.MM.YYYY'],
   ['ar', 'DD/MM/YYYY'],
+  // Day and month cannot be taken for each other.
+  ['en-CA', 'YYYY-MM-DD'],
+  ['ja', 'YYYY-MM-DD'],
 ])('the format of a typed date: %s', (viewer, expected) => {
   i18n.language = viewer;
   expect(viewerDateInputFormat()).toBe(expected);
+});
+
+test('the format as a French reader writes it', () => {
+  i18n.language = 'fr-CA';
+  expect(viewerDateFormatLabel()).toBe('JJ/MM/AAAA');
+  i18n.language = 'en-US';
+  expect(viewerDateFormatLabel()).toBe('MM/DD/YYYY');
 });

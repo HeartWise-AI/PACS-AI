@@ -222,7 +222,7 @@ export function ViewerModelResultsProvider({
 }: ViewerModelResultsProviderProps) {
   const { t } = useTranslation('AIModelButton');
   const showAlert = useContext(AlertContext) as
-    | ((message: string, variant: string) => void)
+    | ((message: string, variant: string, options?: { stays: boolean }) => void)
     | undefined;
   const inferenceProcessing = useOptionalInferenceProcessing();
   const canViewResults = !!inferenceProcessing?.canViewStudyProcessingRunHistory;
@@ -300,9 +300,9 @@ export function ViewerModelResultsProvider({
   const cancellingRunsRef = useRef(new WeakSet<PendingViewerModelRun>());
 
   const alert = useCallback(
-    (message: string, variant: 'error' | 'success' | 'info') => {
+    (message: string, variant: 'error' | 'success' | 'info', options?: { stays: boolean }) => {
       if (typeof showAlert === 'function') {
-        showAlert(message, variant);
+        showAlert(message, variant, ...(options ? [options] : []));
       }
     },
     [showAlert]
@@ -859,7 +859,9 @@ export function ViewerModelResultsProvider({
             modelName: run.modelName,
             reason: reason && t(`AiPredictions:${reason}`, { defaultValue: reason }),
           }),
-          failure === 'cancelled' ? 'info' : 'error'
+          failure === 'failed' ? 'error' : 'info',
+          // Not a failure, but the user has to know that no result will come.
+          failure === 'skipped' ? { stays: true } : undefined
         );
       });
       timedOut.forEach(run => {

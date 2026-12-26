@@ -299,6 +299,8 @@ const AddEditIngestionJobModal = ({
                 <div className="pacs-date-range flex gap-3">
                   <div className="relative flex-1">
                     <DateRangePicker
+                      // Picked, not typed: react-dates also reads a typed day in the American order.
+                      readOnly
                       displayFormat={viewerDateInputFormat()}
                       startDate={startDate}
                       startDateId="JobRunFrom"

@@ -728,7 +728,7 @@ describe('StudyProcessingRunHistoryPanel', () => {
     expect(renderedError).not.toContain(modelExecutionFixtures.failed.error?.message);
   });
 
-  test('shows both the readable skip message and structured skip code', async () => {
+  test('shows the text of a skip code and the code, not the stored message', async () => {
     const skippedRun = {
       ...studyProcessingRunHistoryFixture.runs[0],
       id: 'run-with-skipped-model',
@@ -758,7 +758,8 @@ describe('StudyProcessingRunHistoryPanel', () => {
     );
     const renderedSkip = skip ? getRenderedText(skip) : '';
 
-    expect(renderedSkip).toContain('The model is not applicable to this study.');
+    expect(renderedSkip).toContain('The model does not apply to this exam');
+    expect(renderedSkip).not.toContain('The model is not applicable to this study.');
     expect(renderedSkip).toContain('MODEL_NOT_APPLICABLE');
   });
 
@@ -829,42 +830,111 @@ describe('StudyProcessingRunHistoryPanel', () => {
     );
   });
 
-  test('shows a safe fallback for an unknown future skip code', async () => {
-    const futureSkippedExecution = {
-      ...modelExecutionFixtures.skipped,
-      id: 'future-skipped-execution',
-      skipReason: {
-        code: 'FUTURE_BACKEND_SKIP_REASON',
-        message: null,
-      },
-    };
-    const skippedRun = {
+  test.each([
+    ['PanEcho', 'NO_USABLE_DICOM', 'No usable images in the exam · Skip reason : NO_USABLE_DICOM'],
+    [
+      'DeepCORO-JEPA',
+      'NO_USABLE_DICOM',
+      'No diagnostic left or right coronary contrast video was identified · Skip reason : NO_USABLE_DICOM',
+    ],
+    [
+      'PanEcho',
+      'FUTURE_BACKEND_SKIP_REASON',
+      'Model was skipped · Skip reason : FUTURE_BACKEND_SKIP_REASON',
+    ],
+    ['PanEcho', 'File "/app/x.py" 1.2.3.4.5', 'Model was skipped'],
+    [
+      'PanEcho',
+      ' no_usable_dicom ',
+      'No usable images in the exam · Skip reason : NO_USABLE_DICOM',
+    ],
+    ['PanEcho', 'NO_2D_CLIPS', 'Model was skipped · Skip reason : NO_2D_CLIPS'],
+    ['PanEcho', null, 'Model was skipped'],
+  ])(
+    'shows the text of a skip code, never what is stored: %s %s',
+    async (modelName, code, text) => {
+      const futureSkippedExecution = {
+        ...modelExecutionFixtures.skipped,
+        id: 'future-skipped-execution',
+        modelName,
+        skipReason: code && {
+          code,
+          message: 'SYNTHETIC^PATIENT File "/app/x.py" 1.2.3.4.5, 7 series',
+        },
+      };
+      const skippedRun = {
+        ...studyProcessingRunHistoryFixture.runs[0],
+        id: 'run-with-future-skip-reason',
+        studyInstanceUID: 'study-with-future-skip-reason',
+        expectedModels: 1,
+        completedModels: 0,
+        failedModels: 0,
+        skippedModels: 1,
+        modelExecutions: [futureSkippedExecution],
+      };
+      const loadRunHistory = jest.fn(async () => ({
+        history: {
+          studyInstanceUID: skippedRun.studyInstanceUID,
+          runs: [skippedRun],
+        },
+        partial: false,
+      }));
+
+      await act(async () => {
+        renderPanel({ loadRunHistory }, skippedRun.studyInstanceUID);
+      });
+
+      const skip = screen.getByTestId(`study-processing-model-skip-${futureSkippedExecution.id}`);
+      const renderedSkip = skip ? getRenderedText(skip) : '';
+
+      expect(renderedSkip.replace(/\s+/g, ' ').trim()).toBe(text);
+      // The cell cuts a long text.
+      expect(skip.closest('td')!.title).toBe(text.replace(' : ', ': '));
+    }
+  );
+
+  test('prints no stored text of a warning or an error, only what its code says', async () => {
+    const stored = 'SYNTHETIC^PATIENT /app/x.py 1.2.3.4.5';
+    const run = {
       ...studyProcessingRunHistoryFixture.runs[0],
-      id: 'run-with-future-skip-reason',
-      studyInstanceUID: 'study-with-future-skip-reason',
-      expectedModels: 1,
-      completedModels: 0,
-      failedModels: 0,
-      skippedModels: 1,
-      modelExecutions: [futureSkippedExecution],
+      id: 'run-with-stored-text',
+      attentionRequired: true,
+      attentionReasons: [
+        { code: 'FUTURE_REASON', message: stored },
+        { code: stored, message: stored },
+        { code: ' queue_stale ', message: stored },
+      ],
+      modelExecutions: [
+        [stored, 'free-text'],
+        [' cuda_oom_2 ', 'code'],
+      ].map(([code, id]) => ({
+        ...modelExecutionFixtures.failed,
+        id,
+        error: { code, message: stored },
+      })),
     };
     const loadRunHistory = jest.fn(async () => ({
-      history: {
-        studyInstanceUID: skippedRun.studyInstanceUID,
-        runs: [skippedRun],
-      },
+      history: { studyInstanceUID: run.studyInstanceUID, runs: [run] } as never,
       partial: false,
     }));
-
     await act(async () => {
-      renderPanel({ loadRunHistory }, skippedRun.studyInstanceUID);
+      renderPanel({ loadRunHistory }, run.studyInstanceUID);
     });
-
-    const skip = screen.getByTestId(`study-processing-model-skip-${futureSkippedExecution.id}`);
-    const renderedSkip = skip ? getRenderedText(skip) : '';
-
-    expect(renderedSkip).toContain('Model was skipped');
-    expect(renderedSkip).toContain('FUTURE_BACKEND_SKIP_REASON');
+    const text = (id: string) => screen.getByTestId(id).textContent!.replace(/\s+/g, ' ').trim();
+    expect(
+      [
+        ...screen.getByTestId(`study-processing-run-attention-${run.id}`).querySelectorAll('li'),
+      ].map(item => item.textContent)
+    ).toEqual([
+      'Reason not known to this viewer',
+      'Reason not known to this viewer',
+      'A model has remained queued too long',
+    ]);
+    expect(text('study-processing-model-error-free-text')).toBe('Model execution failed');
+    expect(text('study-processing-model-error-code')).toBe(
+      'Model execution failed · Error code: CUDA_OOM_2'
+    );
+    expect(renderer!.container.innerHTML).not.toMatch(/SYNTHETIC|app\/x\.py|1\.2\.3\.4\.5/);
   });
 
   test('renders every supported model execution status in mixed history', async () => {

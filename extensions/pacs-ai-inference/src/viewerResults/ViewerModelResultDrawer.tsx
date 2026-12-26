@@ -359,7 +359,11 @@ export function ViewerModelResultDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repository, resultKey, reportAttempt, reportLanguage]);
 
-  const retryReport = () => setReportAttempt(attempt => attempt + 1);
+  const retryReport = () => {
+    // The button that was used leaves with the failure.
+    closeButtonRef.current?.focus();
+    setReportAttempt(attempt => attempt + 1);
+  };
 
   const { open: openStructured } = structured;
   const openedStructuredRef = useRef<string | null>(null);
@@ -774,7 +778,9 @@ export function ViewerModelResultDrawer({
       role="dialog"
       aria-modal="false"
       aria-labelledby="viewer-model-result-title"
-      className="border-white/15 fixed top-0 right-0 z-[9999] flex h-full w-full max-w-3xl flex-col border-l bg-[#151815] text-white shadow-2xl"
+      // A click on its text keeps the focus inside: Escape closes it.
+      tabIndex={-1}
+      className="border-white/15 fixed top-0 right-0 z-[9999] flex h-full w-full max-w-3xl flex-col border-l bg-[#151815] text-white shadow-2xl outline-none"
       onKeyDown={event => {
         if (event.key === 'Escape') {
           event.preventDefault();
@@ -1263,7 +1269,10 @@ export function ViewerModelResultDrawer({
                   <button
                     type="button"
                     className="mt-3 rounded-md border border-current px-3 py-1 text-xs font-bold hover:bg-white/10"
-                    onClick={structured.retry}
+                    onClick={() => {
+                      closeButtonRef.current?.focus();
+                      structured.retry();
+                    }}
                   >
                     {t('ViewerResultRetry', { defaultValue: 'Try again' })}
                   </button>

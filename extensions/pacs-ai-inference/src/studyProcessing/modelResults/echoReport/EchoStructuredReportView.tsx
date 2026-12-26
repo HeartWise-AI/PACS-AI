@@ -106,6 +106,9 @@ function aiRowDetail(row: AiRow, lang: Lang): string | null {
   return parts.length ? parts.join(' · ') : null;
 }
 
+// A label is never narrower than its longest word (no "min-w-0"), so a long value has to wrap.
+const ROW_VALUE_CLASS = 'max-w-[60%] min-w-0 break-words text-right tabular-nums';
+
 function MeasuredGrade({ grade }: { grade: NonNullable<ReportSection['measuredGrade']> }) {
   const { t } = useTranslation('StudyList');
   const lang = useLang();
@@ -300,10 +303,8 @@ function SectionView({ section, model }: { section: ReportSection; model: string
               className="flex min-w-0 justify-between gap-2"
               data-testid="echo-report-measured-row"
             >
-              <dt className="min-w-0 break-words text-xs text-[#c5cbc5]">
-                {measuredRowLabel(row, lang)}
-              </dt>
-              <dd className="shrink-0 font-bold tabular-nums text-white">
+              <dt className="text-xs text-[#c5cbc5]">{measuredRowLabel(row, lang)}</dt>
+              <dd className={`${ROW_VALUE_CLASS} font-bold text-white`}>
                 {measuredRowText(row, lang)}
               </dd>
             </div>
@@ -334,9 +335,9 @@ function SectionView({ section, model }: { section: ReportSection; model: string
                 data-testid="echo-report-ai-row"
                 data-flagged={row.flagged ? 'true' : 'false'}
               >
-                <dt className="min-w-0 break-words text-xs text-[#c5cbc5]">{row.label[lang]}</dt>
+                <dt className="text-xs text-[#c5cbc5]">{row.label[lang]}</dt>
                 <dd
-                  className={`${row.detail ? 'max-w-[65%]' : 'shrink-0'} text-right tabular-nums ${row.flagged ? 'font-bold text-orange-200' : 'font-semibold text-white'}`}
+                  className={`${ROW_VALUE_CLASS} ${row.flagged ? 'font-bold text-orange-200' : 'font-semibold text-white'}`}
                 >
                   {called === true
                     ? t('EchoReportCalled', { defaultValue: 'Flagged' })

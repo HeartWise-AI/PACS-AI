@@ -237,10 +237,14 @@ describe('findPendingRunEnd', () => {
       )
     ).toEqual({
       kind: 'skipped',
-      reason: 'No usable images in the exam',
+      reason: 'No diagnostic left or right coronary contrast video was identified',
     });
+    // The code alone says less for a model that does not look for the coronary arteries.
     expect(
-      findPendingRunEnd(status({ status: 'skipped', skipReasonCode: 'NO_USABLE_DICOM' }), pending())
+      findPendingRunEnd(
+        status({ status: 'skipped', skipReasonCode: 'NO_USABLE_DICOM' }),
+        pending({ modelName: 'PanEcho' })
+      )
     ).toEqual({ kind: 'skipped', reason: 'No usable images in the exam' });
     expect(
       findPendingRunEnd(

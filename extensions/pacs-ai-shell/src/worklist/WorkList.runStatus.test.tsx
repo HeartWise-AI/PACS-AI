@@ -1,5 +1,6 @@
 // The work list and the status of its studies' runs: chip, sort, eligibility.
 /* eslint-disable react/prop-types */
+import 'react-dates/initialize';
 import React from 'react';
 import i18n from 'i18next';
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -21,9 +22,6 @@ jest.mock('react-i18next', () => ({
 jest.mock('@pacs-ai/ui', () => ({
   Button: ({ children, onClick }) => <button onClick={onClick}>{children}</button>,
   Input: () => null,
-}));
-jest.mock('react-dates', () => ({
-  DateRangePicker: ({ displayFormat }) => <i data-testid="date-format">{displayFormat}</i>,
 }));
 jest.mock('../alerts', () => ({
   AlertContext: jest.requireActual('react').createContext(() => undefined),
@@ -225,8 +223,9 @@ describe('sorting a list of several pages by a processing column', () => {
 });
 
 test.each([
-  ['fr', 'DD/MM/YYYY'],
-  ['en-US', 'MM/DD/YYYY'],
+  ['fr', /^31\/12\/2026$/],
+  ['fr-CA', /^31\/12\/2026$/],
+  ['en-US', /^12\/31\/2026$/],
 ])(
   'the date filter has the day and month in the order of the viewer: %s',
   async (viewer, order) => {
@@ -234,9 +233,26 @@ test.each([
     i18n.language = viewer;
     try {
       await openWorkList([]);
-      expect(screen.getByTestId('date-format').textContent).toBe(order);
+      fireEvent.change(document.getElementById('FilterEndDate')!, {
+        target: { value: '2026-12-31' },
+      });
+      fireEvent.blur(document.getElementById('FilterEndDate')!);
+      expect((document.getElementById('FilterEndDate') as HTMLInputElement).value).toMatch(order);
     } finally {
       i18n.language = language;
     }
   }
 );
+
+test('the old date range is not searched while a date is missing or wrong', async () => {
+  await openWorkList([]);
+  const searches = api.GetModalityStudies.mock.calls.length;
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.change(document.getElementById('FilterStartDate')!, {
+    target: { value: '02/31/2026' },
+  });
+  fireEvent.click(screen.getByText('Search'));
+  await elapse(100);
+  expect(api.GetModalityStudies).toHaveBeenCalledTimes(searches);
+  expect(screen.getByRole('alert').textContent).toBe('WorklistDateInvalid');
+});
