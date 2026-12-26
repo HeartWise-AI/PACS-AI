@@ -95,6 +95,10 @@ cannot be read, the drawer says "Not assessed: this report could not interpret a
   - an item of these two lists without a range of its own has the `code`, `site` and `flowDirection` that decided it. The
     viewer checks it with them. The direction of a flow is read from `flowDirection` and the name only: a word of a flow in
     the method, mode, phase or view says nothing of the sign.
+- The rows of a report up to PanEcho 1.3.2 / EchoAlign 0.1.12 have no code, flow, method or mode of their own. What their label
+  says of these never clears a value: a 0 that only a regurgitation could have is not verified, and the exam is not called
+  normal. `plausibleRanges.earlierUnits` has the limits of the units that only these rows have. Up to 0.1.10 the drawer does
+  not show these rows without the SR: with such a value it says that the measured values were not read.
 - A result with an output that the model does not have (in any of its lists of outputs), or a report to which nothing
   contributed, is not read, nor one that shows an impossible or uncertain value without naming it. What `reportNotAssessed`
   lists as flagged is not repeated when the result has no output, or one of another model.

@@ -933,14 +933,15 @@ export function entriesOf(quantity: string, entries: Rec[], cfg: EchoReportConfi
 
 /** The largest magnitude of a measurement that is only shown, or null when its unit is not known. */
 function unitLimit(entry: Rec, cfg: EchoReportConfig): number | null {
-  const { withoutUnit, units } = cfg.plausibleRanges;
+  const { withoutUnit, units, earlierUnits } = cfg.plausibleRanges;
   const unit = unitName(entry.unit);
   if (!unit) {
     return new RegExp(withoutUnit.names).test(folded(entry, 'measurement'))
       ? withoutUnit.max
       : null;
   }
-  const known = Object.entries<number>(units).find(([name]) => unitName(name) === unit);
+  const limits = { ...units, ...(entry.sourceNotStored ? earlierUnits : {}) };
+  const known = Object.entries<number>(limits).find(([name]) => unitName(name) === unit);
   return known ? known[1] : null;
 }
 
@@ -964,6 +965,8 @@ function kindOf(entry: Rec, unit: string, sign: EchoReportConfig): Kind | undefi
 /**
  * Of a measurement that is only shown (`verdict`): "impossible" when no patient can have it with this sign or as 0,
  * "uncertain" when nothing says whether one can, else null. A value that is printed as 0 counts as 0.
+ * `sourceNotStored`: a row of a report up to 0.1.12, which has no code and no direction of the flow. They are not guessed:
+ * a 0 that a regurgitation could have is "uncertain".
  */
 function verdictOf(entry: Rec, cfg: EchoReportConfig): 'impossible' | 'uncertain' | null {
   const { sign } = cfg.plausibleRanges;
@@ -993,6 +996,9 @@ function verdictOf(entry: Rec, cfg: EchoReportConfig): 'impossible' | 'uncertain
       ['measurement', 'site'].some(key => new RegExp(sign.canBeZero).test(folded(entry, key)));
     if (/regurg|retrograd/.test(flow) || canBeAbsent) {
       return null;
+    }
+    if (entry.sourceNotStored) {
+      return 'uncertain';
     }
   }
   return kind === 'present' || flow.includes('antegrad') ? 'impossible' : 'uncertain';
@@ -1026,7 +1032,9 @@ function cannotBeTrue(entry: Rec, cfg: EchoReportConfig, isGraded = false): bool
     : verdictOf(entry, cfg) === 'impossible';
 }
 
+/** Whether a value of the report can come from this row. Not known of a row without its source: it is only shown. */
 const isGradedRow = (row: Rec, cfg: EchoReportConfig): boolean =>
+  !row.sourceNotStored &&
   Object.keys(cfg.plausibleRanges.quantities).some(
     quantity =>
       (cfg.summarySources[quantity] || cfg.metrics[quantity]) &&
@@ -1061,21 +1069,18 @@ export const uncertainValues = (rows: Rows, cfg: EchoReportConfig): ImpossibleVa
     .filter(row => !row.derived && isUncertain(row, cfg))
     .map(row => namedRow(row, cfg));
 
-/** Whether a report shows a value that is impossible or uncertain and that neither of its lists names. */
+/** Whether a report shows a value that is impossible, or an uncertain one that it does not name as such. */
 export function unnamedValue(report: Rec, cfg: EchoReportConfig): boolean {
-  const { impossibleValues = [], uncertainValues: uncertain = [] } = report as Record<
-    string,
-    ImpossibleValue[]
-  >;
-  const named = [...impossibleValues, ...uncertain];
+  const named = (report.uncertainValues ?? []) as ImpossibleValue[];
   return (report.sections as { measured: unknown[] }[])
     .flatMap(({ measured }) => measured as Rec[])
     .some(
       row =>
         !row.derived &&
-        verdictOf(row, cfg) !== null &&
-        !isGradedRow(row, cfg) &&
-        !named.some(item => isSame(item, namedRow(row, cfg)))
+        (isShownImpossible(row, cfg) ||
+          (verdictOf(row, cfg) !== null &&
+            !isGradedRow(row, cfg) &&
+            !named.some(item => isSame(item, namedRow(row, cfg)))))
     );
 }
 
@@ -1403,9 +1408,11 @@ export function isImpossible(item: unknown, cfg: EchoReportConfig): boolean {
     // Until 2026-12-25.12 the site was not stored.
     const hasSite = !!sign && !('canBeNegative' in sign);
     return (
+      typeof item.unit === 'string' &&
       source.every(key => isText(item[key])) &&
       cannotBeTrue(entry, cfg) &&
-      (!hasSite || !!routeSrMeasurement(entry, cfg) || isGradedRow(entry, cfg))
+      (!hasSite ||
+        (source.includes('site') && (!!routeSrMeasurement(entry, cfg) || isGradedRow(entry, cfg))))
     );
   }
   return (

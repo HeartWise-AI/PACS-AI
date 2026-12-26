@@ -4,6 +4,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { brotliDecompressSync } from 'zlib';
 import { buildCurrentReport, reassures } from './currentReport';
+import { buildEarlierReport } from './storedReport';
 import {
   ECHO_REPORT_CONFIG,
   NOT_LISTED,
@@ -26,6 +27,14 @@ const read = (file: string): Case[] =>
   JSON.parse(brotliDecompressSync(readFileSync(join(__dirname, '__fixtures__', file))).toString());
 const today = read('engineResults13.json.br');
 const before = read('engineResults12.json.br');
+/** Results of EchoAlign 0.1.10 to 0.1.12, and what the page of the engine says of each today. */
+interface OlderCase {
+  name: string;
+  result: Json;
+  normal: boolean;
+  refused: boolean;
+}
+const older = read('olderResults.json.br') as unknown as OlderCase[];
 const strings = ECHO_REPORT_CONFIG.strings;
 const reportOf = ({ result }: Case): Json => result.structuredReport;
 const withReport = today.filter(reportOf);
@@ -175,6 +184,10 @@ describe('a stored report that the engine refuses', () => {
     { code: '' },
     { flowDirection: ['x'] },
     { site: undefined },
+    { name: { en: '', fr: '' } },
+    { name: { en: 123, fr: 123 } },
+    { unit: null },
+    { unit: 7 },
   ])('an impossible value that no report names: %j', change => {
     const [item] = beside('present by unit, zero');
     const { impossibleValues } = reportOf(item);
@@ -194,6 +207,18 @@ describe('a stored report that the engine refuses', () => {
       expect(uncertainValues).toHaveLength(1);
       expect(unnamedValue(silent, ECHO_REPORT_CONFIG)).toBe(true);
     }
+  });
+
+  test('an impossible value that is shown, even when it is named', () => {
+    const [item] = beside('present by name, negative');
+    const { impossibleValues, sections } = reportOf(item);
+    const [{ name, ...source }] = impossibleValues;
+    const row = { ...source, measurement: name.en };
+    const shown = { ...reportOf(item), sections: [{ ...sections[0], measured: [row] }] };
+    expect(unnamedValue(reportOf(item), ECHO_REPORT_CONFIG)).toBe(false);
+    expect(unnamedValue(shown, ECHO_REPORT_CONFIG)).toBe(true);
+    const twice = { ...shown, uncertainValues: impossibleValues };
+    expect(unnamedValue(twice, ECHO_REPORT_CONFIG)).toBe(true);
   });
 
   test('EchoAlign without an output and without a reason: nothing is listed as flagged', () => {
@@ -311,4 +336,16 @@ describe('the reports of thresholds 2026-12-25.12', () => {
       expect(report.noAbnormality).toBe(false);
     }
   });
+});
+
+test('a result of EchoAlign 0.1.10 to 0.1.12 is a normal exam only when the engine says so today', () => {
+  expect(older.length).toBeGreaterThanOrEqual(200);
+  expect(older.filter(item => item.normal).length).toBeGreaterThan(30);
+  const differing = older.filter(({ result, normal }) =>
+    (['en', 'fr'] as const).some(
+      lang =>
+        conclusionLines(buildEarlierReport('EchoAlign', result), lang).some(reassures) !== normal
+    )
+  );
+  expect(differing.map(({ name }) => name)).toEqual([]);
 });

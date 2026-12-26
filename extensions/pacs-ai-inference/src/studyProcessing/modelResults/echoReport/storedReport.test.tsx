@@ -1086,15 +1086,64 @@ describe('a stored report without a finding whose rows say something else', () =
     expect(notices(name, result)).toEqual(oneLine(STORED_UNREADABLE));
   });
 
-  test('a zero flow has the direction that its label says', () => {
+  test('no word of its label clears a value', () => {
     const flow = (words: string) =>
       withRows([row('Aortic Valve', 'Volume Flow', 0, 'ml/s', words)]);
-    for (const words of ['Retrograde Flow', 'Retrograde', 'Doppler, Regurgitant Flow, Systole']) {
-      expect(lines(name, null, flow(words))).toEqual(oneLine(BOTH));
-    }
-    for (const words of ['Antegrade Flow', 'Antegrade Doppler', 'Doppler', '']) {
+    for (const words of ['Retrograde Flow', 'Regurgitant Flow, Systole', 'Antegrade Doppler', '']) {
       expect(lines(name, null, flow(words)).flat().join()).not.toMatch(REASSURING);
     }
+  });
+
+  test('a graded value that is not positive, and units that were shown in their time', () => {
+    const jet = row('Tricuspid Valve', 'Peak Gradient', -5, 'mmHg', 'Regurgitant Flow');
+    expect(
+      lines(name, null, withRows([jet]))
+        .flat()
+        .join()
+    ).not.toMatch(REASSURING);
+    // It can be the jet of a regurgitation, whose gradient has a range of its own.
+    for (const words of ['Regurgitant PISA', 'Flow Convergence, Regurgitant view']) {
+      const zero = row('Tricuspid Valve', 'Peak Gradient', 0, 'mmHg', words);
+      expect(
+        lines(name, null, withRows([zero]))
+          .flat()
+          .join()
+      ).not.toMatch(REASSURING);
+    }
+    for (const [value, unit, isNormal] of [
+      [12, 'mm', true],
+      [9999, 'mm', false],
+      [2, 'm', true],
+      [30, 's', false],
+    ] as [number, string, boolean][]) {
+      const said = lines(name, null, withRows([row(LV, 'Other', value, unit)]));
+      expect(REASSURING.test(said.flat().join())).toBe(isNormal);
+    }
+  });
+
+  test('0.1.10 and earlier: such a hidden value says that the measured values were not read', () => {
+    const earlier = 'EchoAlign 0.1.10: normal, a measured value without a cut-off';
+    const withRow = (value: number) => {
+      const copy = JSON.parse(JSON.stringify(stored[earlier]));
+      copy.structuredReport.sections[0].measured = [row(LV, 'Other', value, 'cm')];
+      return copy;
+    };
+    expect(lines(earlier, null, withRow(3))).toEqual(oneLine(BOTH));
+    for (const value of [0, -3, 9999]) {
+      expect(lines(earlier, null, withRow(value))).toEqual(
+        oneLine([
+          'Not assessed: the measured values of the study were not read',
+          "Non évalué : les valeurs mesurées de l'étude n'ont pas été lues",
+        ])
+      );
+    }
+    const finding = 'EchoAlign 0.1.10: AI finding, no measurement';
+    const copy = JSON.parse(JSON.stringify(stored[finding]));
+    copy.structuredReport.sections[0].measured = [row(LV, 'Other', 0, 'cm')];
+    expect(lines(finding, null, copy)[0]).toEqual([
+      ...lines(finding)[0],
+      'Incomplete report: the measured values of the study were not read',
+    ]);
   });
 
   test('a highlighted row needs the note of its own finding', () => {

@@ -10,6 +10,7 @@
 import { parseBooleanFeatureFlag } from '@pacs-ai/extension-core/src/studyProcessing/featureFlags';
 import {
   ECHO_REPORT_CONFIG,
+  MODEL_ECHOALIGN,
   aiFindings,
   buildConclusion,
   buildReport,
@@ -36,6 +37,7 @@ import {
 import { isAbnormal, isScreeningFlagged, joined } from './assembleReport';
 import {
   entriesOf,
+  hasForeignOutputs,
   isFindingLine,
   isImpossible,
   isRightUnit,
@@ -120,19 +122,6 @@ function qualifiersOf(row: Rec): string {
   const name = String(row.measurement ?? '');
   const at = label.toLowerCase().lastIndexOf(name.toLowerCase());
   return (at < 0 ? label : label.slice(at + name.length)).replace(/^\s*\(|\)$/g, '');
-}
-
-/**
- * The direction of the flow that a label says, for the sign of the value (`_earlier_entry` in stored_report.py): the
- * shortest text with a direction, else the shortest one that speaks of a flow.
- */
-function directionOf(row: Rec): string | undefined {
-  const words = qualifiersOf(row)
-    .split(', ')
-    .filter(text => /flow|regurg|antegrad|retrograd/i.test(text));
-  const directions = words.filter(text => /regurg|antegrad|retrograd/i.test(text));
-  const length = (text: string) => text.split(/\s+/).length;
-  return (directions.length ? directions : words).sort((a, b) => length(a) - length(b))[0];
 }
 
 /** The measured rows of a stored report, with the flow and the phase that the rules look at. */
@@ -252,6 +241,29 @@ function isLost(item: unknown, report: EchoStructuredReport): boolean {
   );
 }
 
+/**
+ * Whether a report up to 0.1.12 shows a measured value that no patient can have, that nothing explains, or that cannot be
+ * read. The rows are looked at as they are stored: they have no code, flow, method or mode, and what their label says of
+ * these never clears a value.
+ */
+function hasUnexplainedRow(stored: Rec, cfg: EchoReportConfig): boolean {
+  if (!Array.isArray(stored.sections)) {
+    return true; // every release stored its sections
+  }
+  return stored.sections.some(section => {
+    if (!isRecord(section) || !Array.isArray(section.measured)) {
+      return true;
+    }
+    return section.measured.some(row => {
+      if (!isRecord(row) || !Number.isFinite(row.value) || !isText(row.measurement)) {
+        return !(isRecord(row) && row.derived === true);
+      }
+      const shown = { ...row, sourceNotStored: true };
+      return !row.derived && (isShownImpossible(shown, cfg) || isUncertain(shown, cfg));
+    });
+  });
+}
+
 /** The findings that the measured rows of a stored report give for sure, and whether a row cannot be true. */
 function readStoredRows(stored: Rec, cfg: EchoReportConfig) {
   const sections = records(stored.sections);
@@ -285,14 +297,17 @@ function readStoredRows(stored: Rec, cfg: EchoReportConfig) {
     }
     return values.length > 0 && values.every(v => gradeValue(rule, v, sex, spec.digits) > 0);
   });
+  // A word of a regurgitation, wherever it is in the label, can be the direction of the flow: the value then has to be in
+  // the range of the jet too. This only adds a reason not to call the exam normal.
+  const jets = plain
+    .filter(row => /regurg/i.test(row.mode as string))
+    .map(row => ({ ...row, flowDirection: 'Regurgitant Flow' }));
   const isUntrue =
-    plain
-      .map(row => ({ ...row, flowDirection: directionOf(row) }))
-      .some(row => isShownImpossible(row, cfg) || isUncertain(row, cfg)) ||
+    hasUnexplainedRow(stored, cfg) ||
     Object.entries<Rec>(cfg.plausibleRanges.quantities)
       .filter(([quantity]) => cfg.summarySources[quantity] || cfg.metrics[quantity])
       .some(([quantity, { en, fr }]) =>
-        entriesOf(quantity, plain, cfg).some(
+        entriesOf(quantity, [...plain, ...jets], cfg).some(
           ({ value, unit }) =>
             !isRightUnit(quantity, unit, cfg) ||
             isImpossible({ quantity, name: { en, fr }, value, unit }, cfg)
@@ -587,7 +602,15 @@ export function buildEarlierReport(
   patientSex: string | null = null,
   cfg: EchoReportConfig = EARLIER_CONFIG
 ): EchoStructuredReport {
-  const values = readableValues(measured, cfg);
+  // Up to 0.1.10 the report does not say what it rests on, and its measured rows are not drawn without the SR.
+  const stored = result.structuredReport;
+  const isHidden =
+    (measured ?? null) === null &&
+    isRecord(stored) &&
+    !('reportNotAssessed' in result) &&
+    !saysWhatWasAssessed(result) &&
+    hasUnexplainedRow(stored, cfg);
+  const values = isHidden ? { notRead: true } : readableValues(measured, cfg);
   const sex = reportSex(patientSex, result);
   const report = buildReport(family, result, values, sex, cfg);
   if (report.aiSkipped) {
@@ -601,7 +624,10 @@ export function buildEarlierReport(
     }
   }
   // An output that contradicts its probabilities or cannot be true stays in its row, but is not a normal one.
-  const isUnread = !report.aiSkipped && readAi(family, result, cfg, false).unread.length > 0;
+  // So is an output that EchoAlign does not have.
+  const isUnread =
+    (family === MODEL_ECHOALIGN && hasForeignOutputs(family, result, cfg)) ||
+    (!report.aiSkipped && readAi(family, result, cfg, false).unread.length > 0);
   return withStoredReport(
     isUnread ? { ...report, unreadable: { ai: true, stored: false } } : report,
     result,

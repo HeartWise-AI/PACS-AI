@@ -1286,6 +1286,13 @@
       "Hz": 10000,
       "J": 100
     },
+    "earlierUnits": {
+      "comment": "Limits for the rows stored up to 0.1.12, which were shown in any unit. A measurement in a unit that is not in units is not read since 0.1.13.",
+      "mm": 1000,
+      "mm/s": 15000,
+      "m": 10,
+      "s": 20
+    },
     "withoutUnit": {
       "names": "ratio|velocity to |\\be ?/ ?[ae]|\\bla ?/ ?ao\\b|\\bs ?/ ?d\\b|\\bqp ?[/:] ?qs\\b|relative wall thickness|score|(performance|tei|velocity|sphericity|eccentricity|pulsatility|resistive|resistance|dimensionless) index",
       "max": 1000
