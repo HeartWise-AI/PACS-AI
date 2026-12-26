@@ -3,17 +3,19 @@ import {
   countsLine,
   examChips,
   examInProgress,
+  failureReason,
   formatDateTime,
   formatElapsed,
   launchedBySummary,
   noResultText,
   readablePersonName,
   shortModelLabel,
+  shortReason,
   skipReasonLabel,
   STATE_CLASSES,
   stateLabel,
 } from './presentation';
-import { exam, model, NOW, translate as t } from './testSupport';
+import { exam, model, NOW, translate as t, translateFrench as tFrench } from './testSupport';
 
 describe('AI predictions presentation', () => {
   test('short model labels', () => {
@@ -182,8 +184,44 @@ describe('AI predictions presentation', () => {
       )
     ).toBe('No result. The images this model needs are missing');
     expect(noResultText(model({ state: 'failed', errorMessage: 'Container exited' }), t)).toBe(
-      'No result. Container exited'
+      'The run failed. Container exited'
     );
+    expect(noResultText(model({ state: 'failed' }), tFrench)).toBe('L’exécution a échoué.');
+  });
+
+  test.each([
+    ['a JSON body', '{"success": false, "message": "No usable video"}', 'No usable video'],
+    [
+      'a body after words',
+      'Model returned HTTP 422: {"detail": "No usable video"}',
+      'No usable video',
+    ],
+    [
+      'a list of details',
+      'HTTP 422: {"detail": [{"loc": ["a"], "msg": "Bad input"}]}',
+      'Bad input',
+    ],
+    ['a body cut short', 'HTTP 500: {"diagnosis": "x", "message": "No usable vid', 'No usable vid'],
+    ['a Python dict', "{'message': 'No usable video', 'code': 3}", 'No usable video'],
+    ['a body in a body', '{"error": "{\\"message\\": \\"No usable video\\"}"}', 'No usable video'],
+    ['an escape', '{"message": "\\u00c9chec\\nvu"}', 'Échec vu'],
+    [
+      'a body without words',
+      'Model returned HTTP 422: {"predictions": {"a": 1}}',
+      'Model returned HTTP 422',
+    ],
+    ['words with brackets', 'Model [test] exited', 'Model [test] exited'],
+  ])('a failed run shows the reason only, never JSON: %s', (_name, errorMessage, reason) => {
+    const failed = model({ modelName: 'CardioSyntax', state: 'failed', errorMessage });
+    expect(noResultText(failed, tFrench)).toBe(`L’exécution a échoué. ${reason}`);
+    expect(failureReason(failed, t)).toBe(reason);
+  });
+
+  test('a failed run whose message is only data says that it failed', () => {
+    const failed = model({ state: 'failed', errorMessage: '{"predictions": {"a": [1, 2]}}' });
+    expect(noResultText(failed, t)).toBe('The run failed.');
+    expect(failureReason(failed, t)).toBeNull();
+    expect(shortReason('x'.repeat(900))).toHaveLength(240);
   });
 
   test('DICOM person names are readable', () => {

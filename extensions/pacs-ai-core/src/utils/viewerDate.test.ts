@@ -1,7 +1,9 @@
 import i18n from 'i18next';
 import {
   formatViewerDate,
+  formatViewerDay,
   formatViewerDICOMDate,
+  viewerDateInputFormat,
   viewerLocale,
   viewerMonthNames,
 } from './viewerDate';
@@ -89,4 +91,34 @@ describe('dates in the language of the viewer', () => {
     i18n.language = 'en-US';
     expect(viewerMonthNames()[1]).toBe('February');
   });
+});
+
+describe('the day of an exam', () => {
+  // DICOM, ISO, and what OHIF writes in French and in English.
+  test.each(['20001205', '2000-12-05', '05 Dec 2000', '05-Dec-2000'])('%s', value => {
+    i18n.language = 'fr';
+    expect(formatViewerDay(value)).toBe('5 déc. 2000');
+    i18n.language = 'en-US';
+    expect(formatViewerDay(value)).toBe('Dec 5, 2000');
+  });
+
+  test('text that is no date stays as it is', () => {
+    expect(['', undefined, null, 'unknown', '20001399'].map(formatViewerDay)).toEqual([
+      '',
+      '',
+      '',
+      'unknown',
+      '20001399',
+    ]);
+  });
+});
+
+test.each([
+  ['fr', 'DD/MM/YYYY'],
+  ['en-US', 'MM/DD/YYYY'],
+  ['de', 'DD.MM.YYYY'],
+  ['ar', 'DD/MM/YYYY'],
+])('the format of a typed date: %s', (viewer, expected) => {
+  i18n.language = viewer;
+  expect(viewerDateInputFormat()).toBe(expected);
 });

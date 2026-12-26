@@ -1,4 +1,5 @@
 import React from 'react';
+import i18n from 'i18next';
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react';
 import SelectSeriesModal from './SelectSeriesModal';
 import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
@@ -198,6 +199,25 @@ describe('SelectSeriesModal series count selection', () => {
     chooseCount('1');
     fireEvent.click(button('Run'));
     expect(predict).toHaveBeenCalledWith('model-container', ['new-series'], 'study-2', {}, 'HTML');
+  });
+
+  test.each([
+    ['fr', '12 nov. 2026'],
+    ['en-US', 'Nov 12, 2026'],
+  ])('lists the exams with their date in the language of the viewer: %s', (viewer, expected) => {
+    (useStudyContext as jest.Mock).mockReturnValue({
+      selectedModalities: {
+        XA: { modality: 'XA', displaySets: [{ ...series('one'), studyDate: '12 Nov 2026' }] },
+      },
+    });
+    const { language } = i18n;
+    i18n.language = viewer;
+    try {
+      mount();
+      expect(renderer.getByRole('option').textContent).toContain(expected);
+    } finally {
+      i18n.language = language;
+    }
   });
 
   test('preserves the chosen exam when bulk selection is cleared', () => {

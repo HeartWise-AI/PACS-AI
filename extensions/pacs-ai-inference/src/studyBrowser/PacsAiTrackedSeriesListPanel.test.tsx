@@ -7,6 +7,7 @@
  * primitives are stubbed.
  */
 import React from 'react';
+import i18n from 'i18next';
 import { render, waitFor } from '@testing-library/react';
 import { pacsAiStudyContextService } from '@pacs-ai/extension-core/src/services/PacsAiStudyContextService';
 import PacsAiTrackedSeriesListPanel, {
@@ -29,7 +30,8 @@ jest.mock(
       utils: {
         createStudyBrowserTabs,
         thumbnailNoImageModalities,
-        formatDate: (date: string) => date,
+        // As OHIF writes it in French: English months.
+        formatDate: (date: string) => (date === '20240215' ? '15 Feb 2024' : date),
         sortStudyInstances: jest.fn(),
       },
     };
@@ -144,7 +146,7 @@ function renderPanel() {
         search: jest.fn(async () => [
           {
             studyInstanceUid: 'study-1',
-            date: '20240101',
+            date: '20240215',
             description: 'Coronary angiography',
             modalities: 'XA',
             instances: 2,
@@ -221,6 +223,21 @@ function renderPanel() {
 }
 
 describe('PacsAiTrackedSeriesListPanel (smoke)', () => {
+  it.each([
+    ['fr', '15 févr. 2024'],
+    ['en-US', 'Feb 15, 2024'],
+  ])('shows the study date in the language of the viewer: %s', async (viewer, expected) => {
+    const { language } = i18n;
+    i18n.language = viewer;
+    try {
+      const { container } = renderPanel();
+      await waitFor(() => expect(container.textContent).toContain(expected));
+      expect(container.textContent).not.toContain('15 Feb 2024');
+    } finally {
+      i18n.language = language;
+    }
+  });
+
   it('renders the study, its thumbnails, the selected-view badge, legend and refresh', async () => {
     const { container, getByTestId } = renderPanel();
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { chatLanguageFor } from '@pacs-ai/extension-core/src/service/appLanguage';
+import { formatViewerDate, formatViewerDay } from '@pacs-ai/extension-core/src/utils/viewerDate';
 import { StoreFileButton } from '@pacs-ai/ui';
 import { useWriteToStudy } from '../writeToStudy/useWriteToStudy';
 import { decodeReportBytes, pdfBlob, HTML_REPORT_IFRAME_SANDBOX } from '../htmlReport';
@@ -19,6 +20,7 @@ import { loadReportWithRetry } from './reportRetry';
 import ViewerModelResultFeedback from './ViewerModelResultFeedback';
 import ViewerRunLabels from './ViewerRunLabels';
 import { useStoredJobResult } from './useStoredJobResult';
+import { MEASURED_FIRST_MODELS, STRUCTURED_REPORT_MODELS } from './useStudyMeasuredValues';
 import { EchoSrCompactSummary } from '../studyProcessing/modelResults/EchoSrResult';
 import { ECHO_ALIGN_MODEL_NAMES } from '../studyProcessing/modelResults/echoAlignContract';
 import {
@@ -79,11 +81,6 @@ export interface ViewerModelResultDrawerProps {
   patientSex?: string | null;
 }
 
-// Echo AI models whose drawer uses the study's measured SR values.
-const MEASURED_FIRST_MODELS = new Set(['PanEcho', 'EchoPrime', ...ECHO_ALIGN_MODEL_NAMES]);
-// Structured echo report (sections by structure, measured values interleaved, conclusion):
-// the measured values go into the report instead of the block above it.
-const STRUCTURED_REPORT_MODELS = new Set(['PanEcho', ...ECHO_ALIGN_MODEL_NAMES]);
 // Shown with their structured template, even when the model can render an HTML report: the
 // template interleaves the measured SR values, which the model's HTML report cannot load.
 const STRUCTURED_FIRST_MODELS = new Set(['PanEcho', ...ECHO_ALIGN_MODEL_NAMES]);
@@ -661,7 +658,7 @@ export function ViewerModelResultDrawer({
           ? t('ViewerInputUsedUnavailable', { defaultValue: 'Series used could not be loaded' })
           : null;
 
-  // "Input: Series 5 – FL - CTO · Study 2023-01-23 · Acquired 2023-01-23 10:20"
+  // "Input: Series 5 – FL - CTO · Study Jan 23, 2023 · Acquired Jan 23, 2023, 10:20 AM"
   const inputText = (() => {
     // With a record, the series it says were sent; else what the viewer knows.
     const shown: ResultInput | null = usedInput
@@ -721,17 +718,22 @@ export function ViewerModelResultDrawer({
       });
     }
     const { acquiredFrom: from, acquiredTo: to, studyDate } = shown;
+    // "2023-01-23 10:20", as viewerResultsModel writes an acquisition time.
+    const moment = (at: string) => formatViewerDate(at.replace(' ', 'T')) || at;
+    const clock = (at: string) =>
+      formatViewerDate(at.replace(' ', 'T'), { timeStyle: 'short' }) || at.slice(11);
     const acquired = !from
       ? null
       : from === to || !to
-        ? from
+        ? moment(from)
         : from.slice(0, 10) === to.slice(0, 10)
-          ? `${from.slice(0, 10) === studyDate ? '' : `${from.slice(0, 10)} `}${from.slice(11)}–${to.slice(11)}`
-          : `${from} – ${to}`;
+          ? `${from.slice(0, 10) === studyDate ? '' : `${formatViewerDay(from.slice(0, 10))} `}${clock(from)}–${clock(to)}`
+          : `${moment(from)} – ${moment(to)}`;
+    const studyDay = formatViewerDay(studyDate);
     return [
       seriesText || null,
       studyDate
-        ? t('ViewerResultInputStudyDate', { date: studyDate, defaultValue: `Study ${studyDate}` })
+        ? t('ViewerResultInputStudyDate', { date: studyDay, defaultValue: `Study ${studyDay}` })
         : null,
       acquired
         ? t('ViewerResultInputAcquired', { time: acquired, defaultValue: `Acquired ${acquired}` })

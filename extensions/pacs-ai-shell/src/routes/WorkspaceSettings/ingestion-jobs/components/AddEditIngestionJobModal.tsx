@@ -7,7 +7,10 @@ import Modal from '../../../../components/Modal';
 import { GetInferenceAvailableModelsResponse } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import { minIngestionJobIntervalMinutes } from '../../constants';
 import type { DICOMModalities, IngestionScheduleType, SelectOption } from '../../types';
-import { viewerMonthNames } from '@pacs-ai/extension-core/src/utils/viewerDate';
+import {
+  viewerMonthNames,
+  viewerDateInputFormat,
+} from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 type AddEditIngestionJobModalProps = {
   isOpen: boolean;
@@ -296,6 +299,7 @@ const AddEditIngestionJobModal = ({
                 <div className="pacs-date-range flex gap-3">
                   <div className="relative flex-1">
                     <DateRangePicker
+                      displayFormat={viewerDateInputFormat()}
                       startDate={startDate}
                       startDateId="JobRunFrom"
                       endDate={endDate}

@@ -58,6 +58,27 @@ export function formatViewerDICOMDate(value: string | null | undefined): string 
   return year ? formatViewerDate(`${year}-${month}-${day}`, { dateStyle: 'medium' }) : '';
 }
 
+/**
+ * The day of an exam as the study lists carry it: a DICOM date, an ISO date or OHIF's own text, which
+ * has English months in every language ("25 Dec 2026"). Text that is no date is returned as it is.
+ */
+export function formatViewerDay(value: string | null | undefined): string {
+  const text = value?.trim() ?? '';
+  return formatViewerDICOMDate(text) || formatViewerDate(text, { dateStyle: 'medium' }) || text;
+}
+
+/** The format of a typed date for moment: "DD/MM/YYYY" in French, "MM/DD/YYYY" in English. */
+export function viewerDateInputFormat(): string {
+  const parts = new Intl.DateTimeFormat(viewerLocale(), {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).formatToParts(new Date(2026, 11, 25));
+  const tokens = { day: 'DD', month: 'MM', year: 'YYYY' };
+  // Arabic adds invisible direction marks, which cannot be typed.
+  return parts.map(({ type, value }) => tokens[type] ?? value.replace(/\u200f/g, '')).join('');
+}
+
 /** "janvier" to "décembre". */
 export function viewerMonthNames(): string[] {
   return Array.from({ length: 12 }, (_, month) =>

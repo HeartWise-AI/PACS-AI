@@ -1,6 +1,7 @@
 // The work list and the status of its studies' runs: chip, sort, eligibility.
 /* eslint-disable react/prop-types */
 import React from 'react';
+import i18n from 'i18next';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from 'react-query';
 import { MemoryRouter } from 'react-router-dom';
@@ -21,7 +22,9 @@ jest.mock('@pacs-ai/ui', () => ({
   Button: ({ children, onClick }) => <button onClick={onClick}>{children}</button>,
   Input: () => null,
 }));
-jest.mock('react-dates', () => ({ DateRangePicker: () => null }));
+jest.mock('react-dates', () => ({
+  DateRangePicker: ({ displayFormat }) => <i data-testid="date-format">{displayFormat}</i>,
+}));
 jest.mock('../alerts', () => ({
   AlertContext: jest.requireActual('react').createContext(() => undefined),
 }));
@@ -220,3 +223,20 @@ describe('sorting a list of several pages by a processing column', () => {
     expect(mockSnapshotUIDs.current).toBe(asked);
   });
 });
+
+test.each([
+  ['fr', 'DD/MM/YYYY'],
+  ['en-US', 'MM/DD/YYYY'],
+])(
+  'the date filter has the day and month in the order of the viewer: %s',
+  async (viewer, order) => {
+    const { language } = i18n;
+    i18n.language = viewer;
+    try {
+      await openWorkList([]);
+      expect(screen.getByTestId('date-format').textContent).toBe(order);
+    } finally {
+      i18n.language = language;
+    }
+  }
+);

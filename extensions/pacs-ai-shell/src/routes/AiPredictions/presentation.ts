@@ -245,13 +245,58 @@ export function launchedBySummary(
   };
 }
 
+const MAX_REASON_LENGTH = 240;
+
+/** The text of the first of these fields in a JSON body, which may be cut short or a Python dict. */
+function bodyMessage(body: string): string | null {
+  for (const field of ['message', 'detail', 'msg', 'reason', 'error']) {
+    const match = new RegExp(
+      `["']${field}["']\\s*:\\s*(?:"((?:[^"\\\\]|\\\\.)+)|'((?:[^'\\\\]|\\\\.)+))`
+    ).exec(body);
+    if (match?.[1]) {
+      try {
+        return JSON.parse(`"${match[1]}"`);
+      } catch (error: unknown) {
+        // Cut in the middle of an escape, or not JSON.
+      }
+    }
+    const text = match?.[1] ?? match?.[2];
+    if (text) {
+      return text.replace(/\\[nrt]/g, ' ').replace(/\\(.?)/g, '$1');
+    }
+  }
+  return null;
+}
+
+/**
+ * The words of an error message: a model's whole JSON answer can be in it ("... returned HTTP 422:
+ * {...}"), of which only the message is for a reader. Null when no words are left.
+ */
+export function shortReason(message: string): string | null {
+  const start = message.search(/[{[]\s*(["'{[\]}]|$)/);
+  let text = message;
+  if (start >= 0) {
+    const inner = bodyMessage(message.slice(start));
+    text = (inner && shortReason(inner)) || message.slice(0, start).replace(/[\s:;,(–—-]+$/, '');
+  }
+  text = text.replace(/\s+/g, ' ').trim();
+  if (!text) {
+    return null;
+  }
+  return text.length > MAX_REASON_LENGTH ? `${text.slice(0, MAX_REASON_LENGTH - 1)}…` : text;
+}
+
 export function failureReason(execution: PredictionExecution, t: Translate): string | null {
   const parts: string[] = [];
   if (execution.skipReason) {
-    parts.push(execution.skipReason.message ?? skipReasonLabel(execution.skipReason.code, t));
+    parts.push(
+      shortReason(execution.skipReason.message ?? '') ??
+        skipReasonLabel(execution.skipReason.code, t)
+    );
   }
-  if (execution.errorMessage && execution.state !== 'completed') {
-    parts.push(execution.errorMessage);
+  const error = shortReason(execution.errorMessage ?? '');
+  if (error && execution.state !== 'completed') {
+    parts.push(error);
   }
   return parts.length ? parts.join(' — ') : null;
 }
@@ -292,6 +337,9 @@ export function noResultText(execution: PredictionExecution, t: Translate): stri
       return t('No result. It never ran');
     default: {
       const reason = failureReason(execution, t);
+      if (execution.state === 'failed') {
+        return reason ? t('The run failed. {{reason}}', { reason }) : t('The run failed.');
+      }
       return reason ? t('No result. {{reason}}', { reason }) : t('No result.');
     }
   }

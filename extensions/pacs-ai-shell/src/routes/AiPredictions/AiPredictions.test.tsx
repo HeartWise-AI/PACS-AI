@@ -287,6 +287,26 @@ describe('AI Predictions page', () => {
     await screen.findByText('A new run was started.');
   });
 
+  test('a long model name wraps in its column and is complete in the tooltip', async () => {
+    const modelName = 'DeepCoro_CLIP_generic';
+    setup({
+      repository: {
+        listPredictions: jest.fn(async () =>
+          page({ exams: [exam({ models: [model({ modelName })] })] })
+        ),
+        loadModelHistory: jest.fn(),
+        exportCSV: jest.fn(),
+      },
+    });
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' })
+    );
+    const name = screen.getByTitle(modelName);
+    expect(name.textContent).toBe(modelName);
+    expect(name.className).toContain('break-words');
+    expect(name.querySelectorAll('wbr')).toHaveLength(2);
+  });
+
   test.each([
     [403, 'You are not allowed to cancel this analysis.'],
     [409, 'This analysis can no longer be cancelled.'],

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
-import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
+import { formatViewerDate, formatViewerDay } from '@pacs-ai/extension-core/src/utils/viewerDate';
 import type {
   GetInferenceAvailableModelsResponse,
   InferenceAdditionalMetadata,
@@ -470,7 +470,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                       >
                         {[
                           t('SeriesModalExamOption', { index: index + 1 }),
-                          exam.studyDate?.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3'),
+                          formatViewerDay(exam.studyDate),
                           exam.studyDescription,
                         ]
                           .filter(Boolean)

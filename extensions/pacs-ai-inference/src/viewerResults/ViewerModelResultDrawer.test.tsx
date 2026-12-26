@@ -191,6 +191,10 @@ describe('ViewerModelResultDrawer', () => {
     expect(byTestId(renderer!, 'test-store')).toHaveLength(0);
   });
 
+  // Intl may put a narrow no-break space in a time.
+  const inputText = () =>
+    byTestId(renderer!, 'viewer-model-result-input').pop()?.textContent?.replace(/\s/g, ' ');
+
   test('states the input series, study date and acquisition time first', async () => {
     const input: ResultInput = {
       source: 'views',
@@ -209,8 +213,8 @@ describe('ViewerModelResultDrawer', () => {
       acquiredTo: '2023-01-23 10:20',
     };
     await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], input);
-    expect(oneByTestId(renderer!, 'viewer-model-result-input').textContent).toBe(
-      'Selected by model: Series 5 – FL - CTO · Study 2023-01-23 · Acquired 2023-01-23 10:20'
+    expect(inputText()).toBe(
+      'Selected by model: Series 5 – FL - CTO · Study Jan 23, 2023 · Acquired Jan 23, 2023, 10:20 AM'
     );
   });
 
@@ -230,16 +234,30 @@ describe('ViewerModelResultDrawer', () => {
       acquiredTo: '2023-01-23 10:45',
     };
     await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], input);
-    expect(oneByTestId(renderer!, 'viewer-model-result-input').textContent).toBe(
-      'Eligible in viewer: All XA series (3) · Study 2023-01-23 · Acquired 10:02–10:45'
+    expect(inputText()).toBe(
+      'Eligible in viewer: All XA series (3) · Study Jan 23, 2023 · Acquired 10:02 AM–10:45 AM'
     );
     await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], {
       ...input,
       source: 'dispatched',
     });
-    expect(byTestId(renderer!, 'viewer-model-result-input').pop()?.textContent).toBe(
-      'Submitted for the run: 3 series: 2, 7, 9 · Study 2023-01-23 · Acquired 10:02–10:45'
+    expect(inputText()).toBe(
+      'Submitted for the run: 3 series: 2, 7, 9 · Study Jan 23, 2023 · Acquired 10:02 AM–10:45 AM'
     );
+    const { language } = i18n;
+    i18n.language = 'fr';
+    try {
+      await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], input);
+      expect(inputText()).toContain('Study 23 janv. 2023 · Acquired 10:02–10:45');
+      // Acquired on another day than the study date.
+      await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], {
+        ...input,
+        studyDate: '2023-01-22',
+      });
+      expect(inputText()).toContain('Study 22 janv. 2023 · Acquired 23 janv. 2023 10:02–10:45');
+    } finally {
+      i18n.language = language;
+    }
   });
 
   test('omits the input line when the viewer cannot describe the input', async () => {
