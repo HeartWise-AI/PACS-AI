@@ -1,6 +1,6 @@
 {
   "schema": "echo-report-thresholds/1",
-  "version": "2026-12-25.11",
+  "version": "2026-12-25.12",
   "description": "Structured echo report: section order, SR routing by Finding Site, guideline cut-offs for measured values, and the AI findings that count as positive. Same file in PanEcho, EchoAlign, the PACS-AI viewer and CardioAgent; bump the version on every change.",
   "references": {
     "ase2015": "Lang RM et al. Recommendations for cardiac chamber quantification by echocardiography in adults: an update from the ASE and the EACVI. J Am Soc Echocardiogr 2015;28:1-39.",
@@ -955,6 +955,12 @@
         "transaortic_peak_velocity": "avVmax",
         "aortic_root_dimension": "aorticRoot"
       }
+    },
+    "sign": {
+      "comment": "Measurements without a range of their own, by name (since 2026-12-25.12). A negative one is impossible, except one that has a direction, is a deformation or is a difference (canBeNegative). So is 0 for the size of a structure or a heart rate (neverZero), except for what can be absent or closed (canBeZero) and for a regurgitant flow.",
+      "canBeNegative": "strain|\\b(gls|gcs|grs)\\b|velocity|velocities|\\b(vmax|vmin|vmean|vti)\\b|accelerat|decelerat|slope|\\bdp ?/ ?dt|displacement|excursion|change|difference|variation|delay|dyssynchrony|\\bangle|rotation|torsion|twist|untwist|z[- ]?score",
+      "neverZero": "dimension|diameter|thickness|length|\\barea|volume|\\bmass\\b|heart rate",
+      "canBeZero": "regurg|effusion|defect|shunt|leak|residual|plaque|thromb|vegetation|separation|vena cava|\\bivc\\b|inspir|change|difference|variation|\\bflow\\b"
     },
     "units": {
       "m/s": 15,

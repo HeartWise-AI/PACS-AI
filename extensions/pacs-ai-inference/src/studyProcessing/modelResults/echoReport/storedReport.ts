@@ -20,7 +20,7 @@ import {
   noAbnormalityText,
   normalizeSex,
   readMeasured,
-  sexCutOffsText,
+  sexFindingText,
   sexNeededValues,
   silentConclusion,
   type Bilingual,
@@ -474,11 +474,8 @@ function withStoredReport(
           value => !measuredConcepts.includes(value.concept)
         );
   // The model used the male cut-offs, and this patient is a woman.
-  const sexCutOffs =
-    report.sex && storedNeeded.length
-      ? sexCutOffsText('male', report.sex, storedNeeded)
-      : undefined;
-  const needed = hasSrContent(measured) ? report.sexNeeded : sexCutOffs ? undefined : storedNeeded;
+  const sexFinding = report.sex && storedNeeded.length ? sexFindingText(storedNeeded) : undefined;
+  const needed = hasSrContent(measured) ? report.sexNeeded : sexFinding ? undefined : storedNeeded;
   const sexNeeded = needed?.filter(value => !measuredConcepts.includes(value.concept));
   // Values that the drawer itself could not read.
   const notRead = measuredNotRead(measured, report.hasMeasured, cfg);
@@ -486,7 +483,7 @@ function withStoredReport(
   const { incompleteText } = stored;
   const isIncomplete = (incompleteText ?? null) !== null;
   const doubtful =
-    unreadable.ai || damaged || !!notRead || !!sexNeeded?.length || !!sexCutOffs || isIncomplete;
+    unreadable.ai || damaged || !!notRead || !!sexNeeded?.length || !!sexFinding || isIncomplete;
 
   const failed = isRecord(result.reportNotAssessed) ? result.reportNotAssessed : null;
   const silent = !failed && conclusion.length === 0;
@@ -528,7 +525,7 @@ function withStoredReport(
         ? { ...unreadable, stored: damaged || (isIncomplete && !isBilingual(incompleteText)) }
         : undefined,
     sexNeeded: needed?.length ? sexNeeded : undefined,
-    ...(sexCutOffs ? { sexCutOffs } : {}),
+    ...(sexFinding ? { sexFinding } : {}),
     ...(failed ? { notAssessed: readNotAssessed(failed, conclusion, cfg) } : {}),
   };
 }

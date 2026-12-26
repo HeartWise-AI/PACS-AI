@@ -872,18 +872,26 @@ function unitLimit(entry: Rec, cfg: EchoReportConfig): number | null {
   return known ? known[1] : null;
 }
 
-// The sign counts for a strain, a velocity or an excursion, never for a size.
-const SIZE = /dimension|diameter|thickness|length|area|volume|mass/;
-export const isNegativeSize = (entry: Rec): boolean =>
-  (entry.value as number) < 0 &&
-  SIZE.test(folded(entry, 'measurement')) &&
-  !/strain|change/.test(folded(entry, 'measurement'));
+/** Whether a measurement without a range of its own has a sign that it cannot have (`plausibleRanges.sign`). */
+function hasWrongSign(entry: Rec, cfg: EchoReportConfig): boolean {
+  const { canBeNegative, neverZero, canBeZero } = cfg.plausibleRanges.sign;
+  const isNamed = (names: string) => new RegExp(names).test(folded(entry, 'measurement'));
+  const value = entry.value as number;
+  if (value) {
+    return value < 0 && !isNamed(canBeNegative);
+  }
+  const isRegurgitant = folded(entry, 'flowDirection').includes('regurg');
+  return isNamed(neverZero) && !isNamed(canBeZero) && !isRegurgitant;
+}
+
+const isOverLimit = (entry: Rec, cfg: EchoReportConfig): boolean => {
+  const limit = unitLimit(entry, cfg);
+  return limit !== null && Math.abs(entry.value as number) > limit;
+};
 
 /** Whether no patient can have a measurement, whatever the report does with it. */
-export function isOutOfScale(entry: Rec, cfg: EchoReportConfig): boolean {
-  const limit = unitLimit(entry, cfg);
-  return limit !== null && (Math.abs(entry.value as number) > limit || isNegativeSize(entry));
-}
+export const isOutOfScale = (entry: Rec, cfg: EchoReportConfig): boolean =>
+  isOverLimit(entry, cfg) || hasWrongSign(entry, cfg);
 
 /** Whether a value of the report is in its unit, and then whether a patient can have it. */
 export function isRightUnit(quantity: string, unit: unknown, cfg: EchoReportConfig): boolean {
@@ -927,17 +935,17 @@ function sortOut(entries: Rec[], cfg: EchoReportConfig, reading: MeasuredReading
     }
   }
   for (const entry of entries) {
-    const limit = unitLimit(entry, cfg);
     const value = entry.value as number;
-    // The engine looks at the magnitude only: a stored report can have the row of a negative size (currentReport.ts).
+    // The rows of a stored report: currentReport.ts looks at the sign, which the first of these thresholds files did not.
     const isOut =
-      limit !== null && (Math.abs(value) > limit || (from !== 'stored' && isNegativeSize(entry)));
+      isOverLimit(entry, cfg) ||
+      (from !== 'stored' && !graded.has(entry) && hasWrongSign(entry, cfg));
     if (isOut && !named.has(entry)) {
       const name = String(entry.measurement);
       impossible.push(impossibleValue('measured', null, value, entry.unit, cfg, name));
       dropped.add(entry);
     } else if (
-      limit === null &&
+      unitLimit(entry, cfg) === null &&
       from !== 'earlier' &&
       !graded.has(entry) &&
       routeSrMeasurement(entry, cfg)

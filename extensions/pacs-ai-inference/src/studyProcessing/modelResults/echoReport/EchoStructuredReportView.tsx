@@ -524,8 +524,16 @@ export function EchoStructuredReportView({ report }: EchoStructuredReportViewPro
             {report.noAbnormalityText[lang]}
           </p>
         )}
-        {report.conclusion.length > 0 && (
+        {(report.conclusion.length > 0 || report.sexFinding) && (
           <ul className="space-y-1 text-sm text-white">
+            {report.sexFinding && (
+              <li
+                className="font-semibold text-orange-100"
+                data-testid="echo-report-sex-finding"
+              >
+                {findingText(report.sexFinding, lang)}
+              </li>
+            )}
             {report.conclusion.map((item, index) => (
               <li
                 key={`${item.concept}-${index}`}

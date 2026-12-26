@@ -21,6 +21,7 @@ import {
   normalizeSex,
   readMeasured,
   sexCutOffsText,
+  sexFindingText,
   sexNeededValues,
   type AiSkip,
   type Bilingual,
@@ -31,7 +32,6 @@ import { assemble, fill, type AssembledReport, type Reading } from './assembleRe
 import {
   isFindingLine,
   isImpossible,
-  isNegativeSize,
   isSame,
   readAi,
   readMeasurements,
@@ -45,7 +45,9 @@ import {
 type Rec = Record<string, unknown>;
 
 /** The thresholds files whose reports this reader knows. */
-export const READABLE_THRESHOLDS = ['2026-12-25.11'];
+export const READABLE_THRESHOLDS = ['2026-12-25.11', '2026-12-25.12'];
+// The engine did not look at the sign of a measurement that is only shown.
+const WITHOUT_SIGN = '2026-12-25.11';
 const LAST_EARLIER_THRESHOLDS = '2026-12-25.1';
 const FIRST_VERSION: Record<Family, number[]> = { PanEcho: [1, 3, 3], EchoAlign: [0, 1, 13] };
 
@@ -193,7 +195,8 @@ interface ReadReport {
 function readStoredReport(family: Family, result: Rec): ReadReport {
   const stored = result.structuredReport;
   need(isRecord(stored) && isAbsent(result.reportNotAssessed), 'the report');
-  need(READABLE_THRESHOLDS.includes(stored.thresholdsVersion as string), 'the thresholds version');
+  const version = stored.thresholdsVersion as string;
+  need(READABLE_THRESHOLDS.includes(version), 'the thresholds version');
   const sex = normalizeSex(stored.sex);
   need(sex === stored.sex, 'the sex');
   const measured = storedMeasurements(stored);
@@ -213,26 +216,27 @@ function readStoredReport(family: Family, result: Rec): ReadReport {
     measuredUnread: lostMeasured(stored),
     impossible: [...(leftOut as ImpossibleValue[]), ...impossible],
   };
-  const report = assemble(family, reading, measuredFindings(measured, sex, CONFIG), sex, CONFIG);
+  const cfg: EchoReportConfig = { ...CONFIG, version };
+  const report = assemble(family, reading, measuredFindings(measured, sex, cfg), sex, cfg);
   need(
     isSame(JSON.parse(JSON.stringify(report)), stored),
     'a report that differs from its numbers'
   );
   need(!reassures({ ...report, noAbnormalityText: null }), 'words of a normal exam elsewhere');
-  const rows = (measured?.measurements ?? []) as Rec[];
-  if (!rows.some(isNegativeSize)) {
+  const possible = readMeasurements(measured, CONFIG);
+  if (!possible.impossible.length) {
     return { report, reading };
   }
-  // The engine shows a negative size as any other value, also beside "no abnormality". It is taken out and named here.
-  const possible = readMeasurements(measured, CONFIG);
+  // The first of these files shows -50 cm as any other value, also beside "no abnormality". It is taken out and named here.
+  need(version === WITHOUT_SIGN, 'a row that cannot be true');
   const kept: Reading = {
     ...reading,
     measured: possible.measured,
     measuredUnread: [...reading.measuredUnread, ...possible.unread],
     impossible: [...(leftOut as ImpossibleValue[]), ...possible.impossible, ...impossible],
   };
-  const findings = measuredFindings(kept.measured, sex, CONFIG);
-  return { report: assemble(family, kept, findings, sex, CONFIG), reading: kept };
+  const findings = measuredFindings(kept.measured, sex, cfg);
+  return { report: assemble(family, kept, findings, sex, cfg), reading: kept };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -386,25 +390,44 @@ function withDrawerValues(
 
 /**
  * Whose cut-offs the model used for the values it read. It takes the male ones when it does not know the sex, and says so
- * in the footnote; its report is not graded again, so the conclusion says what the sex would change.
+ * in the footnote; its report is not graded again. A value that is abnormal for this patient, a woman, is a line of the
+ * conclusion (`sexFinding`); for any other difference the conclusion only says whose cut-offs were used.
  */
-function sexCutOffs(
-  { report, reading }: ReturnType<typeof readResult>,
+function withSexCutOffs(
+  report: EchoStructuredReport,
+  { report: stored, reading }: ReturnType<typeof readResult>,
   patient: 'male' | 'female' | null
-): Bilingual | null {
-  if (!report.hasMeasured || !reading) {
-    return null;
+): EchoStructuredReport {
+  const used = stored.sex ?? 'male';
+  if (!stored.hasMeasured || !reading || patient === used) {
+    return report;
   }
-  const used = report.sex ?? 'male';
-  // Without the sex of the patient, only a value that these cut-offs call normal needs more than the footnote.
-  const values = patient
-    ? gradedBySex(reading.measured, CONFIG)
-    : sexNeededValues(measuredMetrics(reading.measured, CONFIG), CONFIG);
-  if (patient ? patient === used : report.sex || !values.length) {
-    return null;
+  const abnormal =
+    used === 'male' ? sexNeededValues(measuredMetrics(reading.measured, CONFIG), CONFIG) : [];
+  if (!patient) {
+    // Without the sex of the patient, only a value that these cut-offs call normal needs more than the footnote.
+    return stored.sex || !abnormal.length
+      ? report
+      : { ...report, sexCutOffs: sexCutOffsText(used, null, abnormal) };
   }
+  const others = gradedBySex(reading.measured, CONFIG).filter(
+    value => !abnormal.some(({ concept }) => concept === value.concept)
+  );
   // The footnote is enough when the sex was not known and changes nothing.
-  return !report.sex && !values.length ? null : sexCutOffsText(used, patient, values);
+  const isSaid = others.length > 0 || (!!stored.sex && !abnormal.length);
+  const { noAbnormalityText: silent, aiSkipped } = report;
+  const notRun = aiSkipped ? fill(NOT_RUN, '{reason}', aiSkipped.reason) : null;
+  return {
+    ...report,
+    ...(isSaid ? { sexCutOffs: sexCutOffsText(used, patient, others) } : {}),
+    ...(abnormal.length
+      ? {
+          sexFinding: sexFindingText(abnormal),
+          noAbnormality: false,
+          noAbnormalityText: silent && reassures(silent) ? notRun : silent,
+        }
+      : {}),
+  };
 }
 
 /** What takes the place of a result whose version the viewer does not know: only the SR values of the study. */
@@ -430,7 +453,6 @@ export function buildCurrentReport(
 ): EchoStructuredReport {
   const read = readResult(family, result, cfg);
   const patient = normalizeSex(patientSex);
-  const cutOffs = sexCutOffs(read, patient);
   const report = withDrawerValues(family, read, measured, patient ?? read.report.sex);
-  return cutOffs ? { ...report, sexCutOffs: cutOffs } : report;
+  return withSexCutOffs(report, read, patient);
 }

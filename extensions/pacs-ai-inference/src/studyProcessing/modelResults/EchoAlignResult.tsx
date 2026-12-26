@@ -66,6 +66,7 @@ export function EchoAlignResult({
     : payload.skipReason && report.aiSkipped
       ? (report.conclusion.length > 0 && namesItsSources(raw)) ||
         !!report.notAssessed ||
+        !!report.sexFinding ||
         !!report.unreadable
       : hasReportContent(report, raw);
 

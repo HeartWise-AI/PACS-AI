@@ -1,5 +1,5 @@
 // Results of PanEcho 1.3.3 / EchoAlign 0.1.13. __fixtures__/storedReports.json holds what echo_report.py (thresholds
-// 2026-12-25.11) stores for invented outputs and invented measurements (no patient).
+// 2026-12-25.11 and .12) stores for invented outputs and invented measurements (no patient).
 import React from 'react';
 import { render } from '@testing-library/react';
 import { EchoAlignResult } from '../EchoAlignResult';
@@ -17,6 +17,7 @@ import { ECHO_REPORT_CONFIG, aiFindings, conclusionLines, incompleteLine } from 
 import { fourDigits } from './readResult';
 import fixtures from './__fixtures__/storedReports.json';
 import shapes from './__fixtures__/engineShapes.json';
+import shapes12 from './__fixtures__/engineShapes12.json';
 import fourDigitCases from './__fixtures__/fourDigitCases.json';
 
 let mockLanguage = 'en-US';
@@ -97,6 +98,7 @@ const textsOf = (container: HTMLElement | null, ids: string[]) =>
 const CONCLUSION = [
   'no-abnormality',
   'not-assessed',
+  'sex-finding',
   'conclusion-item',
   'ai-flagged-item',
   'incomplete',
@@ -879,6 +881,45 @@ describe('every shape that the engine stores is read', () => {
     expect(lines(name, made[name])).toEqual(said);
   });
 
+  // Thresholds 2026-12-25.12: the engine does not read a value whose sign cannot be, and names it.
+  const newest = shapes12 as unknown as Record<string, Json>;
+  test.each(Object.keys(newest))('%s: read as it was stored', name => {
+    const { structuredReport: report } = newest[name];
+    const sex = report.sex ?? 'M';
+    const shown = buildCurrentReport(name.split(' ')[0] as 'PanEcho', newest[name], null, sex);
+    expect(JSON.parse(JSON.stringify(shown))).toEqual(report);
+    const isNormal = /can be negative|woman/.test(name);
+    expect(report.noAbnormality).toBe(isNormal);
+    (['en', 'fr'] as const).forEach((lang, index) => {
+      const said = lines(name, newest[name])[index].join(' ');
+      expect(said.includes(strings.noAbnormality[lang])).toBe(isNormal);
+      const isNamed = /impossible value left out: |valeur impossible écartée : /.test(said);
+      expect(isNamed).toBe(!isNormal);
+    });
+  });
+
+  test('a report of these thresholds that shows such a value, or names a possible one, is not read', () => {
+    const name = 'EchoAlign 0.1.13 (thresholds .12): negative size that is only shown';
+    const old = 'EchoAlign 0.1.13: negative size that is only shown';
+    const copy = JSON.parse(JSON.stringify(made[old]));
+    copy.structuredReport.thresholdsVersion = '2026-12-25.12';
+    expect(lines(name, copy)).toEqual(both(strings.notAssessed));
+    const other = JSON.parse(JSON.stringify(newest[name]).replace(/-50/g, '50'));
+    expect(lines(name, other)).toEqual(both(strings.notAssessed));
+  });
+
+  test('an SR value of the drawer: the same rule', () => {
+    const name = 'EchoAlign 0.1.13: normal, no measurement';
+    const of = (measurement: string, value: number, unit: string) => {
+      const entry = { site: 'Left Ventricle', measurement, value, unit };
+      const sr = { schema: 'echo-sr-measurements/1', measurements: [entry], summary: {} };
+      return lines(name, stored[name], sr as unknown as EchoSrResultPayload)[0].join();
+    };
+    expect(of('Left Ventricle Internal Systolic Dimension', 0, 'cm')).toContain('impossible value');
+    expect(of('Isovolumic Relaxation Time', -80, 'ms')).toContain('impossible value');
+    expect(of('Peak Strain Rate', -1.1, '1/s')).not.toContain('impossible value');
+  });
+
   test('a value without a Finding Site has the site "Unspecified": the engine reads no empty one', () => {
     const name = 'EchoAlign 0.1.13: finding without a Finding Site';
     const container = show(name, made[name]);
@@ -936,22 +977,58 @@ describe('the sex with which a stored report graded its measured values', () => 
     expect(text!.includes(strings.sexUnknown.en)).toBe(sexUnknown);
   };
 
-  test('sex unknown, a value that is abnormal for a woman: its sentence, never unqualified', () => {
-    const result = withDiameter(5.5, null);
-    [null, 'F', 'M'].forEach(sex => isStored(result, sex));
-    expect(notice(result, null)).toEqual([
+  const EN =
+    'Male cut-offs were used but this patient is a woman: LVIDd 5.5 cm is above the female cut-off — not listed in the report';
+  const FR =
+    'Seuils masculins utilisés alors que cette patiente est une femme : DTDVG 5,5 cm dépasse le seuil féminin — non repris dans le rapport';
+
+  test('a value that is abnormal for this woman takes the place of the reassuring sentence', () => {
+    for (const sex of [null, 'male']) {
+      const result = withDiameter(5.5, sex);
+      expect(lines(name, result, null, 'F')).toEqual([[EN], [FR]]);
+      const report = buildCurrentReport('PanEcho', result, null, 'F');
+      expect(conclusionLines(report)).toEqual([EN]);
+      expect(report).toMatchObject({ noAbnormality: false, noAbnormalityText: null });
+      const container = show(name, result, null, 'en-US', 'F')!;
+      expect(container.textContent).not.toContain(strings.noAbnormality.en);
+      expect(container.textContent!.includes(strings.sexUnknown.en)).toBe(sex === null);
+      // In the list of the findings, highlighted.
+      const line = container.querySelector('ul [data-testid="echo-report-sex-finding"]')!;
+      expect(line.className).toContain('font-semibold');
+      expect(notice(result, 'F')).toEqual([]);
+      isStored(result, 'M');
+    }
+  });
+
+  test('two values, and beside a finding of the model', () => {
+    const two = withDiameter(5.5, null);
+    const volume = two.structuredReport.sections[0].measured.find(
+      (r: Json) => r.measurement === 'Interventricular Septum Diastolic Thickness'
+    );
+    volume.value = 1;
+    volume.display = '1.00 cm';
+    const report = buildCurrentReport('PanEcho', two, null, 'F');
+    const [en] = conclusionLines(report);
+    expect(en).toMatch(/LVIDd 5\.5 cm; .*1\.0 cm are above the female cut-off — not listed/);
+    expect(conclusionLines(report, 'fr')[0]).toMatch(/dépassent le seuil féminin — non repris/);
+
+    const exam = 'PanEcho 1.3.3: abnormal exam';
+    const found = changed(exam, result => {
+      result.structuredReport.sex = null;
+      result.structuredReport.sexUnknown = true;
+    });
+    const unknown = conclusionLines(buildCurrentReport('PanEcho', found));
+    const woman = conclusionLines(buildCurrentReport('PanEcho', found, null, 'F'));
+    expect(unknown.length).toBeGreaterThan(1);
+    expect(woman).toEqual(expect.arrayContaining(unknown));
+  });
+
+  test('regrading changes nothing, or the sex is not known: the sentence and footnote of the model', () => {
+    isStored(withDiameter(4.8, null), 'F');
+    expect(notice(withDiameter(4.8, null), 'F')).toEqual([]);
+    isStored(withDiameter(5.5, null), null);
+    expect(notice(withDiameter(5.5, null), null)).toEqual([
       'Male cut-offs used: for a woman, LVIDd 5.5 cm would be graded otherwise.',
-    ]);
-    expect(notice(result, 'F')).toEqual([
-      'Male cut-offs used, but this patient is a woman: LVIDd 5.5 cm would be graded otherwise.',
-    ]);
-    expect(notice(result, 'F', 'fr')).toEqual([
-      'Seuils masculins utilisés, mais cette patiente est une femme : DTDVG 5,5 cm serait classé autrement.',
-    ]);
-    expect(notice(result, 'M')).toEqual([]);
-    expect(conclusionLines(buildCurrentReport('PanEcho', result, null, 'F'))).toEqual([
-      strings.noAbnormality.en,
-      notice(result, 'F')[0],
     ]);
   });
 
@@ -962,15 +1039,6 @@ describe('the sex with which a stored report graded its measured values', () => 
     expect(notice(withDiameter(4.8, 'male'), 'F')).toEqual([
       'Male cut-offs used, but this patient is a woman: no value would be graded otherwise.',
     ]);
-  });
-
-  test('graded with the other sex: not graded again, and said', () => {
-    const result = withDiameter(5.5, 'male');
-    isStored(result, 'F');
-    expect(notice(result, 'F')).toEqual([
-      'Male cut-offs used, but this patient is a woman: LVIDd 5.5 cm would be graded otherwise.',
-    ]);
-    expect(notice(result, 'M')).toEqual([]);
   });
 });
 

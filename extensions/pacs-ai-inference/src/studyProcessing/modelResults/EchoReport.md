@@ -82,7 +82,7 @@ The viewer makes the report again from the model outputs and the stored measured
 are equal: rows, flags, numbers, units, both languages, notes, findings and sentence. If not, or if an output or a row
 cannot be read, the drawer says "Not assessed: this report could not interpret any result" and lists what the AI flagged.
 
-- The thresholds version has to be one of `READABLE_THRESHOLDS` (2026-12-25.11). Add a version there only after its
+- The thresholds version has to be one of `READABLE_THRESHOLDS` (2026-12-25.11, 2026-12-25.12). Add a version there only after its
   report was read against these files.
 - An empty conclusion is not a normal exam: "No significant abnormality" is shown only when every output and row was
   read and none is abnormal, highlighted or impossible. The one other case is the sentence of a study that the AI did
@@ -96,11 +96,15 @@ cannot be read, the drawer says "Not assessed: this report could not interpret a
   below. A normal one never changes a sentence into "no abnormality"; an impossible or unreadable one is left out and
   makes a normal exam "Not assessed". A report that has measured values keeps them, and the sex it was graded with.
 - The engine uses the male cut-offs when it does not know the sex, and its sentence can be "No significant abnormality".
-  The sentence and its footnote are kept, and nothing is graded again. A notice beside the sentence names the values that
-  a woman's cut-offs would grade otherwise ("Male cut-offs used: for a woman, LVIDd 5.5 cm would be graded otherwise."),
-  or says that the sex of the open study is another one than the report was graded with.
-- The engine looks only at the magnitude of a size that is not graded: it shows -50 cm beside a normal exam. The viewer
-  leaves a negative size out and names it, and the exam is then "Not assessed" or "Incomplete report".
+  When the open study is of a woman and a value that is normal for a man is abnormal for her, that sentence is not
+  shown. A highlighted line of the conclusion (`sexFinding`) takes its place, also for a report stored as "male": "Male
+  cut-offs were used but this patient is a woman: LVIDd 5.5 cm is above the female cut-off — not listed in the report".
+  In every other case the sentence and its footnote are kept. A notice (`sexCutOffs`) then says whose cut-offs were used:
+  when the sex is not known here either and matters ("Male cut-offs used: for a woman, LVIDd 5.5 cm would be graded
+  otherwise."), when only the severity changes, or when the report was graded with the other sex.
+- A measurement that is only shown and has a sign it cannot have (`plausibleRanges.sign`: -50 cm, or 0 for a size) is
+  left out and named, and the exam is "Not assessed" or "Incomplete report". The engine does so since thresholds
+  2026-12-25.12; in a report of 2026-12-25.11, which shows it, the viewer does.
 - A measurement without a Finding Site has the site "Unspecified". The engine does not read an empty one.
 - PanEcho 1.4.0 without a report is the result of the worklist (outputs of 1.0.0) and goes the earlier way.
 
@@ -128,7 +132,7 @@ not know is never repeated.
 
 ## Source of truth
 
-`echoReport/echo_report_thresholds.json` (schema `echo-report-thresholds/1`, version **2026-12-25.11**) is a
+`echoReport/echo_report_thresholds.json` (schema `echo-report-thresholds/1`, version **2026-12-25.12**) is a
 verbatim copy of `pacs-ai-backend/inference-models/PanEcho/data/echo_report_thresholds.json`; the same file is
 used by the PanEcho / EchoAlign HTML reports and CardioAgent's chat summary. `echoReport/echoReport.ts` is a
 port of the rules of `echo_report.py` that all the releases share; `echoReport.parity.test.ts` checks it

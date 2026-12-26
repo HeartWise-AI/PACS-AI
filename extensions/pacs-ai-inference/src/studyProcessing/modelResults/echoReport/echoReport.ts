@@ -1462,6 +1462,8 @@ export interface EchoStructuredReport {
   sexNeeded?: SexNeededValue[];
   /** Whose cut-offs the model used, when they may not be those of this patient. */
   sexCutOffs?: Bilingual;
+  /** The line of values that the male cut-offs call normal and that are abnormal for this patient, a woman. */
+  sexFinding?: Bilingual;
 }
 
 // Why a conclusion does not say that nothing was found. The drawer takes them from StudyList.json.
@@ -1723,6 +1725,19 @@ export function sexCutOffsText(
   };
 }
 
+/** The conclusion line of values that are normal with the male cut-offs of the model, and abnormal for this woman. */
+export function sexFindingText(values: SexNeededValue[]): Bilingual {
+  const [are, exceed] = values.length > 1 ? ['are', 'dépassent'] : ['is', 'dépasse'];
+  return {
+    en:
+      'Male cut-offs were used but this patient is a woman: ' +
+      `${sexNeededText(values, 'en')} ${are} above the female cut-off — not listed in the report`,
+    fr:
+      'Seuils masculins utilisés alors que cette patiente est une femme : ' +
+      `${sexNeededText(values, 'fr')} ${exceed} le seuil féminin — non repris dans le rapport`,
+  };
+}
+
 /** The "Incomplete report" line, unless the sentence without a finding gives the same reason. */
 export function incompleteLine(report: EchoStructuredReport): Bilingual | null {
   const { incompleteText: text, noAbnormalityText: silent } = report;
@@ -1739,6 +1754,7 @@ export function conclusionLines(report: EchoStructuredReport, lang: Lang = 'en')
   return [
     ...(notAssessed ? [notAssessed.text[lang]] : []),
     ...(silent ? [silent[lang]] : []),
+    ...(report.sexFinding ? [report.sexFinding[lang]] : []),
     ...report.conclusion.map(item => item.line[lang]),
     ...(notAssessed?.aiFlagged.map(line => line[lang]) ?? []),
     ...(incomplete ? [incomplete[lang]] : []),

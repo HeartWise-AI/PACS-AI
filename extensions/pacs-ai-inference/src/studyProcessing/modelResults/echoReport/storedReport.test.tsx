@@ -125,7 +125,7 @@ function show(name: string, result: Json, measured: EchoSrResultPayload | null, 
 const conclusion = (container: HTMLElement) =>
   Array.from(
     container.querySelectorAll(
-      '[data-testid="echo-report-no-abnormality"], [data-testid="echo-report-not-assessed"], [data-testid="echo-report-conclusion-item"], [data-testid="echo-report-ai-flagged-item"], [data-testid="echo-report-incomplete"]'
+      '[data-testid="echo-report-no-abnormality"], [data-testid="echo-report-not-assessed"], [data-testid="echo-report-sex-finding"], [data-testid="echo-report-conclusion-item"], [data-testid="echo-report-ai-flagged-item"], [data-testid="echo-report-incomplete"]'
     )
   ).map(element => element.textContent);
 
@@ -1114,7 +1114,7 @@ describe('a stored report without a finding whose rows say something else', () =
       const of = (patientSex: string | null) =>
         conclusionLines(buildPanEchoReport(payload, null, patientSex, '1.3.1'));
       expect(of('F')).toEqual([
-        'Male cut-offs used, but this patient is a woman: LVIDd 5.5 cm would be graded otherwise.',
+        'Male cut-offs were used but this patient is a woman: LVIDd 5.5 cm is above the female cut-off — not listed in the report',
       ]);
       expect(of('M')).toEqual([BOTH[0]]);
     }
