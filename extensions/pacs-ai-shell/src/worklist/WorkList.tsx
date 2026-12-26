@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useRef, useContext, useMemo } 
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Select from 'react-select';
-import { DateRangePicker } from 'react-dates';
 import { useQuery } from 'react-query';
 import moment from 'moment';
 import { Button, Input } from '@pacs-ai/ui';
@@ -12,7 +11,6 @@ import { rememberPendingRetrieve } from '@pacs-ai/extension-inference/src/studyR
 import { Error } from '@pacs-ai/extension-core/src/api/dto';
 import { AlertContext } from '../alerts';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
-import closeInactive from '../assets/pacs/icons/close-inactive.png';
 import chevronLefttIcon from '../assets/pacs/icons/chevron-left.png';
 import chevronRightIcon from '../assets/pacs/icons/chevron-right.png';
 import {
@@ -71,6 +69,7 @@ import {
   selectVisibleBulkStudies,
   toggleBulkStudySelection,
 } from './bulkStudySelection';
+import WorklistDateFilter from './WorklistDateFilter';
 import WorklistTopNavigation from './WorklistTopNavigation';
 import StudyRowDisclosure from './StudyRowDisclosure';
 import StudyRetrieveModal from './studyRetrieve/StudyRetrieveModal';
@@ -103,7 +102,6 @@ import { uploadChipLabel } from './uploads/uploadsModel';
 import {
   formatViewerDICOMDate,
   viewerMonthNames,
-  viewerDateInputFormat,
 } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 function WorkList() {
@@ -137,7 +135,6 @@ function WorkList() {
   const [expandedStudyRows, setExpandedStudyRows] = useState<ExpandedStudyRows>({});
   const [selectedStudyInstanceUIDs, setSelectedStudyInstanceUIDs] = useState<string[]>([]);
   const [studyQueryId, setStudyQueryId] = useState('');
-  const [focusedInput, setFocusedInput] = useState(null);
   const ownUploadKey = useMemo(
     () => [...studyUploads.ownStudyUIDs].sort().join('\u0000'),
     [studyUploads.ownStudyUIDs]
@@ -170,6 +167,14 @@ function WorkList() {
   }, [myUploadsActive, ownUploadKey]);
   const [startDate, setStartDate] = useState(moment());
   const [endDate, setEndDate] = useState(moment());
+  const isDateInvalidRef = useRef(false);
+  const [isDateErrorShown, setIsDateErrorShown] = useState(false);
+  const handleDateInvalidChange = useCallback((invalid: boolean) => {
+    isDateInvalidRef.current = invalid;
+    if (!invalid) {
+      setIsDateErrorShown(false);
+    }
+  }, []);
   const [studyListFilter, setStudyListFilter] = useState<WorklistSearchFilters>(() => {
     const today = moment().format('YYYYMMDD');
     return createWorklistSearchFilters({ studyDate: `${today}-${today}` });
@@ -908,6 +913,11 @@ function WorkList() {
   };
 
   const submitStudyListSearch = async () => {
+    // The filter still holds the last whole range: not the dates in the fields.
+    if (isDateInvalidRef.current) {
+      setIsDateErrorShown(true);
+      return;
+    }
     setIsSearching(true);
     setCurrentPage(1);
     setSelectedStudyInstanceUIDs([]);
@@ -965,6 +975,8 @@ function WorkList() {
         ...prevFilter,
         studyDate: formattedDateRange,
       }));
+    } else if (!startDate && !endDate) {
+      setStudyListFilter(prevFilter => ({ ...prevFilter, studyDate: '' }));
     }
 
     setStartDate(startDate);
@@ -1224,32 +1236,15 @@ function WorkList() {
               type="text"
               onChange={e => handleInputChange('patientId', e.target.value)}
             />
-            <div className="pacs-date-range relative w-full flex-1 sm:flex-none md:w-[300px]">
-              <DateRangePicker
-                displayFormat={viewerDateInputFormat()}
-                startDate={startDate}
-                startDateId="FilterStartDate"
-                endDate={endDate}
-                endDateId="FilterEndDate"
-                onDatesChange={handleDateRangeChange}
-                focusedInput={focusedInput}
-                onFocusChange={focusedInput => {
-                  setFocusedInput(focusedInput);
-                }}
-                isOutsideRange={() => false}
-                renderMonthElement={renderMonthElement}
-                minimumNights={0}
-              />
-              {(startDate || endDate) && (
-                <button onClick={handleClearDates}>
-                  <img
-                    src={closeInactive}
-                    alt="Close icon"
-                    className="absolute right-[10px] top-1/2 w-4 -translate-y-1/2"
-                  />
-                </button>
-              )}
-            </div>
+            <WorklistDateFilter
+              startDate={startDate}
+              endDate={endDate}
+              onDatesChange={handleDateRangeChange}
+              onClear={handleClearDates}
+              onInvalidChange={handleDateInvalidChange}
+              showErrors={isDateErrorShown}
+              renderMonthElement={renderMonthElement}
+            />
             <Input
               value={studyListFilter.studyDescription?.replace(/\*/g, '') || ''}
               placeholder={t('Description')}

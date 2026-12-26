@@ -859,7 +859,7 @@ export function ViewerModelResultsProvider({
             modelName: run.modelName,
             reason: reason && t(`AiPredictions:${reason}`, { defaultValue: reason }),
           }),
-          failure === 'cancelled' ? 'info' : 'error'
+          failure === 'failed' ? 'error' : 'info'
         );
       });
       timedOut.forEach(run => {

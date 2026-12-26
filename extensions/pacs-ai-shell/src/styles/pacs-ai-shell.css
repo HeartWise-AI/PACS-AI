@@ -86,6 +86,10 @@
   color: rgba(255, 255, 255, 0.4) !important;
 }
 
+.pacs-date-range .DateInput_input[aria-invalid='true'] {
+  color: #ffb199;
+}
+
 .pacs-date-range .DateRangePickerInput_arrow {
   display: flex;
   align-items: center;

@@ -1,6 +1,7 @@
 import React from 'react';
 import i18n from 'i18next';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import french from '@pacs-ai/extension-core/src/locales/fr/Common.json';
 import KibanaLogsPage from './KibanaLogs';
 import ecsRepository from '@pacs-ai/extension-core/src/api/ecsRepository';
 
@@ -22,7 +23,13 @@ jest.mock('@pacs-ai/ui', () => ({
   Button: ({ type, ...props }) => <button {...props} />,
   Input: props => <input {...props} />,
 }));
-jest.mock('react-dates', () => ({ DateRangePicker: () => <div>Date range fixture</div> }));
+jest.mock('react-dates', () => ({
+  DateRangePicker: ({ startDatePlaceholderText, endDatePlaceholderText }) => (
+    <div>
+      Date range fixture {startDatePlaceholderText} {endDatePlaceholderText}
+    </div>
+  ),
+}));
 
 const getLogs = ecsRepository.GetECSLogs as jest.Mock;
 beforeEach(() => {
@@ -169,4 +176,12 @@ test('clearing a search cannot restore the previous log type after a switch', as
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('the date fields have a placeholder of the language of the viewer', async () => {
+  getLogs.mockResolvedValue({ data: [] });
+  render(<KibanaLogsPage />);
+  expect(await screen.findByText(/Date range fixture Start Date End Date/)).toBeTruthy();
+  expect(french.StartDatePlaceholder).toBe('JJ/MM/AAAA');
+  expect(french.EndDatePlaceholder).toBe('JJ/MM/AAAA');
 });

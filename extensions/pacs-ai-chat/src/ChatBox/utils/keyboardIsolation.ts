@@ -7,8 +7,9 @@
  * listeners do not, so key events whose target is an editable field inside the
  * chat box are stopped before they leave it. So are Enter and Space on the chat's
  * buttons and links: the viewer binds both keys and prevents their default, so the
- * button would do nothing and the image would change. Other keys on the buttons, and
- * the chat toggle shortcut (Ctrl+/), still propagate.
+ * button would do nothing and the image would change. So are the arrow and page keys, Home
+ * and End anywhere in the chat box: they scroll what has the focus there, such as a wide table.
+ * Other keys on the buttons, and the chat toggle shortcut (Ctrl+/), still propagate.
  */
 
 const NON_TEXT_INPUT_TYPES = new Set([
@@ -43,6 +44,17 @@ export function isEditableTarget(target: EventTarget | null | undefined): boolea
   return editable === '' || editable === 'true' || el.getAttribute?.('role') === 'textbox';
 }
 
+const SCROLL_KEYS = new Set([
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'PageUp',
+  'PageDown',
+  'Home',
+  'End',
+]);
+
 /** Enter or Space on a control these keys activate (a button, a link, a "details" heading). */
 export function isActivationKey(target: EventTarget | null | undefined, key: string): boolean {
   return (
@@ -62,15 +74,19 @@ type AnyKeyboardEvent =
   | { nativeEvent: KeyboardEvent; stopPropagation: () => void; target: EventTarget | null };
 
 /**
- * Stops a key event typed in an editable chat field, or activating a chat button,
- * from reaching the viewer's document/window listeners. Returns true when the event was stopped.
+ * Stops a key event typed in an editable chat field, activating a chat button or scrolling the
+ * chat from reaching the viewer's document/window listeners. Returns true when the event was stopped.
  */
 export function isolateChatKeyEvent(event: AnyKeyboardEvent): boolean {
   const native: KeyboardEvent = 'nativeEvent' in event ? event.nativeEvent : event;
   const target = (native.composedPath?.()[0] as EventTarget) || native.target || event.target;
   if (
     isChatToggleShortcut(native) ||
-    !(isEditableTarget(target) || isActivationKey(target, native.key))
+    !(
+      isEditableTarget(target) ||
+      isActivationKey(target, native.key) ||
+      SCROLL_KEYS.has(native.key)
+    )
   ) {
     return false;
   }

@@ -47,7 +47,21 @@ const SKIP_REASONS = new Map([
   ['INPUT_QC_FAILED', 'The image quality is not sufficient for this model'],
 ]);
 
-/** The text for a skip code, or null for an unknown one. The stored skip message is never shown. */
-export function skipReasonKey(code: string | null | undefined): string | null {
-  return SKIP_REASONS.get(code?.trim() ?? '') ?? null;
+// study-service picks the diagnostic left and right coronary videos for this model only
+// (diagnostic_coronary.py): any "no usable images" of it means that it found none.
+const DIAGNOSTIC_VIDEO_MODEL = 'DeepCORO-JEPA';
+
+/**
+ * The text for a skip code of a model, or null for an unknown one. The stored skip message can hold
+ * counts and names: it is neither shown nor read.
+ */
+export function skipReasonKey(
+  code: string | null | undefined,
+  modelName?: string | null
+): string | null {
+  const known = code?.trim() ?? '';
+  if (known === 'NO_USABLE_DICOM' && modelName?.trim() === DIAGNOSTIC_VIDEO_MODEL) {
+    return 'No diagnostic left or right coronary contrast video was identified';
+  }
+  return SKIP_REASONS.get(known) ?? null;
 }

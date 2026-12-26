@@ -388,6 +388,11 @@ describe('the keyboard', () => {
       { commandName: 'resetViewport', keys: ['space'] },
       { commandName: 'acceptTracking', keys: ['enter'] },
       { commandName: 'invertViewport', keys: ['i'] },
+      ...['up', 'down', 'left', 'right', 'pageup', 'pagedown', 'home', 'end'].map(key => ({
+        commandName: 'changeImage',
+        commandOptions: { key },
+        keys: [key],
+      })),
     ]);
   });
   afterEach(() => hotkeys.destroy());
@@ -411,6 +416,34 @@ describe('the keyboard', () => {
     expect(runCommand).not.toHaveBeenCalled();
     // Outside the chat both keys still reach the viewer.
     pressKey(document.body, ' ', 32);
+    expect(runCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it('scrolls the chat, not the images, with the arrow and page keys', async () => {
+    stored(['assistant', '| Vessel | Stenosis |\n| --- | --- |\n| Invented | 10% |']);
+    await openChat();
+    const keys: [string, number][] = [
+      ['PageUp', 33],
+      ['PageDown', 34],
+      ['End', 35],
+      ['Home', 36],
+      ['ArrowLeft', 37],
+      ['ArrowUp', 38],
+      ['ArrowRight', 39],
+      ['ArrowDown', 40],
+    ];
+    const region = document.querySelector('.markdown-table-wrapper') as HTMLElement;
+    region.focus();
+    expect(document.activeElement).toBe(region);
+    for (const target of [region, button('Close chat'), input()]) {
+      for (const [key, keyCode] of keys) {
+        // Not prevented: the browser scrolls the region, or moves the caret.
+        expect(pressKey(target, key, keyCode)).toBe(true);
+      }
+    }
+    expect(runCommand).not.toHaveBeenCalled();
+    // On the image they still are the viewer's.
+    pressKey(document.body, 'ArrowDown', 40);
     expect(runCommand).toHaveBeenCalledTimes(1);
   });
 

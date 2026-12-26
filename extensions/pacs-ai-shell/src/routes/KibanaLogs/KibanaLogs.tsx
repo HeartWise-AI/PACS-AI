@@ -258,8 +258,12 @@ const KibanaLogsPage = () => {
                 displayFormat={viewerDateInputFormat()}
                 startDate={startDate}
                 startDateId="FilterStartDate"
+                startDatePlaceholderText={label('StartDatePlaceholder', 'Start Date')}
+                startDateAriaLabel={label('StartDate', 'Start Date')}
                 endDate={endDate}
                 endDateId="FilterEndDate"
+                endDatePlaceholderText={label('EndDatePlaceholder', 'End Date')}
+                endDateAriaLabel={label('EndDate', 'End Date')}
                 onDatesChange={({ startDate, endDate }) => {
                   clearResults();
                   setStartDate(startDate);

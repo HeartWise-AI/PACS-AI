@@ -389,9 +389,9 @@ describe('a viewer rerun that is not the best run', () => {
         skipReasonCode: 'NO_USABLE_DICOM',
         skipReasonMessage: 'No diagnostic left/right coronary contrast videos were identified',
       },
-      'ViewerRunEndedSkippedReason:DeepCORO-JEPA:AiPredictions:No usable images in the exam',
-      'error',
-      'No usable images in the exam',
+      'ViewerRunEndedSkippedReason:DeepCORO-JEPA:AiPredictions:No diagnostic left or right coronary contrast video was identified',
+      'info',
+      'No diagnostic left or right coronary contrast video was identified',
     ],
     [
       'failed',

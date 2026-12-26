@@ -23,7 +23,15 @@ jest.mock('@pacs-ai/ui', () => ({
   Input: () => null,
 }));
 jest.mock('react-dates', () => ({
-  DateRangePicker: ({ displayFormat }) => <i data-testid="date-format">{displayFormat}</i>,
+  DateRangePicker: ({ displayFormat, onDatesChange, endDate }) => (
+    <button
+      data-testid="date-format"
+      // As react-dates does while a start date cannot be read.
+      onClick={() => onDatesChange({ startDate: null, endDate })}
+    >
+      {displayFormat}
+    </button>
+  ),
 }));
 jest.mock('../alerts', () => ({
   AlertContext: jest.requireActual('react').createContext(() => undefined),
@@ -240,3 +248,14 @@ test.each([
     }
   }
 );
+
+test('the old date range is not searched while a date is missing or wrong', async () => {
+  await openWorkList([]);
+  const searches = api.GetModalityStudies.mock.calls.length;
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(screen.getByTestId('date-format'));
+  fireEvent.click(screen.getByText('Search'));
+  await elapse(100);
+  expect(api.GetModalityStudies).toHaveBeenCalledTimes(searches);
+  expect(screen.getByRole('alert').textContent).toContain('Enter valid dates');
+});

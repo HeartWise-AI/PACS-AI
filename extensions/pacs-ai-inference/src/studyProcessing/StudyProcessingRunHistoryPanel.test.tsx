@@ -728,7 +728,7 @@ describe('StudyProcessingRunHistoryPanel', () => {
     expect(renderedError).not.toContain(modelExecutionFixtures.failed.error?.message);
   });
 
-  test('shows both the readable skip message and structured skip code', async () => {
+  test('shows the text of a skip code and the code, not the stored message', async () => {
     const skippedRun = {
       ...studyProcessingRunHistoryFixture.runs[0],
       id: 'run-with-skipped-model',
@@ -758,7 +758,8 @@ describe('StudyProcessingRunHistoryPanel', () => {
     );
     const renderedSkip = skip ? getRenderedText(skip) : '';
 
-    expect(renderedSkip).toContain('The model is not applicable to this study.');
+    expect(renderedSkip).toContain('The model does not apply to this exam');
+    expect(renderedSkip).not.toContain('The model is not applicable to this study.');
     expect(renderedSkip).toContain('MODEL_NOT_APPLICABLE');
   });
 
@@ -829,43 +830,59 @@ describe('StudyProcessingRunHistoryPanel', () => {
     );
   });
 
-  test('shows a safe fallback for an unknown future skip code', async () => {
-    const futureSkippedExecution = {
-      ...modelExecutionFixtures.skipped,
-      id: 'future-skipped-execution',
-      skipReason: {
-        code: 'FUTURE_BACKEND_SKIP_REASON',
-        message: null,
-      },
-    };
-    const skippedRun = {
-      ...studyProcessingRunHistoryFixture.runs[0],
-      id: 'run-with-future-skip-reason',
-      studyInstanceUID: 'study-with-future-skip-reason',
-      expectedModels: 1,
-      completedModels: 0,
-      failedModels: 0,
-      skippedModels: 1,
-      modelExecutions: [futureSkippedExecution],
-    };
-    const loadRunHistory = jest.fn(async () => ({
-      history: {
-        studyInstanceUID: skippedRun.studyInstanceUID,
-        runs: [skippedRun],
-      },
-      partial: false,
-    }));
+  test.each([
+    ['PanEcho', 'NO_USABLE_DICOM', 'No usable images in the exam · Skip reason : NO_USABLE_DICOM'],
+    [
+      'DeepCORO-JEPA',
+      'NO_USABLE_DICOM',
+      'No diagnostic left or right coronary contrast video was identified · Skip reason : NO_USABLE_DICOM',
+    ],
+    [
+      'PanEcho',
+      'FUTURE_BACKEND_SKIP_REASON',
+      'Model was skipped · Skip reason : FUTURE_BACKEND_SKIP_REASON',
+    ],
+    ['PanEcho', 'File "/app/x.py" 1.2.3.4.5', 'Model was skipped'],
+  ])(
+    'shows the text of a skip code, never what is stored: %s %s',
+    async (modelName, code, text) => {
+      const futureSkippedExecution = {
+        ...modelExecutionFixtures.skipped,
+        id: 'future-skipped-execution',
+        modelName,
+        skipReason: {
+          code,
+          message: 'SYNTHETIC^PATIENT File "/app/x.py" 1.2.3.4.5, 7 series',
+        },
+      };
+      const skippedRun = {
+        ...studyProcessingRunHistoryFixture.runs[0],
+        id: 'run-with-future-skip-reason',
+        studyInstanceUID: 'study-with-future-skip-reason',
+        expectedModels: 1,
+        completedModels: 0,
+        failedModels: 0,
+        skippedModels: 1,
+        modelExecutions: [futureSkippedExecution],
+      };
+      const loadRunHistory = jest.fn(async () => ({
+        history: {
+          studyInstanceUID: skippedRun.studyInstanceUID,
+          runs: [skippedRun],
+        },
+        partial: false,
+      }));
 
-    await act(async () => {
-      renderPanel({ loadRunHistory }, skippedRun.studyInstanceUID);
-    });
+      await act(async () => {
+        renderPanel({ loadRunHistory }, skippedRun.studyInstanceUID);
+      });
 
-    const skip = screen.getByTestId(`study-processing-model-skip-${futureSkippedExecution.id}`);
-    const renderedSkip = skip ? getRenderedText(skip) : '';
+      const skip = screen.getByTestId(`study-processing-model-skip-${futureSkippedExecution.id}`);
+      const renderedSkip = skip ? getRenderedText(skip) : '';
 
-    expect(renderedSkip).toContain('Model was skipped');
-    expect(renderedSkip).toContain('FUTURE_BACKEND_SKIP_REASON');
-  });
+      expect(renderedSkip.replace(/\s+/g, ' ').trim()).toBe(text);
+    }
+  );
 
   test('renders every supported model execution status in mixed history', async () => {
     const statuses = [

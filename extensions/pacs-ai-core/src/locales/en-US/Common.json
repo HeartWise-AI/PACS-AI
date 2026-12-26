@@ -76,5 +76,9 @@
   "LogsEmptyHint": "Select a log type and date range, then search. Try a wider date range or remove the search term.",
   "LogPagination": "Log pagination",
   "Previous": "Previous",
-  "Next": "Next"
+  "Next": "Next",
+  "StartDate": "Start Date",
+  "EndDate": "End Date",
+  "StartDatePlaceholder": "Start Date",
+  "EndDatePlaceholder": "End Date"
 }

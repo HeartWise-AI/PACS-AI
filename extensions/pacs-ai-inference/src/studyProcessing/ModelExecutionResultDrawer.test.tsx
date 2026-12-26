@@ -606,6 +606,61 @@ describe('an echo report opened from the work list or AI Predictions', () => {
     expect(screen.queryByTestId('measured-values-retry')).toBeNull();
   });
 
+  test('keeps the focus inside, so that Escape closes it, once a button that was used is gone', async () => {
+    const source = repository([sr], echoSrResultFixtures.severeGe);
+    source.loadLatestResults.mockRejectedValueOnce(new Error('503'));
+    const onClose = jest.fn();
+    const picked = { ...selection, modelName: 'PanEcho', modelVersion: '1.3.3' };
+    const drawer = (state: Parameters<typeof queryState>[0]) => (
+      <ModelExecutionResultDrawer
+        state={queryState({ selection: picked, ...state })}
+        onClose={onClose}
+        onRetry={jest.fn()}
+        measuredValuesRepository={source as never}
+      />
+    );
+    const escape = () => {
+      onClose.mockClear();
+      expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
+      fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    };
+    const press = (testId: string) => {
+      const button = screen.getByTestId(testId);
+      button.focus();
+      fireEvent.click(button);
+    };
+    const failure = modelExecutionResultFailureFixtures.upstreamUnavailable;
+    const view = render(drawer({ status: 'error', failure }));
+    press('model-execution-result-retry');
+    view.rerender(drawer({ status: 'loading' }));
+    escape();
+    view.rerender(drawer({ status: 'ready', result: echoResult('PanEcho', '1.3.3', normal) }));
+    await waitFor(() => press('measured-values-retry'));
+    expect(screen.queryByTestId('model-execution-result-loading')).toBeTruthy();
+    escape();
+    await waitFor(() => expect(document.body.textContent).toContain('4.31'));
+    escape();
+  });
+
+  test('a click on its text keeps the focus inside', () => {
+    render(
+      <ModelExecutionResultDrawer
+        state={queryState()}
+        onClose={jest.fn()}
+        onRetry={jest.fn()}
+      />
+    );
+    // A browser focuses the nearest focusable ancestor of what is clicked.
+    const text = screen.getByText('Loading model result…');
+    const focusable = text.closest<HTMLElement>('[tabindex]');
+    focusable?.focus();
+    expect(document.activeElement).toBe(screen.getByRole('dialog'));
+    // Shift+Tab from there does not leave it.
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(screen.getByTestId('model-execution-result-close'));
+  });
+
   test('asks for the measured values once the result is there: not for one that failed or is refused', async () => {
     const source = repository([sr], echoSrResultFixtures.severeGe);
     const result = echoResult('PanEcho', '1.3.3', normal);

@@ -1097,3 +1097,19 @@ describe('a study that was not run', () => {
     expect(textsOf(show(PAN_NORMAL, result), ['ai-flagged-incomplete'])).toHaveLength(1);
   });
 });
+
+// Checked in a browser from 360 px up: a label with "min-w-0" beside a value that does not shrink
+// was squeezed to one letter per line ("HVG modérée ou plus").
+test('a long value of a report row leaves room for the words of its label', () => {
+  const container = show(PAN_MILD, stored[PAN_MILD], tapse(2.2), 'fr');
+  for (const kind of ['ai', 'measured']) {
+    const rows = [
+      ...(container?.querySelectorAll(`[data-testid="echo-report-${kind}-row"]`) ?? []),
+    ];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row.querySelector('dt')?.className).not.toContain('min-w-0');
+      expect(row.querySelector('dd')?.className).toContain('max-w-[60%]');
+    }
+  }
+});

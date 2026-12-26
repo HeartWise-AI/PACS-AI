@@ -249,7 +249,7 @@ export function launchedBySummary(
 export function failureReason(execution: PredictionExecution, t: Translate): string | null {
   const parts: string[] = [];
   if (execution.skipReason) {
-    const label = skipReasonLabel(execution.skipReason.code, t);
+    const label = skipReasonLabel(execution.skipReason.code, t, execution.modelName);
     if (label) {
       parts.push(label);
     }
@@ -262,8 +262,12 @@ export function failureReason(execution: PredictionExecution, t: Translate): str
 }
 
 /** Null for a code this page does not know. */
-export function skipReasonLabel(code: string, t: Translate): string | null {
-  const key = skipReasonKey(code);
+export function skipReasonLabel(
+  code: string,
+  t: Translate,
+  modelName?: string | null
+): string | null {
+  const key = skipReasonKey(code, modelName);
   return key && t(key);
 }
 

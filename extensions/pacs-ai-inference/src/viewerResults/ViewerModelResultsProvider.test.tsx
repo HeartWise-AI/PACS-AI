@@ -702,9 +702,10 @@ describe('ViewerModelResultsProvider', () => {
     });
 
     test.each([
-      ['failed', 'ViewerRunEndedFailed:DeepCORO-JEPA'],
-      ['skipped', 'ViewerRunEndedSkipped:DeepCORO-JEPA'],
-    ])('stops waiting when the run ends %s', async (status, message) => {
+      ['failed', 'ViewerRunEndedFailed:DeepCORO-JEPA', 'error'],
+      // Not a failure.
+      ['skipped', 'ViewerRunEndedSkipped:DeepCORO-JEPA', 'info'],
+    ])('stops waiting when the run ends %s', async (status, message, variant) => {
       const repo = repository({
         runModel: jest.fn().mockResolvedValue(startedRun),
         loadRunStatus: jest.fn().mockResolvedValue({
@@ -718,7 +719,7 @@ describe('ViewerModelResultsProvider', () => {
       await tick(1000);
 
       expect(outcome()).toEqual({ status: 'failed', failure: status, reason: null });
-      expect(showAlert).toHaveBeenCalledWith(message, 'error');
+      expect(showAlert).toHaveBeenCalledWith(message, variant);
       expect(context!.getPendingRun(model)).toBeNull();
       expect(context!.openedResult).toBeNull();
       expect(readyNotices()).toHaveLength(0);

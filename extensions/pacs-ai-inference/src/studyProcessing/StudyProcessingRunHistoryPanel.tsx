@@ -20,7 +20,22 @@ import { getRunStatusPresentation, type StudyProcessingStatusTone } from './stat
 import { StudyReprocessAction } from './StudyReprocessAction';
 import type { ModelExecutionResultSelection } from './executionResultQuery';
 import { createModelExecutionResultSelection } from './executionResultSelection';
+import { skipReasonKey } from '@pacs-ai/extension-core/src/utils/runEndReason';
 import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
+
+// What a skip code looks like: a new one is shown as is, any other text is not.
+const SKIP_CODE = /^[A-Z]+(?:_[A-Z]+)+$/;
+
+/** Why a model was skipped, by its code. The stored message is never shown. */
+function skipText(
+  execution: ModelExecution,
+  t: (key: string, options: { defaultValue: string }) => string
+): string {
+  const key = skipReasonKey(execution.skipReason?.code, execution.modelName);
+  return key
+    ? t(`AiPredictions:${key}`, { defaultValue: key })
+    : t('ProcessingModelSkipped', { defaultValue: 'Model was skipped' });
+}
 
 const executionToneClassNames: Record<ModelExecution['status'], string> = {
   pending: 'text-[#c3c9c3]',
@@ -553,18 +568,19 @@ export function StudyProcessingRunHistoryPanel({
                                         className="text-[#facc15]"
                                         data-testid={`study-processing-model-skip-${execution.id}`}
                                       >
-                                        {execution.skipReason.message ||
-                                          t('ProcessingModelSkipped', {
-                                            defaultValue: 'Model was skipped',
-                                          })}
-                                        {' · '}
-                                        {t('ProcessingSkipReason', {
-                                          defaultValue: 'Skip reason',
-                                        })}
-                                        :{' '}
-                                        <code className="font-mono">
-                                          {execution.skipReason.code}
-                                        </code>
+                                        {skipText(execution, t)}
+                                        {SKIP_CODE.test(execution.skipReason.code) && (
+                                          <>
+                                            {' · '}
+                                            {t('ProcessingSkipReason', {
+                                              defaultValue: 'Skip reason',
+                                            })}
+                                            :{' '}
+                                            <code className="font-mono">
+                                              {execution.skipReason.code}
+                                            </code>
+                                          </>
+                                        )}
                                       </span>
                                     ) : execution.status === 'running' ? (
                                       t('ProcessingModelRunning', {
