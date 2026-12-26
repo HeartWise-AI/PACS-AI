@@ -32,43 +32,88 @@ const MAX_LINE_CHARS = 4000;
 const maxLength = ({ sentence: { text } }: ReportLine) =>
   Math.max(MAX_LINE_CHARS, Math.max(text.fr?.length ?? 0, text.en?.length ?? 0) + 1000);
 
-/** The user's line, without stray spaces; its line breaks stay. */
+/** A text pasted from a word processor or a PDF can have line breaks other than "\n". */
+const sameBreaks = (text: string) => text.replace(/\r\n?|[\v\f\u2028\u2029]/g, '\n');
+
+/** The user's line, without stray spaces; its line breaks stay, also an empty line. */
 const tidyLines = (text: string) =>
-  text
+  sameBreaks(text)
     .replace(/[^\S\n]+/g, ' ')
     .replace(/ ?\n ?/g, '\n')
     .trim();
 
-const textRows = (text: string) =>
-  text.split('\n').reduce((rows, line) => rows + Math.max(1, Math.ceil(line.length / 42)), 0);
+const MAX_ROWS = 12;
 
-/** Near the limit, how many characters there are; at the limit, why no more can be typed. */
+/** A row for each line on screen; a long text scrolls in its field. */
+const textRows = (text: string) =>
+  Math.min(
+    MAX_ROWS,
+    sameBreaks(text)
+      .split('\n')
+      .reduce((rows, line) => rows + Math.max(1, Math.ceil(line.length / 42)), 0)
+  );
+
+/**
+ * `maxLength` of a field does not hold dictation or a correction by the browser. Over the
+ * limit, the end of what was added is cut, never the text that was there.
+ */
+function withinLimit(value: string, before: string, max: number) {
+  const over = value.length - max;
+  if (over <= 0 || value.length <= before.length) {
+    return value;
+  }
+  let start = 0;
+  while (start < before.length && value[start] === before[start]) {
+    start++;
+  }
+  let end = value.length;
+  let kept = before.length;
+  while (kept > start && value[end - 1] === before[kept - 1]) {
+    end--;
+    kept--;
+  }
+  return value.slice(0, end - over) + value.slice(end);
+}
+
+/**
+ * Near the limit, how many characters there are; at the limit, why no more can be typed.
+ * A screen reader says only what changes in an alert that was already there: it is empty
+ * until the limit is reached.
+ */
 function LineLength({
   id,
   used,
   max,
   language,
 }: {
-  id: string;
+  /** Set near the limit. */
+  id?: string;
   used: number;
   max: number;
   language: ReportLanguage;
 }) {
   const words = reportWords(language);
   const number = (value: number) => value.toLocaleString(language === 'fr' ? 'fr-CA' : 'en-US');
-  const full = used >= max;
+  const full = used >= max ? words('LineFull', { max: number(max) }) : '';
   return (
-    <small
-      id={id}
-      className="chat-report-length"
-      data-cy="chat-report-length"
-      data-full={full}
-      role={full ? 'alert' : undefined}
-    >
-      {full
-        ? words('LineFull', { max: number(max) })
-        : words('LineLength', { used: number(used), max: number(max) })}
-    </small>
+    <>
+      <span
+        className="sr-only"
+        role="alert"
+      >
+        {full}
+      </span>
+      {id && (
+        <small
+          id={id}
+          className="chat-report-length"
+          data-cy="chat-report-length"
+          data-full={!!full}
+        >
+          {full || words('LineLength', { used: number(used), max: number(max) })}
+        </small>
+      )}
+    </>
   );
 }
 
@@ -211,9 +256,8 @@ function ReportCardContent({
   onRetry,
   onButtonLeaves,
 }: ReportCardProps) {
-  const { language, report, edits, confirmed, status } = state;
+  const { language, report, edits, confirmed, status, editing } = state;
   const words = reportWords(language);
-  const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState<'Copied' | 'CopyFailed' | null>(null);
 
   if (status !== 'ready' || !report) {
@@ -314,28 +358,27 @@ function ReportCardContent({
       )
     ) || report.pending.some(question => !said.includes(question.id));
 
-  const original = ({ key }: ReportLine) =>
-    reportBlocks(report, {}, language)
-      .flatMap(block => block.lines)
-      .find(line => line.key === key)?.text;
+  // As typed until Done: tidied at each key, a space or a line break could not be typed.
   const edit = (line: ReportLine, value: string) => {
-    const next = { ...edits };
-    if (value.trim() === original(line)) {
-      delete next[line.key];
-    } else {
-      next[line.key] = value;
-    }
+    const text = withinLimit(value, edits[line.key] ?? line.text, maxLength(line));
     // A changed report is a draft again.
-    onChange({ edits: next, confirmed: false });
+    onChange({ edits: { ...edits, [line.key]: text }, confirmed: false });
   };
   const finishEditing = () => {
+    // While editing, the blocks have the text of the report. A line that still says it is not
+    // the user's: it keeps its source, its caution and its other language.
+    const originals = new Map(
+      blocks.flatMap(block => block.lines).map(line => [line.key, tidyLines(line.text)])
+    );
     onChange({
+      editing: false,
       edits: Object.fromEntries(
-        Object.entries(edits).map(([key, value]) => [key, tidyLines(value)])
+        Object.entries(edits)
+          .map(([key, value]) => [key, tidyLines(value)])
+          .filter(([key, value]) => value !== originals.get(key))
       ),
     });
     onButtonLeaves();
-    setEditing(false);
   };
   const copy = async () => {
     try {
@@ -436,7 +479,7 @@ function ReportCardContent({
                       <span className="chat-report-text">{unbroken(line.text)}</span>
                     </div>
                   )}
-                  {lengthId && (
+                  {editing && (
                     <LineLength
                       id={lengthId}
                       used={value.length}
@@ -521,7 +564,7 @@ function ReportCardContent({
             <button
               type="button"
               className="chat-report-button"
-              onClick={() => setEditing(true)}
+              onClick={() => onChange({ editing: true })}
             >
               {words('Edit')}
             </button>

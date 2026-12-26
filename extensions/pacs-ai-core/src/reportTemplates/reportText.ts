@@ -114,7 +114,11 @@ export function reportBlocks(
     .filter(block => block.lines.length > 0);
 }
 
-/** The report to paste elsewhere: no mark-up. `before` and `after` are said around it. */
+/**
+ * The report to paste elsewhere: no mark-up. `before` and `after` are said around it.
+ * An empty line that the user wrote in a line is copied as written, although an empty line
+ * also stands between sections.
+ */
 export function plainReport(
   report: FilledReport,
   edits: ReportEdits,
