@@ -295,6 +295,17 @@ describe('ViewerModelResultDrawer', () => {
     }
   });
 
+  test('on a narrow screen the header wraps, and its buttons keep their width', async () => {
+    await render(result({ reportAvailable: false }), repository(jest.fn()));
+    const title = renderer!.container.querySelector('#viewer-model-result-title')!;
+    const close = oneByTestId(renderer!, 'viewer-model-result-close');
+    const hide = oneByTestId(renderer!, 'viewer-model-result-minimize');
+    expect(hide.parentElement).toBe(close.parentElement);
+    expect(close.parentElement!.classList).toContain('shrink-0');
+    expect(title.closest('header')!.classList).toContain('flex-wrap');
+    expect(title.parentElement!.classList).toContain('basis-48');
+  });
+
   test('omits the input line when the viewer cannot describe the input', async () => {
     await render(result({ reportAvailable: false }), repository(jest.fn()));
     expect(byTestId(renderer!, 'viewer-model-result-input')).toHaveLength(0);

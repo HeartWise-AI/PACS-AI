@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import useGridOnScreen from '@pacs-ai/extension-core/src/hooks/useGridOnScreen';
+import type { ViewportGrid } from '@pacs-ai/extension-core/src/hooks/useGridOnScreen';
 import ChatBox from '../ChatBox';
 import { getOpenStudyContext } from '../ChatBox/utils/getOpenStudyContext';
 import { AI_CHAT_PARAM, consumeViewerFlag } from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
@@ -17,9 +19,9 @@ interface ChatButtonProps {
   servicesManager: any;
 }
 
-function openStudyUID(servicesManager: any): string {
+function openStudyUID(servicesManager: any, grid: ViewportGrid): string {
   try {
-    return getOpenStudyContext(servicesManager)?.studyInstanceUID || '';
+    return getOpenStudyContext(servicesManager, grid)?.studyInstanceUID || '';
   } catch {
     return '';
   }
@@ -27,6 +29,11 @@ function openStudyUID(servicesManager: any): string {
 
 const ChatButton: React.FC<ChatButtonProps> = ({ servicesManager }) => {
   const { t } = useTranslation('ChatBox');
+  // The grid on screen. Its service, and the events of the service, are a moment later.
+  const grid = useGridOnScreen();
+  const gridRef = useRef<ViewportGrid>(grid);
+  gridRef.current = grid;
+  const getViewportGrid = useCallback(() => gridRef.current, []);
   // Opened from an upload's "Analyse with AI": the chat starts open.
   const [isChatOpen, setIsChatOpen] = useState(() => consumeViewerFlag(AI_CHAT_PARAM));
   // The chat of the open study with its messages, in one state: when another study is
@@ -37,7 +44,7 @@ const ChatButton: React.FC<ChatButtonProps> = ({ servicesManager }) => {
   // next question went to another thread (busy, 409).
   const [chat, setChat] = useState(() => ({
     visit: 0,
-    study: openStudyUID(servicesManager),
+    study: openStudyUID(servicesManager, grid),
     // No study is open any more: its chat is hidden until the viewer knows which one is.
     away: false,
     messages: [] as Message[],
@@ -45,7 +52,7 @@ const ChatButton: React.FC<ChatButtonProps> = ({ servicesManager }) => {
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   const refreshChatStudy = useCallback(() => {
-    const study = openStudyUID(servicesManager);
+    const study = openStudyUID(servicesManager, gridRef.current);
     setChat(previous => {
       if (study && study !== previous.study) {
         return { visit: previous.visit + 1, study, away: false, messages: [] };
@@ -54,6 +61,14 @@ const ChatButton: React.FC<ChatButtonProps> = ({ servicesManager }) => {
       return away === previous.away ? previous : { ...previous, away };
     });
   }, [servicesManager]);
+
+  // Another viewport is active, or shows another exam: the chat of the last one is never on
+  // screen with it. React renders again with this state before it shows anything.
+  const [followedGrid, setFollowedGrid] = useState(grid);
+  if (grid !== followedGrid) {
+    setFollowedGrid(grid);
+    refreshChatStudy();
+  }
 
   // Listen for viewport changes to follow the open study
   useEffect(() => {
@@ -167,6 +182,7 @@ const ChatButton: React.FC<ChatButtonProps> = ({ servicesManager }) => {
           isOpen={isChatOpen && !chat.away}
           onClose={toggleChat}
           servicesManager={servicesManager}
+          getViewportGrid={getViewportGrid}
           messages={chat.messages}
           onMessagesChange={handleAddMessage}
           onClearChat={handleClearChat}

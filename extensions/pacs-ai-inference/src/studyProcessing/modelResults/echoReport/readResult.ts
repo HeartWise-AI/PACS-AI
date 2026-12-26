@@ -9,7 +9,9 @@ import {
   MODEL_ECHOALIGN,
   MODEL_PANECHO,
   aiSkip,
+  digitsFor,
   metricFromMeasurements,
+  roundPy,
   routeSrMeasurement,
   toFixedPy,
   unitDisplay,
@@ -17,6 +19,7 @@ import {
   type Bilingual,
   type EchoReportConfig,
   type Lang,
+  type MeasuredRow,
 } from './echoReport';
 
 type Rec = Record<string, unknown>;
@@ -28,7 +31,13 @@ export interface ImpossibleValue {
   name: Bilingual;
   value: number;
   unit: string;
+  code?: string;
+  site?: string;
+  flowDirection?: string;
 }
+
+/** With the name, the value and the unit, all that `verdictOf` reads. */
+const VALUE_SOURCE = ['code', 'site', 'flowDirection'] as const;
 
 const isRecord = (value: unknown): value is Rec =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -101,13 +110,15 @@ function isPossible(quantity: string, value: number, cfg: EchoReportConfig): boo
   return min <= size && size <= max;
 }
 
+/** `entry`: of a measurement without a range of its own, whose code, site and flow the report gives too. */
 export function impossibleValue(
   source: 'measured' | 'ai',
   quantity: string | null,
   value: number,
   unit: unknown,
   cfg: EchoReportConfig,
-  name = ''
+  name = '',
+  entry: Rec = {}
 ): ImpossibleValue {
   const known = (quantity && cfg.plausibleRanges.quantities[quantity]) || { en: name, fr: name };
   return {
@@ -116,6 +127,7 @@ export function impossibleValue(
     name: { en: known.en, fr: known.fr },
     value,
     unit: unitDisplay(unit),
+    ...Object.fromEntries(VALUE_SOURCE.filter(key => entry[key]).map(key => [key, entry[key]])),
   };
 }
 
@@ -136,15 +148,23 @@ export function fourDigits(value: number): string {
   return text.includes('.') ? text.replace(/\.?0+$/, '') : text;
 }
 
-/** "impossible value left out: ...": the first three by name, and how many more. */
-export function impossibleText(values: ImpossibleValue[], cfg: EchoReportConfig): Bilingual {
+/** "impossible value left out: ..." or "... not verified: ...": the first three by name, and how many more. */
+export function namedValues(
+  words: 'impossible' | 'uncertain',
+  values: ImpossibleValue[],
+  cfg: EchoReportConfig
+): Bilingual {
+  // Up to 2026-12-25.12 the French text changed the points of the names and units too.
+  const isBefore = !cfg.plausibleRanges.sign || 'canBeNegative' in cfg.plausibleRanges.sign;
+  const french = (text: string) => text.replace(/\./g, ',');
   const text = (lang: Lang) => {
-    const named = values
-      .slice(0, 3)
-      .map(item => `${item.name[lang]} ${fourDigits(item.value)} ${item.unit}`.trim())
-      .map(item => (lang === 'fr' ? item.replace(/\./g, ',') : item));
+    const named = values.slice(0, 3).map(item => {
+      const number = fourDigits(item.value);
+      const said = `${item.name[lang]} ${lang === 'fr' ? french(number) : number} ${item.unit}`;
+      return lang === 'fr' && isBefore ? french(said.trim()) : said.trim();
+    });
     const more = values.length > 3 ? [`+${values.length - 3}`] : [];
-    return cfg.strings.impossible[lang].replace('{values}', () => [...named, ...more].join(', '));
+    return cfg.strings[words][lang].replace('{values}', () => [...named, ...more].join(', '));
   };
   return { en: text('en'), fr: text('fr') };
 }
@@ -191,7 +211,9 @@ function estimate(family: Family, key: string, value: unknown, reader: Reader): 
   }
   const { cfg } = reader;
   const quantity = cfg.plausibleRanges.ai[family][key];
-  if (value >= 0 && isPossible(quantity, value, cfg)) {
+  // The models have a lower limit than a measurement for some values.
+  const most = cfg.plausibleRanges.aiMax?.[quantity] ?? Infinity;
+  if (value >= 0 && value <= most && isPossible(quantity, value, cfg)) {
     return value;
   }
   const { unit } = cfg.plausibleRanges.quantities[quantity];
@@ -559,6 +581,25 @@ function readHead(head: unknown, spec: HeadSpec, reader: Reader): Rec | null {
 }
 
 const HEAD_VMAX = 'transaortic_peak_velocity';
+// The other outputs of EchoAlign, the same in every release: calls that no part of the report uses.
+const NOT_USED = [
+  'aortic_regurgitation',
+  'av_leaflet_degeneration',
+  'heart_failure',
+  'la_enlargement',
+  'lv_diastolic_dysfunction',
+  'lv_enlargement',
+  'lv_systolic_dysfunction',
+  'lvh',
+  'mitraclip',
+  'mitral_calcification',
+  'mitral_regurgitation_classification',
+  'mitral_valve_thickening',
+  'pericardial_fat_pad',
+  'pulmonary_hypertension',
+  'study_quality',
+  'tricuspid_regurgitation_classification',
+];
 
 /** The EchoAlign outputs that the report uses. Every release stores them all. */
 function headSpecs(cfg: EchoReportConfig): HeadSpec[] {
@@ -661,6 +702,53 @@ function readEchoAlign(result: Rec, reader: Reader): Rec {
   return { predictions: { allHeads: Object.fromEntries(read) } };
 }
 
+/** Whether the summary of EchoAlign has a key that repeats none of its outputs, in it or in one of its parts. */
+function hasForeignSummary(summary: unknown): boolean {
+  const known = new Set(SUMMARY_COPIES.flatMap(([path]) => [path[0], path.join('.')]));
+  return (
+    isRecord(summary) &&
+    Object.entries(summary).some(([key, part]) =>
+      isRecord(part) && Object.keys(part).length
+        ? Object.keys(part).some(name => !known.has(`${key}.${name}`))
+        : !known.has(key)
+    )
+  );
+}
+
+/** Whether a result has an output that this model does not have (`foreign_outputs`). */
+export function hasForeignOutputs(family: Family, result: Rec, cfg: EchoReportConfig): boolean {
+  const { predictions } = result;
+  let parts: unknown[];
+  let known: Set<unknown>;
+  if (family === MODEL_ECHOALIGN) {
+    parts = isRecord(predictions) ? [predictions.allHeads, predictions.keyHeads] : [predictions];
+    known = new Set([...headSpecs(cfg).map(({ key }) => key), ...NOT_USED]);
+    if (isRecord(predictions) && hasForeignSummary(predictions.summary)) {
+      return true;
+    }
+  } else {
+    parts = [predictions, result.binaryProbabilities, readLabels(result.diagnosis)];
+    known = new Set([
+      ...[...cfg.aiRules[family], ...cfg.aiDisplay[family]].map(({ key }: Rec) => key),
+      ...Object.keys(cfg.plausibleRanges.ai[family]),
+    ]);
+  }
+  // A part that is no list of outputs says nothing that can be checked.
+  return parts.some(
+    part => !isAbsent(part) && !(isRecord(part) && Object.keys(part).every(key => known.has(key)))
+  );
+}
+
+/** Whether EchoAlign stored neither an output nor a known reason for which it did not run. */
+export function hasNoHeads(result: Rec, cfg: EchoReportConfig): boolean {
+  const predictions = isRecord(result.predictions) ? result.predictions : {};
+  return (
+    isEmpty(predictions.allHeads) &&
+    isEmpty(predictions.keyHeads) &&
+    !readSkip(MODEL_ECHOALIGN, result, cfg).skip
+  );
+}
+
 const isEmpty = (value: unknown): boolean =>
   !value || (typeof value === 'object' && Object.keys(value).length === 0);
 
@@ -728,6 +816,10 @@ export function readAi(
   const { skip, isAgreed } = readSkip(family, result, cfg);
   if (skip || !isAgreed) {
     return { result: {}, skip, unread: isAgreed ? [] : ['skipReason'], impossible: [] };
+  }
+  if (hasForeignOutputs(family, result, cfg)) {
+    // Nobody knows what it says, or of which model the others are.
+    return { result: {}, skip: null, unread: ['foreign'], impossible: [] };
   }
   const read =
     family === MODEL_PANECHO ? readPanEcho(result, reader) : readEchoAlign(result, reader);
@@ -859,39 +951,195 @@ export function entriesOf(quantity: string, entries: Rec[], cfg: EchoReportConfi
   );
 }
 
-/** The largest magnitude of a measurement that is only shown, or null when its unit is not known. */
+const isKnownWithoutUnit = (entry: Rec, { plausibleRanges }: EchoReportConfig): boolean =>
+  new RegExp(plausibleRanges.withoutUnit.names).test(folded(entry, 'measurement'));
+
+/**
+ * The largest magnitude of a measurement that is only shown, or null when its unit is not known. Without a unit, only a
+ * ratio or a score is known; a row up to 0.1.12, which was shown whatever it is, has the same limit.
+ */
 function unitLimit(entry: Rec, cfg: EchoReportConfig): number | null {
-  const { withoutUnit, units } = cfg.plausibleRanges;
+  const { withoutUnit, units, earlierUnits } = cfg.plausibleRanges;
   const unit = unitName(entry.unit);
   if (!unit) {
-    return new RegExp(withoutUnit.names).test(folded(entry, 'measurement'))
-      ? withoutUnit.max
-      : null;
+    return entry.sourceNotStored || isKnownWithoutUnit(entry, cfg) ? withoutUnit.max : null;
   }
-  const known = Object.entries<number>(units).find(([name]) => unitName(name) === unit);
+  const limits = { ...units, ...(entry.sourceNotStored ? earlierUnits : {}) };
+  const known = Object.entries<number>(limits).find(([name]) => unitName(name) === unit);
   return known ? known[1] : null;
 }
 
-/** Whether a measurement without a range of its own has a sign that it cannot have (`plausibleRanges.sign`). */
-function hasWrongSign(entry: Rec, cfg: EchoReportConfig): boolean {
-  const { canBeNegative, neverZero, canBeZero } = cfg.plausibleRanges.sign;
+type Kind = 'signed' | 'change' | 'absent' | 'present' | 'positive';
+
+const hasUnit = (units: string[], unit: unknown): boolean =>
+  units.some(name => unitName(name) === unitName(unit));
+
+/** What a measurement is (`plausibleRanges.sign`): by its code, else by its unit, else by its name. */
+function kindOf(entry: Rec, unit: string, sign: EchoReportConfig): Kind | undefined {
+  const name = folded(entry, 'measurement');
+  const byCode = Object.entries<string[]>(sign.codes).find(([, codes]) =>
+    codes.includes(entry.code as string)
+  );
+  const byUnit = Object.entries<string[]>(sign.units).find(([, units]) => hasUnit(units, unit));
+  const byName = (words: [string, string][]) => words.find(([, w]) => new RegExp(w).test(name));
+  const kind = byCode ?? byName(sign.first) ?? byUnit ?? byName(sign.names);
+  return kind?.[0] as Kind | undefined;
+}
+
+/**
+ * Of a measurement that is only shown (`verdict`): "impossible" when no patient can have it with this sign or as 0,
+ * "uncertain" when nothing says whether one can, else null. A value that is printed as 0 counts as 0 (in s and m: below
+ * 0.0005, since 0.04 s is a time that is printed as 0.0).
+ * `sourceNotStored`: a row of a report up to 0.1.12, which has no code and no direction of the flow. They are not guessed:
+ * a 0 that a regurgitation could have is "uncertain".
+ */
+function verdictOf(entry: Rec, cfg: EchoReportConfig): 'impossible' | 'uncertain' | null {
+  const { sign } = cfg.plausibleRanges;
+  const value = entry.value as number;
+  const unit = unitDisplay(entry.unit);
+  const digits = ['s', 'm'].includes(unit) ? 3 : digitsFor(unit);
+  if (value > 0 && roundPy(value, digits) !== 0) {
+    return null;
+  }
+  const kind = kindOf(entry, unit, sign);
+  if (kind === 'signed') {
+    return null;
+  }
+  if (kind === 'change') {
+    return 'uncertain';
+  }
+  if (value < 0) {
+    const isUnknown = !unit && entry.sourceNotStored && !isKnownWithoutUnit(entry, cfg);
+    return kind && !isUnknown ? 'impossible' : 'uncertain';
+  }
+  if (kind === 'absent') {
+    return null;
+  }
+  // Not the label: it has the method and the view too, and a measurement of the SR has none.
+  const flow = ['flowDirection', 'measurement'].map(key => folded(entry, key)).join(' ');
+  if (!hasUnit(sign.alwaysPresent, unit)) {
+    const canBeAbsent =
+      !hasUnit(sign.onlyRegurgitant, unit) &&
+      ['measurement', 'site'].some(key => new RegExp(sign.canBeZero).test(folded(entry, key)));
+    if (/regurg|retrograd/.test(flow) || canBeAbsent) {
+      return null;
+    }
+    if (entry.sourceNotStored) {
+      return 'uncertain';
+    }
+  }
+  return kind === 'present' || flow.includes('antegrad') ? 'impossible' : 'uncertain';
+}
+
+/** The sign rules of 2026-12-25.12 (`beforeConfig`), which look at the name only. */
+function hadWrongSign(entry: Rec, { sign }: EchoReportConfig): boolean {
   const isNamed = (names: string) => new RegExp(names).test(folded(entry, 'measurement'));
   const value = entry.value as number;
   if (value) {
-    return value < 0 && !isNamed(canBeNegative);
+    return value < 0 && !isNamed(sign.canBeNegative);
   }
-  const isRegurgitant = folded(entry, 'flowDirection').includes('regurg');
-  return isNamed(neverZero) && !isNamed(canBeZero) && !isRegurgitant;
+  return isNamed(sign.neverZero) && !isNamed(sign.canBeZero) && !isRegurgitant(entry);
 }
 
-const isOverLimit = (entry: Rec, cfg: EchoReportConfig): boolean => {
+/**
+ * Whether no patient can have a measurement (`cannot_be_true`): beyond the limit of its unit, or with a sign that it
+ * cannot have. `isGraded`: it has a range of its own, which says what its sign can be.
+ */
+function cannotBeTrue(entry: Rec, cfg: EchoReportConfig, isGraded = false): boolean {
   const limit = unitLimit(entry, cfg);
-  return limit !== null && Math.abs(entry.value as number) > limit;
-};
+  const { sign } = cfg.plausibleRanges;
+  if (limit !== null && Math.abs(entry.value as number) > limit) {
+    return true;
+  }
+  if (isGraded || !sign) {
+    return false;
+  }
+  return 'canBeNegative' in sign
+    ? hadWrongSign(entry, cfg.plausibleRanges)
+    : verdictOf(entry, cfg) === 'impossible';
+}
 
-/** Whether no patient can have a measurement, whatever the report does with it. */
-export const isOutOfScale = (entry: Rec, cfg: EchoReportConfig): boolean =>
-  isOverLimit(entry, cfg) || hasWrongSign(entry, cfg);
+/** Whether a value of the report can come from this row. Not known of a row without its source: it is only shown. */
+const isGradedRow = (row: Rec, cfg: EchoReportConfig): boolean =>
+  !row.sourceNotStored &&
+  Object.keys(cfg.plausibleRanges.quantities).some(
+    quantity =>
+      (cfg.summarySources[quantity] || cfg.metrics[quantity]) &&
+      entriesOf(quantity, [row], cfg).length > 0
+  );
+
+/** Whether no patient can have the value of a row that the report only shows. */
+export const isShownImpossible = (row: Rec, cfg: EchoReportConfig): boolean =>
+  cannotBeTrue(row, cfg) && cannotBeTrue(row, cfg, isGradedRow(row, cfg));
+
+/** Whether nothing says if a patient can have the value of a row that the report only shows. */
+export const isUncertain = (row: Rec, cfg: EchoReportConfig): boolean =>
+  verdictOf(row, cfg) === 'uncertain' && !isGradedRow(row, cfg);
+
+type Rows = Record<string, MeasuredRow[]>;
+
+const namedRow = (row: Rec, cfg: EchoReportConfig): ImpossibleValue =>
+  impossibleValue(
+    'measured',
+    null,
+    row.value as number,
+    row.unit,
+    cfg,
+    String(row.measurement ?? ''),
+    row
+  );
+
+/** The values of the rows that are shown although nothing says whether a patient can have them. */
+export const uncertainValues = (rows: Rows, cfg: EchoReportConfig): ImpossibleValue[] =>
+  (cfg.sections as { id: string }[])
+    .flatMap(({ id }) => (rows[id] ?? []) as unknown as Rec[])
+    .filter(row => !row.derived && isUncertain(row, cfg))
+    .map(row => namedRow(row, cfg));
+
+/** Whether a report shows a value that is impossible, or an uncertain one that it does not name as such. */
+export function unnamedValue(report: Rec, cfg: EchoReportConfig): boolean {
+  const named = (report.uncertainValues ?? []) as ImpossibleValue[];
+  return (report.sections as { measured: unknown[] }[])
+    .flatMap(({ measured }) => measured as Rec[])
+    .some(
+      row =>
+        !row.derived &&
+        (isShownImpossible(row, cfg) ||
+          (verdictOf(row, cfg) !== null &&
+            !isGradedRow(row, cfg) &&
+            !named.some(item => isSame(item, namedRow(row, cfg)))))
+    );
+}
+
+/** The rows without the values that no patient can have, and these values (`without_impossible`). */
+export function withoutImpossible(rows: Rows, cfg: EchoReportConfig) {
+  const wrong: ImpossibleValue[] = [];
+  const kept: Rows = {};
+  for (const [section, some] of Object.entries(rows)) {
+    const left = some.filter(row => {
+      const entry = row as unknown as Rec;
+      const isWrong = !row.derived && isShownImpossible(entry, cfg);
+      if (isWrong) {
+        wrong.push(namedRow(entry, cfg));
+      }
+      return !isWrong;
+    });
+    if (left.length) {
+      kept[section] = left;
+    }
+  }
+  return { rows: kept, wrong };
+}
+
+/** The thresholds file with the ranges of 2026-12-25.12 (`before_config`). */
+export function beforeConfig(cfg: EchoReportConfig): EchoReportConfig {
+  const { aiMax: _aiMax, ...ranges } = cfg.plausibleRanges;
+  const quantities = { ...ranges.quantities };
+  for (const [key, limits] of Object.entries<Rec>(ranges.before.quantities)) {
+    quantities[key] = { ...quantities[key], ...limits };
+  }
+  return { ...cfg, plausibleRanges: { ...ranges, sign: ranges.before.sign, quantities } };
+}
 
 /** Whether a value of the report is in its unit, and then whether a patient can have it. */
 export function isRightUnit(quantity: string, unit: unknown, cfg: EchoReportConfig): boolean {
@@ -909,6 +1157,8 @@ function sortOut(entries: Rec[], cfg: EchoReportConfig, reading: MeasuredReading
   const { unread, impossible } = reading;
   const lost = new Set<string>();
   const [dropped, named, graded] = [new Set<Rec>(), new Set<Rec>(), new Set<Rec>()];
+  const { sign } = cfg.plausibleRanges;
+  const hasKinds = !!sign && !('canBeNegative' in sign);
   for (const quantity of Object.keys(cfg.plausibleRanges.quantities)) {
     if (!cfg.summarySources[quantity] && !cfg.metrics[quantity]) {
       continue;
@@ -936,13 +1186,11 @@ function sortOut(entries: Rec[], cfg: EchoReportConfig, reading: MeasuredReading
   }
   for (const entry of entries) {
     const value = entry.value as number;
-    // The rows of a stored report: currentReport.ts looks at the sign, which the first of these thresholds files did not.
-    const isOut =
-      isOverLimit(entry, cfg) ||
-      (from !== 'stored' && !graded.has(entry) && hasWrongSign(entry, cfg));
-    if (isOut && !named.has(entry)) {
+    // Since 2026-12-25.13, one that no page shows says nothing.
+    const counts = graded.has(entry) || !hasKinds || routeSrMeasurement(entry, cfg);
+    if (!named.has(entry) && counts && cannotBeTrue(entry, cfg, graded.has(entry))) {
       const name = String(entry.measurement);
-      impossible.push(impossibleValue('measured', null, value, entry.unit, cfg, name));
+      impossible.push(impossibleValue('measured', null, value, entry.unit, cfg, name, entry));
       dropped.add(entry);
     } else if (
       unitLimit(entry, cfg) === null &&
@@ -1171,15 +1419,32 @@ export function readMeasurements(
 
 /** Whether a stored measured value that was called impossible is so. */
 export function isImpossible(item: unknown, cfg: EchoReportConfig): boolean {
-  if (!isRecord(item) || !isNumber(item.value) || !isRecord(item.name)) {
+  if (!isRecord(item) || !isNumber(item.value) || !isRecord(item.name) || !isText(item.name.en)) {
     return false;
   }
-  if (item.quantity === null) {
-    return isOutOfScale({ measurement: item.name.en, unit: item.unit, value: item.value }, cfg);
+  const { quantity, value } = item;
+  if (quantity === null) {
+    const source = VALUE_SOURCE.filter(key => has(item, key));
+    const entry: Rec = {
+      measurement: item.name.en,
+      value,
+      unit: item.unit,
+      ...Object.fromEntries(source.map(key => [key, item[key]])),
+    };
+    const { sign } = cfg.plausibleRanges;
+    // Until 2026-12-25.12 the site was not stored.
+    const hasSite = !!sign && !('canBeNegative' in sign);
+    return (
+      typeof item.unit === 'string' &&
+      source.every(key => isText(item[key])) &&
+      cannotBeTrue(entry, cfg) &&
+      (!hasSite ||
+        (source.includes('site') && (!!routeSrMeasurement(entry, cfg) || isGradedRow(entry, cfg))))
+    );
   }
   return (
-    isText(item.quantity) &&
-    has(cfg.plausibleRanges.quantities, item.quantity) &&
-    !isPossibleMeasured(item.quantity, item.value, cfg)
+    isText(quantity) &&
+    has(cfg.plausibleRanges.quantities, quantity) &&
+    !isPossibleMeasured(quantity, value, cfg)
   );
 }

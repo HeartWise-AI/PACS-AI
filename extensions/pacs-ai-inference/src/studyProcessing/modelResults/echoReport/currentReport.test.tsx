@@ -1,5 +1,8 @@
 // Results of PanEcho 1.3.3 / EchoAlign 0.1.13. __fixtures__/storedReports.json holds what echo_report.py (thresholds
 // 2026-12-25.11 and .12) stores for invented outputs and invented measurements (no patient).
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { brotliDecompressSync } from 'zlib';
 import React from 'react';
 import { render } from '@testing-library/react';
 import { EchoAlignResult } from '../EchoAlignResult';
@@ -1115,4 +1118,106 @@ test('a long value of a report row leaves room for the words of its label', () =
       expect(row.querySelector('dd')?.className).not.toContain('shrink-0');
     }
   }
+});
+
+// Results of PanEcho 1.3.4 and EchoAlign 0.1.14 (see engineResults.test.ts, which checks all of them).
+describe('what the drawer shows since thresholds 2026-12-25.13', () => {
+  const results: { name: string; model: string; result: Json }[] = JSON.parse(
+    brotliDecompressSync(
+      readFileSync(join(__dirname, '__fixtures__/engineResults13.json.br'))
+    ).toString()
+  );
+  const resultOf = (model: string, name: string): Json =>
+    results.find(item => item.model === model && item.name === name)!.result;
+  const pointer = strings.abnormalNotRetained;
+  const POINTED = [
+    ['PanEcho 1.3.4: x', 'row beside a finding: Global longitudinal strain'],
+    ['EchoAlign 0.1.14: x', 'stenosis grade 3 beside a finding'],
+  ];
+
+  test.each(POINTED)(
+    '%s: the sentence on the other highlighted rows is a note',
+    (version, name) => {
+      const result = resultOf(version.split(' ')[0], name);
+      (['en', 'fr'] as const).forEach((lang, at) => {
+        const container = show(version, result, null, ['en-US', 'fr'][at]);
+        const findings = textsOf(container, ['conclusion-item']);
+        expect(findings).toHaveLength(result.structuredReport.conclusion.length - 1);
+        expect(findings.join()).not.toContain(pointer[lang]);
+        expect(textsOf(container, ['conclusion-note'])).toEqual([pointer[lang]]);
+        const [note] = Array.from(
+          container!.querySelectorAll('[data-testid="echo-report-conclusion-note"]')
+        );
+        // After the last finding, and not one of the list.
+        expect(note.closest('li')).toBeNull();
+        expect(note.previousElementSibling?.tagName).toBe('UL');
+      });
+    }
+  );
+
+  test.each(POINTED)('%s: without it the report is not assessed', (version, name) => {
+    const copy = JSON.parse(JSON.stringify(resultOf(version.split(' ')[0], name)));
+    copy.structuredReport.conclusion.pop();
+    expect(lines(version, copy).map(said => said[0])).toEqual([
+      strings.notAssessed.en,
+      strings.notAssessed.fr,
+    ]);
+    expect(textsOf(show(version, copy), ['conclusion-note', 'conclusion-item'])).toEqual([]);
+  });
+
+  test.each(['PanEcho 1.3.4: x', 'EchoAlign 0.1.14: x'])(
+    '%s: a value that nothing explains is shown and named, and the exam is not normal',
+    version => {
+      const result = resultOf(version.split(' ')[0], 'measured, unknown with a point');
+      const named = ['Device No. 2 marker -1.5 %', 'Device No. 2 marker -1,5 %'];
+      expect(lines(version, result)).toEqual([
+        [`Not assessed: negative or zero value not verified: ${named[0]}`],
+        [`Non évalué : valeur négative ou nulle non vérifiée : ${named[1]}`],
+      ]);
+      ['en-US', 'fr'].forEach(language => {
+        const container = show(version, result, null, language);
+        expect(textsOf(container, ['measured-row']).join()).toContain('Device No. 2 marker');
+        expect(reassures(container!.textContent)).toBe(false);
+      });
+    }
+  );
+
+  test('a normal exam reads as one, and a version that is not known does not', () => {
+    for (const version of ['PanEcho 1.3.4: x', 'EchoAlign 0.1.14: x']) {
+      const result = resultOf(version.split(' ')[0], 'measured, can be absent');
+      expect(lines(version, result)).toEqual(both(strings.noAbnormality));
+      const next = JSON.parse(JSON.stringify(result));
+      next.structuredReport.thresholdsVersion = '2026-12-25.14';
+      expect(lines(version, next)).toEqual(both(strings.notAssessed));
+    }
+  });
+
+  test('an SR value of the drawer that nothing explains', () => {
+    const entry = { site: 'Left Ventricle', measurement: 'Device marker', value: -3.25, unit: '%' };
+    const values = sr({}, [entry]);
+    const earlier = 'PanEcho 1.3.1: normal, no measurement';
+    for (const name of [PAN_NORMAL, ALIGN_NORMAL, earlier]) {
+      const container = show(name, stored[name], values);
+      expect(container!.textContent).toContain('value not verified: Device marker -3.25 %');
+      expect(textsOf(container, ['measured-row'])).toHaveLength(1);
+      expect(reassures(container!.textContent)).toBe(false);
+    }
+  });
+
+  test('an aortic root of 20 cm in a report of the version before is left out and named', () => {
+    const copy = JSON.parse(
+      JSON.stringify(stored[ALIGN_NORMAL]).replace(
+        /("aortic_root_dimension":\{"type":"regression","value":)3.4/,
+        '$120'
+      )
+    );
+    const row = copy.structuredReport.sections
+      .flatMap((section: Json) => section.ai)
+      .find((item: Json) => item.key === 'aortic_root_dimension');
+    Object.assign(row, { value: 20, display: '20.0 cm' });
+    const [en] = lines(ALIGN_NORMAL, copy);
+    expect(en).toEqual([
+      'Not assessed: some AI results could not be read; impossible value left out: Aortic root 20 cm',
+    ]);
+  });
 });

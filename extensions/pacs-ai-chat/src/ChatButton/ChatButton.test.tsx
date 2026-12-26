@@ -8,6 +8,12 @@ import ChatButton from './ChatButton';
 // Patient safety: what the chat shows and sends belongs to the exam that is open. The exams,
 // questions and answers are invented.
 
+// The grid that the viewer renders with. Empty in the tests that go through the grid service.
+const mockGridContext = React.createContext<any>({});
+jest.mock('@pacs-ai/extension-core/src/hooks/useGridOnScreen', () => ({
+  __esModule: true,
+  default: () => jest.requireActual('react').useContext(mockGridContext),
+}));
 jest.mock('react-i18next', () => ({
   useTranslation: () => require('../ChatBox/testUtils/chatBoxTranslation').useTranslationMock(),
 }));
@@ -254,6 +260,74 @@ describe('when another exam is opened', () => {
       expect(repository.StartChatTurn.mock.calls[0][0].threadId).toBe('new');
     }
   );
+});
+
+describe('when a double-click on a thumbnail opens an exam that is already loaded', () => {
+  // The header renders with the grid; the grid service has it in an effect, and tells of it in a timeout.
+  const loaded = [A, B].map(study => ({
+    displaySetInstanceUID: `ds-${study}`,
+    StudyInstanceUID: study,
+    SeriesInstanceUID: `${study}.1`,
+    Modality: 'US',
+  }));
+  const gridOf = (study: string) => ({
+    activeViewportId: 'v1',
+    viewports: new Map([['v1', { viewportId: 'v1', displaySetInstanceUIDs: [`ds-${study}`] }]]),
+  });
+
+  it('takes the chat of the last one away in the render that shows the new one', async () => {
+    const committed: { header: string; page: string }[] = [];
+    let show: (study: string) => void = () => undefined;
+    open = viewer(A);
+    const { services } = open.servicesManager;
+    let known = gridOf(A);
+    services.viewportGridService.getState = () => known as any;
+    Object.assign(services.displaySetService, {
+      getActiveDisplaySets: () => loaded,
+      getDisplaySetByUID: (uid: string) =>
+        loaded.find(({ displaySetInstanceUID }) => displaySetInstanceUID === uid),
+    });
+    const Viewer = () => {
+      const [study, setStudy] = React.useState(A);
+      show = setStudy;
+      const grid = React.useMemo(() => gridOf(study), [study]);
+      // Each time the screen changes, before any effect.
+      React.useLayoutEffect(() => {
+        committed.push({ header: study, page: page() });
+      });
+      React.useEffect(() => {
+        known = grid;
+      }, [grid]);
+      return (
+        <mockGridContext.Provider value={grid}>
+          <h1>Exam {study}</h1>
+          <ChatButton servicesManager={open.servicesManager} />
+        </mockGridContext.Provider>
+      );
+    };
+    render(<Viewer />);
+    await act(async () => {
+      fireEvent.click(document.querySelector(`button[title="${EN.ChatToggle}"]`)!);
+    });
+    await pass();
+    expect(page()).toContain(`Answer of-${A}`);
+
+    act(() => show(B));
+    const last = committed[committed.length - 1];
+    expect(last.header).toBe(B);
+    expect(last.page).toContain(`Exam ${B}`);
+    expect(last.page).not.toContain(`of-${A}`);
+
+    // The chat that follows is the one of the new exam, read once.
+    repository.ListChatThreads.mock.calls
+      .slice(1)
+      .forEach(([request]) => expect(request.studyInstanceUID).toBe(B));
+    open.listeners.grid.forEach(listener => act(() => listener()));
+    await pass();
+    expect(page()).toContain(`Answer of-${B}`);
+    expect(page()).not.toContain(`of-${A}`);
+    expect(repository.ListChatThreads).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('while no exam is open', () => {

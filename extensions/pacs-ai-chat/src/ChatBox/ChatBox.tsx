@@ -103,6 +103,7 @@ function withoutQuestionOf(messages: Message[], failed: Message): Message[] {
 
 const ChatBox: React.FC<ChatBoxProps> = ({
   servicesManager,
+  getViewportGrid,
   isOpen,
   onClose,
   messages,
@@ -114,7 +115,10 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   const chatboxRef = useRef<HTMLDivElement>(null);
 
   // Study open in the viewer, read fresh at thread creation and on every message.
-  const getOpenStudy = useCallback(() => getOpenStudyContext(servicesManager), [servicesManager]);
+  const getOpenStudy = useCallback(
+    () => getOpenStudyContext(servicesManager, getViewportGrid?.()),
+    [servicesManager, getViewportGrid]
+  );
 
   // A stored thread restored (latest of the study on open, or picked in the history):
   // its messages replace the chat box content and its thumbs show as selected.

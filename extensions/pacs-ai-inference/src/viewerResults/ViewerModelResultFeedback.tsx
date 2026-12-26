@@ -24,7 +24,7 @@ export default function ViewerModelResultFeedback({ result }: ViewerModelResultF
 
   return (
     <div
-      className="shrink-0"
+      className="order-last shrink-0 sm:order-none"
       data-testid="viewer-model-result-feedback"
     >
       <AddModelFeedback

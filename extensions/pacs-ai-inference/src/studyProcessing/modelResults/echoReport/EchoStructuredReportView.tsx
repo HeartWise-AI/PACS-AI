@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   CONCLUSION_NOTICES,
   ECHO_REPORT_CONFIG,
+  NOT_LISTED,
   MODEL_ECHOALIGN,
   formatNumber,
   incompleteLine,
@@ -466,6 +467,9 @@ export function EchoStructuredReportView({ report }: EchoStructuredReportViewPro
   const lang = useLang();
   const strings = ECHO_REPORT_CONFIG.strings;
   const groups = ECHO_REPORT_CONFIG.groups as Record<string, { en: string; fr: string }>;
+  // Not a finding: it says that a highlighted row has no line.
+  const pointer = report.conclusion.find(item => item.concept === NOT_LISTED);
+  const findings = report.conclusion.filter(item => item !== pointer);
   let valvesShown = false;
   return (
     <div
@@ -525,7 +529,7 @@ export function EchoStructuredReportView({ report }: EchoStructuredReportViewPro
             {report.noAbnormalityText[lang]}
           </p>
         )}
-        {(report.conclusion.length > 0 || report.sexFinding) && (
+        {(findings.length > 0 || report.sexFinding) && (
           <ul className="space-y-1 text-sm text-white">
             {report.sexFinding && (
               <li
@@ -535,7 +539,7 @@ export function EchoStructuredReportView({ report }: EchoStructuredReportViewPro
                 {findingText(report.sexFinding, lang)}
               </li>
             )}
-            {report.conclusion.map((item, index) => (
+            {findings.map((item, index) => (
               <li
                 key={`${item.concept}-${index}`}
                 data-testid="echo-report-conclusion-item"
@@ -548,6 +552,14 @@ export function EchoStructuredReportView({ report }: EchoStructuredReportViewPro
               </li>
             ))}
           </ul>
+        )}
+        {pointer && (
+          <p
+            className="mt-2 text-sm italic text-[#c5cbc5]"
+            data-testid="echo-report-conclusion-note"
+          >
+            {pointer.text[lang]}
+          </p>
         )}
         {incomplete && (
           <p

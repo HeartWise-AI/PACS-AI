@@ -17,6 +17,7 @@ import {
   measuredFindings,
   measuredMetrics,
   measuredNotRead,
+  measuredRows,
   noAbnormalityText,
   normalizeSex,
   readMeasured,
@@ -32,19 +33,21 @@ import {
   type NotAssessed,
   type ReportSection,
 } from './echoReport';
-import { isAbnormal, isScreeningFlagged } from './assembleReport';
+import { isAbnormal, isScreeningFlagged, joined } from './assembleReport';
 import {
   entriesOf,
-  impossibleText,
   isFindingLine,
   isImpossible,
-  isOutOfScale,
   isRightUnit,
+  isShownImpossible,
+  isUncertain,
+  namedValues,
   readAi,
   readMeasurements,
   readSkip,
   reassures,
   summaryCandidates,
+  uncertainValues,
   type Family,
 } from './readResult';
 
@@ -236,15 +239,88 @@ function isLost(item: unknown, report: EchoStructuredReport): boolean {
   );
 }
 
-/** The findings that the measured rows of a stored report give for sure, and whether a row cannot be true. */
-function readStoredRows(stored: Rec, cfg: EchoReportConfig) {
+/** Whether a computed row is one that a report has, with a value that a patient can have. */
+function isComputedRow({ label, value, unit }: Rec, cfg: EchoReportConfig): boolean {
+  const spec = [cfg.derivedMetrics.lavi, cfg.derivedMetrics.lvedvi].find(item =>
+    String(label).startsWith(`${item.label.en} (`)
+  );
+  const { en, fr } = cfg.plausibleRanges.quantities.laviReported;
+  const quantity = 'laviReported';
+  return (
+    !!spec &&
+    Number.isFinite(value) &&
+    unit === spec.unit &&
+    !isImpossible({ quantity, name: { en, fr }, value, unit }, cfg)
+  );
+}
+
+/** Whether a graded value is in another unit than its own, or cannot be true. */
+function hasWrongGraded(entries: Rec[], cfg: EchoReportConfig): boolean {
+  return Object.entries<Rec>(cfg.plausibleRanges.quantities)
+    .filter(([quantity]) => cfg.summarySources[quantity] || cfg.metrics[quantity])
+    .some(([quantity, { en, fr }]) =>
+      entriesOf(quantity, entries, cfg).some(
+        ({ value, unit }) =>
+          !isRightUnit(quantity, unit, cfg) ||
+          isImpossible({ quantity, name: { en, fr }, value, unit }, cfg)
+      )
+    );
+}
+
+/** The measured rows of a stored report with how each was measured: the label is all that says it. */
+const labelledRows = (sections: Rec[]): Rec[] =>
+  storedRows(sections).map(row => {
+    const qualifiers = qualifiersOf(row);
+    return { ...row, method: qualifiers, mode: qualifiers };
+  });
+
+/**
+ * Whether a report up to 0.1.12 has a measured value that no patient can have, that nothing explains, or that cannot be
+ * read. Only the site, the name, the value and the unit of a row are looked at. What its label says can only add a graded
+ * value that is wrong: it never clears one. The version that the report gives is not looked at.
+ */
+function hasUnexplainedRow(stored: Rec, cfg: EchoReportConfig): boolean {
+  if (!Array.isArray(stored.sections)) {
+    return true; // every release stored its sections
+  }
+  return stored.sections.some(section => {
+    if (!isRecord(section) || !Array.isArray(section.measured)) {
+      return true;
+    }
+    const { measured } = section;
+    if (!measured.every(isRecord)) {
+      return true;
+    }
+    const plain = measured.filter(row => !row.derived);
+    if (!plain.every(row => Number.isFinite(row.value) && isText(row.measurement))) {
+      return true;
+    }
+    const bare = plain.map(({ site, measurement, value, unit }) => ({
+      site,
+      measurement,
+      value,
+      unit,
+      sourceNotStored: true,
+    }));
+    // A word of a regurgitation, wherever it is in the label, can be the direction of the flow: the value then has to be
+    // in the range of the jet too.
+    const labelled = labelledRows([{ measured: plain }]);
+    const jets = labelled
+      .filter(row => /regurg/i.test(row.mode as string))
+      .map(row => ({ ...row, flowDirection: 'Regurgitant Flow' }));
+    return (
+      bare.some(row => isShownImpossible(row, cfg) || isUncertain(row, cfg)) ||
+      !measured.every(row => !row.derived || isComputedRow(row, cfg)) ||
+      hasWrongGraded([...bare, ...labelled, ...jets], cfg)
+    );
+  });
+}
+
+/** The findings that the measured rows of a stored report give for sure. */
+function storedConcepts(stored: Rec, cfg: EchoReportConfig): string[] {
   const sections = records(stored.sections);
   const sex = normalizeSex(stored.sex);
-  // The label is all that says how a value was measured.
-  const rows = storedRows(sections).map(row => {
-    const qualifiers = qualifiersOf(row);
-    return { ...row, method: qualifiers, mode: qualifiers } as Rec;
-  });
+  const rows = labelledRows(sections);
   const plain = rows.filter(row => !row.derived);
   const metrics = measuredMetrics({ measurements: plain }, cfg);
   const concepts = (cfg.measuredRules as Rec[]).filter(rule => {
@@ -269,18 +345,7 @@ function readStoredRows(stored: Rec, cfg: EchoReportConfig) {
     }
     return values.length > 0 && values.every(v => gradeValue(rule, v, sex, spec.digits) > 0);
   });
-  const isUntrue =
-    plain.some(row => isOutOfScale(row, cfg)) ||
-    Object.entries<Rec>(cfg.plausibleRanges.quantities)
-      .filter(([quantity]) => cfg.summarySources[quantity] || cfg.metrics[quantity])
-      .some(([quantity, { en, fr }]) =>
-        entriesOf(quantity, plain, cfg).some(
-          ({ value, unit }) =>
-            !isRightUnit(quantity, unit, cfg) ||
-            isImpossible({ quantity, name: { en, fr }, value, unit }, cfg)
-        )
-      );
-  return { concepts: concepts.map(rule => rule.concept as string), isUntrue };
+  return concepts.map(rule => rule.concept as string);
 }
 
 /**
@@ -326,8 +391,11 @@ function hidesFinding(stored: Rec, report: EchoStructuredReport, cfg: EchoReport
     return true;
   }
   const sections = records(stored.sections);
-  const rows = readStoredRows(stored, cfg);
-  return hasFlagWithoutNote(sections, cfg) || rows.concepts.length > 0 || rows.isUntrue;
+  return (
+    hasFlagWithoutNote(sections, cfg) ||
+    storedConcepts(stored, cfg).length > 0 ||
+    hasUnexplainedRow(stored, cfg)
+  );
 }
 
 /** Whether the stored report, or what is stored in its place, is damaged. */
@@ -533,13 +601,19 @@ function withStoredReport(
 /** The SR values of the drawer as they are, or without those that contradict themselves or cannot be true. */
 function readableValues(measured: unknown, cfg: EchoReportConfig): unknown {
   const { measured: read, unread, impossible } = readMeasurements(measured, cfg, 'earlier');
-  if (!unread.length && !impossible.length) {
+  // Shown, but nothing says whether a patient can have them: the exam is not normal.
+  const uncertain = uncertainValues(measuredRows(read, cfg, true), cfg);
+  if (!unread.length && !impossible.length && !uncertain.length) {
     return measured;
   }
+  const texts = [
+    ...(impossible.length ? [namedValues('impossible', impossible, cfg)] : []),
+    ...(uncertain.length ? [namedValues('uncertain', uncertain, cfg)] : []),
+  ];
   return {
     ...(read ?? { notRead: true }),
     damaged: unread.length > 0,
-    ...(impossible.length ? { impossibleText: impossibleText(impossible, cfg) } : {}),
+    ...(texts.length ? { impossibleText: joined(texts) } : {}),
   };
 }
 
@@ -555,15 +629,51 @@ function withoutSkip(result: Rec): Rec {
   };
 }
 
+/**
+ * The result without its AI part, when it has an output of another model: nobody knows of which model the others are.
+ * What the stored report says of the measured values stays.
+ */
+function withoutForeign(result: Rec): Rec {
+  const { structuredReport: stored, reportNotAssessed: failed } = result;
+  const sources = isRecord(stored) ? stored.conclusionSources : null;
+  const report = isRecord(stored) && {
+    ...stored,
+    aiSkipped: null,
+    ...(Array.isArray(stored.conclusion)
+      ? { conclusion: stored.conclusion.filter(item => !isRecord(item) || item.source !== 'ai') }
+      : {}),
+    ...(isRecord(sources) ? { conclusionSources: { ...sources, ai: false } } : {}),
+  };
+  return {
+    ...withoutSkip(result),
+    predictions: {},
+    diagnosis: null,
+    ...(report ? { structuredReport: report } : {}),
+    ...(isRecord(failed)
+      ? { reportNotAssessed: { ...failed, aiFlagged: [], complete: false } }
+      : {}),
+  };
+}
+
 /** The report that the drawer shows for a result of these versions. */
 export function buildEarlierReport(
   family: Family,
-  result: Rec,
+  storedResult: Rec,
   measured: unknown = null,
   patientSex: string | null = null,
   cfg: EchoReportConfig = EARLIER_CONFIG
 ): EchoStructuredReport {
-  const values = readableValues(measured, cfg);
+  const isForeign = readAi(family, storedResult, cfg, false).unread.includes('foreign');
+  const result = isForeign ? withoutForeign(storedResult) : storedResult;
+  // Up to 0.1.10 the report does not say what it rests on, and its measured rows are not drawn without the SR.
+  const stored = result.structuredReport;
+  const isHidden =
+    (measured ?? null) === null &&
+    isRecord(stored) &&
+    !('reportNotAssessed' in result) &&
+    !saysWhatWasAssessed(result) &&
+    hasUnexplainedRow(stored, cfg);
+  const values = isHidden ? { notRead: true } : readableValues(measured, cfg);
   const sex = reportSex(patientSex, result);
   const report = buildReport(family, result, values, sex, cfg);
   if (report.aiSkipped) {
@@ -577,7 +687,8 @@ export function buildEarlierReport(
     }
   }
   // An output that contradicts its probabilities or cannot be true stays in its row, but is not a normal one.
-  const isUnread = !report.aiSkipped && readAi(family, result, cfg, false).unread.length > 0;
+  const isUnread =
+    isForeign || (!report.aiSkipped && readAi(family, result, cfg, false).unread.length > 0);
   return withStoredReport(
     isUnread ? { ...report, unreadable: { ai: true, stored: false } } : report,
     result,
