@@ -250,6 +250,12 @@ export function ViewerModelResultsProvider({
     (uid: string): LatestResultsStatus => resultsByExam.get(uid)?.status ?? 'idle',
     [resultsByExam]
   );
+  // For the drawer: the results of an exam that is not open are not asked for, so they are not waited for.
+  const listStatusOf = (uid: string): LatestResultsStatus => {
+    const status = getLatestResultsStatus(uid);
+    const isAsked = canViewResults && openStudyUIDs.includes(uid);
+    return status === 'idle' && !isAsked ? 'unavailable' : status;
+  };
   // Citations use the overall state. Automatic runs check their own exam.
   const latestResultsStatus = useMemo((): LatestResultsStatus => {
     const statuses = new Set([...resultsByExam.values()].map(exam => exam.status));
@@ -1155,6 +1161,7 @@ export function ViewerModelResultsProvider({
             getActiveDisplaySets(servicesManager.services.displaySetService),
             openedResult.result.studyInstanceUID
           )}
+          measuredListStatus={listStatusOf(openedResult.result.studyInstanceUID)}
           measuredResult={
             latestResults.find(
               item =>

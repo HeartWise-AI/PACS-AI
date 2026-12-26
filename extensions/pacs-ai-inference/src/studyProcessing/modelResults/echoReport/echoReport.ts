@@ -5,7 +5,11 @@
 // module serves the PanEcho / EchoAlign HTML reports and CardioAgent's chat summary). Cut-offs,
 // routing and wording live in echo_report_thresholds.json (versioned, with references): change
 // them there, in every copy, never here. echoReport.parity.test.ts checks this port against the
-// Python outputs.
+// Python outputs of PanEcho 1.3.2 and earlier.
+//
+// It builds the report of the results of those releases again. A later result shows its own report
+// (currentReport.ts), and this module grades only the SR values that the drawer adds to it.
+import { isEchoSrDamaged } from '../echoSrContract';
 import thresholds from './echo_report_thresholds.json';
 
 export type Lang = 'en' | 'fr';
@@ -28,8 +32,18 @@ function finite(value: unknown): number | null {
   if (typeof value === 'boolean' || value === null || value === undefined) {
     return null;
   }
-  const number = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN;
+  const number =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim()
+        ? Number(value)
+        : NaN;
   return Number.isFinite(number) ? number : null;
+}
+
+function probabilityOf(value: unknown): number | null {
+  const number = finite(value);
+  return number !== null && number >= 0 && number <= 1 ? number : null;
 }
 
 export function modelFamily(modelName: string | null | undefined): string | null {
@@ -44,7 +58,9 @@ export function modelFamily(modelName: string | null | undefined): string | null
 }
 
 export function normalizeSex(sex: unknown): 'male' | 'female' | null {
-  const text = String(sex ?? '').trim().toLowerCase();
+  const text = String(sex ?? '')
+    .trim()
+    .toLowerCase();
   if (['m', 'male', 'man', 'homme', 'h'].includes(text)) {
     return 'male';
   }
@@ -58,7 +74,7 @@ export function normalizeSex(sex: unknown): 'male' | 'female' | null {
 // Formatting (Python semantics: correctly rounded, exact binary ties to even)
 // ---------------------------------------------------------------------------------------------
 
-function toFixedPy(value: number, digits: number): string {
+export function toFixedPy(value: number, digits: number): string {
   // Number.prototype.toFixed is correctly rounded except on exact binary ties, where it rounds
   // away from zero and Python rounds half to even. Detect a tie on the exact decimal expansion of
   // the double (toFixed(100) is exact for these magnitudes), never on value * 10 ** digits, which
@@ -86,7 +102,12 @@ export function formatNumber(value: number, digits: number, lang: Lang = 'en'): 
   return lang === 'fr' ? text.replace('.', ',') : text;
 }
 
-export function formatValue(value: number, unit: string | null | undefined, digits: number, lang: Lang = 'en'): string {
+export function formatValue(
+  value: number,
+  unit: string | null | undefined,
+  digits: number,
+  lang: Lang = 'en'
+): string {
   const u = (unit ?? '').trim();
   const text = formatNumber(value, digits, lang);
   return u ? `${text} ${u}` : text;
@@ -113,7 +134,7 @@ function digitsFor(unit: string): number {
   return 1;
 }
 
-function unitDisplay(unit: unknown): string {
+export function unitDisplay(unit: unknown): string {
   const u = String(unit ?? '');
   const map: Record<string, string> = {
     cm2: 'cm²',
@@ -131,10 +152,17 @@ function unitDisplay(unit: unknown): string {
 // ---------------------------------------------------------------------------------------------
 
 /** Section id of one echo-sr measurement, or null when it is not shown (patient data). */
-export function routeSrMeasurement(entry: Rec, cfg: EchoReportConfig = ECHO_REPORT_CONFIG): string | null {
+export function routeSrMeasurement(
+  entry: Rec,
+  cfg: EchoReportConfig = ECHO_REPORT_CONFIG
+): string | null {
   const routing = cfg.srRouting;
-  const site = String(entry.site ?? '').trim().toLowerCase();
-  const name = String(entry.measurement ?? '').trim().toLowerCase();
+  const site = String(entry.site ?? '')
+    .trim()
+    .toLowerCase();
+  const name = String(entry.measurement ?? '')
+    .trim()
+    .toLowerCase();
   for (const override of routing.measurementOverrides ?? []) {
     if (name.includes(override.contains) && (!override.site || override.site === site)) {
       return override.section;
@@ -155,12 +183,31 @@ export function routeSrMeasurement(entry: Rec, cfg: EchoReportConfig = ECHO_REPO
 }
 
 const GENERIC_NAMES = new Set([
-  'peak velocity', 'peak gradient', 'mean gradient', 'velocity time integral', 'diameter',
-  'cardiovascular orifice area', 'cardiovascular orifice diameter', 'pressure half-time',
-  'deceleration time', 'volume flow', 'flow radius', 'alias velocity', 'stroke volume',
-  'cardiac output', 'cardiac index', 'peak tissue velocity', 'mean velocity',
-  'peak instantaneous flow rate', 'acceleration time', 'deceleration slope',
-  'acceleration slope', 'ejection time', 'stroke index', 'area', 'distance',
+  'peak velocity',
+  'peak gradient',
+  'mean gradient',
+  'velocity time integral',
+  'diameter',
+  'cardiovascular orifice area',
+  'cardiovascular orifice diameter',
+  'pressure half-time',
+  'deceleration time',
+  'volume flow',
+  'flow radius',
+  'alias velocity',
+  'stroke volume',
+  'cardiac output',
+  'cardiac index',
+  'peak tissue velocity',
+  'mean velocity',
+  'peak instantaneous flow rate',
+  'acceleration time',
+  'deceleration slope',
+  'acceleration slope',
+  'ejection time',
+  'stroke index',
+  'area',
+  'distance',
 ]);
 
 function measurementLabel(entry: Rec): string {
@@ -193,10 +240,15 @@ export interface MetricValue {
 }
 
 function isRegurgitant(entry: Rec): boolean {
-  return String(entry.flowDirection ?? '').toLowerCase().includes('regurg');
+  return String(entry.flowDirection ?? '')
+    .toLowerCase()
+    .includes('regurg');
 }
 
-function metricFromMeasurements(spec: Rec, measurements: Rec[]): { value: number; method: unknown } | null {
+export function metricFromMeasurements(
+  spec: Rec,
+  measurements: Rec[]
+): { value: number; method: unknown } | null {
   const sites = ((spec.site as string[]) ?? []).map(s => s.toLowerCase());
   const names = ((spec.measurement as string[]) ?? []).map(n => n.toLowerCase());
   const prefix = String(spec.measurementPrefix ?? '').toLowerCase();
@@ -224,7 +276,11 @@ function metricFromMeasurements(spec: Rec, measurements: Rec[]): { value: number
   }
   let chosen: Rec | null = null;
   for (const word of (spec.prefer as string[]) ?? []) {
-    const matching = candidates.filter(e => String(e.method ?? '').toLowerCase().includes(word));
+    const matching = candidates.filter(e =>
+      String(e.method ?? '')
+        .toLowerCase()
+        .includes(word)
+    );
     if (matching.length) {
       chosen = matching[0];
       break;
@@ -232,19 +288,27 @@ function metricFromMeasurements(spec: Rec, measurements: Rec[]): { value: number
   }
   if (!chosen) {
     chosen = spec.max
-      ? candidates.reduce((best, e) => (Number(e.value) > Number(best.value) ? e : best), candidates[0])
+      ? candidates.reduce(
+          (best, e) => (Number(e.value) > Number(best.value) ? e : best),
+          candidates[0]
+        )
       : candidates[0];
   }
   return { value: Number(chosen.value), method: chosen.method };
 }
 
 /** Graded values read from an echo-sr-measurements result. */
-export function measuredMetrics(measured: unknown, cfg: EchoReportConfig = ECHO_REPORT_CONFIG): Record<string, MetricValue> {
+export function measuredMetrics(
+  measured: unknown,
+  cfg: EchoReportConfig = ECHO_REPORT_CONFIG
+): Record<string, MetricValue> {
   if (!isRecord(measured)) {
     return {};
   }
   const summary = isRecord(measured.summary) ? measured.summary : {};
-  const measurements = Array.isArray(measured.measurements) ? measured.measurements.filter(isRecord) : [];
+  const measurements = Array.isArray(measured.measurements)
+    ? measured.measurements.filter(isRecord)
+    : [];
   const out: Record<string, MetricValue> = {};
   for (const [metric, spec] of Object.entries<Rec>(cfg.metrics)) {
     if (metric === 'comment') continue;
@@ -274,7 +338,12 @@ export function measuredMetrics(measured: unknown, cfg: EchoReportConfig = ECHO_
     if (metric === 'comment') continue;
     if (spec.prefer && out[spec.prefer as string]) {
       const base = out[spec.prefer as string];
-      out[metric] = { ...base, label: spec.label as Bilingual, unit: spec.unit as string, digits: spec.digits as number };
+      out[metric] = {
+        ...base,
+        label: spec.label as Bilingual,
+        unit: spec.unit as string,
+        digits: spec.digits as number,
+      };
       continue;
     }
     if (spec.maxOf) {
@@ -317,7 +386,12 @@ function cutsFor(rule: Rec, sex: string | null): number[] {
 }
 
 /** 0 when normal, else the 1-based level of the most severe cut crossed (value compared as displayed). */
-export function gradeValue(rule: Rec, value: number, sex: string | null, digits?: number | null): number {
+export function gradeValue(
+  rule: Rec,
+  value: number,
+  sex: string | null,
+  digits?: number | null
+): number {
   const v = digits === null || digits === undefined ? value : roundPy(value, digits);
   let level = 0;
   cutsFor(rule, sex).forEach((cut, index) => {
@@ -436,21 +510,22 @@ export function measuredFindings(
   return findings;
 }
 
+type Sex = 'male' | 'female';
+
 export interface SexNeededValue {
   concept: string;
   values: Bilingual;
 }
 
-/** Values that are normal at the male cut-offs and abnormal at the female ones. */
-export function sexNeededValues(
+function valuesBySex(
   metrics: Record<string, MetricValue>,
-  cfg: EchoReportConfig = ECHO_REPORT_CONFIG
+  cfg: EchoReportConfig,
+  isKept: (male: number, female: number) => boolean
 ): SexNeededValue[] {
   return (cfg.measuredRules as Rec[]).flatMap(rule => {
     const metric = metrics[rule.metric as string];
-    return metric &&
-      gradeValue(rule, metric.value, 'male', metric.digits) === 0 &&
-      gradeValue(rule, metric.value, 'female', metric.digits) > 0
+    const levelOf = (sex: Sex) => gradeValue(rule, metric.value, sex, metric.digits);
+    return metric && isKept(levelOf('male'), levelOf('female'))
       ? [
           {
             concept: rule.concept as string,
@@ -460,6 +535,19 @@ export function sexNeededValues(
       : [];
   });
 }
+
+/** Values that are normal at the male cut-offs and abnormal at the female ones. */
+export const sexNeededValues = (
+  metrics: Record<string, MetricValue>,
+  cfg: EchoReportConfig = ECHO_REPORT_CONFIG
+): SexNeededValue[] => valuesBySex(metrics, cfg, (male, female) => male === 0 && female > 0);
+
+/** Values that are not graded the same for a man and for a woman. */
+export const gradedBySex = (
+  measured: unknown,
+  cfg: EchoReportConfig = ECHO_REPORT_CONFIG
+): SexNeededValue[] =>
+  valuesBySex(measuredMetrics(measured, cfg), cfg, (male, female) => male !== female);
 
 /**
  * The measured findings that hold for the sex given. Without it, a value whose cut-off depends on
@@ -537,12 +625,15 @@ function panEchoParts(result: Rec) {
   const binaryRaw = isRecord(result.binaryProbabilities) ? result.binaryProbabilities : {};
   const binary: Record<string, number> = {};
   for (const [key, value] of Object.entries(binaryRaw)) {
-    const n = finite(value);
+    const n = probabilityOf(value);
     if (n !== null) binary[key] = n;
   }
   const screening = isRecord(result.asScreening) ? result.asScreening : null;
   return { predictions, diagnoses, binary, screening };
 }
+
+/** Something else is stored where an object belongs. */
+const isNotRecord = (value: unknown): boolean => (value ?? null) !== null && !isRecord(value);
 
 /** The keys of the stored diagnosis, readable or not; null when it cannot be read at all. */
 function diagnosisKeys(value: unknown): string[] | null {
@@ -556,7 +647,8 @@ function diagnosisKeys(value: unknown): string[] | null {
 
 function echoAlignHeads(result: Rec): Record<string, Rec> {
   const predictions = isRecord(result.predictions) ? result.predictions : {};
-  const heads = isRecord(predictions.allHeads) ? predictions.allHeads : predictions.keyHeads;
+  const { allHeads, keyHeads } = predictions;
+  const heads = isRecord(allHeads) && Object.keys(allHeads).length ? allHeads : keyHeads;
   if (!isRecord(heads)) {
     return {};
   }
@@ -595,6 +687,9 @@ function calibratedAsLabel(
 /** The grades a percentage sums, and what the line calls them. */
 type GradeSum = Partial<Bilingual> & { sumOf?: string[] };
 
+/** `alsoNamed` of a rule: the class worse than a mild one, and from which probability it is named. */
+type WorseClass = Bilingual & { class: string; minProbability: number };
+
 export interface AiFinding {
   key: string;
   kind: string;
@@ -605,6 +700,8 @@ export interface AiFinding {
   probability?: number | null;
   /** What the probability is of, when the line has to say it. */
   probabilityOf?: Partial<Bilingual>;
+  /** The probability of the worse class that a mild line names too. */
+  also?: Bilingual & { probability: number };
   threshold?: number | null;
   called?: string;
   calibrated?: boolean;
@@ -635,11 +732,23 @@ export function aiFindings(
     if (named === null && Object.keys(predictions).length > 0) {
       unreadable.push('diagnosis');
     }
+    // These have a fallback: without this, a damaged one would be read as an absent one.
+    for (const field of ['predictions', 'binaryProbabilities', 'asScreening']) {
+      if (isNotRecord(res[field])) unreadable.push(field);
+    }
+    if (isNotRecord(screening?.calibrated)) {
+      unreadable.push('asScreening');
+    }
     for (const rule of rules) {
       const key = rule.key as string;
       const kind = rule.kind as string;
       const stored = key in predictions || !!named?.includes(key);
-      const base = { key, kind, concept: rule.concept as string, structure: rule.structure as string };
+      const base = {
+        key,
+        kind,
+        concept: rule.concept as string,
+        structure: rule.structure as string,
+      };
       if (kind === 'multiclass') {
         const called = diagnoses[key];
         const probs = predictions[key];
@@ -653,9 +762,24 @@ export function aiFindings(
         // Of the called class, the one the text names; never with the milder or worse classes.
         const probability =
           positive && Array.isArray(probs) && probs.length === classes.length
-            ? finite(probs[classes.indexOf(called)])
+            ? probabilityOf(probs[classes.indexOf(called)])
             : null;
-        out.push({ ...base, positive, text: positive ? positiveMap[called] : null, probability, called });
+        const named = (rule.alsoNamed as Record<string, WorseClass> | undefined)?.[called];
+        const worse =
+          named && probability !== null
+            ? probabilityOf((probs as unknown[])[classes.indexOf(named.class)])
+            : null;
+        out.push({
+          ...base,
+          positive,
+          text: positive ? positiveMap[called] : null,
+          probability,
+          called,
+          // Rounded so that the cut-off does not depend on the last bits of a softmax.
+          ...(named && worse !== null && roundPy(worse, 6) >= named.minProbability
+            ? { also: { probability: worse, en: named.en, fr: named.fr } }
+            : {}),
+        });
       } else if (kind === 'binary') {
         const called = diagnoses[key];
         if (called === undefined) {
@@ -668,7 +792,11 @@ export function aiFindings(
         }
         let positive = called === rule.positiveLabel;
         let threshold: number | undefined;
-        if (rule.minProbability !== undefined && rule.minProbability !== null && probability !== null) {
+        if (
+          rule.minProbability !== undefined &&
+          rule.minProbability !== null &&
+          probability !== null
+        ) {
           // MHI site cut-off on P(positive class) (positiveIndex already applied); the model's own label uses
           // 0.5. Rounded to the 6 decimals of the stored binaryProbabilities, as the Python engine does.
           threshold = Number(rule.minProbability);
@@ -726,13 +854,15 @@ export function aiFindings(
         let probability = finite(screening?.pAny);
         const probs = predictions[key];
         if (probability === null && Array.isArray(probs) && probs.length === 3) {
-          probability = Number(probs[0]) + Number(probs[2]);
+          const parts = [probabilityOf(probs[0]), probabilityOf(probs[2])];
+          probability =
+            parts[0] === null || parts[1] === null ? null : Math.min(1.0, parts[0] + parts[1]);
         }
         const positive = positiveLabels.includes(label);
         out.push({
           ...base,
           positive,
-          text: positive ? (rule.text as Record<string, Bilingual>)[label] ?? null : null,
+          text: positive ? ((rule.text as Record<string, Bilingual>)[label] ?? null) : null,
           probability,
           called: label,
           calibrated: true,
@@ -742,8 +872,10 @@ export function aiFindings(
   } else if (family === MODEL_ECHOALIGN) {
     const heads = echoAlignHeads(res);
     const stored = isRecord(res.predictions) ? res.predictions : {};
-    const source = stored.allHeads ?? stored.keyHeads;
-    if (source !== undefined && !isRecord(source)) {
+    const all = stored.allHeads;
+    const source = isRecord(all) && Object.keys(all).length ? all : stored.keyHeads;
+    // Every release stores allHeads. The few key heads alone say nothing of the others.
+    if (Object.keys(res).length > 0 && (!isRecord(all) || !Object.keys(all).length)) {
       unreadable.push('allHeads');
     }
     for (const rule of rules) {
@@ -781,6 +913,10 @@ export function aiFindings(
           unreadable.push(base.key);
           continue;
         }
+        const graded = head.probabilities ?? null;
+        if (graded !== null && !(isRecord(graded) && grade in graded)) {
+          unreadable.push(base.key);
+        }
         // The grade comes from the expected grade, so its own probability can be low beside a worse
         // one: the percentage is of several grades, and the line names them. No percentage without
         // both (thresholds before 2026-12-22.1 have none).
@@ -788,7 +924,8 @@ export function aiFindings(
         const percentage: GradeSum = (positive && percentages?.[grade]) || {};
         const parts = (percentage.sumOf ?? []).map(g => finite(probs[g]));
         const probability = parts.length
-          ? parts.reduce((sum, p) => (sum === null || p === null ? null : sum + p), 0)
+          ? // Four rounded decimals can add up to a little more than 1.
+            parts.reduce((sum, p) => (sum === null || p === null ? null : Math.min(1, sum + p)), 0)
           : null;
         out.push({
           ...base,
@@ -839,10 +976,17 @@ export interface AiRow {
   probability?: number | null;
   threshold?: number | null;
   flagged?: boolean;
+  /** What the row says beside its value (PanEcho 1.3.3 / EchoAlign 0.1.13). */
+  detail?: Bilingual;
+  displayFr?: string;
 }
 
 /** Display rows of every AI output, with their section (AS screening rows excluded). */
-export function aiRows(model: string, result: unknown, cfg: EchoReportConfig = ECHO_REPORT_CONFIG): AiRow[] {
+export function aiRows(
+  model: string,
+  result: unknown,
+  cfg: EchoReportConfig = ECHO_REPORT_CONFIG
+): AiRow[] {
   const family = modelFamily(model) ?? model;
   const res = isRecord(result) ? result : {};
   const rows: AiRow[] = [];
@@ -914,10 +1058,18 @@ export interface AsScreening {
   pModerateOrSevere?: number | null;
   moderateOrSevereCalled?: boolean;
   threshold?: number | null;
+  /** What the peak velocity is, when it is not to be read as a measurement. */
+  vmaxDetail?: Bilingual;
+  /** An abnormal score that has no line in the conclusion. */
+  flagged?: boolean;
 }
 
 /** AI aortic stenosis screening for the aortic valve subsection. */
-export function asScreening(model: string, result: unknown, cfg: EchoReportConfig = ECHO_REPORT_CONFIG): AsScreening | null {
+export function asScreening(
+  model: string,
+  result: unknown,
+  cfg: EchoReportConfig = ECHO_REPORT_CONFIG
+): AsScreening | null {
   const family = modelFamily(model) ?? model;
   const res = isRecord(result) ? result : {};
   const band = (cfg.asScreening?.vmaxBand?.[family] as number) ?? null;
@@ -927,8 +1079,9 @@ export function asScreening(model: string, result: unknown, cfg: EchoReportConfi
     let pSevere: number | null = null;
     let pAny: number | null = null;
     if (Array.isArray(probs) && probs.length === 3) {
-      pSevere = Number(probs[2]);
-      pAny = Math.min(1.0, Number(probs[0]) + Number(probs[2]));
+      pSevere = probabilityOf(probs[2]);
+      const pMild = probabilityOf(probs[0]);
+      pAny = pSevere === null || pMild === null ? null : Math.min(1.0, pMild + pSevere);
     }
     const vmax = finite(predictions['Aortic valve peak velocity']);
     const uncorrected = finite(predictions['Aortic valve peak velocity (uncorrected)']);
@@ -940,7 +1093,15 @@ export function asScreening(model: string, result: unknown, cfg: EchoReportConfi
       return null;
     }
     const note = screening && isRecord(screening.note) ? (screening.note as Bilingual) : null;
-    return { pSevere, pAny, vmax, vmaxUncorrected: uncorrected, vmaxBand: band, calibratedLabel: calibrated, note };
+    return {
+      pSevere,
+      pAny,
+      vmax,
+      vmaxUncorrected: uncorrected,
+      vmaxBand: band,
+      calibratedLabel: calibrated,
+      note,
+    };
   }
   if (family === MODEL_ECHOALIGN) {
     const heads = echoAlignHeads(res);
@@ -980,7 +1141,10 @@ export function asScreening(model: string, result: unknown, cfg: EchoReportConfi
 // Report
 // ---------------------------------------------------------------------------------------------
 
-function aiText(finding: AiFinding, cfg: EchoReportConfig, lang: Lang): string {
+/** Between a source and its value. Earlier French texts have no space before the colon. */
+const colonOf = (cfg: EchoReportConfig, lang: Lang): string => cfg.valueColon?.[lang] ?? ': ';
+
+function aiText(finding: Omit<AiFinding, 'positive'>, cfg: EchoReportConfig, lang: Lang): string {
   const strings = cfg.strings;
   const label = (finding.text as Bilingual)[lang];
   const ai = strings.aiEstimate[lang];
@@ -990,7 +1154,7 @@ function aiText(finding: AiFinding, cfg: EchoReportConfig, lang: Lang): string {
     if (band !== null && band !== undefined) {
       value += ` ± ${formatNumber(band, band < 10 ? 1 : 0, lang)}`;
     }
-    return `${label} (${ai}: ${value})`;
+    return `${label} (${ai}${colonOf(cfg, lang)}${value})`;
   }
   const pct = formatPercent(finding.probability);
   if (finding.calibrated) {
@@ -1003,7 +1167,11 @@ function aiText(finding: AiFinding, cfg: EchoReportConfig, lang: Lang): string {
   }
   const parts = [ai];
   const named = finding.probabilityOf;
-  if (pct && !named) {
+  if (pct && finding.also) {
+    const [colon, stop] = lang === 'en' ? [':', ';'] : [' :', ' ;'];
+    const { also } = finding;
+    parts.push(`${pct}${stop} ${also[lang]}${colon} ${formatPercent(also.probability)}`);
+  } else if (pct && !named) {
     parts.push(pct);
   } else if (pct && named?.[lang]) {
     // Never a sum that does not say what it is of.
@@ -1015,6 +1183,12 @@ function aiText(finding: AiFinding, cfg: EchoReportConfig, lang: Lang): string {
   return `${label} (${parts.join(', ')})`;
 }
 
+/** An AI result that is highlighted in its row and has no line of its own (`aiHighlights`). */
+export type HighlightFinding = Omit<AiFinding, 'positive'> & {
+  /** The measured rule that, when positive, takes away its discordance note. */
+  noNoteWith?: string;
+};
+
 export interface ConclusionItem {
   structure: string;
   concept: string;
@@ -1024,6 +1198,8 @@ export interface ConclusionItem {
   discordant?: boolean;
   ref?: string | null;
   probability?: number | null;
+  /** Only on a mild line that names the worse class too (PanEcho 1.3.3). */
+  moderateOrSevereProbability?: number;
   structureLabel: Bilingual;
   line: Bilingual;
 }
@@ -1038,7 +1214,8 @@ export interface SectionNote {
 export function buildConclusion(
   measured: MeasuredFinding[],
   ai: AiFinding[],
-  cfg: EchoReportConfig = ECHO_REPORT_CONFIG
+  cfg: EchoReportConfig = ECHO_REPORT_CONFIG,
+  highlights: HighlightFinding[] = []
 ): { items: ConclusionItem[]; notes: SectionNote[] } {
   const structures: Record<string, Rec> = {};
   const order: Record<string, number> = {};
@@ -1051,6 +1228,7 @@ export function buildConclusion(
   const byConceptAi: Record<string, AiFinding[]> = {};
   for (const f of ai) (byConceptAi[f.concept] ??= []).push(f);
   const strings = cfg.strings;
+  const positiveRules = measured.filter(f => f.positive).map(f => f.ruleId);
   const seen: string[] = [];
   for (const f of [...measured, ...ai]) {
     if (!seen.includes(f.concept)) seen.push(f.concept);
@@ -1061,15 +1239,20 @@ export function buildConclusion(
     const m = byConceptMeasured[concept] ?? [];
     const a = byConceptAi[concept] ?? [];
     const aiPositive = a.find(f => f.positive) ?? null;
+    const marked = highlights.filter(f => f.concept === concept);
+    const isAiSilent = aiPositive === null && !marked.length;
     const mPositive = m.filter(f => f.positive);
     if (mPositive.length) {
       const top = mPositive.reduce((best, f) => (f.level > best.level ? f : best), mPositive[0]);
       const text = {} as Bilingual;
       for (const lang of ['en', 'fr'] as Lang[]) {
-        const values = mPositive.map(f => f.values[lang]).filter(Boolean).join('; ');
+        const values = mPositive
+          .map(f => f.values[lang])
+          .filter(Boolean)
+          .join('; ');
         let body = (top.label as Bilingual)[lang];
-        if (values) body += ` (${strings.measured[lang]}: ${values})`;
-        if (a.length && aiPositive === null) body += ` (${strings.discordantAiNegative[lang]})`;
+        if (values) body += ` (${strings.measured[lang]}${colonOf(cfg, lang)}${values})`;
+        if (a.length && isAiSilent) body += ` (${strings.discordantAiNegative[lang]})`;
         text[lang] = body;
       }
       items.push({
@@ -1078,23 +1261,32 @@ export function buildConclusion(
         source: 'measured',
         text,
         level: top.level,
-        discordant: !!(a.length && aiPositive === null),
+        discordant: !!(a.length && isAiSilent),
         ref: top.ref ?? null,
       });
-    } else if (m.length && aiPositive) {
-      const text = {} as Bilingual;
-      for (const lang of ['en', 'fr'] as Lang[]) {
-        const values = m.map(f => f.values[lang]).filter(Boolean).join('; ');
-        text[lang] = (strings.discordantMeasuredNormal[lang] as string)
-          .replace('{ai}', aiText(aiPositive, cfg, lang))
-          .replace('{measured}', values);
+    } else if (m.length && !isAiSilent) {
+      // By structure: a note is in the section of the rows it speaks of.
+      const noted: Record<string, Omit<AiFinding, 'positive'>[]> = {};
+      for (const finding of [
+        ...(aiPositive ? [aiPositive] : []),
+        ...marked.filter(f => !f.noNoteWith || !positiveRules.includes(f.noNoteWith)),
+      ]) {
+        (noted[finding.structure] ??= []).push(finding);
       }
-      notes.push({
-        structure: aiPositive.structure,
-        section: structures[aiPositive.structure].section as string,
-        concept,
-        text,
-      });
+      for (const [structure, found] of Object.entries(noted)) {
+        const text = {} as Bilingual;
+        for (const lang of ['en', 'fr'] as Lang[]) {
+          const values = m
+            .map(f => f.values[lang])
+            .filter(Boolean)
+            .join('; ');
+          const said = found.map(f => aiText(f, cfg, lang)).join(lang === 'en' ? '; ' : ' ; ');
+          text[lang] = (strings.discordantMeasuredNormal[lang] as string)
+            .replace('{ai}', () => said)
+            .replace('{measured}', () => values);
+        }
+        notes.push({ structure, section: structures[structure].section as string, concept, text });
+      }
     } else if (!m.length && aiPositive) {
       items.push({
         structure: aiPositive.structure,
@@ -1102,6 +1294,7 @@ export function buildConclusion(
         source: 'ai',
         text: { en: aiText(aiPositive, cfg, 'en'), fr: aiText(aiPositive, cfg, 'fr') },
         probability: aiPositive.probability ?? null,
+        ...(aiPositive.also ? { moderateOrSevereProbability: aiPositive.also.probability } : {}),
       });
     }
   }
@@ -1118,7 +1311,10 @@ export function buildConclusion(
       return x.index - y.index;
     })
     .map(({ item }) => {
-      const s = (structures[item.structure] ?? { en: item.structure, fr: item.structure }) as Bilingual;
+      const s = (structures[item.structure] ?? {
+        en: item.structure,
+        fr: item.structure,
+      }) as Bilingual;
       return {
         ...item,
         structureLabel: { en: s.en, fr: s.fr },
@@ -1139,7 +1335,37 @@ export interface MeasuredRow {
   derived?: boolean;
 }
 
-function measuredRows(measured: unknown, cfg: EchoReportConfig): Record<string, MeasuredRow[]> {
+/** What a measured row stores of its measurement since thresholds 2026-12-25.11. */
+export const ROW_SOURCE = [
+  'code',
+  'method',
+  'flowDirection',
+  'cardiacPhase',
+  'mode',
+  'view',
+  'summaryKeys',
+];
+
+/** The section of a graded value that has no Finding Site, or null. */
+function sectionWithoutSite(entry: Rec, cfg: EchoReportConfig): string | null {
+  const homes = cfg.srRouting.withoutSite as Record<string, string>;
+  const key = Object.keys(homes).find(
+    name =>
+      name !== 'comment' &&
+      (((entry.summaryKeys as string[]) ?? []).includes(name) ||
+        (cfg.metrics[name] &&
+          !cfg.metrics[name].summary &&
+          metricFromMeasurements(cfg.metrics[name], [entry])))
+  );
+  return key ? homes[key] : null;
+}
+
+/** `hasSource`: the rows of the current reports, which say where they come from. */
+export function measuredRows(
+  measured: unknown,
+  cfg: EchoReportConfig,
+  hasSource = false
+): Record<string, MeasuredRow[]> {
   const rows: Record<string, MeasuredRow[]> = {};
   if (!isRecord(measured)) {
     return rows;
@@ -1147,7 +1373,8 @@ function measuredRows(measured: unknown, cfg: EchoReportConfig): Record<string, 
   const entries = Array.isArray(measured.measurements) ? measured.measurements : [];
   for (const entry of entries) {
     if (!isRecord(entry)) continue;
-    const section = routeSrMeasurement(entry, cfg);
+    const section =
+      routeSrMeasurement(entry, cfg) ?? (hasSource ? sectionWithoutSite(entry, cfg) : null);
     const value = finite(entry.value);
     if (section === null || value === null) continue;
     const unit = unitDisplay(entry.unit);
@@ -1158,8 +1385,18 @@ function measuredRows(measured: unknown, cfg: EchoReportConfig): Record<string, 
       value,
       unit,
       display: formatValue(value, unit, digitsFor(unit)),
+      ...(hasSource
+        ? Object.fromEntries(
+            ROW_SOURCE.filter(key =>
+              Array.isArray(entry[key]) ? (entry[key] as unknown[]).length : entry[key]
+            ).map(key => [key, entry[key]])
+          )
+        : {}),
     });
   }
+  const area = entries
+    .filter(isRecord)
+    .find(entry => metricFromMeasurements(cfg.metrics.bsa, [entry]));
   const metrics = measuredMetrics(measured, cfg);
   for (const [metric, section] of [
     ['lavi', 'atria'],
@@ -1174,6 +1411,9 @@ function measuredRows(measured: unknown, cfg: EchoReportConfig): Record<string, 
         unit: item.unit,
         derived: true,
         display: formatValue(item.value, item.unit, item.digits),
+        ...(hasSource && area
+          ? { bodySurfaceArea: { value: area.value, unit: area.unit ?? null } }
+          : {}),
       });
     }
   }
@@ -1216,8 +1456,14 @@ export interface EchoStructuredReport {
   notAssessed?: NotAssessed;
   /** Set when a part of the result is damaged: an AI output, or the stored report. */
   unreadable?: { ai: boolean; stored: boolean };
+  /** What is missing from the report. */
+  incompleteText?: Bilingual;
   /** Set when the sex is unknown and decides whether these measured values are normal. */
   sexNeeded?: SexNeededValue[];
+  /** Whose cut-offs the model used, when they may not be those of this patient. */
+  sexCutOffs?: Bilingual;
+  /** The line of values that the male cut-offs call normal and that are abnormal for this patient, a woman. */
+  sexFinding?: Bilingual;
 }
 
 // Why a conclusion does not say that nothing was found. The drawer takes them from StudyList.json.
@@ -1255,19 +1501,54 @@ export interface AiSkip {
   reason: Bilingual;
 }
 
+const UNKNOWN_SKIP: Bilingual = {
+  en: 'for a reason that the viewer does not know',
+  fr: 'pour une raison que le visualiseur ne connaît pas',
+};
+
 /** The skip code and reason when the AI model did not run on the study (EchoAlign skip results). */
 export function aiSkip(result: unknown, cfg: EchoReportConfig = ECHO_REPORT_CONFIG): AiSkip | null {
   if (!isRecord(result)) {
     return null;
   }
   const preds = isRecord(result.predictions) ? result.predictions : {};
-  const code = preds.skipReason || result.skipReason;
+  // EchoAlign says it in `predictions`, PanEcho in `viewSelection`.
+  const selected = isRecord(result.viewSelection) ? result.viewSelection.skipReason : null;
+  const viewCode = typeof selected === 'string' ? selected.trim() : null;
+  const code = preds.skipReason || result.skipReason || viewCode;
   if (!code) {
     return null;
   }
   const reasons = (cfg.strings.skipReasons ?? {}) as Record<string, Bilingual>;
-  const reason = reasons[String(code)] ?? { en: String(code), fr: String(code) };
+  // A code that the viewer does not know is not repeated: it is text of the result.
+  const reason = Object.prototype.hasOwnProperty.call(reasons, String(code))
+    ? reasons[String(code)]
+    : UNKNOWN_SKIP;
   return { code: String(code), reason: { en: reason.en, fr: reason.fr } };
+}
+
+const fill = (text: Bilingual, name: string, value: Bilingual): Bilingual => ({
+  en: text.en.replace(name, value.en),
+  fr: text.fr.replace(name, value.fr),
+});
+
+/** What the report says of measured values that are there and cannot be read, or null. */
+export function measuredNotRead(
+  measured: unknown,
+  hasMeasured: boolean,
+  cfg: EchoReportConfig
+): Bilingual | null {
+  const record = isRecord(measured) ? measured : null;
+  const isDamaged =
+    isEchoSrDamaged(measured) || record?.damaged === true || record?.notRead === true;
+  // Set by the reader of the drawer: the values that no patient can have.
+  const impossible = (record?.impossibleText ?? null) as Bilingual | null;
+  const missing = isDamaged
+    ? (cfg.strings[hasMeasured ? 'measuredPartlyNotRead' : 'measuredNotRead'] as Bilingual)
+    : null;
+  return missing && impossible
+    ? { en: `${missing.en}; ${impossible.en}`, fr: `${missing.fr} ; ${impossible.fr}` }
+    : (missing ?? impossible);
 }
 
 /** The sentence of a conclusion without a finding. It never names a source that did not contribute. */
@@ -1294,15 +1575,24 @@ export function noAbnormalityText(
 
 /**
  * The sentence of a conclusion without a finding, or null when a part of the result that could
- * change it was not read: the notices then say what is missing.
+ * change it was not read: the notices then say what is missing. `notRead` names measured values that
+ * were not read.
  */
 export function silentConclusion(
   skip: AiSkip | null,
   sources: ConclusionSources,
   hasMeasured: boolean,
   doubtful: boolean,
-  cfg: EchoReportConfig
+  cfg: EchoReportConfig,
+  notRead: Bilingual | null = null
 ): Bilingual | null {
+  if (notRead && skip) {
+    const text = fill(cfg.strings.aiNotRunMeasuredNotRead, '{reason}', skip.reason);
+    return fill(text, '{missing}', notRead);
+  }
+  if (notRead && (sources.measured || sources.ai)) {
+    return fill(cfg.strings.notAssessedReason, '{reason}', notRead);
+  }
   return doubtful && (sources.measured || sources.ai)
     ? null
     : noAbnormalityText(skip, sources, hasMeasured, cfg);
@@ -1317,7 +1607,7 @@ export function buildReport(
   cfg: EchoReportConfig = ECHO_REPORT_CONFIG
 ): EchoStructuredReport {
   const sexNorm = normalizeSex(sex);
-  const family = modelFamily(model) ?? (model ?? '');
+  const family = modelFamily(model) ?? model ?? '';
   const res = isRecord(result) ? result : {};
   const skip = aiSkip(res, cfg);
   const { findings: mFindings, sexNeeded } = readMeasured(measured, sexNorm, cfg);
@@ -1325,7 +1615,6 @@ export function buildReport(
   const aFindings = family ? aiFindings(family, res, sexNorm, cfg, lost) : [];
   // A model that did not run has no output to lose.
   const aiUnreadable = !skip && lost.length > 0;
-  const doubtful = aiUnreadable || sexNeeded.length > 0;
   const { items: conclusion, notes } = buildConclusion(mFindings, aFindings, cfg);
   const mRows = measuredRows(measured, cfg);
   const aRows = family ? aiRows(family, res, cfg) : [];
@@ -1340,7 +1629,9 @@ export function buildReport(
       title: { en: section.en as string, fr: section.fr as string },
       group: (section.group as string) ?? null,
       measured: mRows[sid] ?? [],
-      ai: aRows.filter(row => row.section === sid).map(row => ({ ...row, flagged: positiveAi.has(row.key) })),
+      ai: aRows
+        .filter(row => row.section === sid)
+        .map(row => ({ ...row, flagged: positiveAi.has(row.key) })),
       notes: notes.filter(n => n.section === sid).map(n => n.text),
     };
     if (sid === 'av') {
@@ -1358,7 +1649,13 @@ export function buildReport(
         entry.asScreening = screening;
       }
     }
-    if (entry.measured.length || entry.ai.length || entry.notes.length || entry.measuredGrade || entry.asScreening) {
+    if (
+      entry.measured.length ||
+      entry.ai.length ||
+      entry.notes.length ||
+      entry.measuredGrade ||
+      entry.asScreening
+    ) {
       sections.push(entry);
     }
   }
@@ -1368,6 +1665,8 @@ export function buildReport(
     mFindings.length > 0 ||
     Object.keys(mRows).length > 0 ||
     sections.some(section => section.measuredGrade);
+  const notRead = measuredNotRead(measured, hasMeasured, cfg);
+  const doubtful = aiUnreadable || sexNeeded.length > 0 || !!notRead;
   return {
     schema: ECHO_REPORT_SCHEMA,
     thresholdsVersion: cfg.version,
@@ -1385,9 +1684,10 @@ export function buildReport(
       (conclusionSources.measured || conclusionSources.ai),
     noAbnormalityText: conclusion.length
       ? null
-      : silentConclusion(skip, conclusionSources, hasMeasured, doubtful, cfg),
+      : silentConclusion(skip, conclusionSources, hasMeasured, doubtful, cfg, notRead),
     conclusionSources,
     aiSkipped: skip,
+    ...(notRead ? { incompleteText: fill(cfg.strings.incomplete, '{reason}', notRead) } : {}),
     ...(aiUnreadable ? { unreadable: { ai: true, stored: false } } : {}),
     ...(sexNeeded.length ? { sexNeeded } : {}),
   };
@@ -1397,25 +1697,75 @@ export function buildReport(
 export const sexNeededText = (values: SexNeededValue[], lang: Lang): string =>
   values.map(value => value.values[lang]).join('; ');
 
+/** Whose cut-offs a stored report was graded with (`used`), beside the sex of the patient if it is known. */
+export function sexCutOffsText(
+  used: Sex,
+  patient: Sex | null,
+  values: SexNeededValue[]
+): Bilingual {
+  const isMale = used === 'male';
+  const of = (lang: Lang) => sexNeededText(values, lang);
+  const [isPlural, hasValues] = [values.length > 1, values.length > 0];
+  const en = `${isMale ? 'Male' : 'Female'} cut-offs used`;
+  const fr = `Seuils ${isMale ? 'masculins' : 'féminins'} utilisés`;
+  const saidFr = `${of('fr')} ${isPlural ? 'seraient classés' : 'serait classé'} autrement.`;
+  if (!patient) {
+    return {
+      en: `${en}: for a ${isMale ? 'woman' : 'man'}, ${of('en')} would be graded otherwise.`,
+      fr: `${fr} : pour ${isMale ? 'une femme' : 'un homme'}, ${saidFr}`,
+    };
+  }
+  return {
+    en:
+      `${en}, but this patient is a ${isMale ? 'woman' : 'man'}: ` +
+      `${hasValues ? of('en') : 'no value'} would be graded otherwise.`,
+    fr:
+      `${fr}, mais ${isMale ? 'cette patiente est une femme' : 'ce patient est un homme'} : ` +
+      (hasValues ? saidFr : 'aucune valeur ne serait classée autrement.'),
+  };
+}
+
+/** The conclusion line of values that are normal with the male cut-offs of the model, and abnormal for this woman. */
+export function sexFindingText(values: SexNeededValue[]): Bilingual {
+  const [are, exceed] = values.length > 1 ? ['are', 'dépassent'] : ['is', 'dépasse'];
+  return {
+    en:
+      'Male cut-offs were used but this patient is a woman: ' +
+      `${sexNeededText(values, 'en')} ${are} above the female cut-off — not listed in the report`,
+    fr:
+      'Seuils masculins utilisés alors que cette patiente est une femme : ' +
+      `${sexNeededText(values, 'fr')} ${exceed} le seuil féminin — non repris dans le rapport`,
+  };
+}
+
+/** The "Incomplete report" line, unless the sentence without a finding gives the same reason. */
+export function incompleteLine(report: EchoStructuredReport): Bilingual | null {
+  const { incompleteText: text, noAbnormalityText: silent } = report;
+  const isSaid = (lang: Lang): boolean => {
+    const reason = text?.[lang].slice(text[lang].indexOf(':') + 1).trim();
+    return !!reason && !!silent?.[lang].includes(reason);
+  };
+  return text && !(isSaid('en') && isSaid('fr')) ? text : null;
+}
+
 export function conclusionLines(report: EchoStructuredReport, lang: Lang = 'en'): string[] {
   const { notAssessed, noAbnormalityText: silent, unreadable, sexNeeded } = report;
+  const incomplete = incompleteLine(report);
   return [
     ...(notAssessed ? [notAssessed.text[lang]] : []),
     ...(silent ? [silent[lang]] : []),
+    ...(report.sexFinding ? [report.sexFinding[lang]] : []),
     ...report.conclusion.map(item => item.line[lang]),
     ...(notAssessed?.aiFlagged.map(line => line[lang]) ?? []),
+    ...(incomplete ? [incomplete[lang]] : []),
     ...(unreadable?.ai || notAssessed?.complete === false
       ? [CONCLUSION_NOTICES.aiUnreadable[lang]]
       : []),
     ...(unreadable?.stored ? [CONCLUSION_NOTICES.storedUnreadable[lang]] : []),
     ...(sexNeeded?.length
-      ? [
-          CONCLUSION_NOTICES.sexNeeded[lang].replace(
-            '{{values}}',
-            sexNeededText(sexNeeded, lang)
-          ),
-        ]
+      ? [CONCLUSION_NOTICES.sexNeeded[lang].replace('{{values}}', sexNeededText(sexNeeded, lang))]
       : []),
+    ...(report.sexCutOffs ? [report.sexCutOffs[lang]] : []),
   ];
 }
 

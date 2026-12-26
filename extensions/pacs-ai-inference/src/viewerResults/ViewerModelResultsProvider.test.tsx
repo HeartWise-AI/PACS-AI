@@ -23,12 +23,17 @@ jest.mock('@pacs-ai/extension-core/src/inferenceProcessing/InferenceProcessingPr
 }));
 
 // Records the props of each drawer render, so the tests can read the series scope it got.
-const mockDrawerRenders: Array<{ result: ViewerModelResult; seriesScope?: unknown }> = [];
+const mockDrawerRenders: Array<{
+  result: ViewerModelResult;
+  seriesScope?: unknown;
+  [prop: string]: unknown;
+}> = [];
 
 jest.mock('./ViewerModelResultDrawer', () => ({
   __esModule: true,
-  default: ({ result, seriesScope }: { result: ViewerModelResult; seriesScope?: unknown }) => {
-    mockDrawerRenders.push({ result, seriesScope });
+  default: (props: { result: ViewerModelResult; seriesScope?: unknown }) => {
+    const { result } = props;
+    mockDrawerRenders.push({ ...props });
     return <div data-testid="drawer">{result.modelName}</div>;
   },
 }));
@@ -447,6 +452,36 @@ describe('ViewerModelResultsProvider', () => {
 
     act(() => context!.closeResult());
     expect(unsubscribe).toHaveBeenCalled();
+  });
+
+  test('tells the drawer whether the SR result of the study is known', async () => {
+    const drawer = () => mockDrawerRenders[mockDrawerRenders.length - 1];
+    let answer: (results: ViewerModelResult[]) => void = () => undefined;
+    let refuse: (error: Error) => void = () => undefined;
+    const loadLatestResults = jest.fn(
+      () =>
+        new Promise<ViewerModelResult[]>((resolve, reject) => {
+          [answer, refuse] = [resolve, reject];
+        })
+    );
+    await render(repository({ loadLatestResults }));
+    const echo = result({ modelName: 'PanEcho', modelVersion: '1.3.3' });
+    act(() => context!.openResult(echo));
+    expect(drawer()).toMatchObject({ measuredResult: null, measuredListStatus: 'loading' });
+
+    await act(async () => refuse(new ViewerResultsRequestError('x', 500)));
+    expect(drawer()).toMatchObject({ measuredResult: null, measuredListStatus: 'error' });
+
+    await act(async () => {
+      void context!.refreshLatestResults();
+    });
+    const measured = result({ modelName: 'echo-sr-measurements' });
+    await act(async () => answer([echo, measured]));
+    expect(drawer()).toMatchObject({ measuredResult: measured, measuredListStatus: 'ready' });
+
+    // The results of an exam that is not open are never asked for: not waited for.
+    act(() => context!.openResult({ ...echo, studyInstanceUID: '9.9.9' }));
+    expect(drawer()).toMatchObject({ measuredResult: null, measuredListStatus: 'unavailable' });
   });
 
   test('loads a selected view through the thumbnail double-click behaviour', async () => {

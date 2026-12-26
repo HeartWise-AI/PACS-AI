@@ -23,6 +23,7 @@ import { EchoSrCompactSummary } from '../studyProcessing/modelResults/EchoSrResu
 import { ECHO_ALIGN_MODEL_NAMES } from '../studyProcessing/modelResults/echoAlignContract';
 import {
   ECHO_SR_MODEL_NAME,
+  ECHO_SR_NOT_READ,
   parseEchoSrResultPayload,
 } from '../studyProcessing/modelResults/echoSrContract';
 import {
@@ -71,6 +72,8 @@ export interface ViewerModelResultDrawerProps {
   // The study's echo-sr-measurements result, when it has one: its measured
   // values are shown first in the PanEcho and EchoPrime drawers.
   measuredResult?: ViewerModelResult | null;
+  // Whether the results of the study were read: without it, a missing SR result is not "no SR".
+  measuredListStatus?: 'idle' | 'loading' | 'ready' | 'unavailable' | 'error';
   // DICOM PatientSex of the open study ('M' / 'F'), for sex-specific cut-offs in the
   // structured echo report; null when unknown (the sex stored in the result is used).
   patientSex?: string | null;
@@ -187,6 +190,7 @@ export function ViewerModelResultDrawer({
   onMinimize,
   onSelectView,
   measuredResult = null,
+  measuredListStatus = 'ready',
   patientSex = null,
 }: ViewerModelResultDrawerProps) {
   const { t, i18n } = useTranslation('AIModelButton');
@@ -268,9 +272,26 @@ export function ViewerModelResultDrawer({
     MEASURED_FIRST_MODELS.has(result.modelName) &&
     !!measuredResult &&
     measuredResult.studyInstanceUID === result.studyInstanceUID;
+  // Without an SR result of the study: it has none only when the list of its results was read.
+  const isStructuredReport = STRUCTURED_REPORT_MODELS.has(result.modelName);
+  const awaitsList =
+    isStructuredReport &&
+    !measuredResult &&
+    (measuredListStatus === 'loading' || measuredListStatus === 'idle');
+  const isListUnread = isStructuredReport && !measuredResult && measuredListStatus !== 'ready';
   const measuredJob = useStoredJobResult(repository, measuredResult, showsMeasured);
   const measuredPayload =
     measuredJob.status === 'ready' ? parseEchoSrResultPayload(measuredJob.result.result) : null;
+  // The structured report rests on the SR values of the study: it waits for them, and says when they
+  // could not be loaded or read.
+  const awaitsMeasured =
+    awaitsList ||
+    (showsMeasured &&
+      isStructuredReport &&
+      (measuredJob.status === 'loading' ||
+        (measuredJob.status === 'idle' && !!measuredResult?.studyServiceJobId)));
+  const reportMeasured =
+    measuredPayload ?? (showsMeasured || isListUnread ? ECHO_SR_NOT_READ : null);
 
   useEffect(() => {
     closeButtonRef.current?.focus();
@@ -1084,7 +1105,9 @@ export function ViewerModelResultDrawer({
           </div>
         )}
         {(report.status === 'loading' ||
-          (showStructured && structuredState.status === 'loading')) && (
+          (showStructured &&
+            (structuredState.status === 'loading' ||
+              (structuredState.status === 'ready' && awaitsMeasured)))) && (
           <p
             role="status"
             className="px-5 py-5 text-sm text-[#c5cbc5]"
@@ -1138,23 +1161,24 @@ export function ViewerModelResultDrawer({
             </button>
           </p>
         )}
-        {showsJobResult && jobResult.status === 'loading' && (
-          <p
-            role="status"
-            className="px-5 py-5 text-sm text-[#c5cbc5]"
-            data-testid="viewer-model-result-loading"
-          >
-            {t('ViewerResultLoading', { defaultValue: 'Loading result…' })}
-          </p>
-        )}
-        {showsJobResult && jobResultShown && jobResult.status === 'ready' && (
+        {showsJobResult &&
+          (jobResult.status === 'loading' || (jobResultShown && awaitsMeasured)) && (
+            <p
+              role="status"
+              className="px-5 py-5 text-sm text-[#c5cbc5]"
+              data-testid="viewer-model-result-loading"
+            >
+              {t('ViewerResultLoading', { defaultValue: 'Loading result…' })}
+            </p>
+          )}
+        {showsJobResult && jobResultShown && !awaitsMeasured && jobResult.status === 'ready' && (
           <div
             className="px-5 py-5"
             data-testid="viewer-model-result-job-result"
           >
             <ModelResultRenderer
               result={jobResult.result}
-              measured={measuredPayload}
+              measured={reportMeasured}
               patientSex={patientSex}
             />
             {modelPage}
@@ -1197,11 +1221,12 @@ export function ViewerModelResultDrawer({
               </p>
             )}
             {structuredState.status === 'ready' &&
+              !awaitsMeasured &&
               structuredState.result &&
               hasDetails(structuredState.result.result) && (
                 <ModelResultRenderer
                   result={structuredState.result}
-                  measured={measuredPayload}
+                  measured={reportMeasured}
                   patientSex={patientSex}
                 />
               )}

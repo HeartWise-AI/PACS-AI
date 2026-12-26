@@ -231,12 +231,18 @@ const capitalized = (text: string): string => text.charAt(0).toUpperCase() + tex
 const withDecimalComma = (text: string): string => text.replace(/(\d)\.(\d)/g, '$1,$2');
 
 /** The value of an AI output: a number with its unit, or the class the model called. */
-export function aiRowText(row: AiRow, lang: Lang): string {
+export function aiRowText(
+  row: Pick<AiRow, 'key' | 'display' | 'value' | 'displayFr'>,
+  lang: Lang
+): string {
   if (lang !== 'fr') {
     return ENGLISH_BY_OUTPUT[row.key]?.[row.display] ?? row.display;
   }
-  if (row.value !== undefined) {
+  if (row.value !== undefined && row.value !== null) {
     return withDecimalComma(row.display);
+  }
+  if (row.displayFr) {
+    return row.displayFr;
   }
   return CLASS_NAMES_BY_OUTPUT[row.key]?.[row.display] ?? CLASS_NAMES[row.display] ?? row.display;
 }
