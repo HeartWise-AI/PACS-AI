@@ -120,11 +120,12 @@ export interface ViewerModelRunStatus {
 
 export type PendingRunFailure = 'failed' | 'skipped' | 'cancelled';
 
-// How a pending run ended according to its run detail. `reason` is the
-// backend's explanation (skip reason, error message) when it gives one.
+// How a pending run ended according to its run detail. `reason` is a
+// key of the AiPredictions locale, or null when the stored reason is not one we know: the
+// stored text itself is never kept. `notConfigured`: study-service has no such model.
 export type PendingRunEnd =
   | { kind: 'completed'; completedAt: string | null }
-  | { kind: PendingRunFailure; reason: string | null };
+  | { kind: PendingRunFailure; reason: string | null; notConfigured?: boolean };
 
 export interface ViewerModelRun {
   runId: string;

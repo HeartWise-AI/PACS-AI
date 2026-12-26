@@ -1,3 +1,4 @@
+import { knownErrorKey, skipReasonKey } from '@pacs-ai/extension-core/src/utils/runEndReason';
 import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
 import type { Translate } from './keyResults';
 import type {
@@ -248,33 +249,22 @@ export function launchedBySummary(
 export function failureReason(execution: PredictionExecution, t: Translate): string | null {
   const parts: string[] = [];
   if (execution.skipReason) {
-    parts.push(execution.skipReason.message ?? skipReasonLabel(execution.skipReason.code, t));
+    const label = skipReasonLabel(execution.skipReason.code, t);
+    if (label) {
+      parts.push(label);
+    }
   }
-  if (execution.errorMessage && execution.state !== 'completed') {
-    parts.push(execution.errorMessage);
+  const error = knownErrorKey(execution.errorMessage);
+  if (error && execution.state !== 'completed') {
+    parts.push(t(error));
   }
   return parts.length ? parts.join(' — ') : null;
 }
 
-export function skipReasonLabel(code: string, t: Translate): string {
-  switch (code) {
-    case 'NO_USABLE_DICOM':
-      return t('No usable images in the exam');
-    case 'UNSUPPORTED_MODALITY':
-      return t('The exam modality is not supported by this model');
-    case 'REQUIRED_SERIES_MISSING':
-      return t('The images this model needs are missing');
-    case 'MODEL_NOT_APPLICABLE':
-      return t('The model does not apply to this exam');
-    case 'PREREQUISITE_NOT_MET':
-      return t('A prerequisite of this model was not met');
-    case 'MODEL_DISABLED':
-      return t('The model is disabled');
-    case 'EXPIRED_NEVER_RAN':
-      return t('Closed automatically because it did not complete in time');
-    default:
-      return code;
-  }
+/** Null for a code this page does not know. */
+export function skipReasonLabel(code: string, t: Translate): string | null {
+  const key = skipReasonKey(code);
+  return key && t(key);
 }
 
 /** What the key result column says when a run has no result. */
@@ -292,6 +282,9 @@ export function noResultText(execution: PredictionExecution, t: Translate): stri
       return t('No result. It never ran');
     default: {
       const reason = failureReason(execution, t);
+      if (execution.state === 'failed') {
+        return reason ? t('The run failed. {{reason}}', { reason }) : t('The run failed.');
+      }
       return reason ? t('No result. {{reason}}', { reason }) : t('No result.');
     }
   }

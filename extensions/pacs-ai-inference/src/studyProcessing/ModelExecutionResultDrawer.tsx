@@ -2,16 +2,25 @@ import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ModelExecutionResultQueryState } from './executionResultQuery';
 import { ModelResultRenderer } from './modelResults/ModelResultRenderer';
+import { EchoSrCompactSummary } from './modelResults/EchoSrResult';
 import {
   getModelExecutionResultFailurePresentation,
   isEmptyModelExecutionResult,
 } from './modelExecutionResultPresentation';
+import {
+  MEASURED_FIRST_MODELS,
+  type MeasuredValuesRepository,
+  STRUCTURED_REPORT_MODELS,
+  useStudyMeasuredValues,
+} from '../viewerResults/useStudyMeasuredValues';
 import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 export interface ModelExecutionResultDrawerProps {
   state: ModelExecutionResultQueryState;
   onClose: () => void;
   onRetry: () => void;
+  // Reads the study's measured echo values; given by tests.
+  measuredValuesRepository?: MeasuredValuesRepository;
 }
 
 const FOCUSABLE_SELECTOR =
@@ -42,11 +51,18 @@ export function ModelExecutionResultDrawer({
   state,
   onClose,
   onRetry,
+  measuredValuesRepository,
 }: ModelExecutionResultDrawerProps) {
   const { t } = useTranslation('StudyList');
   const drawerRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const selection = state.selection;
+  // Only beside a result that is there: not for one that failed or is refused.
+  const {
+    measured,
+    patientSex,
+    retry: retryMeasured,
+  } = useStudyMeasuredValues(state.status === 'ready' ? selection : null, measuredValuesRepository);
 
   useEffect(() => {
     if (selection) {
@@ -88,7 +104,14 @@ export function ModelExecutionResultDrawer({
 
   const completedAt = state.result?.completedAt ?? null;
   const failurePresentation = getModelExecutionResultFailurePresentation(state.failure);
-  const emptyResult = state.status === 'ready' && isEmptyModelExecutionResult(state.result?.result);
+  // An echo report without the measured values would conclude on the AI alone: it waits for them.
+  const isLoading =
+    state.status === 'loading' || (state.status === 'ready' && measured === undefined);
+  // An empty echo result is a report too: "Not assessed", with the measured values.
+  const emptyResult =
+    state.status === 'ready' &&
+    !MEASURED_FIRST_MODELS.has(selection.modelName) &&
+    isEmptyModelExecutionResult(state.result?.result);
 
   return (
     <div
@@ -141,7 +164,7 @@ export function ModelExecutionResultDrawer({
         </header>
 
         <div className="ohif-scrollbar min-h-0 grow overflow-y-auto px-6 py-5">
-          {state.status === 'loading' && (
+          {isLoading && (
             <div
               role="status"
               aria-live="polite"
@@ -160,10 +183,33 @@ export function ModelExecutionResultDrawer({
               </div>
             </div>
           )}
-          {state.status === 'ready' && !emptyResult && state.result && (
-            <ModelResultRenderer result={state.result} />
+          {state.status === 'ready' && !isLoading && !emptyResult && state.result && (
+            <>
+              {measured &&
+                !('notRead' in measured) &&
+                !STRUCTURED_REPORT_MODELS.has(selection.modelName) && (
+                  <div className="mb-4">
+                    <EchoSrCompactSummary payload={measured} />
+                  </div>
+                )}
+              <ModelResultRenderer
+                result={state.result}
+                measured={measured}
+                patientSex={patientSex}
+              />
+              {measured && 'notRead' in measured && (
+                <button
+                  type="button"
+                  className="mt-4 rounded-md border border-current px-4 py-2 text-xs font-bold hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-[#78b7f5]"
+                  onClick={retryMeasured}
+                  data-testid="measured-values-retry"
+                >
+                  {t('EchoSrReadAgain', { defaultValue: 'Read the measured values again' })}
+                </button>
+              )}
+            </>
           )}
-          {emptyResult && (
+          {emptyResult && !isLoading && (
             <div
               className="rounded-lg border border-white/10 bg-white/[0.03] px-5 py-6 text-sm text-[#c5cbc5]"
               role="status"

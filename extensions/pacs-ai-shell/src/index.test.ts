@@ -14,7 +14,11 @@ jest.mock(
 jest.mock('./layout/PacsAiViewerLayout', () => jest.fn(() => null));
 jest.mock('@ohif/ui-next', () => ({ ErrorBoundary: () => null }));
 jest.mock('./exportVideo', () => ({
-  getExportVideoCommands: jest.fn(() => ({ actions: {}, definitions: {}, defaultContext: 'VIEWER' })),
+  getExportVideoCommands: jest.fn(() => ({
+    actions: {},
+    definitions: {},
+    defaultContext: 'VIEWER',
+  })),
   registerExportVideoIcon: jest.fn(),
 }));
 jest.mock('./errors/routeErrorNotifications', () => ({
@@ -35,6 +39,7 @@ import pacsAiShellExtension, {
   turnOffOhifStudyList,
 } from './index';
 import { enterPacsAiViewerBehaviour, exitPacsAiViewerBehaviour } from './viewerBehaviour';
+import { withViewerStudyDate } from './viewerBehaviour/viewportOverlayDates';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import PacsAiViewerLayout from './layout/PacsAiViewerLayout';
@@ -49,6 +54,13 @@ describe('@pacs-ai/extension-shell', () => {
     // OHIF 3.13 appends notFoundRoute after the custom and built-in routes as
     // a `path: '*'` route; ours links back to the PACS-AI work list.
     expect(customRoutes.notFoundRoute).toMatchObject({ path: '*', private: false });
+  });
+
+  test('gives the viewport overlay its study date in the language of the viewer', () => {
+    const [, module] = (pacsAiShellExtension.getCustomizationModule as any)();
+    // Not global: that would replace the overlay of a mode that has its own.
+    expect(module.name).toBe('default');
+    expect(module.value['viewportOverlay.topLeft']).toEqual({ $apply: withViewerStudyDate });
   });
 
   test('preRegistration mounts the shell providers and gives stock modes our layout', () => {

@@ -103,6 +103,7 @@ import { uploadChipLabel } from './uploads/uploadsModel';
 import {
   formatViewerDICOMDate,
   viewerMonthNames,
+  viewerDateInputFormat,
 } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 function WorkList() {
@@ -1225,6 +1226,7 @@ function WorkList() {
             />
             <div className="pacs-date-range relative w-full flex-1 sm:flex-none md:w-[300px]">
               <DateRangePicker
+                displayFormat={viewerDateInputFormat()}
                 startDate={startDate}
                 startDateId="FilterStartDate"
                 endDate={endDate}

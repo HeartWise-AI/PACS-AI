@@ -450,6 +450,32 @@ describe('key results', () => {
     ).toBe('LVEF 58.4 % (Normal)');
   });
 
+  test('the words of DeepCORO-CTO and PanEcho are translated', () => {
+    const cto = (difficulty: string, ctoArtery: string) =>
+      both('DeepCORO-CTO', {
+        predictions: { jctoScore: { predictedInteger: 3, difficulty }, ctoArtery },
+      });
+    expect(cto('very difficult', 'LAD')).toEqual([
+      'J-CTO 3 (very difficult) · LAD',
+      'J-CTO 3 (très difficile) · IVA',
+    ]);
+    expect(cto('easy', 'LCx')[1]).toBe('J-CTO 3 (facile) · Cx');
+    // A word this page does not know is shown as stored.
+    expect(cto('extreme', 'Ramus')[1]).toBe('J-CTO 3 (extreme) · Ramus');
+
+    const panEcho = (lvef: string) =>
+      both('PanEcho', {
+        diagnosis: JSON.stringify({ 'Left ventricular (LV) ejection fraction': lvef }),
+        predictions: {},
+      });
+    expect(panEcho('47.3 % (Mildly Abnormal)')).toEqual([
+      'LVEF 47.3 % (Mildly Abnormal)',
+      'FEVG 47,3 % (légèrement anormale)',
+    ]);
+    expect(panEcho('58.4 % (Normal)')[1]).toBe('FEVG 58,4 % (normale)');
+    expect(panEcho('58.4 %')[1]).toBe('FEVG 58,4 %');
+  });
+
   const flagged = '(flagged by the model, to verify)';
   const signale = '(signalé par le modèle, à vérifier)';
 

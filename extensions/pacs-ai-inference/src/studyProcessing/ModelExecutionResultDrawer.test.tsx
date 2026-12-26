@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
   modelExecutionResultFailureFixtures,
   modelExecutionResultFixtures,
@@ -21,6 +21,9 @@ import { deepCoroCtoResultFixtures } from './modelResults/deepCoroCtoFixtures';
 import { deepCoroMaceResultFixtures } from './modelResults/deepCoroMaceFixtures';
 import { deepCoroSyntaxResultFixtures } from './modelResults/deepCoroSyntaxFixtures';
 import { deepRVClipResultFixtures } from './modelResults/deepRVClipFixtures';
+import { echoPrimeResultFixtures } from './modelResults/echoPrimeFixtures';
+import { echoSrResultFixtures } from './modelResults/echoSrFixtures';
+import storedReports from './modelResults/echoReport/__fixtures__/storedReports.json';
 import { deepRVResultFixtures } from './modelResults/deepRVFixtures';
 
 jest.mock('react-i18next', () => ({
@@ -425,5 +428,227 @@ describe('ModelExecutionResultDrawer', () => {
 
     expect(screen.getByTestId('model-execution-result-empty').getAttribute('role')).toBe('status');
     expect(renderedContent(container)).toContain('contains no fields');
+  });
+});
+
+describe('an echo report opened from the work list or AI Predictions', () => {
+  const NORMAL = 'PanEcho 1.3.3: normal, no measurement';
+  const AI_ONLY = 'No significant abnormality detected (AI only)';
+  const NOT_READ = 'the measured values of the study were not read';
+  const normal = (storedReports as unknown as Record<string, unknown>)[NORMAL];
+  const sr = {
+    studyInstanceUID: selection.studyInstanceUID,
+    modelName: 'echo-sr-measurements',
+    studyServiceJobId: 'job-sr',
+  };
+  const echoResult = (modelName: string, modelVersion: string, result: unknown) => ({
+    ...modelExecutionResultFixtures.available,
+    modelName,
+    modelVersion,
+    result,
+  });
+
+  async function open(
+    repository: Record<'loadLatestResults' | 'loadJobResult', jest.Mock>,
+    result = echoResult('PanEcho', '1.3.3', normal)
+  ) {
+    const { modelName, modelVersion } = result;
+    const state = queryState({
+      status: 'ready',
+      result,
+      selection: { ...selection, modelName, modelVersion },
+    });
+    const view = render(
+      <ModelExecutionResultDrawer
+        state={state}
+        onClose={jest.fn()}
+        onRetry={jest.fn()}
+        measuredValuesRepository={repository as never}
+      />
+    );
+    // Never the report before its measured values.
+    expect(view.queryByTestId('model-execution-result-loading')).toBeTruthy();
+    expect(view.container.textContent).not.toContain(AI_ONLY);
+    await waitFor(() => expect(view.queryByTestId('model-execution-result-loading')).toBeNull());
+    return view.container.textContent;
+  }
+  const repository = (results: unknown[], stored: unknown = null) => ({
+    loadLatestResults: jest.fn(async () => results),
+    loadJobResult: jest.fn(async () => ({ result: stored })),
+  });
+
+  test('has the measured values of the study, read as in the viewer', async () => {
+    const source = repository([sr], echoSrResultFixtures.severeGe);
+    const text = await open(source);
+    expect(source.loadLatestResults).toHaveBeenCalledWith(selection.studyInstanceUID);
+    expect(source.loadJobResult).toHaveBeenCalledWith(sr);
+    expect(text).toContain('4.31');
+    expect(text).not.toContain('(AI only)');
+    expect(text).not.toContain(NOT_READ);
+  });
+
+  test('says "(AI only)" when the study is known to have no measured values', async () => {
+    expect(await open(repository([]))).toContain(AI_ONLY);
+  });
+
+  test.each([
+    [
+      'the results of the study',
+      { ...repository([]), loadLatestResults: jest.fn(async () => Promise.reject(new Error('x'))) },
+    ],
+    [
+      'the measured values',
+      { ...repository([sr]), loadJobResult: jest.fn(async () => Promise.reject(new Error('x'))) },
+    ],
+    ['measured values that can be read', repository([sr], 'damaged')],
+    ['the job of the measured values', repository([{ ...sr, studyServiceJobId: null }])],
+  ])('reassures of nothing without %s', async (_name, source) => {
+    const text = await open(source);
+    expect(text).toContain(NOT_READ);
+    expect(text).not.toContain('No significant abnormality');
+  });
+
+  test('shows them above an EchoPrime result, and asks for none for another model', async () => {
+    const [prime] = Object.values(echoPrimeResultFixtures);
+    const text = await open(
+      repository([sr], echoSrResultFixtures.severeGe),
+      echoResult('EchoPrime', '1.2.0', prime)
+    );
+    expect(text).toContain('4.31');
+
+    const source = repository([sr]);
+    render(
+      <ModelExecutionResultDrawer
+        state={queryState({ status: 'ready', result: modelExecutionResultFixtures.available })}
+        onClose={jest.fn()}
+        onRetry={jest.fn()}
+        measuredValuesRepository={source as never}
+      />
+    );
+    expect(source.loadLatestResults).not.toHaveBeenCalled();
+  });
+
+  describe('EchoPrime', () => {
+    const prime = echoResult('EchoPrime', '1.2.0', echoPrimeResultFixtures.successfulV1);
+    const REASSURING = /Normal left ventricular size|Not detected/;
+    const damaged = {
+      ...echoSrResultFixtures.severeGe,
+      summary: { ...echoSrResultFixtures.severeGe.summary, avVmax: { value: 'bad', unit: 'm/s' } },
+    };
+
+    test('is complete for a study without measured values', async () => {
+      const text = await open(repository([]), prime);
+      expect(text).toContain('Normal left ventricular size');
+      expect(text).toContain('Not detected');
+      expect(text).not.toContain('Not assessed');
+    });
+
+    test.each([
+      [
+        'no list',
+        { ...repository([]), loadLatestResults: jest.fn(() => Promise.reject(new Error())) },
+      ],
+      [
+        'no values',
+        { ...repository([sr]), loadJobResult: jest.fn(() => Promise.reject(new Error())) },
+      ],
+      ['unreadable values', repository([sr], 'damaged')],
+    ])(
+      'says that the measured values were not read, and reassures of nothing: %s',
+      async (_name, source) => {
+        const text = await open(source, prime);
+        expect(text).toContain(`Not assessed: ${NOT_READ}`);
+        expect(text).not.toMatch(REASSURING);
+        // What it did find stays.
+        expect(text).toContain('Moderate or severe mitral regurgitation');
+      }
+    );
+
+    test('says that some measured values could not be read', async () => {
+      const text = await open(repository([sr], damaged), prime);
+      expect(text).toContain('Not assessed: some measured values could not be read');
+      expect(text).toContain('Measured values (SR)');
+      expect(text).not.toMatch(REASSURING);
+    });
+
+    test('another version does not show its stored text either', async () => {
+      const text = await open(repository([sr], 'damaged'), { ...prime, modelVersion: '1.0.0' });
+      expect(text).toContain(`Not assessed: ${NOT_READ}`);
+      expect(text).not.toMatch(REASSURING);
+    });
+  });
+
+  test.each([
+    ['PanEcho', '1.3.3', {}],
+    ['PanEcho', '1.3.3', []],
+    ['EchoAlign', '0.1.13', {}],
+    ['EchoPrime', '1.2.0', {}],
+    ['EchoPrime', '1.2.0', []],
+  ])(
+    'an empty %s %s result is not assessed and keeps the measured values: %j',
+    async (name, version, empty) => {
+      const text = await open(
+        repository([sr], echoSrResultFixtures.severeGe),
+        echoResult(name, version, empty)
+      );
+      expect(text).toContain('Not assessed');
+      expect(text).toContain('4.31');
+    }
+  );
+
+  test('"Try again" reads measured values that could not be read again', async () => {
+    const source = repository([sr], echoSrResultFixtures.severeGe);
+    source.loadLatestResults.mockRejectedValueOnce(new Error('503'));
+    expect(await open(source)).toContain(NOT_READ);
+    fireEvent.click(screen.getByTestId('measured-values-retry'));
+    await waitFor(() => expect(document.body.textContent).toContain('4.31'));
+    expect(document.body.textContent).not.toContain(NOT_READ);
+    expect(screen.queryByTestId('measured-values-retry')).toBeNull();
+  });
+
+  test('asks for the measured values once the result is there: not for one that failed or is refused', async () => {
+    const source = repository([sr], echoSrResultFixtures.severeGe);
+    const result = echoResult('PanEcho', '1.3.3', normal);
+    const picked = { ...selection, modelName: 'PanEcho', modelVersion: '1.3.3' };
+    const drawer = (state: Parameters<typeof queryState>[0]) => (
+      <ModelExecutionResultDrawer
+        state={queryState({ selection: picked, ...state })}
+        onClose={jest.fn()}
+        onRetry={jest.fn()}
+        measuredValuesRepository={source as never}
+      />
+    );
+    const view = render(drawer({ status: 'loading' }));
+    view.rerender(drawer({ status: 'error' }));
+    await waitFor(() => expect(source.loadLatestResults).not.toHaveBeenCalled());
+    // The user tries again, and the result comes.
+    view.rerender(drawer({ status: 'loading' }));
+    view.rerender(drawer({ status: 'ready', result }));
+    await waitFor(() => expect(view.container.textContent).toContain('4.31'));
+    expect(source.loadLatestResults).toHaveBeenCalledTimes(1);
+  });
+
+  test('applies the limits of the sex of the patient, as the viewer does', async () => {
+    const lvidd = { value: 5.5, unit: 'cm' };
+    const values = {
+      ...echoSrResultFixtures.normal,
+      measurements: [
+        {
+          site: 'Left Ventricle',
+          measurement: 'Left Ventricle Internal End Diastolic Dimension',
+          ...lvidd,
+        },
+      ],
+    };
+    const textFor = async (sex: string | null) => {
+      const source = { ...repository([sr], values), loadPatientSex: jest.fn(async () => sex) };
+      const text = await open(source, echoResult('PanEcho', '1.3.3', normal));
+      cleanup();
+      return text;
+    };
+    expect(await textFor(null)).toContain('Sex not available');
+    const female = await textFor('F');
+    expect(female).not.toContain('Sex not available');
+    expect(female).toContain('5.5 cm');
   });
 });

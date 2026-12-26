@@ -318,10 +318,20 @@ export function createViewerResultsRepository(
         throw requestError(error, 'Unable to load previous model results.');
       }
 
-      const results = isRecord(body) && Array.isArray(body.results) ? body.results : [];
-      return results
-        .map(result => mapViewerModelResult(result, studyInstanceUID.trim()))
-        .filter((result): result is ViewerModelResult => result !== null);
+      // Never an empty list for an answer that cannot be read: the study would be said to have no
+      // measured values.
+      const invalid = () =>
+        new ViewerResultsRequestError('The latest results response is invalid.', null);
+      if (!isRecord(body) || !Array.isArray(body.results)) {
+        throw invalid();
+      }
+      return body.results.map(value => {
+        const result = mapViewerModelResult(value, studyInstanceUID.trim());
+        if (!result) {
+          throw invalid();
+        }
+        return result;
+      });
     },
 
     async loadReport(
@@ -364,7 +374,7 @@ export function createViewerResultsRepository(
       )}/jobs/${encodedIdentifier(result.studyServiceJobId, 'Study service job ID')}/result`;
       let body: unknown;
       try {
-        const response = await client.get<unknown>(path);
+        const response = await client.get<unknown>(path, pollOptions);
         body = unwrap(response.data);
       } catch (error: unknown) {
         throw requestError(error, 'Unable to load the stored result.');

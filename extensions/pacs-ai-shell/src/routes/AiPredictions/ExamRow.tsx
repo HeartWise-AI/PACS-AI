@@ -285,7 +285,18 @@ export function ModelRunRow({
       data-testid={`ai-predictions-model-${model.modelName}`}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3.5 py-2.5">
-        <span className="w-[150px] shrink-0 font-semibold">{model.modelName}</span>
+        <span
+          className="w-[150px] shrink-0 break-words font-semibold"
+          title={model.modelName}
+        >
+          {/* A long name goes on the next line after a "_" or a "-". */}
+          {(model.modelName.match(/[^_-]+[_-]*|[_-]+/g) ?? []).map((part, index) => (
+            <React.Fragment key={index}>
+              {index > 0 && <wbr />}
+              {part}
+            </React.Fragment>
+          ))}
+        </span>
         <span className="w-[64px] shrink-0">
           {model.modelVersion ? `v${model.modelVersion}` : '—'}
         </span>

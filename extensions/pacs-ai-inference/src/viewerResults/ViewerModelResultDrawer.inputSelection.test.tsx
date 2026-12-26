@@ -84,6 +84,8 @@ async function render(
   repo: Partial<ViewerResultsRepository> = {},
   loaded: unknown[] = displaySets
 ) {
+  // The dates are in the language of the viewer's own instance.
+  i18next.language = language;
   const i18n = i18next.createInstance();
   await i18n.init({
     lng: language,
@@ -141,7 +143,7 @@ describe('which series the drawer says were sent to the model', () => {
     await render('fr');
     expect(inputLine()).toBe(
       'Envoyé au modèle : 4 séries sur 9 (limite du modèle : 4 ; les plus précoces sont conservées ; ' +
-        '2 écartées : vue non utilisée par le modèle) · Séries 1, 2, 4, 6 · Examen du 2024-05-06 · ' +
+        '2 écartées : vue non utilisée par le modèle) · Séries 1, 2, 4, 6 · Examen du 6 mai 2024 · ' +
         'Acquis 10:00–10:05'
     );
     expect(scope()).toBe('4 sur 9 séries');
@@ -155,8 +157,8 @@ describe('which series the drawer says were sent to the model', () => {
     await render('en-US');
     expect(inputLine()).toBe(
       'Sent to model: 4 of 9 series (model limit: 4; the earliest are kept; ' +
-        '2 left out: view not used by the model) · Series 1, 2, 4, 6 · Study 2024-05-06 · ' +
-        'Acquired 10:00–10:05'
+        '2 left out: view not used by the model) · Series 1, 2, 4, 6 · Study May 6, 2024 · ' +
+        'Acquired 10:00 AM–10:05 AM'
     );
     expect(scope()).toBe('4 of 9 series');
     expect(screen.getByTestId('viewer-model-result-series-list').textContent).not.toContain('9');
@@ -268,7 +270,7 @@ describe('which series the drawer says were sent to the model', () => {
     mockState = stored({ ejection_fraction: 50 });
     await render('fr', { ...run, dispatchSeriesInstanceUIDs: [uids[4]] });
     expect(inputLine()).toBe(
-      'Envoyé au modèle : Série 5 · Examen du 2024-05-06 · Acquis 2024-05-06 10:04'
+      'Envoyé au modèle : Série 5 · Examen du 6 mai 2024 · Acquis 6 mai 2024, 10:04'
     );
   });
 
@@ -320,7 +322,7 @@ describe('which series the drawer says were sent to the model', () => {
     mockState = stored({ qc: { ...cathEfRecord, evaluated: 1, passed: 0, excluded: 1, series } });
     await render('fr', { ...run, dispatchSeriesInstanceUIDs: [uids[4]] });
     expect(inputLine()).toBe(
-      'Envoyé au modèle : 0 série sur 1 (1 écartée : vue non utilisée par le modèle) · Examen du 2024-05-06'
+      'Envoyé au modèle : 0 série sur 1 (1 écartée : vue non utilisée par le modèle) · Examen du 6 mai 2024'
     );
     expect(viewsSection()).toBe('Séries utilisées (0)');
   });
@@ -410,7 +412,7 @@ describe('which series the drawer says were sent to the model', () => {
       displaySets.slice(0, 1)
     );
     expect(inputLine()).toBe(
-      'Eligible in viewer: All XA series (1) · Study 2024-05-06 · Acquired 2024-05-06 10:00'
+      'Eligible in viewer: All XA series (1) · Study May 6, 2024 · Acquired May 6, 2024, 10:00 AM'
     );
     expect(scope()).toBe('All series');
   });

@@ -4,6 +4,8 @@ import {
   EchoModelResultMetadata,
   type EchoModelResultMetadataProps,
 } from './EchoModelResultMetadata';
+import type { EchoSrNotRead, EchoSrResultPayload } from './echoSrContract';
+import { ECHO_REPORT_CONFIG, languageOf, measuredNotRead } from './echoReport/echoReport';
 import {
   ECHO_PRIME_BINARY_OUTPUTS,
   ECHO_PRIME_CONTINUOUS_OUTPUTS,
@@ -12,6 +14,44 @@ import {
 
 export interface EchoPrimeResultProps extends EchoModelResultMetadataProps {
   payload: EchoPrimeResultPayload;
+  /** The study's measured values, of which only whether they could be read matters here. */
+  measured?: EchoSrResultPayload | EchoSrNotRead | null;
+}
+
+export function isMeasuredUnread(measured: EchoPrimeResultProps['measured']): boolean {
+  return !!measured && ('notRead' in measured || measured.damaged === true);
+}
+
+/** "Not assessed: the measured values of the study were not read", or some of them; else null. */
+export function EchoMeasuredNotReadNotice({ measured }: Pick<EchoPrimeResultProps, 'measured'>) {
+  const { t, i18n } = useTranslation('StudyList');
+  const reason = measured
+    ? measuredNotRead(measured, !('notRead' in measured), ECHO_REPORT_CONFIG)
+    : null;
+  if (!reason) {
+    return null;
+  }
+  const language = languageOf(i18n?.language);
+  return (
+    <div
+      className="mb-4 rounded-lg border border-[#f8d84a]/40 bg-[#3b351d] px-4 py-3 text-sm text-[#fff0a6]"
+      role="alert"
+      data-testid="echo-measured-not-read"
+    >
+      <p className="font-bold">
+        {ECHO_REPORT_CONFIG.strings.notAssessedReason[language].replace(
+          '{reason}',
+          reason[language]
+        )}
+      </p>
+      <p className="mt-1 text-xs">
+        {t('ProcessingEchoPrimeWithheld', {
+          defaultValue:
+            'The generated report and the findings that were not detected are not shown: the measured values may contradict them.',
+        })}
+      </p>
+    </div>
+  );
 }
 
 interface ReportSection {
@@ -66,9 +106,12 @@ export function EchoPrimeResult({
   modelName,
   modelVersion,
   status,
+  measured = null,
 }: EchoPrimeResultProps) {
   const { t } = useTranslation('StudyList');
-  const reportSections = parseEchoPrimeReport(payload.diagnosis);
+  // Measured values that could not be read may contradict what the model found normal.
+  const isWithheld = isMeasuredUnread(measured);
+  const reportSections = isWithheld ? [] : parseEchoPrimeReport(payload.diagnosis);
   const documentedKeys = new Set<string>([
     ...ECHO_PRIME_CONTINUOUS_OUTPUTS.map(output => output.key),
     ...ECHO_PRIME_BINARY_OUTPUTS.map(output => output.key),
@@ -76,11 +119,13 @@ export function EchoPrimeResult({
   const continuous = ECHO_PRIME_CONTINUOUS_OUTPUTS.filter(output =>
     Object.prototype.hasOwnProperty.call(payload.predictions, output.key)
   );
-  const binary = ECHO_PRIME_BINARY_OUTPUTS.filter(output =>
-    Object.prototype.hasOwnProperty.call(payload.predictions, output.key)
+  const binary = ECHO_PRIME_BINARY_OUTPUTS.filter(
+    output =>
+      Object.prototype.hasOwnProperty.call(payload.predictions, output.key) &&
+      (!isWithheld || (finiteNumber(payload.predictions[output.key]) ?? 0) >= output.threshold)
   );
   const additional = Object.keys(payload.predictions)
-    .filter(key => !documentedKeys.has(key))
+    .filter(key => !isWithheld && !documentedKeys.has(key))
     .sort((left, right) => left.localeCompare(right));
 
   return (
@@ -107,6 +152,8 @@ export function EchoPrimeResult({
           })}
         </p>
       </header>
+
+      <EchoMeasuredNotReadNotice measured={measured} />
 
       {reportSections.length > 0 && (
         <section
@@ -257,7 +304,8 @@ export function EchoPrimeResult({
         </section>
       )}
 
-      {reportSections.length === 0 &&
+      {!isWithheld &&
+        reportSections.length === 0 &&
         continuous.length === 0 &&
         binary.length === 0 &&
         additional.length === 0 && (

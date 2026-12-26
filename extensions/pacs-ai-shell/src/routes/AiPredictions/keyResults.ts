@@ -14,6 +14,10 @@ import {
   readDeepCoroSyntaxFlag,
 } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/deepCoroSyntaxContract';
 import {
+  DEEP_CORO_CTO_ARTERIES,
+  DEEP_CORO_CTO_DIFFICULTIES,
+} from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/deepCoroCtoContract';
+import {
   type CoronaryReading,
   type CoronaryResult,
   type CoronaryWords,
@@ -195,6 +199,23 @@ function summarizeSyntax(
   }
 }
 
+// The words of the models that the page translates; any other is shown as stored.
+const MODEL_WORDS: readonly string[] = [
+  ...DEEP_CORO_CTO_DIFFICULTIES,
+  ...DEEP_CORO_CTO_ARTERIES,
+  // The class PanEcho gives its LVEF.
+  'Normal',
+  'Mildly Abnormal',
+  'Moderately Abnormal',
+  'Severely Abnormal',
+  'Abnormal',
+  'Unknown',
+];
+
+function modelWord(word: string, t: Translate): string {
+  return MODEL_WORDS.includes(word) ? t(word) : word;
+}
+
 function summarizeCto(result: Record<string, unknown>, t: Translate): string | null {
   const values = predictions(result);
   const score = isRecord(values.jctoScore) ? values.jctoScore : null;
@@ -206,11 +227,11 @@ function summarizeCto(result: Record<string, unknown>, t: Translate): string | n
   if (typeof score?.difficulty === 'string' && score.difficulty.trim()) {
     parts[0] = t('J-CTO {{score}} ({{difficulty}})', {
       score: round(integer, 0),
-      difficulty: score.difficulty.trim(),
+      difficulty: modelWord(score.difficulty.trim(), t),
     });
   }
   if (typeof values.ctoArtery === 'string' && values.ctoArtery.trim()) {
-    parts.push(values.ctoArtery.trim());
+    parts.push(modelWord(values.ctoArtery.trim(), t));
   }
   return parts.join(' · ');
 }
@@ -267,13 +288,23 @@ function summarizeDeepRv(result: Record<string, unknown>, t: Translate): string 
 
 const PANECHO_LVEF = 'Left ventricular (LV) ejection fraction';
 
-function summarizePanEcho(result: Record<string, unknown>, t: Translate): string | null {
+function summarizePanEcho(
+  result: Record<string, unknown>,
+  t: Translate,
+  _modelVersion: string | null,
+  language: string
+): string | null {
   // PanEcho serialises its readable diagnoses as JSON in the diagnosis string.
   const diagnoses =
     typeof result.diagnosis === 'string' ? parseEmbeddedJSON(result.diagnosis) : undefined;
   const readable = isRecord(diagnoses) ? diagnoses[PANECHO_LVEF] : undefined;
   if (typeof readable === 'string' && readable.trim()) {
-    return t('LVEF {{value}}', { value: readable.trim() });
+    // "58.4 % (Normal)"
+    const value = readable
+      .trim()
+      .replace(/(\d)\.(\d)/, language.toLowerCase().startsWith('fr') ? '$1,$2' : '$&')
+      .replace(/\(([^()]+)\)$/, (_match, word: string) => `(${modelWord(word, t)})`);
+    return t('LVEF {{value}}', { value });
   }
   const value = finite(predictions(result)[PANECHO_LVEF]);
   return value === null ? null : t('LVEF {{value}}%', { value: round(value, 0) });
@@ -281,7 +312,12 @@ function summarizePanEcho(result: Record<string, unknown>, t: Translate): string
 
 const SUMMARIZERS: Record<
   Exclude<KeyResultModel, 'jepa' | 'clip-generic'>,
-  (result: Record<string, unknown>, t: Translate, modelVersion: string | null) => string | null
+  (
+    result: Record<string, unknown>,
+    t: Translate,
+    modelVersion: string | null,
+    language: string
+  ) => string | null
 > = {
   syntax: summarizeSyntax,
   cto: summarizeCto,
@@ -311,7 +347,7 @@ export function summarizeKeyResult(
     return null;
   }
   try {
-    const summary = SUMMARIZERS[model](result, t, modelVersion);
+    const summary = SUMMARIZERS[model](result, t, modelVersion, language);
     return summary && summary.trim() ? summary.trim() : null;
   } catch (error: unknown) {
     return null;
