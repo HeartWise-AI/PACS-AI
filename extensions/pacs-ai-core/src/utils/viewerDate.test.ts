@@ -1,5 +1,10 @@
 import i18n from 'i18next';
-import { formatViewerDate, viewerLocale, viewerMonthNames } from './viewerDate';
+import {
+  formatViewerDate,
+  formatViewerDICOMDate,
+  viewerLocale,
+  viewerMonthNames,
+} from './viewerDate';
 
 const WHEN = '2026-12-25T17:54:11';
 const language = i18n.language;
@@ -37,9 +42,29 @@ describe('dates in the language of the viewer', () => {
     expect(viewerLocale('fr_CA')).toBe('fr-CA');
     expect(viewerLocale('fr-CA@euro')).toBe('fr-CA');
     expect(viewerLocale('en-US@POSIX')).toBe('en-US');
-    expect(viewerLocale('not a language')).toBe('en-US');
+    expect(viewerLocale('fr_CA.UTF-8')).toBe('fr-CA');
+    // Valid tags of no language: Intl would take that of the browser.
+    for (const unknown of ['not a language', 'POSIX', 'C.UTF-8', 'invalid', '']) {
+      i18n.language = 'fr';
+      expect(viewerLocale(unknown)).toBe('fr');
+      i18n.language = 'xx-unknown';
+      expect(viewerLocale(unknown)).toBe('en-US');
+    }
     i18n.language = undefined as unknown as string;
     expect(viewerLocale()).toBe('en-US');
+  });
+
+  test('a date without a time is that day in every time zone', () => {
+    i18n.language = 'fr';
+    expect(formatViewerDate('2026-12-25', {})).toBe('25/12/2026');
+  });
+
+  test('writes a DICOM date, and nothing for one that is empty or not a date', () => {
+    i18n.language = 'fr';
+    expect(formatViewerDICOMDate('20261225')).toBe('25 déc. 2026');
+    for (const value of ['', undefined, null, '2026', '20261399', 'unknown']) {
+      expect(formatViewerDICOMDate(value)).toBe('');
+    }
   });
 
   test('names the months', () => {

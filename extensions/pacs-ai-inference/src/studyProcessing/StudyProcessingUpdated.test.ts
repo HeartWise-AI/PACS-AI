@@ -20,13 +20,9 @@ describe('formatStudyProcessingRelativeTime', () => {
     expect(formatStudyProcessingRelativeTime('invalid', 'en', now)).toBe('—');
   });
 
-  it('falls back to the default locale for an invalid language tag', () => {
-    const defaultLocale = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(
-      -4,
-      'minute'
-    );
+  it('reads the language of an invalid language tag, whatever that of the browser', () => {
     expect(formatStudyProcessingRelativeTime('2026-08-04T15:56:00.000Z', 'en-US@POSIX', now)).toBe(
-      defaultLocale
+      '4 minutes ago'
     );
   });
 });

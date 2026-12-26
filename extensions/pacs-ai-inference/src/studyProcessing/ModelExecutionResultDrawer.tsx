@@ -125,7 +125,7 @@ export function ModelExecutionResultDrawer({
             >
               <span className="font-semibold text-white">{selection.modelName}</span>
               {selection.modelVersion && ` · v${selection.modelVersion}`}
-              {completedAt && ` · ${formatViewerDate(completedAt)}`}
+              {formatViewerDate(completedAt) && ` · ${formatViewerDate(completedAt)}`}
             </p>
           </div>
           <button

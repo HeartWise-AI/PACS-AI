@@ -318,7 +318,7 @@ describe('describeResultRun', () => {
 
   test('formats the completion time with date and time in the local time zone', () => {
     const time = Date.parse('2026-11-26T09:16:15-05:00');
-    const expected = new Date(time).toLocaleString(undefined, {
+    const expected = new Date(time).toLocaleString('en-US', {
       dateStyle: 'medium',
       timeStyle: 'short',
     });

@@ -642,13 +642,15 @@ const MembersPage = () => {
 
                 // created at
                 if (header.value === 'createdAt') {
-                  return formatViewerDate(cell * 1000, {
-                    month: 'short',
-                    day: '2-digit',
-                    year: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  });
+                  return cell
+                    ? formatViewerDate(cell * 1000, {
+                        month: 'short',
+                        day: '2-digit',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : '—';
                 }
 
                 // action

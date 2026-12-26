@@ -83,11 +83,9 @@ function formatTimestamp(timestamp: string | null): string {
     return '—';
   }
 
-  return formatViewerDate(timestamp, {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
+  return (
+    formatViewerDate(timestamp, { hour: '2-digit', minute: '2-digit', second: '2-digit' }) || '—'
+  );
 }
 
 function formatDateTime(timestamp: string | null): string {

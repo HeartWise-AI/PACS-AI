@@ -5,6 +5,7 @@ import {
   storedDeepCoroSyntaxV604,
   storedDeepCoroSyntaxV620,
 } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/deepCoroSyntaxFixtures';
+import { storedJepa } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/coronaryReadingFixtures';
 import { AiPredictionsPage, type AiPredictionsDependencies } from './AiPredictions';
 import type { PredictionsRepository } from './predictionsRepository';
 import { exam, model, NOW } from './testSupport';
@@ -96,16 +97,8 @@ function resolver(): PredictionStudyResolver {
   };
 }
 
-const JEPA_LATEST = {
-  predictions: {
-    segments: { prox_lad: { display_pct: 80, display_category: 'severe', significant: true } },
-  },
-};
-const JEPA_EARLIER = {
-  predictions: {
-    segments: { prox_lad: { display_pct: 40, display_category: 'moderate', significant: false } },
-  },
-};
+const JEPA_LATEST = storedJepa('calcified, thrombus');
+const JEPA_EARLIER = storedJepa('unflagged 50% mid LAD');
 
 function setup(overrides: Partial<AiPredictionsDependencies> = {}, role = 'USER') {
   const repository: jest.Mocked<PredictionsRepository> = {
@@ -265,7 +258,7 @@ describe('AI Predictions page', () => {
     const jepa = screen.getByTestId('ai-predictions-model-DeepCORO-JEPA');
     await waitFor(() =>
       expect(within(jepa).getByTestId('ai-predictions-key-result').textContent).toBe(
-        'Significant stenosis: Proximal LAD 80%'
+        'LAD: prox LAD severe ~80% (calcified, thrombus)'
       )
     );
     expect(within(jepa).getByRole('button', { name: 'Result' })).toBeTruthy();
@@ -328,7 +321,7 @@ describe('AI Predictions page', () => {
     // Nested results: two raw JSON panes.
     await within(dialog).findByRole('region', { name: 'Latest run' });
     expect(within(dialog).getByRole('region', { name: 'Earlier run' }).textContent).toContain(
-      '"display_pct": 40'
+      '"display_pct": 50'
     );
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -385,7 +378,7 @@ describe('AI Predictions page', () => {
     const [fileName, text] = (dependencies.saveFile as jest.Mock).mock.calls[0];
     expect(fileName).toBe('ai-predictions-20261116-100000.csv');
     expect(text).toContain('SYN-MRN-1,SYNTHETIC PATIENT,XA,DeepCORO-JEPA');
-    expect(text).toContain('Significant stenosis: Proximal LAD 80%');
+    expect(text).toContain('LAD: prox LAD severe ~80% (calcified, thrombus)');
     // The version of the row is known; what is stored is not a SYNTAX result.
     expect(text).toContain('SYNTAX · result could not be read');
     expect(screen.getByText('Export saved.')).toBeTruthy();
@@ -499,7 +492,7 @@ describe('AI Predictions page', () => {
     expect(within(row).getByText('1 completed · 1 never ran')).toBeTruthy();
     expect(within(row).queryByText('in progress')).toBeNull();
     expect(
-      within(row).getByText(new Date('2026-08-14T09:05:00Z').toLocaleDateString())
+      within(row).getByText(new Date('2026-08-14T09:05:00Z').toLocaleDateString('en-US'))
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' }));
@@ -509,7 +502,7 @@ describe('AI Predictions page', () => {
     );
     expect(within(cathEF).queryByRole('button', { name: 'Cancel' })).toBeNull();
     const timeOf = (value: string) =>
-      new Date(value).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+      new Date(value).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     expect(cathEF.textContent).toContain(timeOf('2026-08-14T09:00:00Z'));
     expect(cathEF.textContent).not.toContain(timeOf('2026-11-16T22:17:00Z'));
     fireEvent.click(within(cathEF).getByRole('button', { name: 'Close' }));
@@ -546,7 +539,7 @@ describe('AI Predictions page', () => {
     const jepa = screen.getByTestId('ai-predictions-model-DeepCORO-JEPA');
     await waitFor(() =>
       expect(within(jepa).getByTestId('ai-predictions-key-result').textContent).toBe(
-        'Significant stenosis: Proximal LAD 80%'
+        'LAD: prox LAD severe ~80% (calcified, thrombus)'
       )
     );
     expect(within(jepa).getByRole('button', { name: 'Result' })).toBeTruthy();

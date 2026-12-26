@@ -550,7 +550,7 @@ describe('ViewerModelResultDrawer', () => {
       bestRun: false,
     });
     const when = (iso: string) =>
-      new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+      new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
     const report = () =>
       jest.fn().mockResolvedValue({ htmlBase64: 'PGI+b2s8L2I+', contentType: 'text/html' });
     const runButtons = () => byTestId(renderer!, 'viewer-model-result-run');

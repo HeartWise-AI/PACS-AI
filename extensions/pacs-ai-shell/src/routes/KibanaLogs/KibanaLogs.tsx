@@ -27,6 +27,14 @@ export function formatLogCell(value: unknown): React.ReactNode {
   return String(value);
 }
 
+const LOG_TIME_FORMAT: Intl.DateTimeFormatOptions = {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+};
 const PAGE_SIZE = 20;
 const MEDLOG_PRIMARY = [
   'timestamp',
@@ -56,7 +64,14 @@ const KibanaLogsPage = () => {
   const requestVersion = useRef(0);
   const previousSearchQuery = useRef(searchQuery);
   const totalPages = Math.ceil(columnData.length / PAGE_SIZE);
-  const currentItems = columnData.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  // The times are written at each render: they follow a change of language.
+  const currentItems = columnData
+    .slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+    .map(row =>
+      typeof row?.timestamp === 'number'
+        ? { ...row, timestamp: formatViewerDate(row.timestamp * 1000, LOG_TIME_FORMAT) }
+        : row
+    );
   const isMedLog = selectedIndexType === LogsType.MEDLOG_EVENTS;
   const hasDates = Boolean(startDate && endDate);
   const fields = new Set(columnData.flatMap(item => Object.keys(item)));
@@ -128,25 +143,7 @@ const KibanaLogsPage = () => {
         endDate: endDate.format('YYYY-MM-DD'),
       });
       if (version !== requestVersion.current) return;
-      setColumnData(
-        response.data.map(item => {
-          const row = item as Record<string, unknown>;
-          if (row && typeof row.timestamp === 'number') {
-            return {
-              ...row,
-              timestamp: formatViewerDate(row.timestamp * 1000, {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-                hour12: false,
-              }),
-            };
-          }
-          return row;
-        })
-      );
+      setColumnData(response.data as unknown as Record<string, unknown>[]);
     } catch (error) {
       if (version !== requestVersion.current) return;
       setLoadError(true);
