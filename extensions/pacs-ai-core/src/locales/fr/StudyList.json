@@ -502,5 +502,7 @@
   "UploadChosenModality": "Type d'examen : {{type}} (choisi)",
   "StudyDetails": "Détails de l’examen",
   "ProcessingEarlierRuns": "Exécutions précédentes ({{count}})",
-  "ProcessingLatestRun": "Dernière exécution IA"
+  "ProcessingLatestRun": "Dernière exécution IA",
+  "EchoSrReadAgain": "Relire les valeurs mesurées",
+  "ProcessingEchoPrimeWithheld": "Le rapport généré et les constatations non détectées ne sont pas affichés : les valeurs mesurées pourraient les contredire."
 }

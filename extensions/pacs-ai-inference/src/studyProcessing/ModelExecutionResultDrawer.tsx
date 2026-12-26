@@ -8,6 +8,7 @@ import {
   isEmptyModelExecutionResult,
 } from './modelExecutionResultPresentation';
 import {
+  MEASURED_FIRST_MODELS,
   type MeasuredValuesRepository,
   STRUCTURED_REPORT_MODELS,
   useStudyMeasuredValues,
@@ -56,7 +57,12 @@ export function ModelExecutionResultDrawer({
   const drawerRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const selection = state.selection;
-  const measured = useStudyMeasuredValues(selection, measuredValuesRepository);
+  // Only beside a result that is there: not for one that failed or is refused.
+  const {
+    measured,
+    patientSex,
+    retry: retryMeasured,
+  } = useStudyMeasuredValues(state.status === 'ready' ? selection : null, measuredValuesRepository);
 
   useEffect(() => {
     if (selection) {
@@ -101,7 +107,11 @@ export function ModelExecutionResultDrawer({
   // An echo report without the measured values would conclude on the AI alone: it waits for them.
   const isLoading =
     state.status === 'loading' || (state.status === 'ready' && measured === undefined);
-  const emptyResult = state.status === 'ready' && isEmptyModelExecutionResult(state.result?.result);
+  // An empty echo result is a report too: "Not assessed", with the measured values.
+  const emptyResult =
+    state.status === 'ready' &&
+    !MEASURED_FIRST_MODELS.has(selection.modelName) &&
+    isEmptyModelExecutionResult(state.result?.result);
 
   return (
     <div
@@ -185,7 +195,18 @@ export function ModelExecutionResultDrawer({
               <ModelResultRenderer
                 result={state.result}
                 measured={measured}
+                patientSex={patientSex}
               />
+              {measured && 'notRead' in measured && (
+                <button
+                  type="button"
+                  className="mt-4 rounded-md border border-current px-4 py-2 text-xs font-bold hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-[#78b7f5]"
+                  onClick={retryMeasured}
+                  data-testid="measured-values-retry"
+                >
+                  {t('EchoSrReadAgain', { defaultValue: 'Read the measured values again' })}
+                </button>
+              )}
             </>
           )}
           {emptyResult && !isLoading && (

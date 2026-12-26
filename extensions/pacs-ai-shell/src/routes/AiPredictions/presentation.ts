@@ -245,63 +245,55 @@ export function launchedBySummary(
   };
 }
 
-const MAX_REASON_LENGTH = 240;
+// What the errors of api-pacs, study-service and the model containers say to a reader; the first
+// that matches counts. An error can hold paths, addresses, identifiers or a stack trace, so its own
+// text is never shown: any other error says only that the run failed.
+const KNOWN_ERRORS: readonly [RegExp, string][] = [
+  [/^cancelled by user\.?$/i, 'It was cancelled'],
+  [/\bout of memory\b/i, 'The model ran out of memory'],
+  [/\bPAYLOAD_TOO_LARGE\b/, 'The exam is too large for the model'],
+  [
+    /\bNO_VALID_DICOM\b|\bno valid DICOM files\b|\bunreadable video\b|\bno multi-frame XA videos\b|\bno video could be extracted\b/i,
+    'The exam has no video or image that the model can read',
+  ],
+  [/\bdoes not support modality\b/i, 'The model does not support this input'],
+  [/\bDICOM fetch failed\b/i, 'The images of the exam could not be read'],
+  [
+    /\bstudy was not sent to the model\b|\bstudy-service dispatch failed\b/i,
+    'The exam was not sent to the model',
+  ],
+  [
+    /\bMODEL_RESTARTING\b|\bMODELS_NOT_INITIALIZED\b|\bMODEL_LOAD_ERROR\b|\bmodels not initialized\b|\bmodel could not be loaded\b|\binference process is restarting\b|\badmission timed out\b|\b(?:container|gateway) returned HTTP 50[234]\b|\bmodel '[^']*' is not configured\b|\bnever picked up by a worker\b|\bretry never started\b/i,
+    'The model was not available',
+  ],
+  [
+    /\bexceeded the configured soft time limit\b|\bwithin the time limit\b|\btimed out\b/i,
+    'It took too long',
+  ],
+];
 
-/** The text of the first of these fields in a JSON body, which may be cut short or a Python dict. */
-function bodyMessage(body: string): string | null {
-  for (const field of ['message', 'detail', 'msg', 'reason', 'error']) {
-    const match = new RegExp(
-      `["']${field}["']\\s*:\\s*(?:"((?:[^"\\\\]|\\\\.)+)|'((?:[^'\\\\]|\\\\.)+))`
-    ).exec(body);
-    if (match?.[1]) {
-      try {
-        return JSON.parse(`"${match[1]}"`);
-      } catch (error: unknown) {
-        // Cut in the middle of an escape, or not JSON.
-      }
-    }
-    const text = match?.[1] ?? match?.[2];
-    if (text) {
-      return text.replace(/\\[nrt]/g, ' ').replace(/\\(.?)/g, '$1');
-    }
-  }
-  return null;
-}
-
-/**
- * The words of an error message: a model's whole JSON answer can be in it ("... returned HTTP 422:
- * {...}"), of which only the message is for a reader. Null when no words are left.
- */
-export function shortReason(message: string): string | null {
-  const start = message.search(/[{[]\s*(["'{[\]}]|$)/);
-  let text = message;
-  if (start >= 0) {
-    const inner = bodyMessage(message.slice(start));
-    text = (inner && shortReason(inner)) || message.slice(0, start).replace(/[\s:;,(–—-]+$/, '');
-  }
-  text = text.replace(/\s+/g, ' ').trim();
-  if (!text) {
-    return null;
-  }
-  return text.length > MAX_REASON_LENGTH ? `${text.slice(0, MAX_REASON_LENGTH - 1)}…` : text;
+function knownError(message: string | null, t: Translate): string | null {
+  const known = message && KNOWN_ERRORS.find(([pattern]) => pattern.test(message.trim()));
+  return known ? t(known[1]) : null;
 }
 
 export function failureReason(execution: PredictionExecution, t: Translate): string | null {
   const parts: string[] = [];
   if (execution.skipReason) {
-    parts.push(
-      shortReason(execution.skipReason.message ?? '') ??
-        skipReasonLabel(execution.skipReason.code, t)
-    );
+    const label = skipReasonLabel(execution.skipReason.code, t);
+    if (label) {
+      parts.push(label);
+    }
   }
-  const error = shortReason(execution.errorMessage ?? '');
+  const error = knownError(execution.errorMessage, t);
   if (error && execution.state !== 'completed') {
     parts.push(error);
   }
   return parts.length ? parts.join(' — ') : null;
 }
 
-export function skipReasonLabel(code: string, t: Translate): string {
+/** Null for a code this page does not know. */
+export function skipReasonLabel(code: string, t: Translate): string | null {
   switch (code) {
     case 'NO_USABLE_DICOM':
       return t('No usable images in the exam');
@@ -317,8 +309,10 @@ export function skipReasonLabel(code: string, t: Translate): string {
       return t('The model is disabled');
     case 'EXPIRED_NEVER_RAN':
       return t('Closed automatically because it did not complete in time');
+    case 'INPUT_QC_FAILED':
+      return t('The image quality is not sufficient for this model');
     default:
-      return code;
+      return null;
   }
 }
 

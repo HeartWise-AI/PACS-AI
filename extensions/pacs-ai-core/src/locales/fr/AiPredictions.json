@@ -219,5 +219,15 @@
   "Moderately Abnormal": "modérément anormale",
   "Severely Abnormal": "sévèrement anormale",
   "Abnormal": "anormale",
-  "Unknown": "inconnue"
+  "Unknown": "inconnue",
+  "It was cancelled": "Elle a été annulée",
+  "The model ran out of memory": "Le modèle a manqué de mémoire",
+  "The exam is too large for the model": "L’examen est trop volumineux pour le modèle",
+  "The exam has no video or image that the model can read": "L’examen n’a pas de vidéo ou d’image que le modèle peut lire",
+  "The model does not support this input": "Le modèle ne prend pas en charge ces données",
+  "The images of the exam could not be read": "Les images de l’examen n’ont pas pu être lues",
+  "The exam was not sent to the model": "L’examen n’a pas été envoyé au modèle",
+  "The model was not available": "Le modèle n’était pas disponible",
+  "It took too long": "Elle a pris trop de temps",
+  "The image quality is not sufficient for this model": "La qualité des images est insuffisante pour ce modèle"
 }

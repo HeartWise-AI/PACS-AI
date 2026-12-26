@@ -14,7 +14,8 @@ import { DeepRVClipResult } from './DeepRVClipResult';
 import { DeepRVResult } from './DeepRVResult';
 import { EchoAlignResult } from './EchoAlignResult';
 import { EchoNotAssessedResult, EchoResultFailed } from './EchoNotAssessedResult';
-import { EchoPrimeResult } from './EchoPrimeResult';
+import { EchoMeasuredNotReadNotice, EchoPrimeResult, isMeasuredUnread } from './EchoPrimeResult';
+import { ECHO_PRIME_MODEL_NAME } from './echoPrimeContract';
 import { MedGemmaResult } from './MedGemmaResult';
 import { EchoSrResult } from './EchoSrResult';
 import type { EchoSrNotRead, EchoSrResultPayload } from './echoSrContract';
@@ -57,7 +58,7 @@ export class ModelResultRendererBoundary extends React.Component<
 
 export interface ModelResultRendererProps {
   result: ModelExecutionResult;
-  // Echo AI results (PanEcho, EchoAlign): the study's measured SR values, shown first in each
+  // Echo AI results (PanEcho, EchoAlign, EchoPrime): the study's measured SR values, shown first in each
   // section of the structured report, and the DICOM PatientSex for sex-specific cut-offs.
   measured?: EchoSrResultPayload | EchoSrNotRead | null;
   patientSex?: string | null;
@@ -94,6 +95,29 @@ export function ModelResultRenderer({
       modelVersion={result.modelVersion}
     />
   );
+
+  if (
+    resolved.kind === 'unsupported' &&
+    result.modelName === ECHO_PRIME_MODEL_NAME &&
+    (resolved.reason === 'payload' || isMeasuredUnread(measured))
+  ) {
+    return (
+      <>
+        <EchoMeasuredNotReadNotice measured={measured} />
+        {echoFailed}
+        {!isMeasuredUnread(measured) && (
+          <div className="mt-4">
+            <UnsupportedModelResult
+              modelName={resolved.modelName}
+              modelVersion={resolved.modelVersion}
+              payload={resolved.payload}
+              reason={resolved.reason}
+            />
+          </div>
+        )}
+      </>
+    );
+  }
 
   if (resolved.kind === 'unsupported') {
     return echoFamily ? (
@@ -206,6 +230,7 @@ export function ModelResultRenderer({
           modelName={result.modelName}
           modelVersion={result.modelVersion}
           status={result.status}
+          measured={measured}
         />
       );
       break;

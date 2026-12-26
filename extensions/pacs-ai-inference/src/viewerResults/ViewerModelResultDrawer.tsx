@@ -22,6 +22,8 @@ import ViewerRunLabels from './ViewerRunLabels';
 import { useStoredJobResult } from './useStoredJobResult';
 import { MEASURED_FIRST_MODELS, STRUCTURED_REPORT_MODELS } from './useStudyMeasuredValues';
 import { EchoSrCompactSummary } from '../studyProcessing/modelResults/EchoSrResult';
+import { ECHO_PRIME_MODEL_NAME } from '../studyProcessing/modelResults/echoPrimeContract';
+import { isMeasuredUnread } from '../studyProcessing/modelResults/EchoPrimeResult';
 import { ECHO_ALIGN_MODEL_NAMES } from '../studyProcessing/modelResults/echoAlignContract';
 import {
   ECHO_SR_MODEL_NAME,
@@ -226,6 +228,33 @@ export function ViewerModelResultDrawer({
   // that is known. Nor is the page of a version this viewer does not know.
   const isSyntax = result.modelName === DEEP_CORO_SYNTAX_MODEL_NAME;
   const checksSyntaxCall = isSyntax && canLoadReport(result);
+  const usesMeasured = MEASURED_FIRST_MODELS.has(result.modelName);
+  const showsMeasured =
+    usesMeasured && !!measuredResult && measuredResult.studyInstanceUID === result.studyInstanceUID;
+  // Without an SR result of the study: it has none only when the list of its results was read.
+  const awaitsList =
+    usesMeasured &&
+    !measuredResult &&
+    (measuredListStatus === 'loading' || measuredListStatus === 'idle');
+  const isListUnread = usesMeasured && !measuredResult && measuredListStatus !== 'ready';
+  const measuredJob = useStoredJobResult(repository, measuredResult, showsMeasured);
+  const measuredPayload =
+    measuredJob.status === 'ready' ? parseEchoSrResultPayload(measuredJob.result.result) : null;
+  // An echo report rests on the SR values of the study: it waits for them, and says when they
+  // could not be loaded or read.
+  const awaitsMeasured =
+    awaitsList ||
+    (showsMeasured &&
+      (measuredJob.status === 'loading' ||
+        (measuredJob.status === 'idle' && !!measuredResult?.studyServiceJobId)));
+  const reportMeasured =
+    measuredPayload ?? (showsMeasured || isListUnread ? ECHO_SR_NOT_READ : null);
+
+  // The model's own page of an EchoPrime result calls findings normal, whatever the measured values:
+  // it waits for them, and gives way to the result card when they were not read.
+  const checksMeasured = result.modelName === ECHO_PRIME_MODEL_NAME && canLoadReport(result);
+  const isPageWithheld = checksMeasured && !awaitsMeasured && isMeasuredUnread(reportMeasured);
+
   const reportFailed = loadedReport.status === 'none' || loadedReport.status === 'error';
   // A study-service job without an api-pacs run: its stored JSON comes from
   // the job-result endpoint, shown once the report is known to be unavailable.
@@ -236,7 +265,7 @@ export function ViewerModelResultDrawer({
   const jobResult = useStoredJobResult(
     repository,
     result,
-    isJobOnly && (reportFailed || needsInputRecord || checksSyntaxCall),
+    isJobOnly && (reportFailed || needsInputRecord || checksSyntaxCall || isPageWithheld),
     storedResultReload
   );
   const stored = hasExecution ? structuredState : jobResult;
@@ -255,40 +284,27 @@ export function ViewerModelResultDrawer({
     }
     return reportFailed ? loadedReport : { status: 'loading' };
   };
-  const report = checksSyntaxCall ? syntaxPage() : loadedReport;
+  const echoPage = (): ReportState => {
+    if (reportFailed) {
+      return loadedReport;
+    }
+    return { status: awaitsMeasured ? 'loading' : 'none' };
+  };
+  const report = checksSyntaxCall
+    ? syntaxPage()
+    : checksMeasured && (awaitsMeasured || isPageWithheld)
+      ? echoPage()
+      : loadedReport;
   // The page of a 6.2.x result that was read stays one click away, under the card.
   const showsModelPage = syntaxReading?.kind === 'scaled';
   const showStructured = report.status === 'none' || (report.status === 'error' && hasExecution);
   const loadsStructured = showStructured || needsInputRecord || checksSyntaxCall;
   const showsJobResult = isJobOnly && (report.status === 'none' || report.status === 'error');
   // A stored result that is empty ({} or []) has no details to show. The card of DeepCORO-SYNTAX
-  // says that it could not be read.
-  const hasDetails = (stored: unknown) => isSyntax || !isEmptyModelExecutionResult(stored);
+  // says that it could not be read, and an echo report that it is not assessed.
+  const hasDetails = (stored: unknown) =>
+    isSyntax || usesMeasured || !isEmptyModelExecutionResult(stored);
   const jobResultShown = jobResult.status === 'ready' && hasDetails(jobResult.result.result);
-  const showsMeasured =
-    MEASURED_FIRST_MODELS.has(result.modelName) &&
-    !!measuredResult &&
-    measuredResult.studyInstanceUID === result.studyInstanceUID;
-  // Without an SR result of the study: it has none only when the list of its results was read.
-  const isStructuredReport = STRUCTURED_REPORT_MODELS.has(result.modelName);
-  const awaitsList =
-    isStructuredReport &&
-    !measuredResult &&
-    (measuredListStatus === 'loading' || measuredListStatus === 'idle');
-  const isListUnread = isStructuredReport && !measuredResult && measuredListStatus !== 'ready';
-  const measuredJob = useStoredJobResult(repository, measuredResult, showsMeasured);
-  const measuredPayload =
-    measuredJob.status === 'ready' ? parseEchoSrResultPayload(measuredJob.result.result) : null;
-  // The structured report rests on the SR values of the study: it waits for them, and says when they
-  // could not be loaded or read.
-  const awaitsMeasured =
-    awaitsList ||
-    (showsMeasured &&
-      isStructuredReport &&
-      (measuredJob.status === 'loading' ||
-        (measuredJob.status === 'idle' && !!measuredResult?.studyServiceJobId)));
-  const reportMeasured =
-    measuredPayload ?? (showsMeasured || isListUnread ? ECHO_SR_NOT_READ : null);
 
   useEffect(() => {
     closeButtonRef.current?.focus();
@@ -732,7 +748,7 @@ export function ViewerModelResultDrawer({
     const studyDay = formatViewerDay(studyDate);
     return [
       seriesText || null,
-      studyDate
+      studyDay
         ? t('ViewerResultInputStudyDate', { date: studyDay, defaultValue: `Study ${studyDay}` })
         : null,
       acquired

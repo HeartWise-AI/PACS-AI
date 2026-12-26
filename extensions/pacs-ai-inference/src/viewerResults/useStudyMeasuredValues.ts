@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ECHO_SR_MODEL_NAME,
   ECHO_SR_NOT_READ,
@@ -7,6 +7,7 @@ import {
   parseEchoSrResultPayload,
 } from '../studyProcessing/modelResults/echoSrContract';
 import { ECHO_ALIGN_MODEL_NAMES } from '../studyProcessing/modelResults/echoAlignContract';
+import { loadStudyPatientSex } from './patientSex';
 import {
   createViewerResultsRepository,
   type ViewerResultsRepository,
@@ -21,7 +22,7 @@ export const STRUCTURED_REPORT_MODELS = new Set(['PanEcho', ...ECHO_ALIGN_MODEL_
 export type MeasuredValuesRepository = Pick<
   ViewerResultsRepository,
   'loadLatestResults' | 'loadJobResult'
->;
+> & { loadPatientSex?(studyInstanceUID: string): Promise<string | null> };
 
 /** Null: the study has no SR result. ECHO_SR_NOT_READ: it may have one, which could not be read. */
 export type StudyMeasuredValues = EchoSrResultPayload | EchoSrNotRead | null;
@@ -42,19 +43,38 @@ async function loadMeasuredValues(
   return parseEchoSrResultPayload(stored.result) ?? ECHO_SR_NOT_READ;
 }
 
+export interface StudyMeasurements {
+  /**
+   * Undefined while they load: a report must not be shown without them before it is known that
+   * there are none.
+   */
+  measured: StudyMeasuredValues | undefined;
+  /** 'M' or 'F', for the limits that depend on it. */
+  patientSex: string | null;
+  /** Reads them again. */
+  retry: () => void;
+}
+
 /**
  * The measured SR values of a study for a page outside the viewer, read as the viewer reads them.
- * Undefined while they load: a report must not be shown without them before it is known that there
- * are none. Nothing is loaded for a model that does not use them.
+ * Nothing is loaded without a selection, or for a model that does not use them.
  */
 export function useStudyMeasuredValues(
   selection: { studyInstanceUID: string; executionId: string; modelName: string } | null,
   repository?: MeasuredValuesRepository
-): StudyMeasuredValues | undefined {
+): StudyMeasurements {
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt(value => value + 1), []);
   const isUsed = !!selection && MEASURED_FIRST_MODELS.has(selection.modelName);
   // Read again for each result opened: the SR may have come since.
-  const key = isUsed ? JSON.stringify([selection.studyInstanceUID, selection.executionId]) : null;
-  const [loaded, setLoaded] = useState<{ key: string; values: StudyMeasuredValues } | null>(null);
+  const key = isUsed
+    ? JSON.stringify([selection.studyInstanceUID, selection.executionId, attempt])
+    : null;
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    measured: StudyMeasuredValues;
+    patientSex: string | null;
+  } | null>(null);
 
   useEffect(() => {
     setLoaded(null);
@@ -62,11 +82,19 @@ export function useStudyMeasuredValues(
       return;
     }
     let cancelled = false;
-    const show = (values: StudyMeasuredValues) => !cancelled && setLoaded({ key, values });
-    loadMeasuredValues(
-      repository ?? createViewerResultsRepository(),
-      selection.studyInstanceUID
-    ).then(show, () => show(ECHO_SR_NOT_READ));
+    const { studyInstanceUID } = selection;
+    const source = repository ?? {
+      ...createViewerResultsRepository(),
+      loadPatientSex: loadStudyPatientSex,
+    };
+    Promise.all([
+      loadMeasuredValues(source, studyInstanceUID).catch(() => ECHO_SR_NOT_READ),
+      source.loadPatientSex?.(studyInstanceUID).catch(() => null) ?? null,
+    ]).then(([measured, patientSex]) => {
+      if (!cancelled) {
+        setLoaded({ key, measured, patientSex });
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -75,7 +103,9 @@ export function useStudyMeasuredValues(
   }, [key, repository]);
 
   if (!key) {
-    return null;
+    return { measured: null, patientSex: null, retry };
   }
-  return loaded?.key === key ? loaded.values : undefined;
+  return loaded?.key === key
+    ? { measured: loaded.measured, patientSex: loaded.patientSex, retry }
+    : { measured: undefined, patientSex: null, retry };
 }

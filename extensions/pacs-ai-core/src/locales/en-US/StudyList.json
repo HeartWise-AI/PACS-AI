@@ -502,5 +502,7 @@
   "UploadChosenModality": "Exam type: {{type}} (chosen)",
   "StudyDetails": "Study details",
   "ProcessingEarlierRuns": "Earlier runs ({{count}})",
-  "ProcessingLatestRun": "Latest AI run"
+  "ProcessingLatestRun": "Latest AI run",
+  "EchoSrReadAgain": "Read the measured values again",
+  "ProcessingEchoPrimeWithheld": "The generated report and the findings that were not detected are not shown: the measured values may contradict them."
 }

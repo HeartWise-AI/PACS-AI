@@ -219,5 +219,15 @@
   "Moderately Abnormal": "Moderately Abnormal",
   "Severely Abnormal": "Severely Abnormal",
   "Abnormal": "Abnormal",
-  "Unknown": "Unknown"
+  "Unknown": "Unknown",
+  "It was cancelled": "It was cancelled",
+  "The model ran out of memory": "The model ran out of memory",
+  "The exam is too large for the model": "The exam is too large for the model",
+  "The exam has no video or image that the model can read": "The exam has no video or image that the model can read",
+  "The model does not support this input": "The model does not support this input",
+  "The images of the exam could not be read": "The images of the exam could not be read",
+  "The exam was not sent to the model": "The exam was not sent to the model",
+  "The model was not available": "The model was not available",
+  "It took too long": "It took too long",
+  "The image quality is not sufficient for this model": "The image quality is not sufficient for this model"
 }
