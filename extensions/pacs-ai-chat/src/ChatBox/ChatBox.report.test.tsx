@@ -571,7 +571,7 @@ describe('the report card', () => {
     it('stays the text of the model when only spaces were typed', async () => {
       await open();
       fireEvent.click(button('Modifier'));
-      write(NOTE.fr.replace('\n', ' \n'));
+      write(NOTE.fr.split('\n').join(' \n'));
       fireEvent.change(screen.getByRole('textbox', { name: /^Modifier : Physiologie prédite/ }), {
         target: { value: `${PHYSIOLOGY.replace('FFR prédite', 'FFR  prédite')}\n` },
       });
