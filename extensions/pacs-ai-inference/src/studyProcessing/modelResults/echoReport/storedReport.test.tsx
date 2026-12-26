@@ -1086,6 +1086,17 @@ describe('a stored report without a finding whose rows say something else', () =
     expect(notices(name, result)).toEqual(oneLine(STORED_UNREADABLE));
   });
 
+  test('a zero flow has the direction that its label says', () => {
+    const flow = (words: string) =>
+      withRows([row('Aortic Valve', 'Volume Flow', 0, 'ml/s', words)]);
+    for (const words of ['Retrograde Flow', 'Retrograde', 'Doppler, Regurgitant Flow, Systole']) {
+      expect(lines(name, null, flow(words))).toEqual(oneLine(BOTH));
+    }
+    for (const words of ['Antegrade Flow', 'Antegrade Doppler', 'Doppler', '']) {
+      expect(lines(name, null, flow(words)).flat().join()).not.toMatch(REASSURING);
+    }
+  });
+
   test('a highlighted row needs the note of its own finding', () => {
     const ai = [{ key: 'RV systolic function', flagged: true }];
     const pressure = [{ key: 'Right ventricular (RV) systolic pressure', flagged: true }];

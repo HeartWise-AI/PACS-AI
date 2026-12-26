@@ -93,8 +93,11 @@ cannot be read, the drawer says "Not assessed: this report could not interpret a
     named ("negative or zero value not verified: ..."), and the exam is not called normal;
   - an AI estimate above `plausibleRanges.aiMax` is not read, and is named in `impossibleValues`;
   - an item of these two lists without a range of its own has the `code`, `site` and `flowDirection` that decided it. The
-    viewer checks it with them.
-- A result with an output that the model does not have, or a report to which nothing contributed, is not read.
+    viewer checks it with them. The direction of a flow is read from `flowDirection` and the name only: a word of a flow in
+    the method, mode, phase or view says nothing of the sign.
+- A result with an output that the model does not have (in any of its lists of outputs), or a report to which nothing
+  contributed, is not read, nor one that shows an impossible or uncertain value without naming it. What `reportNotAssessed`
+  lists as flagged is not repeated when the result has no output, or one of another model.
 - A report of 2026-12-25.11 or .12 that shows a value that one of these rules leaves out or does not explain is compared with
   the rules of its time, then made again with those of today and their version, as `stored_report.py` does.
 - An empty conclusion is not a normal exam: "No significant abnormality" is shown only when every output and row was

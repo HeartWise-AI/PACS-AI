@@ -122,6 +122,19 @@ function qualifiersOf(row: Rec): string {
   return (at < 0 ? label : label.slice(at + name.length)).replace(/^\s*\(|\)$/g, '');
 }
 
+/**
+ * The direction of the flow that a label says, for the sign of the value (`_earlier_entry` in stored_report.py): the
+ * shortest text with a direction, else the shortest one that speaks of a flow.
+ */
+function directionOf(row: Rec): string | undefined {
+  const words = qualifiersOf(row)
+    .split(', ')
+    .filter(text => /flow|regurg|antegrad|retrograd/i.test(text));
+  const directions = words.filter(text => /regurg|antegrad|retrograd/i.test(text));
+  const length = (text: string) => text.split(/\s+/).length;
+  return (directions.length ? directions : words).sort((a, b) => length(a) - length(b))[0];
+}
+
 /** The measured rows of a stored report, with the flow and the phase that the rules look at. */
 function storedRows(sections: Rec[]): Rec[] {
   return sections
@@ -273,7 +286,9 @@ function readStoredRows(stored: Rec, cfg: EchoReportConfig) {
     return values.length > 0 && values.every(v => gradeValue(rule, v, sex, spec.digits) > 0);
   });
   const isUntrue =
-    plain.some(row => isShownImpossible(row, cfg) || isUncertain(row, cfg)) ||
+    plain
+      .map(row => ({ ...row, flowDirection: directionOf(row) }))
+      .some(row => isShownImpossible(row, cfg) || isUncertain(row, cfg)) ||
     Object.entries<Rec>(cfg.plausibleRanges.quantities)
       .filter(([quantity]) => cfg.summarySources[quantity] || cfg.metrics[quantity])
       .some(([quantity, { en, fr }]) =>

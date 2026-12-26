@@ -1,4 +1,4 @@
-// The results that the Python engine stores for 980 invented exams, and what it draws today for 840 of its previous
+// The results that the Python engine stores for 1000 invented exams, and what it draws today for 860 of its previous
 // version (__fixtures__/engineResults.py makes both files; no patient data). The viewer has to assemble the same reports.
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -10,7 +10,7 @@ import {
   conclusionLines,
   type EchoStructuredReport,
 } from './echoReport';
-import type { Family } from './readResult';
+import { hasForeignOutputs, isImpossible, unnamedValue, type Family } from './readResult';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- stored JSON
 type Json = Record<string, any>;
@@ -144,6 +144,74 @@ describe('a stored report that the engine refuses', () => {
     }
   });
 
+  test.each([
+    ['EchoAlign', 'keyHeads', (part: Json) => ({ ...part, CAD: { type: 'classification' } })],
+    ['EchoAlign', 'keyHeads', () => ['x']],
+    ['EchoAlign', 'allHeads', () => 'x'],
+    ['PanEcho', 'binaryProbabilities', (part: Json) => ({ ...part, CAD: 0.99 })],
+    ['PanEcho', 'binaryProbabilities', () => ['CAD']],
+    ['PanEcho', 'predictions', () => 123],
+  ] as [Family, string, (part: Json) => unknown][])(
+    '%s: %s with an output of another model, or that is no list of outputs',
+    (model, part, change) => {
+      const [item] = withReport.filter(c => c.model === model && reportOf(c).noAbnormality);
+      const { result } = changedReport(item, (_report, copy) => {
+        const holder = part.endsWith('Heads') ? copy.predictions : copy;
+        holder[part] = change(holder[part]);
+      });
+      expect(hasForeignOutputs(model, result, ECHO_REPORT_CONFIG)).toBe(true);
+      expect(hasForeignOutputs(model, item.result, ECHO_REPORT_CONFIG)).toBe(false);
+      expectNotAssessed({ ...item, result });
+    }
+  );
+
+  test.each([
+    { site: 'Unspecified' },
+    { site: 'Patient' },
+    { site: null },
+    { site: 123 },
+    { site: '' },
+    { code: 7 },
+    { code: '' },
+    { flowDirection: ['x'] },
+    { site: undefined },
+  ])('an impossible value that no report names: %j', change => {
+    const [item] = beside('present by unit, zero');
+    const { impossibleValues } = reportOf(item);
+    expect(isImpossible(impossibleValues[0], ECHO_REPORT_CONFIG)).toBe(true);
+    const changed = JSON.parse(JSON.stringify({ ...impossibleValues[0], ...change }));
+    // Refused for the value itself, before the report is compared.
+    expect(isImpossible(changed, ECHO_REPORT_CONFIG)).toBe(false);
+    expectNotAssessed(changedReport(item, report => (report.impossibleValues = [changed])));
+  });
+
+  test('a shown value that neither list names', () => {
+    for (const name of ['unknown, negative', 'word of a flow 0', 'word of a flow 1']) {
+      const [item] = withReport.filter(c => c.name === name || c.name === `measured, ${name}`);
+      const report = reportOf(item);
+      expect(unnamedValue(report, ECHO_REPORT_CONFIG)).toBe(false);
+      const { uncertainValues, ...silent } = report;
+      expect(uncertainValues).toHaveLength(1);
+      expect(unnamedValue(silent, ECHO_REPORT_CONFIG)).toBe(true);
+    }
+  });
+
+  test('EchoAlign without an output and without a reason: nothing is listed as flagged', () => {
+    const line = {
+      en: 'Left ventricle — Mild LV dilation',
+      fr: 'Ventricule gauche — Dilatation VG légère',
+    };
+    for (const more of [{}, { skipReason: 'BOGUS' }]) {
+      const result = {
+        predictions: { summary: {}, keyHeads: {}, allHeads: {}, ...more },
+        structuredReport: null,
+        reportNotAssessed: { text: strings.notAssessed, aiFlagged: [line], complete: true },
+      };
+      const { notAssessed } = shownOf({ name: 'x', model: 'EchoAlign', result });
+      expect(notAssessed).toEqual({ text: strings.notAssessed, aiFlagged: [], complete: false });
+    }
+  });
+
   test('an impossible value without the code or the flow that decided it', () => {
     const cases: [string, string][] = [
       ['absent by unit, negative', ''],
@@ -192,6 +260,36 @@ test('an AI ejection fraction above 72 % always has the last item', () => {
   for (const item of above) {
     expect(shownOf(item).conclusion.at(-1).concept).toBe(NOT_LISTED);
   }
+});
+
+test('a word of a flow in the method, the mode, the view or the phase says nothing of the sign', () => {
+  const site = ['Aortic Valve', 'Left Ventricle', 'Left Ventricle', 'Left Ventricle'];
+  const more = [
+    { method: 'Antegrade Doppler' },
+    { method: 'Retrograde Doppler' },
+    { mode: 'Regurgitant PISA' },
+    { view: 'Antegrade view' },
+  ];
+  more.forEach((source, at) => {
+    const [unit, measurement] = at ? ['cm', 'Other'] : ['ml/s', 'Volume Flow'];
+    const entry = { site: site[at], measurement, value: 0, unit, ...source };
+    const measured = {
+      schema: 'echo-sr-measurements/1',
+      measurements: [entry],
+      summary: {},
+      asGrading: null,
+    };
+    for (const model of ['PanEcho', 'EchoAlign'] as Family[]) {
+      const { result } = withReport.find(
+        c => c.model === model && reportOf(c).noAbnormality && !reportOf(c).hasMeasured
+      )!;
+      const report = JSON.parse(JSON.stringify(buildCurrentReport(model, result, measured, null)));
+      expect(report.uncertainValues).toHaveLength(1);
+      expect(report.impossibleValues).toBeUndefined();
+      expect(report.noAbnormality).toBe(false);
+      expect(reassures(report)).toBe(false);
+    }
+  });
 });
 
 describe('the reports of thresholds 2026-12-25.12', () => {

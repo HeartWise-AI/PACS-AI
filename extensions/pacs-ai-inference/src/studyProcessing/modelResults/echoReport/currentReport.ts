@@ -10,6 +10,7 @@
 import {
   ECHO_REPORT_CONFIG,
   ECHO_REPORT_SCHEMA,
+  MODEL_ECHOALIGN,
   MODEL_PANECHO,
   ROW_SOURCE,
   aiFindings,
@@ -42,7 +43,9 @@ import {
   reassures as reassuresWith,
   gradeStenosis,
   hasForeignOutputs,
+  hasNoHeads,
   uncertainValues,
+  unnamedValue,
   withoutImpossible,
   type Family,
   type ImpossibleValue,
@@ -239,12 +242,13 @@ function readStoredReport(family: Family, result: Rec): ReadReport {
   const { measured: fromMeasured, ai } = report.conclusionSources;
   need(report.aiSkipped || fromMeasured || ai, 'a report of nothing');
   need(!reassures({ ...report, noAbnormalityText: null }), 'words of a normal exam elsewhere');
-  return points
-    ? { report, reading }
-    : (withTodaysRules(family, result, version, findings, { report, reading }) ?? {
-        report,
-        reading,
-      });
+  const read = { report, reading };
+  const shown = points ? read : withTodaysRules(family, result, version, findings, read);
+  need(
+    !shown || !unnamedValue(shown.report as unknown as Rec, CONFIG),
+    'a shown value that is neither possible nor named'
+  );
+  return shown ?? read;
 }
 
 /** The measured values that a stored report left out, when no patient can have the numbers stored for them. */
@@ -322,7 +326,11 @@ const emptyReport = (family: Family): EchoStructuredReport => ({
 /** "Not assessed", with what the AI flagged: as the model listed it, else read from its outputs. */
 function notAssessed(family: Family, result: Rec): EchoStructuredReport {
   const failed = isRecord(result.reportNotAssessed) ? result.reportNotAssessed : null;
-  const listed = Array.isArray(failed?.aiFlagged) ? failed.aiFlagged : null;
+  // What it lists cannot be of a result without outputs, or with those of another model.
+  const isRefused =
+    hasForeignOutputs(family, result, CONFIG) ||
+    (family === MODEL_ECHOALIGN && hasNoHeads(result, CONFIG));
+  const listed = !isRefused && Array.isArray(failed?.aiFlagged) ? failed.aiFlagged : null;
   const own = buildConclusion([], aiFindings(family, result, null, CONFIG), CONFIG).items.map(
     item => item.line
   );

@@ -704,19 +704,32 @@ function readEchoAlign(result: Rec, reader: Reader): Rec {
 
 /** Whether a stored result has an output that this model does not have (`foreign_outputs`). */
 export function hasForeignOutputs(family: Family, result: Rec, cfg: EchoReportConfig): boolean {
-  const predictions = isRecord(result.predictions) ? result.predictions : {};
+  const { predictions } = result;
+  let parts: unknown[];
+  let known: Set<unknown>;
   if (family === MODEL_ECHOALIGN) {
-    const { allHeads, keyHeads } = predictions;
-    const heads = isRecord(allHeads) && Object.keys(allHeads).length ? allHeads : keyHeads;
-    const known = new Set([...headSpecs(cfg).map(({ key }) => key), ...NOT_USED]);
-    return isRecord(heads) && Object.keys(heads).some(key => !known.has(key));
+    parts = isRecord(predictions) ? [predictions.allHeads, predictions.keyHeads] : [predictions];
+    known = new Set([...headSpecs(cfg).map(({ key }) => key), ...NOT_USED]);
+  } else {
+    parts = [predictions, result.binaryProbabilities, readLabels(result.diagnosis)];
+    known = new Set([
+      ...[...cfg.aiRules[family], ...cfg.aiDisplay[family]].map(({ key }: Rec) => key),
+      ...Object.keys(cfg.plausibleRanges.ai[family]),
+    ]);
   }
-  const known = new Set([
-    ...[...cfg.aiRules[family], ...cfg.aiDisplay[family]].map(({ key }: Rec) => key),
-    ...Object.keys(cfg.plausibleRanges.ai[family]),
-  ]);
-  return [...Object.keys(predictions), ...Object.keys(readLabels(result.diagnosis) ?? {})].some(
-    key => !known.has(key)
+  // A part that is no list of outputs says nothing that can be checked.
+  return parts.some(
+    part => !isAbsent(part) && !(isRecord(part) && Object.keys(part).every(key => known.has(key)))
+  );
+}
+
+/** Whether EchoAlign stored neither an output nor a known reason for which it did not run. */
+export function hasNoHeads(result: Rec, cfg: EchoReportConfig): boolean {
+  const predictions = isRecord(result.predictions) ? result.predictions : {};
+  return (
+    isEmpty(predictions.allHeads) &&
+    isEmpty(predictions.keyHeads) &&
+    !readSkip(MODEL_ECHOALIGN, result, cfg).skip
   );
 }
 
@@ -972,8 +985,8 @@ function verdictOf(entry: Rec, cfg: EchoReportConfig): 'impossible' | 'uncertain
   if (kind === 'absent') {
     return null;
   }
-  // The rows up to 0.1.12 have the direction of the flow in their label only.
-  const flow = ['flowDirection', 'label', 'measurement'].map(key => folded(entry, key)).join(' ');
+  // Not the label: it has the method and the view too, and a measurement of the SR has none.
+  const flow = ['flowDirection', 'measurement'].map(key => folded(entry, key)).join(' ');
   if (!hasUnit(sign.alwaysPresent, unit)) {
     const canBeAbsent =
       !hasUnit(sign.onlyRegurgitant, unit) &&
@@ -1047,6 +1060,24 @@ export const uncertainValues = (rows: Rows, cfg: EchoReportConfig): ImpossibleVa
     .flatMap(({ id }) => (rows[id] ?? []) as unknown as Rec[])
     .filter(row => !row.derived && isUncertain(row, cfg))
     .map(row => namedRow(row, cfg));
+
+/** Whether a report shows a value that is impossible or uncertain and that neither of its lists names. */
+export function unnamedValue(report: Rec, cfg: EchoReportConfig): boolean {
+  const { impossibleValues = [], uncertainValues: uncertain = [] } = report as Record<
+    string,
+    ImpossibleValue[]
+  >;
+  const named = [...impossibleValues, ...uncertain];
+  return (report.sections as { measured: unknown[] }[])
+    .flatMap(({ measured }) => measured as Rec[])
+    .some(
+      row =>
+        !row.derived &&
+        verdictOf(row, cfg) !== null &&
+        !isGradedRow(row, cfg) &&
+        !named.some(item => isSame(item, namedRow(row, cfg)))
+    );
+}
 
 /** The rows without the values that no patient can have, and these values (`without_impossible`). */
 export function withoutImpossible(rows: Rows, cfg: EchoReportConfig) {
@@ -1361,7 +1392,21 @@ export function isImpossible(item: unknown, cfg: EchoReportConfig): boolean {
   }
   const { quantity, value } = item;
   if (quantity === null) {
-    return cannotBeTrue({ ...item, measurement: item.name.en }, cfg);
+    const source = VALUE_SOURCE.filter(key => has(item, key));
+    const entry: Rec = {
+      measurement: item.name.en,
+      value,
+      unit: item.unit,
+      ...Object.fromEntries(source.map(key => [key, item[key]])),
+    };
+    const { sign } = cfg.plausibleRanges;
+    // Until 2026-12-25.12 the site was not stored.
+    const hasSite = !!sign && !('canBeNegative' in sign);
+    return (
+      source.every(key => isText(item[key])) &&
+      cannotBeTrue(entry, cfg) &&
+      (!hasSite || !!routeSrMeasurement(entry, cfg) || isGradedRow(entry, cfg))
+    );
   }
   return (
     isText(quantity) &&

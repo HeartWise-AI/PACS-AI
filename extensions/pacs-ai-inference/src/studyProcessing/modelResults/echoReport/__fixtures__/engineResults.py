@@ -166,6 +166,10 @@ while len(F)<n:
     elif q<.35: sr=NR
     else: sr=sr_with(*rnd.sample(list(SIGN.values()),rnd.choice([0,0,1,1,2,4])),**rnd.choice(MEASURED))
     F[f'random {i}']=store(rand(),sr,sex)
+# A word of a flow that is not the direction of one: it says nothing of the sign.
+for i,x in enumerate([e(AV,'Volume Flow',0.,'ml/s','33878-0',method='Antegrade Doppler'),*(e(LV,'Other',0.,'cm',**more) for more in(
+        {'mode':'Regurgitant PISA'},{'method':'Antegrade'},{'view':'Antegrade view'},{'cardiacPhase':'Retrograde phase'}))]):
+    F[f'word of a flow {i}']=store({},sr_with(x),'male'); F[f'word of a flow {i} beside a finding']=store({},sr_with(x,lvef=32.),'female')
 cases=json.loads(json.dumps([{'name':k,'model':name,'result':v} for k,v in F.items()]))
 json.dump(cases,open(out,'w'),ensure_ascii=False)
 R=[c['result'].get('structuredReport') for c in cases]; Q=[r for r in R if r]
