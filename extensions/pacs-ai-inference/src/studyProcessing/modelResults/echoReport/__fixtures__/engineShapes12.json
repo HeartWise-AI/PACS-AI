@@ -2989,7 +2989,7 @@
         },
         "aortic_root_dimension": {
           "type": "regression",
-          "value": 20.0,
+          "value": 3.4,
           "unit": "cm"
         },
         "lavi": {
@@ -3663,10 +3663,10 @@
                 "en": "Aortic root diameter",
                 "fr": "Diamètre de la racine aortique"
               },
-              "value": 20.0,
+              "value": 3.4,
               "unit": "cm",
               "band": null,
-              "display": "20.0 cm",
+              "display": "3.4 cm",
               "flagged": false,
               "detail": {
                 "en": "this output stays in a narrow range across exams; do not read it as a measurement",
@@ -4164,7 +4164,7 @@
         },
         "aortic_root_dimension": {
           "type": "regression",
-          "value": 20.0,
+          "value": 3.4,
           "unit": "cm"
         },
         "lavi": {
@@ -4838,10 +4838,10 @@
                 "en": "Aortic root diameter",
                 "fr": "Diamètre de la racine aortique"
               },
-              "value": 20.0,
+              "value": 3.4,
               "unit": "cm",
               "band": null,
-              "display": "20.0 cm",
+              "display": "3.4 cm",
               "flagged": false,
               "detail": {
                 "en": "this output stays in a narrow range across exams; do not read it as a measurement",
@@ -5339,7 +5339,7 @@
         },
         "aortic_root_dimension": {
           "type": "regression",
-          "value": 20.0,
+          "value": 3.4,
           "unit": "cm"
         },
         "lavi": {
@@ -6013,10 +6013,10 @@
                 "en": "Aortic root diameter",
                 "fr": "Diamètre de la racine aortique"
               },
-              "value": 20.0,
+              "value": 3.4,
               "unit": "cm",
               "band": null,
-              "display": "20.0 cm",
+              "display": "3.4 cm",
               "flagged": false,
               "detail": {
                 "en": "this output stays in a narrow range across exams; do not read it as a measurement",

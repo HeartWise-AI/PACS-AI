@@ -1,4 +1,5 @@
 import type { QuestionAnswer } from './utils/questionCard';
+import type { ViewportGrid } from './utils/getOpenStudyContext';
 
 // Interface to track series information
 export interface SeriesInfo {
@@ -115,6 +116,8 @@ export interface InitialSeriesSelection {
 
 export interface ChatBoxProps {
   servicesManager: any;
+  /** The viewport grid on screen, which the grid service has a moment later. */
+  getViewportGrid?: () => ViewportGrid;
   isOpen: boolean;
   onClose: () => void;
   messages: Message[];

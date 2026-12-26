@@ -38,12 +38,17 @@ function viewportEntries(viewports: unknown): any[] {
   return [];
 }
 
-function activeViewportDisplaySet(services: any): AnyDisplaySet | null {
-  const { viewportGridService, displaySetService } = services;
-  if (!viewportGridService?.getState || !hasDisplaySetLookup(displaySetService)) {
+/** The viewports of the grid, as `useViewportGrid` or the grid service has them. */
+export interface ViewportGrid {
+  activeViewportId?: string | null;
+  viewports?: unknown;
+}
+
+function activeViewportDisplaySet(services: any, state: ViewportGrid): AnyDisplaySet | null {
+  const { displaySetService } = services;
+  if (!hasDisplaySetLookup(displaySetService)) {
     return null;
   }
-  const state = viewportGridService.getState() || {};
   const viewports = state.viewports;
   const active =
     (viewports instanceof Map ? viewports.get(state.activeViewportId) : undefined) ||
@@ -61,15 +66,20 @@ function activeViewportDisplaySet(services: any): AnyDisplaySet | null {
 /**
  * Resolve the open study from OHIF services: the active viewport's study, or
  * else the first loaded display set's study. Returns null when nothing is open.
+ * `grid`: the grid on screen, when the caller has it. The service has it a moment later.
  */
-export function getOpenStudyContext(servicesManager: any): OpenStudyContext | null {
+export function getOpenStudyContext(
+  servicesManager: any,
+  grid?: ViewportGrid | null
+): OpenStudyContext | null {
   const services = servicesManager?.services;
   if (!services?.displaySetService) {
     return null;
   }
   const allDisplaySets = getActiveDisplaySets<AnyDisplaySet>(services.displaySetService);
   const anchor =
-    activeViewportDisplaySet(services) ||
+    (grid && activeViewportDisplaySet(services, grid)) ||
+    activeViewportDisplaySet(services, services.viewportGridService?.getState?.() || {}) ||
     allDisplaySets.find(displaySet => displaySet?.StudyInstanceUID) ||
     null;
   const studyInstanceUID = anchor?.StudyInstanceUID;

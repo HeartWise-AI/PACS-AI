@@ -1,9 +1,10 @@
-// The report of what was read (`assemble` in echo_report.py, thresholds 2026-12-25.11): the same rows, highlights, notes,
+// The report of what was read (`assemble` in echo_report.py): the same rows, highlights, notes,
 // conclusion and sentence as the engine writes.
 import {
   ECHO_REPORT_SCHEMA,
   MODEL_ECHOALIGN,
   MODEL_PANECHO,
+  NOT_LISTED,
   aiFindings,
   aiRows,
   asScreening,
@@ -12,17 +13,27 @@ import {
   measuredRows,
   noAbnormalityText,
   roundPy,
+  type AiFinding,
   type AiRow,
   type AiSkip,
   type AsScreening,
   type Bilingual,
+  type ConclusionItem,
   type EchoReportConfig,
   type EchoStructuredReport,
   type HighlightFinding,
   type MeasuredFinding,
+  type MeasuredRow,
   type ReportSection,
+  type SectionNote,
 } from './echoReport';
-import { classOfNumber, impossibleText, type Family, type ImpossibleValue } from './readResult';
+import {
+  classOfNumber,
+  namedValues,
+  uncertainValues,
+  type Family,
+  type ImpossibleValue,
+} from './readResult';
 
 type Rec = Record<string, unknown>;
 
@@ -45,7 +56,7 @@ interface Highlight {
 const isNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 
-const joined = (texts: Bilingual[]): Bilingual => ({
+export const joined = (texts: Bilingual[]): Bilingual => ({
   en: texts.map(text => text.en).join('; '),
   fr: texts.map(text => text.fr).join(' ; '),
 });
@@ -240,7 +251,125 @@ export function isAbnormal(section: ReportSection, cfg: EchoReportConfig): boole
   );
 }
 
-export type AssembledReport = EchoStructuredReport & { impossibleValues?: ImpossibleValue[] };
+type Grade = [asRow: number, asLine: number];
+
+/** What the conclusion was made of, to compare it with what the sections highlight. */
+interface Concluded {
+  conclusion: ConclusionItem[];
+  notes: SectionNote[];
+  graded: MeasuredFinding[];
+  evaluated: AiFinding[];
+  highlights: Map<string, Highlight>;
+  screening: AsScreening | null;
+}
+
+/**
+ * Whether a highlighted row or a note of a section is not represented by a line of the conclusion (`not_listed`, with
+ * `conclusionGrades`). A line, of the AI or measured, represents a row of the same abnormality whose grade is not worse.
+ * A row is not represented when the measured value of its own quantity is normal, whatever another line says.
+ */
+function isNotListed(
+  { conclusion, notes, graded, evaluated, highlights, screening }: Concluded,
+  family: Family | null,
+  result: Rec,
+  cfg: EchoReportConfig
+): boolean {
+  if (notes.length) {
+    return true;
+  }
+  if (!family) {
+    return false;
+  }
+  const grades = cfg.conclusionGrades;
+  const ruleOf = (id: unknown) => (cfg.measuredRules as Rec[]).find(rule => rule.id === id) as Rec;
+  const ofMeasured = (id: string, level: number): Grade => {
+    const grade = level ? grades.measured[id][level - 1] : 0;
+    return [grade, grade];
+  };
+  const ofFinding = (finding: AiFinding): Grade => {
+    if (finding.kind === 'regression') {
+      const own = (cfg.aiRules[family] as Rec[]).find(rule => rule.key === finding.key) as Rec;
+      const rule = ruleOf(own.rule);
+      const { en, fr } = finding.text as Bilingual;
+      const at = (rule.labels as Bilingual[]).findIndex(l => l.en === en && l.fr === fr);
+      return ofMeasured(rule.id as string, at + 1);
+    }
+    return finding.also
+      ? [2, 3]
+      : (grades.ai[family][finding.key]?.[finding.called ?? ''] ?? [1, 1]);
+  };
+  // The worst grade that the line of an abnormality names.
+  const lines: Record<string, number> = {};
+  for (const { source, concept } of conclusion) {
+    const isOwn = (f: { positive: boolean; concept: string }) =>
+      f.positive && f.concept === concept;
+    let [name, grade] = ['', 0];
+    if (source === 'measured') {
+      const top = graded.filter(isOwn).reduce((best, f) => (f.level > best.level ? f : best));
+      [name, grade] = [top.ruleId, ofMeasured(top.ruleId, top.level)[1]];
+    } else {
+      const top = evaluated.find(isOwn) as AiFinding;
+      [name, grade] = [top.key, ofFinding(top)[1]];
+    }
+    lines[grades.abnormality[name] ?? concept] = grade;
+  }
+  const normal = graded.filter(f => !f.positive).map(f => ruleOf(f.ruleId).metric);
+  const quantities = cfg.plausibleRanges.ai[family] as Record<string, string>;
+  const isListed = (key: string, abnormality: string, grade: number): boolean =>
+    !normal.includes(quantities[key]) &&
+    grade <= (lines[grades.abnormality[key] ?? abnormality] ?? 0);
+
+  if (evaluated.some(f => f.positive && !isListed(f.key, f.concept, ofFinding(f)[0]))) {
+    return true;
+  }
+  const predictions = (result.predictions ?? {}) as Rec;
+  for (const [key, { isFlagged, finding }] of highlights) {
+    if (!isFlagged) {
+      continue;
+    }
+    let grade = finding?.also ? 2 : 1;
+    if (key in cfg.numberTexts) {
+      const called = classOfNumber(predictions[key] as number, cfg.numberTexts[key]);
+      grade = grades.words[called?.word ?? ''] ?? 1;
+    }
+    if (!isListed(key, finding?.concept ?? '', grade)) {
+      return true;
+    }
+  }
+  if (screening?.flagged) {
+    // The grade of EchoAlign, or a high probability of PanEcho without a label.
+    const [grade] = grades.ai[family].aortic_stenosis_grade?.[screening.grade ?? ''] ?? [2, 2];
+    return !isListed('', 'as', grade);
+  }
+  return false;
+}
+
+/** The last item of a conclusion that does not name every highlighted row. */
+function notListedItem(cfg: EchoReportConfig): ConclusionItem {
+  const text = cfg.strings.abnormalNotRetained as Bilingual;
+  const place = (cfg.structures as (Bilingual & { id: string })[]).find(({ id }) => id === 'other');
+  return {
+    structure: 'other',
+    concept: NOT_LISTED,
+    source: 'ai',
+    text: { ...text },
+    probability: null,
+    structureLabel: { en: place?.en ?? '', fr: place?.fr ?? '' },
+    line: { ...text },
+  };
+}
+
+export type AssembledReport = EchoStructuredReport & {
+  impossibleValues?: ImpossibleValue[];
+  uncertainValues?: ImpossibleValue[];
+};
+
+export interface AssembleOptions {
+  /** With the item `NOT_LISTED` and `uncertainValues`, which a report before thresholds 2026-12-25.13 does not have. */
+  points?: boolean;
+  /** The measured rows, when they are not those of `reading.measured`. */
+  rows?: Record<string, MeasuredRow[]>;
+}
 
 /** `family`: null for the measured values alone. `graded`: the findings of `reading.measured`. */
 export function assemble(
@@ -248,20 +377,20 @@ export function assemble(
   reading: Reading,
   graded: MeasuredFinding[],
   sex: 'male' | 'female' | null,
-  cfg: EchoReportConfig
+  cfg: EchoReportConfig,
+  { points = true, rows = measuredRows(reading.measured, cfg, true) }: AssembleOptions = {}
 ): AssembledReport {
   const { result, skip, impossible } = reading;
   const strings = cfg.strings as Record<string, Bilingual>;
   const evaluated = family ? aiFindings(family, result, sex, cfg) : [];
   const highlights = family ? highlightsOf(family, result, cfg) : new Map<string, Highlight>();
-  const { items: conclusion, notes } = buildConclusion(
+  const { items, notes } = buildConclusion(
     graded,
     evaluated,
     cfg,
     [...highlights.values()].flatMap(({ finding }) => finding ?? [])
   );
   const positive = evaluated.filter(finding => finding.positive).map(finding => finding.key);
-  const rows = measuredRows(reading.measured, cfg, true);
   const outputs = family ? aiRows(family, result, cfg) : [];
   const screening = family ? screeningOf(family, result, cfg) : null;
   const vmax = highlights.get(VMAX_HEAD);
@@ -318,8 +447,15 @@ export function assemble(
     missing.push(strings.aiNotRead);
   }
   if (impossible.length) {
-    missing.push(impossibleText(impossible, cfg));
+    missing.push(namedValues('impossible', impossible, cfg));
   }
+  const uncertain = points ? uncertainValues(rows, cfg) : [];
+  if (uncertain.length) {
+    missing.push(namedValues('uncertain', uncertain, cfg));
+  }
+  const concluded = { conclusion: items, notes, graded, evaluated, highlights, screening };
+  const hasPointer = points && items.length > 0 && isNotListed(concluded, family, result, cfg);
+  const conclusion = hasPointer ? [...items, notListedItem(cfg)] : items;
   const isShownAbnormal = sections.some(section => isAbnormal(section, cfg));
   const hasSource = sources.measured || sources.ai;
   const silentText = (): Bilingual => {
@@ -351,5 +487,6 @@ export function assemble(
       ? { incompleteText: fill(strings.incomplete, '{reason}', joined(missing)) }
       : {}),
     ...(impossible.length ? { impossibleValues: impossible } : {}),
+    ...(uncertain.length ? { uncertainValues: uncertain } : {}),
   };
 }

@@ -20,6 +20,7 @@
   },
   "peerDependencies": {
     "@ohif/core": "workspace:*",
+    "@ohif/ui-next": "workspace:*",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "react-i18next": "12.3.1"

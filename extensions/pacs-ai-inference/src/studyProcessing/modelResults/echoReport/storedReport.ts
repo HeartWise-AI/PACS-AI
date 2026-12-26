@@ -17,6 +17,7 @@ import {
   measuredFindings,
   measuredMetrics,
   measuredNotRead,
+  measuredRows,
   noAbnormalityText,
   normalizeSex,
   readMeasured,
@@ -32,19 +33,21 @@ import {
   type NotAssessed,
   type ReportSection,
 } from './echoReport';
-import { isAbnormal, isScreeningFlagged } from './assembleReport';
+import { isAbnormal, isScreeningFlagged, joined } from './assembleReport';
 import {
   entriesOf,
-  impossibleText,
   isFindingLine,
   isImpossible,
-  isOutOfScale,
   isRightUnit,
+  isShownImpossible,
+  isUncertain,
+  namedValues,
   readAi,
   readMeasurements,
   readSkip,
   reassures,
   summaryCandidates,
+  uncertainValues,
   type Family,
 } from './readResult';
 
@@ -270,7 +273,7 @@ function readStoredRows(stored: Rec, cfg: EchoReportConfig) {
     return values.length > 0 && values.every(v => gradeValue(rule, v, sex, spec.digits) > 0);
   });
   const isUntrue =
-    plain.some(row => isOutOfScale(row, cfg)) ||
+    plain.some(row => isShownImpossible(row, cfg) || isUncertain(row, cfg)) ||
     Object.entries<Rec>(cfg.plausibleRanges.quantities)
       .filter(([quantity]) => cfg.summarySources[quantity] || cfg.metrics[quantity])
       .some(([quantity, { en, fr }]) =>
@@ -533,13 +536,19 @@ function withStoredReport(
 /** The SR values of the drawer as they are, or without those that contradict themselves or cannot be true. */
 function readableValues(measured: unknown, cfg: EchoReportConfig): unknown {
   const { measured: read, unread, impossible } = readMeasurements(measured, cfg, 'earlier');
-  if (!unread.length && !impossible.length) {
+  // Shown, but nothing says whether a patient can have them: the exam is not normal.
+  const uncertain = uncertainValues(measuredRows(read, cfg, true), cfg);
+  if (!unread.length && !impossible.length && !uncertain.length) {
     return measured;
   }
+  const texts = [
+    ...(impossible.length ? [namedValues('impossible', impossible, cfg)] : []),
+    ...(uncertain.length ? [namedValues('uncertain', uncertain, cfg)] : []),
+  ];
   return {
     ...(read ?? { notRead: true }),
     damaged: unread.length > 0,
-    ...(impossible.length ? { impossibleText: impossibleText(impossible, cfg) } : {}),
+    ...(texts.length ? { impossibleText: joined(texts) } : {}),
   };
 }
 

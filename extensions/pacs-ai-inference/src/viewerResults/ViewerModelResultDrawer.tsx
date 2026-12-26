@@ -789,8 +789,9 @@ export function ViewerModelResultDrawer({
       }}
       data-testid="viewer-model-result-drawer"
     >
-      <header className="flex items-start gap-4 border-b border-white/10 px-5 py-4">
-        <div className="min-w-0 grow">
+      {/* On a narrow screen the rating, and the buttons if they have to, go below the title. */}
+      <header className="flex flex-wrap items-start gap-x-4 gap-y-3 border-b border-white/10 px-5 py-4 sm:flex-nowrap">
+        <div className="min-w-0 grow basis-48">
           <h2
             id="viewer-model-result-title"
             className="text-lg font-bold"
@@ -877,23 +878,25 @@ export function ViewerModelResultDrawer({
           )}
         </div>
         <ViewerModelResultFeedback result={result} />
-        <button
-          type="button"
-          className="rounded-md border border-white/20 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10"
-          onClick={onMinimize}
-          data-testid="viewer-model-result-minimize"
-        >
-          {t('ViewerResultHide', { defaultValue: 'Hide' })}
-        </button>
-        <button
-          ref={closeButtonRef}
-          type="button"
-          className="rounded-md border border-white/20 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10"
-          onClick={onClose}
-          data-testid="viewer-model-result-close"
-        >
-          {t('ViewerResultClose', { defaultValue: 'Close' })}
-        </button>
+        <div className="ml-auto flex shrink-0 gap-2">
+          <button
+            type="button"
+            className="rounded-md border border-white/20 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10"
+            onClick={onMinimize}
+            data-testid="viewer-model-result-minimize"
+          >
+            {t('ViewerResultHide', { defaultValue: 'Hide' })}
+          </button>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="rounded-md border border-white/20 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10"
+            onClick={onClose}
+            data-testid="viewer-model-result-close"
+          >
+            {t('ViewerResultClose', { defaultValue: 'Close' })}
+          </button>
+        </div>
       </header>
 
       {runs.length > 1 && (

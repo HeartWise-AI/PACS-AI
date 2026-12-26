@@ -18,6 +18,7 @@ import {
   gradedBySex,
   measuredFindings,
   measuredMetrics,
+  measuredRows,
   normalizeSex,
   readMeasured,
   sexCutOffsText,
@@ -30,6 +31,8 @@ import {
 } from './echoReport';
 import { assemble, fill, type AssembledReport, type Reading } from './assembleReport';
 import {
+  beforeConfig,
+  impossibleValue,
   isFindingLine,
   isImpossible,
   isSame,
@@ -38,16 +41,14 @@ import {
   readSkip,
   reassures as reassuresWith,
   gradeStenosis,
+  uncertainValues,
+  withoutImpossible,
   type Family,
   type ImpossibleValue,
 } from './readResult';
 
 type Rec = Record<string, unknown>;
 
-/** The thresholds files whose reports this reader knows. */
-export const READABLE_THRESHOLDS = ['2026-12-25.11', '2026-12-25.12'];
-// The engine did not look at the sign of a measurement that is only shown.
-const WITHOUT_SIGN = '2026-12-25.11';
 const LAST_EARLIER_THRESHOLDS = '2026-12-25.1';
 const FIRST_VERSION: Record<Family, number[]> = { PanEcho: [1, 3, 3], EchoAlign: [0, 1, 13] };
 
@@ -56,6 +57,21 @@ const CONFIG: EchoReportConfig = {
   ...ECHO_REPORT_CONFIG,
   valueColon: ECHO_REPORT_CONFIG.strings.valueColon,
 };
+const BEFORE = beforeConfig(CONFIG);
+// The engine did not look at the sign of a measurement that is only shown.
+const WITHOUT_SIGN = '2026-12-25.11';
+/**
+ * The thresholds files whose reports this reader knows, each with the ranges that its reports were made with. For a new
+ * version whose rules are the same, copy its file and add the one it replaces here.
+ */
+const CONFIG_OF: Record<string, EchoReportConfig> = {
+  [WITHOUT_SIGN]: { ...BEFORE, plausibleRanges: { ...BEFORE.plausibleRanges, sign: undefined } },
+  '2026-12-25.12': BEFORE,
+  '2026-12-25.13': CONFIG,
+};
+export const READABLE_THRESHOLDS = Object.keys(CONFIG_OF);
+// Only these have the item `NOT_LISTED` and `uncertainValues`.
+const isWithPointer = (version: string): boolean => CONFIG_OF[version] === CONFIG;
 const STRINGS = CONFIG.strings as Record<string, Bilingual>;
 
 const NOT_RUN: Bilingual = {
@@ -139,7 +155,7 @@ const lostMeasured = (stored: Rec): string[] => {
 };
 
 /** The measurements of the stored rows, which have the source of each since thresholds 2026-12-25.11. */
-function storedMeasurements(stored: Rec): Rec | null {
+function storedMeasurements(stored: Rec, cfg: EchoReportConfig): Rec | null {
   need(Array.isArray(stored.sections), 'the sections');
   const rows = stored.sections.flatMap(section => {
     need(isRecord(section) && Array.isArray(section.measured), 'a section');
@@ -176,10 +192,10 @@ function storedMeasurements(stored: Rec): Rec | null {
     const value = isRecord(summary[key]) ? summary[key].value : null;
     return typeof value === 'number' ? value : null;
   });
-  const asGrading = gradeStenosis(vmax, gradient, area, CONFIG);
+  const asGrading = gradeStenosis(vmax, gradient, area, cfg);
   const { measured, unread, impossible } = readMeasurements(
     { schema: 'echo-sr-measurements/1', measurements, summary, asGrading },
-    CONFIG,
+    cfg,
     'stored'
   );
   need(!unread.length && !impossible.length, 'the measured rows');
@@ -197,46 +213,87 @@ function readStoredReport(family: Family, result: Rec): ReadReport {
   need(isRecord(stored) && isAbsent(result.reportNotAssessed), 'the report');
   const version = stored.thresholdsVersion as string;
   need(READABLE_THRESHOLDS.includes(version), 'the thresholds version');
+  const cfg: EchoReportConfig = { ...CONFIG_OF[version], version };
+  const points = isWithPointer(version);
   const sex = normalizeSex(stored.sex);
   need(sex === stored.sex, 'the sex');
-  const measured = storedMeasurements(stored);
-  const listed = Array.isArray(stored.impossibleValues) ? stored.impossibleValues : [];
-  // Those of the model are read from its outputs again.
-  const leftOut = listed.filter(item => isRecord(item) && item.source === 'measured');
-  need(
-    leftOut.every(item => isImpossible(item, CONFIG)),
-    'a value that it calls impossible'
-  );
-  const { result: outputs, skip, unread, impossible } = readAi(family, result, CONFIG, true);
+  const measured = storedMeasurements(stored, cfg);
+  const { result: outputs, skip, unread, impossible } = readAi(family, result, cfg, true);
+  const leftOut = storedImpossible(stored, cfg);
   const reading: Reading = {
     result: outputs,
     skip,
     aiUnread: unread,
     measured,
     measuredUnread: lostMeasured(stored),
-    impossible: [...(leftOut as ImpossibleValue[]), ...impossible],
+    impossible: [...leftOut, ...impossible],
   };
-  const cfg: EchoReportConfig = { ...CONFIG, version };
-  const report = assemble(family, reading, measuredFindings(measured, sex, cfg), sex, cfg);
+  const findings = measuredFindings(measured, sex, cfg);
+  const report = assemble(family, reading, findings, sex, cfg, { points });
   need(
     isSame(JSON.parse(JSON.stringify(report)), stored),
     'a report that differs from its numbers'
   );
   need(!reassures({ ...report, noAbnormalityText: null }), 'words of a normal exam elsewhere');
-  const possible = readMeasurements(measured, CONFIG);
-  if (!possible.impossible.length) {
-    return { report, reading };
+  return points
+    ? { report, reading }
+    : (withTodaysRules(family, result, version, findings, { report, reading }) ?? {
+        report,
+        reading,
+      });
+}
+
+/** The measured values that a stored report left out, when no patient can have the numbers stored for them. */
+function storedImpossible(stored: Rec, cfg: EchoReportConfig): ImpossibleValue[] {
+  const listed = Array.isArray(stored.impossibleValues) ? stored.impossibleValues : [];
+  // Those of the model are read from its outputs again.
+  const measured = listed.filter(item => isRecord(item) && item.source === 'measured') as Rec[];
+  return measured.map(item => {
+    need(isImpossible(item, cfg), 'a value that it calls impossible');
+    const { quantity, value, unit, name } = item as unknown as ImpossibleValue;
+    return impossibleValue('measured', quantity, value, unit, cfg, name.en);
+  });
+}
+
+/**
+ * An earlier report that is right for its time, but shows a value that no patient can have, or does not say that nothing
+ * explains one: made again with the rules of today and their version, as the engine does. Null for any other.
+ */
+function withTodaysRules(
+  family: Family,
+  result: Rec,
+  version: string,
+  findings: ReturnType<typeof measuredFindings>,
+  { report, reading }: ReadReport
+): ReadReport | null {
+  const now = readAi(family, result, CONFIG, true);
+  const { rows, wrong } = withoutImpossible(measuredRows(reading.measured, CONFIG, true), CONFIG);
+  const ofModel = reading.impossible.filter(item => item.source === 'ai');
+  if (
+    !wrong.length &&
+    !uncertainValues(rows, CONFIG).length &&
+    now.impossible.length <= ofModel.length
+  ) {
+    return null;
   }
-  // The first of these files shows -50 cm as any other value, also beside "no abnormality". It is taken out and named here.
-  need(version === WITHOUT_SIGN, 'a row that cannot be true');
+  // The viewer has always named the value alone in a report of the first of these files.
+  const isPartly = wrong.length > 0 && !reading.measuredUnread.length && version !== WITHOUT_SIGN;
   const kept: Reading = {
-    ...reading,
-    measured: possible.measured,
-    measuredUnread: [...reading.measuredUnread, ...possible.unread],
-    impossible: [...(leftOut as ImpossibleValue[]), ...possible.impossible, ...impossible],
+    result: now.result,
+    skip: now.skip,
+    aiUnread: now.unread,
+    measured: reading.measured,
+    measuredUnread: isPartly ? ['measurements'] : reading.measuredUnread,
+    impossible: [
+      ...reading.impossible.filter(item => item.source === 'measured'),
+      ...wrong,
+      ...now.impossible,
+    ],
   };
-  const findings = measuredFindings(kept.measured, sex, cfg);
-  return { report: assemble(family, kept, findings, sex, cfg), reading: kept };
+  return {
+    report: assemble(family, kept, findings, report.sex, CONFIG, { rows }),
+    reading: kept,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -82,8 +82,18 @@ The viewer makes the report again from the model outputs and the stored measured
 are equal: rows, flags, numbers, units, both languages, notes, findings and sentence. If not, or if an output or a row
 cannot be read, the drawer says "Not assessed: this report could not interpret any result" and lists what the AI flagged.
 
-- The thresholds version has to be one of `READABLE_THRESHOLDS` (2026-12-25.11, 2026-12-25.12). Add a version there only after its
-  report was read against these files.
+- The thresholds version has to be one of `READABLE_THRESHOLDS` (2026-12-25.11, .12 and .13), the keys of `CONFIG_OF`: each
+  has the ranges that its reports were made with. Add a version there only after its report was read against these files.
+- To follow a change of the engine: copy its thresholds file, port the change, make `__fixtures__/engineResults1*.json.br`
+  again with `__fixtures__/engineResults.py` (its header says how) and run `engineResults.test.ts`.
+- Since 2026-12-25.13 (PanEcho 1.3.4, EchoAlign 0.1.14):
+  - the last item of a conclusion can be `abnormalNotRetained`: a highlighted row or a note has no line that represents it
+    (`conclusionGrades`). It is shown below the findings as a note, not as one of them;
+  - `uncertainValues`: measured values that are negative or 0 although nothing says whether they can be. They are shown and
+    named ("negative or zero value not verified: ..."), and the exam is not called normal;
+  - an AI estimate above `plausibleRanges.aiMax` is not read, and is named in `impossibleValues`.
+- A report of 2026-12-25.11 or .12 that shows a value that one of these rules leaves out or does not explain is compared with
+  the rules of its time, then made again with those of today and their version, as `stored_report.py` does.
 - An empty conclusion is not a normal exam: "No significant abnormality" is shown only when every output and row was
   read and none is abnormal, highlighted or impossible. The one other case is the sentence of a study that the AI did
   not run on and whose measured values the model graded itself. Else the sentence is "Abnormal AI estimate(s) shown in
@@ -104,7 +114,7 @@ cannot be read, the drawer says "Not assessed: this report could not interpret a
   otherwise."), when only the severity changes, or when the report was graded with the other sex.
 - A measurement that is only shown and has a sign it cannot have (`plausibleRanges.sign`: -50 cm, or 0 for a size) is
   left out and named, and the exam is "Not assessed" or "Incomplete report". The engine does so since thresholds
-  2026-12-25.12; in a report of 2026-12-25.11, which shows it, the viewer does.
+  2026-12-25.12, and since .13 by the code, unit and name of the measurement; in an earlier report the viewer does.
 - A measurement without a Finding Site has the site "Unspecified". The engine does not read an empty one.
 - PanEcho 1.4.0 without a report is the result of the worklist (outputs of 1.0.0) and goes the earlier way.
 
@@ -132,7 +142,7 @@ not know is never repeated.
 
 ## Source of truth
 
-`echoReport/echo_report_thresholds.json` (schema `echo-report-thresholds/1`, version **2026-12-25.12**) is a
+`echoReport/echo_report_thresholds.json` (schema `echo-report-thresholds/1`, version **2026-12-25.13**) is a
 verbatim copy of `pacs-ai-backend/inference-models/PanEcho/data/echo_report_thresholds.json`; the same file is
 used by the PanEcho / EchoAlign HTML reports and CardioAgent's chat summary. `echoReport/echoReport.ts` is a
 port of the rules of `echo_report.py` that all the releases share; `echoReport.parity.test.ts` checks it
