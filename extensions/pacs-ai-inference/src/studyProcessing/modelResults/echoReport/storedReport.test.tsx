@@ -59,6 +59,10 @@ const NOT_ASSESSED = [
   'Not assessed: this report could not interpret any result',
   "Non évalué : ce rapport n'a pu interpréter aucun résultat",
 ];
+const SEE_THE_SECTIONS = [
+  'Abnormal AI estimate(s) shown in the sections but not listed here: see the highlighted lines and any section notes',
+  'Estimation(s) IA anormale(s) présentée(s) dans les sections mais non reprise(s) ici : voir les lignes surlignées et les éventuelles notes des sections',
+];
 const WALL_MOTION = [
   'Left ventricle — Regional wall motion abnormality (AI estimate)',
   'Ventricule gauche — Anomalie de la cinétique segmentaire (estimation IA)',
@@ -183,17 +187,21 @@ describe('results stored by PanEcho 1.3.1 and EchoAlign 0.1.11', () => {
 
   test('a flagged finding that the viewer cannot build itself is listed as the model stored it', () => {
     const name = 'PanEcho 1.3.1: report failed, nothing flagged';
+    const LINE = {
+      en: 'Right ventricle — rv dysfunction',
+      fr: 'Ventricule droit — dysfonction VD',
+    };
     const result = {
       ...stored[name],
       reportNotAssessed: {
         ...stored[name].reportNotAssessed,
-        aiFlagged: [{ en: 'rv systolic dysfunction', fr: 'dysfonction VD' }, { en: 1 }, null],
+        aiFlagged: [LINE, { en: 1 }, null],
         complete: false,
       },
     };
     expect(lines(name, null, result)).toEqual([
-      [NOT_ASSESSED[0], 'rv systolic dysfunction'],
-      [NOT_ASSESSED[1], 'dysfonction VD'],
+      [NOT_ASSESSED[0], LINE.en],
+      [NOT_ASSESSED[1], LINE.fr],
     ]);
     const incomplete = '[data-testid="echo-report-ai-flagged-incomplete"]';
     expect(show(name, result, null, 'en-US').querySelector(incomplete)?.textContent).toBe(
@@ -524,7 +532,8 @@ describe.each([false, true])('stored findings, with rewordEarlierResults: %s', r
 
   test('a normal measured value still outranks the AI finding, which stays in a note', () => {
     const name = 'EchoAlign 0.1.10: AI finding, no measurement';
-    expect(lines(name, tapse(2.2))).toEqual(oneLine(BOTH));
+    // As the engine does since thresholds 2026-12-25.3: the exam has an abnormal result, so it is not "normal".
+    expect(lines(name, tapse(2.2))).toEqual(oneLine(SEE_THE_SECTIONS));
     const notes = show(name, stored[name], tapse(2.2), 'en-US').querySelectorAll(
       '[data-testid="echo-report-discordance"]'
     );
@@ -565,7 +574,7 @@ describe('a normal measured value and a stored AI finding that the current rules
 
   test('the measured value outranks the finding, which goes to a note', () => {
     expect(lines(name, null, withItem(item))).toEqual(oneLine(RV_DYSFUNCTION));
-    expect(lines(name, tapse(2.2), withItem(item))).toEqual(oneLine(BOTH));
+    expect(lines(name, tapse(2.2), withItem(item))).toEqual(oneLine(SEE_THE_SECTIONS));
     const note = '[data-testid="echo-report-discordance"]';
     const found = show(name, withItem(item), tapse(2.2), 'fr').querySelectorAll(note);
     expect(Array.from(found).map(element => element.textContent)).toEqual([
@@ -649,6 +658,7 @@ describe('the sex of the patient, unknown to the drawer', () => {
         site: 'Left Ventricle',
         measurement: 'Left Ventricle Internal End Diastolic Dimension',
         value: 5.5,
+        unit: 'cm',
       },
       { label: 'LVEDV index (computed from the SR volume and BSA)', value: 65, derived: true },
     ]) {
@@ -697,9 +707,9 @@ describe('earlier results with echoReport.rewordEarlierResults on', () => {
     ]);
   });
 
-  const TV = { site: 'Tricuspid Valve', measurement: 'Peak Gradient' };
-  const RV = { site: 'Right Ventricle', measurement: 'Peak Tissue Velocity' };
-  const LVOT = { site: 'Left Ventricle Outflow Tract', measurement: 'Peak Gradient' };
+  const TV = { site: 'Tricuspid Valve', measurement: 'Peak Gradient', unit: 'mmHg' };
+  const RV = { site: 'Right Ventricle', measurement: 'Peak Tissue Velocity', unit: 'cm/s' };
+  const LVOT = { site: 'Left Ventricle Outflow Tract', measurement: 'Peak Gradient', unit: 'mmHg' };
   test.each([
     [RV, 'Right Ventricle peak Tissue Velocity (Early Diastole)', AI_ONLY],
     [RV, 'Right Ventricle peak Tissue Velocity (Atrial Systole)', AI_ONLY],
@@ -1029,4 +1039,104 @@ test('the notices are the same in the locale files and in the exported lines', (
 test.each([1, {}, [], null])('rewordEarlierResults: %j is not an answer, and no crash', flag => {
   deployed.config = { echoReport: { rewordEarlierResults: flag } };
   expect(lines('PanEcho 1.3.0: normal, no measurement')).toEqual(oneLine(BOTH));
+});
+
+describe('a stored report without a finding whose rows say something else', () => {
+  const name = 'PanEcho 1.3.1: normal, measured values';
+  const row = (site: string, measurement: string, value: number, unit: string, method = '') => ({
+    label: `${measurement}${method && ` (${method})`}`,
+    site,
+    measurement,
+    value,
+    unit,
+    display: `${value} ${unit}`,
+  });
+  const LV = 'Left Ventricle';
+  const LVEF = 'Left Ventricular Ejection Fraction';
+  const TAPSE = 'Tricuspid Annular Plane Systolic Excursion (TAPSE)';
+  const withRows = (rows: Json[], ai: Json[] = [], notes: Json[] = []) => {
+    const copy = JSON.parse(JSON.stringify(stored[name]));
+    copy.structuredReport.sections = [
+      { id: 'lv', measured: rows, ai: [], notes },
+      { id: 'rv', measured: [], ai, notes: [] },
+      { id: 'tv', measured: [], ai: [], notes: [] },
+    ];
+    return copy;
+  };
+
+  test('normal rows keep the sentence', () => {
+    const rows = [row(LV, LVEF, 62, '%', 'Method of Disks, Biplane'), row('x', TAPSE, 2.2, 'cm')];
+    expect(lines(name, null, withRows(rows))).toEqual(oneLine(BOTH));
+  });
+
+  test.each([
+    ['a graded value in another unit', [row('Tricuspid Valve', TAPSE, 2.2, 'mm')]],
+    ['a negative size', [row(LV, 'Left Ventricle Internal Systolic Dimension', -50, 'cm')]],
+    [
+      'a size over the limit of its unit',
+      [row(LV, 'Left Ventricle Internal Systolic Dimension', 4000, 'cm')],
+    ],
+    [
+      'the preferred method is abnormal, another one is normal',
+      [row(LV, LVEF, 62, '%', 'Teichholz'), row(LV, LVEF, 32, '%', 'Method of Disks, Biplane')],
+    ],
+  ])('%s', (_what, rows) => {
+    const result = withRows(rows);
+    expect(lines(name, null, result).flat().join()).not.toMatch(REASSURING);
+    expect(notices(name, result)).toEqual(oneLine(STORED_UNREADABLE));
+  });
+
+  test('a highlighted row needs the note of its own finding', () => {
+    const ai = [{ key: 'RV systolic function', flagged: true }];
+    const pressure = [{ key: 'Right ventricular (RV) systolic pressure', flagged: true }];
+    const note = { en: 'Note', fr: 'Note' };
+    expect(
+      lines(name, null, withRows([], ai, [note]))
+        .flat()
+        .join()
+    ).not.toMatch(REASSURING);
+    expect(
+      lines(name, null, withRows([], pressure, [note]))
+        .flat()
+        .join()
+    ).not.toMatch(REASSURING);
+    const noted = withRows([], ai);
+    noted.structuredReport.sections[1].notes = [note];
+    expect(lines(name, null, noted)).toEqual(oneLine(BOTH));
+  });
+
+  test('the sex of the open study is another one than the model graded with', () => {
+    const DIAMETER = 'Left Ventricle Internal End Diastolic Dimension';
+    for (const sex of [null, 'male']) {
+      const result = withRows([row(LV, DIAMETER, 5.5, 'cm')]);
+      result.structuredReport.sex = sex;
+      const payload = parsePanEchoResultPayload(result)!;
+      const of = (patientSex: string | null) =>
+        conclusionLines(buildPanEchoReport(payload, null, patientSex, '1.3.1'));
+      expect(of('F')).toEqual([
+        'Male cut-offs used, but this patient is a woman: LVIDd 5.5 cm would be graded otherwise.',
+      ]);
+      expect(of('M')).toEqual([BOTH[0]]);
+    }
+  });
+});
+
+test('outputs of an earlier study that "was not run" are not hidden', () => {
+  const name = 'EchoAlign 0.1.10: AI finding, no measurement';
+  const { predictions, ...result } = stored[name];
+  const skipped = (skipReason: string, outputs: Json) => ({
+    ...result,
+    structuredReport: undefined,
+    predictions: { ...outputs, skipReason },
+  });
+  expect(lines(name, null, skipped('NO_VIDEO_CLIPS', predictions))).toEqual(
+    oneLine(RV_DYSFUNCTION)
+  );
+  const unknown = show(
+    name,
+    skipped('Normal echocardiogram', { allHeads: {} }),
+    tapse(2.2),
+    'en-US'
+  );
+  expect(unknown.textContent).not.toMatch(/normal echo|no usable/i);
 });

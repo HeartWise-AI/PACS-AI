@@ -15,19 +15,27 @@ import {
   aiFindings,
   aiSkip,
   buildConclusion,
+  gradedBySex,
   measuredFindings,
+  measuredMetrics,
   normalizeSex,
   readMeasured,
+  sexCutOffsText,
+  sexNeededValues,
+  type AiSkip,
   type Bilingual,
   type EchoReportConfig,
   type EchoStructuredReport,
 } from './echoReport';
 import { assemble, fill, type AssembledReport, type Reading } from './assembleReport';
 import {
+  isFindingLine,
   isImpossible,
+  isNegativeSize,
   isSame,
   readAi,
   readMeasurements,
+  readSkip,
   reassures as reassuresWith,
   gradeStenosis,
   type Family,
@@ -51,6 +59,11 @@ const STRINGS = CONFIG.strings as Record<string, Bilingual>;
 const NOT_RUN: Bilingual = {
   en: 'Not assessed: the AI model did not run ({reason})',
   fr: "Non évalué : le modèle IA n'a pas été exécuté ({reason})",
+};
+
+const UNKNOWN_VERSION: Bilingual = {
+  en: 'Not assessed: this version is not known to the viewer',
+  fr: "Non évalué : cette version n'est pas connue du visualiseur",
 };
 
 const isRecord = (value: unknown): value is Rec =>
@@ -206,7 +219,20 @@ function readStoredReport(family: Family, result: Rec): ReadReport {
     'a report that differs from its numbers'
   );
   need(!reassures({ ...report, noAbnormalityText: null }), 'words of a normal exam elsewhere');
-  return { report, reading };
+  const rows = (measured?.measurements ?? []) as Rec[];
+  if (!rows.some(isNegativeSize)) {
+    return { report, reading };
+  }
+  // The engine shows a negative size as any other value, also beside "no abnormality". It is taken out and named here.
+  const possible = readMeasurements(measured, CONFIG);
+  const kept: Reading = {
+    ...reading,
+    measured: possible.measured,
+    measuredUnread: [...reading.measuredUnread, ...possible.unread],
+    impossible: [...(leftOut as ImpossibleValue[]), ...possible.impossible, ...impossible],
+  };
+  const findings = measuredFindings(kept.measured, sex, CONFIG);
+  return { report: assemble(family, kept, findings, sex, CONFIG), reading: kept };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -235,7 +261,9 @@ function notAssessed(family: Family, result: Rec): EchoStructuredReport {
   const own = buildConclusion([], aiFindings(family, result, null, CONFIG), CONFIG).items.map(
     item => item.line
   );
-  const aiFlagged = listed ? listed.filter(isBilingual) : own;
+  const isRead = (line: unknown): line is Bilingual =>
+    isBilingual(line) && isFindingLine(line, CONFIG);
+  const aiFlagged = listed ? listed.filter(isRead) : own;
   // "Left ventricle — Mild LV dilation" of "Left ventricle — Mild LV dilation (AI estimate, 80 %)".
   const isListed = (line: Bilingual) =>
     aiFlagged.some(item => item.en.startsWith(line.en.split(' (AI estimate')[0]));
@@ -243,11 +271,28 @@ function notAssessed(family: Family, result: Rec): EchoStructuredReport {
     ...emptyReport(family),
     notAssessed: {
       text: STRINGS.notAssessed,
-      aiFlagged: aiFlagged.filter(line => !reassures(line)),
+      aiFlagged,
       complete:
-        failed?.complete === true && !!listed && listed.every(isBilingual) && own.every(isListed),
+        failed?.complete === true && !!listed && listed.every(isRead) && own.every(isListed),
     },
   };
+}
+
+const isEmpty = (value: unknown): boolean =>
+  isAbsent(value) || (typeof value === 'object' && Object.keys(value as object).length === 0);
+
+/** Why the model has no output, when the result says it in one way only and has none. */
+function readNotRun(family: Family, result: Rec, cfg: EchoReportConfig): AiSkip | null {
+  const { diagnosis, predictions, binaryProbabilities, asScreening } = result;
+  const hasFailed =
+    family === MODEL_PANECHO &&
+    typeof diagnosis === 'string' &&
+    diagnosis.startsWith('Error in ') &&
+    [predictions, binaryProbabilities, asScreening].every(isEmpty);
+  // The code of a failure is the one of PanEchoResult.tsx.
+  return hasFailed
+    ? aiSkip({ skipReason: 'MODEL_ERROR' }, cfg)
+    : readSkip(family, result, cfg).skip;
 }
 
 function readResult(
@@ -256,8 +301,9 @@ function readResult(
   cfg: EchoReportConfig
 ): { report: EchoStructuredReport; reading: Reading | null } {
   // PanEcho has no report for a study without a standard view, nor when it failed.
-  const skip = aiSkip(result, cfg);
-  if (skip && isAbsent(result.structuredReport) && isAbsent(result.reportNotAssessed)) {
+  const hasNoReport = isAbsent(result.structuredReport) && isAbsent(result.reportNotAssessed);
+  const skip = hasNoReport ? readNotRun(family, result, cfg) : null;
+  if (skip) {
     const report = {
       ...emptyReport(family),
       aiSkipped: skip,
@@ -339,6 +385,39 @@ function withDrawerValues(
 }
 
 /**
+ * Whose cut-offs the model used for the values it read. It takes the male ones when it does not know the sex, and says so
+ * in the footnote; its report is not graded again, so the conclusion says what the sex would change.
+ */
+function sexCutOffs(
+  { report, reading }: ReturnType<typeof readResult>,
+  patient: 'male' | 'female' | null
+): Bilingual | null {
+  if (!report.hasMeasured || !reading) {
+    return null;
+  }
+  const used = report.sex ?? 'male';
+  // Without the sex of the patient, only a value that these cut-offs call normal needs more than the footnote.
+  const values = patient
+    ? gradedBySex(reading.measured, CONFIG)
+    : sexNeededValues(measuredMetrics(reading.measured, CONFIG), CONFIG);
+  if (patient ? patient === used : report.sex || !values.length) {
+    return null;
+  }
+  // The footnote is enough when the sex was not known and changes nothing.
+  return !report.sex && !values.length ? null : sexCutOffsText(used, patient, values);
+}
+
+/** What takes the place of a result whose version the viewer does not know: only the SR values of the study. */
+export function buildUnknownVersionReport(
+  family: Family,
+  measured: unknown = null,
+  patientSex: unknown = null
+): EchoStructuredReport {
+  const report = buildCurrentReport(family, {}, measured, patientSex);
+  return { ...report, notAssessed: { text: UNKNOWN_VERSION, aiFlagged: [], complete: true } };
+}
+
+/**
  * The report that the drawer shows for a result of these versions. `cfg` words the reasons for which a study was not run
  * when the result has no report.
  */
@@ -350,5 +429,8 @@ export function buildCurrentReport(
   cfg: EchoReportConfig = CONFIG
 ): EchoStructuredReport {
   const read = readResult(family, result, cfg);
-  return withDrawerValues(family, read, measured, normalizeSex(patientSex) ?? read.report.sex);
+  const patient = normalizeSex(patientSex);
+  const cutOffs = sexCutOffs(read, patient);
+  const report = withDrawerValues(family, read, measured, patient ?? read.report.sex);
+  return cutOffs ? { ...report, sexCutOffs: cutOffs } : report;
 }

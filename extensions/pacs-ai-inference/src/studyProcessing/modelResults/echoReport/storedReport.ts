@@ -20,6 +20,7 @@ import {
   noAbnormalityText,
   normalizeSex,
   readMeasured,
+  sexCutOffsText,
   sexNeededValues,
   silentConclusion,
   type Bilingual,
@@ -31,14 +32,19 @@ import {
   type NotAssessed,
   type ReportSection,
 } from './echoReport';
-import { isScreeningFlagged } from './assembleReport';
+import { isAbnormal, isScreeningFlagged } from './assembleReport';
 import {
   entriesOf,
   impossibleText,
+  isFindingLine,
   isImpossible,
+  isOutOfScale,
+  isRightUnit,
   readAi,
   readMeasurements,
+  readSkip,
   reassures,
+  summaryCandidates,
   type Family,
 } from './readResult';
 
@@ -205,13 +211,12 @@ function readNotAssessed(
 ): NotAssessed {
   const listed = conclusion.filter(item => item.source === 'ai').map(item => findingOf(item.line));
   const flagged = Array.isArray(value.aiFlagged) ? value.aiFlagged : [];
+  const isRead = (line: unknown): line is Bilingual =>
+    isBilingual(line) && isFindingLine(line, cfg);
   return {
     text: cfg.strings.notAssessed,
-    aiFlagged: flagged
-      .filter(isBilingual)
-      .filter(line => !listed.includes(findingOf(line)) && !reassures(line, cfg)),
-    complete:
-      value.complete === true && Array.isArray(value.aiFlagged) && flagged.every(isBilingual),
+    aiFlagged: flagged.filter(isRead).filter(line => !listed.includes(findingOf(line))),
+    complete: value.complete === true && Array.isArray(value.aiFlagged) && flagged.every(isRead),
   };
 }
 
@@ -254,8 +259,9 @@ function readStoredRows(stored: Rec, cfg: EchoReportConfig) {
     }
     let values = metrics[metric] ? [metrics[metric].value] : [];
     if (cfg.metrics[metric]?.summary) {
-      // Which of several rows was graded is not stored: all of them have to be abnormal.
-      values = entriesOf(spec.summary, plain, cfg).map(row => row.value as number);
+      // The rows of the preferred method. Which one of them was graded is not stored: all have to be abnormal.
+      const { found } = summaryCandidates(cfg.summarySources[spec.summary], plain);
+      values = found.map(row => row.value as number);
     } else if (!values.length) {
       values = rows
         .filter(row => row.derived && String(row.label).startsWith(`${spec.label.en} (`))
@@ -263,14 +269,40 @@ function readStoredRows(stored: Rec, cfg: EchoReportConfig) {
     }
     return values.length > 0 && values.every(v => gradeValue(rule, v, sex, spec.digits) > 0);
   });
-  const isUntrue = Object.entries<Rec>(cfg.plausibleRanges.quantities)
-    .filter(([quantity]) => cfg.summarySources[quantity] || cfg.metrics[quantity])
-    .some(([quantity, { en, fr }]) =>
-      entriesOf(quantity, plain, cfg).some(({ value, unit }) =>
-        isImpossible({ quantity, name: { en, fr }, value, unit }, cfg)
-      )
-    );
+  const isUntrue =
+    plain.some(row => isOutOfScale(row, cfg)) ||
+    Object.entries<Rec>(cfg.plausibleRanges.quantities)
+      .filter(([quantity]) => cfg.summarySources[quantity] || cfg.metrics[quantity])
+      .some(([quantity, { en, fr }]) =>
+        entriesOf(quantity, plain, cfg).some(
+          ({ value, unit }) =>
+            !isRightUnit(quantity, unit, cfg) ||
+            isImpossible({ quantity, name: { en, fr }, value, unit }, cfg)
+        )
+      );
   return { concepts: concepts.map(rule => rule.concept as string), isUntrue };
+}
+
+/**
+ * Whether a section has a highlighted row without its note: in the same section, or in the one of its finding (a pulmonary
+ * pressure is shown with the right ventricle, its note is with the tricuspid valve).
+ */
+function hasFlagWithoutNote(sections: Rec[], cfg: EchoReportConfig): boolean {
+  const noted = sections
+    .filter(({ notes }) => Array.isArray(notes) && notes.length > 0)
+    .map(({ id }) => id);
+  const rules = [cfg.aiRules.PanEcho, cfg.aiRules.EchoAlign].flat() as Rec[];
+  const sectionsOf = (key: unknown) =>
+    rules
+      .filter(rule => rule.key === key)
+      .map(rule => cfg.structures.find((item: Rec) => item.id === rule.structure)?.section);
+  return sections.some(({ id, ai }) =>
+    records(ai).some(
+      row =>
+        row.flagged === true &&
+        ![id, ...sectionsOf(row.key)].some(section => noted.includes(section))
+    )
+  );
 }
 
 /** Whether a stored report without a finding has something else than a normal exam in it. */
@@ -294,10 +326,8 @@ function hidesFinding(stored: Rec, report: EchoStructuredReport, cfg: EchoReport
     return true;
   }
   const sections = records(stored.sections);
-  const isNoted = sections.some(({ notes }) => Array.isArray(notes) && notes.length > 0);
-  const isFlagged = sections.some(({ ai }) => records(ai).some(row => row.flagged === true));
   const rows = readStoredRows(stored, cfg);
-  return (isFlagged && !isNoted) || rows.concepts.length > 0 || rows.isUntrue;
+  return hasFlagWithoutNote(sections, cfg) || rows.concepts.length > 0 || rows.isUntrue;
 }
 
 /** Whether the stored report, or what is stored in its place, is damaged. */
@@ -436,18 +466,27 @@ function withStoredReport(
   const damaged = isDamaged(result, report, cfg);
   const unreadable = { ai: !!report.unreadable?.ai, stored: damaged };
   // The model knew the sex when it stored a measured finding: its limits were applied.
-  const needed = hasSrContent(measured)
-    ? report.sexNeeded
-    : report.sex
-      ? undefined
-      : storedSexNeeded(records(stored.sections), cfg);
+  const usedSex = normalizeSex(stored.sex);
+  const storedNeeded =
+    hasSrContent(measured) || report.sex === 'male' || usedSex === 'female'
+      ? []
+      : storedSexNeeded(records(stored.sections), cfg).filter(
+          value => !measuredConcepts.includes(value.concept)
+        );
+  // The model used the male cut-offs, and this patient is a woman.
+  const sexCutOffs =
+    report.sex && storedNeeded.length
+      ? sexCutOffsText('male', report.sex, storedNeeded)
+      : undefined;
+  const needed = hasSrContent(measured) ? report.sexNeeded : sexCutOffs ? undefined : storedNeeded;
   const sexNeeded = needed?.filter(value => !measuredConcepts.includes(value.concept));
   // Values that the drawer itself could not read.
   const notRead = measuredNotRead(measured, report.hasMeasured, cfg);
   // What the model says is missing. These releases never said so.
   const { incompleteText } = stored;
   const isIncomplete = (incompleteText ?? null) !== null;
-  const doubtful = unreadable.ai || damaged || !!notRead || !!sexNeeded?.length || isIncomplete;
+  const doubtful =
+    unreadable.ai || damaged || !!notRead || !!sexNeeded?.length || !!sexCutOffs || isIncomplete;
 
   const failed = isRecord(result.reportNotAssessed) ? result.reportNotAssessed : null;
   const silent = !failed && conclusion.length === 0;
@@ -457,20 +496,18 @@ function withStoredReport(
       ? silentConclusion(report.aiSkipped, sources, hasMeasured, doubtful, cfg, notRead)
       : earlierText(report, hasMeasured, cfg);
   let sections = withOutrankedNotes(report, outranked, graded, result, cfg);
-  // A stenosis score that has no line in the conclusion: it is highlighted, and the sentence says so.
-  const isHighlighted =
-    silent &&
-    !report.aiSkipped &&
-    sections.some(
-      ({ asScreening: score }) => !!score && isScreeningFlagged(report.model ?? '', score, cfg)
-    );
-  if (isHighlighted) {
+  if (silent && !report.aiSkipped) {
+    // A stenosis score that has no line in the conclusion is highlighted.
     sections = sections.map(section =>
-      section.asScreening
+      section.asScreening && isScreeningFlagged(report.model ?? '', section.asScreening, cfg)
         ? { ...section, asScreening: { ...section.asScreening, flagged: true } }
         : section
     );
   }
+  // As the engine does since thresholds 2026-12-25.3: an abnormal result in a section, also one that the measured
+  // values overrule, takes the place of "no abnormality".
+  const isHighlighted =
+    silent && !report.aiSkipped && sections.some(section => isAbnormal(section, cfg));
   return {
     ...report,
     sections,
@@ -491,6 +528,7 @@ function withStoredReport(
         ? { ...unreadable, stored: damaged || (isIncomplete && !isBilingual(incompleteText)) }
         : undefined,
     sexNeeded: needed?.length ? sexNeeded : undefined,
+    ...(sexCutOffs ? { sexCutOffs } : {}),
     ...(failed ? { notAssessed: readNotAssessed(failed, conclusion, cfg) } : {}),
   };
 }
@@ -508,6 +546,18 @@ function readableValues(measured: unknown, cfg: EchoReportConfig): unknown {
   };
 }
 
+/** The result without what says that the model did not run. */
+function withoutSkip(result: Rec): Rec {
+  const without = (value: unknown) =>
+    isRecord(value) ? { ...value, skipReason: undefined, skipMessage: undefined } : value;
+  return {
+    ...result,
+    skipReason: undefined,
+    predictions: without(result.predictions),
+    viewSelection: without(result.viewSelection),
+  };
+}
+
 /** The report that the drawer shows for a result of these versions. */
 export function buildEarlierReport(
   family: Family,
@@ -517,7 +567,18 @@ export function buildEarlierReport(
   cfg: EchoReportConfig = EARLIER_CONFIG
 ): EchoStructuredReport {
   const values = readableValues(measured, cfg);
-  const report = buildReport(family, result, values, reportSex(patientSex, result), cfg);
+  const sex = reportSex(patientSex, result);
+  const report = buildReport(family, result, values, sex, cfg);
+  if (report.aiSkipped) {
+    // "Not run", with outputs that the current rules flag: a contradiction. The findings are shown.
+    const outputs = withoutSkip(result);
+    const hidden = aiFindings(family, outputs, sex, cfg).some(finding => finding.positive);
+    if (hidden && !readSkip(family, result, cfg).skip) {
+      const shown = buildReport(family, outputs, values, sex, cfg);
+      const unreadable = { ai: true, stored: false };
+      return withStoredReport({ ...shown, unreadable }, outputs, values, cfg);
+    }
+  }
   // An output that contradicts its probabilities or cannot be true stays in its row, but is not a normal one.
   const isUnread = !report.aiSkipped && readAi(family, result, cfg, false).unread.length > 0;
   return withStoredReport(

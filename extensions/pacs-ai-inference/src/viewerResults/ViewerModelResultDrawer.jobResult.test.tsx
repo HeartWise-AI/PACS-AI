@@ -87,7 +87,8 @@ describe('ViewerModelResultDrawer stored job results', () => {
   async function render(
     viewerResult: ViewerModelResult,
     repo: ViewerResultsRepository,
-    measuredResult: ViewerModelResult | null = null
+    measuredResult: ViewerModelResult | null = null,
+    measuredListStatus?: 'idle' | 'loading' | 'ready' | 'unavailable' | 'error'
   ) {
     await act(async () => {
       renderer = rtlRender(
@@ -95,6 +96,7 @@ describe('ViewerModelResultDrawer stored job results', () => {
           result={viewerResult}
           repository={repo}
           measuredResult={measuredResult}
+          measuredListStatus={measuredListStatus}
           onClose={jest.fn()}
           onMinimize={jest.fn()}
           onSelectView={jest.fn(() => true)}
@@ -308,7 +310,11 @@ describe('ViewerModelResultDrawer stored job results', () => {
       completedAt: '',
       result: jobResult,
     });
-    const show = (loadSr: () => Promise<unknown>, measured = result()) =>
+    const show = (
+      loadSr: () => Promise<unknown>,
+      measured: ViewerModelResult | null = result(),
+      listStatus?: 'idle' | 'loading' | 'ready' | 'unavailable' | 'error'
+    ) =>
       render(
         result({ modelName, modelVersion: '1.3.3', studyServiceJobId: 'job-ai' }),
         repository({
@@ -318,7 +324,8 @@ describe('ViewerModelResultDrawer stored job results', () => {
               : loadSr()
           ) as unknown as ViewerResultsRepository['loadJobResult'],
         }),
-        measured
+        measured,
+        listStatus
       );
 
     test('no conclusion while it loads', async () => {
@@ -348,6 +355,25 @@ describe('ViewerModelResultDrawer stored job results', () => {
       await show(() => Promise.reject(new Error('not asked')), result({ studyServiceJobId: null }));
       const [structured] = byTestId(renderer!, 'structured-result');
       expect(structured.getAttribute('data-measured-not-read')).toBe('true');
+    });
+
+    const noSr = () => Promise.reject(new Error('not asked'));
+
+    test.each(['idle', 'loading'] as const)('the results of the study: %s', async status => {
+      await show(noSr, null, status);
+      expect(byTestId(renderer!, 'structured-result')).toHaveLength(0);
+      expect(byTestId(renderer!, 'viewer-model-result-loading')).toHaveLength(1);
+    });
+
+    test.each([
+      ['error', 'true'],
+      ['unavailable', 'true'],
+      ['ready', 'false'],
+    ] as const)('the results of the study: %s, not read: %s', async (status, notRead) => {
+      await show(noSr, null, status);
+      const [structured] = byTestId(renderer!, 'structured-result');
+      expect(structured.getAttribute('data-measured-not-read')).toBe(notRead);
+      expect(byTestId(renderer!, 'viewer-model-result-loading')).toHaveLength(0);
     });
   });
 });

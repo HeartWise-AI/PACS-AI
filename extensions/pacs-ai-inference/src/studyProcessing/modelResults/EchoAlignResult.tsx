@@ -63,7 +63,7 @@ export function EchoAlignResult({
   // report that could not be built or read.
   const showsReport = isCurrentResult(ECHO_ALIGN_MODEL_NAME, raw, modelVersion)
     ? true
-    : payload.skipReason
+    : payload.skipReason && report.aiSkipped
       ? (report.conclusion.length > 0 && namesItsSources(raw)) ||
         !!report.notAssessed ||
         !!report.unreadable
@@ -97,7 +97,7 @@ export function EchoAlignResult({
         </p>
       </header>
 
-      {payload.skipReason && (
+      {payload.skipReason && report.aiSkipped && (
         <p
           className="mb-5 rounded-lg border border-white/10 bg-white/[0.03] px-4 py-4 text-sm text-[#c5cbc5]"
           role="status"
@@ -112,9 +112,13 @@ export function EchoAlignResult({
                   defaultValue:
                     'Not run: the study exceeds the size limits of this research model.',
                 })
-              : t('EchoAlignSkipNoClips', {
-                  defaultValue: 'Not run: no usable transthoracic echo clips in the study.',
-                })}
+              : payload.skipReason === 'NO_VIDEO_CLIPS'
+                ? t('EchoAlignSkipNoClips', {
+                    defaultValue: 'Not run: no usable transthoracic echo clips in the study.',
+                  })
+                : t('EchoAlignSkipUnknown', {
+                    defaultValue: 'Not run, for a reason that the viewer does not know.',
+                  })}
         </p>
       )}
 

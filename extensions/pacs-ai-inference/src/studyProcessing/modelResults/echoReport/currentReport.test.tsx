@@ -13,8 +13,11 @@ import {
 import { panEchoResultFixtures } from '../panEchoFixtures';
 import { resolveModelResultRenderer } from '../modelResultRendererRegistry';
 import { buildCurrentReport, reassures } from './currentReport';
-import { ECHO_REPORT_CONFIG, aiFindings, incompleteLine } from './echoReport';
+import { ECHO_REPORT_CONFIG, aiFindings, conclusionLines, incompleteLine } from './echoReport';
+import { fourDigits } from './readResult';
 import fixtures from './__fixtures__/storedReports.json';
+import shapes from './__fixtures__/engineShapes.json';
+import fourDigitCases from './__fixtures__/fourDigitCases.json';
 
 let mockLanguage = 'en-US';
 jest.mock('react-i18next', () => ({
@@ -858,4 +861,171 @@ test('the reason of an incomplete report is left out only when both sentences ha
   expect(
     incompleteLine({ ...report, noAbnormalityText: { ...noAbnormalityText, fr: 'Non évalué' } })
   ).toEqual(incompleteText);
+});
+
+// What the engine stores for less common measured values (engineShapes.json, invented).
+describe('every shape that the engine stores is read', () => {
+  const made = shapes as unknown as Record<string, Json>;
+  const isNegative = (name: string) => name.includes('negative size');
+
+  test.each(Object.keys(made).filter(name => !isNegative(name)))('%s', name => {
+    const { noAbnormalityText: silent, conclusion } = made[name].structuredReport;
+    const said = (['en', 'fr'] as const).map(lang => [
+      ...(silent ? [silent[lang]] : []),
+      ...conclusion.map((item: Json) =>
+        lang === 'fr' ? expect.stringContaining('FEVG 32 %') : item.line.en
+      ),
+    ]);
+    expect(lines(name, made[name])).toEqual(said);
+  });
+
+  test('a value without a Finding Site has the site "Unspecified": the engine reads no empty one', () => {
+    const name = 'EchoAlign 0.1.13: finding without a Finding Site';
+    const container = show(name, made[name]);
+    expect(container!.textContent).toMatch(/Left Atrial End Systolic Volume Index.*28\.0 mL\/m²/);
+    const emptied = JSON.parse(
+      JSON.stringify(made[name]).replace(/"site":"Unspecified"/g, '"site":""')
+    );
+    expect(lines(name, emptied)).toEqual(both(strings.notAssessed));
+  });
+
+  test('a negative size, which the engine shows and does not call impossible, is not a normal exam', () => {
+    const name = 'EchoAlign 0.1.13: negative size that is only shown';
+    expect(made[name].structuredReport.noAbnormality).toBe(true);
+    expect(lines(name, made[name])).toEqual([
+      [
+        'Not assessed: impossible value left out: Left Ventricle Internal Systolic Dimension -50 cm',
+      ],
+      [
+        'Non évalué : valeur impossible écartée : Left Ventricle Internal Systolic Dimension -50 cm',
+      ],
+    ]);
+    expect(show(name, made[name])!.textContent).toContain('4.80 cm');
+    const finding = 'PanEcho 1.3.3: negative size beside a finding';
+    expect(lines(finding, made[finding])[0]).toEqual([
+      expect.stringContaining('Moderately reduced LVEF (measured: LVEF 32 %'),
+      'Incomplete report: impossible value left out: Left Ventricle Internal Systolic Dimension -50 cm',
+    ]);
+  });
+
+  test('four digits as `:.4g` of Python writes them', () => {
+    const written = (fourDigitCases as [number, string][]).map(([value]) => fourDigits(value));
+    expect(written).toEqual(fourDigitCases.map(([, text]) => text));
+  });
+});
+
+describe('the sex with which a stored report graded its measured values', () => {
+  // The engine uses the male cut-offs when it does not know the sex, and says so below the conclusion.
+  const name = 'PanEcho 1.3.3: normal, measured values';
+  const withDiameter = (value: number, sex: string | null) =>
+    changed(name, result => {
+      const row = result.structuredReport.sections[0].measured.find(
+        (r: Json) => r.measurement === 'Left Ventricle Internal End Diastolic Dimension'
+      );
+      row.value = value;
+      row.display = `${value.toFixed(2)} cm`;
+      result.structuredReport.sex = sex;
+      result.structuredReport.sexUnknown = sex === null;
+    });
+  const notice = (result: Json, patientSex: string | null, language = 'en-US') =>
+    textsOf(show(name, result, null, language, patientSex), ['sex-cut-offs']);
+  const isStored = (result: Json, patientSex: string | null) => {
+    expect(lines(name, result, null, patientSex)).toEqual(both(strings.noAbnormality));
+    const { sexUnknown } = result.structuredReport;
+    const text = show(name, result, null, 'en-US', patientSex)!.textContent;
+    expect(text!.includes(strings.sexUnknown.en)).toBe(sexUnknown);
+  };
+
+  test('sex unknown, a value that is abnormal for a woman: its sentence, never unqualified', () => {
+    const result = withDiameter(5.5, null);
+    [null, 'F', 'M'].forEach(sex => isStored(result, sex));
+    expect(notice(result, null)).toEqual([
+      'Male cut-offs used: for a woman, LVIDd 5.5 cm would be graded otherwise.',
+    ]);
+    expect(notice(result, 'F')).toEqual([
+      'Male cut-offs used, but this patient is a woman: LVIDd 5.5 cm would be graded otherwise.',
+    ]);
+    expect(notice(result, 'F', 'fr')).toEqual([
+      'Seuils masculins utilisés, mais cette patiente est une femme : DTDVG 5,5 cm serait classé autrement.',
+    ]);
+    expect(notice(result, 'M')).toEqual([]);
+    expect(conclusionLines(buildCurrentReport('PanEcho', result, null, 'F'))).toEqual([
+      strings.noAbnormality.en,
+      notice(result, 'F')[0],
+    ]);
+  });
+
+  test('a value that is normal for both needs no notice, unless the sex differs', () => {
+    expect(notice(withDiameter(4.8, null), null)).toEqual([]);
+    expect(notice(withDiameter(4.8, 'female'), 'F')).toEqual([]);
+    expect(notice(withDiameter(4.8, 'female'), null)).toEqual([]);
+    expect(notice(withDiameter(4.8, 'male'), 'F')).toEqual([
+      'Male cut-offs used, but this patient is a woman: no value would be graded otherwise.',
+    ]);
+  });
+
+  test('graded with the other sex: not graded again, and said', () => {
+    const result = withDiameter(5.5, 'male');
+    isStored(result, 'F');
+    expect(notice(result, 'F')).toEqual([
+      'Male cut-offs used, but this patient is a woman: LVIDd 5.5 cm would be graded otherwise.',
+    ]);
+    expect(notice(result, 'M')).toEqual([]);
+  });
+});
+
+describe('a study that was not run', () => {
+  const skipped = (result: Json, code = 'NO_STANDARD_TTE_VIEWS'): Json => ({
+    ...result,
+    structuredReport: null,
+    reportNotAssessed: null,
+    viewSelection: { status: 'skipped', skipReason: code, clipsUsed: 0, totalClips: 2 },
+  });
+  const empty = { predictions: {}, diagnosis: '{}', binaryProbabilities: {}, asScreening: null };
+
+  test('with outputs, it is a contradiction: what the AI flagged is listed', () => {
+    const name = 'PanEcho 1.3.3: abnormal exam';
+    const [en] = lines(name, skipped(stored[name]));
+    expect(en[0]).toBe(strings.notAssessed.en);
+    expect(en.length).toBeGreaterThan(10);
+    expect(lines(name, skipped(empty))[0]).toEqual([
+      'Not assessed: the AI model did not run (no standard transthoracic view (A2C, A4C, A5C, PLAX, PSAX))',
+    ]);
+  });
+
+  test('a reason that the viewer does not know is not repeated', () => {
+    const code = 'Normal echocardiogram';
+    const align = {
+      ...stored[TOO_LARGE],
+      structuredReport: null,
+      predictions: { ...stored[TOO_LARGE].predictions, skipReason: code },
+    };
+    for (const [name, result] of [
+      [PAN_NORMAL, skipped(empty, code)],
+      [TOO_LARGE, align],
+    ] as [string, Json][]) {
+      expect(lines(name, result)).toEqual(both(strings.notAssessed));
+      const container = show(name, result);
+      expect(container!.textContent).not.toMatch(/normal echo|no usable/i);
+    }
+  });
+
+  test('a flagged line that names no structure, or says normal, is dropped and said', () => {
+    const line = (en: string, fr: string) => ({ en, fr });
+    const listed = [
+      line('Normal echocardiogram — within normal limits', 'Échocardiogramme normal'),
+      line('Left ventricle — Normal', 'Ventricule gauche — Normal'),
+      line('Left ventricle — Mild LV dilation', 'Ventricule gauche — Dilatation VG légère'),
+    ];
+    const result = {
+      ...stored[PAN_NORMAL],
+      structuredReport: null,
+      reportNotAssessed: { text: strings.notAssessed, aiFlagged: listed, complete: true },
+    };
+    expect(lines(PAN_NORMAL, result)).toEqual([
+      [strings.notAssessed.en, listed[2].en],
+      [strings.notAssessed.fr, listed[2].fr],
+    ]);
+    expect(textsOf(show(PAN_NORMAL, result), ['ai-flagged-incomplete'])).toHaveLength(1);
+  });
 });

@@ -63,6 +63,21 @@ export function isSame(a: unknown, b: unknown): boolean {
   return a === b;
 }
 
+/**
+ * Whether a line is one of a report ("Left ventricle — ..."), without a word of a normal exam. The findings of the
+ * thresholds files have no such word.
+ */
+export function isFindingLine(line: Bilingual, cfg: EchoReportConfig): boolean {
+  return (
+    !reassures(line, cfg) &&
+    (['en', 'fr'] as const).every(
+      lang =>
+        (cfg.structures as Bilingual[]).some(name => line[lang].startsWith(`${name[lang]} — `)) &&
+        !/\bnormal/i.test(line[lang])
+    )
+  );
+}
+
 /** Whether a text, or a text in an object, says in any wording that there is no abnormality. */
 export function reassures(value: unknown, cfg: EchoReportConfig): boolean {
   if (typeof value === 'string') {
@@ -104,14 +119,20 @@ export function impossibleValue(
   };
 }
 
-/** A number with four significant digits, as `:.4g` in Python. */
-function fourDigits(value: number): string {
-  const text = value.toPrecision(4);
-  const at = Number(value.toExponential(3).split('e')[1]);
+/** A number with four significant digits, as `:.4g` in Python: a tie goes to the even digit, not away from zero. */
+export function fourDigits(value: number): string {
+  let rounded = value.toExponential(3);
+  const [exact, exponent] = value.toExponential(30).split('e');
+  const tie = /^(-?\d\.\d\d[02468])50*$/.exec(exact);
+  if (tie) {
+    rounded = `${tie[1]}e${exponent}`;
+  }
+  const [digits, power] = rounded.split('e');
+  const at = Number(power);
   if (value !== 0 && (at < -4 || at >= 4)) {
-    const [digits, power] = value.toExponential(3).split('e');
     return `${digits.replace(/\.?0+$/, '')}e${power[0]}${power.slice(1).padStart(2, '0')}`;
   }
+  const text = Number(rounded).toPrecision(4);
   return text.includes('.') ? text.replace(/\.?0+$/, '') : text;
 }
 
@@ -644,7 +665,7 @@ const isEmpty = (value: unknown): boolean =>
   !value || (typeof value === 'object' && Object.keys(value).length === 0);
 
 /** Why the model did not run, or null; and whether the result says in one way only if it did. */
-function readSkip(family: Family, result: Rec, cfg: EchoReportConfig) {
+export function readSkip(family: Family, result: Rec, cfg: EchoReportConfig) {
   const predictions = isRecord(result.predictions) ? result.predictions : {};
   const selection = result.viewSelection ?? null;
   if (selection !== null && !isRecord(selection)) {
@@ -716,6 +737,8 @@ export function readAi(
 // ---------------------------------------------------------------------------------------------
 // The measured values
 // ---------------------------------------------------------------------------------------------
+
+type Source = 'stored' | 'drawer' | 'earlier';
 
 export interface MeasuredReading {
   /** The measurements, the summary and the grade that they give; null without any. */
@@ -851,13 +874,19 @@ function unitLimit(entry: Rec, cfg: EchoReportConfig): number | null {
 
 // The sign counts for a strain, a velocity or an excursion, never for a size.
 const SIZE = /dimension|diameter|thickness|length|area|volume|mass/;
-const isNegativeSize = (entry: Rec): boolean =>
+export const isNegativeSize = (entry: Rec): boolean =>
   (entry.value as number) < 0 &&
   SIZE.test(folded(entry, 'measurement')) &&
   !/strain|change/.test(folded(entry, 'measurement'));
 
+/** Whether no patient can have a measurement, whatever the report does with it. */
+export function isOutOfScale(entry: Rec, cfg: EchoReportConfig): boolean {
+  const limit = unitLimit(entry, cfg);
+  return limit !== null && (Math.abs(entry.value as number) > limit || isNegativeSize(entry));
+}
+
 /** Whether a value of the report is in its unit, and then whether a patient can have it. */
-function isRightUnit(quantity: string, unit: unknown, cfg: EchoReportConfig): boolean {
+export function isRightUnit(quantity: string, unit: unknown, cfg: EchoReportConfig): boolean {
   const right = cfg.metrics[quantity]?.srUnit ?? cfg.plausibleRanges.quantities[quantity].unit;
   return unitName(unit) === unitName(right);
 }
@@ -868,12 +897,7 @@ const isPossibleMeasured = (quantity: string, value: number, cfg: EchoReportConf
  * The measurements without those that cannot be true or are in another unit, each taken out by itself, and the values of
  * the report that these were for. The other measurements of such a value go too: they do not grade what was not read.
  */
-function sortOut(
-  entries: Rec[],
-  cfg: EchoReportConfig,
-  reading: MeasuredReading,
-  keepsUnknownUnits: boolean
-) {
+function sortOut(entries: Rec[], cfg: EchoReportConfig, reading: MeasuredReading, from: Source) {
   const { unread, impossible } = reading;
   const lost = new Set<string>();
   const [dropped, named, graded] = [new Set<Rec>(), new Set<Rec>(), new Set<Rec>()];
@@ -905,14 +929,16 @@ function sortOut(
   for (const entry of entries) {
     const limit = unitLimit(entry, cfg);
     const value = entry.value as number;
-    const isOut = limit !== null && (Math.abs(value) > limit || isNegativeSize(entry));
+    // The engine looks at the magnitude only: a stored report can have the row of a negative size (currentReport.ts).
+    const isOut =
+      limit !== null && (Math.abs(value) > limit || (from !== 'stored' && isNegativeSize(entry)));
     if (isOut && !named.has(entry)) {
       const name = String(entry.measurement);
       impossible.push(impossibleValue('measured', null, value, entry.unit, cfg, name));
       dropped.add(entry);
     } else if (
       limit === null &&
-      !keepsUnknownUnits &&
+      from !== 'earlier' &&
       !graded.has(entry) &&
       routeSrMeasurement(entry, cfg)
     ) {
@@ -1000,7 +1026,7 @@ const ENTRY_TEXTS = [
 export function readMeasurements(
   value: unknown,
   cfg: EchoReportConfig,
-  from: 'stored' | 'drawer' | 'earlier' = 'drawer'
+  from: Source = 'drawer'
 ): MeasuredReading {
   const isStored = from === 'stored';
   const reading: MeasuredReading = { measured: null, unread: [], impossible: [] };
@@ -1023,6 +1049,7 @@ export function readMeasurements(
     unread.push('measurements');
   }
   let entries: Rec[] = [];
+  const origin = new Map<Rec, unknown>();
   for (const entry of Array.isArray(value.measurements) ? value.measurements : []) {
     const isRead =
       isRecord(entry) &&
@@ -1034,6 +1061,7 @@ export function readMeasurements(
     if (isRead) {
       const { summaryKeys: _keys, ...rest } = entry;
       entries.push(rest);
+      origin.set(rest, entry);
     } else {
       unread.push('measurements');
     }
@@ -1043,7 +1071,7 @@ export function readMeasurements(
     unread.push('summary');
   }
   const texts: Rec = isRecord(value.diagnosis) ? value.diagnosis : {};
-  const sorted = sortOut(entries, cfg, reading, from === 'earlier');
+  const sorted = sortOut(entries, cfg, reading, from);
   const { lost } = sorted;
   entries = sorted.entries;
   const summary: Record<string, Rec> = {};
@@ -1056,7 +1084,11 @@ export function readMeasurements(
   for (const [key, spec] of sources.filter(([name]) => !lost.has(name))) {
     const { found, pool } = summaryCandidates(spec, entries);
     const claim = claims[key];
-    const item = found.find(entry => isSummaryOf(claim, entry, pool, isStored));
+    // A stored summary value is one of the rows. Two rows can say the same: the texts do not tell which.
+    const item = found.find(
+      entry =>
+        (!isStored || origin.get(entry) === claim) && isSummaryOf(claim, entry, pool, isStored)
+    );
     if (item) {
       item.summaryKeys = [...((item.summaryKeys as string[]) ?? []), key];
       summary[key] = Object.fromEntries(
@@ -1135,8 +1167,7 @@ export function isImpossible(item: unknown, cfg: EchoReportConfig): boolean {
     return false;
   }
   if (item.quantity === null) {
-    const limit = unitLimit({ measurement: item.name.en, unit: item.unit }, cfg);
-    return limit !== null && Math.abs(item.value) > limit;
+    return isOutOfScale({ measurement: item.name.en, unit: item.unit, value: item.value }, cfg);
   }
   return (
     isText(item.quantity) &&

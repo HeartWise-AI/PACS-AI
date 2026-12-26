@@ -95,10 +95,17 @@ cannot be read, the drawer says "Not assessed: this report could not interpret a
 - When the report has no measured value and the study has SR values, the drawer adds them with the measured cut-offs
   below. A normal one never changes a sentence into "no abnormality"; an impossible or unreadable one is left out and
   makes a normal exam "Not assessed". A report that has measured values keeps them, and the sex it was graded with.
+- The engine uses the male cut-offs when it does not know the sex, and its sentence can be "No significant abnormality".
+  The sentence and its footnote are kept, and nothing is graded again. A notice beside the sentence names the values that
+  a woman's cut-offs would grade otherwise ("Male cut-offs used: for a woman, LVIDd 5.5 cm would be graded otherwise."),
+  or says that the sex of the open study is another one than the report was graded with.
+- The engine looks only at the magnitude of a size that is not graded: it shows -50 cm beside a normal exam. The viewer
+  leaves a negative size out and names it, and the exam is then "Not assessed" or "Incomplete report".
+- A measurement without a Finding Site has the site "Unspecified". The engine does not read an empty one.
 - PanEcho 1.4.0 without a report is the result of the worklist (outputs of 1.0.0) and goes the earlier way.
 
-For every release, the drawer waits for the SR result of the study before it shows a conclusion. One that could not be
-loaded or read counts as measured values that were not read.
+For every release, the drawer waits for the list of results of the study and for its SR result before it shows a
+conclusion. A list or an SR result that could not be loaded or read counts as measured values that were not read.
 
 Earlier results open as before, except that these no longer read "No significant abnormality":
 
@@ -109,8 +116,15 @@ Earlier results open as before, except that these no longer read "No significant
 - an aortic stenosis screening that is abnormal without a call (EchoAlign grade moderate or severe, PanEcho before 1.1.3
   above the threshold of P(any AS)): "Abnormal AI estimate(s) shown in the sections but not listed here ...".
 
-An AI finding that a normal measured value overrules keeps its note and, in the earlier results only, the sentence "No
-significant abnormality" that these releases stored.
+- an AI finding that a normal measured value overrules: it keeps its note, and the sentence is "Abnormal AI estimate(s)
+  shown in the sections but not listed here ...", as the engine writes since thresholds 2026-12-25.3.
+
+A version that the viewer does not know reads "Not assessed: this version is not known to the viewer". That result, one
+whose fields cannot be parsed and one whose template fails never show the stored JSON, not even folded: it has the classes
+("Normal") and numbers of the model. The measured values of the study are still shown (not after a failed template).
+
+A study counts as "not run" only when the result gives one known reason and has no output. A reason that the viewer does
+not know is never repeated.
 
 ## Source of truth
 

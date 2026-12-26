@@ -66,7 +66,9 @@ function SourceTag({ source }: { source: 'measured' | 'ai' }) {
 
 // 0.40 -> "0.4", 23.10 -> "23.1", 10.00 -> "10".
 function trimmed(value: number, lang: Lang): string {
-  return formatNumber(value, 2, lang).replace(/([.,]\d*[1-9])0+$/, '$1').replace(/[.,]0+$/, '');
+  return formatNumber(value, 2, lang)
+    .replace(/([.,]\d*[1-9])0+$/, '$1')
+    .replace(/[.,]0+$/, '');
 }
 
 // A yes/no output: EchoAlign says called or not, PanEcho gives its class names 1.0 and 0.0
@@ -76,7 +78,11 @@ function calledOf(row: AiRow): boolean | null {
   if (row.value !== undefined && row.value !== null) {
     return null;
   }
-  if (row.display === 'called' || row.display === '1.0' || (row.flagged && !row.detail && row.display === 'Normal')) {
+  if (
+    row.display === 'called' ||
+    row.display === '1.0' ||
+    (row.flagged && !row.detail && row.display === 'Normal')
+  ) {
     return true;
   }
   return row.display === 'not called' || row.display === '0.0' ? false : null;
@@ -150,14 +156,19 @@ function AsScreeningBlock({ screening, model }: { screening: AsScreening; model:
         <SourceTag source="ai" />
       </p>
       {calibrated && (
-        <p className="mb-1" data-testid="echo-report-as-calibrated">
+        <p
+          className="mb-1"
+          data-testid="echo-report-as-calibrated"
+        >
           <span className="text-xs font-semibold text-[#c5cbc5]">
             {t('PanEchoAsCalibratedLabel', { defaultValue: 'MHI-calibrated screening label' })}
             {': '}
           </span>
           <span className="text-sm font-bold text-white">
             {calibrated === 'Significant AS likely, severe possible'
-              ? t('PanEchoAsCalibratedSevere', { defaultValue: 'Significant AS likely, severe possible' })
+              ? t('PanEchoAsCalibratedSevere', {
+                  defaultValue: 'Significant AS likely, severe possible',
+                })
               : calibrated === 'Significant AS likely'
                 ? t('PanEchoAsCalibratedSignificant', { defaultValue: 'Significant AS likely' })
                 : t('PanEchoAsCalibratedNone', { defaultValue: 'No significant AS suspected' })}
@@ -166,21 +177,27 @@ function AsScreeningBlock({ screening, model }: { screening: AsScreening; model:
       )}
       <dl className="grid grid-cols-1 gap-1 text-sm sm:grid-cols-3">
         <div data-testid="echo-report-as-severe">
-          <dt className="text-xs text-[#c5cbc5]">{t('PanEchoAsSevere', { defaultValue: 'P(severe AS)' })}</dt>
+          <dt className="text-xs text-[#c5cbc5]">
+            {t('PanEchoAsSevere', { defaultValue: 'P(severe AS)' })}
+          </dt>
           <dd className="font-bold tabular-nums text-white">{pct(screening.pSevere)}</dd>
         </div>
         <div
-          className={screening.flagged && !screening.grade ? 'rounded bg-orange-500/15 px-1' : ''}
+          className={screening.flagged && !screening.grade ? 'bg-orange-500/15 rounded px-1' : ''}
           data-testid="echo-report-as-any"
         >
-          <dt className="text-xs text-[#c5cbc5]">{t('PanEchoAsAny', { defaultValue: 'P(any AS)' })}</dt>
+          <dt className="text-xs text-[#c5cbc5]">
+            {t('PanEchoAsAny', { defaultValue: 'P(any AS)' })}
+          </dt>
           <dd className="font-bold tabular-nums text-white">{pct(screening.pAny)}</dd>
         </div>
         <div data-testid="echo-report-as-vmax">
           <dt className="text-xs text-[#c5cbc5]">
             {screening.vmaxUncorrected === null
               ? t('PanEchoAvVmaxEstimate', { defaultValue: 'AV peak velocity (AI estimate)' })
-              : t('PanEchoAvVmaxCalibrated', { defaultValue: 'AV peak velocity (AI estimate, MHI-calibrated)' })}
+              : t('PanEchoAvVmaxCalibrated', {
+                  defaultValue: 'AV peak velocity (AI estimate, MHI-calibrated)',
+                })}
           </dt>
           <dd className="font-bold tabular-nums text-white">{vmax}</dd>
           {screening.vmaxDetail && (
@@ -192,7 +209,10 @@ function AsScreeningBlock({ screening, model }: { screening: AsScreening; model:
             </dd>
           )}
           {screening.vmaxUncorrected !== null && (
-            <dd className="text-xs text-[#c5cbc5]" data-testid="echo-report-as-vmax-uncorrected">
+            <dd
+              className="text-xs text-[#c5cbc5]"
+              data-testid="echo-report-as-vmax-uncorrected"
+            >
               {t('PanEchoAvVmaxUncorrected', {
                 defaultValue: 'uncorrected model output {{value}} m/s',
                 value: formatNumber(screening.vmaxUncorrected, 1, lang),
@@ -202,7 +222,7 @@ function AsScreeningBlock({ screening, model }: { screening: AsScreening; model:
         </div>
         {isEchoAlign && screening.flagged && screening.grade && (
           <div
-            className="rounded bg-orange-500/15 px-1"
+            className="bg-orange-500/15 rounded px-1"
             data-testid="echo-report-as-flagged-grade"
           >
             <dt className="text-xs text-[#c5cbc5]">
@@ -216,7 +236,9 @@ function AsScreeningBlock({ screening, model }: { screening: AsScreening; model:
         {isEchoAlign && screening.pModerateOrSevere !== undefined && (
           <div data-testid="echo-report-as-moderate-or-severe">
             <dt className="text-xs text-[#c5cbc5]">
-              {t('EchoReportAsModerateOrSevere', { defaultValue: 'P(moderate or severe AS), released classifier' })}
+              {t('EchoReportAsModerateOrSevere', {
+                defaultValue: 'P(moderate or severe AS), released classifier',
+              })}
             </dt>
             <dd className="font-bold tabular-nums text-white">
               {pct(screening.pModerateOrSevere)}
@@ -227,7 +249,10 @@ function AsScreeningBlock({ screening, model }: { screening: AsScreening; model:
           </div>
         )}
       </dl>
-      <p className="mt-1 text-xs leading-5 text-orange-100" data-testid="echo-report-as-note">
+      <p
+        className="mt-1 text-xs leading-5 text-orange-100"
+        data-testid="echo-report-as-note"
+      >
         {isEchoAlign
           ? t('EchoAlignAsScreeningNote', {
               defaultValue:
@@ -278,7 +303,9 @@ function SectionView({ section, model }: { section: ReportSection; model: string
               <dt className="min-w-0 break-words text-xs text-[#c5cbc5]">
                 {measuredRowLabel(row, lang)}
               </dt>
-              <dd className="shrink-0 font-bold tabular-nums text-white">{measuredRowText(row, lang)}</dd>
+              <dd className="shrink-0 font-bold tabular-nums text-white">
+                {measuredRowText(row, lang)}
+              </dd>
             </div>
           ))}
           <div className="sm:col-span-2">
@@ -286,7 +313,12 @@ function SectionView({ section, model }: { section: ReportSection; model: string
           </div>
         </dl>
       )}
-      {section.asScreening && <AsScreeningBlock screening={section.asScreening} model={model} />}
+      {section.asScreening && (
+        <AsScreeningBlock
+          screening={section.asScreening}
+          model={model}
+        />
+      )}
       {section.ai.length > 0 && (
         <dl
           className="grid grid-cols-1 gap-x-4 gap-y-1 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-sm sm:grid-cols-2"
@@ -298,18 +330,22 @@ function SectionView({ section, model }: { section: ReportSection; model: string
             return (
               <div
                 key={row.key}
-                className={`flex min-w-0 justify-between gap-2 ${row.flagged ? 'rounded bg-orange-500/15 px-1' : ''}`}
+                className={`flex min-w-0 justify-between gap-2 ${row.flagged ? 'bg-orange-500/15 rounded px-1' : ''}`}
                 data-testid="echo-report-ai-row"
                 data-flagged={row.flagged ? 'true' : 'false'}
               >
                 <dt className="min-w-0 break-words text-xs text-[#c5cbc5]">{row.label[lang]}</dt>
-                <dd className={`${row.detail ? 'max-w-[65%]' : 'shrink-0'} text-right tabular-nums ${row.flagged ? 'font-bold text-orange-200' : 'font-semibold text-white'}`}>
+                <dd
+                  className={`${row.detail ? 'max-w-[65%]' : 'shrink-0'} text-right tabular-nums ${row.flagged ? 'font-bold text-orange-200' : 'font-semibold text-white'}`}
+                >
                   {called === true
                     ? t('EchoReportCalled', { defaultValue: 'Flagged' })
                     : called === false
                       ? t('EchoReportNotCalled', { defaultValue: 'Not flagged' })
                       : aiRowText(row, lang)}
-                  {detail && <span className="block text-[10px] font-normal text-[#c5cbc5]">{detail}</span>}
+                  {detail && (
+                    <span className="block text-[10px] font-normal text-[#c5cbc5]">{detail}</span>
+                  )}
                 </dd>
               </div>
             );
@@ -412,6 +448,14 @@ function ConclusionNotices({ report }: EchoStructuredReportViewProps) {
           })}
         </p>
       )}
+      {report.sexCutOffs && (
+        <p
+          className={className}
+          data-testid="echo-report-sex-cut-offs"
+        >
+          {findingText(report.sexCutOffs, lang)}
+        </p>
+      )}
     </>
   );
 }
@@ -445,7 +489,10 @@ export function EchoStructuredReportView({ report }: EchoStructuredReportViewPro
         return (
           <React.Fragment key={section.id}>
             {header}
-            <SectionView section={section} model={report.model} />
+            <SectionView
+              section={section}
+              model={report.model}
+            />
           </React.Fragment>
         );
       })}
@@ -470,7 +517,10 @@ export function EchoStructuredReportView({ report }: EchoStructuredReportViewPro
           </p>
         )}
         {report.noAbnormalityText && (
-          <p className="text-sm font-semibold text-white" data-testid="echo-report-no-abnormality">
+          <p
+            className="text-sm font-semibold text-white"
+            data-testid="echo-report-no-abnormality"
+          >
             {report.noAbnormalityText[lang]}
           </p>
         )}
@@ -502,7 +552,9 @@ export function EchoStructuredReportView({ report }: EchoStructuredReportViewPro
         <ConclusionNotices report={report} />
         <p className="mt-2 text-[11px] text-[#c5cbc5]">
           {report.hasMeasured ? `${strings.measuredSource[lang]} ` : ''}
-          {report.hasMeasured && report.sexUnknown && !report.sexNeeded ? strings.sexUnknown[lang] : ''}
+          {report.hasMeasured && report.sexUnknown && !report.sexNeeded
+            ? strings.sexUnknown[lang]
+            : ''}
         </p>
       </section>
     </div>

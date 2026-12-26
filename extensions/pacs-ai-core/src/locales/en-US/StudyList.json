@@ -423,6 +423,7 @@
   "EchoAlignSkipTee": "Not run: transesophageal echo (TEE) is not supported by EchoAlign.",
   "EchoAlignSkipTooLarge": "Not run: the study exceeds the size limits of this model.",
   "EchoAlignSkipNoClips": "Not run: no usable transthoracic echo clips in the study.",
+  "EchoAlignSkipUnknown": "Not run, for a reason that the viewer does not know.",
   "PanEchoAsCalibratedLabel": "MHI-calibrated screening label",
   "PanEchoAsCalibratedSevere": "Significant AS likely, severe possible",
   "PanEchoAsCalibratedSignificant": "Significant AS likely",

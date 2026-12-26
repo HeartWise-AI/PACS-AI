@@ -414,6 +414,7 @@
   "EchoAlignSkipTee": "Non exécuté : l'écho transœsophagienne (ETO) n'est pas prise en charge par EchoAlign.",
   "EchoAlignSkipTooLarge": "Non exécuté : l'examen dépasse les limites de taille de ce modèle.",
   "EchoAlignSkipNoClips": "Non exécuté : aucun clip d'échographie transthoracique utilisable dans l'examen.",
+  "EchoAlignSkipUnknown": "Non exécuté, pour une raison que le visualiseur ne connaît pas.",
   "PanEchoAsCalibratedLabel": "Étiquette de dépistage calibrée sur l'ICM",
   "PanEchoAsCalibratedSevere": "SA significative probable, sévère possible",
   "PanEchoAsCalibratedSignificant": "SA significative probable",

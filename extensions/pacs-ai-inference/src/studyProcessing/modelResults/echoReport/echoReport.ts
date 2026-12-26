@@ -510,21 +510,22 @@ export function measuredFindings(
   return findings;
 }
 
+type Sex = 'male' | 'female';
+
 export interface SexNeededValue {
   concept: string;
   values: Bilingual;
 }
 
-/** Values that are normal at the male cut-offs and abnormal at the female ones. */
-export function sexNeededValues(
+function valuesBySex(
   metrics: Record<string, MetricValue>,
-  cfg: EchoReportConfig = ECHO_REPORT_CONFIG
+  cfg: EchoReportConfig,
+  isKept: (male: number, female: number) => boolean
 ): SexNeededValue[] {
   return (cfg.measuredRules as Rec[]).flatMap(rule => {
     const metric = metrics[rule.metric as string];
-    return metric &&
-      gradeValue(rule, metric.value, 'male', metric.digits) === 0 &&
-      gradeValue(rule, metric.value, 'female', metric.digits) > 0
+    const levelOf = (sex: Sex) => gradeValue(rule, metric.value, sex, metric.digits);
+    return metric && isKept(levelOf('male'), levelOf('female'))
       ? [
           {
             concept: rule.concept as string,
@@ -534,6 +535,19 @@ export function sexNeededValues(
       : [];
   });
 }
+
+/** Values that are normal at the male cut-offs and abnormal at the female ones. */
+export const sexNeededValues = (
+  metrics: Record<string, MetricValue>,
+  cfg: EchoReportConfig = ECHO_REPORT_CONFIG
+): SexNeededValue[] => valuesBySex(metrics, cfg, (male, female) => male === 0 && female > 0);
+
+/** Values that are not graded the same for a man and for a woman. */
+export const gradedBySex = (
+  measured: unknown,
+  cfg: EchoReportConfig = ECHO_REPORT_CONFIG
+): SexNeededValue[] =>
+  valuesBySex(measuredMetrics(measured, cfg), cfg, (male, female) => male !== female);
 
 /**
  * The measured findings that hold for the sex given. Without it, a value whose cut-off depends on
@@ -1446,6 +1460,8 @@ export interface EchoStructuredReport {
   incompleteText?: Bilingual;
   /** Set when the sex is unknown and decides whether these measured values are normal. */
   sexNeeded?: SexNeededValue[];
+  /** Whose cut-offs the model used, when they may not be those of this patient. */
+  sexCutOffs?: Bilingual;
 }
 
 // Why a conclusion does not say that nothing was found. The drawer takes them from StudyList.json.
@@ -1483,6 +1499,11 @@ export interface AiSkip {
   reason: Bilingual;
 }
 
+const UNKNOWN_SKIP: Bilingual = {
+  en: 'for a reason that the viewer does not know',
+  fr: 'pour une raison que le visualiseur ne connaît pas',
+};
+
 /** The skip code and reason when the AI model did not run on the study (EchoAlign skip results). */
 export function aiSkip(result: unknown, cfg: EchoReportConfig = ECHO_REPORT_CONFIG): AiSkip | null {
   if (!isRecord(result)) {
@@ -1497,7 +1518,10 @@ export function aiSkip(result: unknown, cfg: EchoReportConfig = ECHO_REPORT_CONF
     return null;
   }
   const reasons = (cfg.strings.skipReasons ?? {}) as Record<string, Bilingual>;
-  const reason = reasons[String(code)] ?? { en: String(code), fr: String(code) };
+  // A code that the viewer does not know is not repeated: it is text of the result.
+  const reason = Object.prototype.hasOwnProperty.call(reasons, String(code))
+    ? reasons[String(code)]
+    : UNKNOWN_SKIP;
   return { code: String(code), reason: { en: reason.en, fr: reason.fr } };
 }
 
@@ -1671,6 +1695,34 @@ export function buildReport(
 export const sexNeededText = (values: SexNeededValue[], lang: Lang): string =>
   values.map(value => value.values[lang]).join('; ');
 
+/** Whose cut-offs a stored report was graded with (`used`), beside the sex of the patient if it is known. */
+export function sexCutOffsText(
+  used: Sex,
+  patient: Sex | null,
+  values: SexNeededValue[]
+): Bilingual {
+  const isMale = used === 'male';
+  const of = (lang: Lang) => sexNeededText(values, lang);
+  const [isPlural, hasValues] = [values.length > 1, values.length > 0];
+  const en = `${isMale ? 'Male' : 'Female'} cut-offs used`;
+  const fr = `Seuils ${isMale ? 'masculins' : 'féminins'} utilisés`;
+  const saidFr = `${of('fr')} ${isPlural ? 'seraient classés' : 'serait classé'} autrement.`;
+  if (!patient) {
+    return {
+      en: `${en}: for a ${isMale ? 'woman' : 'man'}, ${of('en')} would be graded otherwise.`,
+      fr: `${fr} : pour ${isMale ? 'une femme' : 'un homme'}, ${saidFr}`,
+    };
+  }
+  return {
+    en:
+      `${en}, but this patient is a ${isMale ? 'woman' : 'man'}: ` +
+      `${hasValues ? of('en') : 'no value'} would be graded otherwise.`,
+    fr:
+      `${fr}, mais ${isMale ? 'cette patiente est une femme' : 'ce patient est un homme'} : ` +
+      (hasValues ? saidFr : 'aucune valeur ne serait classée autrement.'),
+  };
+}
+
 /** The "Incomplete report" line, unless the sentence without a finding gives the same reason. */
 export function incompleteLine(report: EchoStructuredReport): Bilingual | null {
   const { incompleteText: text, noAbnormalityText: silent } = report;
@@ -1697,6 +1749,7 @@ export function conclusionLines(report: EchoStructuredReport, lang: Lang = 'en')
     ...(sexNeeded?.length
       ? [CONCLUSION_NOTICES.sexNeeded[lang].replace('{{values}}', sexNeededText(sexNeeded, lang))]
       : []),
+    ...(report.sexCutOffs ? [report.sexCutOffs[lang]] : []),
   ];
 }
 
