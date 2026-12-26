@@ -769,7 +769,7 @@ export function ViewerModelResultDrawer({
             </p>
           )}
           <p className="mt-1 text-sm text-[#c5cbc5]">
-            {result.completedAt && new Date(result.completedAt).toLocaleString()}
+            {formatRunDateTime(result.completedAt)}
             {` · ${trigger ? t(trigger.key, { defaultValue: trigger.defaultValue }) : result.trigger}`}
             {shownScope && (
               <>

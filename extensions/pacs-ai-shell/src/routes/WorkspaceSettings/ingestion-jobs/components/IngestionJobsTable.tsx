@@ -1,5 +1,4 @@
 import React from 'react';
-import moment from 'moment';
 import { useTranslation } from 'react-i18next';
 import Table from '../../../../components/Table';
 import playIcon from '../../../../assets/pacs/icons/play.png';
@@ -20,6 +19,10 @@ import {
 } from '../../ingestionJobNotifications';
 import OnboardingToggle from '../../onboarding/components/OnboardingToggle';
 import type { UserResponse } from '@pacs-ai/extension-core/src/api/userDTO';
+import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
+
+const scheduleDate = (seconds: number | null | undefined) =>
+  seconds ? formatViewerDate(seconds * 1000) : '—';
 
 type IngestionJobsTableProps = {
   jobs: GetInferenceIngestionJobsResponse[];
@@ -137,8 +140,8 @@ const IngestionJobsTable = ({
               {hasRange ? (
                 <div>
                   <div>
-                    {moment.unix(row.scheduleStartTimestamp).format('MMM D, YYYY HH:mm')} -{' '}
-                    {moment.unix(row.scheduleEndTimestamp).format('MMM D, YYYY HH:mm')}
+                    {scheduleDate(row.scheduleStartTimestamp)} -{' '}
+                    {scheduleDate(row.scheduleEndTimestamp)}
                   </div>
                 </div>
               ) : (

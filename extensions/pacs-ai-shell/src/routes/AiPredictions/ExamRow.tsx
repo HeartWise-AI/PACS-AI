@@ -300,7 +300,9 @@ export function ModelRunRow({
             <div className="text-xs text-[#F3C988]">
               {difference === 'screening-call'
                 ? t('The screening call changed since the previous run')
-                : t('Differs from the previous run')}
+                : difference === 'not-compared'
+                  ? t('Cannot be compared with the previous run')
+                  : t('Differs from the previous run')}
             </div>
           )}
         </div>

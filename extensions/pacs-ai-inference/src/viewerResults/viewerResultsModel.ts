@@ -20,6 +20,7 @@ import type {
   ViewerModelRunStatus,
   ViewerResultModelIdentity,
 } from './types';
+import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 function sameText(left: string | null | undefined, right: string | null | undefined): boolean {
   const normalizedLeft = left?.trim();
@@ -441,13 +442,13 @@ export function describeResultRun(
   };
 }
 
-/** Date and time of a run in the browser's locale and time zone. */
+/** Date and time of a run, in the language of the viewer and the time zone of the browser. */
 export function formatRunDateTime(time: number | string | null | undefined): string {
   const value = typeof time === 'string' ? Date.parse(time) : time;
   if (value === null || value === undefined || Number.isNaN(value)) {
     return '';
   }
-  return new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return formatViewerDate(value);
 }
 
 interface SelectedViewDisplaySet {

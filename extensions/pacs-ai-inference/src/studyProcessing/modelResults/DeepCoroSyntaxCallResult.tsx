@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { GenericModelResult } from '../GenericModelResult';
-import { resolveStudyProcessingLocale } from '../StudyProcessingUpdated';
+import { viewerLocale } from '@pacs-ai/extension-core/src/utils/viewerDate';
 import type { DeepCoroSyntaxCall, DeepCoroSyntaxCallReading } from './deepCoroSyntaxContract';
 
 export interface DeepCoroSyntaxCallResultProps {
@@ -23,7 +23,7 @@ const SUMMARY_CLASS =
 /** The class the model screened for, then the score. */
 export function DeepCoroSyntaxCallResult({ reading, result }: DeepCoroSyntaxCallResultProps) {
   const { t, i18n } = useTranslation('StudyList');
-  const locale = resolveStudyProcessingLocale(i18n?.language);
+  const locale = viewerLocale(i18n?.language);
   const decimals = (digits: number) =>
     new Intl.NumberFormat(locale, {
       minimumFractionDigits: digits,
