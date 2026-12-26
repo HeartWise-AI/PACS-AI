@@ -306,9 +306,13 @@ function canName(line: string, run: ChatModelResultCitation): boolean {
   return rest !== null && (!run.runNumber || Number(RUN_NUMBER.exec(rest)?.[1]) === run.runNumber);
 }
 
-/** The text of each list line of an answer, without its bullet. */
+/** The text of each list line of an answer, without its bullet; an empty item names no run. */
 export const listLines = (markdown: string): string[] =>
-  Array.from(markdown.matchAll(/^[\s>]*(?:[-*+]|\d+[.)])[ \t]+(.*)$/gm), match => match[1]);
+  markdown.split(/\r\n|\r|\n/).flatMap(line => {
+    const bullet = /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+/.exec(line)?.[0];
+    const text = bullet ? line.slice(bullet.length).trimEnd() : '';
+    return text ? [text] : [];
+  });
 
 /**
  * The one run a line of an answer names: "DeepCORO-SYNTAX 6.2.0: …". A line has no id of its read
