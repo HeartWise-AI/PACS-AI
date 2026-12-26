@@ -88,10 +88,13 @@ cannot be read, the drawer says "Not assessed: this report could not interpret a
   again with `__fixtures__/engineResults.py` (its header says how) and run `engineResults.test.ts`.
 - Since 2026-12-25.13 (PanEcho 1.3.4, EchoAlign 0.1.14):
   - the last item of a conclusion can be `abnormalNotRetained`: a highlighted row or a note has no line that represents it
-    (`conclusionGrades`). It is shown below the findings as a note, not as one of them;
+    (`conclusionGrades`), or an AI LVEF is above 72 %. It is shown below the findings as a note, not as one of them;
   - `uncertainValues`: measured values that are negative or 0 although nothing says whether they can be. They are shown and
     named ("negative or zero value not verified: ..."), and the exam is not called normal;
-  - an AI estimate above `plausibleRanges.aiMax` is not read, and is named in `impossibleValues`.
+  - an AI estimate above `plausibleRanges.aiMax` is not read, and is named in `impossibleValues`;
+  - an item of these two lists without a range of its own has the `code`, `site` and `flowDirection` that decided it. The
+    viewer checks it with them.
+- A result with an output that the model does not have, or a report to which nothing contributed, is not read.
 - A report of 2026-12-25.11 or .12 that shows a value that one of these rules leaves out or does not explain is compared with
   the rules of its time, then made again with those of today and their version, as `stored_report.py` does.
 - An empty conclusion is not a normal exam: "No significant abnormality" is shown only when every output and row was

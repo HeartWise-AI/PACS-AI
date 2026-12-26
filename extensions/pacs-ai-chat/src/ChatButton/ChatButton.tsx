@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { useViewportGrid } from '@ohif/ui-next';
+import useGridOnScreen from '@pacs-ai/extension-core/src/hooks/useGridOnScreen';
+import type { ViewportGrid } from '@pacs-ai/extension-core/src/hooks/useGridOnScreen';
 import ChatBox from '../ChatBox';
 import { getOpenStudyContext } from '../ChatBox/utils/getOpenStudyContext';
-import type { ViewportGrid } from '../ChatBox/utils/getOpenStudyContext';
 import { AI_CHAT_PARAM, consumeViewerFlag } from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
 
 // Import the Message interface from ChatBox
@@ -30,7 +30,7 @@ function openStudyUID(servicesManager: any, grid: ViewportGrid): string {
 const ChatButton: React.FC<ChatButtonProps> = ({ servicesManager }) => {
   const { t } = useTranslation('ChatBox');
   // The grid on screen. Its service, and the events of the service, are a moment later.
-  const [grid] = useViewportGrid();
+  const grid = useGridOnScreen();
   const gridRef = useRef<ViewportGrid>(grid);
   gridRef.current = grid;
   const getViewportGrid = useCallback(() => gridRef.current, []);

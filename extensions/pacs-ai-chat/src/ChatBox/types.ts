@@ -1,5 +1,5 @@
 import type { QuestionAnswer } from './utils/questionCard';
-import type { ViewportGrid } from './utils/getOpenStudyContext';
+import type { ViewportGrid } from '@pacs-ai/extension-core/src/hooks/useGridOnScreen';
 
 // Interface to track series information
 export interface SeriesInfo {

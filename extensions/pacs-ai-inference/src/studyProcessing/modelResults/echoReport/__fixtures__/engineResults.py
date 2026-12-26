@@ -84,7 +84,7 @@ if fam=='panecho':
                 'reportNotAssessed':None if r else er.not_assessed(name,res,sex),'viewSelection':s['viewSelection']}
     if hasattr(er,'NOT_LISTED'):
         # The cases of the engine's own test. Its module needs the model: only its tables are read.
-        names={'MR','ROOT_CM','ROWS','SYSTOLIC','SIZE','TAPSE','classes','REDUCED','VERY_REDUCED','DILATED','DOUBTFUL','CASES'}
+        names={'MR','ROOT_CM','ROWS','SYSTOLIC','SIZE','TAPSE','classes','REDUCED','VERY_REDUCED','DILATED','DOUBTFUL','CASES','NAMES_WORSE','GLS','RVSP','BOUNDARIES'}
         def is_table(node):
             if isinstance(node,ast.FunctionDef): return node.name in names
             return isinstance(node,ast.Assign) and any(isinstance(x,ast.Tuple) or getattr(x,'id',None) in names for x in node.targets)
@@ -92,6 +92,8 @@ if fam=='panecho':
         exec(compile(ast.Module([node for node in ast.parse(source).body if is_table(node)],[]),'tables','exec'),tables)
         t=types.SimpleNamespace(**tables)
         for k,(ch,vals,said) in t.CASES.items(): F['pointer '+('said' if said else 'not said')+': '+k]=store(ch,None if vals is None else mv(**vals),None)
+        for key,v,_ in getattr(t,'BOUNDARIES',[]):
+            for g in(40.,55.): F[f'{key} {v} beside a gradient of {g}']=store({key:v},mv(tr=g),None); F[f'{key} {v} beside an AI gradient of {g}']=store({key:v,'Tricuspid valve peak gradient':g},None,None)
         for k,v in t.ROWS.items(): F['row beside a finding: '+k]=store({**t.MR,k:v},None,None); F['row alone: '+k]=store({k:v},None,'female')
     LIM=dict(rm.AI_MAX) if hasattr(rm,'AI_MAX') else {'lvidd':12,'lvids':12,'rvBasal':12,'laDimension':12,'raLength':12,'aorticRoot':8,'rvsp':200,'trPeakGradient':200}
     LIM={KEYOF[q]:m for q,m in LIM.items() if q in KEYOF and q!='avVmax'}
@@ -139,7 +141,7 @@ else:
     skip=lambda c:{'attribution':'x','license':'x','skipReason':c,'skipMessage':'Not run: x','instanceSelection':'multiframe','clipsUsed':0,'skipped':{'tee':0},'summary':None,'keyHeads':{},'allHeads':{},'zeroShotScores':{},'perClip':[]}
     for c in list(CFG['strings']['skipReasons'])[:4]:
         for k,sr in{'no measurement':None,'normal measured values':mv(),'a measured finding':mv(lvef=32.),'an uncertain value':sr_with(SIGN['unknown, negative']),'measured values not read':NR}.items(): F[f'skipped: {c}, {k}']=store({},sr,None,pred=skip(c))
-    d=sp(); d['allHeads']['rvh']={'type':'x'}; F['damaged head']=store({},None,None,pred=d)
+    d=sp(); d['allHeads']['mitral_stenosis']={'type':'x'}; F['damaged head']=store({},None,None,pred=d)
     def rand():
         ch={}; p=rnd.choice([.05,.25,.6])
         for k in ih.GRADES:

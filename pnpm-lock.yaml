@@ -1015,9 +1015,6 @@ importers:
       '@ohif/core':
         specifier: workspace:*
         version: link:../../platform/core
-      '@ohif/ui-next':
-        specifier: workspace:*
-        version: link:../../platform/ui-next
       '@pacs-ai/extension-core':
         specifier: workspace:*
         version: link:../pacs-ai-core

@@ -31,7 +31,13 @@ export interface ImpossibleValue {
   name: Bilingual;
   value: number;
   unit: string;
+  code?: string;
+  site?: string;
+  flowDirection?: string;
 }
+
+/** With the name, the value and the unit, all that `verdictOf` reads. */
+const VALUE_SOURCE = ['code', 'site', 'flowDirection'] as const;
 
 const isRecord = (value: unknown): value is Rec =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -104,13 +110,15 @@ function isPossible(quantity: string, value: number, cfg: EchoReportConfig): boo
   return min <= size && size <= max;
 }
 
+/** `entry`: of a measurement without a range of its own, whose code, site and flow the report gives too. */
 export function impossibleValue(
   source: 'measured' | 'ai',
   quantity: string | null,
   value: number,
   unit: unknown,
   cfg: EchoReportConfig,
-  name = ''
+  name = '',
+  entry: Rec = {}
 ): ImpossibleValue {
   const known = (quantity && cfg.plausibleRanges.quantities[quantity]) || { en: name, fr: name };
   return {
@@ -119,6 +127,7 @@ export function impossibleValue(
     name: { en: known.en, fr: known.fr },
     value,
     unit: unitDisplay(unit),
+    ...Object.fromEntries(VALUE_SOURCE.filter(key => entry[key]).map(key => [key, entry[key]])),
   };
 }
 
@@ -572,6 +581,25 @@ function readHead(head: unknown, spec: HeadSpec, reader: Reader): Rec | null {
 }
 
 const HEAD_VMAX = 'transaortic_peak_velocity';
+// The other outputs of EchoAlign, the same in every release: calls that no part of the report uses.
+const NOT_USED = [
+  'aortic_regurgitation',
+  'av_leaflet_degeneration',
+  'heart_failure',
+  'la_enlargement',
+  'lv_diastolic_dysfunction',
+  'lv_enlargement',
+  'lv_systolic_dysfunction',
+  'lvh',
+  'mitraclip',
+  'mitral_calcification',
+  'mitral_regurgitation_classification',
+  'mitral_valve_thickening',
+  'pericardial_fat_pad',
+  'pulmonary_hypertension',
+  'study_quality',
+  'tricuspid_regurgitation_classification',
+];
 
 /** The EchoAlign outputs that the report uses. Every release stores them all. */
 function headSpecs(cfg: EchoReportConfig): HeadSpec[] {
@@ -672,6 +700,24 @@ function readEchoAlign(result: Rec, reader: Reader): Rec {
   unread.push(...new Set(wrong));
   const read = [...heads].filter(([key]) => !wrong.includes(key));
   return { predictions: { allHeads: Object.fromEntries(read) } };
+}
+
+/** Whether a stored result has an output that this model does not have (`foreign_outputs`). */
+export function hasForeignOutputs(family: Family, result: Rec, cfg: EchoReportConfig): boolean {
+  const predictions = isRecord(result.predictions) ? result.predictions : {};
+  if (family === MODEL_ECHOALIGN) {
+    const { allHeads, keyHeads } = predictions;
+    const heads = isRecord(allHeads) && Object.keys(allHeads).length ? allHeads : keyHeads;
+    const known = new Set([...headSpecs(cfg).map(({ key }) => key), ...NOT_USED]);
+    return isRecord(heads) && Object.keys(heads).some(key => !known.has(key));
+  }
+  const known = new Set([
+    ...[...cfg.aiRules[family], ...cfg.aiDisplay[family]].map(({ key }: Rec) => key),
+    ...Object.keys(cfg.plausibleRanges.ai[family]),
+  ]);
+  return [...Object.keys(predictions), ...Object.keys(readLabels(result.diagnosis) ?? {})].some(
+    key => !known.has(key)
+  );
 }
 
 const isEmpty = (value: unknown): boolean =>
@@ -991,7 +1037,8 @@ const namedRow = (row: Rec, cfg: EchoReportConfig): ImpossibleValue =>
     row.value as number,
     row.unit,
     cfg,
-    String(row.measurement ?? '')
+    String(row.measurement ?? ''),
+    row
   );
 
 /** The values of the rows that are shown although nothing says whether a patient can have them. */
@@ -1080,7 +1127,7 @@ function sortOut(entries: Rec[], cfg: EchoReportConfig, reading: MeasuredReading
     const counts = graded.has(entry) || !hasKinds || routeSrMeasurement(entry, cfg);
     if (!named.has(entry) && counts && cannotBeTrue(entry, cfg, graded.has(entry))) {
       const name = String(entry.measurement);
-      impossible.push(impossibleValue('measured', null, value, entry.unit, cfg, name));
+      impossible.push(impossibleValue('measured', null, value, entry.unit, cfg, name, entry));
       dropped.add(entry);
     } else if (
       unitLimit(entry, cfg) === null &&
@@ -1312,13 +1359,9 @@ export function isImpossible(item: unknown, cfg: EchoReportConfig): boolean {
   if (!isRecord(item) || !isNumber(item.value) || !isRecord(item.name) || !isText(item.name.en)) {
     return false;
   }
-  const { quantity, value, unit } = item;
+  const { quantity, value } = item;
   if (quantity === null) {
-    const entry = { measurement: item.name.en, unit, value };
-    const { sign } = cfg.plausibleRanges;
-    // Its code, site or flow decided: they are not stored.
-    const isByKind = !!sign && !('canBeNegative' in sign) && verdictOf(entry, cfg) === 'uncertain';
-    return cannotBeTrue(entry, cfg) || isByKind;
+    return cannotBeTrue({ ...item, measurement: item.name.en }, cfg);
   }
   return (
     isText(quantity) &&

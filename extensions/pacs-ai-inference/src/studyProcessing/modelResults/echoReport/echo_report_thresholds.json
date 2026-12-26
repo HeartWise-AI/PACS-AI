@@ -3011,7 +3011,7 @@
     }
   },
   "conclusionGrades": {
-    "comment": "Which line of the conclusion represents a highlighted row of the AI (since 2026-12-25.13): one of the same abnormality, of the AI or measured, whose grade is not lower. Without one, or when the measured value of the same quantity is normal, the conclusion ends with strings.abnormalNotRetained. Grades: 1 abnormal or mild, 2 moderate, 3 severe; [2, 3] is \"moderate or severe\": as a row it is compared by the first, as a line by the last. abnormality: of an output or a measured rule, where it is not its concept (a high E/e' is not a diastolic dysfunction). measured: by rule, for each level. ai: by output, for its class; an output that is not there is 1, and one with a cut-off has the grade of its measured rule. words: the class that PanEcho writes beside a number; one that is not there is 1. A mild or normal class whose text names moderate or severe too is [2, 3].",
+    "comment": "Which line of the conclusion represents a highlighted row of the AI (since 2026-12-25.13): one of the same abnormality, of the AI or measured, whose grade is not lower. Without one, or when the measured value of the same quantity is normal, the conclusion ends with strings.abnormalNotRetained. Grades: 1 abnormal or mild, 2 moderate, 3 severe; [2, 3] is \"moderate or severe\": as a row it is compared by the first, as a line by the last. abnormality: of an output or a measured rule, where it is not its concept (a high E/e' is not a diastolic dysfunction). measured: by rule, for each level. ai: by output, for its class; an output that is not there is 1, and one with a cut-off has the grade of its measured rule. numbers: of a highlighted number of PanEcho that is no finding, by its value as displayed (digits): 1, and one more for each cut that it reaches; one that is not there is 1. The cuts are the classes of numberTexts without their gaps. anotherAbove: beyond this value the number is another abnormality, which no line names. A mild or normal class whose text names moderate or severe too (alsoNamed) is 2 as a row; its own line is mild and represents, besides that row itself, mild rows only.",
     "abnormality": {
       "E/e' ratio": "fillingPressure",
       "fillingPressure": "fillingPressure",
@@ -3278,13 +3278,30 @@
         }
       }
     },
-    "words": {
-      "Moderately Abnormal": 2,
-      "Severely Abnormal": 3,
-      "Moderate Pulmonary Hypertension": 2,
-      "Severe Pulmonary Hypertension": 3,
-      "Moderately Reduced": 2,
-      "Severely Reduced": 3
+    "numbers": {
+      "Right ventricular (RV) systolic pressure": {
+        "compare": "ge",
+        "digits": 1,
+        "cuts": {
+          "any": [
+            46,
+            61
+          ]
+        }
+      },
+      "Global longitudinal strain": {
+        "compare": "lt",
+        "digits": 1,
+        "cuts": {
+          "any": [
+            14,
+            10
+          ]
+        }
+      }
+    },
+    "anotherAbove": {
+      "Left ventricular (LV) ejection fraction": 72
     }
   },
   "earlierWording": {

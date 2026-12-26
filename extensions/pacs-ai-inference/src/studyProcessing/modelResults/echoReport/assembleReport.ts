@@ -10,6 +10,7 @@ import {
   asScreening,
   buildConclusion,
   formatPercent,
+  gradeValue,
   measuredRows,
   noAbnormalityText,
   roundPy,
@@ -263,10 +264,16 @@ interface Concluded {
   screening: AsScreening | null;
 }
 
+/** The grade (1 to 3) of a highlighted number of PanEcho that is no finding. */
+function numberGrade(key: string, value: number, cfg: EchoReportConfig): number {
+  const rule = cfg.conclusionGrades.numbers[key];
+  return 1 + (rule ? gradeValue(rule, value, null, rule.digits) : 0);
+}
+
 /**
  * Whether a highlighted row or a note of a section is not represented by a line of the conclusion (`not_listed`, with
- * `conclusionGrades`). A line, of the AI or measured, represents a row of the same abnormality whose grade is not worse.
- * A row is not represented when the measured value of its own quantity is normal, whatever another line says.
+ * `conclusionGrades`). A line, of the AI or measured, represents its own row and a row of the same abnormality whose
+ * grade is not worse. A row is not represented when the measured value of its own quantity is normal, whatever another line says.
  */
 function isNotListed(
   { conclusion, notes, graded, evaluated, highlights, screening }: Concluded,
@@ -295,11 +302,12 @@ function isNotListed(
       return ofMeasured(rule.id as string, at + 1);
     }
     return finding.also
-      ? [2, 3]
+      ? [2, 1]
       : (grades.ai[family][finding.key]?.[finding.called ?? ''] ?? [1, 1]);
   };
   // The worst grade that the line of an abnormality names.
   const lines: Record<string, number> = {};
+  const own = new Set<string>(); // the outputs that have a line
   for (const { source, concept } of conclusion) {
     const isOwn = (f: { positive: boolean; concept: string }) =>
       f.positive && f.concept === concept;
@@ -310,6 +318,7 @@ function isNotListed(
     } else {
       const top = evaluated.find(isOwn) as AiFinding;
       [name, grade] = [top.key, ofFinding(top)[1]];
+      own.add(name);
     }
     lines[grades.abnormality[name] ?? concept] = grade;
   }
@@ -317,7 +326,7 @@ function isNotListed(
   const quantities = cfg.plausibleRanges.ai[family] as Record<string, string>;
   const isListed = (key: string, abnormality: string, grade: number): boolean =>
     !normal.includes(quantities[key]) &&
-    grade <= (lines[grades.abnormality[key] ?? abnormality] ?? 0);
+    (own.has(key) || grade <= (lines[grades.abnormality[key] ?? abnormality] ?? 0));
 
   if (evaluated.some(f => f.positive && !isListed(f.key, f.concept, ofFinding(f)[0]))) {
     return true;
@@ -329,8 +338,11 @@ function isNotListed(
     }
     let grade = finding?.also ? 2 : 1;
     if (key in cfg.numberTexts) {
-      const called = classOfNumber(predictions[key] as number, cfg.numberTexts[key]);
-      grade = grades.words[called?.word ?? ''] ?? 1;
+      const value = predictions[key] as number;
+      if (value > (grades.anotherAbove[key] ?? Infinity)) {
+        return true;
+      }
+      grade = numberGrade(key, value, cfg);
     }
     if (!isListed(key, finding?.concept ?? '', grade)) {
       return true;

@@ -1,3 +1,4 @@
+import type { ViewportGrid } from '@pacs-ai/extension-core/src/hooks/useGridOnScreen';
 import {
   hasDisplaySetLookup,
   getActiveDisplaySets,
@@ -36,12 +37,6 @@ function viewportEntries(viewports: unknown): any[] {
     return Object.values(viewports as Record<string, unknown>);
   }
   return [];
-}
-
-/** The viewports of the grid, as `useViewportGrid` or the grid service has them. */
-export interface ViewportGrid {
-  activeViewportId?: string | null;
-  viewports?: unknown;
 }
 
 function activeViewportDisplaySet(services: any, state: ViewportGrid): AnyDisplaySet | null {

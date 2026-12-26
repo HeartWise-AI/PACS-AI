@@ -10,11 +10,10 @@ import ChatButton from './ChatButton';
 
 // The grid that the viewer renders with. Empty in the tests that go through the grid service.
 const mockGridContext = React.createContext<any>({});
-jest.mock(
-  '@ohif/ui-next',
-  () => ({ useViewportGrid: () => [require('react').useContext(mockGridContext)] }),
-  { virtual: true }
-);
+jest.mock('@pacs-ai/extension-core/src/hooks/useGridOnScreen', () => ({
+  __esModule: true,
+  default: () => jest.requireActual('react').useContext(mockGridContext),
+}));
 jest.mock('react-i18next', () => ({
   useTranslation: () => require('../ChatBox/testUtils/chatBoxTranslation').useTranslationMock(),
 }));

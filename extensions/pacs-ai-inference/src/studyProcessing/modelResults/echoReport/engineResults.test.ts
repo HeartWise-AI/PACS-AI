@@ -1,4 +1,4 @@
-// The results that the Python engine stores for 840 invented exams, and what it draws today for 840 of its previous
+// The results that the Python engine stores for 980 invented exams, and what it draws today for 840 of its previous
 // version (__fixtures__/engineResults.py makes both files; no patient data). The viewer has to assemble the same reports.
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -115,6 +115,83 @@ describe('the reports of the engine, thresholds 2026-12-25.13', () => {
       expect(shownOf(item).notAssessed?.text).toEqual(strings.notAssessed);
     }
   });
+});
+
+describe('a stored report that the engine refuses', () => {
+  const changedReport = (item: Case, change: (report: Json, result: Json) => void): Case => {
+    const result = JSON.parse(JSON.stringify(item.result));
+    change(result.structuredReport, result);
+    return { ...item, result };
+  };
+  const expectNotAssessed = (item: Case) =>
+    expect(shownOf(item).notAssessed?.text).toEqual(strings.notAssessed);
+  const beside = (name: string): Case[] =>
+    withReport.filter(item => item.name === `measured, ${name}`);
+
+  test('an output that is not of the model', () => {
+    for (const model of ['PanEcho', 'EchoAlign']) {
+      const [item] = withReport.filter(c => c.model === model && reportOf(c).noAbnormality);
+      expect(shownOf(item).noAbnormality).toBe(true);
+      expectNotAssessed(
+        changedReport(item, (_report, { predictions }) => {
+          if (model === 'PanEcho') {
+            predictions.CAD = 0.9;
+          } else {
+            predictions.allHeads.CAD = { type: 'classification', called: true };
+          }
+        })
+      );
+    }
+  });
+
+  test('an impossible value without the code or the flow that decided it', () => {
+    const cases: [string, string][] = [
+      ['absent by unit, negative', ''],
+      ['present by code, zero', 'code'],
+      ['antegrade zero', 'flowDirection'],
+    ];
+    for (const [name, field] of cases) {
+      const items = beside(name);
+      expect(items).toHaveLength(2);
+      for (const item of items) {
+        const [value] = reportOf(item).impossibleValues;
+        expect(value).toMatchObject({ quantity: null, code: expect.any(String) });
+        if (field) {
+          expect(value[field]).toBeTruthy();
+          expectNotAssessed(
+            changedReport(item, report => delete report.impossibleValues[0][field])
+          );
+        }
+      }
+    }
+  });
+
+  test('a value that nothing explains, moved to the impossible ones', () => {
+    for (const item of [...beside('unknown, negative'), ...beside('change by code')]) {
+      expect(reportOf(item).uncertainValues).toHaveLength(1);
+      expectNotAssessed(
+        changedReport(item, report => {
+          report.impossibleValues = report.uncertainValues;
+          delete report.uncertainValues;
+        })
+      );
+    }
+  });
+});
+
+test('an AI ejection fraction above 72 % always has the last item', () => {
+  const key = 'Left ventricular (LV) ejection fraction';
+  const above = withReport.filter(
+    ({ model, result }) =>
+      model === 'PanEcho' &&
+      result.predictions[key] > 72 &&
+      result.predictions[key] <= 100 &&
+      result.structuredReport.conclusion.length
+  );
+  expect(above.length).toBeGreaterThan(20);
+  for (const item of above) {
+    expect(shownOf(item).conclusion.at(-1).concept).toBe(NOT_LISTED);
+  }
 });
 
 describe('the reports of thresholds 2026-12-25.12', () => {

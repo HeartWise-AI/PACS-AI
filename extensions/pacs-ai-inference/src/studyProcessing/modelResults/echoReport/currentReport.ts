@@ -41,6 +41,7 @@ import {
   readSkip,
   reassures as reassuresWith,
   gradeStenosis,
+  hasForeignOutputs,
   uncertainValues,
   withoutImpossible,
   type Family,
@@ -213,6 +214,7 @@ function readStoredReport(family: Family, result: Rec): ReadReport {
   need(isRecord(stored) && isAbsent(result.reportNotAssessed), 'the report');
   const version = stored.thresholdsVersion as string;
   need(READABLE_THRESHOLDS.includes(version), 'the thresholds version');
+  need(!hasForeignOutputs(family, result, CONFIG), 'an output that is not of the model');
   const cfg: EchoReportConfig = { ...CONFIG_OF[version], version };
   const points = isWithPointer(version);
   const sex = normalizeSex(stored.sex);
@@ -234,6 +236,8 @@ function readStoredReport(family: Family, result: Rec): ReadReport {
     isSame(JSON.parse(JSON.stringify(report)), stored),
     'a report that differs from its numbers'
   );
+  const { measured: fromMeasured, ai } = report.conclusionSources;
+  need(report.aiSkipped || fromMeasured || ai, 'a report of nothing');
   need(!reassures({ ...report, noAbnormalityText: null }), 'words of a normal exam elsewhere');
   return points
     ? { report, reading }
@@ -251,7 +255,7 @@ function storedImpossible(stored: Rec, cfg: EchoReportConfig): ImpossibleValue[]
   return measured.map(item => {
     need(isImpossible(item, cfg), 'a value that it calls impossible');
     const { quantity, value, unit, name } = item as unknown as ImpossibleValue;
-    return impossibleValue('measured', quantity, value, unit, cfg, name.en);
+    return impossibleValue('measured', quantity, value, unit, cfg, name.en, quantity ? {} : item);
   });
 }
 
