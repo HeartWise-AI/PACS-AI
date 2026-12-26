@@ -70,6 +70,42 @@ export function ModelExecutionResultDrawer({
     }
   }, [state.key, selection]);
 
+  // A button that was used ("Try again", "Read the measured values again") leaves with its state,
+  // and the focus falls to the page: Escape would no longer reach the drawer.
+  const isMeasuredLoading = measured === undefined;
+  useEffect(() => {
+    if (selection && (!document.activeElement || document.activeElement === document.body)) {
+      closeButtonRef.current?.focus();
+    }
+  }, [selection, state.status, isMeasuredLoading]);
+
+  // The focus can also be lost to the page when something else that had it is removed. The keys then
+  // reach the page only, where Escape would act on the images and Tab leave the drawer.
+  const isOpen = !!selection;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (!isOpen) {
+      return undefined;
+    }
+    const handleLostKey = (event: KeyboardEvent) => {
+      if (event.target !== document.body && event.target !== document.documentElement) {
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onCloseRef.current();
+      } else if (event.key === 'Tab') {
+        event.preventDefault();
+        event.stopPropagation();
+        closeButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleLostKey, true);
+    return () => window.removeEventListener('keydown', handleLostKey, true);
+  }, [isOpen]);
+
   if (!selection) {
     return null;
   }
@@ -93,7 +129,9 @@ export function ModelExecutionResultDrawer({
 
     const first = focusableElements[0];
     const last = focusableElements[focusableElements.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
+    const isAtStart =
+      document.activeElement === first || document.activeElement === drawerRef.current;
+    if (event.shiftKey && isAtStart) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && document.activeElement === last) {
@@ -105,8 +143,7 @@ export function ModelExecutionResultDrawer({
   const completedAt = state.result?.completedAt ?? null;
   const failurePresentation = getModelExecutionResultFailurePresentation(state.failure);
   // An echo report without the measured values would conclude on the AI alone: it waits for them.
-  const isLoading =
-    state.status === 'loading' || (state.status === 'ready' && measured === undefined);
+  const isLoading = state.status === 'loading' || (state.status === 'ready' && isMeasuredLoading);
   // An empty echo result is a report too: "Not assessed", with the measured values.
   const emptyResult =
     state.status === 'ready' &&
@@ -128,9 +165,11 @@ export function ModelExecutionResultDrawer({
         ref={drawerRef}
         role="dialog"
         aria-modal="true"
+        // A click on its text focuses the drawer, not the page behind it.
+        tabIndex={-1}
         aria-labelledby="model-execution-result-title"
         aria-describedby="model-execution-result-context"
-        className="border-white/15 ml-auto flex h-full w-full max-w-2xl flex-col border-l bg-[#151815] text-white shadow-2xl"
+        className="border-white/15 ml-auto flex h-full w-full max-w-2xl flex-col border-l bg-[#151815] text-white shadow-2xl focus:outline-none"
         onKeyDown={handleKeyDown}
         data-testid="model-execution-result-drawer"
       >

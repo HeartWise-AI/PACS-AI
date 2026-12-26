@@ -674,7 +674,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
   return (
     <div
-      className={`fixed z-50 flex flex-col rounded-lg bg-[#1E211F] text-white shadow-xl transition-opacity duration-300 ease-in-out ${
+      className={`fixed z-50 flex flex-col rounded-lg bg-[#1E211F] text-white shadow-xl outline-none transition-opacity duration-300 ease-in-out ${
         isOpen ? 'opacity-100' : 'pointer-events-none h-0 w-0 opacity-0'
       }`}
       ref={chatboxRef}
@@ -692,6 +692,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         cursor: drag.isDragging ? 'grabbing' : resize.isResizing ? 'nwse-resize' : 'auto',
       }}
       onMouseDown={drag.handleMouseDown}
+      // A click on plain text keeps the focus, and so the keys, in the chat box.
+      tabIndex={-1}
       // Keys typed in any chat field stay in the chat box (no viewer hotkeys).
       onKeyDown={isolateChatKeyEvent}
       onKeyUp={isolateChatKeyEvent}

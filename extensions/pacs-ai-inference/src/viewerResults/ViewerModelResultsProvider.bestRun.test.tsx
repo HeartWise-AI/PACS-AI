@@ -389,9 +389,9 @@ describe('a viewer rerun that is not the best run', () => {
         skipReasonCode: 'NO_USABLE_DICOM',
         skipReasonMessage: 'No diagnostic left/right coronary contrast videos were identified',
       },
-      'ViewerRunEndedSkippedReason:DeepCORO-JEPA:AiPredictions:No usable images in the exam',
-      'error',
-      'No usable images in the exam',
+      'ViewerRunEndedSkippedReason:DeepCORO-JEPA:AiPredictions:No diagnostic left or right coronary contrast video was identified',
+      'info',
+      'No diagnostic left or right coronary contrast video was identified',
     ],
     [
       'failed',
@@ -450,7 +450,11 @@ describe('a viewer rerun that is not the best run', () => {
       await tick();
 
       expect(run.outcome()).toEqual({ status: 'failed', failure, reason });
-      expect(showAlert).toHaveBeenCalledWith(message, variant);
+      expect(showAlert).toHaveBeenCalledWith(
+        message,
+        variant,
+        ...(failure === 'skipped' ? [{ stays: true }] : [])
+      );
       expect(context!.getPendingRun(model)).toBeNull();
       expect(context!.openedResult).toBeNull();
     }

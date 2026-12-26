@@ -280,9 +280,20 @@ describe('AI predictions presentation', () => {
   });
 
   test('a skipped run shows the text of its code, never the stored message or an unknown code', () => {
-    const skipped = (code: string) =>
-      model({ state: 'skipped', skipReason: { code, message: 'File "/app/x.py" 1.2.3.4.5' } });
+    const skipped = (code: string, modelName = 'PanEcho') =>
+      model({
+        modelName,
+        state: 'skipped',
+        skipReason: { code, message: 'File "/app/x.py" 1.2.3.4.5' },
+      });
     expect(failureReason(skipped('NO_USABLE_DICOM'), t)).toBe('No usable images in the exam');
+    const noCoronary = skipped('NO_USABLE_DICOM', 'DeepCORO-JEPA');
+    expect(failureReason(noCoronary, t)).toBe(
+      'No diagnostic left or right coronary contrast video was identified'
+    );
+    expect(noResultText(noCoronary, tFrench)).toBe(
+      'Aucun résultat. Aucune vidéo diagnostique avec contraste de la coronaire gauche ou droite n’a été identifiée'
+    );
     expect(noResultText(skipped('INPUT_QC_FAILED'), tFrench)).toBe(
       'Aucun résultat. La qualité des images est insuffisante pour ce modèle'
     );

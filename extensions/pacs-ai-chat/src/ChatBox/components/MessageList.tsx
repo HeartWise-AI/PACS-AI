@@ -49,7 +49,11 @@ export const MessageList: React.FC<MessageListProps> = ({
   }, [messages, progress?.steps.length]);
 
   return (
-    <div className="flex-1 space-y-4 overflow-y-auto p-4">
+    <div
+      className="flex-1 space-y-4 overflow-y-auto p-4 outline-none"
+      // Focused by a click on a message: the arrow and page keys then scroll the messages.
+      tabIndex={-1}
+    >
       {messages.length === 0 ? (
         <EmptyState
           isLoading={isLoading}

@@ -88,5 +88,7 @@
   "LogsEmptyHint": "Sélectionnez un type de journal et une période, puis lancez la recherche. Essayez une période plus large ou supprimez le terme recherché.",
   "LogPagination": "Pagination des journaux",
   "Previous": "Précédent",
-  "Next": "Suivant"
+  "Next": "Suivant",
+  "StartDate": "Date de début",
+  "EndDate": "Date de fin"
 }

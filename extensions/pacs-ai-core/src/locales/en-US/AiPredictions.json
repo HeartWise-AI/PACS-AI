@@ -229,5 +229,6 @@
   "The exam was not sent to the model": "The exam was not sent to the model",
   "The model was not available": "The model was not available",
   "It took too long": "It took too long",
-  "The image quality is not sufficient for this model": "The image quality is not sufficient for this model"
+  "The image quality is not sufficient for this model": "The image quality is not sufficient for this model",
+  "No diagnostic left or right coronary contrast video was identified": "No diagnostic left or right coronary contrast video was identified"
 }

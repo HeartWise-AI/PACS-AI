@@ -296,7 +296,10 @@ export function findPendingRunEnd(
     case 'done':
       return { kind: 'completed', completedAt: execution?.completedAt ?? null };
     case 'skipped':
-      return { kind: 'skipped', reason: skipReasonKey(execution?.skipReasonCode) };
+      return {
+        kind: 'skipped',
+        reason: skipReasonKey(execution?.skipReasonCode, execution?.modelName ?? pending.modelName),
+      };
     case 'failed':
       return {
         kind: 'failed',
