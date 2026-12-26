@@ -82,4 +82,18 @@ describe('AlertProvider', () => {
     expect(view.queryByTestId('pacs-ai-alert')).toBeNull();
     jest.useRealTimers();
   });
+
+  test('closing it leaves the focus where it was', () => {
+    const view = mount('error');
+    const trigger = view.getByTestId('trigger');
+    fireEvent.click(trigger);
+    trigger.focus();
+    // The mouse does not take the focus.
+    expect(fireEvent.mouseDown(view.getByLabelText('Close'))).toBe(false);
+    // The keyboard does, and gives it back.
+    view.getByLabelText('Close').focus();
+    fireEvent.click(view.getByLabelText('Close'));
+    expect(view.queryByTestId('pacs-ai-alert')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
 });

@@ -78,7 +78,5 @@
   "Previous": "Previous",
   "Next": "Next",
   "StartDate": "Start Date",
-  "EndDate": "End Date",
-  "StartDatePlaceholder": "Start Date",
-  "EndDatePlaceholder": "End Date"
+  "EndDate": "End Date"
 }

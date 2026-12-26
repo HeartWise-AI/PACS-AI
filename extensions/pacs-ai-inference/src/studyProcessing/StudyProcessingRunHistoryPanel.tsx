@@ -23,8 +23,13 @@ import { createModelExecutionResultSelection } from './executionResultSelection'
 import { skipReasonKey } from '@pacs-ai/extension-core/src/utils/runEndReason';
 import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
-// What a skip code looks like: a new one is shown as is, any other text is not.
-const SKIP_CODE = /^[A-Z]+(?:_[A-Z]+)+$/;
+// What a stored code looks like: a new one is shown as is, any other text is not.
+const CODE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/;
+
+function readCode(stored: string | null | undefined): string | null {
+  const code = stored?.trim().toUpperCase() ?? '';
+  return code.length <= 64 && CODE.test(code) ? code : null;
+}
 
 /** Why a model was skipped, by its code. The stored message is never shown. */
 function skipText(
@@ -440,17 +445,16 @@ export function StudyProcessingRunHistoryPanel({
                           </div>
                           <ul className="mt-1 list-disc pl-5 text-xs text-[#f6df7d]">
                             {run.attentionReasons.map((reason, index) => {
-                              const presentation =
-                                attentionReasonPresentations[
-                                  reason.code as KnownProcessingAttentionReasonCode
-                                ];
-                              const fallbackLabel =
-                                reason.message || reason.code.replaceAll('_', ' ').toLowerCase();
+                              // The stored message is never shown.
+                              const presentation = attentionReasonPresentations[
+                                readCode(reason.code) as KnownProcessingAttentionReasonCode
+                              ] ?? {
+                                key: 'ProcessingAttentionReason.UNKNOWN',
+                                label: 'Reason not known to this viewer',
+                              };
                               return (
                                 <li key={`${reason.code}-${index}`}>
-                                  {presentation
-                                    ? t(presentation.key, { defaultValue: presentation.label })
-                                    : fallbackLabel}
+                                  {t(presentation.key, { defaultValue: presentation.label })}
                                 </li>
                               );
                             })}
@@ -496,6 +500,11 @@ export function StudyProcessingRunHistoryPanel({
                                 execution
                               );
 
+                              const errorCode = readCode(execution.error?.code);
+                              const skipCode = readCode(execution.skipReason?.code);
+                              const isSkipped =
+                                execution.status === 'skipped' || !!execution.skipReason;
+
                               return (
                                 <tr
                                   key={execution.id}
@@ -521,7 +530,21 @@ export function StudyProcessingRunHistoryPanel({
                                   >
                                     {formatDuration(execution.startedAt, execution.completedAt)}
                                   </td>
-                                  <td className="max-w-[360px] truncate text-[#c5cbc5]">
+                                  <td
+                                    className="max-w-[360px] truncate text-[#c5cbc5]"
+                                    // The cell cuts a long text.
+                                    title={
+                                      isSkipped && !execution.error
+                                        ? [
+                                            skipText(execution, t),
+                                            skipCode &&
+                                              `${t('ProcessingSkipReason', { defaultValue: 'Skip reason' })}: ${skipCode}`,
+                                          ]
+                                            .filter(Boolean)
+                                            .join(' · ')
+                                        : undefined
+                                    }
+                                  >
                                     {resultSelection && onSelectExecutionResult ? (
                                       <button
                                         type="button"
@@ -550,35 +573,29 @@ export function StudyProcessingRunHistoryPanel({
                                         {t('ProcessingModelExecutionFailed', {
                                           defaultValue: 'Model execution failed',
                                         })}
-                                        {execution.error.code && (
+                                        {errorCode && (
                                           <>
                                             {' · '}
                                             {t('ProcessingErrorCode', {
                                               defaultValue: 'Error code',
                                             })}
-                                            :{' '}
-                                            <code className="font-mono">
-                                              {execution.error.code}
-                                            </code>
+                                            : <code className="font-mono">{errorCode}</code>
                                           </>
                                         )}
                                       </span>
-                                    ) : execution.skipReason ? (
+                                    ) : isSkipped ? (
                                       <span
                                         className="text-[#facc15]"
                                         data-testid={`study-processing-model-skip-${execution.id}`}
                                       >
                                         {skipText(execution, t)}
-                                        {SKIP_CODE.test(execution.skipReason.code) && (
+                                        {skipCode && (
                                           <>
                                             {' · '}
                                             {t('ProcessingSkipReason', {
                                               defaultValue: 'Skip reason',
                                             })}
-                                            :{' '}
-                                            <code className="font-mono">
-                                              {execution.skipReason.code}
-                                            </code>
+                                            : <code className="font-mono">{skipCode}</code>
                                           </>
                                         )}
                                       </span>

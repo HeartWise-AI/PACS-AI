@@ -643,6 +643,34 @@ describe('an echo report opened from the work list or AI Predictions', () => {
     escape();
   });
 
+  test('Escape and Tab reach it when the focus was lost to the page', () => {
+    const onClose = jest.fn();
+    const drawer = (state = queryState()) => (
+      <ModelExecutionResultDrawer
+        state={state}
+        onClose={onClose}
+        onRetry={jest.fn()}
+      />
+    );
+    const view = render(drawer());
+    const viewer = jest.fn();
+    document.addEventListener('keydown', viewer);
+    // As when the element with the focus, a notice for example, is removed.
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(viewer).not.toHaveBeenCalled();
+    view.unmount();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(viewer).toHaveBeenCalledTimes(1);
+    document.removeEventListener('keydown', viewer);
+  });
+
   test('a click on its text keeps the focus inside', () => {
     render(
       <ModelExecutionResultDrawer

@@ -107,7 +107,7 @@ function aiRowDetail(row: AiRow, lang: Lang): string | null {
 }
 
 // A label is never narrower than its longest word (no "min-w-0"), so a long value has to wrap.
-const ROW_VALUE_CLASS = 'max-w-[60%] shrink-0 text-right tabular-nums';
+const ROW_VALUE_CLASS = 'max-w-[60%] min-w-0 break-words text-right tabular-nums';
 
 function MeasuredGrade({ grade }: { grade: NonNullable<ReportSection['measuredGrade']> }) {
   const { t } = useTranslation('StudyList');

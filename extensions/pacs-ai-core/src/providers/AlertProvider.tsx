@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 export const AlertContext =
   React.createContext<(message: string, variant?: AlertVariant, options?: AlertOptions) => void>(
@@ -35,6 +35,9 @@ export const AlertProvider = ({ children }) => {
     stays: false,
     id: 0,
   });
+
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const focusedBefore = useRef<HTMLElement | null>(null);
 
   const showAlert = useCallback(
     (message: string, variant: AlertVariant, options?: AlertOptions) => {
@@ -75,7 +78,19 @@ export const AlertProvider = ({ children }) => {
           <span className="min-w-0 flex-1 break-words">{alert.message}</span>
           <button
             type="button"
-            onClick={close}
+            // The focus stays where it was, or goes back there: what is under the notice, a drawer
+            // for example, still gets the keys.
+            onMouseDown={event => event.preventDefault()}
+            onFocus={event => {
+              focusedBefore.current = event.relatedTarget as HTMLElement | null;
+            }}
+            onClick={() => {
+              if (document.activeElement === closeButton.current) {
+                focusedBefore.current?.focus();
+              }
+              close();
+            }}
+            ref={closeButton}
             aria-label="Close"
             className="-mr-1 shrink-0 rounded px-1 text-base leading-5 opacity-70 hover:opacity-100"
           >

@@ -447,6 +447,36 @@ describe('the keyboard', () => {
     expect(runCommand).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps these keys after a click on plain text of the chat', async () => {
+    stored(['assistant', 'An invented answer.']);
+    await openChat();
+    // A browser focuses the nearest focusable ancestor of what is clicked.
+    const clickedOn = (element: Element) => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      element.closest<HTMLElement>('[tabindex], button, input')?.focus();
+      return document.activeElement!;
+    };
+    const text = screen.getByText('An invented answer.');
+    const list = clickedOn(text);
+    expect(list.contains(text)).toBe(true);
+    // What has the focus is what the keys scroll.
+    expect(list.className).toContain('overflow-y-auto');
+    const header = clickedOn(document.querySelector('.draggable-header')!);
+    expect(header).not.toBe(document.body);
+    for (const target of [list, header]) {
+      for (const [key, keyCode] of [
+        ['ArrowDown', 40],
+        ['PageDown', 34],
+        ['Home', 36],
+        ['Enter', 13],
+        [' ', 32],
+      ] as const) {
+        expect(pressKey(target, key, keyCode)).toBe(true);
+      }
+    }
+    expect(runCommand).not.toHaveBeenCalled();
+  });
+
   it.each(['Send answers', 'Skip'])('returns to the text field after %s', async name => {
     await openChat();
     await press('Dyspnea');

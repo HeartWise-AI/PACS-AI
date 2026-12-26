@@ -1,7 +1,7 @@
 import React from 'react';
+import 'react-dates/initialize';
 import i18n from 'i18next';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import french from '@pacs-ai/extension-core/src/locales/fr/Common.json';
 import KibanaLogsPage from './KibanaLogs';
 import ecsRepository from '@pacs-ai/extension-core/src/api/ecsRepository';
 
@@ -22,13 +22,6 @@ jest.mock('@pacs-ai/extension-core/src/api/ecsRepository', () => ({
 jest.mock('@pacs-ai/ui', () => ({
   Button: ({ type, ...props }) => <button {...props} />,
   Input: props => <input {...props} />,
-}));
-jest.mock('react-dates', () => ({
-  DateRangePicker: ({ startDatePlaceholderText, endDatePlaceholderText }) => (
-    <div>
-      Date range fixture {startDatePlaceholderText} {endDatePlaceholderText}
-    </div>
-  ),
 }));
 
 const getLogs = ecsRepository.GetECSLogs as jest.Mock;
@@ -178,10 +171,23 @@ test('clearing a search cannot restore the previous log type after a switch', as
   }
 });
 
-test('the date fields have a placeholder of the language of the viewer', async () => {
-  getLogs.mockResolvedValue({ data: [] });
-  render(<KibanaLogsPage />);
-  expect(await screen.findByText(/Date range fixture Start Date End Date/)).toBeTruthy();
-  expect(french.StartDatePlaceholder).toBe('JJ/MM/AAAA');
-  expect(french.EndDatePlaceholder).toBe('JJ/MM/AAAA');
+test('events are neither searched nor kept for dates that cannot be read', async () => {
+  getLogs.mockResolvedValue({ data: [{ model_name: 'SyntheticModel' }] });
+  const { container } = render(<KibanaLogsPage />);
+  expect(await screen.findByText('SyntheticModel')).toBeTruthy();
+  const calls = getLogs.mock.calls.length;
+  const start = container.querySelector('#FilterStartDate') as HTMLInputElement;
+  const end = (container.querySelector('#FilterEndDate') as HTMLInputElement).value;
+  const type = (value: string) =>
+    act(async () => void fireEvent.change(start, { target: { value } }));
+  await type('02/31/2020');
+  expect(screen.queryByText('SyntheticModel')).toBeNull();
+  expect(start.getAttribute('aria-invalid')).toBe('true');
+  expect((screen.getByText('Search') as HTMLButtonElement).closest('button')!.disabled).toBe(true);
+  expect(getLogs).toHaveBeenCalledTimes(calls);
+
+  await type('2/1/2020');
+  expect(getLogs).toHaveBeenCalledTimes(calls + 1);
+  expect(getLogs).toHaveBeenLastCalledWith(expect.objectContaining({ startDate: '2020-02-01' }));
+  expect((container.querySelector('#FilterEndDate') as HTMLInputElement).value).toBe(end);
 });

@@ -710,6 +710,9 @@ describe('the report card', () => {
       { commandName: 'cine', keys: ['c'] },
       { commandName: 'acceptTracking', keys: ['enter'] },
       { commandName: 'resetViewport', keys: ['space'] },
+      { commandName: 'nextImage', keys: ['down'] },
+      { commandName: 'nextSeries', keys: ['pagedown'] },
+      { commandName: 'firstImage', keys: ['home'] },
     ]);
     await toCard();
     // Mousetrap hears letters on keypress, the others on keydown.
@@ -719,16 +722,20 @@ describe('the report card', () => {
         ['c', 99],
         ['Enter', 13],
         [' ', 32],
+        ['ArrowDown', 40],
+        ['PageDown', 34],
+        ['Home', 36],
       ] as const) {
         const event = { key, keyCode: code, which: code, charCode: code };
-        fireEvent.keyDown(target, event);
+        // Not prevented: a button is pressed, the report scrolls.
+        expect(fireEvent.keyDown(target, event) || target === document.body).toBe(true);
         fireEvent.keyPress(target, event);
       }
     };
     press(document.body);
     const before = fired.mock.calls.length;
     [button('Copier'), line('IVA')].forEach(press);
-    expect(before).toBe(4);
+    expect(before).toBe(7);
     expect(fired).toHaveBeenCalledTimes(before);
     hotkeys.destroy();
   });

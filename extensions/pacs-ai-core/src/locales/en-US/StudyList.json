@@ -23,6 +23,7 @@
   "ProcessingAttentionReason.RECONCILIATION_FAILED": "Processing state reconciliation failed",
   "ProcessingAttentionReason.STATE_CONFLICT": "Conflicting processing states were detected",
   "ProcessingAttentionReason.STUDY_SERVICE_JOB_MISSING": "The study-service job is missing",
+  "ProcessingAttentionReason.UNKNOWN": "Reason not known to this viewer",
   "ProcessingAttentionSingleWarning": "1 processing warning",
   "ProcessingCompletedModels": "Completed models",
   "ProcessingConnectionReconnecting": "Reconnecting to live processing updates…",

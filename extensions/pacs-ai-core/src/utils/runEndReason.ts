@@ -59,7 +59,7 @@ export function skipReasonKey(
   code: string | null | undefined,
   modelName?: string | null
 ): string | null {
-  const known = code?.trim() ?? '';
+  const known = code?.trim().toUpperCase() ?? '';
   if (known === 'NO_USABLE_DICOM' && modelName?.trim() === DIAGNOSTIC_VIDEO_MODEL) {
     return 'No diagnostic left or right coronary contrast video was identified';
   }

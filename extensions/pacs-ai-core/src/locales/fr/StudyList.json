@@ -33,6 +33,7 @@
   "ProcessingAttentionReason.RECONCILIATION_FAILED": "Échec de la réconciliation de l'état du traitement",
   "ProcessingAttentionReason.STATE_CONFLICT": "Des états de traitement contradictoires ont été détectés",
   "ProcessingAttentionReason.STUDY_SERVICE_JOB_MISSING": "La tâche du service d'étude est manquante",
+  "ProcessingAttentionReason.UNKNOWN": "Motif inconnu de cette visionneuse",
   "ProcessingAttentionSingleWarning": "1 avertissement de traitement",
   "ProcessingCompletedModels": "Modèles terminés",
   "ProcessingConnectionReconnecting": "Reconnexion aux mises à jour en direct…",
@@ -538,8 +539,8 @@
   "EchoPrimeOutput_pulmonary_artery_pressure_continuous": "Pression artérielle pulmonaire systolique",
   "WorklistStartDate": "Date de début",
   "WorklistEndDate": "Date de fin",
-  "WorklistStartDatePlaceholder": "JJ/MM/AAAA",
-  "WorklistEndDatePlaceholder": "JJ/MM/AAAA",
-  "WorklistDateInvalid": "Entrez des dates valides (JJ/MM/AAAA), la fin n'étant pas avant le début, ou effacez les deux.",
+  "WorklistStartDatePlaceholder": "{{format}}",
+  "WorklistEndDatePlaceholder": "{{format}}",
+  "WorklistDateInvalid": "Entrez des dates valides ({{format}}), la fin n'étant pas avant le début, ou effacez les deux.",
   "WorklistClearDates": "Effacer les dates"
 }

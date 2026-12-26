@@ -191,6 +191,41 @@ describe('ViewerModelResultDrawer', () => {
     expect(byTestId(renderer!, 'test-store')).toHaveLength(0);
   });
 
+  test('Escape still closes it after a click on its text or on Try again', async () => {
+    const load = jest.fn().mockRejectedValue(new ViewerResultsRequestError('unavailable', 404));
+    const onClose = jest.fn();
+    const viewerResult = result();
+    const repo = repository(load);
+    await act(async () => {
+      renderer = rtlRender(
+        <ViewerModelResultDrawer
+          result={viewerResult}
+          repository={repo}
+          onClose={onClose}
+          onMinimize={jest.fn()}
+          onSelectView={onSelectView}
+        />
+      );
+    });
+    const drawer = oneByTestId(renderer!, 'viewer-model-result-drawer');
+    const escape = () => {
+      onClose.mockClear();
+      expect(drawer.contains(document.activeElement)).toBe(true);
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    };
+    // A browser focuses the nearest focusable ancestor of what is clicked.
+    (document.activeElement as HTMLElement).blur();
+    drawer.querySelector('h2')!.closest<HTMLElement>('[tabindex]')?.focus();
+    escape();
+    const retry = [...drawer.querySelectorAll('button')].find(button =>
+      /try again|retry/i.test(button.textContent ?? '')
+    )!;
+    retry.focus();
+    await act(async () => void fireEvent.click(retry));
+    escape();
+  });
+
   // Intl may put a narrow no-break space in a time.
   const inputText = () =>
     byTestId(renderer!, 'viewer-model-result-input').pop()?.textContent?.replace(/\s/g, ' ');

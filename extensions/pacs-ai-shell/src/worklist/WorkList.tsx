@@ -69,7 +69,7 @@ import {
   selectVisibleBulkStudies,
   toggleBulkStudySelection,
 } from './bulkStudySelection';
-import WorklistDateFilter from './WorklistDateFilter';
+import DateRangeFilter from '../components/DateRangeFilter';
 import WorklistTopNavigation from './WorklistTopNavigation';
 import StudyRowDisclosure from './StudyRowDisclosure';
 import StudyRetrieveModal from './studyRetrieve/StudyRetrieveModal';
@@ -965,7 +965,6 @@ function WorkList() {
    * @param endDate
    */
   const handleDateRangeChange = ({ startDate, endDate }) => {
-    console.log(startDate, moment());
     if (startDate && endDate) {
       const formattedStartDate = startDate.format('YYYYMMDD');
       const formattedEndDate = endDate.format('YYYYMMDD');
@@ -975,25 +974,12 @@ function WorkList() {
         ...prevFilter,
         studyDate: formattedDateRange,
       }));
-    } else if (!startDate && !endDate) {
+    } else {
       setStudyListFilter(prevFilter => ({ ...prevFilter, studyDate: '' }));
     }
 
     setStartDate(startDate);
     setEndDate(endDate);
-  };
-
-  /**
-   * Clear date range
-   */
-  const handleClearDates = () => {
-    setStartDate(null);
-    setEndDate(null);
-
-    setStudyListFilter(prevFilter => ({
-      ...prevFilter,
-      studyDate: '',
-    }));
   };
 
   /**
@@ -1236,15 +1222,16 @@ function WorkList() {
               type="text"
               onChange={e => handleInputChange('patientId', e.target.value)}
             />
-            <WorklistDateFilter
-              startDate={startDate}
-              endDate={endDate}
-              onDatesChange={handleDateRangeChange}
-              onClear={handleClearDates}
-              onInvalidChange={handleDateInvalidChange}
-              showErrors={isDateErrorShown}
-              renderMonthElement={renderMonthElement}
-            />
+            <div className="w-full flex-1 sm:flex-none md:w-[300px]">
+              <DateRangeFilter
+                startDate={startDate}
+                endDate={endDate}
+                onDatesChange={handleDateRangeChange}
+                onInvalidChange={handleDateInvalidChange}
+                showErrors={isDateErrorShown}
+                renderMonthElement={renderMonthElement}
+              />
+            </div>
             <Input
               value={studyListFilter.studyDescription?.replace(/\*/g, '') || ''}
               placeholder={t('Description')}

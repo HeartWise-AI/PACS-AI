@@ -7,8 +7,9 @@
  * listeners do not, so key events whose target is an editable field inside the
  * chat box are stopped before they leave it. So are Enter and Space on the chat's
  * buttons and links: the viewer binds both keys and prevents their default, so the
- * button would do nothing and the image would change. So are the arrow and page keys, Home
- * and End anywhere in the chat box: they scroll what has the focus there, such as a wide table.
+ * button would do nothing and the image would change. So are these two, the arrow and page keys,
+ * Home and End anywhere in the chat box: they scroll what has the focus there, the messages after
+ * a click on one, or a wide table.
  * Other keys on the buttons, and the chat toggle shortcut (Ctrl+/), still propagate.
  */
 
@@ -44,7 +45,10 @@ export function isEditableTarget(target: EventTarget | null | undefined): boolea
   return editable === '' || editable === 'true' || el.getAttribute?.('role') === 'textbox';
 }
 
+// The viewer binds all of them to the images.
 const SCROLL_KEYS = new Set([
+  ' ',
+  'Enter',
   'ArrowUp',
   'ArrowDown',
   'ArrowLeft',

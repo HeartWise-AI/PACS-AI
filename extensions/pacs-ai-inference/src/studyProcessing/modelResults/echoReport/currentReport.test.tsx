@@ -1110,6 +1110,9 @@ test('a long value of a report row leaves room for the words of its label', () =
     for (const row of rows) {
       expect(row.querySelector('dt')?.className).not.toContain('min-w-0');
       expect(row.querySelector('dd')?.className).toContain('max-w-[60%]');
+      // Narrower still beside a long word of the label: the row does not leave the card.
+      expect(row.querySelector('dd')?.className).toMatch(/\bmin-w-0 break-words\b/);
+      expect(row.querySelector('dd')?.className).not.toContain('shrink-0');
     }
   }
 });

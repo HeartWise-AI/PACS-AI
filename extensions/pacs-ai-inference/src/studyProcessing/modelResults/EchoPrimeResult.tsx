@@ -54,10 +54,6 @@ export function EchoMeasuredNotReadNotice({ measured }: Pick<EchoPrimeResultProp
   );
 }
 
-// Words that English has and French has not.
-const ENGLISH_WORDS =
-  /\b(?:the|is|are|was|were|with|of|and|not|left|right|mild|moderate|severe)\b/i;
-
 interface ReportSection {
   title: string | null;
   content: string;
@@ -116,8 +112,10 @@ export function EchoPrimeResult({
   // Measured values that could not be read may contradict what the model found normal.
   const isWithheld = isMeasuredUnread(measured);
   const reportSections = isWithheld ? [] : parseEchoPrimeReport(payload.diagnosis);
-  const isForeign =
-    languageOf(i18n?.language) === 'fr' && ENGLISH_WORDS.test(payload.diagnosis ?? '');
+  const isFrench = languageOf(i18n?.language) === 'fr';
+  const isForeign = isFrench && languageOf(payload.language ?? 'en') !== 'fr';
+  const oneDecimal = (value: number) =>
+    isFrench ? value.toFixed(1).replace('.', ',') : value.toFixed(1);
   const documentedKeys = new Set<string>([
     ...ECHO_PRIME_CONTINUOUS_OUTPUTS.map(output => output.key),
     ...ECHO_PRIME_BINARY_OUTPUTS.map(output => output.key),
@@ -226,7 +224,7 @@ export function EchoPrimeResult({
                     {t(`EchoPrimeOutput_${output.key}`, { defaultValue: output.label })}
                   </dt>
                   <dd className="mt-2 text-lg font-bold tabular-nums text-white">
-                    {value === null ? '—' : `${value.toFixed(1)} ${output.unit}`}
+                    {value === null ? '—' : `${oneDecimal(value)} ${output.unit}`}
                   </dd>
                 </div>
               );
@@ -280,8 +278,10 @@ export function EchoPrimeResult({
                     </span>
                     {probability !== null && (
                       <span className="mt-1 block text-xs tabular-nums text-[#c5cbc5]">
-                        {t('ProcessingEchoProbability', { defaultValue: 'Probability' })}:{' '}
-                        {(probability * 100).toFixed(1)}%
+                        {t('ProcessingEchoProbability', { defaultValue: 'Probability' })}
+                        {isFrench ? '\u00a0: ' : ': '}
+                        {oneDecimal(probability * 100)}
+                        {isFrench ? '\u00a0%' : '%'}
                       </span>
                     )}
                   </dd>

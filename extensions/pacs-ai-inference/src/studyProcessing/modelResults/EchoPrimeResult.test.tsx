@@ -38,11 +38,15 @@ function renderedContent(container: HTMLElement): string {
 }
 
 describe('EchoPrimeResult', () => {
-  const show = (diagnosis: string) => {
-    const payload = parseEchoPrimeResultPayload(echoPrimeResultFixtures.successfulV1)!;
+  const show = (diagnosis: string, language?: string) => {
+    const payload = parseEchoPrimeResultPayload({
+      ...echoPrimeResultFixtures.successfulV1,
+      diagnosis,
+      language,
+    })!;
     const { container } = render(
       <EchoPrimeResult
-        payload={{ ...payload, diagnosis }}
+        payload={payload}
         modelName="EchoPrime"
         modelVersion="1.2.0"
         status="completed"
@@ -66,11 +70,31 @@ describe('EchoPrimeResult', () => {
     expect(text.match(NOTE)).toHaveLength(1);
   });
 
-  test('has no note for a text in French, nor in an English viewer', () => {
+  // EchoPrime writes in English only: the words of the text are not read to know it.
+  test.each([
+    ['Normal LV systolic function. LVEF 60%.[SEP]Pericardium: No effusion.', undefined, 1],
+    ['Aortic Valve: Structurally normal. No stenosis or regurgitation.', undefined, 1],
+    [ENGLISH, 'en', 1],
+    [ENGLISH, 'en-US', 1],
+    ['Ventricule gauche : Une dilatation légère est notée.[SEP]', 'fr', 0],
+    ['Ventricule gauche : Une dilatation légère est notée.[SEP]', 'fr-CA', 0],
+    ['', undefined, 0],
+  ])('the note for "%s" in %s', (diagnosis, language, notes) => {
+    mockLanguage = 'fr';
+    expect(show(diagnosis, language).match(NOTE) ?? []).toHaveLength(notes);
+  });
+
+  test('has no note in an English viewer', () => {
     expect(show(ENGLISH)).not.toMatch(NOTE);
     expect([...mockMissing]).toEqual([]);
+  });
+
+  test('writes its numbers as the viewer does', () => {
+    expect(show(ENGLISH)).toMatch(/\d\.\d %.*Probability: \d+\.\d%/);
     mockLanguage = 'fr';
-    expect(show('Ventricule gauche : La cavité est normale.[SEP]')).not.toMatch(NOTE);
+    const text = show(ENGLISH);
+    expect(text).toMatch(/\d,\d %.*Probabilité\u00a0: \d+,\d\u00a0%/);
+    expect(text).not.toMatch(/\d\.\d[\s%]/);
   });
 
   test.each(['successfulV1', 'partialV1'] as const)(

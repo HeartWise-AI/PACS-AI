@@ -79,6 +79,33 @@ export function ModelExecutionResultDrawer({
     }
   }, [selection, state.status, isMeasuredLoading]);
 
+  // The focus can also be lost to the page when something else that had it is removed. The keys then
+  // reach the page only, where Escape would act on the images and Tab leave the drawer.
+  const isOpen = !!selection;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (!isOpen) {
+      return undefined;
+    }
+    const handleLostKey = (event: KeyboardEvent) => {
+      if (event.target !== document.body && event.target !== document.documentElement) {
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onCloseRef.current();
+      } else if (event.key === 'Tab') {
+        event.preventDefault();
+        event.stopPropagation();
+        closeButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleLostKey, true);
+    return () => window.removeEventListener('keydown', handleLostKey, true);
+  }, [isOpen]);
+
   if (!selection) {
     return null;
   }

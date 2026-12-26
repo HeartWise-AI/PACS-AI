@@ -92,16 +92,37 @@ export function formatViewerDay(value: string | null | undefined): string {
   return formatViewerDate(value, { dateStyle: 'medium' });
 }
 
-/** The format of a typed date for moment: "DD/MM/YYYY" in French, "MM/DD/YYYY" in English. */
+// Written out: Intl gives another order than readers use for some tags (year first for "fr-CA").
+const INPUT_FORMATS: Record<string, string> = {
+  en: 'MM/DD/YYYY',
+  'en-US': 'MM/DD/YYYY',
+  fr: 'DD/MM/YYYY',
+  de: 'DD.MM.YYYY',
+  ar: 'DD/MM/YYYY',
+  es: 'DD/MM/YYYY',
+  it: 'DD/MM/YYYY',
+  nl: 'DD/MM/YYYY',
+  pt: 'DD/MM/YYYY',
+};
+
+/**
+ * The format of a typed date for moment: day first in every French, month first in American English
+ * and year first, which cannot be misread, where it is not known.
+ */
 export function viewerDateInputFormat(): string {
-  const parts = new Intl.DateTimeFormat(viewerLocale(), {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).formatToParts(new Date(2026, 11, 25));
-  const tokens = { day: 'DD', month: 'MM', year: 'YYYY' };
-  // Arabic adds invisible direction marks, which cannot be typed.
-  return parts.map(({ type, value }) => tokens[type] ?? value.replace(/\u200f/g, '')).join('');
+  const locale = viewerLocale();
+  const [language] = locale.split('-');
+  return (
+    INPUT_FORMATS[locale] ??
+    (language === 'en' ? undefined : INPUT_FORMATS[language]) ??
+    'YYYY-MM-DD'
+  );
+}
+
+/** The same format as a reader of the viewer's language writes it: "JJ/MM/AAAA" in French. */
+export function viewerDateFormatLabel(): string {
+  const format = viewerDateInputFormat();
+  return viewerLocale().startsWith('fr') ? format.replace(/D/g, 'J').replace(/Y/g, 'A') : format;
 }
 
 /** "janvier" to "décembre". */

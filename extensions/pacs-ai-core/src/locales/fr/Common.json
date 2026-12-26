@@ -90,7 +90,5 @@
   "Previous": "Précédent",
   "Next": "Suivant",
   "StartDate": "Date de début",
-  "EndDate": "Date de fin",
-  "StartDatePlaceholder": "JJ/MM/AAAA",
-  "EndDatePlaceholder": "JJ/MM/AAAA"
+  "EndDate": "Date de fin"
 }
