@@ -73,10 +73,10 @@ function trimmed(value: number, lang: Lang): string {
 // (elevated LVOT and RA pressure). An output flagged by a cut-off below the one of its class
 // name (bicuspid valve) is called too, whatever the name. Null for any other output.
 function calledOf(row: AiRow): boolean | null {
-  if (row.value !== undefined) {
+  if (row.value !== undefined && row.value !== null) {
     return null;
   }
-  if (row.display === 'called' || row.display === '1.0' || (row.flagged && row.display === 'Normal')) {
+  if (row.display === 'called' || row.display === '1.0' || (row.flagged && !row.detail && row.display === 'Normal')) {
     return true;
   }
   return row.display === 'not called' || row.display === '0.0' ? false : null;
@@ -93,6 +93,9 @@ function aiRowDetail(row: AiRow, lang: Lang): string | null {
       text += ` (${ECHO_REPORT_CONFIG.strings.threshold[lang]} ${formatPercent(row.threshold)})`;
     }
     parts.push(text);
+  }
+  if (row.detail) {
+    parts.push(row.detail[lang]);
   }
   return parts.length ? parts.join(' · ') : null;
 }
@@ -133,7 +136,7 @@ function AsScreeningBlock({ screening, model }: { screening: AsScreening; model:
     screening.vmax === null
       ? '—'
       : `${formatNumber(screening.vmax, 1, lang)} m/s${
-          screening.vmaxBand !== null ? ` ± ${trimmed(screening.vmaxBand, lang)}` : ''
+          typeof screening.vmaxBand === 'number' ? ` ± ${trimmed(screening.vmaxBand, lang)}` : ''
         }`;
   const isEchoAlign = model === MODEL_ECHOALIGN;
   const calibrated = screening.calibratedLabel;
@@ -166,7 +169,10 @@ function AsScreeningBlock({ screening, model }: { screening: AsScreening; model:
           <dt className="text-xs text-[#c5cbc5]">{t('PanEchoAsSevere', { defaultValue: 'P(severe AS)' })}</dt>
           <dd className="font-bold tabular-nums text-white">{pct(screening.pSevere)}</dd>
         </div>
-        <div data-testid="echo-report-as-any">
+        <div
+          className={screening.flagged && !screening.grade ? 'rounded bg-orange-500/15 px-1' : ''}
+          data-testid="echo-report-as-any"
+        >
           <dt className="text-xs text-[#c5cbc5]">{t('PanEchoAsAny', { defaultValue: 'P(any AS)' })}</dt>
           <dd className="font-bold tabular-nums text-white">{pct(screening.pAny)}</dd>
         </div>
@@ -177,6 +183,14 @@ function AsScreeningBlock({ screening, model }: { screening: AsScreening; model:
               : t('PanEchoAvVmaxCalibrated', { defaultValue: 'AV peak velocity (AI estimate, MHI-calibrated)' })}
           </dt>
           <dd className="font-bold tabular-nums text-white">{vmax}</dd>
+          {screening.vmaxDetail && (
+            <dd
+              className="text-xs text-[#c5cbc5]"
+              data-testid="echo-report-as-vmax-detail"
+            >
+              {screening.vmaxDetail[lang]}
+            </dd>
+          )}
           {screening.vmaxUncorrected !== null && (
             <dd className="text-xs text-[#c5cbc5]" data-testid="echo-report-as-vmax-uncorrected">
               {t('PanEchoAvVmaxUncorrected', {
@@ -186,6 +200,19 @@ function AsScreeningBlock({ screening, model }: { screening: AsScreening; model:
             </dd>
           )}
         </div>
+        {isEchoAlign && screening.flagged && screening.grade && (
+          <div
+            className="rounded bg-orange-500/15 px-1"
+            data-testid="echo-report-as-flagged-grade"
+          >
+            <dt className="text-xs text-[#c5cbc5]">
+              {t('EchoReportAsGrade', { defaultValue: 'AS grade (AI estimate)' })}
+            </dt>
+            <dd className="font-bold text-orange-200">
+              {aiRowText({ key: 'aortic_stenosis_grade', display: screening.grade }, lang)}
+            </dd>
+          </div>
+        )}
         {isEchoAlign && screening.pModerateOrSevere !== undefined && (
           <div data-testid="echo-report-as-moderate-or-severe">
             <dt className="text-xs text-[#c5cbc5]">
@@ -276,7 +303,7 @@ function SectionView({ section, model }: { section: ReportSection; model: string
                 data-flagged={row.flagged ? 'true' : 'false'}
               >
                 <dt className="min-w-0 break-words text-xs text-[#c5cbc5]">{row.label[lang]}</dt>
-                <dd className={`shrink-0 text-right tabular-nums ${row.flagged ? 'font-bold text-orange-200' : 'font-semibold text-white'}`}>
+                <dd className={`${row.detail ? 'max-w-[65%]' : 'shrink-0'} text-right tabular-nums ${row.flagged ? 'font-bold text-orange-200' : 'font-semibold text-white'}`}>
                   {called === true
                     ? t('EchoReportCalled', { defaultValue: 'Flagged' })
                     : called === false

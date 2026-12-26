@@ -22,12 +22,13 @@ import {
   type EchoStructuredReport,
 } from './echoReport/echoReport';
 import { EchoStructuredReportView } from './echoReport/EchoStructuredReportView';
+import { buildCurrentReport, isCurrentResult } from './echoReport/currentReport';
 import {
-  configFor,
   hasReportContent,
   reportSex,
   saysWhatWasAssessed,
   storedSkipCode,
+  withEarlierRules,
   withStoredReport,
 } from './echoReport/storedReport';
 
@@ -40,7 +41,7 @@ export interface PanEchoResultProps extends EchoModelResultMetadataProps {
 }
 
 // The reasons PanEcho gives that the shared thresholds file does not word.
-const PAN_ECHO_REPORT_CONFIG = {
+const PAN_ECHO_REPORT_CONFIG = withEarlierRules({
   ...ECHO_REPORT_CONFIG,
   strings: {
     ...ECHO_REPORT_CONFIG.strings,
@@ -60,7 +61,7 @@ const PAN_ECHO_REPORT_CONFIG = {
       },
     },
   },
-};
+});
 
 // Whether the report has a value of the model to show.
 const hasEstimates = (raw: Record<string, unknown>) =>
@@ -82,17 +83,22 @@ function rawResult(payload: PanEchoResultPayload): Record<string, unknown> {
 export function buildPanEchoReport(
   payload: PanEchoResultPayload,
   measured: EchoSrResultPayload | null = null,
-  patientSex: string | null = null
+  patientSex: string | null = null,
+  modelVersion: string | null = null
 ): EchoStructuredReport {
+  if (isCurrentResult(PAN_ECHO_MODEL_NAME, payload.raw ?? {}, modelVersion)) {
+    const skipReason = getPanEchoNotRunCode(payload);
+    return buildCurrentReport(
+      PAN_ECHO_MODEL_NAME,
+      { ...payload.raw, ...(skipReason ? { skipReason } : {}) },
+      measured,
+      patientSex,
+      PAN_ECHO_REPORT_CONFIG
+    );
+  }
   const raw = rawResult(payload);
-  const cfg = configFor(raw, PAN_ECHO_REPORT_CONFIG);
-  const report = buildReport(
-    PAN_ECHO_MODEL_NAME,
-    raw,
-    measured,
-    reportSex(patientSex, raw),
-    cfg
-  );
+  const cfg = PAN_ECHO_REPORT_CONFIG;
+  const report = buildReport(PAN_ECHO_MODEL_NAME, raw, measured, reportSex(patientSex, raw), cfg);
   return withStoredReport(report, raw, measured, cfg);
 }
 
@@ -106,8 +112,8 @@ export function PanEchoResult({
 }: PanEchoResultProps) {
   const { t, i18n } = useTranslation('StudyList');
   const report = useMemo(
-    () => buildPanEchoReport(payload, measured, patientSex),
-    [payload, measured, patientSex]
+    () => buildPanEchoReport(payload, measured, patientSex, modelVersion),
+    [payload, measured, patientSex, modelVersion]
   );
   const notRun = report.aiSkipped?.reason[languageOf(i18n?.language)];
   const clips = notRun ? null : getPanEchoClipsUsed(payload);
@@ -164,7 +170,8 @@ export function PanEchoResult({
         </p>
       )}
 
-      {hasReportContent(report, payload.raw ?? {}) ? (
+      {isCurrentResult(PAN_ECHO_MODEL_NAME, payload.raw ?? {}, modelVersion) ||
+      hasReportContent(report, payload.raw ?? {}) ? (
         <EchoStructuredReportView report={report} />
       ) : notRun ? null : (
         <p

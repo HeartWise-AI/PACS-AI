@@ -441,6 +441,7 @@
   "EchoReportNotCalled": "Not flagged",
   "EchoReportAiFlagged": "Flagged by the AI, not interpreted by this report",
   "EchoReportAiFlaggedIncomplete": "Some AI results could not be read: what the AI flagged may be incomplete here.",
+  "EchoReportAsGrade": "AS grade (AI estimate)",
   "EchoReportAiUnreadable": "Some AI results could not be read: this conclusion may be incomplete.",
   "EchoReportSexNeeded": "Sex not available: sex-specific limits not applied ({{values}}).",
   "EchoReportStoredUnreadable": "Some stored findings could not be read: this conclusion may be incomplete.",

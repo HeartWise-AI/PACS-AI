@@ -6,14 +6,19 @@ import {
 } from './EchoModelResultMetadata';
 import { ECHO_ALIGN_MODEL_NAME, type EchoAlignResultPayload } from './echoAlignContract';
 import type { EchoSrResultPayload } from './echoSrContract';
-import { buildReport, type EchoStructuredReport } from './echoReport/echoReport';
+import {
+  ECHO_REPORT_CONFIG,
+  buildReport,
+  type EchoStructuredReport,
+} from './echoReport/echoReport';
 import { EchoStructuredReportView } from './echoReport/EchoStructuredReportView';
+import { buildCurrentReport, isCurrentResult } from './echoReport/currentReport';
 import {
   hasReportContent,
   namesItsSources,
   reportSex,
-  saysWhatIsMissing,
   storedSkipCode,
+  withEarlierRules,
   withStoredReport,
 } from './echoReport/storedReport';
 
@@ -23,6 +28,8 @@ export interface EchoAlignResultProps extends EchoModelResultMetadataProps {
   measured?: EchoSrResultPayload | null;
   patientSex?: string | null;
 }
+
+const EARLIER_CONFIG = withEarlierRules(ECHO_REPORT_CONFIG);
 
 function rawResult(payload: EchoAlignResultPayload): Record<string, unknown> {
   const raw = payload.raw ?? {
@@ -36,10 +43,20 @@ function rawResult(payload: EchoAlignResultPayload): Record<string, unknown> {
 export function buildEchoAlignReport(
   payload: EchoAlignResultPayload,
   measured: EchoSrResultPayload | null = null,
-  patientSex: string | null = null
+  patientSex: string | null = null,
+  modelVersion: string | null = null
 ): EchoStructuredReport {
   const raw = rawResult(payload);
-  const report = buildReport(ECHO_ALIGN_MODEL_NAME, raw, measured, reportSex(patientSex, raw));
+  if (isCurrentResult(ECHO_ALIGN_MODEL_NAME, raw, modelVersion)) {
+    return buildCurrentReport(ECHO_ALIGN_MODEL_NAME, payload.raw ?? raw, measured, patientSex);
+  }
+  const report = buildReport(
+    ECHO_ALIGN_MODEL_NAME,
+    raw,
+    measured,
+    reportSex(patientSex, raw),
+    EARLIER_CONFIG
+  );
   return withStoredReport(report, raw, measured);
 }
 
@@ -53,25 +70,25 @@ export function EchoAlignResult({
 }: EchoAlignResultProps) {
   const { t } = useTranslation('StudyList');
   const report = useMemo(
-    () => buildEchoAlignReport(payload, measured, patientSex),
-    [payload, measured, patientSex]
+    () => buildEchoAlignReport(payload, measured, patientSex, modelVersion),
+    [payload, measured, patientSex, modelVersion]
   );
   const raw = payload.raw ?? {};
   // A study that was not run has no estimates to show, but may have a measured finding, or a stored
   // report that could not be built or read.
-  const showsReport = payload.skipReason
-    ? (report.conclusion.length > 0 && namesItsSources(raw)) ||
-      !!report.notAssessed ||
-      !!report.unreadable ||
-      (saysWhatIsMissing(raw) && hasReportContent(report, raw))
-    : hasReportContent(report, raw);
+  const showsReport = isCurrentResult(ECHO_ALIGN_MODEL_NAME, raw, modelVersion)
+    ? true
+    : payload.skipReason
+      ? (report.conclusion.length > 0 && namesItsSources(raw)) ||
+        !!report.notAssessed ||
+        !!report.unreadable
+      : hasReportContent(report, raw);
 
   return (
     <section
       aria-labelledby="echoalign-result-title"
       data-testid="echoalign-result"
     >
-
       <EchoModelResultMetadata
         modelName={modelName}
         modelVersion={modelVersion}
@@ -83,7 +100,9 @@ export function EchoAlignResult({
           id="echoalign-result-title"
           className="text-sm font-bold uppercase tracking-wide text-[#c5cbc5]"
         >
-          {t('ProcessingEchoAlignReportTitle', { defaultValue: 'EchoAlign structured echo report' })}
+          {t('ProcessingEchoAlignReportTitle', {
+            defaultValue: 'EchoAlign structured echo report',
+          })}
         </h3>
         <p className="mt-2 text-sm text-[#c5cbc5]">
           {t('EchoReportDescription', {

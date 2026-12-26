@@ -54,21 +54,8 @@ and at least one AI rule was evaluated.
 - In every result, a stored finding never becomes "no abnormality": a measured one stays unless the viewer
   lists the same finding as measured, and an AI one stays when the conclusion would otherwise be empty or an AI
   output cannot be read, unless a normal measured value of the same concept outranks it (section note).
-- PanEcho 1.3.3 / EchoAlign 0.1.13 (thresholds 2026-12-25.2 and later):
-  - `conclusion[].moderateOrSevereProbability` is the second percentage of a mild line. It has to be a number from 0
-    to 1, not above the mild one, equal to the one in the stored line and to the model's own output. If not, or if it
-    is missing where the rule asks for it, the line has only the first percentage and the "could not be read" notice.
-    Earlier results never show it.
-  - `incompleteText` ("Incomplete report: the measured values of the study were not read" / « Rapport incomplet : les
-    valeurs mesurées de l'étude n'ont pas été lues ») is shown under the conclusion. It is never beside "No
-    significant abnormality".
-  - A stored `noAbnormalityText` that starts with "Not assessed" is shown as it is when the conclusion has no finding,
-    and the report is not normal. So is the sentence of a study that was not run, unless the drawer has SR values and
-    the model did not say that some were not read. A missing sentence gives the "could not be read" notice.
-  - SR values that the drawer itself cannot read give the same two sentences, with any release of the model: "some
-    measured values could not be read" / « des valeurs mesurées n'ont pas pu être lues ».
-  - `aiSkipped.code` (EchoAlign) and `viewSelection.skipReason` (PanEcho, e.g. `NO_STANDARD_TTE_VIEWS`) say that the
-    model did not run.
+- SR values that the drawer cannot read give "Not assessed: some measured values could not be read", or beside a
+  finding "Incomplete report: ...", with any release of the model.
 - The rows and sentences are always those of the current thresholds file, whose version the drawer carries, also
   for results stored with an earlier one. The viewer does not read `earlierWording`, which is for the HTML pages.
 
@@ -82,20 +69,41 @@ could change it was not read. The conclusion then lists the findings it has and 
 | a stored finding, or the stored report | Some stored findings could not be read: this conclusion may be incomplete. | Certains résultats enregistrés n'ont pas pu être lus : cette conclusion peut être incomplète. |
 | the sex, for a value normal for a man and abnormal for a woman | Sex not available: sex-specific limits not applied (LVIDd 5.5 cm). | Sexe non disponible : limites selon le sexe non appliquées (DTDVG 5,5 cm). |
 
-Fields the viewer does not know are ignored; a newer thresholds version is read if the fields used here are
-well-formed.
+Fields the viewer does not know are ignored.
 
 French: `echoReport/echoReportFr.ts` words the class names and the SR terms that the engine leaves in
 English. An SR term it does not have is shown as the echo machine wrote it.
 
 
+## PanEcho 1.3.3 / EchoAlign 0.1.13 and later
+
+`echoReport/currentReport.ts` shows the stored `structuredReport` as it is; the viewer does not build it again.
+Everything above about `storedReport.ts` is for the earlier results (thresholds 2026-12-25.1 and before), which open as
+they always did.
+
+- The thresholds version has to be one of `READABLE_THRESHOLDS` (2026-12-25.11). Add a version there only after its
+  report was read against this file.
+- An empty conclusion is not a normal exam: "No significant abnormality" is shown only when `noAbnormality` is true.
+  The one other case is the stored sentence of a study that the AI did not run on and whose measured values the model
+  graded itself. Else the stored sentence is shown: "Abnormal AI estimate(s) shown in the sections but not listed here
+  ..." or "Not assessed: ...", with `incompleteText`, which also names the `impossibleValues`.
+- A row shows its `detail` ("PanEcho class: ...", "cut-off not indexed to body size", "do not read it as a
+  measurement") and in French its `displayFr`. It is highlighted when `flagged`, with or without a conclusion line.
+  `band` and `vmaxBand` can be null.
+- The report must say one thing only: printed numbers equal the stored ones after rounding, rows, findings and
+  screening equal the model outputs stored beside them, and the sentence follows from the rest. If not, or if a field is
+  damaged, the drawer says "Not assessed: this report could not interpret any result" and lists what the AI flagged.
+- When the report has no measured value and the study has SR values, the drawer adds them with the measured cut-offs
+  below. A normal one never changes a sentence into "no abnormality"; an impossible or unreadable one makes a normal
+  exam "Not assessed".
+
 ## Source of truth
 
-`echoReport/echo_report_thresholds.json` (schema `echo-report-thresholds/1`, version **2026-12-25.2**) is a
+`echoReport/echo_report_thresholds.json` (schema `echo-report-thresholds/1`, version **2026-12-25.11**) is a
 verbatim copy of `pacs-ai-backend/inference-models/PanEcho/data/echo_report_thresholds.json`; the same file is
 used by the PanEcho / EchoAlign HTML reports and CardioAgent's chat summary. `echoReport/echoReport.ts` is a
-port of `echo_report.py`; `echoReport.parity.test.ts` checks it against the Python output
-(`__fixtures__/parityCases.json`, synthetic data). Change the thresholds in every copy and bump the version.
+port of `echo_report.py` up to thresholds 2026-12-25.2, for the earlier results; `echoReport.parity.test.ts` checks it
+against the Python output (`__fixtures__/parityCases.json`, synthetic data). Change the thresholds in every copy and bump the version.
 
 SR routing: each SR measurement goes to a section by its Finding Site (`srRouting`); measurement-name
 overrides win (TAPSE recorded under Tricuspid Valve → right ventricle; mitral E, A, E/A, deceleration time

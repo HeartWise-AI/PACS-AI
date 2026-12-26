@@ -5,7 +5,10 @@
 // module serves the PanEcho / EchoAlign HTML reports and CardioAgent's chat summary). Cut-offs,
 // routing and wording live in echo_report_thresholds.json (versioned, with references): change
 // them there, in every copy, never here. echoReport.parity.test.ts checks this port against the
-// Python outputs.
+// Python outputs of PanEcho 1.3.2 and earlier.
+//
+// It builds the report of the results of those releases again. A later result shows its own report
+// (currentReport.ts), and this module grades only the SR values that the drawer adds to it.
 import { isEchoSrDamaged } from '../echoSrContract';
 import thresholds from './echo_report_thresholds.json';
 
@@ -883,6 +886,9 @@ export interface AiRow {
   probability?: number | null;
   threshold?: number | null;
   flagged?: boolean;
+  /** What the row says beside its value (PanEcho 1.3.3 / EchoAlign 0.1.13). */
+  detail?: Bilingual;
+  displayFr?: string;
 }
 
 /** Display rows of every AI output, with their section (AS screening rows excluded). */
@@ -958,6 +964,10 @@ export interface AsScreening {
   pModerateOrSevere?: number | null;
   moderateOrSevereCalled?: boolean;
   threshold?: number | null;
+  /** What the peak velocity is, when it is not to be read as a measurement. */
+  vmaxDetail?: Bilingual;
+  /** An abnormal score that has no line in the conclusion. */
+  flagged?: boolean;
 }
 
 /** AI aortic stenosis screening for the aortic valve subsection. */
@@ -1025,6 +1035,9 @@ export function asScreening(model: string, result: unknown, cfg: EchoReportConfi
 // Report
 // ---------------------------------------------------------------------------------------------
 
+/** Between a source and its value. Earlier French texts have no space before the colon. */
+const colonOf = (cfg: EchoReportConfig, lang: Lang): string => cfg.valueColon?.[lang] ?? ': ';
+
 function aiText(finding: AiFinding, cfg: EchoReportConfig, lang: Lang): string {
   const strings = cfg.strings;
   const label = (finding.text as Bilingual)[lang];
@@ -1035,7 +1048,7 @@ function aiText(finding: AiFinding, cfg: EchoReportConfig, lang: Lang): string {
     if (band !== null && band !== undefined) {
       value += ` ± ${formatNumber(band, band < 10 ? 1 : 0, lang)}`;
     }
-    return `${label} (${ai}: ${value})`;
+    return `${label} (${ai}${colonOf(cfg, lang)}${value})`;
   }
   const pct = formatPercent(finding.probability);
   if (finding.calibrated) {
@@ -1119,7 +1132,7 @@ export function buildConclusion(
       for (const lang of ['en', 'fr'] as Lang[]) {
         const values = mPositive.map(f => f.values[lang]).filter(Boolean).join('; ');
         let body = (top.label as Bilingual)[lang];
-        if (values) body += ` (${strings.measured[lang]}: ${values})`;
+        if (values) body += ` (${strings.measured[lang]}${colonOf(cfg, lang)}${values})`;
         if (a.length && aiPositive === null) body += ` (${strings.discordantAiNegative[lang]})`;
         text[lang] = body;
       }
