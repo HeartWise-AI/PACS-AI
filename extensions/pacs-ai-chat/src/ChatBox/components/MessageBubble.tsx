@@ -3,10 +3,16 @@ import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { ChatActivity, ChatCitation, Message } from '../types';
-import { CITATION_INDEX_ATTRIBUTE, remarkCitationMarkers } from '../utils/citations';
+import {
+  CITATION_INDEX_ATTRIBUTE,
+  CITATION_RUN_ATTRIBUTE,
+  formatCitationDate,
+  remarkCitationMarkers,
+  remarkRunSources,
+} from '../utils/citations';
 import { parseStructuredAnswer } from '../utils/structuredAnswer';
 import { splitClinicalCards, withoutCardBlocks } from '../utils/clinicalCards';
-import { readQuestionCard, type QuestionAnswer } from '../utils/questionCard';
+import { isInterrupted, readQuestionCard, type QuestionAnswer } from '../utils/questionCard';
 import { DictationCard, RecommendationCard } from './ClinicalCards';
 import { QuestionCard } from './QuestionCard';
 import { ThinkingIndicator } from './ThinkingIndicator';
@@ -20,6 +26,8 @@ interface MessageBubbleProps {
   message: Message;
   // Live steps while this message is the thinking placeholder.
   progress?: ChatActivity | null;
+  // Shown in it instead of "Thinking".
+  notice?: string;
   feedback?: ChatFeedbackEntry | null;
   onFeedback?: (message: Message, type: 'up' | 'down') => void;
   // Saves the reason and comment of a thumbs down.
@@ -47,6 +55,20 @@ function ScrollingTable(props: React.TableHTMLAttributes<HTMLTableElement>) {
   );
 }
 
+/** " (Completed Dec 25, 2026, 2:31 PM)" after the model of a result. */
+function RunCompleted({ at }: { at?: string | null }) {
+  const { t, i18n } = useTranslation('ChatBox');
+  const date = formatCitationDate(at, i18n?.language);
+  return (
+    <span
+      className="opacity-75"
+      data-cy="chat-run-completed"
+    >
+      {` (${t('CitationCompletedAt', { date, defaultValue: `Completed ${date}` })})`}
+    </span>
+  );
+}
+
 // Built once per set of citations: react-markdown mounts these as component
 // types, so a new function on every render would remount the chips and close
 // an open citation popover.
@@ -56,6 +78,7 @@ function useMarkdownRendering(citations: ChatCitation[]) {
     return {
       remarkPlugins: [
         remarkGfm,
+        [remarkRunSources, { citations }],
         [remarkCitationMarkers, { indexes: Array.from(byIndex.keys()) }],
       ] as React.ComponentProps<typeof ReactMarkdown>['remarkPlugins'],
       components: {
@@ -71,7 +94,17 @@ function useMarkdownRendering(citations: ChatCitation[]) {
         // A "[n]" marker with a citation (see remarkCitationMarkers).
         sup: ({ node: _node, children, ...props }) => {
           const citation = byIndex.get(Number(props[CITATION_INDEX_ATTRIBUTE]));
-          return citation ? <CitationChip citation={citation} /> : <sup {...props}>{children}</sup>;
+          if (!citation) {
+            return <sup {...props}>{children}</sup>;
+          }
+          return (
+            <>
+              {props[CITATION_RUN_ATTRIBUTE] && citation.kind === 'model_result' && (
+                <RunCompleted at={citation.completedAt} />
+              )}
+              <CitationChip citation={citation} />
+            </>
+          );
         },
       } as React.ComponentProps<typeof ReactMarkdown>['components'],
     };
@@ -114,6 +147,7 @@ const AnswerLanguageBadge: React.FC<{ language: 'en' | 'fr'; source?: string }> 
 export const MessageBubble: React.FC<MessageBubbleProps> = ({
   message,
   progress = null,
+  notice,
   feedback,
   onFeedback,
   onFeedbackDetails,
@@ -121,7 +155,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   openQuestionId,
   onQuestionReply,
 }) => {
-  const { t } = useTranslation('ChatBox');
+  const { t, i18n } = useTranslation('ChatBox');
   const vote = feedback?.vote ?? null;
   const isUser = message.sender === 'user';
   const isAssistant = message.sender === 'assistant';
@@ -158,6 +192,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             <ThinkingIndicator
               activity={progress}
               startedAt={message.timestamp}
+              notice={notice}
             />
           ) : clinical ? (
             <div
@@ -218,7 +253,10 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               components={markdown.components}
               remarkPlugins={markdown.remarkPlugins}
             >
-              {withoutCardBlocks(message.text || '').trim()}
+              {/* The server's own reason (a restart) is kept. */}
+              {message.stopped && !isInterrupted(message.text)
+                ? t('AnswerStopped')
+                : withoutCardBlocks(message.text || '').trim()}
             </ReactMarkdown>
           )}
         </div>
@@ -236,7 +274,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         )}
         <div className="mt-1 flex items-center justify-between">
           <span className="flex items-center gap-2 text-xs opacity-70">
-            {message.timestamp.toLocaleTimeString([], {
+            {message.timestamp.toLocaleTimeString(i18n?.language || [], {
               hour: '2-digit',
               minute: '2-digit',
             })}
@@ -252,7 +290,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             !message.isThinking &&
             message.retryText &&
             onRetryMessage &&
-            (message.retryAnswer || !openQuestionId) && (
+            (message.retryAnswer
+              ? message.replyStored || message.retryAnswer.question_id === openQuestionId
+              : !openQuestionId) && (
               <button
                 type="button"
                 data-cy="chat-retry-button"
@@ -270,6 +310,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
           {isAssistant &&
             !message.isThinking &&
             onFeedback &&
+            !message.stopped &&
             !(message.status === 'error' && !message.backendMessageId) && (
               <div className="flex gap-2 text-gray-400">
                 <button

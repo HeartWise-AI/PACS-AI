@@ -43,8 +43,10 @@ import {
 import {
   DEEP_CORO_SYNTAX_MODEL_NAME,
   DEEP_CORO_SYNTAX_SUPPORTED_MODEL_VERSIONS,
+  type DeepCoroSyntaxCallReading,
   type DeepCoroSyntaxResultPayload,
   parseDeepCoroSyntaxResultPayload,
+  readDeepCoroSyntaxCall,
 } from './deepCoroSyntaxContract';
 import {
   DEEP_RV_CLIP_MODEL_NAME,
@@ -118,6 +120,10 @@ export type ResolvedModelResultRenderer =
   | {
       kind: 'deepcoro-syntax';
       payload: DeepCoroSyntaxResultPayload;
+    }
+  | {
+      kind: 'deepcoro-syntax-call';
+      payload: DeepCoroSyntaxCallReading;
     }
   | {
       kind: 'deeprv-clip';
@@ -224,6 +230,17 @@ const deepCoroMaceAdapter: ModelResultRendererAdapter = {
   },
 };
 
+// Any version: 6.2.x by its own reader, and an earlier result whose number contradicts its call.
+const deepCoroSyntaxCallAdapter: ModelResultRendererAdapter = {
+  matches: ({ modelName, modelVersion, result }) =>
+    modelName === DEEP_CORO_SYNTAX_MODEL_NAME &&
+    readDeepCoroSyntaxCall(result, modelVersion) !== null,
+  resolve: ({ result, modelVersion }) => {
+    const payload = readDeepCoroSyntaxCall(result, modelVersion);
+    return payload ? { kind: 'deepcoro-syntax-call', payload } : null;
+  },
+};
+
 const deepCoroSyntaxAdapter: ModelResultRendererAdapter = {
   matches: ({ modelName, modelVersion }) =>
     modelName === DEEP_CORO_SYNTAX_MODEL_NAME &&
@@ -307,6 +324,7 @@ const modelResultRendererAdapters: readonly ModelResultRendererAdapter[] = [
   deepCoroClipAdapter,
   deepCoroCtoAdapter,
   deepCoroMaceAdapter,
+  deepCoroSyntaxCallAdapter,
   deepCoroSyntaxAdapter,
   deepRVClipAdapter,
   deepRVAdapter,

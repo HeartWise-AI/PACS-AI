@@ -1,3 +1,4 @@
+import i18n from 'i18next';
 import React from 'react';
 import { TextDecoder } from 'util';
 import { act, fireEvent, render as rtlRender, type RenderResult } from '@testing-library/react';
@@ -237,7 +238,7 @@ describe('ViewerModelResultDrawer', () => {
       source: 'dispatched',
     });
     expect(byTestId(renderer!, 'viewer-model-result-input').pop()?.textContent).toBe(
-      'Sent to model: 3 series: 2, 7, 9 · Study 2023-01-23 · Acquired 10:02–10:45'
+      'Submitted for the run: 3 series: 2, 7, 9 · Study 2023-01-23 · Acquired 10:02–10:45'
     );
   });
 
@@ -549,10 +550,27 @@ describe('ViewerModelResultDrawer', () => {
       bestRun: false,
     });
     const when = (iso: string) =>
-      new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+      new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
     const report = () =>
       jest.fn().mockResolvedValue({ htmlBase64: 'PGI+b2s8L2I+', contentType: 'text/html' });
     const runButtons = () => byTestId(renderer!, 'viewer-model-result-run');
+
+    test('the header over a report page has the version and the date of the run', async () => {
+      const { language } = i18n;
+      i18n.language = 'fr';
+      try {
+        await render(
+          { ...rerun, modelVersion: '9.8.7', completedAt: '2026-12-25T17:54:11' },
+          repository(report())
+        );
+        expect(oneByTestId(renderer!, 'viewer-model-result-report')).toBeTruthy();
+        const header = oneByTestId(renderer!, 'viewer-model-result-drawer').querySelector('header');
+        expect(header?.textContent).toContain('v9.8.7');
+        expect(header?.textContent).toContain('25 déc. 2026, 17:54');
+      } finally {
+        i18n.language = language;
+      }
+    });
 
     test('lists both runs with date, trigger, series and video counts, and marks the best one', async () => {
       await render(rerun, repository(report()), null, [rerun, autoRun]);

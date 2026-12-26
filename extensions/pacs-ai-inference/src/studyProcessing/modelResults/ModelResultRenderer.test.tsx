@@ -7,11 +7,19 @@ import { cathEfResultFixtures } from './cathEfFixtures';
 import { deepCoroClipResultFixtures } from './deepCoroClipFixtures';
 import { deepCoroCtoResultFixtures } from './deepCoroCtoFixtures';
 import { deepCoroMaceResultFixtures } from './deepCoroMaceFixtures';
-import { deepCoroSyntaxResultFixtures, storedDeepCoroSyntaxV604 } from './deepCoroSyntaxFixtures';
+import * as deepCoroSyntaxCard from './DeepCoroSyntaxCallResult';
+import {
+  deepCoroSyntaxResultFixtures,
+  storedDeepCoroSyntaxV604,
+  storedDeepCoroSyntaxV620,
+} from './deepCoroSyntaxFixtures';
 import { deepRVClipResultFixtures } from './deepRVClipFixtures';
 import { deepRVResultFixtures } from './deepRVFixtures';
 import { echoPrimeResultFixtures } from './echoPrimeFixtures';
 import { panEchoResultFixtures } from './panEchoFixtures';
+import type { EchoSrResultPayload } from './echoSrContract';
+import * as echoReportView from './echoReport/EchoStructuredReportView';
+import storedReports from './echoReport/__fixtures__/storedReports.json';
 import { readableResultFixtures } from '../readableResultFixtures';
 import { ModelResultRenderer, ModelResultRendererBoundary } from './ModelResultRenderer';
 
@@ -20,6 +28,9 @@ jest.mock('react-i18next', () => ({
     t: (_key: string, options: Record<string, unknown> = {}) => String(options.defaultValue ?? ''),
   }),
 }));
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- stored JSON
+type Json = Record<string, any>;
 
 function ThrowingRenderer(): React.ReactElement {
   throw new Error('synthetic renderer failure');
@@ -49,6 +60,26 @@ describe('ModelResultRenderer', () => {
     );
 
     expect(container.querySelectorAll('[data-testid="cardiosyntax-result"]')).toHaveLength(1);
+  });
+
+  test.each([
+    ['6.2.0', storedDeepCoroSyntaxV620['20.0'], 'intermediate_or_higher'],
+    ['6.2.1', storedDeepCoroSyntaxV620['31.0'], 'high'],
+    ['6.0.4', storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1), 'intermediate_or_higher'],
+  ])('leads with the class of a DeepCORO-SYNTAX %s result', (modelVersion, result, call) => {
+    const { getByTestId, queryByTestId } = render(
+      <ModelResultRenderer
+        result={{
+          ...modelExecutionResultFixtures.available,
+          modelName: 'DeepCORO-SYNTAX',
+          modelVersion,
+          result,
+        }}
+      />
+    );
+
+    expect(getByTestId('deepcoro-syntax-call').getAttribute('data-call')).toBe(call);
+    expect(queryByTestId('readable-model-result')).toBeNull();
   });
 
   test('renders a valid CathEF payload with the custom component', () => {
@@ -176,11 +207,38 @@ describe('ModelResultRenderer', () => {
     ).toHaveLength(0);
   });
 
-  // 33.0 Intermediate and 23.0 Low: the model takes the band before it rounds the score.
+  test('shows no stored category when the DeepCORO-SYNTAX card itself fails', () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const original = deepCoroSyntaxCard.DeepCoroSyntaxCallResult;
+    const card = jest
+      .spyOn(deepCoroSyntaxCard, 'DeepCoroSyntaxCallResult')
+      .mockImplementation(props => {
+        if (props.reading.kind === 'earlier') {
+          throw new Error('synthetic');
+        }
+        return original(props);
+      });
+    const { container, getByTestId } = render(
+      <ModelResultRenderer
+        result={{
+          ...modelExecutionResultFixtures.available,
+          modelName: 'DeepCORO-SYNTAX',
+          modelVersion: '6.0.6',
+          result: storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1),
+        }}
+      />
+    );
+    expect(getByTestId('deepcoro-syntax-call').getAttribute('data-call')).toBe('unreadable');
+    container.querySelectorAll('details').forEach(item => item.remove());
+    expect(container.textContent).not.toMatch(/22[.,]9|[Ll]ow|faible/);
+    card.mockRestore();
+    consoleError.mockRestore();
+  });
+
+  // 33.0 Intermediate: the model takes the band before it rounds the score.
   test.each([
     [0.2, 'Zero', 0, 'In the zero category.', 'Dans la catégorie zéro.'],
-    [20, 'Low (1-22)', 1, 'In the low category.', 'Dans la catégorie faible.'],
-    [23, 'Low (1-22)', 1, 'In the low category.', 'Dans la catégorie faible.'],
+    [12, 'Low (1-22)', 1, 'In the low category.', 'Dans la catégorie faible.'],
     [
       33,
       'Intermediate (23-32)',
@@ -271,10 +329,7 @@ describe('ModelResultRenderer', () => {
     }
   );
 
-  test.each([
-    ['PanEcho', '9.0.0', panEchoResultFixtures.successfulV1],
-    ['EchoPrime', '1.2.0', 'malformed scalar payload'],
-  ])(
+  test.each([['EchoPrime', '1.2.0', 'malformed scalar payload']])(
     'shows raw troubleshooting access for unsupported %s output',
     (modelName, modelVersion, payload) => {
       const { container } = render(
@@ -298,33 +353,6 @@ describe('ModelResultRenderer', () => {
     }
   );
 
-  test('renders a serialised interpretation of a version without a template as a readable table', () => {
-    const { container } = render(
-      <ModelResultRenderer
-        result={{
-          ...modelExecutionResultFixtures.available,
-          modelName: 'PanEcho',
-          modelVersion: '1.0.3',
-          result: readableResultFixtures.serialisedDiagnosis,
-        }}
-      />
-    );
-
-    expect(container.querySelectorAll('[data-testid="panecho-result"]')).toHaveLength(0);
-    expect(container.querySelectorAll('[data-testid="readable-model-result"]')).toHaveLength(1);
-    expect(container.querySelectorAll('[data-testid="readable-model-result-row"]')).toHaveLength(
-      16
-    );
-    // No alarm for a result that can be read; the raw result stays one click away.
-    expect(container.querySelectorAll('[role="alert"]')).toHaveLength(0);
-    expect(container.querySelectorAll('[data-testid="unsupported-model-result-raw"]')).toHaveLength(
-      1
-    );
-    expect(
-      container.querySelectorAll('[data-testid="generic-model-result-collection"]').length
-    ).toBeGreaterThan(0);
-  });
-
   test('renders a flat result of a model without a template as a readable table', () => {
     const { container } = render(
       <ModelResultRenderer
@@ -341,13 +369,94 @@ describe('ModelResultRenderer', () => {
     expect(container.querySelectorAll('[data-testid="readable-model-result-raw"]')).toHaveLength(1);
   });
 
+  describe('PanEcho and EchoAlign results without a report to show', () => {
+    const [pan, align] = ['PanEcho 1.3.3', 'EchoAlign 0.1.13'].map(
+      name => (storedReports as Json)[`${name}: normal, no measurement`]
+    );
+    const abnormal = (storedReports as Json)['PanEcho 1.3.3: abnormal exam'];
+    const UNKNOWN = 'Not assessed: this version is not known to the viewer';
+    const FAILED = 'Not assessed: this report could not interpret any result';
+    const measured = {
+      schema: 'echo-sr-measurements/1',
+      summary: { tapse: { value: 1.1, unit: 'cm' } },
+      asGrading: null,
+      measurements: [
+        {
+          site: 'Tricuspid Valve',
+          measurement: 'Tricuspid Annular Plane Systolic Excursion (TAPSE)',
+          value: 1.1,
+          unit: 'cm',
+        },
+      ],
+    } as unknown as EchoSrResultPayload;
+    const show = (modelName: string, modelVersion: string | null, result: unknown, sr?: boolean) =>
+      render(
+        <ModelResultRenderer
+          result={{ ...modelExecutionResultFixtures.available, modelName, modelVersion, result }}
+          measured={sr ? measured : null}
+        />
+      ).container;
+
+    test.each([
+      ['PanEcho', '2.0.0', pan, UNKNOWN],
+      ['PanEcho', '1.0.3', readableResultFixtures.serialisedDiagnosis, UNKNOWN],
+      ['PanEcho', null, pan, UNKNOWN],
+      ['EchoAlign', '0.2.0', align, UNKNOWN],
+      ['EchoAlign (research use only)', '0.2.0', align, UNKNOWN],
+      ['PanEcho', '1.3.3', { ...pan, predictions: null }, FAILED],
+      ['PanEcho', '1.1.0', { ...pan, predictions: null }, FAILED],
+      ['PanEcho', '1.3.3', 'Normal echocardiogram', FAILED],
+      ['EchoAlign', '0.1.13', { ...align, predictions: { allHeads: 'corrupt' } }, FAILED],
+      ['EchoAlign', '0.1.10', { diagnosis: 'AS grade normal' }, FAILED],
+    ])('%s %s: no class and no number of the AI', (modelName, version, result, said) => {
+      const container = show(modelName, version, result);
+      expect(renderedContent(container)).toContain(said);
+      expect(renderedContent(container)).not.toMatch(/\bnormal\b|61\.0|62 ?%|no significant/i);
+      const rows = '[data-testid="readable-model-result"], [data-testid="echo-report-ai-row"]';
+      expect(container.querySelectorAll(rows)).toHaveLength(0);
+    });
+
+    test('the measured values of the study are still shown', () => {
+      for (const version of ['2.0.0', '1.3.3']) {
+        const container = show('PanEcho', version, { ...pan, predictions: null }, true);
+        expect(renderedContent(container)).toContain('(measured: TAPSE 1.1 cm)');
+      }
+    });
+
+    test('a template that fails: neither its classes nor the stored text', () => {
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      jest.spyOn(echoReportView, 'EchoStructuredReportView').mockImplementation(() => {
+        throw new Error('synthetic renderer failure');
+      });
+      for (const [name, version, result] of [
+        ['PanEcho', '1.3.3', pan],
+        ['EchoAlign', '0.1.13', align],
+        ['PanEcho', '2.0.0', pan],
+      ] as const) {
+        const container = show(name, version, result);
+        expect(container.querySelector('[role="alert"]')?.textContent).toContain('Not assessed');
+        expect(renderedContent(container)).not.toMatch(/\bnormal\b|no significant/i);
+      }
+    });
+
+    test('what a damaged result flags is listed, not that of an unknown version', () => {
+      const damaged = { ...abnormal, diagnosis: 7 };
+      expect(renderedContent(show('PanEcho', '1.3.3', damaged))).toContain(
+        'Moderately reduced LVEF'
+      );
+      expect(renderedContent(show('PanEcho', '2.0.0', damaged))).not.toContain(
+        'Moderately reduced LVEF'
+      );
+    });
+  });
+
   test('keeps the alert for an unsupported result that cannot be tabulated', () => {
     const { container } = render(
       <ModelResultRenderer
         result={{
           ...modelExecutionResultFixtures.available,
-          modelName: 'PanEcho',
-          modelVersion: '1.0.3',
+          modelName: 'EchoPrime',
+          modelVersion: '0.0.1',
           result: { predictions: { 'LV size': [0.9, 0.1] } },
         }}
       />

@@ -92,6 +92,7 @@ describe('CSV export', () => {
       runId: 'run-1',
       executionId: 'ex-1',
       modelName: 'DeepCORO-SYNTAX',
+      modelVersion: '1.0.0',
     });
     expect(rows[1][4]).toBe('SYNTHETIC PATIENT');
     expect(rows[1][12]).toBe("'=SYNTAX 12");

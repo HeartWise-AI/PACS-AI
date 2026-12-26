@@ -1,6 +1,11 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
+import {
+  storedDeepCoroSyntaxV604,
+  storedDeepCoroSyntaxV620,
+} from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/deepCoroSyntaxFixtures';
+import { storedJepa } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/coronaryReadingFixtures';
 import { AiPredictionsPage, type AiPredictionsDependencies } from './AiPredictions';
 import type { PredictionsRepository } from './predictionsRepository';
 import { exam, model, NOW } from './testSupport';
@@ -92,16 +97,8 @@ function resolver(): PredictionStudyResolver {
   };
 }
 
-const JEPA_LATEST = {
-  predictions: {
-    segments: { prox_lad: { display_pct: 80, display_category: 'severe', significant: true } },
-  },
-};
-const JEPA_EARLIER = {
-  predictions: {
-    segments: { prox_lad: { display_pct: 40, display_category: 'moderate', significant: false } },
-  },
-};
+const JEPA_LATEST = storedJepa('calcified, thrombus');
+const JEPA_EARLIER = storedJepa('unflagged 50% mid LAD');
 
 function setup(overrides: Partial<AiPredictionsDependencies> = {}, role = 'USER') {
   const repository: jest.Mocked<PredictionsRepository> = {
@@ -124,7 +121,8 @@ function setup(overrides: Partial<AiPredictionsDependencies> = {}, role = 'USER'
     exportCSV: jest.fn(async () => ({
       text:
         '﻿Run time,Study Instance UID,Accession number,MRN,Patient name,Modality,Model,Model version,Trigger,Launched by,Status,Duration (s),Key result,Failure or skip reason,Run ID,Execution ID\r\n' +
-        `2026-11-16T09:00:00Z,${STUDY},SYN-ACC-1,SYN-MRN-1,,XA,DeepCORO-JEPA,2.1.0,Automatic,Automatic,completed,240.0,,,run-1,execution-DeepCORO-JEPA\r\n`,
+        `2026-11-16T09:00:00Z,${STUDY},SYN-ACC-1,SYN-MRN-1,,XA,DeepCORO-JEPA,2.1.0,Automatic,Automatic,completed,240.0,,,run-1,execution-DeepCORO-JEPA\r\n` +
+        `2026-11-16T09:00:00Z,${STUDY},SYN-ACC-1,SYN-MRN-1,,XA,DeepCORO-SYNTAX,6.2.0,Automatic,Automatic,completed,240.0,,,run-1,execution-DeepCORO-SYNTAX\r\n`,
       fileName: 'ai-predictions-20261116-100000.csv',
       truncated: false,
     })),
@@ -260,7 +258,7 @@ describe('AI Predictions page', () => {
     const jepa = screen.getByTestId('ai-predictions-model-DeepCORO-JEPA');
     await waitFor(() =>
       expect(within(jepa).getByTestId('ai-predictions-key-result').textContent).toBe(
-        'Significant stenosis: Proximal LAD 80%'
+        'LAD: prox LAD severe ~80% (calcified, thrombus)'
       )
     );
     expect(within(jepa).getByRole('button', { name: 'Result' })).toBeTruthy();
@@ -323,10 +321,47 @@ describe('AI Predictions page', () => {
     // Nested results: two raw JSON panes.
     await within(dialog).findByRole('region', { name: 'Latest run' });
     expect(within(dialog).getByRole('region', { name: 'Earlier run' }).textContent).toContain(
-      '"display_pct": 40'
+      '"display_pct": 50'
     );
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  test.each([
+    [storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1), null],
+    [
+      storedDeepCoroSyntaxV604(12, 'Low (1-22)', 1),
+      'The screening call changed since the previous run',
+    ],
+  ])('a DeepCORO-SYNTAX 6.2.0 run is compared with 6.0.6 by its call %#', async (stored, note) => {
+    const syntax = { modelName: 'DeepCORO-SYNTAX', modelVersion: '6.2.0', earlierRuns: 1 };
+    const { repository, resultClient } = setup();
+    repository.listPredictions.mockImplementation(async params => ({
+      ...page({ view: params.view as PredictionsPage['view'] }),
+      exams: [exam({ studyInstanceUID: STUDY, models: [model(syntax)] })],
+    }));
+    repository.loadModelHistory.mockResolvedValue({
+      studyInstanceUID: STUDY,
+      modelName: 'DeepCORO-SYNTAX',
+      hasMore: false,
+      executions: [model({ ...syntax, modelVersion: '6.0.6', executionId: 'execution-earlier' })],
+    });
+    const load = resultClient.loadExecutionResult.getMockImplementation()!;
+    resultClient.loadExecutionResult.mockImplementation(async selection => ({
+      ...(await load(selection)),
+      result: (selection.executionId === 'execution-earlier'
+        ? stored
+        : storedDeepCoroSyntaxV620['20.0']) as never,
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Automatic runs' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Expand exam/ }));
+    const row = await screen.findByTestId('ai-predictions-model-DeepCORO-SYNTAX');
+    fireEvent.click(within(row).getByRole('button', { name: /1 earlier run/ }));
+    await within(row).findByText(/22\.9|SYNTAX 12/);
+    expect(within(row).getByTestId('ai-predictions-key-result').textContent).toContain('26.7');
+    expect(within(row).queryByText('Differs from the previous run')).toBeNull();
+    const shown = within(row).queryByText('The screening call changed since the previous run');
+    expect(shown?.textContent ?? null).toBe(note);
   });
 
   test('Export CSV respects the filters and fills patient names and key results', async () => {
@@ -343,7 +378,9 @@ describe('AI Predictions page', () => {
     const [fileName, text] = (dependencies.saveFile as jest.Mock).mock.calls[0];
     expect(fileName).toBe('ai-predictions-20261116-100000.csv');
     expect(text).toContain('SYN-MRN-1,SYNTHETIC PATIENT,XA,DeepCORO-JEPA');
-    expect(text).toContain('Significant stenosis: Proximal LAD 80%');
+    expect(text).toContain('LAD: prox LAD severe ~80% (calcified, thrombus)');
+    // The version of the row is known; what is stored is not a SYNTAX result.
+    expect(text).toContain('SYNTAX · result could not be read');
     expect(screen.getByText('Export saved.')).toBeTruthy();
   });
 
@@ -455,7 +492,7 @@ describe('AI Predictions page', () => {
     expect(within(row).getByText('1 completed · 1 never ran')).toBeTruthy();
     expect(within(row).queryByText('in progress')).toBeNull();
     expect(
-      within(row).getByText(new Date('2026-08-14T09:05:00Z').toLocaleDateString())
+      within(row).getByText(new Date('2026-08-14T09:05:00Z').toLocaleDateString('en-US'))
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' }));
@@ -465,7 +502,7 @@ describe('AI Predictions page', () => {
     );
     expect(within(cathEF).queryByRole('button', { name: 'Cancel' })).toBeNull();
     const timeOf = (value: string) =>
-      new Date(value).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+      new Date(value).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     expect(cathEF.textContent).toContain(timeOf('2026-08-14T09:00:00Z'));
     expect(cathEF.textContent).not.toContain(timeOf('2026-11-16T22:17:00Z'));
     fireEvent.click(within(cathEF).getByRole('button', { name: 'Close' }));
@@ -502,7 +539,7 @@ describe('AI Predictions page', () => {
     const jepa = screen.getByTestId('ai-predictions-model-DeepCORO-JEPA');
     await waitFor(() =>
       expect(within(jepa).getByTestId('ai-predictions-key-result').textContent).toBe(
-        'Significant stenosis: Proximal LAD 80%'
+        'LAD: prox LAD severe ~80% (calcified, thrombus)'
       )
     );
     expect(within(jepa).getByRole('button', { name: 'Result' })).toBeTruthy();

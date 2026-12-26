@@ -1,0 +1,5103 @@
+{
+  "_comment": "Invented results. The lines are written by the containers themselves: final_reading.py of DeepCORO-JEPA (stored in the result) and report_html.py of DeepCoro CLIP generic 1.2.3 (drawn on its page), pacs-ai-backend 6c9aa965. A jepa segment is [display_pct, display_state, display_category, calls, occlusion_tag], null when not assessed, left out when normal. A clip segment is [estimate, calls]: s stenosis, c calcification, t thrombus, k CTO; the others are 0.4 without a call.",
+  "clipSegments": [
+    "LVp",
+    "Proximal RCA",
+    "Mid RCA",
+    "Distal RCA",
+    "Posterior Descending Artery",
+    "Posterolateral Branch",
+    "Left Main Branch",
+    "Proximal LAD",
+    "Mid LAD",
+    "Distal LAD",
+    "D1 Branch",
+    "D2 Branch",
+    "Proximal LCX",
+    "Mid LCX",
+    "Distal LCX",
+    "OM1 (Obtuse Marginal 1)",
+    "OM2 (Obtuse Marginal 2)",
+    "Branch Vessel"
+  ],
+  "jepa": [
+    {
+      "name": "normal",
+      "segments": {},
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "unflagged 50% mid LAD",
+      "segments": { "mid_lad": [50, "not_flagged", "intermediate", "", ""] },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "mid LAD moderate ~50%",
+              "fr": "IVA moyenne modérée ~50 %",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "abnormal FFR, LAD 40%",
+      "segments": { "prox_lad": [40, "not_flagged", "moderate", "", ""] },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.76,
+          "ffr_abnormal": true,
+          "ffr_abnormal_prob": 0.72,
+          "ifr": 0.82,
+          "ifr_abnormal": true,
+          "ifr_abnormal_prob": 0.88,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "prox LAD mild to moderate ~40%",
+              "fr": "IVA proximale légère à modérée ~40 %",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "abnormal",
+            "band": "yellow",
+            "values": {
+              "ffr": { "value": 0.76, "abnormal": true, "abnormal_prob": 0.72 },
+              "ifr": { "value": 0.82, "abnormal": true, "abnormal_prob": 0.88 }
+            },
+            "text": {
+              "en": "predicted FFR 0.76 and iFR 0.82 abnormal (prox and mid LAD; probability abnormal ~70% and ~90%)",
+              "fr": "FFR prédite 0,76 et iFR prédite 0,82 anormales (IVA proximale et moyenne ; probabilité anormale ~70 % et ~90 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "abnormal FFR, no lesion",
+      "segments": {},
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.76,
+          "ffr_abnormal": true,
+          "ffr_abnormal_prob": 0.72,
+          "ifr": 0.82,
+          "ifr_abnormal": true,
+          "ifr_abnormal_prob": 0.88,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "abnormal",
+            "band": "yellow",
+            "values": {
+              "ffr": { "value": 0.76, "abnormal": true, "abnormal_prob": 0.72 },
+              "ifr": { "value": 0.82, "abnormal": true, "abnormal_prob": 0.88 }
+            },
+            "text": {
+              "en": "predicted FFR 0.76 and iFR 0.82 abnormal (prox and mid LAD; probability abnormal ~70% and ~90%)",
+              "fr": "FFR prédite 0,76 et iFR prédite 0,82 anormales (IVA proximale et moyenne ; probabilité anormale ~70 % et ~90 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "abnormal FFR, LAD 40%, fr3",
+      "segments": { "prox_lad": [40, "not_flagged", "moderate", "", ""] },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.76,
+          "ffr_abnormal": true,
+          "ffr_abnormal_prob": 0.72,
+          "ifr": 0.82,
+          "ifr_abnormal": true,
+          "ifr_abnormal_prob": 0.88,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr3",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "severe by predicted FFR 0.76 and iFR 0.82 (prox and mid LAD; probability abnormal ~70% and ~90%); prox LAD moderate ~40%",
+              "fr": "sévère selon la FFR prédite 0,76 et l'iFR prédite 0,82 (IVA proximale et moyenne ; probabilité anormale ~70 % et ~90 %) ; IVA proximale modérée ~40 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "abnormal FFR, LAD 40%, fr1",
+      "segments": { "prox_lad": [40, "not_flagged", "moderate", "", ""] },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.76,
+          "ffr_abnormal": true,
+          "ffr_abnormal_prob": 0.72,
+          "ifr": 0.82,
+          "ifr_abnormal": true,
+          "ifr_abnormal_prob": 0.88,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr1",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "prox LAD moderate ~40%",
+              "fr": "IVA proximale modérée ~40 %",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "severe and flagged",
+      "segments": {
+        "mid_lad": [82, "severe", "severe", "s", ""],
+        "dist_lad": [28, "possible", "mild", "s", ""],
+        "D2": [67, "possible", "intermediate", "s", ""],
+        "om1": [68, "not_flagged", "intermediate", "", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "mid LAD severe ~80%, then dist LAD mild ~25% (flagged by the model, to verify); D2 moderate ~65% (flagged by the model, to verify)",
+              "fr": "IVA moyenne sévère ~80 %, puis IVA distale légère ~25 % (signalée par le modèle, à vérifier) ; D2 modérée ~65 % (signalée par le modèle, à vérifier)",
+              "band": "red"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "OM1 moderate ~65%",
+              "fr": "OM1 modérée ~65 %",
+              "band": "yellow"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "flagged D2",
+      "segments": { "D2": [67, "possible", "intermediate", "s", ""] },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "D2 moderate ~65% (flagged by the model, to verify)",
+              "fr": "D2 modérée ~65 % (signalée par le modèle, à vérifier)",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "flagged D2, fr3",
+      "segments": { "D2": [67, "possible", "intermediate", "s", ""] },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr3",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "D2 moderate to severe ~70%",
+              "fr": "D2 modérée à sévère ~70 %",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "unflagged 68% prox LAD, fr3",
+      "segments": { "prox_lad": [68, "not_flagged", "intermediate", "", ""] },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr3",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "prox LAD intermediate ~70%",
+              "fr": "IVA proximale intermédiaire ~70 %",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "left main 47%, not flagged",
+      "segments": {
+        "left_main": [47, "severe", "moderate", "", ""],
+        "mid_rca": [95, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main severe ~50%",
+              "fr": "tronc commun sévère ~50 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA critical ~95%",
+              "fr": "CD moyenne critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "calcified, thrombus",
+      "segments": { "prox_lad": [80, "severe", "severe", "sct", ""] },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "prox LAD severe ~80% (calcified, thrombus)",
+              "fr": "IVA proximale sévère ~80 % (calcifiée, thrombus)",
+              "band": "red"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "thrombus and CTO flags on mild segments",
+      "segments": {
+        "prox_lad": [20, "not_flagged", "mild", "t", ""],
+        "dist_rca": [10, "not_flagged", "mild", "k", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "mild disease, no significant stenosis",
+              "fr": "atteinte légère, sans sténose significative",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mild disease, no significant stenosis",
+              "fr": "atteinte légère, sans sténose significative",
+              "band": "yellow"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "CTO",
+      "segments": { "dist_rca": [100, "severe", "occluded", "sk", "CTO"] },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "dist RCA occluded (CTO)",
+              "fr": "CD distale occluse (CTO)",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "severe 100%, not occluded",
+      "segments": { "dist_rca": [99, "severe", "severe", "s", ""] },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "dist RCA critical ~95%",
+              "fr": "CD distale critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "mild everywhere",
+      "segments": {
+        "mid_lad": [10, "not_flagged", "mild", "", ""],
+        "mid_lcx": [12, "not_flagged", "mild", "", ""],
+        "mid_rca": [9, "not_flagged", "mild", "", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "mild disease, no significant stenosis",
+              "fr": "atteinte légère, sans sténose significative",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "mild disease, no significant stenosis",
+              "fr": "atteinte légère, sans sténose significative",
+              "band": "yellow"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mild disease, no significant stenosis",
+              "fr": "atteinte légère, sans sténose significative",
+              "band": "yellow"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "right side not imaged",
+      "segments": {
+        "prox_lad": [80, "severe", "severe", "s", ""],
+        "prox_rca": null,
+        "mid_rca": null,
+        "dist_rca": null,
+        "pda": null,
+        "posterolateral": null
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "prox LAD severe ~80%",
+              "fr": "IVA proximale sévère ~80 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "not imaged",
+              "fr": "non imagée",
+              "band": "grey"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "part of the LAD not assessed",
+      "segments": { "prox_lad": [80, "severe", "severe", "s", ""], "mid_lad": null },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "prox LAD severe ~80%",
+              "fr": "IVA proximale sévère ~80 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "nothing imaged",
+      "segments": {
+        "left_main": null,
+        "prox_lad": null,
+        "mid_lad": null,
+        "dist_lad": null,
+        "D1": null,
+        "D2": null,
+        "prox_lcx": null,
+        "mid_lcx": null,
+        "dist_lcx": null,
+        "om1": null,
+        "om2": null,
+        "bx": null,
+        "prox_rca": null,
+        "mid_rca": null,
+        "dist_rca": null,
+        "pda": null,
+        "posterolateral": null
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "not imaged",
+              "fr": "non imagé",
+              "band": "grey"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "not imaged",
+              "fr": "non imagée",
+              "band": "grey"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "not imaged",
+              "fr": "non imagée",
+              "band": "grey"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "not imaged",
+              "fr": "non imagée",
+              "band": "grey"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "left dominant",
+      "segments": { "pda": [85, "severe", "severe", "s", ""] },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "coronary_dominance": {
+          "call": "left",
+          "method": "majority",
+          "right_votes": 0,
+          "left_votes": 3,
+          "video_count": 3
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "PDA severe ~85%",
+              "fr": "IVP sévère ~85 %",
+              "band": "red"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "left (angiogram classifier, 3 of 3 runs)",
+              "fr": "gauche (classificateur d'angiographie, 3 injections sur 3)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "right dominant, same PDA",
+      "segments": { "pda": [85, "severe", "severe", "s", ""] },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "coronary_dominance": {
+          "call": "right",
+          "method": "majority",
+          "right_votes": 3,
+          "left_votes": 0,
+          "video_count": 3
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "PDA severe ~85%",
+              "fr": "IVP sévère ~85 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "right (angiogram classifier, 3 of 3 runs)",
+              "fr": "droite (classificateur d'angiographie, 3 injections sur 3)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "acute occlusion",
+      "segments": { "dist_rca": [100, "severe", "occluded", "s", "acute/other"] },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "dist RCA occluded",
+              "fr": "CD distale occluse",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "abnormal FFR, no lesion, fr3",
+      "segments": {},
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.76,
+          "ffr_abnormal": true,
+          "ffr_abnormal_prob": 0.72,
+          "ifr": 0.82,
+          "ifr_abnormal": true,
+          "ifr_abnormal_prob": 0.88,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr3",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "severe by predicted FFR 0.76 and iFR 0.82 (prox and mid LAD; probability abnormal ~70% and ~90%); no significant disease",
+              "fr": "sévère selon la FFR prédite 0,76 et l'iFR prédite 0,82 (IVA proximale et moyenne ; probabilité anormale ~70 % et ~90 %) ; pas de maladie significative",
+              "band": "red"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "abnormal FFR, no lesion, fr2",
+      "segments": {},
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.76,
+          "ffr_abnormal": true,
+          "ffr_abnormal_prob": 0.72,
+          "ifr": 0.82,
+          "ifr_abnormal": true,
+          "ifr_abnormal_prob": 0.88,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr2",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "severe by predicted FFR and iFR (prox and mid LAD); no significant disease",
+              "fr": "sévère selon la FFR et l'iFR prédites (IVA proximale et moyenne) ; pas de maladie significative",
+              "band": "red"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "abnormal FFR, normal iFR",
+      "segments": {},
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.78,
+          "ffr_abnormal": true,
+          "ffr_abnormal_prob": 0.72,
+          "ifr": 0.93,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "abnormal",
+            "band": "yellow",
+            "values": {
+              "ffr": { "value": 0.78, "abnormal": true, "abnormal_prob": 0.72 },
+              "ifr": { "value": 0.93, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.78 abnormal, iFR 0.93 not abnormal (prox and mid LAD; probability abnormal ~70% and ~10%)",
+              "fr": "FFR prédite 0,78 anormale, iFR prédite 0,93 non anormale (IVA proximale et moyenne ; probabilité anormale ~70 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "no FFR or iFR output",
+      "segments": {},
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "left main 44%, not flagged, fr7",
+      "segments": {
+        "left_main": [44, "not_flagged", "moderate", "", ""],
+        "mid_rca": [95, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr7",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main mild to moderate ~40%",
+              "fr": "tronc commun léger à modéré ~40 %",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA critical ~95%",
+              "fr": "CD moyenne critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "left main 44%, flagged, fr7",
+      "segments": {
+        "left_main": [44, "possible", "moderate", "s", ""],
+        "mid_rca": [95, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr7",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main mild to moderate ~40% (flagged by the model, to verify)",
+              "fr": "tronc commun léger à modéré ~40 % (signalé par le modèle, à vérifier)",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA critical ~95%",
+              "fr": "CD moyenne critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "left main 45%, not flagged, fr7",
+      "segments": {
+        "left_main": [45, "severe", "moderate", "", ""],
+        "mid_rca": [95, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr7",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main severe ~50%",
+              "fr": "tronc commun sévère ~50 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA critical ~95%",
+              "fr": "CD moyenne critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "left main 45%, flagged, fr7",
+      "segments": {
+        "left_main": [45, "severe", "moderate", "s", ""],
+        "mid_rca": [95, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr7",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main severe ~50%",
+              "fr": "tronc commun sévère ~50 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA critical ~95%",
+              "fr": "CD moyenne critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "left main 47%, not flagged, fr7",
+      "segments": {
+        "left_main": [47, "severe", "moderate", "", ""],
+        "mid_rca": [95, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr7",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main severe ~50%",
+              "fr": "tronc commun sévère ~50 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA critical ~95%",
+              "fr": "CD moyenne critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "left main 47%, flagged, fr7",
+      "segments": {
+        "left_main": [47, "severe", "moderate", "s", ""],
+        "mid_rca": [95, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr7",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main severe ~50%",
+              "fr": "tronc commun sévère ~50 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA critical ~95%",
+              "fr": "CD moyenne critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "left main 49%, not flagged, fr7",
+      "segments": {
+        "left_main": [49, "severe", "moderate", "", ""],
+        "mid_rca": [95, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr7",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main severe ~50%",
+              "fr": "tronc commun sévère ~50 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA critical ~95%",
+              "fr": "CD moyenne critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "left main 49%, flagged, fr7",
+      "segments": {
+        "left_main": [49, "severe", "moderate", "s", ""],
+        "mid_rca": [95, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr7",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main severe ~50%",
+              "fr": "tronc commun sévère ~50 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA critical ~95%",
+              "fr": "CD moyenne critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "left main 44%, not flagged, fr8",
+      "segments": {
+        "left_main": [44, "not_flagged", "moderate", "", ""],
+        "mid_rca": [95, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main mild to moderate ~40%",
+              "fr": "tronc commun léger à modéré ~40 %",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA critical ~95%",
+              "fr": "CD moyenne critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "left main 44%, flagged, fr8",
+      "segments": {
+        "left_main": [44, "possible", "moderate", "s", ""],
+        "mid_rca": [95, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main mild to moderate ~40% (flagged by the model, to verify)",
+              "fr": "tronc commun léger à modéré ~40 % (signalé par le modèle, à vérifier)",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA critical ~95%",
+              "fr": "CD moyenne critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "left main 45%, not flagged, fr8",
+      "segments": {
+        "left_main": [45, "severe", "moderate", "", ""],
+        "mid_rca": [95, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main severe ~50%",
+              "fr": "tronc commun sévère ~50 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA critical ~95%",
+              "fr": "CD moyenne critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "left main 45%, flagged, fr8",
+      "segments": {
+        "left_main": [45, "severe", "moderate", "s", ""],
+        "mid_rca": [95, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main severe ~50%",
+              "fr": "tronc commun sévère ~50 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA critical ~95%",
+              "fr": "CD moyenne critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "left main 47%, not flagged, fr8",
+      "segments": {
+        "left_main": [47, "severe", "moderate", "", ""],
+        "mid_rca": [95, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main severe ~50%",
+              "fr": "tronc commun sévère ~50 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA critical ~95%",
+              "fr": "CD moyenne critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "left main 47%, flagged, fr8",
+      "segments": {
+        "left_main": [47, "severe", "moderate", "s", ""],
+        "mid_rca": [95, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main severe ~50%",
+              "fr": "tronc commun sévère ~50 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA critical ~95%",
+              "fr": "CD moyenne critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "left main 49%, not flagged, fr8",
+      "segments": {
+        "left_main": [49, "severe", "moderate", "", ""],
+        "mid_rca": [95, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main severe ~50%",
+              "fr": "tronc commun sévère ~50 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA critical ~95%",
+              "fr": "CD moyenne critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "left main 49%, flagged, fr8",
+      "segments": {
+        "left_main": [49, "severe", "moderate", "s", ""],
+        "mid_rca": [95, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main severe ~50%",
+              "fr": "tronc commun sévère ~50 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA critical ~95%",
+              "fr": "CD moyenne critique ~95 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "not_abnormal",
+            "band": "",
+            "values": {
+              "ffr": { "value": 0.91, "abnormal": false, "abnormal_prob": 0.1 },
+              "ifr": { "value": 0.95, "abnormal": false, "abnormal_prob": 0.1 }
+            },
+            "text": {
+              "en": "predicted FFR 0.91 and iFR 0.95 not abnormal (prox and mid LAD; probability abnormal ~10% and ~10%)",
+              "fr": "FFR prédite 0,91 et iFR prédite 0,95 non anormales (IVA proximale et moyenne ; probabilité anormale ~10 % et ~10 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "random 0",
+      "segments": {
+        "left_main": [1, "possible", "mild", "s", ""],
+        "prox_lad": [19, "not_flagged", "mild", "", ""],
+        "dist_lad": [33, "possible", "moderate", "s", ""],
+        "D2": [28, "not_flagged", "mild", "", ""],
+        "mid_lcx": [1, "possible", "mild", "s", ""],
+        "om1": [1, "possible", "mild", "s", ""],
+        "om2": [63, "possible", "intermediate", "s", ""],
+        "mid_rca": [0, "not_flagged", "normal", "ck", ""],
+        "posterolateral": [1, "possible", "mild", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "coronary_dominance": {
+          "call": "left",
+          "method": "majority",
+          "right_votes": 0,
+          "left_votes": 3,
+          "video_count": 3
+        },
+        "final_reading": {
+          "rules": "fr1",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main mild to moderate ~10%",
+              "fr": "tronc commun léger à modéré ~10 %",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "dist LAD moderate to severe ~30%; mild disease elsewhere",
+              "fr": "IVA distale modérée à sévère ~30 % ; atteinte légère ailleurs",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "mid LCx mild to moderate ~10%; OM1, PL mild to moderate ~10%, OM2 moderate to severe ~60%",
+              "fr": "Cx moyenne légère à modérée ~10 % ; OM1, RVG légères à modérées ~10 %, OM2 modérée à sévère ~60 %",
+              "band": "yellow"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "left (angiogram classifier, 3 of 3 runs)",
+              "fr": "gauche (classificateur d'angiographie, 3 injections sur 3)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "random 1",
+      "segments": {
+        "left_main": null,
+        "prox_lad": null,
+        "mid_lad": null,
+        "dist_lad": null,
+        "D1": null,
+        "D2": null,
+        "prox_lcx": null,
+        "mid_lcx": null,
+        "dist_lcx": null,
+        "om1": null,
+        "om2": null,
+        "bx": null,
+        "mid_rca": [0, "not_flagged", "normal", "t", ""],
+        "dist_rca": [8, "not_flagged", "mild", "", ""],
+        "posterolateral": [1, "possible", "mild", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "final_reading": {
+          "rules": "fr2",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "not imaged",
+              "fr": "non imagé",
+              "band": "grey"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "not imaged",
+              "fr": "non imagée",
+              "band": "grey"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "not imaged",
+              "fr": "non imagée",
+              "band": "grey"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "PL mild to moderate ~10%; mild disease elsewhere",
+              "fr": "RVG légère à modérée ~10 % ; atteinte légère ailleurs",
+              "band": "yellow"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "random 2",
+      "segments": {
+        "prox_lad": [10, "not_flagged", "mild", "", ""],
+        "mid_lad": [86, "severe", "severe", "", ""],
+        "dist_lad": [34, "not_flagged", "moderate", "", ""],
+        "D1": [1, "possible", "mild", "s", ""],
+        "D2": [60, "not_flagged", "intermediate", "k", ""],
+        "prox_lcx": [0, "not_flagged", "normal", "t", ""],
+        "mid_lcx": [28, "not_flagged", "mild", "", ""],
+        "om1": [1, "possible", "mild", "sk", ""],
+        "om2": [1, "possible", "mild", "st", ""],
+        "prox_rca": [1, "possible", "mild", "s", ""],
+        "mid_rca": [17, "not_flagged", "mild", "", ""],
+        "dist_rca": [100, "severe", "occluded", "c", "acute/other"],
+        "posterolateral": [92, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "coronary_dominance": {
+          "call": "left",
+          "method": "majority",
+          "right_votes": 0,
+          "left_votes": 3,
+          "video_count": 3
+        },
+        "final_reading": {
+          "rules": "fr3",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "mid LAD severe ~90%, then dist LAD moderate ~30%; D1 mild to moderate ~10%, D2 intermediate ~60%; mild disease elsewhere",
+              "fr": "IVA moyenne sévère ~90 %, puis IVA distale modérée ~30 % ; D1 légère à modérée ~10 %, D2 intermédiaire ~60 % ; atteinte légère ailleurs",
+              "band": "red"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "OM1 mild to moderate ~10%, OM2 mild to moderate ~10% (thrombus), PL critical ~90%; mild disease elsewhere",
+              "fr": "OM1 légère à modérée ~10 %, OM2 légère à modérée ~10 % (thrombus), RVG critique ~90 % ; atteinte légère ailleurs",
+              "band": "red"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "prox RCA mild to moderate ~10%, then dist RCA occluded (calcified); mild disease elsewhere",
+              "fr": "CD proximale légère à modérée ~10 %, puis CD distale occluse (calcifiée) ; atteinte légère ailleurs",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "left (angiogram classifier, 3 of 3 runs)",
+              "fr": "gauche (classificateur d'angiographie, 3 injections sur 3)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "random 3",
+      "segments": {
+        "left_main": null,
+        "prox_lad": null,
+        "mid_lad": null,
+        "dist_lad": null,
+        "D1": null,
+        "D2": null,
+        "prox_lcx": null,
+        "mid_lcx": null,
+        "dist_lcx": null,
+        "om1": null,
+        "om2": null,
+        "bx": null,
+        "dist_rca": [66, "not_flagged", "intermediate", "", ""],
+        "posterolateral": [83, "severe", "severe", "sk", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "final_reading": {
+          "rules": "fr7",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "not imaged",
+              "fr": "non imagé",
+              "band": "grey"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "not imaged",
+              "fr": "non imagée",
+              "band": "grey"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "not imaged",
+              "fr": "non imagée",
+              "band": "grey"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "dist RCA moderate ~65%; PL severe ~80%",
+              "fr": "CD distale modérée ~65 % ; RVG sévère ~80 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "random 4",
+      "segments": {
+        "left_main": [0, "not_flagged", "normal", "k", ""],
+        "dist_lad": [1, "possible", "mild", "s", ""],
+        "D1": [96, "severe", "severe", "c", ""],
+        "D2": [35, "not_flagged", "moderate", "", ""],
+        "mid_lcx": [100, "severe", "occluded", "s", "acute/other"],
+        "dist_lcx": [1, "possible", "mild", "sc", ""],
+        "om1": [0, "not_flagged", "normal", "k", ""],
+        "om2": [1, "possible", "mild", "sk", ""],
+        "bx": [1, "possible", "mild", "s", ""],
+        "prox_rca": [0, "not_flagged", "normal", "c", ""],
+        "dist_rca": [0, "not_flagged", "normal", "k", ""],
+        "pda": [100, "severe", "occluded", "", "acute/other"],
+        "posterolateral": [82, "severe", "severe", "c", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.76,
+          "ffr_abnormal": true,
+          "ffr_abnormal_prob": 0.72,
+          "ifr": 0.82,
+          "ifr_abnormal": true,
+          "ifr_abnormal_prob": 0.88,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "coronary_dominance": {
+          "call": "left",
+          "method": "majority",
+          "right_votes": 0,
+          "left_votes": 3,
+          "video_count": 3
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "dist LAD mild ~10% (flagged by the model, to verify); D1 critical ~95% (calcified), D2 mild to moderate ~40%",
+              "fr": "IVA distale légère ~10 % (signalée par le modèle, à vérifier) ; D1 critique ~95 % (calcifiée), D2 légère à modérée ~40 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "mid LCx occluded, then dist LCx mild ~10% (calcified; flagged by the model, to verify); OM2, ramus mild ~10% (flagged by the model, to verify), PDA occluded, PL severe ~80% (calcified)",
+              "fr": "Cx moyenne occluse, puis Cx distale légère ~10 % (calcifiée ; signalée par le modèle, à vérifier) ; OM2, ramus légères ~10 % (signalées par le modèle, à vérifier), IVP occluse, RVG sévère ~80 % (calcifiée)",
+              "band": "red"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "left (angiogram classifier, 3 of 3 runs)",
+              "fr": "gauche (classificateur d'angiographie, 3 injections sur 3)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "abnormal",
+            "band": "yellow",
+            "values": {
+              "ffr": { "value": 0.76, "abnormal": true, "abnormal_prob": 0.72 },
+              "ifr": { "value": 0.82, "abnormal": true, "abnormal_prob": 0.88 }
+            },
+            "text": {
+              "en": "predicted FFR 0.76 and iFR 0.82 abnormal (prox and mid LAD; probability abnormal ~70% and ~90%)",
+              "fr": "FFR prédite 0,76 et iFR prédite 0,82 anormales (IVA proximale et moyenne ; probabilité anormale ~70 % et ~90 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "random 5",
+      "segments": {
+        "left_main": null,
+        "prox_lad": null,
+        "mid_lad": null,
+        "dist_lad": null,
+        "D1": null,
+        "D2": null,
+        "prox_lcx": null,
+        "mid_lcx": null,
+        "dist_lcx": null,
+        "om1": null,
+        "om2": null,
+        "bx": null,
+        "prox_rca": [17, "not_flagged", "mild", "", ""],
+        "mid_rca": [79, "severe", "severe", "", ""],
+        "pda": [17, "not_flagged", "mild", "", ""],
+        "posterolateral": [44, "not_flagged", "moderate", "", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "coronary_dominance": {
+          "call": "right",
+          "method": "majority",
+          "right_votes": 3,
+          "left_votes": 0,
+          "video_count": 3
+        },
+        "final_reading": {
+          "rules": "fr1",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "not imaged",
+              "fr": "non imagé",
+              "band": "grey"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "not imaged",
+              "fr": "non imagée",
+              "band": "grey"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "not imaged",
+              "fr": "non imagée",
+              "band": "grey"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mid RCA severe ~80%; PL moderate ~40%; mild disease elsewhere",
+              "fr": "CD moyenne sévère ~80 % ; RVG modérée ~40 % ; atteinte légère ailleurs",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "right (angiogram classifier, 3 of 3 runs)",
+              "fr": "droite (classificateur d'angiographie, 3 injections sur 3)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "random 6",
+      "segments": {
+        "left_main": [0, "not_flagged", "normal", "tk", ""],
+        "prox_lad": [0, "not_flagged", "normal", "ct", ""],
+        "mid_lad": [69, "not_flagged", "intermediate", "", ""],
+        "dist_lad": [21, "not_flagged", "mild", "", ""],
+        "D1": [52, "possible", "intermediate", "s", ""],
+        "D2": [1, "possible", "mild", "s", ""],
+        "prox_lcx": [100, "severe", "occluded", "", "acute/other"],
+        "dist_lcx": [9, "not_flagged", "mild", "", ""],
+        "om1": [100, "severe", "occluded", "s", "acute/other"],
+        "bx": [1, "possible", "mild", "s", ""],
+        "prox_rca": null,
+        "mid_rca": null,
+        "dist_rca": null,
+        "pda": null,
+        "posterolateral": null
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "coronary_dominance": {
+          "call": "right",
+          "method": "majority",
+          "right_votes": 3,
+          "left_votes": 0,
+          "video_count": 3
+        },
+        "final_reading": {
+          "rules": "fr2",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "mid LAD intermediate ~70%; D1 moderate to severe ~50%, D2 mild to moderate ~10%; mild disease elsewhere",
+              "fr": "IVA moyenne intermédiaire ~70 % ; D1 modérée à sévère ~50 %, D2 légère à modérée ~10 % ; atteinte légère ailleurs",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "prox LCx occluded; OM1 occluded, ramus mild to moderate ~10%; mild disease elsewhere",
+              "fr": "Cx proximale occluse ; OM1 occluse, ramus léger à modéré ~10 % ; atteinte légère ailleurs",
+              "band": "red"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "not imaged",
+              "fr": "non imagée",
+              "band": "grey"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "right (angiogram classifier, 3 of 3 runs)",
+              "fr": "droite (classificateur d'angiographie, 3 injections sur 3)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "random 7",
+      "segments": {
+        "D1": [4, "not_flagged", "mild", "c", ""],
+        "D2": [20, "not_flagged", "mild", "", ""],
+        "prox_lcx": [10, "possible", "mild", "s", ""],
+        "om1": [35, "possible", "moderate", "sk", ""],
+        "om2": [1, "possible", "mild", "sc", ""],
+        "bx": [11, "not_flagged", "mild", "", ""],
+        "prox_rca": null,
+        "mid_rca": null,
+        "dist_rca": null,
+        "pda": null,
+        "posterolateral": null
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr3",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "mild disease, no significant stenosis",
+              "fr": "atteinte légère, sans sténose significative",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "prox LCx mild to moderate ~10%; OM1 moderate to severe ~40%, OM2 mild to moderate ~10% (calcified); mild disease elsewhere",
+              "fr": "Cx proximale légère à modérée ~10 % ; OM1 modérée à sévère ~40 %, OM2 légère à modérée ~10 % (calcifiée) ; atteinte légère ailleurs",
+              "band": "yellow"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "not imaged",
+              "fr": "non imagée",
+              "band": "grey"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "random 8",
+      "segments": {
+        "left_main": [16, "not_flagged", "mild", "", ""],
+        "D2": [0, "not_flagged", "normal", "k", ""],
+        "mid_lcx": [1, "possible", "mild", "s", ""],
+        "om1": [87, "severe", "severe", "stk", ""],
+        "prox_rca": [0, "not_flagged", "normal", "k", ""],
+        "mid_rca": [0, "not_flagged", "normal", "t", ""],
+        "dist_rca": [17, "not_flagged", "mild", "", ""],
+        "pda": [74, "severe", "severe", "s", ""],
+        "posterolateral": [100, "severe", "occluded", "", "acute/other"]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.76,
+          "ffr_abnormal": true,
+          "ffr_abnormal_prob": 0.72,
+          "ifr": 0.82,
+          "ifr_abnormal": true,
+          "ifr_abnormal_prob": 0.88,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "coronary_dominance": {
+          "call": "left",
+          "method": "majority",
+          "right_votes": 0,
+          "left_votes": 3,
+          "video_count": 3
+        },
+        "final_reading": {
+          "rules": "fr7",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "mild disease, no significant stenosis",
+              "fr": "atteinte légère, sans sténose significative",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "mid LCx mild ~10% (flagged by the model, to verify); OM1 severe ~85% (thrombus), PDA severe ~70%, PL occluded",
+              "fr": "Cx moyenne légère ~10 % (signalée par le modèle, à vérifier) ; OM1 sévère ~85 % (thrombus), IVP sévère ~70 %, RVG occluse",
+              "band": "red"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "mild disease, no significant stenosis",
+              "fr": "atteinte légère, sans sténose significative",
+              "band": "yellow"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "left (angiogram classifier, 3 of 3 runs)",
+              "fr": "gauche (classificateur d'angiographie, 3 injections sur 3)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "abnormal",
+            "band": "yellow",
+            "values": {
+              "ffr": { "value": 0.76, "abnormal": true, "abnormal_prob": 0.72 },
+              "ifr": { "value": 0.82, "abnormal": true, "abnormal_prob": 0.88 }
+            },
+            "text": {
+              "en": "predicted FFR 0.76 and iFR 0.82 abnormal (prox and mid LAD; probability abnormal ~70% and ~90%)",
+              "fr": "FFR prédite 0,76 et iFR prédite 0,82 anormales (IVA proximale et moyenne ; probabilité anormale ~70 % et ~90 %)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "random 9",
+      "segments": {
+        "mid_lad": [70, "severe", "severe", "", ""],
+        "dist_lad": [1, "possible", "mild", "s", ""],
+        "D2": [3, "possible", "mild", "s", ""],
+        "om1": [0, "not_flagged", "normal", "t", ""],
+        "om2": [35, "not_flagged", "moderate", "k", ""],
+        "prox_rca": [100, "severe", "occluded", "s", "acute/other"],
+        "mid_rca": [1, "possible", "mild", "s", ""],
+        "dist_rca": [1, "possible", "mild", "s", ""],
+        "pda": [45, "possible", "moderate", "s", ""],
+        "posterolateral": [1, "possible", "mild", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "mid LAD severe ~70%, then dist LAD mild ~10% (flagged by the model, to verify); D2 mild ~10% (flagged by the model, to verify)",
+              "fr": "IVA moyenne sévère ~70 %, puis IVA distale légère ~10 % (signalée par le modèle, à vérifier) ; D2 légère ~10 % (signalée par le modèle, à vérifier)",
+              "band": "red"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "OM2 mild to moderate ~40%",
+              "fr": "OM2 légère à modérée ~40 %",
+              "band": "yellow"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "prox RCA occluded, then mid RCA mild ~10% (flagged by the model, to verify), then dist RCA mild ~10% (flagged by the model, to verify); PDA mild to moderate ~45% (flagged by the model, to verify), PL mild ~10% (flagged by the model, to verify)",
+              "fr": "CD proximale occluse, puis CD moyenne légère ~10 % (signalée par le modèle, à vérifier), puis CD distale légère ~10 % (signalée par le modèle, à vérifier) ; IVP légère à modérée ~45 % (signalée par le modèle, à vérifier), RVG légère ~10 % (signalée par le modèle, à vérifier)",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "random 10",
+      "segments": {
+        "left_main": [1, "possible", "mild", "s", ""],
+        "prox_lad": [100, "severe", "occluded", "", "acute/other"],
+        "D1": [100, "severe", "occluded", "c", "acute/other"],
+        "D2": [65, "not_flagged", "intermediate", "", ""],
+        "mid_lcx": [1, "possible", "mild", "s", ""],
+        "dist_lcx": [0, "not_flagged", "normal", "t", ""],
+        "om1": [7, "possible", "mild", "st", ""],
+        "om2": [23, "not_flagged", "mild", "", ""],
+        "bx": [0, "not_flagged", "normal", "c", ""],
+        "prox_rca": null,
+        "mid_rca": null,
+        "dist_rca": null,
+        "pda": null,
+        "posterolateral": null
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.78,
+          "ffr_abnormal": true,
+          "ffr_abnormal_prob": 0.72,
+          "ifr": 0.93,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "coronary_dominance": {
+          "call": "left",
+          "method": "majority",
+          "right_votes": 0,
+          "left_votes": 3,
+          "video_count": 3
+        },
+        "final_reading": {
+          "rules": "fr1",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main mild to moderate ~10%",
+              "fr": "tronc commun léger à modéré ~10 %",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "prox LAD occluded; D1 occluded (calcified), D2 intermediate ~70%",
+              "fr": "IVA proximale occluse ; D1 occluse (calcifiée), D2 intermédiaire ~70 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "mid LCx mild to moderate ~10%; OM1 mild to moderate ~10% (thrombus); mild disease elsewhere",
+              "fr": "Cx moyenne légère à modérée ~10 % ; OM1 légère à modérée ~10 % (thrombus) ; atteinte légère ailleurs",
+              "band": "yellow"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "not imaged",
+              "fr": "non imagée",
+              "band": "grey"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "left (angiogram classifier, 3 of 3 runs)",
+              "fr": "gauche (classificateur d'angiographie, 3 injections sur 3)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "random 11",
+      "segments": {
+        "mid_lad": [1, "possible", "mild", "s", ""],
+        "dist_lad": [100, "severe", "occluded", "st", "acute/other"],
+        "D1": [10, "not_flagged", "mild", "", ""],
+        "D2": [0, "not_flagged", "normal", "c", ""],
+        "prox_lcx": [1, "possible", "mild", "s", ""],
+        "mid_lcx": [2, "not_flagged", "mild", "", ""],
+        "dist_lcx": [5, "not_flagged", "mild", "", ""],
+        "om1": [5, "not_flagged", "mild", "", ""],
+        "om2": [69, "possible", "intermediate", "s", ""],
+        "dist_rca": [23, "possible", "mild", "s", ""],
+        "pda": [92, "severe", "severe", "s", ""]
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr2",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "no significant disease",
+              "fr": "pas de maladie significative",
+              "band": "green"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "mid LAD mild to moderate ~10%, then dist LAD occluded (thrombus); mild disease elsewhere",
+              "fr": "IVA moyenne légère à modérée ~10 %, puis IVA distale occluse (thrombus) ; atteinte légère ailleurs",
+              "band": "red"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "prox LCx mild to moderate ~10%; OM2 moderate to severe ~70%; mild disease elsewhere",
+              "fr": "Cx proximale légère à modérée ~10 % ; OM2 modérée à sévère ~70 % ; atteinte légère ailleurs",
+              "band": "yellow"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "dist RCA mild to moderate ~20%; PDA critical ~90%",
+              "fr": "CD distale légère à modérée ~20 % ; IVP critique ~90 %",
+              "band": "red"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "random 12",
+      "segments": {
+        "left_main": [18, "not_flagged", "mild", "", ""],
+        "prox_lad": [20, "possible", "mild", "s", ""],
+        "mid_lad": [8, "not_flagged", "mild", "", ""],
+        "D1": [66, "possible", "intermediate", "st", ""],
+        "D2": [70, "severe", "severe", "s", ""],
+        "prox_lcx": [0, "not_flagged", "normal", "ct", ""],
+        "mid_lcx": [41, "not_flagged", "moderate", "", ""],
+        "dist_lcx": [1, "possible", "mild", "s", ""],
+        "om2": [95, "severe", "severe", "", ""],
+        "bx": [79, "severe", "severe", "", ""],
+        "prox_rca": null,
+        "mid_rca": null,
+        "dist_rca": null,
+        "pda": null,
+        "posterolateral": null
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.91,
+          "ffr_abnormal": false,
+          "ffr_abnormal_prob": 0.1,
+          "ifr": 0.95,
+          "ifr_abnormal": false,
+          "ifr_abnormal_prob": 0.1,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "coronary_dominance": {
+          "call": "right",
+          "method": "majority",
+          "right_votes": 3,
+          "left_votes": 0,
+          "video_count": 3
+        },
+        "final_reading": {
+          "rules": "fr3",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "mild disease, no significant stenosis",
+              "fr": "atteinte légère, sans sténose significative",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "prox LAD mild to moderate ~20%; D1 moderate to severe ~70% (thrombus), D2 severe ~70%; mild disease elsewhere",
+              "fr": "IVA proximale légère à modérée ~20 % ; D1 modérée à sévère ~70 % (thrombus), D2 sévère ~70 % ; atteinte légère ailleurs",
+              "band": "red"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "mid LCx moderate ~40%, then dist LCx mild to moderate ~10%; OM2 critical ~90%, ramus severe ~80%",
+              "fr": "Cx moyenne modérée ~40 %, puis Cx distale légère à modérée ~10 % ; OM2 critique ~90 %, ramus sévère ~80 %",
+              "band": "red"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "not imaged",
+              "fr": "non imagée",
+              "band": "grey"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "right (angiogram classifier, 3 of 3 runs)",
+              "fr": "droite (classificateur d'angiographie, 3 injections sur 3)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "random 13",
+      "segments": {
+        "left_main": [87, "severe", "severe", "s", ""],
+        "prox_lad": [0, "not_flagged", "normal", "tk", ""],
+        "mid_lad": [22, "not_flagged", "mild", "", ""],
+        "dist_lad": [69, "not_flagged", "intermediate", "", ""],
+        "D1": [83, "severe", "severe", "", ""],
+        "prox_lcx": [1, "possible", "mild", "s", ""],
+        "mid_lcx": [13, "possible", "mild", "st", ""],
+        "dist_lcx": [1, "possible", "mild", "sc", ""],
+        "om2": [84, "severe", "severe", "", ""],
+        "prox_rca": null,
+        "mid_rca": null,
+        "dist_rca": null,
+        "pda": null,
+        "posterolateral": null
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "final_reading": {
+          "rules": "fr7",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "left main severe ~85%",
+              "fr": "tronc commun sévère ~85 %",
+              "band": "red"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "dist LAD moderate ~65%; D1 severe ~80%; mild disease elsewhere",
+              "fr": "IVA distale modérée ~65 % ; D1 sévère ~80 % ; atteinte légère ailleurs",
+              "band": "red"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "prox LCx mild ~10% (flagged by the model, to verify), then mid LCx mild ~10% (thrombus; flagged by the model, to verify), then dist LCx mild ~10% (calcified; flagged by the model, to verify); OM2 severe ~80%",
+              "fr": "Cx proximale légère ~10 % (signalée par le modèle, à vérifier), puis Cx moyenne légère ~10 % (thrombus ; signalée par le modèle, à vérifier), puis Cx distale légère ~10 % (calcifiée ; signalée par le modèle, à vérifier) ; OM2 sévère ~80 %",
+              "band": "red"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "not imaged",
+              "fr": "non imagée",
+              "band": "grey"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "random 14",
+      "segments": {
+        "left_main": [6, "not_flagged", "mild", "", ""],
+        "prox_lad": [1, "possible", "mild", "s", ""],
+        "mid_lad": [13, "not_flagged", "mild", "", ""],
+        "dist_lad": [71, "severe", "severe", "s", ""],
+        "D1": [100, "severe", "occluded", "", "acute/other"],
+        "D2": [0, "not_flagged", "normal", "k", ""],
+        "prox_lcx": [28, "not_flagged", "mild", "tk", ""],
+        "mid_lcx": [0, "not_flagged", "normal", "k", ""],
+        "dist_lcx": [24, "not_flagged", "mild", "", ""],
+        "om1": [1, "possible", "mild", "s", ""],
+        "om2": [5, "not_flagged", "mild", "", ""],
+        "bx": [1, "possible", "mild", "sc", ""],
+        "prox_rca": null,
+        "mid_rca": null,
+        "dist_rca": null,
+        "pda": null,
+        "posterolateral": null
+      },
+      "predictions": {
+        "unsupported_segments": ["lvp"],
+        "lad_physiology": {
+          "ffr": 0.76,
+          "ffr_abnormal": true,
+          "ffr_abnormal_prob": 0.72,
+          "ifr": 0.82,
+          "ifr_abnormal": true,
+          "ifr_abnormal_prob": 0.88,
+          "region": ["prox_lad", "mid_lad"]
+        },
+        "final_reading": {
+          "rules": "fr8",
+          "lines": [
+            {
+              "vessel": "left_main",
+              "label_en": "Left main",
+              "label_fr": "Tronc commun",
+              "en": "mild disease, no significant stenosis",
+              "fr": "atteinte légère, sans sténose significative",
+              "band": "yellow"
+            },
+            {
+              "vessel": "lad",
+              "label_en": "LAD",
+              "label_fr": "IVA",
+              "en": "prox LAD mild ~10% (flagged by the model, to verify), then dist LAD severe ~70%; D1 occluded; mild disease elsewhere",
+              "fr": "IVA proximale légère ~10 % (signalée par le modèle, à vérifier), puis IVA distale sévère ~70 % ; D1 occluse ; atteinte légère ailleurs",
+              "band": "red"
+            },
+            {
+              "vessel": "lcx",
+              "label_en": "LCx",
+              "label_fr": "Cx",
+              "en": "OM1 mild ~10% (flagged by the model, to verify), ramus mild ~10% (calcified; flagged by the model, to verify); mild disease elsewhere",
+              "fr": "OM1 légère ~10 % (signalée par le modèle, à vérifier), ramus léger ~10 % (calcifié ; signalé par le modèle, à vérifier) ; atteinte légère ailleurs",
+              "band": "yellow"
+            },
+            {
+              "vessel": "rca",
+              "label_en": "RCA",
+              "label_fr": "CD",
+              "en": "not imaged",
+              "fr": "non imagée",
+              "band": "grey"
+            },
+            {
+              "vessel": "dominance",
+              "label_en": "Dominance",
+              "label_fr": "Dominance",
+              "en": "not provided (schema drawn right dominant)",
+              "fr": "non fournie (schéma en dominance droite)",
+              "band": ""
+            }
+          ],
+          "physiology": {
+            "label_en": "Predicted physiology (LAD)",
+            "label_fr": "Physiologie prédite (IVA)",
+            "call": "abnormal",
+            "band": "yellow",
+            "values": {
+              "ffr": { "value": 0.76, "abnormal": true, "abnormal_prob": 0.72 },
+              "ifr": { "value": 0.82, "abnormal": true, "abnormal_prob": 0.88 }
+            },
+            "text": {
+              "en": "predicted FFR 0.76 and iFR 0.82 abnormal (prox and mid LAD; probability abnormal ~70% and ~90%)",
+              "fr": "FFR prédite 0,76 et iFR prédite 0,82 anormales (IVA proximale et moyenne ; probabilité anormale ~70 % et ~90 %)"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "clip": [
+    {
+      "name": "nothing flagged",
+      "segments": {},
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "unflagged 68% mid LAD",
+      "segments": { "Mid LAD": [68, ""] },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        ["mid LAD moderate ~65%", "IVA moyenne modérée ~65 %", "yellow"],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "flagged left main behind mild lesions",
+      "segments": {
+        "Left Main Branch": [85, "s"],
+        "Proximal LAD": [10, "s"],
+        "Mid LAD": [10, "s"],
+        "Proximal RCA": [10, "s"]
+      },
+      "lines": [
+        [
+          "left main flagged by the model, to verify",
+          "tronc commun signalé par le modèle, à vérifier",
+          "yellow"
+        ],
+        [
+          "prox LAD mild ~10% (flagged by the model, to verify), then mid LAD mild ~10% (flagged by the model, to verify)",
+          "IVA proximale légère ~10 % (signalée par le modèle, à vérifier), puis IVA moyenne légère ~10 % (signalée par le modèle, à vérifier)",
+          "yellow"
+        ],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "prox RCA mild ~10% (flagged by the model, to verify)",
+          "CD proximale légère ~10 % (signalée par le modèle, à vérifier)",
+          "yellow"
+        ]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "left main and ramus",
+      "segments": { "Left Main Branch": [3, "s"], "Branch Vessel": [3, "s"] },
+      "lines": [
+        [
+          "left main flagged by the model, to verify",
+          "tronc commun signalé par le modèle, à vérifier",
+          "yellow"
+        ],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "ramus flagged by the model, to verify",
+          "ramus signalé par le modèle, à vérifier",
+          "yellow"
+        ],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "thrombus, CTO and calcification without a stenosis",
+      "segments": { "Mid LAD": [10, "ctk"] },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "no stenosis flagged, mild disease by the estimated %; thrombus flag: mid LAD; CTO flag: mid LAD; calcification flag: mid LAD",
+          "aucune sténose signalée, atteinte légère selon le % estimé ; thrombus signalé : IVA moyenne ; CTO signalée : IVA moyenne ; calcification signalée : IVA moyenne",
+          "yellow"
+        ],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "mixed",
+      "segments": {
+        "Mid RCA": [69.96, "s"],
+        "Mid LAD": [61, "s"],
+        "D2 Branch": [0.1, "s"],
+        "D1 Branch": [40, "s"]
+      },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "mid LAD moderate ~60% (flagged by the model, to verify); D1, D2 flagged by the model, to verify",
+          "IVA moyenne modérée ~60 % (signalée par le modèle, à vérifier) ; D1, D2 signalées par le modèle, à vérifier",
+          "yellow"
+        ],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        ["mid RCA severe ~70%", "CD moyenne sévère ~70 %", "red"]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "posterior LV branch",
+      "segments": { "LVp": [3, "stk"] },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"]
+      ],
+      "posteriorLv": [
+        "Flagged on the posterior LV branch, which is not on the schema: stenosis, thrombus, CTO.",
+        "Signalé sur la branche ventriculaire gauche postérieure, absente du schéma : sténose, thrombus, CTO."
+      ]
+    },
+    {
+      "name": "random 0",
+      "segments": {
+        "Proximal RCA": [69.06, ""],
+        "Posterior Descending Artery": [68.75, "c"],
+        "Distal LAD": [4.8, "c"],
+        "D2 Branch": [28.5, "s"],
+        "Mid LCX": [69.62, ""],
+        "OM1 (Obtuse Marginal 1)": [29.47, "s"],
+        "OM2 (Obtuse Marginal 2)": [14.05, "s"]
+      },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "D2 flagged by the model, to verify; calcification flag: dist LAD",
+          "D2 signalée par le modèle, à vérifier ; calcification signalée : IVA distale",
+          "yellow"
+        ],
+        [
+          "OM1, OM2 flagged by the model, to verify",
+          "OM1, OM2 signalées par le modèle, à vérifier",
+          "yellow"
+        ],
+        [
+          "prox RCA moderate ~65%; calcification flag: PDA",
+          "CD proximale modérée ~65 % ; calcification signalée : IVP",
+          "yellow"
+        ]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "random 1",
+      "segments": {
+        "Proximal RCA": [70.96, ""],
+        "Posterolateral Branch": [100, "s"],
+        "Mid LAD": [2.16, ""],
+        "Distal LAD": [100, "c"],
+        "D1 Branch": [28.98, "s"],
+        "Mid LCX": [70.42, ""],
+        "Distal LCX": [0.76, "s"],
+        "OM2 (Obtuse Marginal 2)": [69.14, "sk"],
+        "Branch Vessel": [69.17, "s"]
+      },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "D1 flagged by the model, to verify; calcification flag: dist LAD",
+          "D1 signalée par le modèle, à vérifier ; calcification signalée : IVA distale",
+          "yellow"
+        ],
+        [
+          "dist LCx flagged by the model, to verify; OM2, ramus flagged by the model, to verify; CTO flag: OM2",
+          "Cx distale signalée par le modèle, à vérifier ; OM2, ramus signalées par le modèle, à vérifier ; CTO signalée : OM2",
+          "yellow"
+        ],
+        [
+          "prox RCA moderate ~65%; PL flagged by the model, to verify",
+          "CD proximale modérée ~65 % ; RVG signalée par le modèle, à vérifier",
+          "yellow"
+        ]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "random 2",
+      "segments": {
+        "Mid RCA": [3.21, "t"],
+        "Distal RCA": [30.27, "t"],
+        "Posterior Descending Artery": [70.23, "k"],
+        "Mid LAD": [99.01, ""],
+        "Distal LAD": [69.11, "c"],
+        "D2 Branch": [70.41, ""],
+        "Mid LCX": [100, ""],
+        "Distal LCX": [72.86, "s"]
+      },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "mid LAD moderate ~65%; calcification flag: dist LAD",
+          "IVA moyenne modérée ~65 % ; calcification signalée : IVA distale",
+          "yellow"
+        ],
+        [
+          "dist LCx flagged by the model, to verify",
+          "Cx distale signalée par le modèle, à vérifier",
+          "yellow"
+        ],
+        [
+          "no stenosis flagged; thrombus flag: mid RCA, dist RCA; CTO flag: PDA",
+          "aucune sténose signalée ; thrombus signalé : CD moyenne, CD distale ; CTO signalée : IVP",
+          "grey"
+        ]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "random 3",
+      "segments": {
+        "Proximal RCA": [100, "t"],
+        "Distal RCA": [30.22, ""],
+        "Posterior Descending Artery": [70.76, "sk"],
+        "Proximal LAD": [28.62, "k"],
+        "Mid LAD": [70.75, ""],
+        "D2 Branch": [70.44, "s"],
+        "Proximal LCX": [100, ""],
+        "Mid LCX": [28.08, "s"],
+        "OM1 (Obtuse Marginal 1)": [100, ""]
+      },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "mid LAD moderate ~65%; D2 flagged by the model, to verify; mild disease elsewhere; CTO flag: prox LAD",
+          "IVA moyenne modérée ~65 % ; D2 signalée par le modèle, à vérifier ; atteinte légère ailleurs ; CTO signalée : IVA proximale",
+          "yellow"
+        ],
+        [
+          "prox LCx moderate ~65%, then mid LCx flagged by the model, to verify",
+          "Cx proximale modérée ~65 %, puis Cx moyenne signalée par le modèle, à vérifier",
+          "yellow"
+        ],
+        [
+          "prox RCA moderate ~65%; PDA flagged by the model, to verify; thrombus flag: prox RCA; CTO flag: PDA",
+          "CD proximale modérée ~65 % ; IVP signalée par le modèle, à vérifier ; thrombus signalé : CD proximale ; CTO signalée : IVP",
+          "yellow"
+        ]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "random 4",
+      "segments": {
+        "Proximal RCA": [5.01, ""],
+        "Mid RCA": [29.5, "s"],
+        "Posterior Descending Artery": [1.44, "c"],
+        "Proximal LAD": [0.13, "t"],
+        "Mid LAD": [70.49, "t"],
+        "D1 Branch": [69.69, "sck"],
+        "Proximal LCX": [30.13, ""],
+        "Mid LCX": [30.38, ""],
+        "OM1 (Obtuse Marginal 1)": [3.85, ""],
+        "OM2 (Obtuse Marginal 2)": [29.45, "s"]
+      },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "mid LAD moderate ~65%; D1 flagged by the model, to verify; thrombus flag: prox LAD, mid LAD; CTO flag: D1; calcification flag: D1",
+          "IVA moyenne modérée ~65 % ; D1 signalée par le modèle, à vérifier ; thrombus signalé : IVA proximale, IVA moyenne ; CTO signalée : D1 ; calcification signalée : D1",
+          "yellow"
+        ],
+        [
+          "prox LCx mild to moderate ~30%; OM2 flagged by the model, to verify",
+          "Cx proximale légère à modérée ~30 % ; OM2 signalée par le modèle, à vérifier",
+          "yellow"
+        ],
+        [
+          "mid RCA mild ~25% (flagged by the model, to verify); mild disease elsewhere; calcification flag: PDA",
+          "CD moyenne légère ~25 % (signalée par le modèle, à vérifier) ; atteinte légère ailleurs ; calcification signalée : IVP",
+          "yellow"
+        ]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "random 5",
+      "segments": {
+        "Proximal RCA": [11.01, "s"],
+        "Mid RCA": [70.08, ""],
+        "Posterolateral Branch": [2.2, "t"],
+        "Proximal LAD": [30.9, ""],
+        "Distal LAD": [25.13, "sk"],
+        "Proximal LCX": [62.81, "k"],
+        "Distal LCX": [100, ""],
+        "OM1 (Obtuse Marginal 1)": [100, ""]
+      },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "prox LAD mild to moderate ~30%, then dist LAD flagged by the model, to verify; CTO flag: dist LAD",
+          "IVA proximale légère à modérée ~30 %, puis IVA distale signalée par le modèle, à vérifier ; CTO signalée : IVA distale",
+          "yellow"
+        ],
+        [
+          "prox LCx moderate ~60%; CTO flag: prox LCx",
+          "Cx proximale modérée ~60 % ; CTO signalée : Cx proximale",
+          "yellow"
+        ],
+        [
+          "prox RCA mild ~10% (flagged by the model, to verify), then mid RCA moderate ~65%; thrombus flag: PL",
+          "CD proximale légère ~10 % (signalée par le modèle, à vérifier), puis CD moyenne modérée ~65 % ; thrombus signalé : RVG",
+          "yellow"
+        ]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "random 6",
+      "segments": {
+        "Proximal RCA": [68.07, "s"],
+        "Distal RCA": [39.15, "s"],
+        "Posterior Descending Artery": [70.6, ""],
+        "Posterolateral Branch": [50.28, ""],
+        "Mid LAD": [100, "s"],
+        "Distal LAD": [69.37, "s"],
+        "D1 Branch": [70.45, ""],
+        "D2 Branch": [100, "sc"],
+        "Proximal LCX": [68.9, "sk"],
+        "Mid LCX": [100, ""],
+        "OM2 (Obtuse Marginal 2)": [100, "s"],
+        "Branch Vessel": [100, ""]
+      },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "mid LAD occluded, then dist LAD flagged by the model, to verify; D2 flagged by the model, to verify; calcification flag: D2",
+          "IVA moyenne occluse, puis IVA distale signalée par le modèle, à vérifier ; D2 signalée par le modèle, à vérifier ; calcification signalée : D2",
+          "red"
+        ],
+        [
+          "prox LCx moderate ~65% (flagged by the model, to verify); OM2 flagged by the model, to verify; CTO flag: prox LCx",
+          "Cx proximale modérée ~65 % (signalée par le modèle, à vérifier) ; OM2 signalée par le modèle, à vérifier ; CTO signalée : Cx proximale",
+          "yellow"
+        ],
+        [
+          "prox RCA moderate ~65% (flagged by the model, to verify), then dist RCA flagged by the model, to verify",
+          "CD proximale modérée ~65 % (signalée par le modèle, à vérifier), puis CD distale signalée par le modèle, à vérifier",
+          "yellow"
+        ]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "random 7",
+      "segments": {
+        "LVp": [14.61, "s"],
+        "Mid RCA": [30.92, "sct"],
+        "Posterolateral Branch": [30.18, ""],
+        "Mid LAD": [0.73, ""],
+        "D2 Branch": [30.17, ""],
+        "Proximal LCX": [69.82, ""],
+        "Mid LCX": [2.87, "s"],
+        "Distal LCX": [100, ""],
+        "OM1 (Obtuse Marginal 1)": [28.59, ""],
+        "Branch Vessel": [30.23, ""]
+      },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "prox LCx moderate ~65%, then mid LCx flagged by the model, to verify",
+          "Cx proximale modérée ~65 %, puis Cx moyenne signalée par le modèle, à vérifier",
+          "yellow"
+        ],
+        [
+          "mid RCA mild to moderate ~30% (flagged by the model, to verify); thrombus flag: mid RCA; calcification flag: mid RCA",
+          "CD moyenne légère à modérée ~30 % (signalée par le modèle, à vérifier) ; thrombus signalé : CD moyenne ; calcification signalée : CD moyenne",
+          "yellow"
+        ]
+      ],
+      "posteriorLv": [
+        "Flagged on the posterior LV branch, which is not on the schema: stenosis.",
+        "Signalé sur la branche ventriculaire gauche postérieure, absente du schéma : sténose."
+      ]
+    },
+    {
+      "name": "random 8",
+      "segments": {
+        "LVp": [100, "s"],
+        "Distal RCA": [47.04, "s"],
+        "Posterolateral Branch": [96.56, "stk"],
+        "Proximal LAD": [0.03, ""],
+        "Distal LAD": [47.99, "s"],
+        "D1 Branch": [70.83, "s"],
+        "D2 Branch": [100, ""],
+        "Proximal LCX": [28.82, "s"],
+        "Mid LCX": [3.57, "s"],
+        "OM1 (Obtuse Marginal 1)": [20.95, ""],
+        "OM2 (Obtuse Marginal 2)": [28.15, ""],
+        "Branch Vessel": [97.47, ""]
+      },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "dist LAD flagged by the model, to verify; D1 flagged by the model, to verify",
+          "IVA distale signalée par le modèle, à vérifier ; D1 signalée par le modèle, à vérifier",
+          "yellow"
+        ],
+        [
+          "prox LCx mild ~25% (flagged by the model, to verify), then mid LCx flagged by the model, to verify",
+          "Cx proximale légère ~25 % (signalée par le modèle, à vérifier), puis Cx moyenne signalée par le modèle, à vérifier",
+          "yellow"
+        ],
+        [
+          "dist RCA flagged by the model, to verify; PL flagged by the model, to verify; thrombus flag: PL; CTO flag: PL",
+          "CD distale signalée par le modèle, à vérifier ; RVG signalée par le modèle, à vérifier ; thrombus signalé : RVG ; CTO signalée : RVG",
+          "yellow"
+        ]
+      ],
+      "posteriorLv": [
+        "Flagged on the posterior LV branch, which is not on the schema: stenosis.",
+        "Signalé sur la branche ventriculaire gauche postérieure, absente du schéma : sténose."
+      ]
+    },
+    {
+      "name": "random 9",
+      "segments": {
+        "LVp": [100, "sk"],
+        "Proximal RCA": [29.64, "tk"],
+        "Mid RCA": [28.61, ""],
+        "Posterior Descending Artery": [3.12, "tk"],
+        "Posterolateral Branch": [29.71, "st"],
+        "Proximal LAD": [56.69, "st"],
+        "D2 Branch": [70.24, "s"],
+        "Mid LCX": [100, "c"],
+        "Distal LCX": [69.68, ""],
+        "OM2 (Obtuse Marginal 2)": [28.61, "s"],
+        "Branch Vessel": [100, "s"]
+      },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "prox LAD moderate ~60% (flagged by the model, to verify); D2 flagged by the model, to verify; thrombus flag: prox LAD",
+          "IVA proximale modérée ~60 % (signalée par le modèle, à vérifier) ; D2 signalée par le modèle, à vérifier ; thrombus signalé : IVA proximale",
+          "yellow"
+        ],
+        [
+          "OM2, ramus flagged by the model, to verify; calcification flag: mid LCx",
+          "OM2, ramus signalées par le modèle, à vérifier ; calcification signalée : Cx moyenne",
+          "yellow"
+        ],
+        [
+          "PL flagged by the model, to verify; mild disease elsewhere; thrombus flag: prox RCA, PDA, PL; CTO flag: prox RCA, PDA",
+          "RVG signalée par le modèle, à vérifier ; atteinte légère ailleurs ; thrombus signalé : CD proximale, IVP, RVG ; CTO signalée : CD proximale, IVP",
+          "yellow"
+        ]
+      ],
+      "posteriorLv": [
+        "Flagged on the posterior LV branch, which is not on the schema: stenosis, CTO.",
+        "Signalé sur la branche ventriculaire gauche postérieure, absente du schéma : sténose, CTO."
+      ]
+    },
+    {
+      "name": "random 10",
+      "segments": {
+        "LVp": [30.88, "k"],
+        "Posterior Descending Artery": [1.98, "s"],
+        "Left Main Branch": [68.55, "sc"],
+        "Proximal LAD": [100, "sc"],
+        "Mid LAD": [69.13, "s"],
+        "Distal LAD": [70.59, ""],
+        "D1 Branch": [84.02, ""],
+        "Mid LCX": [0.26, ""],
+        "Branch Vessel": [45.35, ""]
+      },
+      "lines": [
+        [
+          "left main flagged by the model, to verify; calcification flag: left main",
+          "tronc commun signalé par le modèle, à vérifier ; calcification signalée : tronc commun",
+          "yellow"
+        ],
+        [
+          "prox LAD occluded, then mid LAD moderate ~65% (flagged by the model, to verify); calcification flag: prox LAD",
+          "IVA proximale occluse, puis IVA moyenne modérée ~65 % (signalée par le modèle, à vérifier) ; calcification signalée : IVA proximale",
+          "red"
+        ],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        ["PDA flagged by the model, to verify", "IVP signalée par le modèle, à vérifier", "yellow"]
+      ],
+      "posteriorLv": [
+        "Flagged on the posterior LV branch, which is not on the schema: CTO.",
+        "Signalé sur la branche ventriculaire gauche postérieure, absente du schéma : CTO."
+      ]
+    },
+    {
+      "name": "random 11",
+      "segments": {
+        "LVp": [15.84, ""],
+        "Proximal RCA": [30.28, ""],
+        "Posterior Descending Artery": [100, "c"],
+        "Posterolateral Branch": [0.79, ""],
+        "Left Main Branch": [68.54, ""],
+        "Proximal LCX": [100, "s"],
+        "Mid LCX": [30.0, "st"],
+        "Branch Vessel": [70.11, "s"]
+      },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "prox LCx occluded, then mid LCx flagged by the model, to verify; ramus flagged by the model, to verify; thrombus flag: mid LCx",
+          "Cx proximale occluse, puis Cx moyenne signalée par le modèle, à vérifier ; ramus signalé par le modèle, à vérifier ; thrombus signalé : Cx moyenne",
+          "red"
+        ],
+        [
+          "prox RCA mild to moderate ~30%; calcification flag: PDA",
+          "CD proximale légère à modérée ~30 % ; calcification signalée : IVP",
+          "yellow"
+        ]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "random 12",
+      "segments": {
+        "LVp": [70.07, "s"],
+        "Proximal RCA": [93.28, "t"],
+        "Distal RCA": [100, "s"],
+        "Posterolateral Branch": [42.85, "s"],
+        "D2 Branch": [0.56, ""],
+        "Mid LCX": [5.22, "s"],
+        "OM2 (Obtuse Marginal 2)": [0.5, ""],
+        "Branch Vessel": [28.62, ""]
+      },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "mid LCx flagged by the model, to verify",
+          "Cx moyenne signalée par le modèle, à vérifier",
+          "yellow"
+        ],
+        [
+          "prox RCA moderate ~65%, then dist RCA flagged by the model, to verify; PL flagged by the model, to verify; thrombus flag: prox RCA",
+          "CD proximale modérée ~65 %, puis CD distale signalée par le modèle, à vérifier ; RVG signalée par le modèle, à vérifier ; thrombus signalé : CD proximale",
+          "yellow"
+        ]
+      ],
+      "posteriorLv": [
+        "Flagged on the posterior LV branch, which is not on the schema: stenosis.",
+        "Signalé sur la branche ventriculaire gauche postérieure, absente du schéma : sténose."
+      ]
+    },
+    {
+      "name": "random 13",
+      "segments": {
+        "Mid RCA": [100, "k"],
+        "Distal RCA": [25.44, ""],
+        "Posterolateral Branch": [30.47, ""],
+        "Left Main Branch": [28.2, ""],
+        "Distal LAD": [68.34, "c"],
+        "D2 Branch": [14.55, "c"],
+        "Proximal LCX": [69.73, "s"],
+        "Mid LCX": [100, ""],
+        "OM2 (Obtuse Marginal 2)": [61.3, ""],
+        "Branch Vessel": [3.41, ""]
+      },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "no stenosis flagged; calcification flag: dist LAD, D2",
+          "aucune sténose signalée ; calcification signalée : IVA distale, D2",
+          "grey"
+        ],
+        [
+          "prox LCx moderate ~65% (flagged by the model, to verify)",
+          "Cx proximale modérée ~65 % (signalée par le modèle, à vérifier)",
+          "yellow"
+        ],
+        [
+          "mid RCA moderate ~65%; CTO flag: mid RCA",
+          "CD moyenne modérée ~65 % ; CTO signalée : CD moyenne",
+          "yellow"
+        ]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "random 14",
+      "segments": {
+        "LVp": [30.74, ""],
+        "Mid RCA": [100, "s"],
+        "Left Main Branch": [100, "c"],
+        "Mid LAD": [70.82, "s"],
+        "D1 Branch": [68.75, ""],
+        "D2 Branch": [29.59, "t"],
+        "OM1 (Obtuse Marginal 1)": [28.31, "k"],
+        "OM2 (Obtuse Marginal 2)": [4.98, ""]
+      },
+      "lines": [
+        [
+          "no stenosis flagged; calcification flag: left main",
+          "aucune sténose signalée ; calcification signalée : tronc commun",
+          "grey"
+        ],
+        [
+          "mid LAD severe ~70%; thrombus flag: D2",
+          "IVA moyenne sévère ~70 % ; thrombus signalé : D2",
+          "red"
+        ],
+        [
+          "no stenosis flagged; CTO flag: OM1",
+          "aucune sténose signalée ; CTO signalée : OM1",
+          "grey"
+        ],
+        ["mid RCA occluded", "CD moyenne occluse", "red"]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "random 15",
+      "segments": {
+        "LVp": [70.39, "sc"],
+        "Mid RCA": [0.28, "s"],
+        "Distal RCA": [3.34, "st"],
+        "Posterior Descending Artery": [29.19, ""],
+        "Posterolateral Branch": [28.9, "s"],
+        "Left Main Branch": [70.17, "s"],
+        "Mid LAD": [0.55, "s"],
+        "D1 Branch": [97.48, ""],
+        "Distal LCX": [2.38, "s"],
+        "OM1 (Obtuse Marginal 1)": [100, ""],
+        "Branch Vessel": [100, ""]
+      },
+      "lines": [
+        [
+          "left main flagged by the model, to verify",
+          "tronc commun signalé par le modèle, à vérifier",
+          "yellow"
+        ],
+        [
+          "mid LAD flagged by the model, to verify",
+          "IVA moyenne signalée par le modèle, à vérifier",
+          "yellow"
+        ],
+        [
+          "dist LCx flagged by the model, to verify",
+          "Cx distale signalée par le modèle, à vérifier",
+          "yellow"
+        ],
+        [
+          "mid RCA flagged by the model, to verify, then dist RCA flagged by the model, to verify; PL flagged by the model, to verify; thrombus flag: dist RCA",
+          "CD moyenne signalée par le modèle, à vérifier, puis CD distale signalée par le modèle, à vérifier ; RVG signalée par le modèle, à vérifier ; thrombus signalé : CD distale",
+          "yellow"
+        ]
+      ],
+      "posteriorLv": [
+        "Flagged on the posterior LV branch, which is not on the schema: stenosis, calcification.",
+        "Signalé sur la branche ventriculaire gauche postérieure, absente du schéma : sténose, calcification."
+      ]
+    },
+    {
+      "name": "random 16",
+      "segments": {
+        "Mid RCA": [100, "s"],
+        "Posterolateral Branch": [19.07, "s"],
+        "Left Main Branch": [29.66, ""],
+        "Proximal LAD": [0.31, "k"],
+        "Mid LAD": [68.4, ""],
+        "D1 Branch": [2.09, ""],
+        "Distal LCX": [100, "s"],
+        "OM1 (Obtuse Marginal 1)": [70.42, "c"]
+      },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "mid LAD moderate ~65%; CTO flag: prox LAD",
+          "IVA moyenne modérée ~65 % ; CTO signalée : IVA proximale",
+          "yellow"
+        ],
+        [
+          "dist LCx flagged by the model, to verify; calcification flag: OM1",
+          "Cx distale signalée par le modèle, à vérifier ; calcification signalée : OM1",
+          "yellow"
+        ],
+        [
+          "mid RCA occluded; PL flagged by the model, to verify",
+          "CD moyenne occluse ; RVG signalée par le modèle, à vérifier",
+          "red"
+        ]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "random 17",
+      "segments": {
+        "Proximal RCA": [1.36, ""],
+        "Mid RCA": [1.52, "s"],
+        "Posterior Descending Artery": [1.9, ""],
+        "Mid LAD": [100, ""],
+        "Distal LAD": [3.17, ""],
+        "OM1 (Obtuse Marginal 1)": [70.56, "s"]
+      },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        ["mid LAD moderate ~65%", "IVA moyenne modérée ~65 %", "yellow"],
+        ["OM1 flagged by the model, to verify", "OM1 signalée par le modèle, à vérifier", "yellow"],
+        [
+          "mid RCA flagged by the model, to verify",
+          "CD moyenne signalée par le modèle, à vérifier",
+          "yellow"
+        ]
+      ],
+      "posteriorLv": null
+    },
+    {
+      "name": "random 18",
+      "segments": {
+        "LVp": [9.65, "k"],
+        "Proximal RCA": [73.34, "s"],
+        "Posterolateral Branch": [100, "c"],
+        "Mid LAD": [68.56, "sc"],
+        "D2 Branch": [7.57, ""],
+        "Proximal LCX": [100, ""],
+        "OM1 (Obtuse Marginal 1)": [69.77, "s"],
+        "Branch Vessel": [100, ""]
+      },
+      "lines": [
+        ["no stenosis flagged", "aucune sténose signalée", "grey"],
+        [
+          "mid LAD moderate ~65% (flagged by the model, to verify); calcification flag: mid LAD",
+          "IVA moyenne modérée ~65 % (signalée par le modèle, à vérifier) ; calcification signalée : IVA moyenne",
+          "yellow"
+        ],
+        [
+          "prox LCx moderate ~65%; OM1 flagged by the model, to verify",
+          "Cx proximale modérée ~65 % ; OM1 signalée par le modèle, à vérifier",
+          "yellow"
+        ],
+        [
+          "prox RCA severe ~70%; calcification flag: PL",
+          "CD proximale sévère ~70 % ; calcification signalée : RVG",
+          "red"
+        ]
+      ],
+      "posteriorLv": [
+        "Flagged on the posterior LV branch, which is not on the schema: CTO.",
+        "Signalé sur la branche ventriculaire gauche postérieure, absente du schéma : CTO."
+      ]
+    },
+    {
+      "name": "random 19",
+      "segments": {
+        "LVp": [68.17, ""],
+        "Mid RCA": [1.77, "t"],
+        "Posterior Descending Artery": [30.3, "sk"],
+        "Posterolateral Branch": [76.58, ""],
+        "Left Main Branch": [100, "s"],
+        "Mid LAD": [0.12, ""],
+        "D1 Branch": [28.11, "s"],
+        "D2 Branch": [69.98, ""],
+        "Proximal LCX": [3.94, "sctk"],
+        "Distal LCX": [69.81, "s"],
+        "OM1 (Obtuse Marginal 1)": [100, ""],
+        "OM2 (Obtuse Marginal 2)": [68.11, "st"],
+        "Branch Vessel": [1.92, ""]
+      },
+      "lines": [
+        [
+          "left main flagged by the model, to verify",
+          "tronc commun signalé par le modèle, à vérifier",
+          "yellow"
+        ],
+        ["D1 flagged by the model, to verify", "D1 signalée par le modèle, à vérifier", "yellow"],
+        [
+          "prox LCx flagged by the model, to verify, then dist LCx flagged by the model, to verify; OM2 flagged by the model, to verify; thrombus flag: prox LCx, OM2; CTO flag: prox LCx; calcification flag: prox LCx",
+          "Cx proximale signalée par le modèle, à vérifier, puis Cx distale signalée par le modèle, à vérifier ; OM2 signalée par le modèle, à vérifier ; thrombus signalé : Cx proximale, OM2 ; CTO signalée : Cx proximale ; calcification signalée : Cx proximale",
+          "yellow"
+        ],
+        [
+          "PDA flagged by the model, to verify; thrombus flag: mid RCA; CTO flag: PDA",
+          "IVP signalée par le modèle, à vérifier ; thrombus signalé : CD moyenne ; CTO signalée : IVP",
+          "yellow"
+        ]
+      ],
+      "posteriorLv": null
+    }
+  ]
+}

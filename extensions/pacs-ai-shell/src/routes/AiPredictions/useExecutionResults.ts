@@ -3,7 +3,13 @@ import {
   createModelExecutionResultClient,
   type ModelExecutionResultClient,
 } from '@pacs-ai/extension-inference/src/studyProcessing/executionResultClient';
-import { keyResultModel, summarizeKeyResult, type Translate } from './keyResults';
+import {
+  compareKeyResults,
+  keyResultModel,
+  type KeyResultDifference,
+  summarizeKeyResult,
+  type Translate,
+} from './keyResults';
 import type { PredictionExecution } from './types';
 
 export type KeyResultState =
@@ -12,10 +18,18 @@ export type KeyResultState =
   | { status: 'ready'; text: string | null }
   | { status: 'error' };
 
+// What was loaded, without its text: the text is made when shown, so it follows a change of language.
+type LoadedResult = { status: 'ready'; result: unknown } | { status: 'error' };
+
 export interface ExecutionResults {
   /** The result payload of a completed execution, loaded once per page. */
   loadResult(execution: Pick<PredictionExecution, 'runId' | 'executionId'>): Promise<unknown>;
   keyResult(execution: PredictionExecution): KeyResultState;
+  /** What differs from a previous run of the model; null while either result is not loaded. */
+  keyResultDifference(
+    latest: PredictionExecution,
+    previous: PredictionExecution
+  ): KeyResultDifference | null;
   /** Starts loading the key result of a completed main-model execution. */
   requestKeyResult(execution: PredictionExecution): void;
 }
@@ -29,10 +43,8 @@ export function useExecutionResults(
     clientRef.current = client ?? createModelExecutionResultClient();
   }
   const resultsRef = useRef(new Map<string, Promise<unknown>>());
-  const [keyResults, setKeyResults] = useState<Record<string, KeyResultState>>({});
+  const [keyResults, setKeyResults] = useState<Record<string, LoadedResult>>({});
   const requestedRef = useRef(new Set<string>());
-  const tRef = useRef(t);
-  tRef.current = t;
 
   const loadResult = useCallback(
     (execution: Pick<PredictionExecution, 'runId' | 'executionId'>) => {
@@ -56,9 +68,35 @@ export function useExecutionResults(
       if (execution.state !== 'completed' || !keyResultModel(execution.modelName)) {
         return { status: 'none' };
       }
-      return keyResults[execution.executionId] ?? { status: 'loading' };
+      const loaded = keyResults[execution.executionId];
+      if (loaded?.status === 'ready') {
+        const text = summarizeKeyResult(
+          execution.modelName,
+          loaded.result,
+          t,
+          execution.modelVersion
+        );
+        return { status: 'ready', text };
+      }
+      return loaded ?? { status: 'loading' };
     },
-    [keyResults]
+    [keyResults, t]
+  );
+
+  const keyResultDifference = useCallback(
+    (latest: PredictionExecution, previous: PredictionExecution) => {
+      const loaded = keyResults[latest.executionId];
+      const loadedPrevious = keyResults[previous.executionId];
+      return loaded?.status === 'ready' && loadedPrevious?.status === 'ready'
+        ? compareKeyResults(
+            latest.modelName,
+            { result: loaded.result, modelVersion: latest.modelVersion },
+            { result: loadedPrevious.result, modelVersion: previous.modelVersion },
+            t
+          )
+        : null;
+    },
+    [keyResults, t]
   );
 
   const requestKeyResult = useCallback(
@@ -75,10 +113,7 @@ export function useExecutionResults(
         result =>
           setKeyResults(current => ({
             ...current,
-            [execution.executionId]: {
-              status: 'ready',
-              text: summarizeKeyResult(execution.modelName, result, tRef.current),
-            },
+            [execution.executionId]: { status: 'ready', result },
           })),
         () => {
           requestedRef.current.delete(execution.executionId);
@@ -89,5 +124,5 @@ export function useExecutionResults(
     [loadResult]
   );
 
-  return { loadResult, keyResult, requestKeyResult };
+  return { loadResult, keyResult, keyResultDifference, requestKeyResult };
 }

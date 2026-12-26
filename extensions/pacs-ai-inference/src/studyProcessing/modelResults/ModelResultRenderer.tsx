@@ -8,14 +8,18 @@ import { DeepCoroClipResult } from './DeepCoroClipResult';
 import { DeepCoroCtoResult } from './DeepCoroCtoResult';
 import { DeepCoroMaceResult } from './DeepCoroMaceResult';
 import { withDeepCoroSyntaxCategory } from './deepCoroSyntaxContract';
+import { DeepCoroSyntaxCallResult } from './DeepCoroSyntaxCallResult';
 import { DeepCoroSyntaxResult } from './DeepCoroSyntaxResult';
 import { DeepRVClipResult } from './DeepRVClipResult';
 import { DeepRVResult } from './DeepRVResult';
 import { EchoAlignResult } from './EchoAlignResult';
+import { EchoNotAssessedResult, EchoResultFailed } from './EchoNotAssessedResult';
 import { EchoPrimeResult } from './EchoPrimeResult';
 import { MedGemmaResult } from './MedGemmaResult';
 import { EchoSrResult } from './EchoSrResult';
-import type { EchoSrResultPayload } from './echoSrContract';
+import type { EchoSrNotRead, EchoSrResultPayload } from './echoSrContract';
+import { isEchoAlignModelName } from './echoAlignContract';
+import { PAN_ECHO_MODEL_NAME } from './panEchoContract';
 import { PanEchoResult } from './PanEchoResult';
 import { UnsupportedModelResult } from './UnsupportedModelResult';
 import { resolveModelResultRenderer } from './modelResultRendererRegistry';
@@ -55,7 +59,7 @@ export interface ModelResultRendererProps {
   result: ModelExecutionResult;
   // Echo AI results (PanEcho, EchoAlign): the study's measured SR values, shown first in each
   // section of the structured report, and the DICOM PatientSex for sex-specific cut-offs.
-  measured?: EchoSrResultPayload | null;
+  measured?: EchoSrResultPayload | EchoSrNotRead | null;
   patientSex?: string | null;
 }
 
@@ -77,8 +81,38 @@ export function ModelResultRenderer({
     return genericFallback;
   }
 
+  const resetKey = JSON.stringify([result.runId, result.executionId]);
+  const echoFamily =
+    result.modelName === PAN_ECHO_MODEL_NAME
+      ? 'PanEcho'
+      : isEchoAlignModelName(result.modelName)
+        ? 'EchoAlign'
+        : null;
+  const echoFailed = (
+    <EchoResultFailed
+      modelName={result.modelName}
+      modelVersion={result.modelVersion}
+    />
+  );
+
   if (resolved.kind === 'unsupported') {
-    return (
+    return echoFamily ? (
+      <ModelResultRendererBoundary
+        fallback={echoFailed}
+        resetKey={resetKey}
+      >
+        <EchoNotAssessedResult
+          family={echoFamily}
+          modelName={result.modelName}
+          modelVersion={result.modelVersion}
+          status={result.status}
+          payload={result.result}
+          reason={resolved.reason}
+          measured={measured}
+          patientSex={patientSex}
+        />
+      </ModelResultRendererBoundary>
+    ) : (
       <UnsupportedModelResult
         modelName={resolved.modelName}
         modelVersion={resolved.modelVersion}
@@ -110,6 +144,14 @@ export function ModelResultRenderer({
       break;
     case 'deepcoro-syntax':
       customResult = <DeepCoroSyntaxResult payload={resolved.payload} />;
+      break;
+    case 'deepcoro-syntax-call':
+      customResult = (
+        <DeepCoroSyntaxCallResult
+          reading={resolved.payload}
+          result={result.result}
+        />
+      );
       break;
     case 'deeprv-clip':
       customResult = <DeepRVClipResult payload={resolved.payload} />;
@@ -170,14 +212,20 @@ export function ModelResultRenderer({
   }
 
   const boundaryFallback =
-    resolved.kind === 'panecho' ||
-    resolved.kind === 'echoprime' ||
-    resolved.kind === 'echoalign' ? (
+    resolved.kind === 'panecho' || resolved.kind === 'echoalign' ? (
+      echoFailed
+    ) : resolved.kind === 'echoprime' ? (
       <UnsupportedModelResult
         modelName={result.modelName}
         modelVersion={result.modelVersion}
         payload={result.result}
         reason="renderer"
+      />
+    ) : resolved.kind === 'deepcoro-syntax-call' ? (
+      // Not the readable tables: they print the stored category that the card replaces.
+      <DeepCoroSyntaxCallResult
+        reading={{ kind: 'not-shown', reason: 'unreadable' }}
+        result={result.result}
       />
     ) : (
       genericFallback
@@ -186,7 +234,7 @@ export function ModelResultRenderer({
   return (
     <ModelResultRendererBoundary
       fallback={boundaryFallback}
-      resetKey={JSON.stringify([result.runId, result.executionId])}
+      resetKey={resetKey}
     >
       {customResult}
     </ModelResultRendererBoundary>

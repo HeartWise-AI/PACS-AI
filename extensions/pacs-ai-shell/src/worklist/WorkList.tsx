@@ -100,6 +100,10 @@ import UploadStudiesButton from './uploads/UploadStudiesButton';
 import { useStudyUploads } from './uploads/useStudyUploads';
 import { fetchUploadedStudyRows } from './uploads/uploadedStudyRows';
 import { uploadChipLabel } from './uploads/uploadsModel';
+import {
+  formatViewerDICOMDate,
+  viewerMonthNames,
+} from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 function WorkList() {
   const { t } = useTranslation('StudyList');
@@ -1016,20 +1020,6 @@ function WorkList() {
     });
   };
 
-  /**
-   * Format date
-   */
-  function formatDate(dateString) {
-    const year = dateString.substring(0, 4);
-    const month = dateString.substring(4, 6) - 1; // Months are 0-indexed in JavaScript
-    const day = dateString.substring(6, 8);
-
-    const date = new Date(year, month, day);
-
-    const options = { year: 'numeric', month: 'short', day: 'numeric' };
-    return new Intl.DateTimeFormat('en-US', options).format(date);
-  }
-
   const selectCustomStyles = {
     control: styles => ({
       ...styles,
@@ -1168,7 +1158,7 @@ function WorkList() {
           value={month.month()}
           onChange={e => onMonthSelect(month, e.target.value)}
         >
-          {moment.months().map((label, index) => (
+          {viewerMonthNames().map((label, index) => (
             <option
               key={index}
               value={index}
@@ -1613,9 +1603,9 @@ function WorkList() {
                               >
                                 <span
                                   className="block truncate"
-                                  title={row.studyDate ? formatDate(row.studyDate) : undefined}
+                                  title={formatViewerDICOMDate(row.studyDate) || undefined}
                                 >
-                                  {formatDate(row.studyDate)}
+                                  {formatViewerDICOMDate(row.studyDate)}
                                 </span>
                               </td>
                             )}

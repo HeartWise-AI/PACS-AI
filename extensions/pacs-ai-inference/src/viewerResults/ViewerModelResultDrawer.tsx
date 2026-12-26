@@ -5,6 +5,10 @@ import { StoreFileButton } from '@pacs-ai/ui';
 import { useWriteToStudy } from '../writeToStudy/useWriteToStudy';
 import { decodeReportBytes, pdfBlob, HTML_REPORT_IFRAME_SANDBOX } from '../htmlReport';
 import { ModelResultRenderer } from '../studyProcessing/modelResults/ModelResultRenderer';
+import {
+  initialModelExecutionResultQueryState,
+  type ModelExecutionResultQueryState,
+} from '../studyProcessing/executionResultQuery';
 import { useModelExecutionResultViewer } from '../studyProcessing/useModelExecutionResultViewer';
 import {
   getModelExecutionResultFailurePresentation,
@@ -19,8 +23,13 @@ import { EchoSrCompactSummary } from '../studyProcessing/modelResults/EchoSrResu
 import { ECHO_ALIGN_MODEL_NAMES } from '../studyProcessing/modelResults/echoAlignContract';
 import {
   ECHO_SR_MODEL_NAME,
+  ECHO_SR_NOT_READ,
   parseEchoSrResultPayload,
 } from '../studyProcessing/modelResults/echoSrContract';
+import {
+  DEEP_CORO_SYNTAX_MODEL_NAME,
+  readDeepCoroSyntaxCall,
+} from '../studyProcessing/modelResults/deepCoroSyntaxContract';
 import {
   bestRunWithLabel,
   collectRunLabels,
@@ -32,6 +41,12 @@ import {
   viewerResultKey,
   type ResultRunTrigger,
 } from './viewerResultsModel';
+import {
+  describeInputSelection,
+  parseInputSelection,
+  type InputCheck,
+  type InputSelection,
+} from './inputSelection';
 import type { ResultInput, ResultSeriesScope, SelectedView, ViewerModelResult } from './types';
 
 export interface ViewerModelResultDrawerProps {
@@ -57,8 +72,10 @@ export interface ViewerModelResultDrawerProps {
   // The study's echo-sr-measurements result, when it has one: its measured
   // values are shown first in the PanEcho and EchoPrime drawers.
   measuredResult?: ViewerModelResult | null;
+  // Whether the results of the study were read: without it, a missing SR result is not "no SR".
+  measuredListStatus?: 'idle' | 'loading' | 'ready' | 'unavailable' | 'error';
   // DICOM PatientSex of the open study ('M' / 'F'), for sex-specific cut-offs in the
-  // structured echo report; null when unknown (male cut-offs are used).
+  // structured echo report; null when unknown (the sex stored in the result is used).
   patientSex?: string | null;
 }
 
@@ -108,6 +125,38 @@ const RUN_TRIGGER_LABELS: Record<ResultRunTrigger, { key: string; defaultValue: 
   legacy: { key: 'ViewerRunTriggerLegacy', defaultValue: 'Auto (legacy)' },
 };
 
+// Why the input check left series out, in the order the drawer lists them.
+const LEFT_OUT_REASONS: Array<[InputCheck, { key: string; defaultValue: string }]> = [
+  ['modalities', { key: 'ViewerInputReasonModality', defaultValue: 'wrong modality' }],
+  ['minFrames', { key: 'ViewerInputReasonFrames', defaultValue: 'too few images' }],
+  ['requiredViews', { key: 'ViewerInputReasonView', defaultValue: 'view not used by the model' }],
+  ['viewUnknown', { key: 'ViewerInputReasonViewUnknown', defaultValue: 'view not determined' }],
+  ['minViewConfidence', { key: 'ViewerInputReasonConfidence', defaultValue: 'uncertain view' }],
+  ['excludeStatuses', { key: 'ViewerInputReasonStatus', defaultValue: 'PCI or post-PCI run' }],
+  ['other', { key: 'ViewerInputReasonOther', defaultValue: 'input check not passed' }],
+];
+
+// What the drawer knows of the series a run sent to its model.
+type InputRecord =
+  // Its views are recorded instead, or its input is not image series.
+  | { status: 'not_needed' }
+  | { status: 'loading' }
+  | { status: 'known'; selection: InputSelection }
+  // The stored result has no such record, or could not be read.
+  | { status: 'missing' }
+  | { status: 'unavailable' };
+
+// Whether the list a run was dispatched with is all the viewer has on it: more
+// than one series (a completed run used the only one it was given), and no
+// recorded views. A count of video clips does not tell which series they are of.
+function onlyDispatchIsKnown(run: ViewerModelResult): boolean {
+  return (
+    run.modelName !== ECHO_SR_MODEL_NAME &&
+    !run.selectedViews?.length &&
+    run.dispatchSeriesInstanceUIDs?.length !== 1
+  );
+}
+
 function canLoadReport(result: ViewerModelResult): boolean {
   return (
     result.reportAvailable &&
@@ -141,6 +190,7 @@ export function ViewerModelResultDrawer({
   onMinimize,
   onSelectView,
   measuredResult = null,
+  measuredListStatus = 'ready',
   patientSex = null,
 }: ViewerModelResultDrawerProps) {
   const { t, i18n } = useTranslation('AIModelButton');
@@ -153,37 +203,102 @@ export function ViewerModelResultDrawer({
       ? JSON.stringify([result.studyInstanceUID, result.runId, result.executionId])
       : viewerResultKey(result);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-  const [report, setReport] = useState<ReportState>(() =>
-    canLoadReport(result) ? { status: 'loading' } : { status: 'none' }
-  );
+  const [keyedReport, setKeyedReport] = useState<{ key: string; report: ReportState } | null>(null);
+  // Right after a switch of run the state is still the previous run's report: never shown.
+  const loadedReport: ReportState =
+    keyedReport?.key === resultKey
+      ? keyedReport.report
+      : { status: canLoadReport(result) ? 'loading' : 'none' };
   // Incremented by the Retry button to request the report again.
   const [reportAttempt, setReportAttempt] = useState(0);
   const structured = useModelExecutionResultViewer(resultKey);
   const hasExecution = !!(result.runId && result.executionId);
-  const showStructured = report.status === 'none' || (report.status === 'error' && hasExecution);
+  // Right after a switch of run the state is still the previous run's: as for the report and the
+  // job result, it then reads as loading.
+  const { selection: storedSelection } = structured.state;
+  const structuredState: ModelExecutionResultQueryState =
+    storedSelection && storedSelection.executionId !== result.executionId
+      ? { ...initialModelExecutionResultQueryState, status: hasExecution ? 'loading' : 'idle' }
+      : structured.state;
+  // The series sent to the model are only recorded in the stored result, so it
+  // is also loaded beside a report, unless the run recorded its views, be it none.
+  const needsInputRecord = result.modelName !== ECHO_SR_MODEL_NAME && !result.selectedViews;
+  // The model's page of a DeepCORO-SYNTAX result from before 6.2.0 can call a flagged score low
+  // ("22.9 (Low)"), and that of 6.2.x prints the model's own sum and cut-offs beside the score.
+  // The stored result tells: such a page gives way to the result card, and no page is shown before
+  // that is known. Nor is the page of a version this viewer does not know.
+  const isSyntax = result.modelName === DEEP_CORO_SYNTAX_MODEL_NAME;
+  const checksSyntaxCall = isSyntax && canLoadReport(result);
+  const reportFailed = loadedReport.status === 'none' || loadedReport.status === 'error';
   // A study-service job without an api-pacs run: its stored JSON comes from
-  // the job-result endpoint once the report is known to be unavailable.
-  const loadsJobResult =
-    !hasExecution &&
-    !!result.studyServiceJobId &&
-    (report.status === 'none' || report.status === 'error');
-  const jobResult = useStoredJobResult(repository, result, loadsJobResult);
-  // A stored result that is empty ({} or []) has no details to show.
-  const jobResultShown =
-    jobResult.status === 'ready' && !isEmptyModelExecutionResult(jobResult.result.result);
+  // the job-result endpoint, shown once the report is known to be unavailable.
+  const isJobOnly = !hasExecution && !!result.studyServiceJobId;
+  // The stored result is what is shown when the report fails: one that could
+  // not be loaded is asked for again then, and by Retry.
+  const storedResultReload = `${reportAttempt}:${loadedReport.status === 'error'}`;
+  const jobResult = useStoredJobResult(
+    repository,
+    result,
+    isJobOnly && (reportFailed || needsInputRecord || checksSyntaxCall),
+    storedResultReload
+  );
+  const stored = hasExecution ? structuredState : jobResult;
+  const syntaxReading =
+    checksSyntaxCall && stored.status === 'ready'
+      ? readDeepCoroSyntaxCall(stored.result?.result, result.modelVersion)
+      : undefined;
+  const syntaxPage = (): ReportState => {
+    if (stored.status === 'ready') {
+      // Null: read, and nothing in it contradicts the page.
+      return syntaxReading === null ? loadedReport : { status: 'none' };
+    }
+    if (stored.status === 'error' || stored.status === 'unavailable') {
+      // Whether the page is right is not known: the error is shown, never the page.
+      return { status: hasExecution ? 'none' : 'error' };
+    }
+    return reportFailed ? loadedReport : { status: 'loading' };
+  };
+  const report = checksSyntaxCall ? syntaxPage() : loadedReport;
+  // The page of a 6.2.x result that was read stays one click away, under the card.
+  const showsModelPage = syntaxReading?.kind === 'scaled';
+  const showStructured = report.status === 'none' || (report.status === 'error' && hasExecution);
+  const loadsStructured = showStructured || needsInputRecord || checksSyntaxCall;
+  const showsJobResult = isJobOnly && (report.status === 'none' || report.status === 'error');
+  // A stored result that is empty ({} or []) has no details to show. The card of DeepCORO-SYNTAX
+  // says that it could not be read.
+  const hasDetails = (stored: unknown) => isSyntax || !isEmptyModelExecutionResult(stored);
+  const jobResultShown = jobResult.status === 'ready' && hasDetails(jobResult.result.result);
   const showsMeasured =
     MEASURED_FIRST_MODELS.has(result.modelName) &&
     !!measuredResult &&
     measuredResult.studyInstanceUID === result.studyInstanceUID;
+  // Without an SR result of the study: it has none only when the list of its results was read.
+  const isStructuredReport = STRUCTURED_REPORT_MODELS.has(result.modelName);
+  const awaitsList =
+    isStructuredReport &&
+    !measuredResult &&
+    (measuredListStatus === 'loading' || measuredListStatus === 'idle');
+  const isListUnread = isStructuredReport && !measuredResult && measuredListStatus !== 'ready';
   const measuredJob = useStoredJobResult(repository, measuredResult, showsMeasured);
   const measuredPayload =
     measuredJob.status === 'ready' ? parseEchoSrResultPayload(measuredJob.result.result) : null;
+  // The structured report rests on the SR values of the study: it waits for them, and says when they
+  // could not be loaded or read.
+  const awaitsMeasured =
+    awaitsList ||
+    (showsMeasured &&
+      isStructuredReport &&
+      (measuredJob.status === 'loading' ||
+        (measuredJob.status === 'idle' && !!measuredResult?.studyServiceJobId)));
+  const reportMeasured =
+    measuredPayload ?? (showsMeasured || isListUnread ? ECHO_SR_NOT_READ : null);
 
   useEffect(() => {
     closeButtonRef.current?.focus();
   }, [resultKey]);
 
   useEffect(() => {
+    const setReport = (report: ReportState) => setKeyedReport({ key: resultKey, report });
     if (!canLoadReport(result)) {
       setReport({ status: 'none' });
       return;
@@ -234,8 +349,20 @@ export function ViewerModelResultDrawer({
   const retryReport = () => setReportAttempt(attempt => attempt + 1);
 
   const { open: openStructured } = structured;
+  const openedStructuredRef = useRef<string | null>(null);
   useEffect(() => {
-    if (showStructured && result.runId && result.executionId) {
+    if (!loadsStructured) {
+      openedStructuredRef.current = null;
+      return;
+    }
+    if (
+      openedStructuredRef.current === resultKey &&
+      (structuredState.status === 'loading' || structuredState.status === 'ready')
+    ) {
+      return;
+    }
+    openedStructuredRef.current = resultKey;
+    if (result.runId && result.executionId) {
       openStructured({
         studyInstanceUID: result.studyInstanceUID,
         runId: result.runId,
@@ -246,7 +373,7 @@ export function ViewerModelResultDrawer({
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showStructured, resultKey, openStructured]);
+  }, [loadsStructured, resultKey, openStructured, storedResultReload]);
 
   // A null trigger means study-service ran the model without an api-pacs run.
   const trigger = result.trigger ? TRIGGER_LABELS[result.trigger] : LEGACY_TRIGGER_LABEL;
@@ -262,23 +389,145 @@ export function ViewerModelResultDrawer({
     });
     return numbers;
   }, [seriesScope, input]);
-  const structuredState = structured.state;
-  const seriesScopeLabel =
-    seriesScope?.kind === 'subset'
+
+  const inputRecord = useMemo((): InputRecord => {
+    if (!needsInputRecord) {
+      return { status: 'not_needed' };
+    }
+    const read = (stored: unknown): InputRecord => {
+      const selection = parseInputSelection(stored, result.dispatchSeriesInstanceUIDs);
+      return selection ? { status: 'known', selection } : { status: 'missing' };
+    };
+    if (hasExecution) {
+      return structuredState.status === 'ready'
+        ? read(structuredState.result?.result)
+        : { status: structuredState.status === 'error' ? 'unavailable' : 'loading' };
+    }
+    if (!isJobOnly) {
+      return { status: 'missing' };
+    }
+    switch (jobResult.status) {
+      case 'ready':
+        return read(jobResult.result.result);
+      case 'unavailable':
+      case 'error':
+        return { status: 'unavailable' };
+      default:
+        return { status: 'loading' };
+    }
+  }, [needsInputRecord, hasExecution, isJobOnly, result, structuredState, jobResult]);
+  const inputSelection = inputRecord.status === 'known' ? inputRecord.selection : null;
+  const usedInput = useMemo(
+    () =>
+      inputSelection &&
+      describeInputSelection(
+        inputSelection,
+        result.dispatchSeriesInstanceUIDs,
+        input?.series ?? []
+      ),
+    [inputSelection, result, input]
+  );
+
+  // Only a list of dispatched series: never shown as the series used.
+  const submitted = (series: string) =>
+    t('ViewerResultSeriesSubmitted', { series, defaultValue: `Submitted: ${series}` });
+  // The scope of what was used, once the record tells it.
+  const shownScope: ResultSeriesScope | null =
+    seriesScope && inputSelection && usedInput
+      ? (() => {
+          const series = usedInput.series.map(item => ({
+            ...item,
+            seriesInstanceUID: item.seriesInstanceUID ?? '',
+          }));
+          const { used } = inputSelection;
+          // Of the series submitted, as in the input line; of the study when all
+          // of those were used. An automatic run lists none, and the study may
+          // have more series now than when it ran.
+          const inStudy =
+            seriesScope.kind === 'subset'
+              ? seriesScope.total
+              : input?.source === 'all'
+                ? input.seriesCount
+                : 0;
+          const total =
+            used === usedInput.total ? Math.max(usedInput.total, inStudy) : usedInput.total;
+          if (used < total) {
+            return { kind: 'subset', used, total, series };
+          }
+          return seriesScope.kind === 'count'
+            ? { kind: 'count', used, series }
+            : { ...seriesScope, series };
+        })()
+      : seriesScope;
+  // An automatic run of an exam with one eligible series: nothing to doubt.
+  const singleEligible =
+    result.dispatchSeriesInstanceUIDs === null &&
+    input?.source === 'all' &&
+    input.seriesCount === 1;
+  const isSubmittedOnly = (run: ViewerModelResult) =>
+    onlyDispatchIsKnown(run) && !(singleEligible && run.dispatchSeriesInstanceUIDs === null);
+  const scopeIsSubmitted = !inputSelection && isSubmittedOnly(result);
+  const seriesScopeText =
+    shownScope?.kind === 'subset'
       ? t('ViewerResultSeriesSubset', {
-          used: seriesScope.used,
-          total: seriesScope.total,
-          defaultValue: `${seriesScope.used} of ${seriesScope.total} series`,
+          used: shownScope.used,
+          total: shownScope.total,
+          defaultValue: `${shownScope.used} of ${shownScope.total} series`,
         })
-      : seriesScope?.kind === 'count'
+      : shownScope?.kind === 'count'
         ? t('ViewerResultSeriesCount', {
-            used: seriesScope.used,
-            defaultValue: `${seriesScope.used} series`,
+            used: shownScope.used,
+            defaultValue: `${shownScope.used} series`,
           })
         : t('ViewerResultSeriesAll', { defaultValue: 'All series' });
+  const seriesScopeLabel = scopeIsSubmitted ? submitted(seriesScopeText) : seriesScopeText;
   // Only series the viewer can describe are worth listing.
-  const describedSeries = (seriesScope?.series ?? []).filter(
+  const describedSeries = (shownScope?.series ?? []).filter(
     series => series.seriesNumber || series.description
+  );
+  const modelPage = showsModelPage && (
+    <details
+      key={resultKey}
+      className="mt-4"
+      data-testid="viewer-model-result-model-page"
+    >
+      <summary className="cursor-pointer select-none text-sm font-bold text-[#78b7f5] focus:outline-none focus:ring-2 focus:ring-[#78b7f5]">
+        {t('ViewerResultModelPage', { defaultValue: "Model's page" })}
+      </summary>
+      {loadedReport.status === 'loading' && (
+        <p
+          role="status"
+          className="mt-3 text-sm text-[#c5cbc5]"
+        >
+          {t('ViewerReportLoading', { defaultValue: 'Loading report…' })}
+        </p>
+      )}
+      {loadedReport.status === 'error' && (
+        <p
+          role="alert"
+          className="mt-3 text-sm text-[#ffb0b0]"
+        >
+          {t('ViewerReportUnavailable', { defaultValue: 'The report could not be loaded.' })}
+          <button
+            type="button"
+            className="ml-3 rounded-md border border-current px-3 py-1 text-xs font-bold hover:bg-white/10"
+            onClick={retryReport}
+          >
+            {t('ViewerReportRetry', { defaultValue: 'Retry' })}
+          </button>
+        </p>
+      )}
+      {(loadedReport.status === 'ready' || loadedReport.status === 'pdf') && (
+        <iframe
+          {...(loadedReport.status === 'pdf'
+            ? { src: `${loadedReport.url}#navpanes=0&view=Fit` }
+            : { srcDoc: loadedReport.html, sandbox: HTML_REPORT_IFRAME_SANDBOX })}
+          className="mt-3 h-[75vh] w-full bg-white"
+          title={result.modelName}
+          data-testid="viewer-model-result-report"
+        />
+      )}
+    </details>
   );
   const failurePresentation = getModelExecutionResultFailurePresentation(structuredState.failure);
 
@@ -300,18 +549,24 @@ export function ViewerModelResultDrawer({
     }
   };
 
+  const seriesCountText = (used: number) =>
+    t('ViewerResultSeriesCount', { used, defaultValue: `${used} series` });
   const runLabel = (run: ViewerModelResult) => {
     const description = describeResultRun(run, runs);
     const trigger = RUN_TRIGGER_LABELS[description.trigger];
-    const series =
+    const seriesText =
       description.series === 'all'
         ? t('ViewerResultSeriesAll', { defaultValue: 'All series' })
         : description.series !== null
-          ? t('ViewerResultSeriesCount', {
-              used: description.series,
-              defaultValue: `${description.series} series`,
-            })
+          ? seriesCountText(description.series)
           : null;
+    // The record is only loaded for the run shown.
+    const series =
+      inputSelection && isSameResultRun(run, result)
+        ? seriesCountText(inputSelection.used)
+        : seriesText && isSubmittedOnly(run)
+          ? submitted(seriesText)
+          : seriesText;
     const videos =
       description.eligibleVideoCount === null
         ? null
@@ -340,21 +595,107 @@ export function ViewerModelResultDrawer({
     };
   };
 
+  // "4 of 9 series (model limit: 4; the earliest are kept) · Series 1, 2, 4, 6"
+  const selectionText = (
+    selection: InputSelection,
+    total: number,
+    beforeCheck: number,
+    numbers: string[]
+  ): string => {
+    const { used, maxSeries, overLimit, leftOut } = selection;
+    const leftOutText = (count: number, reason: string) =>
+      t('ViewerInputLeftOut', { count, reason, defaultValue: `${count} left out: ${reason}` });
+    const reasons = [
+      overLimit && maxSeries
+        ? t('ViewerInputLimit', { max: maxSeries, defaultValue: `model limit: ${maxSeries}` })
+        : null,
+      overLimit && maxSeries && selection.earliestKept
+        ? t('ViewerInputEarliestKept', {
+            count: maxSeries,
+            defaultValue: 'the earliest are kept',
+          })
+        : null,
+      ...LEFT_OUT_REASONS.map(([check, reason]) =>
+        leftOut[check]
+          ? leftOutText(leftOut[check], t(reason.key, { defaultValue: reason.defaultValue }))
+          : null
+      ),
+      beforeCheck
+        ? leftOutText(
+            beforeCheck,
+            t('ViewerInputReasonBeforeCheck', { defaultValue: 'before the input check' })
+          )
+        : null,
+    ]
+      .filter(Boolean)
+      .join(t('ViewerInputReasonSeparator', { defaultValue: '; ' }));
+    const count = t('ViewerInputUsedOf', {
+      count: used,
+      total,
+      defaultValue: `${used} of ${total} series`,
+    });
+    const list = numbers.length > 8 ? `${numbers.slice(0, 8).join(', ')}, …` : numbers.join(', ');
+    return [
+      reasons ? `${count} (${reasons})` : count,
+      used && numbers.length === used
+        ? t('ViewerInputSeriesNumbers', {
+            count: used,
+            numbers: list,
+            defaultValue: `Series ${list}`,
+          })
+        : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  };
+
+  // Said instead of letting the submitted series pass for the ones used.
+  const usedNotKnown =
+    singleEligible ||
+    input?.source === 'views' ||
+    (input?.source === 'dispatched' && input.seriesCount === 1)
+      ? null
+      : inputRecord.status === 'missing'
+        ? t('ViewerInputUsedNotRecorded', { defaultValue: 'Series used not recorded' })
+        : inputRecord.status === 'unavailable'
+          ? t('ViewerInputUsedUnavailable', { defaultValue: 'Series used could not be loaded' })
+          : null;
+
   // "Input: Series 5 – FL - CTO · Study 2023-01-23 · Acquired 2023-01-23 10:20"
   const inputText = (() => {
-    if (!input) {
+    // With a record, the series it says were sent; else what the viewer knows.
+    const shown: ResultInput | null = usedInput
+      ? {
+          source: 'dispatched',
+          series: usedInput.series.map(series => ({
+            ...series,
+            seriesInstanceUID: series.seriesInstanceUID ?? '',
+          })),
+          seriesCount: usedInput.series.length,
+          modality: input?.modality ?? null,
+          studyDate: input?.studyDate ?? null,
+          acquiredFrom: usedInput.acquiredFrom,
+          acquiredTo: usedInput.acquiredTo,
+        }
+      : input;
+    if (!shown) {
       return null;
     }
-    const numbers = input.series.map(series => series.seriesNumber).filter(Boolean) as string[];
+    const numbers = shown.series.map(series => series.seriesNumber).filter(Boolean) as string[];
     let seriesText: string;
-    if (input.source === 'all') {
+    if (inputSelection && usedInput && usedInput.total > inputSelection.used) {
+      seriesText = selectionText(inputSelection, usedInput.total, usedInput.beforeCheck, numbers);
+    } else if (shown.source === 'all') {
       seriesText = t('ViewerResultInputAllSeries', {
-        count: input.seriesCount,
-        modality: input.modality ?? '',
-        defaultValue: `All ${input.modality ?? ''} series (${input.seriesCount})`,
+        count: shown.seriesCount,
+        modality: shown.modality ?? '',
+        defaultValue: `All ${shown.modality ?? ''} series (${shown.seriesCount})`,
       }).replace(/\s+/g, ' ');
-    } else if (input.seriesCount === 1 && input.series.length === 1) {
-      const [only] = input.series;
+    } else if (
+      shown.seriesCount === 1 &&
+      (shown.series[0]?.seriesNumber || shown.series[0]?.description)
+    ) {
+      const [only] = shown.series;
       seriesText = [
         only.seriesNumber
           ? t('ViewerResultInputSeriesOne', {
@@ -366,21 +707,20 @@ export function ViewerModelResultDrawer({
       ]
         .filter(Boolean)
         .join(' – ');
-    } else if (numbers.length && numbers.length === input.seriesCount) {
-      const shown =
-        numbers.length > 8 ? `${numbers.slice(0, 8).join(', ')}, …` : numbers.join(', ');
+    } else if (numbers.length && numbers.length === shown.seriesCount) {
+      const list = numbers.length > 8 ? `${numbers.slice(0, 8).join(', ')}, …` : numbers.join(', ');
       seriesText = t('ViewerResultInputSeriesMany', {
-        count: input.seriesCount,
-        numbers: shown,
-        defaultValue: `${input.seriesCount} series: ${shown}`,
+        count: shown.seriesCount,
+        numbers: list,
+        defaultValue: `${shown.seriesCount} series: ${list}`,
       });
     } else {
       seriesText = t('ViewerResultInputSeriesCount', {
-        count: input.seriesCount,
-        defaultValue: `${input.seriesCount} series`,
+        count: shown.seriesCount,
+        defaultValue: `${shown.seriesCount} series`,
       });
     }
-    const { acquiredFrom: from, acquiredTo: to, studyDate } = input;
+    const { acquiredFrom: from, acquiredTo: to, studyDate } = shown;
     const acquired = !from
       ? null
       : from === to || !to
@@ -396,10 +736,20 @@ export function ViewerModelResultDrawer({
       acquired
         ? t('ViewerResultInputAcquired', { time: acquired, defaultValue: `Acquired ${acquired}` })
         : null,
+      usedNotKnown,
     ]
       .filter(Boolean)
       .join(' · ');
   })();
+  const inputLabel = inputSelection
+    ? t('Sent to model')
+    : input?.source === 'views'
+      ? t('ViewerResultInputLabel', { defaultValue: 'Selected by model' })
+      : input?.source !== 'dispatched'
+        ? t('Eligible in viewer')
+        : input.seriesCount === 1
+          ? t('Sent to model')
+          : t('ViewerInputSubmitted', { defaultValue: 'Submitted for the run' });
 
   return (
     <aside
@@ -434,20 +784,15 @@ export function ViewerModelResultDrawer({
               data-testid="viewer-model-result-input"
             >
               <span className="font-semibold text-[#3ef1d1]">
-                {input.source === 'views'
-                  ? t('ViewerResultInputLabel', { defaultValue: 'Selected by model' })
-                  : input.source === 'dispatched'
-                    ? t('Sent to model')
-                    : t('Eligible in viewer')}
-                :
+                {t('ViewerLabelColon', { label: inputLabel, defaultValue: `${inputLabel}:` })}
               </span>{' '}
               {inputText}
             </p>
           )}
           <p className="mt-1 text-sm text-[#c5cbc5]">
-            {result.completedAt && new Date(result.completedAt).toLocaleString()}
+            {formatRunDateTime(result.completedAt)}
             {` · ${trigger ? t(trigger.key, { defaultValue: trigger.defaultValue }) : result.trigger}`}
-            {seriesScope && (
+            {shownScope && (
               <>
                 {' · '}
                 <span
@@ -457,11 +802,11 @@ export function ViewerModelResultDrawer({
                     describedSeries.length ? 'viewer-model-result-series-list' : undefined
                   }
                   data-testid="viewer-model-result-series-scope"
-                  data-series-scope={seriesScope.kind}
+                  data-series-scope={shownScope.kind}
                 >
                   <span
                     className={
-                      seriesScope.kind === 'subset'
+                      shownScope.kind === 'subset'
                         ? 'rounded border border-[#3ef1d1]/60 px-1.5 py-0.5 text-xs font-semibold text-[#3ef1d1] group-focus:border-[#3ef1d1]'
                         : 'group-focus:underline'
                     }
@@ -476,13 +821,17 @@ export function ViewerModelResultDrawer({
                       data-testid="viewer-model-result-series-list"
                     >
                       <span className="mb-1 block font-semibold">
-                        {t('ViewerResultSeriesListTitle', {
-                          defaultValue: 'Series sent to this run',
-                        })}
+                        {scopeIsSubmitted
+                          ? t('ViewerResultSeriesSubmittedTitle', {
+                              defaultValue: 'Series submitted for this run',
+                            })
+                          : t('ViewerResultSeriesListTitle', {
+                              defaultValue: 'Series sent to this run',
+                            })}
                       </span>
-                      {describedSeries.map(series => (
+                      {describedSeries.map((series, index) => (
                         <span
-                          key={series.seriesInstanceUID}
+                          key={series.seriesInstanceUID || `position-${index}`}
                           className="block truncate"
                         >
                           {[series.seriesNumber, series.description].filter(Boolean).join(' · ')}
@@ -641,7 +990,67 @@ export function ViewerModelResultDrawer({
         className="border-b border-white/10 px-5 py-3"
         data-testid="viewer-model-result-selected-views"
       >
-        {selectedViews === null ? (
+        {usedInput ? (
+          <>
+            <h3 className="text-sm font-semibold">
+              {t('ViewerInputUsedSeries', {
+                count: usedInput.series.length,
+                defaultValue: `Series used (${usedInput.series.length})`,
+              })}
+            </h3>
+            <ol className="mt-2 flex flex-wrap gap-2">
+              {usedInput.series.map((series, index) => {
+                const label =
+                  [
+                    series.seriesNumber
+                      ? t('ViewerResultInputSeriesOne', {
+                          number: series.seriesNumber,
+                          defaultValue: `Series ${series.seriesNumber}`,
+                        })
+                      : null,
+                    series.viewLabel,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || t('ViewerUnknownView', { defaultValue: 'Unknown view' });
+                const { seriesInstanceUID } = series;
+                return (
+                  <li key={seriesInstanceUID ?? `position-${index}`}>
+                    {seriesInstanceUID &&
+                    input?.series.some(item => item.seriesInstanceUID === seriesInstanceUID) ? (
+                      <button
+                        type="button"
+                        className="rounded-md bg-white/10 px-2 py-1 text-xs hover:bg-white/20"
+                        onClick={() =>
+                          onSelectView({
+                            sopInstanceUID: null,
+                            seriesInstanceUID,
+                            viewLabel: series.viewLabel,
+                            order: index,
+                            role: null,
+                            extra: null,
+                          })
+                        }
+                        title={t('ViewerSelectedViewLoad', {
+                          defaultValue: 'Load this clip in the active viewport',
+                        })}
+                        data-testid="viewer-model-result-used-series"
+                      >
+                        {label}
+                      </button>
+                    ) : (
+                      <span
+                        className="inline-block rounded-md bg-white/10 px-2 py-1 text-xs"
+                        data-testid="viewer-model-result-used-series"
+                      >
+                        {label}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </>
+        ) : selectedViews === null ? (
           <p className="text-sm text-[#c5cbc5]">
             {t('ViewerViewsNotRecorded', { defaultValue: 'Views not recorded for this run' })}
           </p>
@@ -696,7 +1105,9 @@ export function ViewerModelResultDrawer({
           </div>
         )}
         {(report.status === 'loading' ||
-          (showStructured && structuredState.status === 'loading')) && (
+          (showStructured &&
+            (structuredState.status === 'loading' ||
+              (structuredState.status === 'ready' && awaitsMeasured)))) && (
           <p
             role="status"
             className="px-5 py-5 text-sm text-[#c5cbc5]"
@@ -750,25 +1161,27 @@ export function ViewerModelResultDrawer({
             </button>
           </p>
         )}
-        {loadsJobResult && jobResult.status === 'loading' && (
-          <p
-            role="status"
-            className="px-5 py-5 text-sm text-[#c5cbc5]"
-            data-testid="viewer-model-result-loading"
-          >
-            {t('ViewerResultLoading', { defaultValue: 'Loading result…' })}
-          </p>
-        )}
-        {loadsJobResult && jobResultShown && jobResult.status === 'ready' && (
+        {showsJobResult &&
+          (jobResult.status === 'loading' || (jobResultShown && awaitsMeasured)) && (
+            <p
+              role="status"
+              className="px-5 py-5 text-sm text-[#c5cbc5]"
+              data-testid="viewer-model-result-loading"
+            >
+              {t('ViewerResultLoading', { defaultValue: 'Loading result…' })}
+            </p>
+          )}
+        {showsJobResult && jobResultShown && !awaitsMeasured && jobResult.status === 'ready' && (
           <div
             className="px-5 py-5"
             data-testid="viewer-model-result-job-result"
           >
             <ModelResultRenderer
               result={jobResult.result}
-              measured={measuredPayload}
+              measured={reportMeasured}
               patientSex={patientSex}
             />
+            {modelPage}
           </div>
         )}
         {showStructured &&
@@ -808,14 +1221,16 @@ export function ViewerModelResultDrawer({
               </p>
             )}
             {structuredState.status === 'ready' &&
+              !awaitsMeasured &&
               structuredState.result &&
-              !isEmptyModelExecutionResult(structuredState.result.result) && (
+              hasDetails(structuredState.result.result) && (
                 <ModelResultRenderer
                   result={structuredState.result}
-                  measured={measuredPayload}
+                  measured={reportMeasured}
                   patientSex={patientSex}
                 />
               )}
+            {modelPage}
             {structuredState.status === 'error' && (
               <div
                 role="alert"

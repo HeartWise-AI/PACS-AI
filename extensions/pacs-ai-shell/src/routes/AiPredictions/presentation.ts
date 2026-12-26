@@ -1,3 +1,4 @@
+import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
 import type { Translate } from './keyResults';
 import type {
   PredictionCounts,
@@ -300,14 +301,10 @@ export function canRunAgain(model: PredictionModel): boolean {
   return model.state === 'failed' || model.state === 'skipped' || model.state === 'cancelled';
 }
 
-export function formatDateTime(value: string, locale?: string): { time: string; date: string } {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return { time: '—', date: '' };
-  }
+export function formatDateTime(value: string): { time: string; date: string } {
   return {
-    time: date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }),
-    date: date.toLocaleDateString(locale),
+    time: formatViewerDate(value, { hour: '2-digit', minute: '2-digit' }) || '—',
+    date: formatViewerDate(value, {}),
   };
 }
 

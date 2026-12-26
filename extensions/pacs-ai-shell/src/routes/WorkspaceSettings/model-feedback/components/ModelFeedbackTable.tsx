@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ModelFeedbackListItem } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import { feedbackUserLabel, formatFeedbackAnswers } from '../modelFeedbackModel';
+import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 type ModelFeedbackTableProps = {
   items: ModelFeedbackListItem[];
@@ -36,7 +37,7 @@ const ModelFeedbackTable = ({ items, modelName }: ModelFeedbackTableProps) => {
                 data-testid="model-feedback-row"
               >
                 <td className="whitespace-nowrap px-3 py-2">
-                  {item.updatedAt ? new Date(item.updatedAt * 1000).toLocaleString() : ''}
+                  {item.updatedAt ? formatViewerDate(item.updatedAt * 1000) : ''}
                 </td>
                 <td className="px-3 py-2">{modelName(item.inferenceModelId)}</td>
                 <td className="px-3 py-2">{item.modelVersion}</td>

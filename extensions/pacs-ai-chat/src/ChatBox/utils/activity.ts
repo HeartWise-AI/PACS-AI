@@ -4,11 +4,15 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 // Machine key of a step -> translation keys in the ChatBox namespace. `withModel`
 // takes {{model}}; `plain` is used when the step carries no model name.
-const STEP_TEMPLATES: Record<string, { withModel?: string; plain?: string }> = {
+export const STEP_TEMPLATES: Record<string, { withModel?: string; plain?: string }> = {
   delegate_angiogram: { plain: 'StepDelegateAngiogram' },
   delegate_echo: { plain: 'StepDelegateEcho' },
   delegate_ecg: { plain: 'StepDelegateEcg' },
   delegate_web: { plain: 'StepDelegateWeb' },
+  delegate_reports: { plain: 'StepDelegateReports' },
+  delegate_management: { plain: 'StepDelegateManagement' },
+  delegate_dictation: { plain: 'StepDelegateDictation' },
+  delegate_tavi: { plain: 'StepDelegateTavi' },
   delegate: { plain: 'StepDelegate' },
   model_result: { withModel: 'StepModelResult', plain: 'StepModelResultAny' },
   model_result_or_run: { withModel: 'StepModelResultOrRun' },
@@ -20,7 +24,29 @@ const STEP_TEMPLATES: Record<string, { withModel?: string; plain?: string }> = {
   web_search: { plain: 'StepWebSearch' },
   web_read: { plain: 'StepWebRead' },
   read_reference: { plain: 'StepReadReference' },
+  findings_summary: { plain: 'StepFindingsSummary' },
+  revascularization_evidence: { plain: 'StepRevascularizationEvidence' },
+  select_patient_studies: { plain: 'StepSelectPatientStudies' },
+  angiogram_history_results: { plain: 'StepAngiogramHistoryResults' },
+  echo_history_results: { plain: 'StepEchoHistoryResults' },
+  read_tavi_report: { plain: 'StepReadTaviReport' },
+  tavi_sizing: { plain: 'StepTaviSizing' },
+  tavi_angiogram: { plain: 'StepTaviAngiogram' },
+  tavi_ecg: { plain: 'StepTaviEcg' },
+  list_files: { plain: 'StepListFiles' },
+  find_files: { plain: 'StepFindFiles' },
+  search_files: { plain: 'StepSearchFiles' },
+  write_file: { plain: 'StepWriteFile' },
+  edit_file: { plain: 'StepEditFile' },
+  execute: { plain: 'StepExecute' },
+  skills: { plain: 'StepSkills' },
   plan: { plain: 'StepPlan' },
+  ask_question: { plain: 'StepAskQuestion' },
+  echo_ensemble: { plain: 'StepEchoEnsemble' },
+  model_runs: { plain: 'StepModelRuns' },
+  read_attached_ecg: { plain: 'StepReadAttachedEcg' },
+  stored_ecg: { plain: 'StepStoredEcg' },
+  web_search_mode: { plain: 'StepWebSearchMode' },
   tool: { plain: 'StepTool' },
 };
 

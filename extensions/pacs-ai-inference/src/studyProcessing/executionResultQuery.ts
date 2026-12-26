@@ -5,6 +5,7 @@ import {
   type ModelExecutionResultClient,
 } from './executionResultClient';
 import { MODEL_EXECUTION_RESULT_ERROR_CODES } from './executionResultContract';
+import { isEchoAlignModelName } from './modelResults/echoAlignContract';
 import type {
   ModelExecutionResult,
   ModelExecutionResultFailure,
@@ -102,6 +103,12 @@ function safeUnknownFailure(): ModelExecutionResultFailure {
   };
 }
 
+// EchoAlign was renamed: the run list gives its old runs the new name, and
+// their stored results keep the former one.
+function sameModelName(left: string, right: string): boolean {
+  return left === right || (isEchoAlignModelName(left) && isEchoAlignModelName(right));
+}
+
 function resultMatchesSelection(
   result: ModelExecutionResult,
   selection: ModelExecutionResultSelection
@@ -110,7 +117,7 @@ function resultMatchesSelection(
     result.runId === selection.runId &&
     result.executionId === selection.executionId &&
     result.studyInstanceUID === selection.studyInstanceUID &&
-    result.modelName === selection.modelName &&
+    sameModelName(result.modelName, selection.modelName) &&
     result.modelVersion === selection.modelVersion &&
     result.status === 'completed'
   );

@@ -12,28 +12,34 @@ import {
   getPanEchoNotRunCode,
   type PanEchoResultPayload,
 } from './panEchoContract';
-import type { EchoSrResultPayload } from './echoSrContract';
+import type { EchoSrNotRead, EchoSrResultPayload } from './echoSrContract';
 import {
   ECHO_REPORT_CONFIG,
   aiRows,
   asScreening,
-  buildReport,
   languageOf,
   type EchoStructuredReport,
 } from './echoReport/echoReport';
 import { EchoStructuredReportView } from './echoReport/EchoStructuredReportView';
-import { hasReportContent, saysWhatWasAssessed, withStoredReport } from './echoReport/storedReport';
+import { buildCurrentReport, isCurrentResult } from './echoReport/currentReport';
+import {
+  buildEarlierReport,
+  hasReportContent,
+  saysWhatWasAssessed,
+  storedSkipCode,
+  withEarlierRules,
+} from './echoReport/storedReport';
 
 export interface PanEchoResultProps extends EchoModelResultMetadataProps {
   payload: PanEchoResultPayload;
   // The study's measured echo SR values (echo-sr-measurements), shown first in each section.
-  measured?: EchoSrResultPayload | null;
-  // DICOM PatientSex ('M' / 'F'), for sex-specific cut-offs; male cut-offs when unknown.
+  measured?: EchoSrResultPayload | EchoSrNotRead | null;
+  // DICOM PatientSex ('M' / 'F'), for sex-specific cut-offs; the sex the model stored when unknown.
   patientSex?: string | null;
 }
 
 // The reasons PanEcho gives that the shared thresholds file does not word.
-const PAN_ECHO_REPORT_CONFIG = {
+const PAN_ECHO_REPORT_CONFIG = withEarlierRules({
   ...ECHO_REPORT_CONFIG,
   strings: {
     ...ECHO_REPORT_CONFIG.strings,
@@ -53,7 +59,7 @@ const PAN_ECHO_REPORT_CONFIG = {
       },
     },
   },
-};
+});
 
 // Whether the report has a value of the model to show.
 const hasEstimates = (raw: Record<string, unknown>) =>
@@ -67,24 +73,34 @@ function rawResult(payload: PanEchoResultPayload): Record<string, unknown> {
   const raw = payload.raw ?? { diagnosis: payload.diagnosis, predictions: payload.predictions };
   const skipReason =
     getPanEchoNotRunCode(payload) ??
+    storedSkipCode(raw) ??
     (hasEstimates(raw) || saysWhatWasAssessed(raw) ? null : PAN_ECHO_NO_ESTIMATES);
   return skipReason ? { ...raw, skipReason } : raw;
 }
 
 export function buildPanEchoReport(
   payload: PanEchoResultPayload,
-  measured: EchoSrResultPayload | null = null,
-  patientSex: string | null = null
+  measured: EchoSrResultPayload | EchoSrNotRead | null = null,
+  patientSex: string | null = null,
+  modelVersion: string | null = null
 ): EchoStructuredReport {
-  const raw = rawResult(payload);
-  const report = buildReport(
+  if (isCurrentResult(PAN_ECHO_MODEL_NAME, payload.raw ?? {}, modelVersion)) {
+    const skipReason = getPanEchoNotRunCode(payload);
+    return buildCurrentReport(
+      PAN_ECHO_MODEL_NAME,
+      { ...payload.raw, ...(skipReason ? { skipReason } : {}) },
+      measured,
+      patientSex,
+      PAN_ECHO_REPORT_CONFIG
+    );
+  }
+  return buildEarlierReport(
     PAN_ECHO_MODEL_NAME,
-    raw,
+    rawResult(payload),
     measured,
     patientSex,
     PAN_ECHO_REPORT_CONFIG
   );
-  return withStoredReport(report, raw, measured, PAN_ECHO_REPORT_CONFIG);
 }
 
 export function PanEchoResult({
@@ -97,8 +113,8 @@ export function PanEchoResult({
 }: PanEchoResultProps) {
   const { t, i18n } = useTranslation('StudyList');
   const report = useMemo(
-    () => buildPanEchoReport(payload, measured, patientSex),
-    [payload, measured, patientSex]
+    () => buildPanEchoReport(payload, measured, patientSex, modelVersion),
+    [payload, measured, patientSex, modelVersion]
   );
   const notRun = report.aiSkipped?.reason[languageOf(i18n?.language)];
   const clips = notRun ? null : getPanEchoClipsUsed(payload);
@@ -155,7 +171,8 @@ export function PanEchoResult({
         </p>
       )}
 
-      {hasReportContent(report, payload.raw ?? {}) ? (
+      {isCurrentResult(PAN_ECHO_MODEL_NAME, payload.raw ?? {}, modelVersion) ||
+      hasReportContent(report, payload.raw ?? {}) ? (
         <EchoStructuredReportView report={report} />
       ) : notRun ? null : (
         <p

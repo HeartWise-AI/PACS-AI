@@ -4,7 +4,9 @@ import type {
 } from '@pacs-ai/extension-core/src/api/orchestratorDTO';
 import type { ChatFeedbackEntry } from '../hooks/useChatFeedback';
 import type { Message } from '../types';
+import { toActivity, toResponseLanguage } from './chatAnswer';
 import { toCitations } from './citations';
+import { isStopped } from './questionCard';
 
 /**
  * A chat-service time as a Date. The service stores naive local times (no
@@ -24,9 +26,24 @@ export function historyToMessages(history: ChatThreadHistory): Message[] {
   const threadId = history.thread_id;
   return (history.messages || [])
     .filter(message => message && typeof message.content === 'string' && message.message_id)
-    .map(message => {
+    .map((message, i, all) => {
       const isAssistant = message.role === 'assistant';
+      if (isAssistant && isStopped(message.content, message.turn_status)) {
+        const question = all[i - 1];
+        return {
+          id: message.message_id,
+          text: message.content.trim(),
+          sender: 'assistant',
+          timestamp: parseServerTime(message.created_at),
+          backendMessageId: message.message_id,
+          backendThreadId: threadId,
+          stopped: true,
+          stoppedQuestionId: question?.role === 'user' ? question.message_id : undefined,
+        } as Message;
+      }
       const citations = isAssistant ? toCitations(message.citations) : undefined;
+      const activity = isAssistant ? toActivity(message.activity) : undefined;
+      const language = isAssistant ? toResponseLanguage(message as Record<string, any>) : {};
       return {
         id: message.message_id,
         text: isAssistant ? message.content.trim() : message.content,
@@ -35,13 +52,21 @@ export function historyToMessages(history: ChatThreadHistory): Message[] {
         status: 'sent',
         ...(isAssistant ? { backendMessageId: message.message_id, backendThreadId: threadId } : {}),
         ...(citations?.length ? { citations } : {}),
+        ...(activity?.steps.length ? { activity } : {}),
+        ...(language.response_language
+          ? {
+              responseLanguage: language.response_language,
+              responseLanguageSource: language.response_language_source,
+            }
+          : {}),
       } as Message;
     });
 }
 
 /** The answer stored right after a question, if any. */
-export function answerTo(stored: Message[], questionId: string): Message | undefined {
-  const next = stored[stored.findIndex(message => message.id === questionId) + 1];
+export function answerTo(stored: Message[], questionId?: string): Message | undefined {
+  const at = stored.findIndex(message => message.id === questionId);
+  const next = at < 0 ? undefined : stored[at + 1];
   return next?.sender === 'assistant' ? next : undefined;
 }
 

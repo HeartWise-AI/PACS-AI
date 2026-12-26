@@ -1,7 +1,9 @@
+import i18n from 'i18next';
 import {
   countsLine,
   examChips,
   examInProgress,
+  formatDateTime,
   formatElapsed,
   launchedBySummary,
   noResultText,
@@ -231,5 +233,13 @@ describe('AI predictions presentation', () => {
       examInProgress(exam({ models: [stalled, model({ modelName: 'PanEcho', state: 'running' })] }))
     ).toBe(true);
     expect(examInProgress(exam({ models: [model({ state: 'queued' })] }))).toBe(true);
+  });
+
+  test('dates and times follow the language of the viewer, not of the browser', () => {
+    const { language } = i18n;
+    i18n.language = 'fr';
+    expect(formatDateTime('2026-12-25T17:54:11')).toEqual({ time: '17:54', date: '25/12/2026' });
+    expect(formatDateTime('not a date')).toEqual({ time: '—', date: '' });
+    i18n.language = language;
   });
 });

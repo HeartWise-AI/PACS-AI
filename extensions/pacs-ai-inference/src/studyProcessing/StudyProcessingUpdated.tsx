@@ -1,26 +1,13 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatViewerDate, viewerLocale } from '@pacs-ai/extension-core/src/utils/viewerDate';
 import { useStudyProcessing } from '@pacs-ai/extension-core/src/studyProcessing/StudyProcessingProvider';
-
-// i18n can report a language that is not a valid BCP 47 tag (seen:
-// "en-US@POSIX"), which makes Intl and toLocaleString throw a RangeError.
-// Such a tag falls back to the runtime's default locale.
-export function resolveStudyProcessingLocale(locale: string | undefined): string | undefined {
-  if (!locale) {
-    return undefined;
-  }
-  try {
-    return Intl.getCanonicalLocales(locale)[0];
-  } catch {
-    return undefined;
-  }
-}
 
 export function formatStudyProcessingTimestamp(
   updatedAt: string,
   locale: string | undefined
 ): string {
-  return new Date(updatedAt).toLocaleString(resolveStudyProcessingLocale(locale));
+  return formatViewerDate(updatedAt, undefined, locale);
 }
 
 export function formatStudyProcessingRelativeTime(
@@ -34,7 +21,7 @@ export function formatStudyProcessingRelativeTime(
   }
 
   const differenceMinutes = Math.round((updatedAtMilliseconds - now) / 60000);
-  const formatter = new Intl.RelativeTimeFormat(resolveStudyProcessingLocale(locale), {
+  const formatter = new Intl.RelativeTimeFormat(viewerLocale(locale), {
     numeric: 'auto',
   });
 
@@ -65,7 +52,7 @@ export function StudyProcessingUpdated({ studyInstanceUID }: StudyProcessingUpda
   const summary = getStudySummary(studyInstanceUID);
 
   if (!summary) {
-    return <span className="text-xs text-white/35">—</span>;
+    return <span className="text-white/35 text-xs">—</span>;
   }
 
   const exactTimestamp = formatStudyProcessingTimestamp(summary.updatedAt, i18n.language);

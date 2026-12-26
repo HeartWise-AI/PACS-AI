@@ -101,6 +101,12 @@ export interface ChatHistoryMessage {
   content: string;
   created_at?: string | null;
   citations?: any[] | null;
+  // How the turn of an answer ended: success, cancelled, timeout, error… As the three below,
+  // null for a question and for an answer whose turn is no longer kept.
+  turn_status?: string | null;
+  activity?: ChatActivityResponse | null;
+  response_language?: string | null;
+  response_language_source?: string | null;
 }
 
 export interface ChatHistoryVote {
@@ -158,6 +164,44 @@ export interface MessageResponse {
   metadata?: Record<string, any>;
   created_at?: string;
   completed_at?: string;
+}
+
+export interface ChatTurnRequest {
+  threadId: string;
+  // Lowercase UUID made by the page, one per question.
+  turnId: string;
+}
+
+export interface StartChatTurnRequest extends CreateMessageRequest {
+  turnId: string;
+}
+
+// Fields of the chat service, passed through by the gateway.
+export interface ChatTurnState {
+  turn_id: string;
+  status: 'running' | 'done' | 'error' | 'unknown';
+  last_seq?: number;
+  user_message_id?: string;
+  // Id of the stored answer, known from the start.
+  message_id?: string;
+  // The turn was cut short: by Stop, or by a restart of the server. Null when not known.
+  cancelled?: boolean | null;
+  error?: ChatTurnError | null;
+}
+
+export interface ChatTurnError {
+  status?: number;
+  detail?: unknown;
+  retryable?: boolean;
+}
+
+export interface ChatTurnFailure {
+  // Absent without an HTTP answer.
+  status?: number;
+  errorCode?: string;
+  // Details of a 409: why, and which turn runs.
+  code?: string;
+  runningTurnId?: string;
 }
 
 export interface ThreadMessage {

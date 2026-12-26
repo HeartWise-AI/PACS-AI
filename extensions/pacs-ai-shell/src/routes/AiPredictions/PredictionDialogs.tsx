@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { compareResults, type ResultComparison } from './compareResults';
 import type { PredictionExecution } from './types';
+import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 interface DialogShellProps {
   title: string;
@@ -111,11 +112,10 @@ function useLoaded<T>(load: () => Promise<T>): Loaded<T> {
 
 function describe(execution: PredictionExecution): string {
   const when = execution.completedAt ?? execution.runCreatedAt;
-  const date = when ? new Date(when) : null;
   return [
     execution.modelName,
     execution.modelVersion ? `v${execution.modelVersion}` : null,
-    date && !Number.isNaN(date.getTime()) ? date.toLocaleString() : null,
+    formatViewerDate(when),
   ]
     .filter(Boolean)
     .join(' · ');
