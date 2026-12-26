@@ -8,6 +8,7 @@ import {
   type DictationCardData,
   type ManagementCardData,
 } from '../utils/clinicalCards';
+import { citationName, safeExternalURL } from '../utils/citations';
 import { CitationChip } from './CitationChip';
 
 type MarkdownProps = {
@@ -62,28 +63,33 @@ function CardSources({ indexes, citations }: { indexes: number[]; citations: Cha
       data-cy="chat-clinical-sources"
     >
       <summary>{t('ClinicalSources', { defaultValue: 'Sources' })}</summary>
-      {cited.map(citation => (
-        <div
-          key={citation.index}
-          className="flex items-baseline gap-1.5"
-        >
-          <CitationChip citation={citation} />
-          {citation.kind === 'web_source' && citation.url ? (
-            <a
-              href={citation.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-w-0"
-            >
-              {citation.title || citation.url}
-            </a>
-          ) : (
-            <span className="min-w-0">
-              {citation.title || (citation.kind === 'model_result' ? citation.modelName : '')}
-            </span>
-          )}
-        </div>
-      ))}
+      {cited.map(citation => {
+        const href = citation.kind === 'web_source' ? safeExternalURL(citation.url) : null;
+        return (
+          <div
+            key={citation.index}
+            className="flex items-baseline gap-1.5"
+          >
+            <CitationChip citation={citation} />
+            {href ? (
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-w-0"
+              >
+                {citation.title || href}
+              </a>
+            ) : (
+              <span className="min-w-0">
+                {citation.kind === 'web_source'
+                  ? citationName(citation)
+                  : citation.title || citation.modelName}
+              </span>
+            )}
+          </div>
+        );
+      })}
     </details>
   );
 }

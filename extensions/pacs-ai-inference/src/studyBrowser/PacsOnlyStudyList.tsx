@@ -1,11 +1,11 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatViewerDay } from '@pacs-ai/extension-core/src/utils/viewerDate';
 import type { PacsRetrievalState, PacsStudy } from './pacsStudies';
 
 export interface PacsOnlyStudyListProps {
   studies: readonly PacsStudy[];
   retrievals: ReadonlyMap<string, PacsRetrievalState>;
-  formatDate: (rawDate: string) => string;
   onRetrieve: (studyInstanceUID: string) => void;
 }
 
@@ -13,12 +13,7 @@ export interface PacsOnlyStudyListProps {
  * The patient's exams that are only on the PACS (their images left the local
  * store, or never came): listed below the local studies; one click retrieves.
  */
-export function PacsOnlyStudyList({
-  studies,
-  retrievals,
-  formatDate,
-  onRetrieve,
-}: PacsOnlyStudyListProps) {
+export function PacsOnlyStudyList({ studies, retrievals, onRetrieve }: PacsOnlyStudyListProps) {
   const { t } = useTranslation('AIModelButton');
   if (!studies.length) {
     return null;
@@ -61,7 +56,7 @@ export function PacsOnlyStudyList({
           >
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[12px] font-semibold">
-                {formatDate(study.rawDate)}
+                {formatViewerDay(study.rawDate)}
                 <span className="ml-1.5 font-normal text-[#A9B0A8]">{mods}</span>
               </span>
               <span className="block truncate text-[11px] text-[#A9B0A8]">

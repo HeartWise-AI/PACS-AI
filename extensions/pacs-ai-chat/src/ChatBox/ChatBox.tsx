@@ -8,6 +8,7 @@ import { CHAT_TURN_IN_PROGRESS, useChatBox } from './hooks/useChatBox';
 import type { RestoredChat } from './hooks/useChatBox';
 import { turnErrorText } from './hooks/useChatTurn';
 import type { SendMessageResponse, UnansweredTurn } from './utils/chatAnswer';
+import { answerTo } from './utils/chatHistory';
 import { useSeriesSelection } from './hooks/useSeriesSelection';
 import { useDraggable } from './hooks/useDraggable';
 import { useResizable } from './hooks/useResizable';
@@ -102,6 +103,7 @@ function withoutQuestionOf(messages: Message[], failed: Message): Message[] {
 
 const ChatBox: React.FC<ChatBoxProps> = ({
   servicesManager,
+  getViewportGrid,
   isOpen,
   onClose,
   messages,
@@ -113,7 +115,10 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   const chatboxRef = useRef<HTMLDivElement>(null);
 
   // Study open in the viewer, read fresh at thread creation and on every message.
-  const getOpenStudy = useCallback(() => getOpenStudyContext(servicesManager), [servicesManager]);
+  const getOpenStudy = useCallback(
+    () => getOpenStudyContext(servicesManager, getViewportGrid?.()),
+    [servicesManager, getViewportGrid]
+  );
 
   // A stored thread restored (latest of the study on open, or picked in the history):
   // its messages replace the chat box content and its thumbs show as selected.
@@ -134,7 +139,22 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   // tab has stays under it: reports, and messages that were not sent.
   const handleOtherTab = useCallback(
     (chat: RestoredChat) => {
-      const stored = new Set(chat.messages.map(message => message.text.trim()));
+      // The questions stored since: one asked before may have had the same words.
+      const shown = new Set(
+        messagesRef.current.flatMap(({ id, backendMessageId, stoppedQuestionId }) => [
+          id,
+          backendMessageId,
+          stoppedQuestionId,
+        ])
+      );
+      const stored = new Set(
+        chat.messages
+          .filter(
+            ({ id, sender }) =>
+              sender === 'user' && !shown.has(id) && !shown.has(answerTo(chat.messages, id)?.id)
+          )
+          .map(message => message.text.trim())
+      );
       const local = messagesRef.current.filter((message, i, all) => {
         const failed = message.sender === 'user' ? all[i + 1] : message;
         const question = message.sender === 'user' ? message : all[i - 1];
@@ -186,8 +206,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         : answerMessage(end, threadId, question?.text ?? '');
       const at = messagesRef.current.findIndex(shown => shown.id === question?.id);
       const next = at < 0 ? undefined : messagesRef.current[at + 1];
-      // The stored chat may say itself that the turn was stopped.
-      const shown = isShown(message) ?? (end.noAnswer && next?.stopped ? next : undefined);
+      // The stored chat may say itself that the turn was stopped or failed.
+      const said = !!end.noAnswer && (next?.stopped || next?.status === 'error');
+      const shown = isShown(message) ?? (said ? next : undefined);
       if (shown) {
         setLateAnswerId(shown.id); // it came with the stored chat
       } else if (question) {
@@ -508,9 +529,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       ? isInterrupted(lateAnswer.text)
         ? lateAnswer.text
         : t('AnswerStopped')
-      : lateAnswer.backendMessageId
+      : lateAnswer.backendMessageId && lateAnswer.status !== 'error'
         ? t('AnswerArrived')
-        : lateAnswer.text);
+        : lateAnswer.text || t('ChatErrorService'));
   const notice = chat.turnNotice ? t(chat.turnNotice) : undefined;
   const elsewhere = chat.runningElsewhere ? t('OtherQuestionRunning') : undefined;
   const announcement = noAnswer ? noAnswer.text : (notice ?? elsewhere ?? cameLate ?? '');
@@ -657,7 +678,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
 
   return (
     <div
-      className={`fixed z-50 flex flex-col rounded-lg bg-[#1E211F] text-white shadow-xl transition-opacity duration-300 ease-in-out ${
+      className={`fixed z-50 flex flex-col rounded-lg bg-[#1E211F] text-white shadow-xl outline-none transition-opacity duration-300 ease-in-out ${
         isOpen ? 'opacity-100' : 'pointer-events-none h-0 w-0 opacity-0'
       }`}
       ref={chatboxRef}
@@ -675,6 +696,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         cursor: drag.isDragging ? 'grabbing' : resize.isResizing ? 'nwse-resize' : 'auto',
       }}
       onMouseDown={drag.handleMouseDown}
+      // A click on plain text keeps the focus, and so the keys, in the chat box.
+      tabIndex={-1}
       // Keys typed in any chat field stay in the chat box (no viewer hotkeys).
       onKeyDown={isolateChatKeyEvent}
       onKeyUp={isolateChatKeyEvent}

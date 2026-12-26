@@ -1,7 +1,10 @@
 import i18n from 'i18next';
 import {
   formatViewerDate,
+  formatViewerDay,
   formatViewerDICOMDate,
+  viewerDateFormatLabel,
+  viewerDateInputFormat,
   viewerLocale,
   viewerMonthNames,
 } from './viewerDate';
@@ -89,4 +92,63 @@ describe('dates in the language of the viewer', () => {
     i18n.language = 'en-US';
     expect(viewerMonthNames()[1]).toBe('February');
   });
+});
+
+describe('the day of an exam', () => {
+  // DICOM, ISO, and what OHIF writes in French and in English.
+  test.each(['20001205', '2000-12-05', '05 Dec 2000', '05-Dec-2000'])('%s', value => {
+    i18n.language = 'fr';
+    expect(formatViewerDay(value)).toBe('5 déc. 2000');
+    i18n.language = 'en-US';
+    expect(formatViewerDay(value)).toBe('Dec 5, 2000');
+  });
+
+  test.each([
+    ['2026-01-01', '1 janv. 2026'],
+    ['20260101', '1 janv. 2026'],
+    ['01 Jan 2026', '1 janv. 2026'],
+    ['2025-12-31', '31 déc. 2025'],
+    [' 2026-12-25 ', '25 déc. 2026'],
+    ['29-Feb-2028', '29 févr. 2028'],
+  ])('keeps its day in every time zone: %j', (value, expected) => {
+    i18n.language = 'fr';
+    expect(formatViewerDay(value)).toBe(expected);
+    expect(formatViewerDate(value, { dateStyle: 'medium' })).toBe(expected);
+  });
+
+  test.each([
+    ['nothing', ['', ' ', undefined, null]],
+    ['a part of a date', ['2026', '2026-05', '202605', 'Dec 2026', '05 Dec']],
+    ['a number', ['0', '1', '12', '1767225600000', '123456789']],
+    ['a day no calendar has', ['31 Feb 2000', '31-Feb-2000', '29 Feb 2026', '2026-02-29']],
+    ['a DICOM day no calendar has', ['20001399', '20260229', '00000000', '20260100']],
+    ['no date', ['unknown', '05 Foo 2000', '12/25/2026', '2026-13-01T10:00:00']],
+  ])('is empty for %s', (_name, values) => {
+    expect(values.map(value => formatViewerDay(value))).toEqual(values.map(() => ''));
+    expect(values.map(value => formatViewerDate(value))).toEqual(values.map(() => ''));
+  });
+});
+
+test.each([
+  ['fr', 'DD/MM/YYYY'],
+  ['fr-CA', 'DD/MM/YYYY'],
+  ['fr-FR', 'DD/MM/YYYY'],
+  ['fr_CA.UTF-8', 'DD/MM/YYYY'],
+  ['en', 'MM/DD/YYYY'],
+  ['en-US', 'MM/DD/YYYY'],
+  ['de', 'DD.MM.YYYY'],
+  ['ar', 'DD/MM/YYYY'],
+  // Day and month cannot be taken for each other.
+  ['en-CA', 'YYYY-MM-DD'],
+  ['ja', 'YYYY-MM-DD'],
+])('the format of a typed date: %s', (viewer, expected) => {
+  i18n.language = viewer;
+  expect(viewerDateInputFormat()).toBe(expected);
+});
+
+test('the format as a French reader writes it', () => {
+  i18n.language = 'fr-CA';
+  expect(viewerDateFormatLabel()).toBe('JJ/MM/AAAA');
+  i18n.language = 'en-US';
+  expect(viewerDateFormatLabel()).toBe('MM/DD/YYYY');
 });

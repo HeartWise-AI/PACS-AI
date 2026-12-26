@@ -124,11 +124,12 @@ export function formatPercent(probability: number | null | undefined): string | 
   return `${roundPy(pct, 0).toFixed(0)} %`;
 }
 
-function digitsFor(unit: string): number {
+/** The decimals of a measured row (`_digits_for`). */
+export function digitsFor(unit: string): number {
   if (['m/s', 'cm', 'cm2', 'cm²', 'm²'].includes(unit)) {
     return 2;
   }
-  if (['%', 'mmHg', 'ml', 'mL', 'ms', '1/min', 'l/min'].includes(unit)) {
+  if (['%', 'mmHg', 'ml', 'mL', 'ms', '1/min'].includes(unit)) {
     return 0;
   }
   return 1;
@@ -1203,6 +1204,9 @@ export interface ConclusionItem {
   structureLabel: Bilingual;
   line: Bilingual;
 }
+
+/** The concept of the last item of a conclusion that does not name every highlighted row: a note, no finding. */
+export const NOT_LISTED = 'abnormalNotRetained';
 
 export interface SectionNote {
   structure: string;

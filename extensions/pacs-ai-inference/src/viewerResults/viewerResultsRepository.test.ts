@@ -46,6 +46,45 @@ const latestRow = {
 };
 
 describe('viewer results repository', () => {
+  test.each([
+    ['a page of a proxy', '<!DOCTYPE html><html></html>'],
+    ['no results', { success: true, message: '', data: {} }],
+    ['no data', { success: true, message: '', data: null }],
+    ['results that are no list', { results: { modelName: 'PanEcho' } }],
+    ['a result without a model', { results: [latestRow, { modelName: null }] }],
+  ])(
+    'latest results that cannot be read are an error, not an empty list: %s',
+    async (_name, data) => {
+      const http = client();
+      http.get.mockResolvedValue({ data });
+      await expect(
+        createViewerResultsRepository(http).loadLatestResults('1.2.3')
+      ).rejects.toBeInstanceOf(ViewerResultsRequestError);
+    }
+  );
+
+  test('a study without results has an empty list', async () => {
+    const http = client();
+    http.get.mockResolvedValue({ data: { success: true, message: '', data: { results: [] } } });
+    await expect(createViewerResultsRepository(http).loadLatestResults('1.2.3')).resolves.toEqual(
+      []
+    );
+  });
+
+  test('a stalled stored result ends in an error', async () => {
+    const http = client();
+    http.get.mockImplementation(async (_url: string, options?: { timeout: number }) => {
+      if (!options?.timeout) {
+        return { data: { result: {} } };
+      }
+      throw new Error(`timeout of ${options.timeout}ms exceeded`);
+    });
+    const job = { studyInstanceUID: '1.2.3', studyServiceJobId: 'job-1' } as ViewerModelResult;
+    await expect(createViewerResultsRepository(http).loadJobResult!(job)).rejects.toBeInstanceOf(
+      ViewerResultsRequestError
+    );
+  });
+
   test('loads and normalizes the latest results of a study (bare payload)', async () => {
     const http = client();
     http.get.mockResolvedValue({ data: { studyInstanceUID: '1.2.3', results: [latestRow] } });
@@ -98,7 +137,7 @@ describe('viewer results repository', () => {
       data: {
         success: true,
         message: 'ok',
-        data: { results: [{ modelName: 'EchoPrime' }, { modelVersion: 'no name' }] },
+        data: { results: [{ modelName: 'EchoPrime' }] },
       },
     });
 

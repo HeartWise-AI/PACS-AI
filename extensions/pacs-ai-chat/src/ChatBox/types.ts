@@ -1,4 +1,5 @@
 import type { QuestionAnswer } from './utils/questionCard';
+import type { ViewportGrid } from '@pacs-ai/extension-core/src/hooks/useGridOnScreen';
 
 // Interface to track series information
 export interface SeriesInfo {
@@ -40,6 +41,8 @@ export interface ChatModelResultCitation {
   kind: 'model_result';
   modelName: string;
   modelVersion?: string | null;
+  // Which run it is when it is not the default one of its model ("run 1 of 3").
+  runNumber?: number | null;
   completedAt?: string | null;
   studyInstanceUID?: string | null;
   // The study-service job that produced the result.
@@ -113,6 +116,8 @@ export interface InitialSeriesSelection {
 
 export interface ChatBoxProps {
   servicesManager: any;
+  /** The viewport grid on screen, which the grid service has a moment later. */
+  getViewportGrid?: () => ViewportGrid;
   isOpen: boolean;
   onClose: () => void;
   messages: Message[];

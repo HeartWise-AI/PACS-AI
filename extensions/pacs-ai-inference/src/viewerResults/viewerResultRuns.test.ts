@@ -181,6 +181,46 @@ describe('findPendingRunEnd', () => {
     });
   });
 
+  // Invented, with what must never reach the screen.
+  test.each([
+    'Traceback (most recent call last): File "/app/src/run.py", line 88, in execute',
+    "FileNotFoundError: '/tmp/job_9f8a7c/patient_MRN00000/1.2.3.4.5.dcm'",
+    'POST http://model.invalid:8000/predict?study=1.2.3.4.5 returned 418',
+    'job 00000000-0000-4000-8000-000000000000: {"detail": "for SYNTHETIC^PATIENT"}',
+    'Authorization: Bearer invented-token',
+    '<img src=x onerror=alert(1)>',
+    'boom',
+    'x'.repeat(900),
+  ])('keeps no stored text it does not know: %s', text => {
+    expect(findPendingRunEnd(status({ status: 'failed', errorMessage: text }), pending())).toEqual({
+      kind: 'failed',
+      reason: null,
+    });
+    expect(
+      findPendingRunEnd(
+        status({ status: 'skipped', skipReasonCode: text, skipReasonMessage: text }),
+        pending()
+      )
+    ).toEqual({ kind: 'skipped', reason: null });
+  });
+
+  test('flags a model that study-service has no entry for, without its response body', () => {
+    expect(
+      findPendingRunEnd(
+        status({
+          status: 'failed',
+          errorMessage:
+            'study-service dispatch failed with status 422: {"detail":"Model X is not configured"}',
+        }),
+        pending()
+      )
+    ).toEqual({
+      kind: 'failed',
+      reason: 'The exam was not sent to the model',
+      notConfigured: true,
+    });
+  });
+
   test('reports why a skipped or failed run produced no result', () => {
     expect(
       findPendingRunEnd(
@@ -197,19 +237,21 @@ describe('findPendingRunEnd', () => {
       )
     ).toEqual({
       kind: 'skipped',
-      reason: 'No diagnostic left/right coronary contrast videos were identified',
+      reason: 'No diagnostic left or right coronary contrast video was identified',
     });
+    // The code alone says less for a model that does not look for the coronary arteries.
     expect(
-      findPendingRunEnd(status({ status: 'skipped', skipReasonCode: 'NO_USABLE_DICOM' }), pending())
-    ).toEqual({ kind: 'skipped', reason: 'NO_USABLE_DICOM' });
+      findPendingRunEnd(
+        status({ status: 'skipped', skipReasonCode: 'NO_USABLE_DICOM' }),
+        pending({ modelName: 'PanEcho' })
+      )
+    ).toEqual({ kind: 'skipped', reason: 'No usable images in the exam' });
     expect(
-      findPendingRunEnd(status({ status: 'failed', errorMessage: ' boom ' }), pending())
-    ).toEqual({ kind: 'failed', reason: 'boom' });
-    const long = findPendingRunEnd(
-      status({ status: 'failed', errorMessage: 'x'.repeat(900) }),
-      pending()
-    );
-    expect(long?.kind === 'failed' && long.reason?.length).toBe(240);
+      findPendingRunEnd(
+        status({ status: 'failed', errorMessage: ' CUDA out of memory at /app/run.py ' }),
+        pending()
+      )
+    ).toEqual({ kind: 'failed', reason: 'The model ran out of memory' });
     expect(findPendingRunEnd(status({ status: 'cancelled' }), pending())).toEqual({
       kind: 'cancelled',
       reason: null,

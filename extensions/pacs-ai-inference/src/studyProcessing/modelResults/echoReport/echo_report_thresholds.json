@@ -1,6 +1,6 @@
 {
   "schema": "echo-report-thresholds/1",
-  "version": "2026-12-25.12",
+  "version": "2026-12-25.13",
   "description": "Structured echo report: section order, SR routing by Finding Site, guideline cut-offs for measured values, and the AI findings that count as positive. Same file in PanEcho, EchoAlign, the PACS-AI viewer and CardioAgent; bump the version on every change.",
   "references": {
     "ase2015": "Lang RM et al. Recommendations for cardiac chamber quantification by echocardiography in adults: an update from the ASE and the EACVI. J Am Soc Echocardiogr 2015;28:1-39.",
@@ -808,7 +808,7 @@
         "fr": "longueur OD"
       },
       "ivc": {
-        "min": 0.1,
+        "min": 0,
         "max": 6,
         "unit": "cm",
         "en": "IVC",
@@ -956,11 +956,292 @@
         "aortic_root_dimension": "aorticRoot"
       }
     },
+    "aiMax": {
+      "comment": "The highest value of an AI estimate, where it is lower than the one of the quantity (since 2026-12-25.13): a chamber dimension of 12 cm, an aortic root of 8 cm, a jet of 8 m/s, a pressure or gradient of 200 mmHg (the AV peak gradient: 256, which is 8 m/s). For the models only: a measured value keeps the range of its quantity, because a very large aneurysm can be measured.",
+      "lvidd": 12,
+      "lvids": 12,
+      "rvBasal": 12,
+      "laDimension": 12,
+      "raLength": 12,
+      "aorticRoot": 8,
+      "avVmax": 8,
+      "rvsp": 200,
+      "paPressure": 200,
+      "trPeakGradient": 200,
+      "avMeanGradient": 200,
+      "avPeakGradient": 256
+    },
     "sign": {
-      "comment": "Measurements without a range of their own, by name (since 2026-12-25.12). A negative one is impossible, except one that has a direction, is a deformation or is a difference (canBeNegative). So is 0 for the size of a structure or a heart rate (neverZero), except for what can be absent or closed (canBeZero) and for a regurgitant flow.",
-      "canBeNegative": "strain|\\b(gls|gcs|grs)\\b|velocity|velocities|\\b(vmax|vmin|vmean|vti)\\b|accelerat|decelerat|slope|\\bdp ?/ ?dt|displacement|excursion|change|difference|variation|delay|dyssynchrony|\\bangle|rotation|torsion|twist|untwist|z[- ]?score",
-      "neverZero": "dimension|diameter|thickness|length|\\barea|volume|\\bmass\\b|heart rate",
-      "canBeZero": "regurg|effusion|defect|shunt|leak|residual|plaque|thromb|vegetation|separation|vena cava|\\bivc\\b|inspir|change|difference|variation|\\bflow\\b"
+      "comment": "What a measurement without a range of its own can be, when it is negative or the page prints it as 0 (2026-12-25.13). The first of these that fits says its kind: codes (LOINC, DICOM CID 12200 to 12304), first (names), units, names; the names in their order. signed: any sign, and 0 (a difference, a velocity and its integral, a displacement, a slope, dP/dt, a strain, an angle). absent: never negative, can be 0 (a pressure gradient). present: never negative and never 0 (a dimension, an area, a volume, a mass, a rate, an output, a time, a ratio, an ejection fraction). positive: never negative; nothing says whether it can be 0. change: a wall that thins or a vein that widens is real and not of a normal exam. None fits: nothing says what it can be. A value that cannot be is left out and named (impossibleValues). One of which nothing says whether it can be is shown and named (uncertainValues), and the exam is not called normal. canBeZero: the name or the site of what can be absent or closed; a regurgitant flow too. alwaysPresent: the units in which nothing is ever 0; onlyRegurgitant: those in which only a regurgitation is.",
+      "codes": {
+        "signed": [
+          "20354-7",
+          "79952-8",
+          "79965-0",
+          "80030-0",
+          "80053-2",
+          "79914-8",
+          "79910-6",
+          "80089-6",
+          "18175-0",
+          "59124-8",
+          "59125-5",
+          "77903-3",
+          "59091-9",
+          "59100-8",
+          "59114-9"
+        ],
+        "change": [
+          "18054-7",
+          "18053-9",
+          "59092-7",
+          "18050-5"
+        ],
+        "absent": [
+          "17996-0",
+          "59109-9",
+          "18036-4",
+          "59098-4",
+          "59122-2",
+          "79941-1",
+          "79942-9",
+          "79943-7",
+          "79944-5",
+          "79945-2",
+          "79948-6",
+          "79950-2",
+          "79951-0",
+          "79960-1",
+          "80055-7",
+          "80056-5",
+          "80057-3",
+          "80059-9",
+          "80061-5",
+          "80063-1",
+          "80064-9",
+          "80071-4",
+          "79932-0",
+          "79933-8",
+          "59123-0",
+          "59102-4",
+          "18006-7",
+          "79967-6",
+          "80048-2",
+          "20256-4",
+          "20247-3",
+          "59106-5",
+          "18057-0",
+          "79934-6",
+          "79935-3",
+          "79937-9",
+          "79938-7",
+          "79939-5",
+          "79962-7",
+          "79963-5",
+          "80058-1",
+          "80073-0",
+          "80074-8",
+          "17995-2",
+          "18070-3"
+        ],
+        "present": [
+          "29436-3",
+          "29438-9",
+          "18154-5",
+          "18158-6",
+          "18152-9",
+          "18156-0",
+          "18077-8",
+          "18076-0",
+          "18015-8",
+          "79953-6",
+          "18012-5",
+          "79966-8",
+          "79955-1",
+          "18011-7",
+          "18013-3",
+          "18014-1",
+          "79940-3",
+          "18020-8",
+          "80049-0",
+          "18019-0",
+          "79987-4",
+          "18021-6",
+          "80079-7",
+          "29469-4",
+          "20304-2",
+          "20305-9",
+          "18153-7",
+          "18157-8",
+          "59090-1",
+          "59089-3",
+          "59110-7",
+          "80028-4",
+          "80050-8",
+          "80051-6",
+          "80052-4",
+          "79909-8",
+          "80091-2",
+          "80076-3",
+          "80077-1",
+          "80080-5",
+          "80083-9",
+          "80084-7",
+          "80085-4",
+          "80087-0",
+          "80088-8",
+          "79975-9",
+          "79977-5",
+          "79979-1",
+          "79980-9",
+          "79994-0",
+          "79969-2",
+          "79968-4",
+          "79971-8",
+          "79970-0",
+          "80007-8",
+          "80008-6",
+          "80011-0",
+          "80012-8",
+          "80031-8",
+          "80032-6",
+          "80033-4",
+          "80034-2",
+          "18043-0",
+          "18049-7",
+          "77891-0",
+          "79990-8",
+          "79991-6",
+          "79992-4",
+          "79993-2",
+          "18051-3",
+          "29434-8",
+          "29435-5",
+          "59132-1",
+          "79936-1"
+        ]
+      },
+      "first": [
+        [
+          "signed",
+          "(?<!fractional area )change|difference|variation|variab|delay|dyssynchrony|z[- _]?score|(?<![a-z0-9])(ivmd|spwmd)(?![a-z0-9])|duration.* [-–−] .*duration|(?<![a-z0-9])ar[ _]*[-–−][ _]*a(?![a-z0-9])|(?<![a-z0-9])t?e[ _]*[-–−][ _]*e['’′]|pep.*[-–−].*pep"
+        ],
+        [
+          "positive",
+          "score"
+        ],
+        [
+          "present",
+          "blood pressure"
+        ]
+      ],
+      "units": {
+        "absent": [
+          "mmHg"
+        ],
+        "positive": [
+          "mL/s",
+          "mL/min"
+        ],
+        "signed": [
+          "m/s",
+          "cm/s",
+          "mm/s",
+          "cm/s²",
+          "cm/s2",
+          "m/s²",
+          "m/s2",
+          "1/s",
+          "/s",
+          "mmHg/s",
+          "mmHg/ms",
+          "deg"
+        ],
+        "present": [
+          "",
+          "ms",
+          "s",
+          "1/min",
+          "/min",
+          "bpm",
+          "{H.B.}/min",
+          "{beats}/min",
+          "{beat}/min",
+          "L/min",
+          "L/min/m²",
+          "mL",
+          "mL/m²",
+          "mL/m",
+          "mL/mmHg",
+          "cm²",
+          "m²",
+          "cm²/m²",
+          "cm²/m",
+          "g",
+          "g/m²",
+          "g/m",
+          "g/m2.7",
+          "kg",
+          "kg/m²",
+          "a",
+          "Hz"
+        ]
+      },
+      "names": [
+        [
+          "signed",
+          "strain|gls|glps|gcs|grs|g[lcr]sr|fwl?s|rv4cls|(?<![a-z])las[ _-]?(cd|ct|r)(?![a-z])"
+        ],
+        [
+          "change",
+          "thickening|collaps|distensib"
+        ],
+        [
+          "present",
+          "dimension|diameter|thickness|length|width|radius|circumference|fraction|shortening|(?<![a-z])ratio|(?<![a-z])index|(?<![a-z0-9])(lv|rv|la|ra)?ef(?![a-z0-9])|(?<![a-z0-9])(fac|fs|heart rate|hr)(?![a-z0-9])"
+        ],
+        [
+          "signed",
+          "(vti|tvi)(?![a-z])|velocity|integral|displacement|excursion|accelerat|decelerat|slope|stroke distance|(?<![a-z0-9])[tm]apse(?![a-z0-9])"
+        ],
+        [
+          "present",
+          "(?<![a-z])(axis|area|volume|mass|time|duration|interval)|(?<![a-z0-9])(lvid|rvid|laid|raid|ivs|lvpw|rvaw|lvot|rvot|lvedv|lvesv|lvsv|ivc)[sd]?i?(?![a-z0-9])"
+        ]
+      ],
+      "canBeZero": "regurg|effusion|pericardial (fluid|space)|defect|shunt|leak|fistula|residual|plaque|thromb|vegetation|separation|vena cava|(?<![a-z0-9])ivc(?![a-z0-9])|vena contracta|(?<![a-z0-9])(jet|pisa|epss|eroa?|rvol)(?![a-z0-9])|(?<![a-z0-9])(mr|ar|tr|pr)[ _]?(jet|vol|area|ero|rf|fraction)",
+      "alwaysPresent": [
+        "ms",
+        "s",
+        "1/min",
+        "/min",
+        "bpm",
+        "{H.B.}/min",
+        "{beats}/min",
+        "{beat}/min",
+        "kg",
+        "kg/m²",
+        "a",
+        "Hz"
+      ],
+      "onlyRegurgitant": [
+        "",
+        "L/min",
+        "L/min/m²"
+      ]
+    },
+    "before": {
+      "comment": "What was otherwise in version 2026-12-25.12 (PanEcho 1.3.3, EchoAlign 0.1.13): a report stored then is compared with what it gives. It looked at the name only, and at the number before it is rounded.",
+      "sign": {
+        "canBeNegative": "strain|\\b(gls|gcs|grs)\\b|velocity|velocities|\\b(vmax|vmin|vmean|vti)\\b|accelerat|decelerat|slope|\\bdp ?/ ?dt|displacement|excursion|change|difference|variation|delay|dyssynchrony|\\bangle|rotation|torsion|twist|untwist|z[- ]?score",
+        "neverZero": "dimension|diameter|thickness|length|\\barea|volume|\\bmass\\b|heart rate",
+        "canBeZero": "regurg|effusion|defect|shunt|leak|residual|plaque|thromb|vegetation|separation|vena cava|\\bivc\\b|inspir|change|difference|variation|\\bflow\\b"
+      },
+      "quantities": {
+        "ivc": {
+          "min": 0.1
+        }
+      }
     },
     "units": {
       "m/s": 15,
@@ -1007,6 +1288,13 @@
       "a": 130,
       "Hz": 10000,
       "J": 100
+    },
+    "earlierUnits": {
+      "comment": "Limits for the rows stored up to 0.1.12, which were shown in any unit. A measurement in a unit that is not in units is not read since 0.1.13.",
+      "mm": 1000,
+      "mm/s": 15000,
+      "m": 10,
+      "s": 20
     },
     "withoutUnit": {
       "names": "ratio|velocity to |\\be ?/ ?[ae]|\\bla ?/ ?ao\\b|\\bs ?/ ?d\\b|\\bqp ?[/:] ?qs\\b|relative wall thickness|score|(performance|tei|velocity|sphericity|eccentricity|pulsatility|resistive|resistance|dimensionless) index",
@@ -2593,7 +2881,7 @@
     ]
   },
   "aiHighlights": {
-    "comment": "AI results that are no finding and that a normal exam does not have. They never add a line to the conclusion. A highlighted row makes the conclusion say strings.abnormalNotRetained in place of 'no abnormality'. A normal measured value of the same concept adds the discordance note, as for a finding, in the section of the row. All rules add their text to the row (detail). Not used for reports of thresholds before 2026-12-25.4.",
+    "comment": "AI results that are no finding and that a normal exam does not have. They never add a line of their own to the conclusion. A highlighted row makes the conclusion say strings.abnormalNotRetained in place of 'no abnormality', and since 2026-12-25.13 also after its findings when no line represents the row. A normal measured value of the same concept adds the discordance note, as for a finding, in the section of the row. All rules add their text to the row (detail). Not used for reports of thresholds before 2026-12-25.4.",
     "rvPressureBand": {
       "comment": "min: the lowest band that PanEcho models/output_class_mapping.json (RVSP) calls at least moderate. PanEcho only: the EchoAlign pressures are in notAnEstimate. Compared as displayed. noNoteWith: the measured rule that, when positive, takes away the discordance note: the gradient of the tricuspid jet is without the right atrial pressure.",
       "min": 46,
@@ -2732,6 +3020,300 @@
       }
     }
   },
+  "conclusionGrades": {
+    "comment": "Which line of the conclusion represents a highlighted row of the AI (since 2026-12-25.13): one of the same abnormality, of the AI or measured, whose grade is not lower. Without one, or when the measured value of the same quantity is normal, the conclusion ends with strings.abnormalNotRetained. Grades: 1 abnormal or mild, 2 moderate, 3 severe; [2, 3] is \"moderate or severe\": as a row it is compared by the first, as a line by the last. abnormality: of an output or a measured rule, where it is not its concept (a high E/e' is not a diastolic dysfunction). measured: by rule, for each level. ai: by output, for its class; an output that is not there is 1, and one with a cut-off has the grade of its measured rule. numbers: of a highlighted number of PanEcho that is no finding, by its value as displayed (digits): 1, and one more for each cut that it reaches; one that is not there is 1. The cuts are the classes of numberTexts without their gaps. anotherAbove: beyond this value the number is another abnormality, which no line names. A mild or normal class whose text names moderate or severe too (alsoNamed) is 2 as a row; its own line is mild and represents, besides that row itself, mild rows only.",
+    "abnormality": {
+      "E/e' ratio": "fillingPressure",
+      "fillingPressure": "fillingPressure",
+      "Global longitudinal strain": "gls",
+      "RV systolic excursion velocity (RV S')": "rvSystolic",
+      "Right ventricular (RV) systolic pressure": "trGradient"
+    },
+    "measured": {
+      "lvSize": [
+        1,
+        2,
+        3
+      ],
+      "lvSizeVolume": [
+        1
+      ],
+      "lvh": [
+        1,
+        2,
+        3
+      ],
+      "lvef": [
+        1,
+        2,
+        3
+      ],
+      "gls": [
+        1
+      ],
+      "wma": [
+        1
+      ],
+      "fillingPressure": [
+        1
+      ],
+      "lvotObstruction": [
+        1,
+        2
+      ],
+      "rvTapse": [
+        1
+      ],
+      "rvSPrime": [
+        1
+      ],
+      "rvSize": [
+        1
+      ],
+      "laSize": [
+        1,
+        2,
+        3
+      ],
+      "raSize": [
+        1
+      ],
+      "ivc": [
+        1
+      ],
+      "aorticStenosis": [
+        1,
+        2,
+        3
+      ],
+      "aorticRegurgitationPht": [
+        3
+      ],
+      "mitralGradient": [
+        1,
+        3
+      ],
+      "trGradient": [
+        1,
+        2
+      ],
+      "pulmonicGradient": [
+        2,
+        3
+      ],
+      "aorticRoot": [
+        1,
+        2,
+        3
+      ],
+      "ascendingAorta": [
+        1,
+        2,
+        3
+      ]
+    },
+    "ai": {
+      "PanEcho": {
+        "LV size": {
+          "Moderately|Severely Increased": [
+            2,
+            3
+          ]
+        },
+        "Moderate or greater LV hypertrophy (increased wall thickness)": {
+          "Moderately|severely increased": [
+            2,
+            3
+          ]
+        },
+        "LV systolic function": {
+          "Moderately|Severely Decreased": [
+            2,
+            3
+          ]
+        },
+        "LV diastolic function": {
+          "Moderate|Severe": [
+            2,
+            3
+          ]
+        },
+        "RV size": {
+          "Moderately|Severely Increased": [
+            2,
+            3
+          ]
+        },
+        "Left atrial (LA) size": {
+          "Moderately|Severely Dilated": [
+            2,
+            3
+          ]
+        },
+        "Aortic valve stenosis": {
+          "Significant AS likely, severe possible": [
+            2,
+            3
+          ],
+          "Significant AS likely": [
+            2,
+            3
+          ]
+        },
+        "Aortic valve regurgitation": {
+          "Moderate|Severe": [
+            2,
+            3
+          ]
+        },
+        "Mitral valve regurgitation": {
+          "Moderate|Severe": [
+            2,
+            3
+          ]
+        },
+        "Tricuspid valve regurgitation": {
+          "Moderate|Severe": [
+            2,
+            3
+          ]
+        }
+      },
+      "EchoAlign": {
+        "lv_enlargement_grade": {
+          "moderate_enlargement": [
+            2,
+            2
+          ],
+          "severe_enlargement": [
+            3,
+            3
+          ]
+        },
+        "lvh_grade": {
+          "moderate": [
+            2,
+            2
+          ],
+          "severe": [
+            3,
+            3
+          ]
+        },
+        "lv_systolic_dysfunction_grade": {
+          "moderately_reduced": [
+            2,
+            2
+          ],
+          "severely_reduced": [
+            3,
+            3
+          ]
+        },
+        "lv_diastolic_dysfunction_grade": {
+          "grade_ii": [
+            2,
+            2
+          ],
+          "grade_iii": [
+            3,
+            3
+          ]
+        },
+        "la_enlargement_grade": {
+          "moderate": [
+            2,
+            2
+          ],
+          "severe": [
+            3,
+            3
+          ]
+        },
+        "aortic_stenosis_classification": {
+          "": [
+            2,
+            3
+          ]
+        },
+        "aortic_stenosis_grade": {
+          "moderate": [
+            2,
+            2
+          ],
+          "severe": [
+            3,
+            3
+          ]
+        },
+        "aortic_regurgitation_grade": {
+          "moderate": [
+            2,
+            2
+          ],
+          "severe": [
+            3,
+            3
+          ]
+        },
+        "mitral_regurgitation_grade": {
+          "moderate": [
+            2,
+            2
+          ],
+          "severe": [
+            3,
+            3
+          ]
+        },
+        "tricuspid_regurgitation_grade": {
+          "moderate": [
+            2,
+            2
+          ],
+          "severe": [
+            3,
+            3
+          ]
+        },
+        "pulmonary_hypertension_grade": {
+          "moderate": [
+            2,
+            2
+          ],
+          "severe": [
+            3,
+            3
+          ]
+        }
+      }
+    },
+    "numbers": {
+      "Right ventricular (RV) systolic pressure": {
+        "compare": "ge",
+        "digits": 1,
+        "cuts": {
+          "any": [
+            46,
+            61
+          ]
+        }
+      },
+      "Global longitudinal strain": {
+        "compare": "lt",
+        "digits": 1,
+        "cuts": {
+          "any": [
+            14,
+            10
+          ]
+        }
+      }
+    },
+    "anotherAbove": {
+      "Left ventricular (LV) ejection fraction": 72
+    }
+  },
   "earlierWording": {
     "comment": "Results stored up to this version of the file say noAbnormality (measured + AI) also when no measurement was read. They are drawn again with that wording and this version.",
     "version": "2026-12-22.1",
@@ -2859,6 +3441,10 @@
     "impossible": {
       "en": "impossible value left out: {values}",
       "fr": "valeur impossible écartée : {values}"
+    },
+    "uncertain": {
+      "en": "negative or zero value not verified: {values}",
+      "fr": "valeur négative ou nulle non vérifiée : {values}"
     },
     "valueColon": {
       "en": ": ",

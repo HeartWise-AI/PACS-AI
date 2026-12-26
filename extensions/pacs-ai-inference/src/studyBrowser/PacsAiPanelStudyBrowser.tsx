@@ -649,7 +649,6 @@ function PacsAiPanelStudyBrowser({
           <PacsOnlyStudyList
             studies={pacsStudies}
             retrievals={pacsRetrievals}
-            formatDate={rawDate => formatDate(rawDate) || rawDate}
             onRetrieve={studyInstanceUID => void retrievePacsStudy(studyInstanceUID)}
           />
         }

@@ -4,6 +4,7 @@ import {
   citationLabel,
   citationName,
   formatCitationDate,
+  listLines,
   safeExternalURL,
   toCitations,
 } from './citations';
@@ -136,5 +137,27 @@ describe('citation texts', () => {
     expect(formatCitationDate(at, 'not a locale')).toBe(formatCitationDate(at));
     expect(formatCitationDate('yesterday')).toBe('yesterday');
     expect(formatCitationDate(null)).toBe('');
+  });
+});
+
+describe('listLines', () => {
+  it('gives the text of each list line, without its bullet', () => {
+    expect(
+      listLines(
+        'Text\n- One: 1.0  \r\n  * Two\n> + Three\n4. Four\n5)\tFive\r- a\u2028b\n-\n- \n-no\n\n- Six'
+      )
+    ).toEqual(['One: 1.0', 'Two', 'Three', 'Four', 'Five', 'a\u2028b', 'Six']);
+  });
+
+  it.each([
+    ['a bullet and tabs', `-${'\t'.repeat(50_000)}`],
+    ['a bullet, tabs and a line separator', `-${'\t'.repeat(50_000)}\u2028x`],
+    ['tabs only', '\t'.repeat(50_000)],
+    ['empty lines', '\n'.repeat(50_000)],
+    ['digits', '1'.repeat(50_000)],
+  ])('reads a hostile text at once: %s', (_name, text) => {
+    const start = performance.now();
+    listLines(text);
+    expect(performance.now() - start).toBeLessThan(50);
   });
 });

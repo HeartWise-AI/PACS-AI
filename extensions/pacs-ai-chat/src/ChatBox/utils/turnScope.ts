@@ -89,3 +89,13 @@ export function within<T, U>(
     );
   });
 }
+
+/** The answer to a request that belongs to no turn; it fails when it takes too long. */
+export async function withinTime<T>(request: () => Promise<T>): Promise<T> {
+  const late = Symbol('late');
+  const answer = await within<T, typeof late>(request, late, new AbortController());
+  if (answer === late) {
+    throw new Error('Timed out');
+  }
+  return answer as T;
+}

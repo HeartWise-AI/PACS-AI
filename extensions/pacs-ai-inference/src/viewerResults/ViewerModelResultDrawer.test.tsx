@@ -191,6 +191,45 @@ describe('ViewerModelResultDrawer', () => {
     expect(byTestId(renderer!, 'test-store')).toHaveLength(0);
   });
 
+  test('Escape still closes it after a click on its text or on Try again', async () => {
+    const load = jest.fn().mockRejectedValue(new ViewerResultsRequestError('unavailable', 404));
+    const onClose = jest.fn();
+    const viewerResult = result();
+    const repo = repository(load);
+    await act(async () => {
+      renderer = rtlRender(
+        <ViewerModelResultDrawer
+          result={viewerResult}
+          repository={repo}
+          onClose={onClose}
+          onMinimize={jest.fn()}
+          onSelectView={onSelectView}
+        />
+      );
+    });
+    const drawer = oneByTestId(renderer!, 'viewer-model-result-drawer');
+    const escape = () => {
+      onClose.mockClear();
+      expect(drawer.contains(document.activeElement)).toBe(true);
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    };
+    // A browser focuses the nearest focusable ancestor of what is clicked.
+    (document.activeElement as HTMLElement).blur();
+    drawer.querySelector('h2')!.closest<HTMLElement>('[tabindex]')?.focus();
+    escape();
+    const retry = [...drawer.querySelectorAll('button')].find(button =>
+      /try again|retry/i.test(button.textContent ?? '')
+    )!;
+    retry.focus();
+    await act(async () => void fireEvent.click(retry));
+    escape();
+  });
+
+  // Intl may put a narrow no-break space in a time.
+  const inputText = () =>
+    byTestId(renderer!, 'viewer-model-result-input').pop()?.textContent?.replace(/\s/g, ' ');
+
   test('states the input series, study date and acquisition time first', async () => {
     const input: ResultInput = {
       source: 'views',
@@ -209,8 +248,8 @@ describe('ViewerModelResultDrawer', () => {
       acquiredTo: '2023-01-23 10:20',
     };
     await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], input);
-    expect(oneByTestId(renderer!, 'viewer-model-result-input').textContent).toBe(
-      'Selected by model: Series 5 – FL - CTO · Study 2023-01-23 · Acquired 2023-01-23 10:20'
+    expect(inputText()).toBe(
+      'Selected by model: Series 5 – FL - CTO · Study Jan 23, 2023 · Acquired Jan 23, 2023, 10:20 AM'
     );
   });
 
@@ -230,16 +269,41 @@ describe('ViewerModelResultDrawer', () => {
       acquiredTo: '2023-01-23 10:45',
     };
     await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], input);
-    expect(oneByTestId(renderer!, 'viewer-model-result-input').textContent).toBe(
-      'Eligible in viewer: All XA series (3) · Study 2023-01-23 · Acquired 10:02–10:45'
+    expect(inputText()).toBe(
+      'Eligible in viewer: All XA series (3) · Study Jan 23, 2023 · Acquired 10:02 AM–10:45 AM'
     );
     await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], {
       ...input,
       source: 'dispatched',
     });
-    expect(byTestId(renderer!, 'viewer-model-result-input').pop()?.textContent).toBe(
-      'Submitted for the run: 3 series: 2, 7, 9 · Study 2023-01-23 · Acquired 10:02–10:45'
+    expect(inputText()).toBe(
+      'Submitted for the run: 3 series: 2, 7, 9 · Study Jan 23, 2023 · Acquired 10:02 AM–10:45 AM'
     );
+    const { language } = i18n;
+    i18n.language = 'fr';
+    try {
+      await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], input);
+      expect(inputText()).toContain('Study 23 janv. 2023 · Acquired 10:02–10:45');
+      // Acquired on another day than the study date.
+      await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], {
+        ...input,
+        studyDate: '2023-01-22',
+      });
+      expect(inputText()).toContain('Study 22 janv. 2023 · Acquired 23 janv. 2023 10:02–10:45');
+    } finally {
+      i18n.language = language;
+    }
+  });
+
+  test('on a narrow screen the header wraps, and its buttons keep their width', async () => {
+    await render(result({ reportAvailable: false }), repository(jest.fn()));
+    const title = renderer!.container.querySelector('#viewer-model-result-title')!;
+    const close = oneByTestId(renderer!, 'viewer-model-result-close');
+    const hide = oneByTestId(renderer!, 'viewer-model-result-minimize');
+    expect(hide.parentElement).toBe(close.parentElement);
+    expect(close.parentElement!.classList).toContain('shrink-0');
+    expect(title.closest('header')!.classList).toContain('flex-wrap');
+    expect(title.parentElement!.classList).toContain('basis-48');
   });
 
   test('omits the input line when the viewer cannot describe the input', async () => {

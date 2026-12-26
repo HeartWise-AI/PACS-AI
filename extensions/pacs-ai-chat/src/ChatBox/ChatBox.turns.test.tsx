@@ -1419,14 +1419,33 @@ describe('ends that are said as they are', () => {
     expect(buttons(EN.FeedbackThumbsUp)).toHaveLength(1);
   });
 
-  it('says that a turn was stopped elsewhere although the chat cannot be read', async () => {
+  it('does not say that the user stopped a turn when the chat cannot be read', async () => {
     await openChat();
     await ask('Invented question');
     repository.GetChatThreadHistory.mockRejectedValue({ status: 502 });
     act(() => FakeWebSocket.last.accept());
     await server(turnOf(0)).emit(cut);
-    expect(page()).toContain(EN.AnswerStopped);
+    await pass(10_000);
+    expect(page()).not.toContain(EN.AnswerStopped);
+    expect(page()).toContain(EN.AnswerNotReceived);
+    expect(button(EN.RetryQuestion)).toBeTruthy();
     expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('reads the chat again to know whether the server restarted', async () => {
+    await openChat();
+    await ask('Invented question');
+    const id = turnOf(0);
+    stored['thread-1'] = [
+      ...FIRST,
+      [`q-${id}`, 'user', 'Invented question'],
+      [`a-${id}`, 'assistant', 'Answer stopped by the user.', { turn_status: 'cancelled' }],
+    ];
+    repository.GetChatThreadHistory.mockRejectedValueOnce({ status: 502 });
+    act(() => FakeWebSocket.last.accept());
+    await server(id).emit({ ...cut, message_id: `a-${id}`, user_message_id: `q-${id}` });
+    await pass(1000);
+    expect(times(EN.AnswerStopped)).toBe(1);
   });
 
   it('opens the card again when its reply was cut elsewhere, and takes a reply', async () => {
@@ -1477,7 +1496,7 @@ describe('ends that are said as they are', () => {
       [`q-${id}`, 'user', 'Invented question'],
       [`a-${id}`, 'assistant', 'Invented answer'],
     ];
-    document.body.innerHTML = '';
+    cleanup();
     await openChat();
     turnIs('done');
     act(() => FakeWebSocket.last.accept());
@@ -1724,6 +1743,30 @@ describe('what an answer was made with', () => {
     expect(summary()).toContain('Used 1 tool');
   });
 
+  it('does not take the steps of another turn when no step has a time', async () => {
+    const untimed = (active: boolean, statuses: string[]) => {
+      const response = activity(active, statuses);
+      response.data.steps.forEach((step: any) => delete step.started_at);
+      return response;
+    };
+    repository.GetChatProgress.mockResolvedValue(untimed(true, ['done']));
+    await openChat();
+    await ask('Invented question');
+    const id = turnOf(0);
+    await server(id).drop(4400);
+    await pass(3000);
+    stored['thread-1'] = [
+      ...FIRST,
+      [`q-${id}`, 'user', 'Invented question'],
+      [`a-${id}`, 'assistant', 'Invented answer'],
+    ];
+    repository.GetChatProgress.mockResolvedValue(untimed(false, ['done', 'done', 'done']));
+    turnIs('done');
+    await pass(3000);
+    expect(times('Invented answer')).toBe(1);
+    expect(summary()).toContain('Used 1 tool');
+  });
+
   it('shows no steps when it does not know how they ended', async () => {
     await polled('running');
     repository.GetChatProgress.mockRejectedValue({ status: 502 });
@@ -1850,6 +1893,174 @@ describe('a question asked in another tab', () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  it('waits for an answer that is stored a little after its turn ended', async () => {
+    await openChat();
+    running(true);
+    await comeBack();
+    stored['thread-1'] = [...FIRST, asked[0]];
+    running(false);
+    await pass(3000);
+    stored['thread-1'] = [...FIRST, ...asked];
+    await pass(5000);
+    inOrder('Question of the other tab', 'Answer of the other tab');
+    expect(times('Answer of the other tab')).toBe(1);
+    await pass(60_000);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('offers to ask again when no answer was ever stored', async () => {
+    await openChat();
+    running(true);
+    await comeBack();
+    stored['thread-1'] = [...FIRST, asked[0]];
+    running(false);
+    await pass(3000);
+    await pass(60_000);
+    inOrder('Question of the other tab', EN.AnswerNotReceived);
+    expect(button(EN.RetryQuestion)).toBeTruthy();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('goes on looking after looks that failed', async () => {
+    await openChat();
+    running(true);
+    await comeBack();
+    repository.GetChatProgress.mockRejectedValue({ status: 502 });
+    await pass(9000);
+    expect(page()).toContain(EN.OtherQuestionRunning);
+    stored['thread-1'] = [...FIRST, ...asked];
+    running(false);
+    await pass(3000);
+    expect(page()).not.toContain(EN.OtherQuestionRunning);
+    expect(page()).toContain('Answer of the other tab');
+  });
+
+  it.each([
+    ['runs for ever', () => running(true)],
+    ['can no longer be read', () => repository.GetChatProgress.mockRejectedValue({ status: 502 })],
+  ])('is not looked for without end when its turn %s', async (_, then) => {
+    await openChat();
+    running(true);
+    await comeBack();
+    then();
+    await pass(10 * 60_000);
+    const before = looks();
+    await pass(10 * 60_000);
+    expect(looks()).toBe(before);
+    expect(page()).not.toContain(EN.OtherQuestionRunning);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('keeps a question that was not sent although it was asked before', async () => {
+    await openChat();
+    repository.StartChatTurn.mockRejectedValueOnce({ status: 429 });
+    await ask('Earlier question');
+    running(true);
+    await comeBack();
+    stored['thread-1'] = [...FIRST, ...asked];
+    running(false);
+    await pass(3000);
+    inOrder('Answer of the other tab', EN.ChatErrorTooMany);
+    expect(times('Earlier question')).toBe(2);
+    expect(button(EN.RetryQuestion)).toBeTruthy();
+  });
+
+  // The stored chat of the first conversation arrives when the user has just moved on: in the
+  // same task, before React has drawn anything.
+  const late = async () => {
+    await openChat();
+    running(true);
+    await comeBack();
+    stored['thread-1'] = [...FIRST, ...asked];
+    const read = repository.GetChatThreadHistory.getMockImplementation()!;
+    let answer: () => void = () => undefined;
+    repository.GetChatThreadHistory.mockImplementationOnce(
+      request => new Promise(resolve => (answer = () => resolve(read(request))))
+    );
+    running(false);
+    await pass(3000);
+    running(false);
+    return () => answer();
+  };
+
+  it('does not replace another conversation that was just opened', async () => {
+    const arrives = await late();
+    await press(EN.HistoryButton);
+    const read = repository.GetChatThreadHistory.getMockImplementation()!;
+    let open: () => void = () => undefined;
+    repository.GetChatThreadHistory.mockImplementationOnce(
+      request => new Promise(resolve => (open = () => resolve(read(request))))
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByText('Second chat'));
+    });
+    await act(async () => {
+      open();
+      for (let i = 0; i < 20; i++) {
+        await Promise.resolve();
+      }
+      arrives();
+      for (let i = 0; i < 20; i++) {
+        await Promise.resolve();
+      }
+    });
+    await pass(5000);
+    expect(page()).toContain('Other chat');
+    expect(page()).not.toContain('Answer of the other tab');
+  });
+
+  it('does not come into a new chat', async () => {
+    const arrives = await late();
+    await act(async () => {
+      fireEvent.click(button(EN.NewChat));
+      arrives();
+      for (let i = 0; i < 20; i++) {
+        await Promise.resolve();
+      }
+    });
+    await pass(5000);
+    expect(page()).not.toContain('Earlier');
+    await ask('Invented question');
+    expect(posts()[0].threadId).toBe('new');
+  });
+
+  it('does not take away the question that was just sent', async () => {
+    const arrives = await late();
+    fireEvent.change(input(), { target: { value: 'Invented question' } });
+    await act(async () => {
+      fireEvent.keyDown(input(), { key: 'Enter' });
+      arrives();
+      for (let i = 0; i < 20; i++) {
+        await Promise.resolve();
+      }
+    });
+    await pass();
+    expect(page()).toContain('Invented question');
+    act(() => FakeWebSocket.last.accept());
+    const id = turnOf(0);
+    stored['thread-1'].push(
+      [`q-${id}`, 'user', 'Invented question'],
+      [`a-${id}`, 'assistant', 'Invented answer']
+    );
+    await server(id).done(1, 'Invented answer');
+    await pass();
+    inOrder('Answer of the other tab', 'Invented question', 'Invented answer');
+    expect(times('Invented answer')).toBe(1);
+  });
+
+  it('is shown after all when the other conversation could not be opened', async () => {
+    const arrives = await late();
+    await press(EN.HistoryButton);
+    repository.GetChatThreadHistory.mockRejectedValueOnce({ status: 502 });
+    await act(async () => {
+      fireEvent.click(screen.getByText('Second chat'));
+    });
+    arrives();
+    await pass(5000);
+    expect(page()).toContain('Answer of the other tab');
+    logged.forEach(spy => spy.mockClear()); // "Could not open the earlier chat."
+  });
+
   it('is not looked for while this tab asks, nor in a hidden tab', async () => {
     await openChat();
     running(true);
@@ -1896,6 +2107,32 @@ describe('a stopped answer in the stored chat', () => {
     expect(posts()).toHaveLength(1);
   });
 
+  const SUMMARY = '**Summary — LVEF 60%**\nInvented finding.\n\n**Details**\nInvented detail.';
+  const card = (value: object) =>
+    `Invented finding.\n\n\`\`\`cardio-card\n${JSON.stringify(value)}\n\`\`\``;
+  it.each([
+    ['a summary', SUMMARY],
+    ['a recommendation', card({ type: 'management', summary: ['Invented finding'] })],
+    [
+      'a dictation',
+      card({ type: 'dictation', title: 'T', sections: [{ label: 'L', body: 'Invented finding' }] }),
+    ],
+    ['a question', CARD[2]],
+  ])('is not shown as an answer when it holds %s', async (_, text) => {
+    stored['thread-1'] = [
+      ...FIRST,
+      ['q1', 'user', 'Asked'],
+      ['a1', 'assistant', text, { turn_status: 'cancelled' }],
+    ];
+    await openChat();
+    expect(times(EN.AnswerStopped)).toBe(1);
+    expect(page()).not.toMatch(/Invented|LVEF|Why\?/);
+    expect(document.querySelector('[data-cy="chat-question-card"]')).toBeNull();
+    expect(buttons(EN.FeedbackThumbsUp)).toHaveLength(1); // the earlier answer
+    await ask('Next question');
+    expect(posts()).toHaveLength(1);
+  });
+
   it('says that the server restarted, without thumbs', async () => {
     stored['thread-1'] = [
       ...FIRST,
@@ -1907,10 +2144,10 @@ describe('a stopped answer in the stored chat', () => {
     expect(buttons(EN.FeedbackThumbsUp)).toHaveLength(1);
   });
 
-  it('is an answer when it only quotes the words', async () => {
+  it.each(['success', null])('is an answer when it only quotes the words (%s)', async status => {
     stored['thread-1'] = [
       FIRST[0],
-      ['a1', 'assistant', `The chat said: ${USER_FR}`, { turn_status: 'success' }],
+      ['a1', 'assistant', `The chat said: ${USER_FR}`, { turn_status: status }],
     ];
     await openChat();
     expect(page()).toContain(USER_FR);
@@ -1955,6 +2192,108 @@ describe('a stopped answer in the stored chat', () => {
     expect(page()).not.toContain(EN.AnswerNotReceived);
     expect(document.querySelector('[data-cy="chat-announcement"]')?.textContent).toBe(
       EN.AnswerStopped
+    );
+  });
+});
+
+describe('a failed answer in the stored chat', () => {
+  const failed = (text: string, turn_status: string | null): Stored[] => [
+    ['q1', 'user', 'Invented question'],
+    ['a1', 'assistant', text, { turn_status }],
+  ];
+  it.each([
+    ['timeout', 'Took too long.', 'Took too long.'],
+    ['error', 'Server error.', 'Server error.'],
+    ['timeout', '', EN.ChatErrorService],
+    ['error', '  ', EN.ChatErrorService],
+    ['success', '  ', EN.ChatErrorService],
+    [null, '', EN.ChatErrorService],
+  ])('can be asked again (%s, "%s")', async (status, text, shown) => {
+    stored['thread-1'] = [...FIRST, ...failed(text, status)];
+    await openChat();
+    expect(times(shown)).toBe(1);
+    await press(EN.RetryQuestion);
+    expect(posts()[0].message).toBe('Invented question');
+  });
+
+  it('is said in the language of the viewer', async () => {
+    setTestLocale('fr');
+    stored['thread-1'] = [...FIRST, ...failed('', 'timeout')];
+    await openChat();
+    expect(page()).toContain(chatBoxLocales.fr.ChatErrorService);
+  });
+
+  it('is not offered again once the chat went on', async () => {
+    stored['thread-1'] = [
+      ...FIRST,
+      ...failed('Server error.', 'error'),
+      ['q2', 'user', 'Asked again'],
+      ['a2', 'assistant', 'Said'],
+    ];
+    await openChat();
+    expect(page()).toContain('Server error.');
+    expect(button(EN.RetryQuestion)).toBeNull();
+  });
+
+  it('leaves its question card open', async () => {
+    stored['thread-1'] = [
+      FIRST[0],
+      CARD,
+      ['q1', 'user', 'Skipped'],
+      ['a1', 'assistant', 'Server error.', { turn_status: 'error' }],
+    ];
+    await openChat();
+    await press(EN.QuestionSkip);
+    expect(posts()).toHaveLength(1);
+  });
+
+  it.each([
+    ['error', 'Server error.', 'Server error.'],
+    ['timeout', '', EN.ChatErrorService],
+    ['success', '', EN.ChatErrorService],
+  ])('is one too when its turn was followed here (%s, "%s")', async (status, text, shown) => {
+    await openChat();
+    await ask('Invented question');
+    const id = turnOf(0);
+    stored['thread-1'] = [
+      ...FIRST,
+      [`q-${id}`, 'user', 'Invented question'],
+      [`a-${id}`, 'assistant', text, { turn_status: status }],
+    ];
+    turnIs('done');
+    await server(id).drop(1000);
+    await pass(10_000);
+    expect(times(shown)).toBe(1);
+    expect(page()).not.toContain('No response content');
+    await press(EN.RetryQuestion);
+    expect(turnOf(1)).not.toBe(id);
+  });
+
+  it('is said once, and not as an answer, when it is found after a reload', async () => {
+    await openChat();
+    await ask('Invented question');
+    const id = turnOf(0);
+    cleanup();
+    window.sessionStorage.setItem('pacsAiChat.turn.thread-1', JSON.stringify({ turnId: id }));
+    await openChat();
+    stored['thread-1'] = [
+      ...FIRST,
+      [`q-${id}`, 'user', 'Invented question'],
+      [`a-${id}`, 'assistant', '', { turn_status: 'timeout' }],
+    ];
+    act(() => FakeWebSocket.last.accept());
+    await server(id).emit({
+      type: 'done',
+      seq: 1,
+      stored: true,
+      user_message_id: `q-${id}`,
+      message_id: `a-${id}`,
+    });
+    await pass(20_000);
+    expect(times(EN.ChatErrorService)).toBe(1);
+    expect(button(EN.RetryQuestion)).toBeTruthy();
+    expect(document.querySelector('[data-cy="chat-announcement"]')?.textContent).toBe(
+      EN.ChatErrorService
     );
   });
 });

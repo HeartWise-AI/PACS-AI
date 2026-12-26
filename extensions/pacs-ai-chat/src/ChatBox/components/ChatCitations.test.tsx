@@ -114,6 +114,11 @@ describe('a line of a run without a marker', () => {
     expect(time).not.toMatch(/[AP]M/);
   });
 
+  it.each(['en_US', 'not a locale'])('shows a message although "%s" is not a language', locale => {
+    setTestLocale(locale);
+    expect(renderMessage('Text').container.textContent).toMatch(/^Text.*\d\d/);
+  });
+
   it('keeps the number of the run', () => {
     const { container } = renderMessage('- DeepCORO-SYNTAX 6.2.0, run 1 of 3: 29.3.', [SYNTAX]);
     expect(items(container)).toEqual([
@@ -306,6 +311,80 @@ describe('one citation per model that read something', () => {
     expect(chips(container).map(chip => chip.textContent)).toEqual(['1']);
   });
 
+  it.each([
+    [
+      'a study that measured nothing beside the one that is cited',
+      [
+        '## Echocardiogram (study 1 of 2)',
+        '- PanEcho 1.3.2: Value 0 0.',
+        '',
+        '## Echocardiogram (study 2 of 2)',
+        '- PanEcho 1.3.2: nothing measured.',
+      ],
+    ],
+    [
+      'two runs of which one is cited',
+      ['- PanEcho 1.3.2, run 1 of 3: Value 0 0.', '- PanEcho 1.3.2, run 2 of 3: nothing measured.'],
+    ],
+    [
+      'the same in separate cards',
+      [
+        '**Summary — invented**',
+        '- PanEcho 1.3.2: Value 0 0.',
+        '',
+        '**Second study**',
+        '- PanEcho 1.3.2: nothing measured.',
+      ],
+    ],
+  ])('gives no line a time it may not have: %s', (_, text) => {
+    const { container } = show(text, [{ ...PANECHO, index: 1 }]);
+    expect(chips(container)).toHaveLength(0);
+    expect(container.textContent).not.toContain('Completed');
+  });
+
+  it('knows the line of the default run in another card', () => {
+    const { container } = show(
+      [
+        '**Summary — invented**',
+        '- PanEcho 1.3.2: Value 0 0.',
+        '',
+        '**Other runs**',
+        '- PanEcho 1.3.2, run 1 of 2: nothing measured.',
+      ],
+      [{ ...PANECHO, index: 1 }]
+    );
+    expect(container.querySelector('[data-cy="chat-summary-card"]')).not.toBeNull();
+    expect(lines(container)).toEqual([
+      'PanEcho 1.3.2 (Completed 2026-12-25 20:00)1: Value 0 0.',
+      'PanEcho 1.3.2, run 1 of 2: nothing measured.',
+    ]);
+  });
+
+  it.each([
+    ['en-US', 'run 2 of 3', 'run 1 of 3', 'Completed'],
+    ['fr', 'exécution 2 sur 3', 'exécution 1 sur 3', 'Terminé'],
+  ])('uses the number of the run when the source has it (%s)', (locale, own, other, completed) => {
+    setTestLocale(locale);
+    const numbered = [{ ...PANECHO, index: 1, runNumber: 2, runOf: 3 }];
+    const { container } = show([`- PanEcho 1.3.2, ${own}: Value 0 0.`], numbered);
+    expect(chips(container)).toHaveLength(1);
+    expect(container.textContent).toContain(completed);
+    const wrong = show([`- PanEcho 1.3.2, ${other}: x.`, '- PanEcho 1.3.2: x.'], numbered);
+    expect(chips(wrong.container)).toHaveLength(0);
+  });
+
+  it.each(['[1, 2]', '[1-2]', '[2][1]'])('does not repeat a source of the group %s', group => {
+    const { container } = show(
+      [`- PanEcho 1.3.2: Value 0 0 ${group}.`],
+      [
+        { ...PANECHO, index: 1 },
+        { ...ECHOALIGN, index: 2 },
+      ]
+    );
+    expect(chips(container).map(chip => chip.textContent)).toEqual(['1', '2']);
+    expect(container.textContent).not.toContain('Completed');
+  });
+
   it('adds nothing for the single grouped citation of an answer stored before', () => {
     const { container } = show(
       ['- DeepCORO-JEPA 2.2.12:', '- DeepCORO-SYNTAX 6.2.0:'],
@@ -321,6 +400,48 @@ describe('one citation per model that read something', () => {
     fireEvent.click(chips(container)[0]);
     expect(popover()?.textContent).toContain(summary);
     expect(popover()?.textContent).not.toContain('Terminé');
+  });
+});
+
+describe('the address of a source', () => {
+  const UNSAFE = [
+    'javascript:alert(1)',
+    ' java\nscript:alert(1)',
+    'data:text/html,x',
+    'vbscript:x',
+    'file:///etc/x',
+    'mailto:a@example.org',
+  ];
+  const web = (url: string) => ({ index: 1, kind: 'web_source', title: 'Invented guide', url });
+  const cardOf = `Text [1].\n\n\`\`\`cardio-card\n${JSON.stringify({
+    type: 'management',
+    summary: ['Invented [1]'],
+  })}\n\`\`\``;
+
+  it.each(UNSAFE)('is plain text in every place when it is %j', url => {
+    const { container } = renderMessage(cardOf, toCitations([web(url)]));
+    const sources = container.querySelector('[data-cy="chat-clinical-sources"]');
+    expect(sources?.textContent).toContain('Invented guide');
+    fireEvent.click(chips(container)[0]);
+    expect(document.querySelectorAll('a')).toHaveLength(0);
+  });
+
+  it.each(UNSAFE)('is plain text in a Markdown link when it is %j', url => {
+    const { container } = renderMessage(`See [Invented guide](<${url.trim()}>).`);
+    expect(container.querySelector('a')).toBeNull();
+    expect(container.textContent).toContain('Invented guide');
+  });
+
+  it('is a link on the web and in the viewer', () => {
+    const { container } = renderMessage(cardOf, toCitations([web('https://example.org/g')]));
+    expect(
+      container.querySelector('[data-cy="chat-clinical-sources"] a')?.getAttribute('href')
+    ).toBe('https://example.org/g');
+    const { container: text } = renderMessage('[a](http://example.org/g) [b](/viewer?x=1)');
+    expect([...text.querySelectorAll('a')].map(link => link.getAttribute('href'))).toEqual([
+      'http://example.org/g',
+      '/viewer?x=1',
+    ]);
   });
 });
 

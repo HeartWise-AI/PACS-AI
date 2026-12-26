@@ -28,7 +28,10 @@ describe('MessageBubble Markdown rendering', () => {
     const table = container.querySelector('table');
     expect(table).not.toBeNull();
     expect(table?.parentElement?.classList.contains('markdown-table-wrapper')).toBe(true);
+    // The arrow keys scroll it: focusable, and named for a screen reader.
     expect(table?.parentElement?.getAttribute('tabindex')).toBe('0');
+    expect(table?.parentElement?.getAttribute('role')).toBe('region');
+    expect(table?.parentElement?.getAttribute('aria-label')).toBe('TableScrolls');
     expect(table?.querySelectorAll('th')).toHaveLength(6);
     expect(table?.querySelectorAll('td')).toHaveLength(6);
     expect(table?.textContent).toContain('Left Main Branch');

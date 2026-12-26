@@ -34,6 +34,7 @@ export function toCitations(value: unknown): ChatCitation[] | undefined {
         kind: 'model_result',
         modelName,
         modelVersion: optionalText(raw.modelVersion),
+        ...(typeof raw.runNumber === 'number' ? { runNumber: raw.runNumber } : {}),
         completedAt: optionalText(raw.completedAt),
         studyInstanceUID: optionalText(raw.studyInstanceUID),
         studyServiceJobId: optionalText(raw.studyServiceJobId),
@@ -68,6 +69,19 @@ export function safeExternalURL(url: string | null | undefined): string | null {
     const parsed = new URL(url);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : null;
   } catch (error: unknown) {
+    return null;
+  }
+}
+
+/** The address of a link in an answer when it is a web page or a page of the viewer, else null. */
+export function safeLink(href: string | null | undefined): string | null {
+  if (!href?.trim()) {
+    return null;
+  }
+  try {
+    const { protocol } = new URL(href, window.location.origin);
+    return protocol === 'https:' || protocol === 'http:' ? href : null;
+  } catch (_notAnAddress) {
     return null;
   }
 }
@@ -283,28 +297,60 @@ const readOf = ({
 }: ChatModelResultCitation) =>
   outputId || JSON.stringify([studyInstanceUID, studyServiceJobId, completedAt]);
 
+// ", run 1 of 3" / ", exécution 1 sur 3" after the name: a run that is not the default one.
+const RUN_NUMBER = /^\s*,\s*(?:run|exécution)\s+(\d+)\s/;
+
+/** Whether a line can be that of a run: it names its model and version, and no other run of it. */
+function canName(line: string, run: ChatModelResultCitation): boolean {
+  const rest = afterName(line, runName(run));
+  return rest !== null && (!run.runNumber || Number(RUN_NUMBER.exec(rest)?.[1]) === run.runNumber);
+}
+
+/** The text of each list line of an answer, without its bullet; an empty item names no run. */
+export const listLines = (markdown: string): string[] =>
+  markdown.split(/\r\n|\r|\n/).flatMap(line => {
+    const bullet = /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+/.exec(line)?.[0];
+    const text = bullet ? line.slice(bullet.length).trimEnd() : '';
+    return text ? [text] : [];
+  });
+
 /**
- * The one run a line of an answer names: "DeepCORO-SYNTAX 6.2.0: …". A line has no id of its read,
- * so null when it can be several: the run named is then not known, whether they have a time or not.
+ * The one run a line of an answer names: "DeepCORO-SYNTAX 6.2.0: …". A line has no id of its read
+ * and a read that measured nothing may have no source, so null when the line can be that of several
+ * runs, or the run that of several lines: the time of another run or study is never shown.
  */
 function runNamed(line: string, lines: string[], runs: ChatModelResultCitation[]) {
-  const named = runs.filter(run => afterName(line, runName(run)) !== null);
+  const named = runs.filter(run => canName(line, run));
   if (new Set(named.map(readOf)).size !== 1 || !named[0].completedAt) {
     return null;
   }
   const name = runName(named[0]);
   // ", run 1 of 3" beside the line of the default run: the one source is that of the default run.
   const isDefault = (text: string) => !!afterName(text, name)?.trimStart().startsWith(':');
-  return isDefault(line) || !lines.some(isDefault) ? { citation: named[0], name } : null;
+  const same = lines.filter(text => canName(text, named[0]));
+  const defaults = named[0].runNumber ? [] : same.filter(isDefault);
+  const candidates = defaults.length ? defaults : same;
+  return candidates.length === 1 && candidates[0] === line ? { citation: named[0], name } : null;
 }
 
 /**
  * remark plugin: the chat backend writes a stored result as a list line that begins with the
  * model and its version, without a "[n]" marker. Such a line gets the source of the answer it
- * names, with the time the run was completed.
+ * names, with the time the run was completed. `lines`: the list lines of the whole answer
+ * (listLines), of which the document may be only a part.
  */
-export function remarkRunSources(options?: { citations?: ChatCitation[] } | null) {
-  const runs = (options?.citations ?? []).filter(
+export function remarkRunSources(
+  options?: { citations?: ChatCitation[]; lines?: string[] } | null
+) {
+  const citations = options?.citations ?? [];
+  const indexes = new Set(citations.map(({ index }) => index));
+  const lines = options?.lines ?? [];
+  // A marker of the line, alone or in a group ("[1, 2]"), already gives the source.
+  const isCited = (text: string, index: number) =>
+    (text.match(GROUP) ?? []).some(
+      group => group.includes(`[${index}]`) || groupIndexes(group, indexes)?.includes(index)
+    );
+  const runs = citations.filter(
     (citation): citation is ChatModelResultCitation =>
       citation.kind === 'model_result' && !!citation.modelVersion
   );
@@ -321,10 +367,9 @@ export function remarkRunSources(options?: { citations?: ChatCitation[] } | null
     if (runs.length) {
       visit(tree as MarkdownNode);
     }
-    const lines = found.map(({ text }) => text);
     for (const { line, text } of found) {
       const run = runNamed(text, lines, runs);
-      if (run && !textOf(line).includes(`[${run.citation.index}]`)) {
+      if (run && !isCited(textOf(line), run.citation.index)) {
         const marker = markerNode(run.citation.index);
         Object.assign(marker.data?.hProperties as object, { [CITATION_RUN_ATTRIBUTE]: 'true' });
         line.children?.splice(0, 1, { type: 'text', value: run.name }, marker, {

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   CONCLUSION_NOTICES,
   ECHO_REPORT_CONFIG,
+  NOT_LISTED,
   MODEL_ECHOALIGN,
   formatNumber,
   incompleteLine,
@@ -105,6 +106,9 @@ function aiRowDetail(row: AiRow, lang: Lang): string | null {
   }
   return parts.length ? parts.join(' · ') : null;
 }
+
+// A label is never narrower than its longest word (no "min-w-0"), so a long value has to wrap.
+const ROW_VALUE_CLASS = 'max-w-[60%] min-w-0 break-words text-right tabular-nums';
 
 function MeasuredGrade({ grade }: { grade: NonNullable<ReportSection['measuredGrade']> }) {
   const { t } = useTranslation('StudyList');
@@ -300,10 +304,8 @@ function SectionView({ section, model }: { section: ReportSection; model: string
               className="flex min-w-0 justify-between gap-2"
               data-testid="echo-report-measured-row"
             >
-              <dt className="min-w-0 break-words text-xs text-[#c5cbc5]">
-                {measuredRowLabel(row, lang)}
-              </dt>
-              <dd className="shrink-0 font-bold tabular-nums text-white">
+              <dt className="text-xs text-[#c5cbc5]">{measuredRowLabel(row, lang)}</dt>
+              <dd className={`${ROW_VALUE_CLASS} font-bold text-white`}>
                 {measuredRowText(row, lang)}
               </dd>
             </div>
@@ -334,9 +336,9 @@ function SectionView({ section, model }: { section: ReportSection; model: string
                 data-testid="echo-report-ai-row"
                 data-flagged={row.flagged ? 'true' : 'false'}
               >
-                <dt className="min-w-0 break-words text-xs text-[#c5cbc5]">{row.label[lang]}</dt>
+                <dt className="text-xs text-[#c5cbc5]">{row.label[lang]}</dt>
                 <dd
-                  className={`${row.detail ? 'max-w-[65%]' : 'shrink-0'} text-right tabular-nums ${row.flagged ? 'font-bold text-orange-200' : 'font-semibold text-white'}`}
+                  className={`${ROW_VALUE_CLASS} ${row.flagged ? 'font-bold text-orange-200' : 'font-semibold text-white'}`}
                 >
                   {called === true
                     ? t('EchoReportCalled', { defaultValue: 'Flagged' })
@@ -465,6 +467,9 @@ export function EchoStructuredReportView({ report }: EchoStructuredReportViewPro
   const lang = useLang();
   const strings = ECHO_REPORT_CONFIG.strings;
   const groups = ECHO_REPORT_CONFIG.groups as Record<string, { en: string; fr: string }>;
+  // Not a finding: it says that a highlighted row has no line.
+  const pointer = report.conclusion.find(item => item.concept === NOT_LISTED);
+  const findings = report.conclusion.filter(item => item !== pointer);
   let valvesShown = false;
   return (
     <div
@@ -524,7 +529,7 @@ export function EchoStructuredReportView({ report }: EchoStructuredReportViewPro
             {report.noAbnormalityText[lang]}
           </p>
         )}
-        {(report.conclusion.length > 0 || report.sexFinding) && (
+        {(findings.length > 0 || report.sexFinding) && (
           <ul className="space-y-1 text-sm text-white">
             {report.sexFinding && (
               <li
@@ -534,7 +539,7 @@ export function EchoStructuredReportView({ report }: EchoStructuredReportViewPro
                 {findingText(report.sexFinding, lang)}
               </li>
             )}
-            {report.conclusion.map((item, index) => (
+            {findings.map((item, index) => (
               <li
                 key={`${item.concept}-${index}`}
                 data-testid="echo-report-conclusion-item"
@@ -547,6 +552,14 @@ export function EchoStructuredReportView({ report }: EchoStructuredReportViewPro
               </li>
             ))}
           </ul>
+        )}
+        {pointer && (
+          <p
+            className="mt-2 text-sm italic text-[#c5cbc5]"
+            data-testid="echo-report-conclusion-note"
+          >
+            {pointer.text[lang]}
+          </p>
         )}
         {incomplete && (
           <p

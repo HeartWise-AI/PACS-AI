@@ -7,8 +7,10 @@ import {
   CITATION_INDEX_ATTRIBUTE,
   CITATION_RUN_ATTRIBUTE,
   formatCitationDate,
+  listLines,
   remarkCitationMarkers,
   remarkRunSources,
+  safeLink,
 } from '../utils/citations';
 import { parseStructuredAnswer } from '../utils/structuredAnswer';
 import { splitClinicalCards, withoutCardBlocks } from '../utils/clinicalCards';
@@ -69,26 +71,45 @@ function RunCompleted({ at }: { at?: string | null }) {
   );
 }
 
-// Built once per set of citations: react-markdown mounts these as component
+/** The time of a message in the language of the viewer, or of the browser when that is not one. */
+function messageTime(at: Date, locale?: string): string {
+  const style = { hour: '2-digit', minute: '2-digit' } as const;
+  try {
+    return at.toLocaleTimeString(locale || [], style);
+  } catch (_notALanguage) {
+    return at.toLocaleTimeString([], style);
+  }
+}
+
+// Built once per set of citations and answer: react-markdown mounts these as component
 // types, so a new function on every render would remount the chips and close
 // an open citation popover.
-function useMarkdownRendering(citations: ChatCitation[]) {
+function useMarkdownRendering(citations: ChatCitation[], text: string) {
   return useMemo(() => {
     const byIndex = new Map(citations.map(citation => [citation.index, citation]));
     return {
       remarkPlugins: [
         remarkGfm,
-        [remarkRunSources, { citations }],
+        // The lines of the whole answer: each of its cards is a document of its own.
+        [remarkRunSources, { citations, lines: listLines(text) }],
         [remarkCitationMarkers, { indexes: Array.from(byIndex.keys()) }],
       ] as React.ComponentProps<typeof ReactMarkdown>['remarkPlugins'],
       components: {
-        a: ({ node: _node, ...props }) => (
-          <a
-            {...props}
-            target="_blank"
-            rel="noopener noreferrer"
-          />
-        ),
+        a: ({ node: _node, href, children, ...props }) => {
+          const link = safeLink(href);
+          return link ? (
+            <a
+              {...props}
+              href={link}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {children}
+            </a>
+          ) : (
+            <span>{children}</span>
+          );
+        },
         img: ({ node: _node, alt }) => <span>{alt ? `[Image: ${alt}]` : '[Image omitted]'}</span>,
         table: ({ node: _node, ...props }) => <ScrollingTable {...props} />,
         // A "[n]" marker with a citation (see remarkCitationMarkers).
@@ -108,7 +129,7 @@ function useMarkdownRendering(citations: ChatCitation[]) {
         },
       } as React.ComponentProps<typeof ReactMarkdown>['components'],
     };
-  }, [citations]);
+  }, [citations, text]);
 }
 
 const ANSWER_LANGUAGE_SOURCE_KEYS: Record<string, string> = {
@@ -160,21 +181,21 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   const isUser = message.sender === 'user';
   const isAssistant = message.sender === 'assistant';
   const citations = (isAssistant && message.citations) || NO_CITATIONS;
-  const markdown = useMarkdownRendering(citations);
+  const markdown = useMarkdownRendering(citations, message.text || '');
+  // A stopped answer is only said to be stopped, whatever was written of it.
+  const isAnswer = isAssistant && !message.isThinking && !message.stopped;
   const clinical = useMemo(
-    () => (isAssistant && !message.isThinking ? splitClinicalCards(message.text) : null),
-    [isAssistant, message.isThinking, message.text]
+    () => (isAnswer ? splitClinicalCards(message.text) : null),
+    [isAnswer, message.text]
   );
   const structured = useMemo(
     () =>
-      isAssistant && !message.isThinking && !clinical
-        ? parseStructuredAnswer(withoutCardBlocks(message.text || ''))
-        : null,
-    [isAssistant, message.isThinking, message.text, clinical]
+      isAnswer && !clinical ? parseStructuredAnswer(withoutCardBlocks(message.text || '')) : null,
+    [isAnswer, message.text, clinical]
   );
   const question = useMemo(
-    () => (isAssistant && !message.isThinking ? readQuestionCard(message.text) : null),
-    [isAssistant, message.isThinking, message.text]
+    () => (isAnswer ? readQuestionCard(message.text) : null),
+    [isAnswer, message.text]
   );
   const wide = !!(structured || clinical || question);
 
@@ -256,7 +277,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               {/* The server's own reason (a restart) is kept. */}
               {message.stopped && !isInterrupted(message.text)
                 ? t('AnswerStopped')
-                : withoutCardBlocks(message.text || '').trim()}
+                : isAssistant && message.status === 'error' && !message.text
+                  ? t('ChatErrorService')
+                  : withoutCardBlocks(message.text || '').trim()}
             </ReactMarkdown>
           )}
         </div>
@@ -274,10 +297,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         )}
         <div className="mt-1 flex items-center justify-between">
           <span className="flex items-center gap-2 text-xs opacity-70">
-            {message.timestamp.toLocaleTimeString(i18n?.language || [], {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
+            {messageTime(message.timestamp, i18n?.language)}
             {isAssistant && message.responseLanguage && (
               <AnswerLanguageBadge
                 language={message.responseLanguage}

@@ -109,7 +109,8 @@ export function runTurn(options: RunTurnOptions): RunningTurn {
   let late = false;
   let noSocket = false;
   let blocked = 0; // sockets in a row without a single event
-  let failures = 0; // in a row, for the delay
+  let failures = 0; // looks in a row that failed, for the delay
+  let cuts = 0; // sockets cut since the last event of the turn, for the delay
   let unknownLooks = 0;
   let after = 0; // seq of the last event received
   let startedAt: string | undefined;
@@ -193,7 +194,7 @@ export function runTurn(options: RunTurnOptions): RunningTurn {
       lookNumber += 1;
       const delay =
         row.wait === 'backoff'
-          ? turnRetryDelay(failures++)
+          ? turnRetryDelay(before === 'socket' ? cuts++ : failures++)
           : row.wait === 'interval'
             ? TURN_POLL_MS
             : 0;
@@ -309,6 +310,7 @@ export function runTurn(options: RunTurnOptions): RunningTurn {
       return true; // it came before the cut
     }
     after = event.seq;
+    cuts = 0;
     if (event.type === 'accepted') {
       startedAt = event.at;
       accept(event.user_message_id);
@@ -372,7 +374,6 @@ export function runTurn(options: RunTurnOptions): RunningTurn {
       lost = false;
       if (receive(data)) {
         heard = true;
-        failures = 0;
       } else {
         lost = wasLost;
       }

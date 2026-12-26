@@ -106,7 +106,9 @@ export function lastQuestion(all: Message[]): { id: string; open: boolean } | nu
   // A report is made in this browser: its dot phrase replies to no question.
   const messages = all.filter(message => !message.reportId);
   for (let i = messages.length - 1; i >= 0; i--) {
-    const card = messages[i].sender === 'assistant' ? readQuestionCard(messages[i].text) : null;
+    const { sender, stopped, text: answer } = messages[i];
+    // The card of an answer that was stopped was never asked.
+    const card = sender === 'assistant' && !stopped ? readQuestionCard(answer) : null;
     if (card) {
       let open = true;
       messages.slice(i + 1).forEach((message, j, later) => {

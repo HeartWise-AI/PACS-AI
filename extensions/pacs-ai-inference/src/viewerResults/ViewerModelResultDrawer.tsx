@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { chatLanguageFor } from '@pacs-ai/extension-core/src/service/appLanguage';
+import { formatViewerDate, formatViewerDay } from '@pacs-ai/extension-core/src/utils/viewerDate';
 import { StoreFileButton } from '@pacs-ai/ui';
 import { useWriteToStudy } from '../writeToStudy/useWriteToStudy';
 import { decodeReportBytes, pdfBlob, HTML_REPORT_IFRAME_SANDBOX } from '../htmlReport';
@@ -19,7 +20,10 @@ import { loadReportWithRetry } from './reportRetry';
 import ViewerModelResultFeedback from './ViewerModelResultFeedback';
 import ViewerRunLabels from './ViewerRunLabels';
 import { useStoredJobResult } from './useStoredJobResult';
+import { MEASURED_FIRST_MODELS, STRUCTURED_REPORT_MODELS } from './useStudyMeasuredValues';
 import { EchoSrCompactSummary } from '../studyProcessing/modelResults/EchoSrResult';
+import { ECHO_PRIME_MODEL_NAME } from '../studyProcessing/modelResults/echoPrimeContract';
+import { isMeasuredUnread } from '../studyProcessing/modelResults/EchoPrimeResult';
 import { ECHO_ALIGN_MODEL_NAMES } from '../studyProcessing/modelResults/echoAlignContract';
 import {
   ECHO_SR_MODEL_NAME,
@@ -79,11 +83,6 @@ export interface ViewerModelResultDrawerProps {
   patientSex?: string | null;
 }
 
-// Echo AI models whose drawer uses the study's measured SR values.
-const MEASURED_FIRST_MODELS = new Set(['PanEcho', 'EchoPrime', ...ECHO_ALIGN_MODEL_NAMES]);
-// Structured echo report (sections by structure, measured values interleaved, conclusion):
-// the measured values go into the report instead of the block above it.
-const STRUCTURED_REPORT_MODELS = new Set(['PanEcho', ...ECHO_ALIGN_MODEL_NAMES]);
 // Shown with their structured template, even when the model can render an HTML report: the
 // template interleaves the measured SR values, which the model's HTML report cannot load.
 const STRUCTURED_FIRST_MODELS = new Set(['PanEcho', ...ECHO_ALIGN_MODEL_NAMES]);
@@ -229,6 +228,33 @@ export function ViewerModelResultDrawer({
   // that is known. Nor is the page of a version this viewer does not know.
   const isSyntax = result.modelName === DEEP_CORO_SYNTAX_MODEL_NAME;
   const checksSyntaxCall = isSyntax && canLoadReport(result);
+  const usesMeasured = MEASURED_FIRST_MODELS.has(result.modelName);
+  const showsMeasured =
+    usesMeasured && !!measuredResult && measuredResult.studyInstanceUID === result.studyInstanceUID;
+  // Without an SR result of the study: it has none only when the list of its results was read.
+  const awaitsList =
+    usesMeasured &&
+    !measuredResult &&
+    (measuredListStatus === 'loading' || measuredListStatus === 'idle');
+  const isListUnread = usesMeasured && !measuredResult && measuredListStatus !== 'ready';
+  const measuredJob = useStoredJobResult(repository, measuredResult, showsMeasured);
+  const measuredPayload =
+    measuredJob.status === 'ready' ? parseEchoSrResultPayload(measuredJob.result.result) : null;
+  // An echo report rests on the SR values of the study: it waits for them, and says when they
+  // could not be loaded or read.
+  const awaitsMeasured =
+    awaitsList ||
+    (showsMeasured &&
+      (measuredJob.status === 'loading' ||
+        (measuredJob.status === 'idle' && !!measuredResult?.studyServiceJobId)));
+  const reportMeasured =
+    measuredPayload ?? (showsMeasured || isListUnread ? ECHO_SR_NOT_READ : null);
+
+  // The model's own page of an EchoPrime result calls findings normal, whatever the measured values:
+  // it waits for them, and gives way to the result card when they were not read.
+  const checksMeasured = result.modelName === ECHO_PRIME_MODEL_NAME && canLoadReport(result);
+  const isPageWithheld = checksMeasured && !awaitsMeasured && isMeasuredUnread(reportMeasured);
+
   const reportFailed = loadedReport.status === 'none' || loadedReport.status === 'error';
   // A study-service job without an api-pacs run: its stored JSON comes from
   // the job-result endpoint, shown once the report is known to be unavailable.
@@ -239,7 +265,7 @@ export function ViewerModelResultDrawer({
   const jobResult = useStoredJobResult(
     repository,
     result,
-    isJobOnly && (reportFailed || needsInputRecord || checksSyntaxCall),
+    isJobOnly && (reportFailed || needsInputRecord || checksSyntaxCall || isPageWithheld),
     storedResultReload
   );
   const stored = hasExecution ? structuredState : jobResult;
@@ -258,40 +284,27 @@ export function ViewerModelResultDrawer({
     }
     return reportFailed ? loadedReport : { status: 'loading' };
   };
-  const report = checksSyntaxCall ? syntaxPage() : loadedReport;
+  const echoPage = (): ReportState => {
+    if (reportFailed) {
+      return loadedReport;
+    }
+    return { status: awaitsMeasured ? 'loading' : 'none' };
+  };
+  const report = checksSyntaxCall
+    ? syntaxPage()
+    : checksMeasured && (awaitsMeasured || isPageWithheld)
+      ? echoPage()
+      : loadedReport;
   // The page of a 6.2.x result that was read stays one click away, under the card.
   const showsModelPage = syntaxReading?.kind === 'scaled';
   const showStructured = report.status === 'none' || (report.status === 'error' && hasExecution);
   const loadsStructured = showStructured || needsInputRecord || checksSyntaxCall;
   const showsJobResult = isJobOnly && (report.status === 'none' || report.status === 'error');
   // A stored result that is empty ({} or []) has no details to show. The card of DeepCORO-SYNTAX
-  // says that it could not be read.
-  const hasDetails = (stored: unknown) => isSyntax || !isEmptyModelExecutionResult(stored);
+  // says that it could not be read, and an echo report that it is not assessed.
+  const hasDetails = (stored: unknown) =>
+    isSyntax || usesMeasured || !isEmptyModelExecutionResult(stored);
   const jobResultShown = jobResult.status === 'ready' && hasDetails(jobResult.result.result);
-  const showsMeasured =
-    MEASURED_FIRST_MODELS.has(result.modelName) &&
-    !!measuredResult &&
-    measuredResult.studyInstanceUID === result.studyInstanceUID;
-  // Without an SR result of the study: it has none only when the list of its results was read.
-  const isStructuredReport = STRUCTURED_REPORT_MODELS.has(result.modelName);
-  const awaitsList =
-    isStructuredReport &&
-    !measuredResult &&
-    (measuredListStatus === 'loading' || measuredListStatus === 'idle');
-  const isListUnread = isStructuredReport && !measuredResult && measuredListStatus !== 'ready';
-  const measuredJob = useStoredJobResult(repository, measuredResult, showsMeasured);
-  const measuredPayload =
-    measuredJob.status === 'ready' ? parseEchoSrResultPayload(measuredJob.result.result) : null;
-  // The structured report rests on the SR values of the study: it waits for them, and says when they
-  // could not be loaded or read.
-  const awaitsMeasured =
-    awaitsList ||
-    (showsMeasured &&
-      isStructuredReport &&
-      (measuredJob.status === 'loading' ||
-        (measuredJob.status === 'idle' && !!measuredResult?.studyServiceJobId)));
-  const reportMeasured =
-    measuredPayload ?? (showsMeasured || isListUnread ? ECHO_SR_NOT_READ : null);
 
   useEffect(() => {
     closeButtonRef.current?.focus();
@@ -346,7 +359,11 @@ export function ViewerModelResultDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repository, resultKey, reportAttempt, reportLanguage]);
 
-  const retryReport = () => setReportAttempt(attempt => attempt + 1);
+  const retryReport = () => {
+    // The button that was used leaves with the failure.
+    closeButtonRef.current?.focus();
+    setReportAttempt(attempt => attempt + 1);
+  };
 
   const { open: openStructured } = structured;
   const openedStructuredRef = useRef<string | null>(null);
@@ -661,7 +678,7 @@ export function ViewerModelResultDrawer({
           ? t('ViewerInputUsedUnavailable', { defaultValue: 'Series used could not be loaded' })
           : null;
 
-  // "Input: Series 5 – FL - CTO · Study 2023-01-23 · Acquired 2023-01-23 10:20"
+  // "Input: Series 5 – FL - CTO · Study Jan 23, 2023 · Acquired Jan 23, 2023, 10:20 AM"
   const inputText = (() => {
     // With a record, the series it says were sent; else what the viewer knows.
     const shown: ResultInput | null = usedInput
@@ -721,17 +738,22 @@ export function ViewerModelResultDrawer({
       });
     }
     const { acquiredFrom: from, acquiredTo: to, studyDate } = shown;
+    // "2023-01-23 10:20", as viewerResultsModel writes an acquisition time.
+    const moment = (at: string) => formatViewerDate(at.replace(' ', 'T')) || at;
+    const clock = (at: string) =>
+      formatViewerDate(at.replace(' ', 'T'), { timeStyle: 'short' }) || at.slice(11);
     const acquired = !from
       ? null
       : from === to || !to
-        ? from
+        ? moment(from)
         : from.slice(0, 10) === to.slice(0, 10)
-          ? `${from.slice(0, 10) === studyDate ? '' : `${from.slice(0, 10)} `}${from.slice(11)}–${to.slice(11)}`
-          : `${from} – ${to}`;
+          ? `${from.slice(0, 10) === studyDate ? '' : `${formatViewerDay(from.slice(0, 10))} `}${clock(from)}–${clock(to)}`
+          : `${moment(from)} – ${moment(to)}`;
+    const studyDay = formatViewerDay(studyDate);
     return [
       seriesText || null,
-      studyDate
-        ? t('ViewerResultInputStudyDate', { date: studyDate, defaultValue: `Study ${studyDate}` })
+      studyDay
+        ? t('ViewerResultInputStudyDate', { date: studyDay, defaultValue: `Study ${studyDay}` })
         : null,
       acquired
         ? t('ViewerResultInputAcquired', { time: acquired, defaultValue: `Acquired ${acquired}` })
@@ -756,7 +778,9 @@ export function ViewerModelResultDrawer({
       role="dialog"
       aria-modal="false"
       aria-labelledby="viewer-model-result-title"
-      className="border-white/15 fixed top-0 right-0 z-[9999] flex h-full w-full max-w-3xl flex-col border-l bg-[#151815] text-white shadow-2xl"
+      // A click on its text keeps the focus inside: Escape closes it.
+      tabIndex={-1}
+      className="border-white/15 fixed top-0 right-0 z-[9999] flex h-full w-full max-w-3xl flex-col border-l bg-[#151815] text-white shadow-2xl outline-none"
       onKeyDown={event => {
         if (event.key === 'Escape') {
           event.preventDefault();
@@ -765,8 +789,9 @@ export function ViewerModelResultDrawer({
       }}
       data-testid="viewer-model-result-drawer"
     >
-      <header className="flex items-start gap-4 border-b border-white/10 px-5 py-4">
-        <div className="min-w-0 grow">
+      {/* On a narrow screen the rating, and the buttons if they have to, go below the title. */}
+      <header className="flex flex-wrap items-start gap-x-4 gap-y-3 border-b border-white/10 px-5 py-4 sm:flex-nowrap">
+        <div className="min-w-0 grow basis-48">
           <h2
             id="viewer-model-result-title"
             className="text-lg font-bold"
@@ -853,23 +878,25 @@ export function ViewerModelResultDrawer({
           )}
         </div>
         <ViewerModelResultFeedback result={result} />
-        <button
-          type="button"
-          className="rounded-md border border-white/20 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10"
-          onClick={onMinimize}
-          data-testid="viewer-model-result-minimize"
-        >
-          {t('ViewerResultHide', { defaultValue: 'Hide' })}
-        </button>
-        <button
-          ref={closeButtonRef}
-          type="button"
-          className="rounded-md border border-white/20 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10"
-          onClick={onClose}
-          data-testid="viewer-model-result-close"
-        >
-          {t('ViewerResultClose', { defaultValue: 'Close' })}
-        </button>
+        <div className="ml-auto flex shrink-0 gap-2">
+          <button
+            type="button"
+            className="rounded-md border border-white/20 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10"
+            onClick={onMinimize}
+            data-testid="viewer-model-result-minimize"
+          >
+            {t('ViewerResultHide', { defaultValue: 'Hide' })}
+          </button>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="rounded-md border border-white/20 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10"
+            onClick={onClose}
+            data-testid="viewer-model-result-close"
+          >
+            {t('ViewerResultClose', { defaultValue: 'Close' })}
+          </button>
+        </div>
       </header>
 
       {runs.length > 1 && (
@@ -1245,7 +1272,10 @@ export function ViewerModelResultDrawer({
                   <button
                     type="button"
                     className="mt-3 rounded-md border border-current px-3 py-1 text-xs font-bold hover:bg-white/10"
-                    onClick={structured.retry}
+                    onClick={() => {
+                      closeButtonRef.current?.focus();
+                      structured.retry();
+                    }}
                   >
                     {t('ViewerResultRetry', { defaultValue: 'Try again' })}
                   </button>

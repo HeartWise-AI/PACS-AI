@@ -5,6 +5,7 @@ import {
   runStatusFromExecution,
   type ExecutionRunStatus,
 } from '@pacs-ai/extension-core/src/runStatus';
+import { knownErrorKey, skipReasonKey } from '@pacs-ai/extension-core/src/utils/runEndReason';
 import type {
   EndedViewerModelRun,
   PendingRunEnd,
@@ -258,15 +259,6 @@ export function isModelNotConfiguredReason(reason: string | null | undefined): b
   return !!reason && /is not configured/i.test(reason);
 }
 
-function reasonText(value: string | null | undefined): string | null {
-  const text = value?.trim();
-  if (!text) {
-    return null;
-  }
-  // Backend error messages can carry a whole response body.
-  return text.length > 240 ? `${text.slice(0, 239)}…` : text;
-}
-
 /**
  * The execution of the pending run's model. A run that was already active when
  * it was requested has no execution id: its model's name finds it, if unique.
@@ -306,10 +298,14 @@ export function findPendingRunEnd(
     case 'skipped':
       return {
         kind: 'skipped',
-        reason: reasonText(execution?.skipReasonMessage) ?? reasonText(execution?.skipReasonCode),
+        reason: skipReasonKey(execution?.skipReasonCode, execution?.modelName ?? pending.modelName),
       };
     case 'failed':
-      return { kind: 'failed', reason: reasonText(execution?.errorMessage) };
+      return {
+        kind: 'failed',
+        reason: knownErrorKey(execution?.errorMessage),
+        ...(isModelNotConfiguredReason(execution?.errorMessage) && { notConfigured: true }),
+      };
     case 'cancelled':
       return { kind: 'cancelled', reason: null };
     default:

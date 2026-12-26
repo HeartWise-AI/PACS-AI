@@ -44,7 +44,7 @@ function page(overrides: Partial<PredictionsPage> = {}): PredictionsPage {
           model({
             modelName: 'DeepRV-CLIP',
             state: 'failed',
-            errorMessage: 'Synthetic failure',
+            errorMessage: 'CUDA out of memory in /app/synthetic.py',
             completedAt: null,
           }),
         ],
@@ -281,10 +281,30 @@ describe('AI Predictions page', () => {
     const why = within(deepRV).getByRole('button', { name: 'Why' });
     expect(why.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(why);
-    expect(within(deepRV).getByText('Synthetic failure', { selector: 'p' })).toBeTruthy();
+    expect(within(deepRV).getByText('The model ran out of memory', { selector: 'p' })).toBeTruthy();
     fireEvent.click(within(deepRV).getByRole('button', { name: 'Run again' }));
     await waitFor(() => expect(dependencies.runModel).toHaveBeenCalledWith(STUDY, 'container-rv'));
     await screen.findByText('A new run was started.');
+  });
+
+  test('a long model name wraps in its column and is complete in the tooltip', async () => {
+    const modelName = 'DeepCoro_CLIP_generic';
+    setup({
+      repository: {
+        listPredictions: jest.fn(async () =>
+          page({ exams: [exam({ models: [model({ modelName })] })] })
+        ),
+        loadModelHistory: jest.fn(),
+        exportCSV: jest.fn(),
+      },
+    });
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' })
+    );
+    const name = screen.getByTitle(modelName);
+    expect(name.textContent).toBe(modelName);
+    expect(name.className).toContain('break-words');
+    expect(name.querySelectorAll('wbr')).toHaveLength(2);
   });
 
   test.each([
