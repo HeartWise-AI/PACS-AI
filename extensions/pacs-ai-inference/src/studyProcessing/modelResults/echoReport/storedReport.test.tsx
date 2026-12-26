@@ -660,7 +660,12 @@ describe('the sex of the patient, unknown to the drawer', () => {
         value: 5.5,
         unit: 'cm',
       },
-      { label: 'LVEDV index (computed from the SR volume and BSA)', value: 65, derived: true },
+      {
+        label: 'LVEDV index (computed from the SR volume and BSA)',
+        value: 65,
+        unit: 'mL/m²',
+        derived: true,
+      },
     ]) {
       const result = {
         ...stored[name],
@@ -1144,6 +1149,58 @@ describe('a stored report without a finding whose rows say something else', () =
       ...lines(finding)[0],
       'Incomplete report: the measured values of the study were not read',
     ]);
+  });
+
+  test('0.1.10 and earlier: a hidden graded value out of its range, whatever version the report gives', () => {
+    const finding = 'EchoAlign 0.1.10: AI finding, no measurement';
+    const LAVI = 'LAVI (computed from the SR volume and BSA)';
+    const computed = (label: string, value: unknown, unit = 'mL/m²') =>
+      ({ label, value, unit, derived: true }) as Json;
+    const said = (hidden: Json, version?: string) => {
+      const copy = JSON.parse(JSON.stringify(stored[finding]));
+      copy.structuredReport.thresholdsVersion = version;
+      copy.structuredReport.sections[0].measured = [hidden];
+      return lines(finding, null, copy)[0];
+    };
+    for (const version of ['2026-12-22.1', '2026-12-25.12', '2026-12-25.13', undefined]) {
+      for (const hidden of [
+        row(LV, LVEF, 150, '%'),
+        row(LV, LVEF, 0, '%'),
+        row('Tricuspid Valve', 'Peak Gradient', 0, 'mmHg', 'Regurgitant Flow'),
+        computed(LAVI, 0),
+        computed(LAVI, 1600),
+        computed(LAVI, 20, 'cm'),
+        computed('LVEDV index (computed from the SR volume and BSA)', true),
+        computed('Other', 20),
+      ]) {
+        // With the version of a later report it is read as one of those, and is not what the model makes.
+        expect(said(hidden, version)).toEqual(
+          version?.startsWith('2026-12-25')
+            ? ['Not assessed: this report could not interpret any result', ...lines(finding)[0]]
+            : [
+                ...lines(finding)[0],
+                'Incomplete report: the measured values of the study were not read',
+              ]
+        );
+      }
+    }
+    expect(said(computed(LAVI, 24.3), '2026-12-22.1')).toEqual(lines(finding)[0]);
+  });
+
+  test('0.1.10: beside an output of another model, no AI finding is read', () => {
+    const { conclusion } = stored['EchoAlign 0.1.10: AI finding, no measurement'].structuredReport;
+    for (const earlier of [
+      'EchoAlign 0.1.10: AI finding, no measurement',
+      'EchoAlign 0.1.10: normal, a measured value without a cut-off',
+    ]) {
+      const copy = JSON.parse(JSON.stringify(stored[earlier]));
+      copy.structuredReport.conclusion = conclusion;
+      copy.predictions.summary = { ...copy.predictions.summary, CAD: { called: true } };
+      const shown = lines(earlier, null, copy);
+      expect(shown.flat().join()).not.toMatch(REASSURING);
+      expect(shown.flat().join()).not.toMatch(/AI estimate/);
+      expect(notices(earlier, copy).flat().join()).toMatch(/could not be read/);
+    }
   });
 
   test('a highlighted row needs the note of its own finding', () => {

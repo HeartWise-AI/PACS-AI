@@ -11,7 +11,15 @@ import {
   conclusionLines,
   type EchoStructuredReport,
 } from './echoReport';
-import { hasForeignOutputs, isImpossible, unnamedValue, type Family } from './readResult';
+import {
+  hasForeignOutputs,
+  isImpossible,
+  isShownImpossible,
+  isUncertain,
+  readAi,
+  unnamedValue,
+  type Family,
+} from './readResult';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- stored JSON
 type Json = Record<string, any>;
@@ -157,6 +165,21 @@ describe('a stored report that the engine refuses', () => {
     ['EchoAlign', 'keyHeads', (part: Json) => ({ ...part, CAD: { type: 'classification' } })],
     ['EchoAlign', 'keyHeads', () => ['x']],
     ['EchoAlign', 'allHeads', () => 'x'],
+    ['EchoAlign', 'summary', (part: Json) => ({ ...part, CAD: { called: true } })],
+    ['EchoAlign', 'summary', (part: Json) => ({ ...part, CAD: {} })],
+    [
+      'EchoAlign',
+      'summary',
+      (part: Json) => ({
+        ...part,
+        regurgitation: { ...part.regurgitation, pulmonary_regurgitation: 'severe' },
+      }),
+    ],
+    [
+      'EchoAlign',
+      'summary',
+      (part: Json) => ({ ...part, aorticStenosis: { ...part.aorticStenosis, critical: true } }),
+    ],
     ['PanEcho', 'binaryProbabilities', (part: Json) => ({ ...part, CAD: 0.99 })],
     ['PanEcho', 'binaryProbabilities', () => ['CAD']],
     ['PanEcho', 'predictions', () => 123],
@@ -165,14 +188,41 @@ describe('a stored report that the engine refuses', () => {
     (model, part, change) => {
       const [item] = withReport.filter(c => c.model === model && reportOf(c).noAbnormality);
       const { result } = changedReport(item, (_report, copy) => {
-        const holder = part.endsWith('Heads') ? copy.predictions : copy;
+        const holder = model === 'EchoAlign' ? copy.predictions : copy;
         holder[part] = change(holder[part]);
       });
       expect(hasForeignOutputs(model, result, ECHO_REPORT_CONFIG)).toBe(true);
       expect(hasForeignOutputs(model, item.result, ECHO_REPORT_CONFIG)).toBe(false);
       expectNotAssessed({ ...item, result });
+      // Nobody knows of which model the other outputs are: none of them is read.
+      expect(readAi(model, result, ECHO_REPORT_CONFIG, true)).toEqual({
+        result: {},
+        skip: null,
+        unread: ['foreign'],
+        impossible: [],
+      });
     }
   );
+
+  test('the abnormal outputs beside one of another model are not listed as flagged', () => {
+    for (const model of ['PanEcho', 'EchoAlign'] as Family[]) {
+      const [item] = withReport.filter(
+        c =>
+          c.model === model &&
+          !reportOf(c).hasMeasured &&
+          reportOf(c).conclusion.some(({ source }: Json) => source === 'ai')
+      );
+      const refused: Json = { ...item.result, structuredReport: null };
+      const flagged = (result: Json) => shownOf({ ...item, result }).notAssessed.aiFlagged;
+      expect(flagged(refused)).not.toEqual([]);
+      const { predictions } = refused;
+      const foreign =
+        model === 'PanEcho'
+          ? { ...predictions, CAD: 0.9 }
+          : { ...predictions, summary: { ...predictions.summary, CAD: { called: true } } };
+      expect(flagged({ ...refused, predictions: foreign })).toEqual([]);
+    }
+  });
 
   test.each([
     { site: 'Unspecified' },
@@ -339,13 +389,58 @@ describe('the reports of thresholds 2026-12-25.12', () => {
 });
 
 test('a result of EchoAlign 0.1.10 to 0.1.12 is a normal exam only when the engine says so today', () => {
-  expect(older.length).toBeGreaterThanOrEqual(200);
-  expect(older.filter(item => item.normal).length).toBeGreaterThan(30);
-  const differing = older.filter(({ result, normal }) =>
-    (['en', 'fr'] as const).some(
-      lang =>
-        conclusionLines(buildEarlierReport('EchoAlign', result), lang).some(reassures) !== normal
-    )
-  );
-  expect(differing.map(({ name }) => name)).toEqual([]);
+  expect(older.length).toBeGreaterThanOrEqual(400);
+  expect(older.filter(item => item.normal).length).toBeGreaterThan(80);
+  const isNormal = ({ result }: OlderCase) =>
+    (['en', 'fr'] as const).map(lang =>
+      conclusionLines(buildEarlierReport('EchoAlign', result), lang).some(reassures)
+    );
+  const differing = older.filter(item => isNormal(item).some(said => said !== item.normal));
+  // The viewer reads an abnormal ejection fraction that the page of 0.1.10 does not have.
+  const isHiddenFinding = ({ name }: OlderCase) =>
+    name.startsWith('hidden random') &&
+    name.includes("'Left Ventricular Ejection Fraction', 'value': 3.0");
+  expect(differing.filter(item => !item.normal || !isHiddenFinding(item))).toEqual([]);
+});
+
+describe('seconds, and values without a unit', () => {
+  const said = (measurement: string, value: number, unit: string, more: Json = {}) => {
+    const row = { site: 'Mitral Valve', measurement, value, unit, ...more };
+    if (isShownImpossible(row, ECHO_REPORT_CONFIG)) {
+      return 'impossible';
+    }
+    return isUncertain(row, ECHO_REPORT_CONFIG) ? 'uncertain' : null;
+  };
+  const old = { sourceNotStored: true };
+
+  test.each([
+    'Deceleration Time',
+    'Time to Peak Longitudinal Strain',
+    'Aortic Regurgitation Pressure Half-Time',
+    'Ar-A Duration',
+    'Other',
+  ])('%s: seconds as milliseconds', name => {
+    for (const value of [-0.18, 0, 0.0004, 0.04, 0.18]) {
+      expect(said(name, value, 's', old)).toBe(said(name, value * 1000, 'ms', old));
+    }
+  });
+
+  test('a short time or length is not 0', () => {
+    expect(said('Isovolumic Relaxation Time', 0.04, 's')).toBeNull();
+    expect(said('Other', 0.04, 'm')).toBeNull();
+    expect(said('Deceleration Time', -0.18, 's')).toBe('impossible');
+  });
+
+  test('without a unit and without a known name, in an older report', () => {
+    const values = [-1001, -3, 0, 3, 1000, 1001];
+    expect(values.map(value => said('Other', value, '', old))).toEqual([
+      'impossible',
+      'uncertain',
+      'uncertain',
+      null,
+      null,
+      'impossible',
+    ]);
+    expect(said('LVOT/AV Velocity Ratio', -0.6, '', old)).toBe('impossible');
+  });
 });

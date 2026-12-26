@@ -702,7 +702,20 @@ function readEchoAlign(result: Rec, reader: Reader): Rec {
   return { predictions: { allHeads: Object.fromEntries(read) } };
 }
 
-/** Whether a stored result has an output that this model does not have (`foreign_outputs`). */
+/** Whether the summary of EchoAlign has a key that repeats none of its outputs, in it or in one of its parts. */
+function hasForeignSummary(summary: unknown): boolean {
+  const known = new Set(SUMMARY_COPIES.flatMap(([path]) => [path[0], path.join('.')]));
+  return (
+    isRecord(summary) &&
+    Object.entries(summary).some(([key, part]) =>
+      isRecord(part) && Object.keys(part).length
+        ? Object.keys(part).some(name => !known.has(`${key}.${name}`))
+        : !known.has(key)
+    )
+  );
+}
+
+/** Whether a result has an output that this model does not have (`foreign_outputs`). */
 export function hasForeignOutputs(family: Family, result: Rec, cfg: EchoReportConfig): boolean {
   const { predictions } = result;
   let parts: unknown[];
@@ -710,6 +723,9 @@ export function hasForeignOutputs(family: Family, result: Rec, cfg: EchoReportCo
   if (family === MODEL_ECHOALIGN) {
     parts = isRecord(predictions) ? [predictions.allHeads, predictions.keyHeads] : [predictions];
     known = new Set([...headSpecs(cfg).map(({ key }) => key), ...NOT_USED]);
+    if (isRecord(predictions) && hasForeignSummary(predictions.summary)) {
+      return true;
+    }
   } else {
     parts = [predictions, result.binaryProbabilities, readLabels(result.diagnosis)];
     known = new Set([
@@ -800,6 +816,10 @@ export function readAi(
   const { skip, isAgreed } = readSkip(family, result, cfg);
   if (skip || !isAgreed) {
     return { result: {}, skip, unread: isAgreed ? [] : ['skipReason'], impossible: [] };
+  }
+  if (hasForeignOutputs(family, result, cfg)) {
+    // Nobody knows what it says, or of which model the others are.
+    return { result: {}, skip: null, unread: ['foreign'], impossible: [] };
   }
   const read =
     family === MODEL_PANECHO ? readPanEcho(result, reader) : readEchoAlign(result, reader);
@@ -931,14 +951,18 @@ export function entriesOf(quantity: string, entries: Rec[], cfg: EchoReportConfi
   );
 }
 
-/** The largest magnitude of a measurement that is only shown, or null when its unit is not known. */
+const isKnownWithoutUnit = (entry: Rec, { plausibleRanges }: EchoReportConfig): boolean =>
+  new RegExp(plausibleRanges.withoutUnit.names).test(folded(entry, 'measurement'));
+
+/**
+ * The largest magnitude of a measurement that is only shown, or null when its unit is not known. Without a unit, only a
+ * ratio or a score is known; a row up to 0.1.12, which was shown whatever it is, has the same limit.
+ */
 function unitLimit(entry: Rec, cfg: EchoReportConfig): number | null {
   const { withoutUnit, units, earlierUnits } = cfg.plausibleRanges;
   const unit = unitName(entry.unit);
   if (!unit) {
-    return new RegExp(withoutUnit.names).test(folded(entry, 'measurement'))
-      ? withoutUnit.max
-      : null;
+    return entry.sourceNotStored || isKnownWithoutUnit(entry, cfg) ? withoutUnit.max : null;
   }
   const limits = { ...units, ...(entry.sourceNotStored ? earlierUnits : {}) };
   const known = Object.entries<number>(limits).find(([name]) => unitName(name) === unit);
@@ -964,7 +988,8 @@ function kindOf(entry: Rec, unit: string, sign: EchoReportConfig): Kind | undefi
 
 /**
  * Of a measurement that is only shown (`verdict`): "impossible" when no patient can have it with this sign or as 0,
- * "uncertain" when nothing says whether one can, else null. A value that is printed as 0 counts as 0.
+ * "uncertain" when nothing says whether one can, else null. A value that is printed as 0 counts as 0 (in s and m: below
+ * 0.0005, since 0.04 s is a time that is printed as 0.0).
  * `sourceNotStored`: a row of a report up to 0.1.12, which has no code and no direction of the flow. They are not guessed:
  * a 0 that a regurgitation could have is "uncertain".
  */
@@ -972,7 +997,8 @@ function verdictOf(entry: Rec, cfg: EchoReportConfig): 'impossible' | 'uncertain
   const { sign } = cfg.plausibleRanges;
   const value = entry.value as number;
   const unit = unitDisplay(entry.unit);
-  if (value > 0 && roundPy(value, digitsFor(unit)) !== 0) {
+  const digits = ['s', 'm'].includes(unit) ? 3 : digitsFor(unit);
+  if (value > 0 && roundPy(value, digits) !== 0) {
     return null;
   }
   const kind = kindOf(entry, unit, sign);
@@ -983,7 +1009,8 @@ function verdictOf(entry: Rec, cfg: EchoReportConfig): 'impossible' | 'uncertain
     return 'uncertain';
   }
   if (value < 0) {
-    return kind ? 'impossible' : 'uncertain';
+    const isUnknown = !unit && entry.sourceNotStored && !isKnownWithoutUnit(entry, cfg);
+    return kind && !isUnknown ? 'impossible' : 'uncertain';
   }
   if (kind === 'absent') {
     return null;

@@ -98,10 +98,16 @@ cannot be read, the drawer says "Not assessed: this report could not interpret a
 - The rows of a report up to PanEcho 1.3.2 / EchoAlign 0.1.12 have no code, flow, method or mode of their own. What their label
   says of these never clears a value: a 0 that only a regurgitation could have is not verified, and the exam is not called
   normal. `plausibleRanges.earlierUnits` has the limits of the units that only these rows have. Up to 0.1.10 the drawer does
-  not show these rows without the SR: with such a value it says that the measured values were not read.
-- A result with an output that the model does not have (in any of its lists of outputs), or a report to which nothing
-  contributed, is not read, nor one that shows an impossible or uncertain value without naming it. What `reportNotAssessed`
-  lists as flagged is not repeated when the result has no output, or one of another model.
+  not show these rows without the SR: with such a value it says that the measured values were not read. So it does for a
+  graded value out of its range, by its name alone or with what its label says, and for a computed row that is not a LAVI or
+  an LVEDV index in mL/m² from 1 to 1500, whatever thresholds version the report gives. Without a unit, a row has the limit of
+  `plausibleRanges.withoutUnit`, and a negative one with no known name is not verified.
+- A value in s or m counts as 0 only below 0.0005: 0.04 s is a time, although it is printed as 0.0.
+- A result with an output that the model does not have (in any of its lists of outputs, or a key of the EchoAlign summary
+  that repeats no output), or a report to which nothing contributed, is not read, nor one that shows an impossible or
+  uncertain value without naming it. Nobody knows of which model the outputs beside a foreign one are: none of the AI findings
+  of such a result is shown, in an earlier release either. What `reportNotAssessed` lists as flagged is not repeated when
+  the result has no output, or one of another model.
 - A report of 2026-12-25.11 or .12 that shows a value that one of these rules leaves out or does not explain is compared with
   the rules of its time, then made again with those of today and their version, as `stored_report.py` does.
 - An empty conclusion is not a normal exam: "No significant abnormality" is shown only when every output and row was

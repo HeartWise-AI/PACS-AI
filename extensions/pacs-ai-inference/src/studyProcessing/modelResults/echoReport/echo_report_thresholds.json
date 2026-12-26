@@ -1146,6 +1146,7 @@
         "signed": [
           "m/s",
           "cm/s",
+          "mm/s",
           "cm/s²",
           "cm/s2",
           "m/s²",
@@ -1159,6 +1160,7 @@
         "present": [
           "",
           "ms",
+          "s",
           "1/min",
           "/min",
           "bpm",
@@ -1210,6 +1212,7 @@
       "canBeZero": "regurg|effusion|pericardial (fluid|space)|defect|shunt|leak|fistula|residual|plaque|thromb|vegetation|separation|vena cava|(?<![a-z0-9])ivc(?![a-z0-9])|vena contracta|(?<![a-z0-9])(jet|pisa|epss|eroa?|rvol)(?![a-z0-9])|(?<![a-z0-9])(mr|ar|tr|pr)[ _]?(jet|vol|area|ero|rf|fraction)",
       "alwaysPresent": [
         "ms",
+        "s",
         "1/min",
         "/min",
         "bpm",

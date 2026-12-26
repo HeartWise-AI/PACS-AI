@@ -327,13 +327,12 @@ const emptyReport = (family: Family): EchoStructuredReport => ({
 function notAssessed(family: Family, result: Rec): EchoStructuredReport {
   const failed = isRecord(result.reportNotAssessed) ? result.reportNotAssessed : null;
   // What it lists cannot be of a result without outputs, or with those of another model.
-  const isRefused =
-    hasForeignOutputs(family, result, CONFIG) ||
-    (family === MODEL_ECHOALIGN && hasNoHeads(result, CONFIG));
+  const isForeign = hasForeignOutputs(family, result, CONFIG);
+  const isRefused = isForeign || (family === MODEL_ECHOALIGN && hasNoHeads(result, CONFIG));
   const listed = !isRefused && Array.isArray(failed?.aiFlagged) ? failed.aiFlagged : null;
-  const own = buildConclusion([], aiFindings(family, result, null, CONFIG), CONFIG).items.map(
-    item => item.line
-  );
+  // None of the outputs beside one of another model is read.
+  const findings = isForeign ? [] : aiFindings(family, result, null, CONFIG);
+  const own = buildConclusion([], findings, CONFIG).items.map(item => item.line);
   const isRead = (line: unknown): line is Bilingual =>
     isBilingual(line) && isFindingLine(line, CONFIG);
   const aiFlagged = listed ? listed.filter(isRead) : own;
