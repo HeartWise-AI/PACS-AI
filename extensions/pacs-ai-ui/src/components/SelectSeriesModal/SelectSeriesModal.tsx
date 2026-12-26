@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
+import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
 import type {
   GetInferenceAvailableModelsResponse,
   InferenceAdditionalMetadata,
@@ -382,7 +383,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                                   key={run.jobId}
                                   value={run.jobId}
                                 >
-                                  {[run.modelVersion, new Date(run.completedAt).toLocaleString()]
+                                  {[run.modelVersion, formatViewerDate(run.completedAt)]
                                     .filter(Boolean)
                                     .join(' · ')}
                                 </option>

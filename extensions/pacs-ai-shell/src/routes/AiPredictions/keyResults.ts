@@ -13,11 +13,23 @@ import {
   readDeepCoroSyntaxCall,
   readDeepCoroSyntaxFlag,
 } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/deepCoroSyntaxContract';
+import {
+  type CoronaryReading,
+  type CoronaryResult,
+  type CoronaryWords,
+  NO_DISEASE,
+  NO_STENOSIS_FLAGGED,
+  NOT_IMAGED,
+  readClipGeneric,
+  readJepa,
+} from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/coronaryReading';
+import { viewerLocale } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 export type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 export type KeyResultModel =
   | 'jepa'
+  | 'clip-generic'
   | 'syntax'
   | 'cto'
   | 'mace'
@@ -27,6 +39,9 @@ export type KeyResultModel =
 
 const MODEL_KEYS: Record<string, KeyResultModel> = {
   deepcorojepa: 'jepa',
+  deepcoroclipgeneric: 'clip-generic',
+  // The name it is deployed under (deepCoroClipContract.ts).
+  deepcoroclip: 'clip-generic',
   deepcorosyntax: 'syntax',
   deepcorocto: 'cto',
   deepcoromace: 'mace',
@@ -38,30 +53,6 @@ const MODEL_KEYS: Record<string, KeyResultModel> = {
 export function keyResultModel(modelName: string): KeyResultModel | null {
   return MODEL_KEYS[modelName.toLowerCase().replace(/[^a-z0-9]/g, '')] ?? null;
 }
-
-// Segment names as the JEPA projection publishes them (study_results.py).
-const JEPA_SEGMENTS: Record<string, string> = {
-  left_main: 'Left main',
-  prox_lad: 'Proximal LAD',
-  mid_lad: 'Mid LAD',
-  dist_lad: 'Distal LAD',
-  D1: 'First diagonal',
-  D2: 'Second diagonal',
-  prox_lcx: 'Proximal LCx',
-  mid_lcx: 'Mid LCx',
-  dist_lcx: 'Distal LCx',
-  om1: 'First obtuse marginal',
-  om2: 'Second obtuse marginal',
-  bx: 'Ramus',
-  prox_rca: 'Proximal RCA',
-  mid_rca: 'Mid RCA',
-  dist_rca: 'Distal RCA',
-  pda: 'PDA',
-  posterolateral: 'Posterolateral',
-  lvp: 'Posterior left ventricular',
-};
-const LOW_CATEGORIES = new Set(['normal', 'mild', 'moderate']);
-const MAX_LISTED = 3;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -80,49 +71,80 @@ function predictions(result: Record<string, unknown>): Record<string, unknown> {
   return isRecord(result.predictions) ? result.predictions : {};
 }
 
-function listed(items: string[], t: Translate): string {
-  const shown = items.slice(0, MAX_LISTED).join(', ');
-  return items.length > MAX_LISTED
-    ? t('{{items}} and {{count}} more', { items: shown, count: items.length - MAX_LISTED })
-    : shown;
+function readCoronaries(model: KeyResultModel | null, result: unknown): CoronaryResult | null {
+  return model === 'jepa'
+    ? readJepa(result)
+    : model === 'clip-generic'
+      ? readClipGeneric(result)
+      : null;
 }
 
-function summarizeJepa(result: Record<string, unknown>, t: Translate): string | null {
-  const segments = predictions(result).segments;
-  if (!isRecord(segments)) {
-    return null;
-  }
-  const significant: string[] = [];
-  const occluded: string[] = [];
-  let assessed = 0;
-  for (const [key, name] of Object.entries(JEPA_SEGMENTS)) {
-    const data = segments[key];
-    if (!isRecord(data) || data.unsupported === true) {
-      continue;
+/**
+ * Everything the model's report page does not call normal, in its own words: the left main first,
+ * then the red lines, the abnormal predicted FFR/iFR, the calls that no line says, and the other
+ * lines from the highest %. Nothing is cut: a reader must not take what is shown for the whole.
+ */
+function summarizeCoronaries(
+  { lines, physiology, calls }: CoronaryReading,
+  t: Translate,
+  language: string
+): string {
+  const key: keyof CoronaryWords = language.toLowerCase().startsWith('fr') ? 'fr' : 'en';
+  const said = (labels: CoronaryWords[], text: CoronaryWords) =>
+    `${labels.map(label => label[key]).join(', ')}${key === 'fr' ? ' :' : ':'} ${text[key]}`;
+
+  // Vessels that read the same are named together.
+  const groups: { labels: CoronaryWords[]; line: CoronaryReading['lines'][number] }[] = [];
+  const abnormal = lines
+    .filter(({ text }) => ![NO_DISEASE, NO_STENOSIS_FLAGGED, NOT_IMAGED].includes(text.en))
+    .sort(
+      (a, b) =>
+        Number(b.vessel === 'left_main') - Number(a.vessel === 'left_main') ||
+        Number(b.band === 'red') - Number(a.band === 'red') ||
+        b.highest - a.highest
+    );
+  for (const line of abnormal) {
+    const same = groups.find(group => group.line.text.en === line.text.en);
+    if (same) {
+      same.labels.push(line.label);
+    } else {
+      groups.push({ labels: [line.label], line });
     }
-    assessed += 1;
-    const shown = finite(data.display_pct) ?? finite(data.stenosis_pct);
-    const category = typeof data.display_category === 'string' ? data.display_category : null;
-    if (data.cto === true) {
-      occluded.push(name);
-    } else if (
-      (data.significant === true && (category === null || !LOW_CATEGORIES.has(category))) ||
-      category === 'severe'
-    ) {
-      significant.push(shown === null ? name : `${name} ${round(shown, 0)}%`);
-    }
   }
-  if (!assessed) {
-    return null;
+  const isFirst = ({ line }: (typeof groups)[number]) =>
+    line.band === 'red' || line.vessel === 'left_main';
+  const written = (items: typeof groups) =>
+    items.map(({ labels, line }) => said(labels, line.text));
+
+  const parts = written(groups.filter(isFirst));
+  if (physiology) {
+    parts.push(said([physiology.label], physiology.text));
   }
-  const parts: string[] = [];
-  if (significant.length) {
-    parts.push(t('Significant stenosis {{segments}}', { segments: listed(significant, t) }));
+  if (calls) {
+    parts.push(calls[key].charAt(0).toUpperCase() + calls[key].slice(1));
   }
-  if (occluded.length) {
-    parts.push(t('Occlusion {{segments}}', { segments: listed(occluded, t) }));
+  parts.push(...written(groups.filter(group => !isFirst(group))));
+  if (!parts.length) {
+    const noneFlagged = lines.some(({ text }) => text.en === NO_STENOSIS_FLAGGED);
+    parts.push(t(noneFlagged ? 'No stenosis flagged' : 'No significant stenosis'));
   }
-  return parts.length ? parts.join(' · ') : t('No significant stenosis');
+  const notImaged = lines.filter(({ text }) => text.en === NOT_IMAGED);
+  if (notImaged.length) {
+    const vessels = notImaged.map(({ label }) => label[key]).join(', ');
+    parts.push(t('Not imaged {{vessels}}', { vessels }));
+  }
+  return parts.join(' · ');
+}
+
+function summarizeCoronaryResult(result: CoronaryResult, t: Translate, language: string): string {
+  switch (result.kind) {
+    case 'reading':
+      return summarizeCoronaries(result.reading, t, language);
+    case 'see-report':
+      return t('Not assessed, see the report');
+    default:
+      return t('Not assessed');
+  }
 }
 
 // The class DeepCORO-SYNTAX 6.2.0 screened for, then its score. The number is cut at its decimal so
@@ -258,10 +280,9 @@ function summarizePanEcho(result: Record<string, unknown>, t: Translate): string
 }
 
 const SUMMARIZERS: Record<
-  KeyResultModel,
+  Exclude<KeyResultModel, 'jepa' | 'clip-generic'>,
   (result: Record<string, unknown>, t: Translate, modelVersion: string | null) => string | null
 > = {
-  jepa: summarizeJepa,
   syntax: summarizeSyntax,
   cto: summarizeCto,
   mace: summarizeMace,
@@ -278,9 +299,14 @@ export function summarizeKeyResult(
   modelName: string,
   result: unknown,
   t: Translate,
-  modelVersion: string | null = null
+  modelVersion: string | null = null,
+  language: string = viewerLocale()
 ): string | null {
   const model = keyResultModel(modelName);
+  if (model === 'jepa' || model === 'clip-generic') {
+    // Always says something: an empty cell would not tell a damaged result from a normal one.
+    return summarizeCoronaryResult(readCoronaries(model, result)!, t, language);
+  }
   if (!model || !isRecord(result)) {
     return null;
   }
@@ -297,14 +323,18 @@ export interface StoredKeyResult {
   modelVersion: string | null;
 }
 
-/** What differs between two runs: the key result, or only the call that both versions make. */
-export type KeyResultDifference = 'result' | 'screening-call';
+/**
+ * What differs between two runs: the key result, or only the call that both versions make.
+ * 'not-compared': one of them has no reading, so nothing can be said of a change.
+ */
+export type KeyResultDifference = 'result' | 'screening-call' | 'not-compared';
 
 /**
  * What to say of a run beside the previous one; null when there is nothing to say. The score of
  * DeepCORO-SYNTAX 6.2.x is on another scale than the ones before, so the same exam gives another
- * number: across that change only the model's flag is compared. A result that is not shown is
- * compared with nothing.
+ * number: across that change only the model's flag is compared. The coronary models are compared by
+ * their states, exact %, lesion calls and predicted physiology, since each version words the same
+ * finding in its own way. A SYNTAX result that is not shown is compared with nothing.
  */
 export function compareKeyResults(
   modelName: string,
@@ -323,6 +353,15 @@ export function compareKeyResults(
     if (isScaled(latest) !== isScaled(previous)) {
       return flag === previousFlag ? null : 'screening-call';
     }
+  }
+  const model = keyResultModel(modelName);
+  const reading = readCoronaries(model, latest.result);
+  const previousReading = readCoronaries(model, previous.result);
+  if (reading && previousReading) {
+    if (reading.kind !== 'reading' || previousReading.kind !== 'reading') {
+      return 'not-compared';
+    }
+    return reading.reading.findings === previousReading.reading.findings ? null : 'result';
   }
   const [text, previousText] = [latest, previous].map(({ result, modelVersion }) =>
     summarizeKeyResult(modelName, result, t, modelVersion)

@@ -1,4 +1,5 @@
 import React from 'react';
+import i18n from 'i18next';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import KibanaLogsPage from './KibanaLogs';
 import ecsRepository from '@pacs-ai/extension-core/src/api/ecsRepository';
@@ -63,6 +64,22 @@ test('shows MedLog event fields including new and legacy run origin without inve
   expect(getLogs).toHaveBeenLastCalledWith(
     expect.objectContaining({ index: 'medlog_events', query: 'synthetic-workspace' })
   );
+});
+
+test('the times on screen follow a change of language', async () => {
+  const { language } = i18n;
+  getLogs.mockResolvedValue({ data: [{ event: 'synthetic', timestamp: 1798220000 }] });
+  try {
+    i18n.language = 'en-US';
+    const { rerender } = render(<KibanaLogsPage />);
+    await screen.findByText(/^Dec 25, 2026/);
+    i18n.language = 'fr';
+    rerender(<KibanaLogsPage />);
+    expect(screen.getByText(/^25 déc. 2026/)).toBeTruthy();
+    expect(getLogs).toHaveBeenCalledTimes(1);
+  } finally {
+    i18n.language = language;
+  }
 });
 
 test('resets pagination for a fresh search and keeps export tied to current filters', async () => {
