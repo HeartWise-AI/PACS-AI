@@ -624,6 +624,7 @@ export const chatBoxStyles = `
   /* A conclusion can have several lines. */
   .chat-report-text {
     white-space: pre-line;
+    overflow-wrap: anywhere;
   }
   .chat-report-dot {
     width: 0.375rem;

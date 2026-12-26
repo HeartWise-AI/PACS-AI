@@ -8,6 +8,7 @@ import coro from '@pacs-ai/extension-core/src/reportTemplates/testUtils/coro.jso
 import library from '@pacs-ai/extension-core/src/reportTemplates/testUtils/library.json';
 import ReportTemplatesPage from './ReportTemplatesPage';
 import BuilderPage from './BuilderPage';
+import { SAMPLE_CASES } from './samples';
 
 jest.mock('@pacs-ai/extension-core/src/api/reportTemplatesRepository', () => ({
   __esModule: true,
@@ -224,11 +225,30 @@ describe('the builder', () => {
     fireEvent.change(screen.getByLabelText('Sample case'), { target: { value: 'single-lad' } });
     expect(chips(sections()[1])[1]).toContain('moyenne sévère ~85 %');
     expect(chips(sections()[1])[5]).toContain('non évalué');
-    // An element can read on several lines, as in the filled report.
-    document
-      .querySelectorAll('[data-cy="template-chip"] > span:nth-child(2)')
-      .forEach(text => expect(text.classList).toContain('whitespace-pre-line'));
     expect(api.Render).not.toHaveBeenCalled();
+  });
+
+  it('shows an element of several lines as in the filled report', async () => {
+    const { words } = SAMPLE_CASES[0];
+    const lines = { fr: 'VG normal.\nNote : à vérifier', en: 'Normal LV.\nNote: verify' };
+    const sample = jest.replaceProperty(words, 'diseased_vessel_count', { sentence: lines });
+    try {
+      await openPage('/report-templates/m1');
+      const texts = [...document.querySelectorAll('[data-cy="template-chip"] > span:nth-child(2)')];
+      expect(texts.map(text => text.textContent)).toContain(lines.en);
+      texts.forEach(text => {
+        // Its first line is level with the dot and with the words beside it; a long word wraps.
+        expect([...text.classList]).toEqual(
+          expect.arrayContaining(['whitespace-pre-line', 'self-baseline', 'min-w-0', 'break-words'])
+        );
+        expect(text.parentElement!.classList).toContain('items-start');
+      });
+      const rows = [...document.querySelectorAll('[data-cy="template-line"].flex')];
+      expect(rows.length).toBeGreaterThan(0);
+      rows.forEach(row => expect(row.classList).toContain('items-baseline'));
+    } finally {
+      sample.restore();
+    }
   });
 
   it('adds a section in two clicks, takes it back, and saves it', async () => {

@@ -162,16 +162,17 @@ export function SectionBlock({
     return (
       <span
         key={index}
-        className="group/chip relative inline-flex max-w-full items-center gap-2 justify-self-start rounded bg-[#383B39] px-2 py-0.5"
+        className="group/chip relative inline-flex max-w-full items-start gap-2 justify-self-start rounded bg-[#383B39] px-2 py-0.5"
         data-cy="template-chip"
         data-kind={shown.kind}
       >
         <span
           aria-hidden="true"
-          className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[shown.kind]}`}
+          className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${DOT[shown.kind]}`}
         />
         <span
-          className={`whitespace-pre-line ${
+          // Its first line is level with the dot, and with the words beside the chip.
+          className={`min-w-0 self-baseline whitespace-pre-line break-words ${
             shown.missing ? 'text-white/60' : shown.kind === 'predicted' ? 'text-[#FBBF24]' : ''
           }`}
         >
@@ -321,7 +322,7 @@ export function SectionBlock({
               className={`${focused && !readOnly && place === 0 ? 'pr-44' : ''} ${
                 label
                   ? 'grid grid-cols-[168px_minmax(0,1fr)] items-start gap-x-3 py-1'
-                  : 'flex flex-wrap items-center gap-x-1.5 gap-y-1 py-1'
+                  : 'flex flex-wrap items-baseline gap-x-1.5 gap-y-1 py-1'
               }`}
             >
               {label && <span className="py-0.5">{label}</span>}

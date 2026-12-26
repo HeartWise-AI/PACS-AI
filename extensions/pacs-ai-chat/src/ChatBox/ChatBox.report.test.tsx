@@ -82,12 +82,12 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-function Chat() {
+function Chat({ isOpen = true }: { isOpen?: boolean }) {
   const [messages, setMessages] = useState<Message[]>([]);
   return (
     <ChatBox
       servicesManager={{ services: {} }}
-      isOpen
+      isOpen={isOpen}
       onClose={() => {}}
       messages={messages}
       onMessagesChange={setMessages}
@@ -130,13 +130,14 @@ async function copied(): Promise<string> {
 }
 
 async function start() {
-  render(<Chat />);
+  const view = render(<Chat />);
   await act(async () => {});
   type('.coro');
   await screen.findByRole('option');
   await act(async () => {
     enter();
   });
+  return view;
 }
 async function toCard() {
   await start();
@@ -147,6 +148,16 @@ async function toCard() {
 }
 
 describe('the chat around a report', () => {
+  it('is never wider than the window', async () => {
+    render(<Chat />);
+    await act(async () => {});
+    const panel = input().closest<HTMLElement>('.fixed')!;
+    expect(panel.style.width).toBe('400px');
+    // 32 px on its right, 8 px on its left.
+    expect(panel.style.right).toBe('32px');
+    expect(panel.style.maxWidth).toBe('calc(100vw - 40px)');
+  });
+
   it.each([
     ['fr', 'Écrivez votre message…', 'Aucun message'],
     ['en-US', 'Type your message...', 'No messages yet'],
@@ -493,6 +504,8 @@ describe('the report card', () => {
       fr: 'Fonction VG normale.\nNote : fraction inventée, à vérifier',
       en: 'Normal LV function.\nNote: invented fraction, to verify',
     };
+    const PHYSIOLOGY = coro.filled.sections[1].sentences.find(({ id }) => id === 'findings.6')!.text
+      .fr;
     const field = () =>
       screen.getAllByRole<HTMLTextAreaElement>('textbox', { name: 'Modifier : Conclusion' })[0];
     const shown = () =>
@@ -500,12 +513,18 @@ describe('the report card', () => {
         plain(text.textContent).includes('Note')
       )!;
     const write = (value: string) => fireEvent.change(field(), { target: { value } });
-    async function open(text = NOTE) {
+    const lengths = () => card().querySelectorAll('[data-cy="chat-report-length"]');
+    const said = () =>
+      within(card())
+        .queryAllByRole('alert')
+        .map(alert => plain(alert.textContent))
+        .filter(Boolean);
+    async function open(text: { fr?: string; en?: string } = NOTE) {
       const report = clone(coro.filled);
       report.sections[2].sentences[0].label = undefined;
       report.sections[2].sentences[0].text = text;
       templates.Render.mockResolvedValue(report);
-      await start();
+      return start();
     }
 
     it('shows its line breaks, with a label or without, and copies them', async () => {
@@ -513,7 +532,11 @@ describe('the report card', () => {
       expect(plain(shown().textContent)).toBe(NOTE.fr);
       const texts = card().querySelectorAll('.chat-report-text');
       expect(texts).toHaveLength(within(card()).getAllByRole('listitem').length);
-      texts.forEach(text => expect(getComputedStyle(text).whiteSpace).toBe('pre-line'));
+      texts.forEach(text => {
+        expect(getComputedStyle(text).whiteSpace).toBe('pre-line');
+        // A long word or address goes on the next line, not out of the card.
+        expect(getComputedStyle(text).overflowWrap).toBe('anywhere');
+      });
       expect(await copied()).toContain(NOTE.fr);
       fireEvent.click(button('English'));
       expect(plain(shown().textContent)).toBe(NOTE.en);
@@ -523,8 +546,6 @@ describe('the report card', () => {
       await open();
       fireEvent.click(button('Modifier'));
       expect(field().value).toBe(NOTE.fr);
-      // A row for each line, also for short ones.
-      expect(field().rows).toBe(2);
       write(`  ${NOTE.fr.replace('normale', 'normale  basse')} \n\nSuivi. \n`);
       fireEvent.click(button('Terminé'));
       const edited = 'Fonction VG normale basse.\nNote : fraction inventée, à vérifier\n\nSuivi.';
@@ -532,6 +553,101 @@ describe('the report card', () => {
       expect(await copied()).toContain(`\n${edited}\n`);
       fireEvent.click(button('Modifier'));
       expect(field().value).toBe(edited);
+    });
+
+    it('takes a break or a space at either end of the text of a model, key by key', async () => {
+      await open();
+      fireEvent.click(button('Modifier'));
+      const keys = ['\n', '\nS', '\n', '\n\n', '\n', ' ', ' b', ' '].map(end => NOTE.fr + end);
+      for (const value of [...keys, `\n${NOTE.fr}`, ` ${NOTE.fr}`]) {
+        write(value);
+        expect(field().value).toBe(value);
+      }
+      write(`${NOTE.fr}\nSuivi.`);
+      fireEvent.click(button('Terminé'));
+      expect(plain(shown().textContent)).toBe(`${NOTE.fr}\nSuivi.`);
+    });
+
+    it('stays the text of the model when only spaces were typed', async () => {
+      await open();
+      fireEvent.click(button('Modifier'));
+      write(NOTE.fr.split('\n').join(' \n'));
+      fireEvent.change(screen.getByRole('textbox', { name: /^Modifier : Physiologie prédite/ }), {
+        target: { value: `${PHYSIOLOGY.replace('FFR prédite', 'FFR  prédite')}\n` },
+      });
+      fireEvent.click(button('Terminé'));
+      expect(card().textContent).not.toContain('Modifié par vous');
+      expect(line('Physiologie prédite').dataset.kind).toBe('predicted');
+      expect(line('Physiologie prédite').textContent).toContain('ne remplace pas une mesure');
+      fireEvent.click(button('English'));
+      expect(plain(shown().textContent)).toBe(NOTE.en);
+    });
+
+    it.each([
+      ['U+2028', '\u2028'],
+      ['U+2029', '\u2029'],
+      ['a vertical tab', '\v'],
+      ['a form feed', '\f'],
+    ])('keeps a pasted line break written as %s', async (_name, lineBreak) => {
+      await open();
+      fireEvent.click(button('Modifier'));
+      write(`FE revue.${lineBreak}Note : à vérifier`);
+      fireEvent.click(button('Terminé'));
+      expect(plain(shown().textContent)).toBe('FE revue.\nNote : à vérifier');
+    });
+
+    it.each([
+      ['CRLF', '\r\n'],
+      ['CR', '\r'],
+    ])('reads the line breaks of the service written as %s', async (_name, lineBreak) => {
+      await open({ fr: `${'a'.repeat(42)}${lineBreak}B.`, en: 'c' });
+      fireEvent.click(button('Modifier'));
+      expect(field().rows).toBe(2);
+      write(`${field().value} plus`);
+      write(`${'a'.repeat(42)}\nB.`);
+      fireEvent.click(button('Terminé'));
+      expect(card().textContent).not.toContain('Modifié par vous');
+    });
+
+    it('has a row for each line, and scrolls when it is long', async () => {
+      await open();
+      fireEvent.click(button('Modifier'));
+      write('A.\nB.\n\nC.');
+      expect(field().rows).toBe(4);
+      write('a'.repeat(43));
+      expect(field().rows).toBe(2);
+      write('a'.repeat(4000));
+      expect(field().rows).toBe(12);
+      write('\n'.repeat(4000));
+      expect(field().rows).toBe(12);
+    });
+
+    it('is still being edited when the chat is closed and opened again', async () => {
+      const { rerender } = await open({ fr: 'à préciser', en: 'to be specified' });
+      fireEvent.click(button('Modifier'));
+      write(' \n \n');
+      rerender(<Chat isOpen={false} />);
+      expect(card()).toBeNull();
+      await act(async () => rerender(<Chat />));
+      // Nothing to confirm or to copy yet, and what was typed is still there.
+      expect(screen.queryByRole('button', { name: 'Tout confirmer' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Copier' })).toBeNull();
+      expect(field().value).toBe(' \n \n');
+      fireEvent.click(button('Terminé'));
+      expect(document.querySelector('[data-cy="chat-report-left-out"]')?.textContent).toContain(
+        'Conclusion (retirée à la relecture)'
+      );
+    });
+
+    it('without any text is not shown, and does not break the card', async () => {
+      const report = clone(coro.filled);
+      report.sections[2].sentences[0].text = undefined;
+      report.sections[2].sentences[1].text = null;
+      templates.Render.mockResolvedValue(report);
+      await start();
+      expect(line('IVA')).not.toBeUndefined();
+      fireEvent.click(button('Modifier'));
+      expect(screen.getByRole('textbox', { name: 'Modifier : IVA' })).not.toBeNull();
     });
 
     it('is removed when only blank lines are left', async () => {
@@ -556,6 +672,25 @@ describe('the report card', () => {
       await open({ fr: 'a'.repeat(4100), en: 'b'.repeat(4200) });
       fireEvent.click(button('Modifier'));
       expect(field().maxLength).toBe(5200);
+      const longer = `${'a'.repeat(4100)} suite`;
+      write(longer);
+      fireEvent.click(button('Terminé'));
+      expect(await copied()).toContain(`\n${longer}\n`);
+    });
+
+    it('never goes over the limit, and only what was added is cut', async () => {
+      await open();
+      fireEvent.click(button('Modifier'));
+      write('a'.repeat(5000));
+      expect(field().value).toBe('a'.repeat(4000));
+      // Dictation or a correction in the middle: the browser does not hold it to maxLength.
+      const [before, after] = ['b'.repeat(2000), 'c'.repeat(1990)];
+      write(before + after);
+      write(`${before}${'d'.repeat(50)}${after}`);
+      expect(field().value).toBe(`${before}${'d'.repeat(10)}${after}`);
+      expect(said()).toHaveLength(1);
+      write(`${before}${after}`);
+      expect(field().value).toBe(`${before}${after}`);
     });
 
     it.each([
@@ -569,14 +704,25 @@ describe('the report card', () => {
       }
       fireEvent.click(button(/^(Modifier|Edit)$/));
       const [text] = screen.getAllByRole('textbox', { name: /Conclusion|Impression/ });
-      const length = () => card().querySelectorAll('[data-cy="chat-report-length"]');
-      fireEvent.change(text, { target: { value: 'a'.repeat(3900) } });
-      expect(length()).toHaveLength(1);
-      expect(plain(length()[0].textContent)).toBe(near);
-      expect(within(card()).queryByRole('alert')).toBeNull();
-      fireEvent.change(text, { target: { value: 'a'.repeat(4000) } });
-      expect(plain(within(card()).getByRole('alert').textContent)).toContain(full);
-      expect(text.getAttribute('aria-describedby')).toBe(length()[0].id);
+      const put = (count: number) =>
+        fireEvent.change(text, { target: { value: 'a'.repeat(count) } });
+      // A screen reader says what changes in an alert that was there before.
+      const alert = within(text.closest('li')!).getByRole('alert');
+      put(3599);
+      expect(lengths()).toHaveLength(0);
+      put(3600);
+      expect(lengths()).toHaveLength(1);
+      put(3900);
+      expect(plain(lengths()[0].textContent)).toBe(near);
+      expect(said()).toEqual([]);
+      put(4000);
+      expect(plain(lengths()[0].textContent)).toContain(full);
+      expect(said()).toEqual([expect.stringContaining(full)]);
+      expect(within(text.closest('li')!).getByRole('alert')).toBe(alert);
+      expect(lengths()[0].getAttribute('role')).toBeNull();
+      expect(text.getAttribute('aria-describedby')).toBe(lengths()[0].id);
+      put(3999);
+      expect(said()).toEqual([]);
     });
   });
 
