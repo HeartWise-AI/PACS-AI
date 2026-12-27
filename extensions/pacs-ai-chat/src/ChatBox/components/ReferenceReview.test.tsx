@@ -390,7 +390,12 @@ it('draws safe links and no image whatever the renderers it is given', () => {
         '**Sources**\n5. [G](https://example.org/g)\nSee [x](https://user:secret@example.org/) [y](https://example.org/y) ![z](https://example.org/z.png)',
         citations
       )}
-      markdown={{}}
+      markdown={{
+        components: {
+          a: ({ href, children }) => <a href={href}>{children}</a>,
+          img: ({ src }) => <img src={src} />,
+        },
+      }}
     />
   );
   expect(hrefs()).toEqual(['https://example.org/g', 'https://example.org/y']);

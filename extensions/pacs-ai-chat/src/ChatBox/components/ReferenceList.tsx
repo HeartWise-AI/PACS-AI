@@ -118,7 +118,7 @@ export const ReferenceList: React.FC<{
       >
         <ReactMarkdown
           className="markdown-content chat-card-markdown"
-          components={{ ...safeMarkdownComponents, ...markdown.components }}
+          components={{ ...markdown.components, ...safeMarkdownComponents }}
           remarkPlugins={markdown.remarkPlugins}
         >
           {`${text}\n\n${merged?.definitions ?? ''}`}
