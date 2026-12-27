@@ -198,11 +198,18 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
     [isAnswer, message.text]
   );
   const wide = !!(structured || clinical || question);
+  // A table needs the room: a line of a Markdown table made of bars and dashes only.
+  const hasTable =
+    isAnswer &&
+    (message.text || '').split('\n').some(line => {
+      const row = line.trim();
+      return row.startsWith('|') && row.includes('-') && [...row].every(c => '|-: \t'.includes(c));
+    });
 
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
       <div
-        className={`${wide ? 'max-w-[94%]' : 'max-w-[80%]'} rounded-lg px-4 py-2 ${
+        className={`${wide || hasTable ? 'max-w-[94%]' : 'max-w-[80%]'} rounded-lg px-4 py-2 ${
           isUser
             ? 'bg-gradient-to-r from-[rgba(100,180,100,0.7)] to-[rgba(180,230,100,0.7)] text-white'
             : 'bg-[#333633] text-white'

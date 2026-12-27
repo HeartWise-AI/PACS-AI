@@ -387,11 +387,36 @@ function ReportCardContent({
     const before = edits[line.key] ?? line.text;
     const text = withinLimit(value, before, maxLength(line), caret);
     setRefused(text === before && value !== before ? line.key : null);
-    if (text === before) {
+    if (text !== before) {
+      // A changed report is a draft again.
+      onChange({ edits: { ...edits, [line.key]: text }, confirmed: false });
+    }
+    return text;
+  };
+  /**
+   * Where the caret belongs when the limit cut or refused a change. React writes the held text
+   * back and the browser then puts the caret at the end of the line: the next Backspace would
+   * delete the last character of the report, far from where the user was writing.
+   */
+  const keepCaret = (
+    field: HTMLTextAreaElement,
+    typed: string,
+    caret: number | null,
+    text: string
+  ) => {
+    if (text === typed || caret === null) {
       return;
     }
-    // A changed report is a draft again.
-    onChange({ edits: { ...edits, [line.key]: text }, confirmed: false });
+    // Text after the caret is the same in what was typed and in what is kept.
+    const place = Math.max(0, Math.min(text.length, caret - (typed.length - text.length)));
+    const put = () => {
+      if (document.activeElement === field && field.value === text) {
+        field.setSelectionRange(place, place);
+      }
+    };
+    // After React has written the held text back into the field.
+    queueMicrotask(put);
+    window.requestAnimationFrame?.(put);
   };
   const finishEditing = () => {
     setRefused(null);
@@ -497,9 +522,15 @@ function ReportCardContent({
                         autoFocus={block === blocks[0] && index === 0}
                         aria-label={words('EditLine', { name: line.label || block.title })}
                         aria-describedby={lengthId}
-                        onChange={event =>
-                          edit(line, event.target.value, event.target.selectionStart)
-                        }
+                        onChange={event => {
+                          const { value: typed, selectionStart } = event.target;
+                          keepCaret(
+                            event.target,
+                            typed,
+                            selectionStart,
+                            edit(line, typed, selectionStart)
+                          );
+                        }}
                       />
                     </label>
                   ) : (
