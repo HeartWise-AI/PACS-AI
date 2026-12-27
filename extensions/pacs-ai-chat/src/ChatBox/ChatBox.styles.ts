@@ -245,6 +245,8 @@ export const chatBoxStyles = `
   }
   .markdown-content table {
     border-collapse: collapse;
+    /* A little smaller than the text: three columns fit the narrowest panel. */
+    font-size: 0.8125rem;
     /* As wide as the answer: the columns share that room and long cells wrap. It scrolls
        sideways only when the columns cannot be narrower (min-width of a cell). */
     width: 100%;
@@ -252,7 +254,7 @@ export const chatBoxStyles = `
   .markdown-content th,
   .markdown-content td {
     border: 1px solid rgba(255, 255, 255, 0.2);
-    padding: 0.25rem;
+    padding: 0.2rem;
     text-align: left;
     vertical-align: top;
   }
