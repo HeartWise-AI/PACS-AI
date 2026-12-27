@@ -1,6 +1,7 @@
 import Api from '@pacs-ai/extension-core/src/pacsAPIAxios';
 import type { ChatLanguage } from '@pacs-ai/extension-core/src/service/appLanguage';
 import type { ModelExecutionResult } from '@pacs-ai/extension-core/src/studyProcessing/types';
+import { isEchoAlignModelName } from '../studyProcessing/modelResults/echoAlignContract';
 import type {
   SelectedView,
   ViewerModelResult,
@@ -14,6 +15,10 @@ interface HTTPResponse<T> {
 
 // A stalled GET must release the shared poll so other exams can progress.
 const pollOptions = { timeout: 30_000 };
+
+// The largest page of the run history that api-pacs serves, and how many are read at most.
+const RUN_HISTORY_PAGE_SIZE = 100;
+const RUN_HISTORY_MAX_PAGES = 20;
 
 export interface ViewerResultsHTTPClient {
   get<T>(url: string, options?: { timeout: number }): Promise<HTTPResponse<T>>;
@@ -56,6 +61,10 @@ export interface ViewerResultsRepository {
     studyInstanceUID: string,
     modelNames: readonly string[]
   ): Promise<Map<string, { runId: string; executionId: string }>>;
+  // Every completed run of `reported`'s model in the run history of the study: latest-results
+  // lists the newest ones only (LISTED_RUNS_LIMIT). The history has no selected views, series,
+  // video counts or labels. Optional so that older test doubles keep working.
+  loadModelRuns?(reported: ViewerModelResult): Promise<ViewerModelResult[]>;
   // Run labels (PACS-447). Each returns the run's labels after the change.
   // Optional so that older test doubles and backends keep working.
   addRunLabel?(run: ViewerModelResult, label: string): Promise<string[]>;
@@ -476,6 +485,70 @@ export function createViewerResultsRepository(
           if (runId && executionId && wanted !== undefined && !found.has(wanted)) {
             found.set(wanted, { runId, executionId });
           }
+        }
+      }
+      return found;
+    },
+
+    async loadModelRuns(reported: ViewerModelResult): Promise<ViewerModelResult[]> {
+      const uid = encodedIdentifier(reported.studyInstanceUID, 'Study Instance UID');
+      const isModel = (name: string | undefined) =>
+        !!name &&
+        (name === reported.modelName.trim() ||
+          // Renamed: its old runs keep the former name.
+          (isEchoAlignModelName(name) && isEchoAlignModelName(reported.modelName)));
+      const found: ViewerModelResult[] = [];
+      for (let page = 0; page < RUN_HISTORY_MAX_PAGES; page++) {
+        const offset = page * RUN_HISTORY_PAGE_SIZE;
+        let body: unknown;
+        try {
+          const response = await client.get<unknown>(
+            `/v1/inference/worklist/studies/${uid}/runs?limit=${RUN_HISTORY_PAGE_SIZE}&offset=${offset}`,
+            pollOptions
+          );
+          body = unwrap(response.data);
+        } catch (error: unknown) {
+          throw requestError(error, 'Unable to load the runs of the study.');
+        }
+        if (!isRecord(body) || !Array.isArray(body.runs)) {
+          throw new ViewerResultsRequestError('The runs response is invalid.', null);
+        }
+        for (const run of body.runs.filter(isRecord)) {
+          const runId = optionalString(run.runId);
+          const executions = Array.isArray(run.executions) ? run.executions.filter(isRecord) : [];
+          for (const execution of executions) {
+            const executionId = optionalString(execution.executionId);
+            if (
+              !runId ||
+              !executionId ||
+              execution.status !== 'completed' ||
+              !isModel(optionalString(execution.modelName)?.trim())
+            ) {
+              continue;
+            }
+            found.push({
+              studyInstanceUID: reported.studyInstanceUID,
+              modelName: reported.modelName,
+              modelVersion: optionalString(execution.modelVersion),
+              modality: reported.modality,
+              modelId: reported.modelId,
+              artifactModelId: reported.artifactModelId,
+              containerId: reported.containerId,
+              runId,
+              executionId,
+              studyServiceJobId: null,
+              completedAt: optionalString(execution.completedAt),
+              trigger: optionalString(run.trigger),
+              selectedViews: null,
+              // As for a run that has just completed: when the page cannot be drawn, the drawer
+              // shows the stored result.
+              reportAvailable: reported.reportAvailable,
+              bestRun: false,
+            });
+          }
+        }
+        if (body.hasMore !== true) {
+          break;
         }
       }
       return found;

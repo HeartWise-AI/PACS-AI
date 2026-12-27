@@ -71,8 +71,10 @@ could change it was not read. The conclusion then lists the findings it has and 
 
 Fields the viewer does not know are ignored.
 
-French: `echoReport/echoReportFr.ts` words the class names and the SR terms that the engine leaves in
-English. An SR term it does not have is shown as the echo machine wrote it.
+Words: `echoReport/echoReportFr.ts` has the French of the class names and the SR terms that the engine leaves in
+English, and the English of the class names that are no words ("none trace", "grade i"). A class reads as on the models'
+own report pages (`_CLASSES`, `_CLASSES_OF`, `_NO_FINDING` of `html_parser.py` in pacs-ai-backend); what the pages say
+is in `__fixtures__/reportPageWords.json`. An SR term it does not have is shown as the echo machine wrote it.
 
 
 ## PanEcho 1.3.3 / EchoAlign 0.1.13 and later
@@ -115,7 +117,7 @@ cannot be read, the drawer says "Not assessed: this report could not interpret a
   not run on and whose measured values the model graded itself. Else the sentence is "Abnormal AI estimate(s) shown in
   the sections but not listed here ..." or "Not assessed: ...".
 - A row shows its `detail` ("PanEcho class: ...", "cut-off not indexed to body size", "do not read it as a
-  measurement") and in French its `displayFr`. It is highlighted when `flagged`, with or without a conclusion line.
+  measurement"). Its `displayFr` is shown only for a class without a French word here. It is highlighted when `flagged`, with or without a conclusion line.
   `band` and `vmaxBand` can be null.
 - What the comparison cannot see: the `code` of a measured row (not shown), and normal measured rows that are missing.
 - When the report has no measured value and the study has SR values, the drawer adds them with the measured cut-offs

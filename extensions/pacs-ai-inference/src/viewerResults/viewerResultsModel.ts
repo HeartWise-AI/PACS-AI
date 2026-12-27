@@ -125,6 +125,30 @@ export function mergeResultRuns(
     : runs;
 }
 
+// How many runs of a model latest-results lists at most: MAX_REPORTED_RUNS_PER_MODEL of
+// study-service (best_run.py). A full list may leave runs out.
+export const LISTED_RUNS_LIMIT = 10;
+
+/** The runs of the history that are neither listed with the result nor completed in this session. */
+export function withoutKnownRuns(
+  history: ViewerModelResult[],
+  known: ViewerModelResult[]
+): ViewerModelResult[] {
+  return history.filter(
+    run =>
+      !known.some(
+        item =>
+          isSameResultRun(item, run) ||
+          // Listed without its execution.
+          (!item.executionId &&
+            !!item.runId &&
+            item.runId === run.runId &&
+            item.studyInstanceUID === run.studyInstanceUID &&
+            item.modelName === run.modelName)
+      )
+  );
+}
+
 /** True when both results are the same run of the same study and model. */
 export function isSameResultRun(left: ViewerModelResult, right: ViewerModelResult): boolean {
   if (left.studyInstanceUID !== right.studyInstanceUID || left.modelName !== right.modelName) {

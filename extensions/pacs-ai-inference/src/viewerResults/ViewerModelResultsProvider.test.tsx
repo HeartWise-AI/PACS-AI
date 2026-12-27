@@ -202,6 +202,97 @@ describe('ViewerModelResultsProvider', () => {
     expect(context!.getLatestResult({ modelName: 'EchoPrime' })).toBeNull();
   });
 
+  describe('runs that the backend does not list', () => {
+    const run = (number: number, overrides: Partial<ViewerModelResult> = {}) =>
+      result({
+        runId: `run-${number}`,
+        executionId: `execution-${number}`,
+        studyServiceJobId: `job-${number}`,
+        completedAt: `2026-11-10T${10 + number}:00:00Z`,
+        bestRun: false,
+        ...overrides,
+      });
+    const history = (numbers: number[]) =>
+      numbers.map(number => run(number, { studyServiceJobId: null, selectedViews: null }));
+    const newest = (count: number) => Array.from({ length: count }, (_, index) => 11 - index);
+    type OlderRunsProp = { status: string; onLoad: () => void } | null;
+    const drawer = () => mockDrawerRenders[mockDrawerRenders.length - 1];
+    const older = () => drawer().olderRuns as OlderRunsProp;
+    const shownRuns = () => (drawer().runs as ViewerModelResult[]).map(item => item.runId);
+
+    async function openWith(
+      listed: ViewerModelResult[],
+      overrides: Partial<ViewerResultsRepository>
+    ) {
+      const reported = { ...listed[0], runs: listed };
+      const repo = repository({
+        loadLatestResults: jest.fn().mockResolvedValue([reported]),
+        ...overrides,
+      });
+      await render(repo);
+      await act(async () => {
+        await context!.refreshLatestResults();
+      });
+      act(() => context!.openResult(listed[0]));
+      return repo;
+    }
+    const load = () =>
+      act(async () => {
+        older()!.onLoad();
+      });
+
+    test('the eleventh run is read from the run history and can be opened', async () => {
+      const loadModelRuns = jest.fn().mockResolvedValue(history(newest(11)));
+      // One listed run has no execution: it is still the same run.
+      const listed = newest(10).map(number =>
+        run(number, number === 5 ? { executionId: null } : {})
+      );
+      await openWith(listed, { loadModelRuns });
+      expect(shownRuns()).toHaveLength(10);
+      expect(older()?.status).toBe('available');
+      expect(loadModelRuns).not.toHaveBeenCalled();
+
+      await load();
+      expect(shownRuns()).toEqual(newest(11).map(number => `run-${number}`));
+      expect(older()?.status).toBe('loaded');
+
+      const oldest = (drawer().runs as ViewerModelResult[])[10];
+      act(() => (drawer().onSelectRun as (item: ViewerModelResult) => void)(oldest));
+      expect(drawer().result.executionId).toBe('execution-1');
+      expect(shownRuns()).toHaveLength(11);
+    });
+
+    test('a list that is not full, or a repository without history, offers nothing', async () => {
+      await openWith(
+        newest(9).map(number => run(number)),
+        { loadModelRuns: jest.fn() }
+      );
+      expect(older()).toBeNull();
+      renderer!.unmount();
+      await openWith(
+        newest(10).map(number => run(number)),
+        {}
+      );
+      expect(older()).toBeNull();
+    });
+
+    test('says when there is no other run, and lets a failure be tried again', async () => {
+      const loadModelRuns = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValueOnce(history(newest(10)));
+      await openWith(
+        newest(10).map(number => run(number)),
+        { loadModelRuns }
+      );
+      await load();
+      expect(older()?.status).toBe('error');
+      await load();
+      expect(older()?.status).toBe('none');
+      expect(shownRuns()).toHaveLength(10);
+    });
+  });
+
   test('treats a missing latest-results endpoint as no stored results', async () => {
     const repo = repository({
       loadLatestResults: jest.fn().mockRejectedValue(new ViewerResultsRequestError('x', 404)),
