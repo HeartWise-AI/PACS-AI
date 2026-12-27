@@ -258,9 +258,10 @@ export const chatBoxStyles = `
   }
   .markdown-content td {
     white-space: normal;
-    min-width: 9ch;
-    /* A long name (a model) breaks rather than push the table past the narrowest panel. */
-    overflow-wrap: anywhere;
+    /* Words stay whole (a word cut without a hyphen reads badly); only a word longer than
+       its cell breaks. In the narrowest panel a table may scroll sideways a little. */
+    min-width: 6ch;
+    overflow-wrap: break-word;
   }
   .markdown-content th {
     background-color: rgba(0, 0, 0, 0.2);
