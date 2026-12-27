@@ -201,6 +201,7 @@ function LineField({
   // end, only that a change is part of a composition.
   const [composed, setComposed] = useState<string | null>(null);
   const composition = useRef<(Selection & { text: string }) | null>(null);
+  const isTrimming = useRef(false);
 
   const isHeld = () => isComposing.current || composition.current !== null;
   const remember = () => {
@@ -211,7 +212,7 @@ function LineField({
   };
   const holdToLimit = (event: InputEvent) => {
     const element = area.current;
-    if (!element) {
+    if (!element || isTrimming.current) {
       return;
     }
     const isPart = event.isComposing || event.inputType === 'insertCompositionText';
@@ -275,26 +276,70 @@ function LineField({
     }
   });
 
+  /**
+   * Takes what a composition added over the limit out of the field, as if the user deleted it:
+   * undo still works then. Returns the place it was at, or null when it could not be done.
+   */
+  const trim = (element: HTMLTextAreaElement, end: number): Selection | null => {
+    const typed = element.value;
+    const { text, caret } = withinLimit(typed, value, max, end);
+    const { start } = selected.current;
+    // Refused, all that was added goes; not when it replaced a selection.
+    const from = caret ?? (start === selected.current.end ? start : -1);
+    const to = from + typed.length - text.length;
+    if (
+      !document.execCommand ||
+      from < 0 ||
+      to <= from ||
+      typed.slice(0, from) + typed.slice(to) !== text ||
+      document.activeElement !== element
+    ) {
+      return null;
+    }
+    isTrimming.current = true;
+    try {
+      element.setSelectionRange(from, to);
+      document.execCommand('delete');
+    } finally {
+      isTrimming.current = false;
+    }
+    return element.value === text ? { start: from, end: from } : null;
+  };
   /** Stores the text of the field, held to the limit. Returns whether the change was refused. */
   const take = (element: HTMLTextAreaElement): boolean => {
     const { value: typed, selectionStart: start, selectionEnd: end } = element;
     // Since a composition that did not say its end, the user may have gone elsewhere.
     const silent = !isComposing.current && composition.current;
     const last = silent && silent.text === typed ? silent : null;
+    const wasHeld = isHeld();
     isComposing.current = false;
     composition.current = null;
-    setComposed(null);
     // The end of the selection: text that was dropped is selected.
-    const { text, caret } = onEdit(typed, last ? last.end : end);
+    const addedTo = last ? last.end : end;
+    const hasMoved = !!last && (last.start !== start || last.end !== end);
+    const moved = (text: string) => ({
+      start: samePlace(start, typed, text),
+      end: samePlace(end, typed, text),
+    });
+    const trimmed = wasHeld ? trim(element, addedTo) : null;
+    setComposed(null);
+    if (trimmed) {
+      const text = element.value;
+      pending.current = hasMoved ? moved(text) : trimmed;
+      if (text === value) {
+        onRefuse();
+        return true;
+      }
+      onEdit(text, trimmed.end);
+      return false;
+    }
+    const { text, caret } = onEdit(typed, addedTo);
     if (text === typed) {
       remember();
       return false;
     }
-    if (last && (last.start !== start || last.end !== end)) {
-      pending.current = {
-        start: samePlace(start, typed, text),
-        end: samePlace(end, typed, text),
-      };
+    if (hasMoved) {
+      pending.current = moved(text);
     } else {
       pending.current = caret === null ? selected.current : { start: caret, end: caret };
     }
@@ -311,6 +356,30 @@ function LineField({
     },
     []
   );
+  /**
+   * Undo and redo go through the text as it was before `trim`, over the limit: one step more, once
+   * the browser is done with this one.
+   */
+  const stepAgain = (command: 'undo' | 'redo', { text, start }: Selection & { text: string }) => {
+    setTimeout(() => {
+      const element = area.current;
+      if (element?.value !== text || composition.current?.text !== text) {
+        return;
+      }
+      if (document.activeElement === element) {
+        composition.current = null;
+        document.execCommand?.(command);
+      }
+      if (element.value === text) {
+        take(element);
+      } else if (command === 'undo') {
+        // Chrome selects as much as was composed, now of the text behind it: the next key would
+        // replace that.
+        const place = Math.min(start, element.selectionStart);
+        element.setSelectionRange(place, place);
+      }
+    });
+  };
   const startComposing = () => {
     remember();
     isComposing.current = true;
@@ -337,10 +406,18 @@ function LineField({
       // A composition that the browser drops without saying so.
       onBlur={endComposing}
       onChange={event => {
-        if (isComposing.current || (event.nativeEvent as InputEvent).isComposing) {
-          const { value: text, selectionStart: start, selectionEnd: end } = event.target;
+        const { value: text, selectionStart: start, selectionEnd: end } = event.target;
+        const { isComposing: isPart, inputType } = event.nativeEvent as InputEvent;
+        const isStep = inputType === 'historyUndo' || inputType === 'historyRedo';
+        if (isTrimming.current) {
+          // Not stored yet, but React must not write the text from before into the field.
+          setComposed(text);
+        } else if (isComposing.current || isPart || (isStep && text.length > max)) {
           composition.current = { text, start, end };
           setComposed(text);
+          if (isStep) {
+            stepAgain(inputType === 'historyUndo' ? 'undo' : 'redo', composition.current);
+          }
         } else {
           take(event.target);
         }

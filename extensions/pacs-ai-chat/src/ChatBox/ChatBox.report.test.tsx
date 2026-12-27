@@ -987,8 +987,8 @@ describe('the report card', () => {
         let execCommand: jest.Mock;
         beforeEach(() => {
           // As a browser: the text replaces the selection, and `input` says so.
-          execCommand = jest.fn((_command, _ui, added: string) => {
-            replace(added);
+          execCommand = jest.fn((command, _ui, added: string) => {
+            replace(command === 'delete' ? '' : added);
             return true;
           });
           (document as any).execCommand = execCommand;
@@ -1071,6 +1071,114 @@ describe('the report card', () => {
           rerender(<Chat isOpen={false} />);
           await act(async () => rerender(<Chat />));
           expect(field().value).toBe(`êx${text}`);
+        });
+
+        describe('at the end of a composition', () => {
+          const compose = (steps: string[], at: number) => {
+            const text = field().value;
+            fireEvent.compositionStart(field());
+            for (const step of steps) {
+              input(text.slice(0, at) + step + text.slice(at), at + step.length, true);
+              expect(execCommand).not.toHaveBeenCalled();
+            }
+          };
+          /** What is written into the field by React, not by the browser. */
+          const written = () => {
+            const area = field();
+            const own = Object.getOwnPropertyDescriptor(area, 'value')!;
+            const values: string[] = [];
+            Object.defineProperty(area, 'value', {
+              ...own,
+              set(value: string) {
+                values.push(value);
+                own.set!.call(area, value);
+              },
+            });
+            return values;
+          };
+
+          it.each([
+            ['a dead key that fits', ['^', 'ê'], 3999, 'ê', null],
+            ['a dead key at the limit', ['^', 'ê'], 4000, '', [20, 21]],
+            ['words that fit in part', ['p', 'pas', 'pas de'], 3996, 'pas ', [24, 26]],
+            ['an emoji without room for all of it', ['😀'], 3999, '', [20, 22]],
+            ['an emoji after a letter that fits', ['x😀'], 3998, 'x', [21, 23]],
+          ])('deletes what is over the limit: %s', async (_name, steps, length, kept, deleted) => {
+            const text = 'b'.repeat(20) + 'a'.repeat(length - 20);
+            await edit(text, 20);
+            const values = written();
+            compose(steps, 20);
+            const selections = jest.spyOn(field(), 'setSelectionRange');
+            fireEvent.compositionEnd(field(), { data: steps[steps.length - 1] });
+            expect(field().value).toBe(text.slice(0, 20) + kept + text.slice(20));
+            expect(caret()).toEqual([20 + kept.length, 20 + kept.length]);
+            expect(execCommand.mock.calls).toEqual(deleted ? [['delete']] : []);
+            expect(selections.mock.calls[0]).toEqual(deleted ?? undefined);
+            expect(values).toEqual([]);
+            expect(isNoticeShown()).toBe(!kept);
+            fireEvent.click(button('Terminé'));
+            expect(await copied()).toContain(`\n${'b'.repeat(20)}${kept}a`);
+          });
+
+          it.each<[string, (() => boolean) | undefined]>([
+            ['has no execCommand', undefined],
+            ['refuses execCommand', () => false],
+            [
+              'deletes something else',
+              () => {
+                input('a', 1);
+                return true;
+              },
+            ],
+          ])('writes the text back when the browser %s', async (_name, command) => {
+            (document as any).execCommand = undefined;
+            const text = 'b'.repeat(20) + 'a'.repeat(3978);
+            await edit(text, 20);
+            fireEvent.compositionStart(field());
+            input(`${text.slice(0, 20)}xyz${text.slice(20)}`, 23, true);
+            (document as any).execCommand = command;
+            fireEvent.compositionEnd(field(), { data: 'xyz' });
+            expect(field().value).toBe(`${text.slice(0, 20)}xy${text.slice(20)}`);
+            expect(caret()).toEqual([22, 22]);
+          });
+
+          it.each([
+            ['historyUndo', 'undo', 'b'.repeat(4000), 20, [20, 20]],
+            ['historyRedo', 'redo', `${'b'.repeat(20)}ê${'b'.repeat(3979)}`, 21, [21, 21]],
+          ])('%s goes past the text over the limit', async (type, command, next, at, place) => {
+            await edit('b'.repeat(4000), 20);
+            const values = written();
+            const step = (inputType: string, value: string, start: number, end: number) => {
+              const { set } = Object.getOwnPropertyDescriptor(
+                HTMLTextAreaElement.prototype,
+                'value'
+              )!;
+              fireEvent(field(), new InputEvent('beforeinput', { bubbles: true }));
+              set!.call(field(), value);
+              field().setSelectionRange(start, end);
+              const event = new InputEvent('input', { bubbles: true });
+              Object.defineProperty(event, 'inputType', { value: inputType });
+              fireEvent(field(), event);
+            };
+            execCommand.mockImplementation(() => {
+              // Chrome selects text behind the place of what it took away.
+              step(type, next, at, command === 'undo' ? at + 2 : at);
+              return true;
+            });
+            const over = `${'b'.repeat(20)}êê${'b'.repeat(3980)}`;
+            step(type, over, 20, 22);
+            // Not while the browser is still busy with the first step.
+            expect(execCommand).not.toHaveBeenCalled();
+            expect(field().value).toBe(over);
+            await act(async () => {
+              await new Promise(resolve => setTimeout(resolve, 5));
+            });
+            expect(execCommand.mock.calls).toEqual([[command]]);
+            expect(field().value).toBe(next);
+            expect(caret()).toEqual(place);
+            expect(values).toEqual([]);
+            expect(isNoticeShown()).toBe(false);
+          });
         });
 
         describe('after a composition that did not say it began or ended', () => {
