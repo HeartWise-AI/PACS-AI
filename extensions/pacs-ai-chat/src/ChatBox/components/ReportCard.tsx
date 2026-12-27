@@ -129,15 +129,6 @@ export function withinLimit(
 
 type Selection = { start: number; end: number };
 
-/** Where a place in `from` is in `to`, a text that differs from it in one part. */
-function samePlace(at: number, from: string, to: string) {
-  let start = 0;
-  while (start < at && start < to.length && from[start] === to[start]) {
-    start++;
-  }
-  return start === at ? at : Math.max(start, at - (from.length - to.length));
-}
-
 /**
  * The text that the browser is about to insert at the selection, its line breaks as in the field.
  * Null when it is not known what will change: a composition, a deletion, undo, or a correction
@@ -210,11 +201,13 @@ function LineField({
   reported.current.add(value);
   const passing = useRef(new Set<string>());
   const stepping = useRef<string | null>(null);
+  // Until undo is done: what is selected meanwhile is not a choice of the user.
+  const isStepping = useRef(false);
   const [, renderAgain] = useState(0);
 
   const isHeld = () => isComposing.current || composition.current !== null;
   const remember = () => {
-    if (area.current && !isHeld()) {
+    if (area.current && !isHeld() && !isStepping.current) {
       const { selectionStart: start, selectionEnd: end } = area.current;
       selected.current = { start, end };
     }
@@ -227,6 +220,9 @@ function LineField({
     if (stepping.current !== null) {
       // Undo is not done yet.
       event.preventDefault();
+      return;
+    }
+    if (isStepping.current) {
       return;
     }
     const isPart = event.isComposing || event.inputType === 'insertCompositionText';
@@ -338,16 +334,22 @@ function LineField({
     // The end of the selection: text that was dropped is selected.
     const addedTo = last ? last.end : end;
     const hasMoved = !!last && (last.start !== start || last.end !== end);
-    const moved = (text: string) => ({
-      start: samePlace(start, typed, text),
-      end: samePlace(end, typed, text),
-    });
+    // The same selection in `text`, where the part `from`-`to` of what was typed was cut, or
+    // refused and what it replaced is back. Not found by comparing: words beside it can be alike.
+    const moved = (text: string, cutAt: number | null): Selection => {
+      const from = cutAt ?? selected.current.start;
+      const less = typed.length - text.length;
+      const to = from + less + (cutAt === null ? selected.current.end - from : 0);
+      const place = (at: number) => (at <= from ? at : at >= to ? at - less : from);
+      return { start: place(start), end: place(end) };
+    };
     const trimmed = wasHeld ? trim(element, addedTo) : null;
     setComposed(null);
     if (trimmed) {
       const text = element.value;
-      pending.current = hasMoved ? moved(text) : trimmed;
-      if (text === value) {
+      const isRefused = text === value;
+      pending.current = hasMoved ? moved(text, isRefused ? null : trimmed.end) : trimmed;
+      if (isRefused) {
         onRefuse();
         return true;
       }
@@ -360,7 +362,7 @@ function LineField({
       return false;
     }
     if (hasMoved) {
-      pending.current = moved(text);
+      pending.current = moved(text, caret);
     } else {
       pending.current = caret === null ? selected.current : { start: caret, end: caret };
     }
@@ -379,6 +381,7 @@ function LineField({
   );
   /** After undo or redo that cannot be taken: the field gets the text of the report back. */
   const putBack = () => {
+    isStepping.current = false;
     setComposed(null);
     pending.current = selected.current;
     renderAgain(count => count + 1);
@@ -386,9 +389,12 @@ function LineField({
   /** One step more of undo or redo, once the browser is done with this one. */
   const stepAgain = (command: 'undo' | 'redo', text: string, start: number) => {
     stepping.current = text;
+    isStepping.current = true;
     setTimeout(() => {
       const element = area.current;
       if (!element || stepping.current !== text) {
+        // Another change came first.
+        isStepping.current = stepping.current !== null;
         return;
       }
       stepping.current = null;
@@ -397,15 +403,27 @@ function LineField({
       }
       if (element.value === text) {
         putBack();
-      } else if (command === 'undo' && stepping.current === null) {
-        // Chrome selects as much as was composed, now of the text behind it: the next key would
-        // replace that.
-        const place = Math.min(start, element.selectionStart);
-        element.setSelectionRange(place, place);
+      } else if (isStepping.current && stepping.current === null) {
+        // Done, at a text of the report.
+        isStepping.current = false;
+        if (command === 'undo') {
+          // Chrome selects as much as was composed, now of the text behind it: the next key would
+          // replace that.
+          const place = Math.min(start, element.selectionStart);
+          element.setSelectionRange(place, place);
+        }
+        remember();
       }
     });
   };
   const startComposing = () => {
+    const element = area.current;
+    if (element && composition.current && !isComposing.current) {
+      // One before it ended without saying so: this one is a change to the text with it.
+      flushSync(() => {
+        take(element);
+      });
+    }
     remember();
     isComposing.current = true;
   };
@@ -645,6 +663,9 @@ function ReportCardContent({
   const [refused, setRefused] = useState<string | null>(null);
   // Counted: a second refusal of the same line must be shown again.
   const [refusals, setRefusals] = useState(0);
+  // With the changes that are not rendered yet.
+  const latestEdits = useRef(edits);
+  latestEdits.current = edits;
   const card = useRef<HTMLElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -771,7 +792,7 @@ function ReportCardContent({
   };
   // As typed until Done: tidied at each key, a space or a line break could not be typed.
   const edit = (line: ReportLine, value: string, caret: number | null) => {
-    const before = edits[line.key] ?? line.text;
+    const before = latestEdits.current[line.key] ?? line.text;
     const held = withinLimit(value, before, maxLength(line), caret);
     const { text } = held;
     if (text === before && value !== before) {
@@ -781,11 +802,17 @@ function ReportCardContent({
     }
     if (text !== before) {
       // A changed report is a draft again.
-      onChange({ edits: { ...edits, [line.key]: text }, confirmed: false });
+      latestEdits.current = { ...latestEdits.current, [line.key]: text };
+      onChange({ edits: latestEdits.current, confirmed: false });
     }
     return held;
   };
   const finishEditing = () => {
+    // A screen reader can use the button without leaving the field: what is being composed there
+    // is stored first, not after the edits were tidied.
+    if (document.activeElement instanceof HTMLTextAreaElement) {
+      document.activeElement.blur();
+    }
     setRefused(null);
     // While editing, the blocks have the text of the report. A line that still says it is not
     // the user's: it keeps its source, its caution and its other language.
@@ -795,7 +822,7 @@ function ReportCardContent({
     onChange({
       editing: false,
       edits: Object.fromEntries(
-        Object.entries(edits)
+        Object.entries(latestEdits.current)
           .map(([key, value]) => [key, tidyLines(value)])
           .filter(([key, value]) => value !== originals.get(key))
       ),
