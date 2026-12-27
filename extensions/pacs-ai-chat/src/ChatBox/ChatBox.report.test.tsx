@@ -513,22 +513,13 @@ describe('the report card', () => {
         plain(text.textContent).includes('Note')
       )!;
     const write = (value: string) => fireEvent.change(field(), { target: { value } });
-    /** Dictation or a paste that the browser does not hold to maxLength; the caret is after it. */
-    const paste = (added: string, at: number, caret: number | null = at + added.length) => {
-      const { value } = field();
-      fireEvent.change(field(), {
-        target: {
-          value: value.slice(0, at) + added + value.slice(at),
-          ...(caret === null ? {} : { selectionStart: caret, selectionEnd: caret }),
-        },
-      });
-    };
     const lengths = () => card().querySelectorAll('[data-cy="chat-report-length"]');
     const said = () =>
       within(card())
-        .queryAllByRole('alert')
-        .map(alert => plain(alert.textContent))
+        .queryAllByRole('status')
+        .map(status => plain(status.textContent))
         .filter(Boolean);
+    const done = () => button(/^(Terminé|Done)$/);
     async function open(text: { fr?: string; en?: string } = NOTE) {
       const report = clone(coro.filled);
       report.sections[2].sentences[0].label = undefined;
@@ -630,17 +621,21 @@ describe('the report card', () => {
     it.each([
       ['CRLF', '\r\n'],
       ['CR', '\r'],
-    ])('counts and limits a text of the service with %s as it is read', async (_n, lineBreak) => {
+    ])('counts a line break of the service written as %s once', async (_name, lineBreak) => {
       const lines = [...Array(3000).fill(''), 'Fonction VG normale.', 'Sténose de 95 %.', 'Suivi.'];
       const read = `Note${lines.join('\n')}`;
       await open({ fr: read.replace(/\n/g, lineBreak), en: 'c' });
       fireEvent.click(button('Modifier'));
-      expect(Number(field().dataset.max)).toBe(read.length + 1000);
+      const max = read.length + 1000;
+      expect(Number(field().dataset.max)).toBe(max);
       expect(lengths()).toHaveLength(0);
-      // Before the text, more than there is room for.
-      paste(`Antécédents : ${'x'.repeat(1500)}`, 0);
-      expect(field().value).toHaveLength(read.length + 1000);
-      expect(field().value.endsWith(read)).toBe(true);
+      // Pasted with the same line breaks.
+      const text = `${read}${'\n'.repeat(1000)}`;
+      write(text.replace(/\n/g, lineBreak));
+      expect(done().getAttribute('aria-disabled')).toBeNull();
+      write(`${text}\n`.replace(/\n/g, lineBreak));
+      expect(plain(lengths()[0].textContent)).toMatch(/ : 1 de trop$/);
+      expect(done().getAttribute('aria-disabled')).toBe('true');
     });
 
     it('has a row for each line, and scrolls when it is long', async () => {
@@ -712,928 +707,123 @@ describe('the report card', () => {
       expect(await copied()).toContain(`\n${longer}\n`);
     });
 
-    it('never goes over the limit, and only what was added is cut', async () => {
-      await open();
-      fireEvent.click(button('Modifier'));
-      // All of the text replaced by one that does not fit.
-      write('a'.repeat(5000));
-      expect(field().value).toBe(NOTE.fr);
-      // Dictation or a correction in the middle: the browser does not hold it to maxLength.
-      const [before, after] = ['b'.repeat(2000), 'c'.repeat(1990)];
-      write(before + after);
-      write(`${before}${'d'.repeat(50)}${after}`);
-      expect(field().value).toBe(`${before}${'d'.repeat(10)}${after}`);
-      expect(said()).toHaveLength(1);
-      write(`${before}${after}`);
-      expect(field().value).toBe(`${before}${after}`);
-    });
-
-    describe('over the limit, with words like those that are there', () => {
-      const NEGATIVE = 'pas de maladie significative';
-      const room = 100;
-      const near = `${'b'.repeat(4000 - room - NEGATIVE.length - 1)}\n${NEGATIVE}`;
-      const added = `pas de symptôme.\n${'d'.repeat(300)}`;
-      const at = near.indexOf(NEGATIVE);
-
-      it.each([
-        ['at the start', `${NEGATIVE}\n${near.slice(0, at - 1)}`, 0],
-        ['in the middle', near, at],
-        ['at the end', near, near.length],
-      ])('cuts what was added %s', async (_name, text, place) => {
-        await open();
+    describe('over the limit', () => {
+      const TOO_LONG = `Fonction VG normale.\n${'a'.repeat(4000)}\nSténose critique de 95 %.`;
+      const isBlocked = () => done().getAttribute('aria-disabled') === 'true';
+      async function edit() {
+        const view = await open();
         fireEvent.click(button('Modifier'));
-        write(text);
-        paste(added, place);
-        expect(field().value).toBe(text.slice(0, place) + added.slice(0, room) + text.slice(place));
-        // Without the part that was added, what was there is there to the letter.
-        expect(field().value.slice(0, place) + field().value.slice(place + room)).toBe(text);
-      });
-
-      it('takes nothing when it is not known where it was added', async () => {
-        await open();
-        fireEvent.click(button('Modifier'));
-        write(near);
-        // A program that writes the whole field leaves the caret at its end.
-        paste(added, at, null);
-        expect(field().value).toBe(near);
-      });
-
-      it('refuses a replaced selection that does not fit', async () => {
-        await open();
-        fireEvent.click(button('Modifier'));
-        write(near);
-        const value = `${near.slice(0, at - 50)}${added}${near.slice(at)}`;
-        const caret = at - 50 + added.length;
-        fireEvent.change(field(), {
-          target: { value, selectionStart: caret, selectionEnd: caret },
-        });
-        expect(field().value).toBe(near);
-      });
-    });
-
-    it.each([
-      ['fr', "Limite atteinte : la modification n'a pas été appliquée"],
-      ['en', 'Limit reached: the change was not applied'],
-    ])('says that a change was refused (%s)', async (language, notice) => {
-      const text = `Fonction VG normale.\n${'a'.repeat(3930)}\nSténose critique de 95 %.`;
-      await open({ fr: text, en: text });
-      if (language === 'en') {
-        fireEvent.click(button('English'));
-      }
-      fireEvent.click(button(/^(Modifier|Edit)$/));
-      const [area] = screen.getAllByRole<HTMLTextAreaElement>('textbox', {
-        name: /Conclusion|Impression/,
-      });
-      const maxLength = Number(area.dataset.max);
-      // The browser must not cut a paste itself: it would remove selected words unnoticed.
-      expect(area.hasAttribute('maxlength')).toBe(false);
-      const shown = jest.fn();
-      Element.prototype.scrollIntoView = shown;
-      const change = (value: string) => fireEvent.change(area, { target: { value } });
-      // Of each line, there before it has words, and polite.
-      const status = within(area.closest('li')!).getByRole('status');
-      expect(status.textContent).toBe('');
-      // Dictated at the start, and a line break added at the end by the same change.
-      const added = 'x'.repeat(maxLength - text.length);
-      change(`${added}\n${text}\n`);
-      expect(area.value).toBe(text);
-      expect(plain(status.textContent)).toBe(notice);
-      expect(within(area.closest('li')!).getByRole('status')).toBe(status);
-      expect(shown).toHaveBeenCalledWith({ block: 'nearest' });
-      // Shown again at a second refusal of the same line.
-      change(`${added}\n${text}\n`);
-      expect(shown).toHaveBeenCalledTimes(2);
-      const statuses = [...card().querySelectorAll('[data-cy="chat-report-refused"]')];
-      expect(statuses.filter(({ textContent }) => textContent)).toEqual([status]);
-      // Ten characters too many, typed after the fifth: what fits is kept, and the caret stays
-      // after it, not at the end of the line (the next Backspace would delete report text).
-      area.focus();
-      const tooMany = `${added}yyyyyyyyyy`;
-      fireEvent.change(area, {
-        target: {
-          value: `${text.slice(0, 5)}${tooMany}${text.slice(5)}`,
-          selectionStart: 5 + tooMany.length,
-        },
-      });
-      expect(area.value).toBe(`${text.slice(0, 5)}${added}${text.slice(5)}`);
-      expect(area.selectionStart).toBe(5 + added.length);
-      // Gone with the next change that is taken.
-      change(`${text} Suivi.`);
-      expect(area.value).toBe(`${text} Suivi.`);
-      expect(status.textContent).toBe('');
-    });
-
-    describe('keeps the caret where the user was writing', () => {
-      const caret = () => [field().selectionStart, field().selectionEnd];
-      async function edit(text: string, start: number, end = start) {
-        const view = await open({ fr: 'a', en: 'a' });
-        fireEvent.click(button('Modifier'));
-        write(text);
-        field().focus();
-        field().setSelectionRange(start, end);
         return view;
       }
-      /** As a browser does: `beforeinput` with the old selection, then the changed field. */
-      const input = (value: string, start: number, isComposing = false, end = start) => {
-        fireEvent(field(), new InputEvent('beforeinput', { bubbles: true, isComposing }));
+      /** As a browser does: the field has changed, and the caret is where the user writes. */
+      const input = (value: string, caret: number, init: InputEventInit = {}) => {
+        const before = new InputEvent('beforeinput', { bubbles: true, cancelable: true, ...init });
+        expect(fireEvent(field(), before)).toBe(true);
         // Not through React, which sees the change by itself.
         const { set } = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!;
         set!.call(field(), value);
-        HTMLTextAreaElement.prototype.setSelectionRange.call(field(), start, end);
-        const event = new InputEvent('input', { bubbles: true, isComposing });
-        expect(event.isComposing).toBe(isComposing);
-        fireEvent(field(), event);
-      };
-      const replace = (added: string) => {
-        const { value, selectionStart, selectionEnd } = field();
-        input(
-          value.slice(0, selectionStart) + added + value.slice(selectionEnd),
-          selectionStart + added.length
-        );
+        HTMLTextAreaElement.prototype.setSelectionRange.call(field(), caret, caret);
+        fireEvent(field(), new InputEvent('input', { bubbles: true, ...init }));
       };
 
-      it('after the kept part, when the replaced words end the added text', async () => {
-        const text = `Sténose sévère 80 %.\n${'a'.repeat(3974)}`;
-        await edit(text, 0, 20);
-        replace('Progression : Sténose sévère 80 %.');
-        expect(field().value).toBe(`Progr${text}`);
-        expect(caret()).toEqual([5, 5]);
-      });
-
-      it('after the kept part, when a program leaves the caret at the end', async () => {
-        const text = `Fonction VG normale.\n${'a'.repeat(3951)}\nSténose critique de 95 %.`;
-        await edit(text, 0);
-        const room = 4000 - text.length;
-        const added = 'Antécédents : HTA.\n';
-        input(added + text, added.length + text.length);
-        expect(field().value).toBe(added.slice(0, room) + text);
-        expect(caret()).toEqual([room, room]);
-      });
-
-      it('when a change in two places is refused', async () => {
-        const text = `Fonction VG normale.\n${'a'.repeat(3930)}\nSténose critique de 95 %.`;
-        await edit(text, 21);
-        input(`${text.slice(0, 21)}${'x'.repeat(25)}${text.slice(21)}\n`, 46);
-        expect(field().value).toBe(text);
-        expect(caret()).toEqual([21, 21]);
-      });
-
-      it('and the selection, when its replacement is refused: a shorter one replaces it', async () => {
-        const rest = `\n${'a'.repeat(3954)}`;
-        await edit(`Sténose critique de 95 %.${rest}`, 0, 25);
-        replace('x'.repeat(50));
-        expect(field().value).toBe(`Sténose critique de 95 %.${rest}`);
-        expect(caret()).toEqual([0, 25]);
-        replace('Pas de sténose.');
-        expect(field().value).toBe(`Pas de sténose.${rest}`);
-      });
-
-      it('also when the browser says only that the selection changed', async () => {
-        const text = 'a'.repeat(4000);
-        await edit(text, 10, 12);
-        fireEvent(document, new Event('selectionchange'));
-        fireEvent.change(field(), {
-          target: { value: `${text}xyz`, selectionStart: 4003, selectionEnd: 4003 },
-        });
-        expect(field().value).toBe(text);
-        expect(caret()).toEqual([10, 12]);
-      });
-
-      it('once: what the user selects next stays selected', async () => {
-        const text = 'a'.repeat(4000);
-        await edit(text, 10);
-        replace('x');
-        expect(field().value).toBe(text);
-        expect(caret()).toEqual([10, 10]);
-        field().setSelectionRange(3900, 3950);
-        await act(async () => {
-          await new Promise(resolve => window.requestAnimationFrame(resolve));
-          await new Promise(resolve => window.requestAnimationFrame(resolve));
-        });
-        expect(caret()).toEqual([3900, 3950]);
-        // Nor by a later render of the card.
-        fireEvent.change(screen.getByRole('textbox', { name: 'Modifier : IVA' }), {
-          target: { value: 'IVA revue' },
-        });
-        expect(caret()).toEqual([3900, 3950]);
-      });
-
-      it('leaves dictation alone until it ends, then applies the limit once', async () => {
-        const text = `maladie coronarienne sévère.\n${'a'.repeat(3968)}`;
-        await edit(text, 0);
-        const room = 4000 - text.length;
+      it('takes all that is written, and leaves the caret alone', async () => {
+        await edit();
+        expect(field().hasAttribute('maxlength')).toBe(false);
+        field().focus();
+        const text = 'a'.repeat(3999);
+        const steps: Array<[string, number, InputEventInit]> = [
+          [`${text.slice(0, 5)}xyz${text.slice(5)}`, 8, { inputType: 'insertFromPaste' }],
+          [`^${TOO_LONG}`, 1, { inputType: 'insertCompositionText', isComposing: true }],
+          [`ê${TOO_LONG}`, 1, { inputType: 'insertCompositionText', isComposing: true }],
+          [TOO_LONG, 0, { inputType: 'historyUndo' }],
+          [`${TOO_LONG.slice(0, 9)}😀${TOO_LONG.slice(9)}`, 11, { inputType: 'insertText' }],
+        ];
+        write(text);
         const setSelection = jest.spyOn(field(), 'setSelectionRange');
-        fireEvent.compositionStart(field());
-        for (const heard of ['pas', 'sévère']) {
-          input(heard + text, heard.length, true);
-          expect(field().value).toBe(heard + text);
-          expect(caret()).toEqual([heard.length, heard.length]);
-          // Not in the report yet: the count is that of the text before.
-          expect(plain(lengths()[0].textContent)).toContain(
-            plain(text.length.toLocaleString('fr-CA'))
-          );
+        for (const [value, caret, init] of steps) {
+          input(value, caret, init);
+          expect(field().value).toBe(value);
+          expect([field().selectionStart, field().selectionEnd]).toEqual([caret, caret]);
         }
         expect(setSelection).not.toHaveBeenCalled();
-        fireEvent.compositionEnd(field(), { data: 'sévère' });
-        // Nothing of "pas", which was only a guess.
-        expect(field().value).toBe('sévère'.slice(0, room) + text);
-        expect(caret()).toEqual([room, room]);
-        expect(setSelection).toHaveBeenCalledTimes(1);
       });
 
-      it.each([
-        ['that fits is taken', 'ê', 3999],
-        ['that does not fit is refused', 'ê', 4000],
-      ])('a composed character %s', async (_name, character, length) => {
-        const text = 'a'.repeat(length);
-        await edit(text, 20);
-        const typed = (added: string) => text.slice(0, 20) + added + text.slice(20);
-        fireEvent.compositionStart(field());
-        for (const step of ['^', '^e', character]) {
-          input(typed(step), 20 + step.length, true);
-          expect(field().value).toBe(typed(step));
-          expect(card().textContent).not.toContain('Limite atteinte');
-        }
-        fireEvent.compositionEnd(field(), { data: character });
-        const fits = length < 4000;
-        expect(field().value).toBe(fits ? typed(character) : text);
-        expect(caret()).toEqual(fits ? [21, 21] : [20, 20]);
-        expect(!!card().textContent?.includes('Limite atteinte')).toBe(!fits);
+      it('cannot be finished, confirmed or copied until every line fits', async () => {
+        await edit();
+        const other = screen.getByRole('textbox', { name: 'Modifier : IVA' });
+        write(TOO_LONG);
+        fireEvent.change(other, { target: { value: 'b'.repeat(4001) } });
+        done().focus();
+        fireEvent.click(done());
+        // Still being edited, to the letter; the focus did not leave the button.
+        expect(field().value).toBe(TOO_LONG);
+        expect(document.activeElement).toBe(done());
+        expect((done() as HTMLButtonElement).disabled).toBe(false);
+        expect(document.getElementById(done().getAttribute('aria-describedby')!)?.textContent).toBe(
+          'Raccourcissez les lignes trop longues, puis terminez.'
+        );
+        expect(screen.queryByRole('button', { name: 'Tout confirmer' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Copier' })).toBeNull();
+        write('Revu.');
+        expect(isBlocked()).toBe(true);
+        fireEvent.click(done());
+        expect(field().value).toBe('Revu.');
+        const fits = 'b'.repeat(4000);
+        fireEvent.change(other, { target: { value: fits } });
+        expect(isBlocked()).toBe(false);
+        expect(done().getAttribute('aria-describedby')).toBeNull();
+        fireEvent.click(done());
+        const text = await copied();
+        expect(text).toContain('\nRevu.\n');
+        expect(text).toContain(`\nIVA : ${fits}\n`);
+        expect(button('Tout confirmer')).not.toBeNull();
       });
 
-      it('gives back the selection that a refused composition replaced', async () => {
-        const text = `Sténose critique.\n${'a'.repeat(3982)}`;
-        await edit(text, 0, 17);
-        fireEvent.compositionStart(field());
-        input(`p${text.slice(17)}`, 1, true);
-        const heard = 'pas de lésion significative';
-        input(heard + text.slice(17), heard.length, true);
-        fireEvent.compositionEnd(field(), { data: heard });
-        expect(field().value).toBe(text);
-        expect(caret()).toEqual([0, 17]);
+      it('is still there, and still blocked, when the chat is opened again', async () => {
+        const { rerender } = await edit();
+        write(TOO_LONG);
+        rerender(<Chat isOpen={false} />);
+        expect(card()).toBeNull();
+        await act(async () => rerender(<Chat />));
+        expect(field().value).toBe(TOO_LONG);
+        expect(field().getAttribute('aria-invalid')).toBe('true');
+        expect(isBlocked()).toBe(true);
+        fireEvent.click(done());
+        expect(field().value).toBe(TOO_LONG);
       });
 
-      it('takes a composition that the field loses the focus in', async () => {
-        await edit(NOTE.fr, 0);
-        fireEvent.compositionStart(field());
-        input(`Revu. ${NOTE.fr}`, 6, true);
-        fireEvent.blur(field());
-        fireEvent.click(button('Terminé'));
-        expect(await copied()).toContain(`\nRevu. ${NOTE.fr}\n`);
-      });
-
-      it('takes a composition when "Terminé" is used without leaving the field', async () => {
-        await edit(NOTE.fr, 0);
-        fireEvent.change(screen.getByRole('textbox', { name: 'Modifier : Dominance' }), {
-          target: { value: '   ' },
-        });
-        fireEvent.change(screen.getByRole('textbox', { name: /^Modifier : Physiologie prédite/ }), {
-          target: { value: `${PHYSIOLOGY}  ` },
-        });
-        fireEvent.compositionStart(field());
-        input(`Revu.  ${NOTE.fr}`, 7, true);
-        fireEvent.click(button('Terminé'));
-        expect(plain(shown().textContent)).toBe(`Revu. ${NOTE.fr}`);
-        expect(line('Dominance')).toBeUndefined();
-        expect(line('Physiologie prédite').dataset.kind).toBe('predicted');
-        expect(line('Physiologie prédite').textContent).toContain('ne remplace pas une mesure');
-      });
-
-      describe('and stops a change before the browser makes it, so that undo still works', () => {
-        const NOTICE = 'la modification n';
-        let execCommand: jest.Mock;
-        beforeEach(() => {
-          // As a browser: the text replaces the selection, and `input` says so.
-          execCommand = jest.fn((command, _ui, added: string) => {
-            replace(command === 'delete' ? '' : added);
-            return true;
-          });
-          (document as any).execCommand = execCommand;
-        });
-        afterEach(() => {
-          delete (document as any).execCommand;
-        });
-        /** Whether the change was stopped. */
-        const isStopped = (
-          inputType: string,
-          data: string | null,
-          { pasted, ...init }: InputEventInit & { pasted?: string } = {}
-        ) => {
-          const event = new InputEvent('beforeinput', {
-            bubbles: true,
-            cancelable: true,
-            data,
-            ...init,
-          });
-          Object.defineProperty(event, 'inputType', { value: inputType });
-          Object.defineProperty(event, 'dataTransfer', {
-            value: pasted === undefined ? null : { getData: () => pasted },
-          });
-          fireEvent(field(), event);
-          return event.defaultPrevented;
-        };
-        const isNoticeShown = () => !!card().textContent?.includes(NOTICE);
-
-        it.each<[string, string, string | null, number, number, number]>([
-          ['a key', 'insertText', 'x', 3999, 5, 5],
-          ['a line break', 'insertLineBreak', null, 3999, 5, 5],
-          ['a paste', 'insertFromPaste', 'x'.repeat(10), 3990, 5, 5],
-          ['CRLF as one character', 'insertFromPaste', 'a\r\nb', 3997, 5, 5],
-          ['a paste over a selection', 'insertFromPaste', 'x'.repeat(20), 4000, 5, 25],
-          ['a drop', 'insertFromDrop', 'x'.repeat(10), 3990, 5, 25],
-          ['a deletion', 'deleteContentBackward', null, 4000, 5, 5],
-          ['undo', 'historyUndo', null, 4000, 5, 5],
-          ['a correction of a word not selected', 'insertReplacementText', 'xx', 4000, 5, 5],
-          ['a drop that fits in part: its place is not known', 'insertFromDrop', 'xyz', 3999, 5, 5],
-        ])('not %s', async (_name, inputType, data, length, start, end) => {
-          await edit('a'.repeat(length), start, end);
-          expect(isStopped(inputType, data)).toBe(false);
-          expect(execCommand).not.toHaveBeenCalled();
-          expect(isNoticeShown()).toBe(false);
-        });
-
-        it.each<[string, string, string | null, number, number, number]>([
-          ['a key at the limit', 'insertText', 'x', 4000, 10, 10],
-          ['a line break at the limit', 'insertLineBreak', null, 4000, 10, 10],
-          ['a drop at the limit', 'insertFromDrop', 'x', 4000, 10, 20],
-          ['a paste over a selection', 'insertFromPaste', 'x'.repeat(50), 3980, 0, 25],
-          ['an emoji without room for all of it', 'insertText', '😀', 3999, 5, 5],
-          ['a dropped emoji without room for all of it', 'insertFromDrop', '😀', 3999, 5, 5],
-        ])('refuses %s', async (_name, inputType, data, length, start, end) => {
-          const text = 'a'.repeat(length);
-          await edit(text, start, end);
-          const shown = jest.fn();
-          Element.prototype.scrollIntoView = shown;
-          const setSelection = jest.spyOn(field(), 'setSelectionRange');
-          expect(isStopped(inputType, data)).toBe(true);
-          expect(isNoticeShown()).toBe(true);
-          // Shown again at a second refusal.
-          expect(isStopped(inputType, data)).toBe(true);
-          expect(shown).toHaveBeenCalledTimes(2);
-          expect(field().value).toBe(text);
-          expect(caret()).toEqual([start, end]);
-          expect(setSelection).not.toHaveBeenCalled();
-          expect(execCommand).not.toHaveBeenCalled();
-        });
-
-        it('takes what is typed after a composition that did not say it began or ended', async () => {
-          const text = 'a'.repeat(3998);
-          const { rerender } = await edit(text, 0);
-          input(`ê${text}`, 1, true);
-          input(`êx${text}`, 2);
-          expect(said()).toEqual([expect.stringContaining('Limite de 4 000')]);
-          expect(isStopped('insertText', 'y')).toBe(true);
-          expect(isNoticeShown()).toBe(true);
-          // The chat is closed by a shortcut: the field goes without a blur.
-          rerender(<Chat isOpen={false} />);
-          await act(async () => rerender(<Chat />));
-          expect(field().value).toBe(`êx${text}`);
-        });
-
-        describe('at the end of a composition', () => {
-          const compose = (steps: string[], at: number) => {
-            const text = field().value;
-            fireEvent.compositionStart(field());
-            for (const step of steps) {
-              input(text.slice(0, at) + step + text.slice(at), at + step.length, true);
-              expect(execCommand).not.toHaveBeenCalled();
-            }
-          };
-          /** What is written into the field by React, not by the browser. */
-          const written = () => {
-            const area = field();
-            const own = Object.getOwnPropertyDescriptor(area, 'value')!;
-            const values: string[] = [];
-            Object.defineProperty(area, 'value', {
-              ...own,
-              set(value: string) {
-                values.push(value);
-                own.set!.call(area, value);
-              },
-            });
-            return values;
-          };
-
-          it.each([
-            ['a dead key that fits', ['^', 'ê'], 3999, 'ê', null],
-            ['a dead key at the limit', ['^', 'ê'], 4000, '', [20, 21]],
-            ['words that fit in part', ['p', 'pas', 'pas de'], 3996, 'pas ', [24, 26]],
-            ['an emoji without room for all of it', ['😀'], 3999, '', [20, 22]],
-            ['an emoji after a letter that fits', ['x😀'], 3998, 'x', [21, 23]],
-          ])('deletes what is over the limit: %s', async (_name, steps, length, kept, deleted) => {
-            const text = 'b'.repeat(20) + 'a'.repeat(length - 20);
-            await edit(text, 20);
-            const values = written();
-            compose(steps, 20);
-            const selections = jest.spyOn(field(), 'setSelectionRange');
-            fireEvent.compositionEnd(field(), { data: steps[steps.length - 1] });
-            expect(field().value).toBe(text.slice(0, 20) + kept + text.slice(20));
-            expect(caret()).toEqual([20 + kept.length, 20 + kept.length]);
-            expect(execCommand.mock.calls).toEqual(deleted ? [['delete']] : []);
-            expect(selections.mock.calls[0]).toEqual(deleted ?? undefined);
-            expect(values).toEqual([]);
-            expect(isNoticeShown()).toBe(!kept);
-            fireEvent.click(button('Terminé'));
-            expect(await copied()).toContain(`\n${'b'.repeat(20)}${kept}a`);
-          });
-
-          it.each<[string, (() => boolean) | undefined]>([
-            ['has no execCommand', undefined],
-            ['refuses execCommand', () => false],
-            [
-              'deletes something else',
-              () => {
-                input('a', 1);
-                return true;
-              },
-            ],
-          ])('writes the text back when the browser %s', async (_name, command) => {
-            (document as any).execCommand = undefined;
-            const text = 'b'.repeat(20) + 'a'.repeat(3978);
-            await edit(text, 20);
-            fireEvent.compositionStart(field());
-            input(`${text.slice(0, 20)}xyz${text.slice(20)}`, 23, true);
-            (document as any).execCommand = command;
-            fireEvent.compositionEnd(field(), { data: 'xyz' });
-            expect(field().value).toBe(`${text.slice(0, 20)}xy${text.slice(20)}`);
-            expect(caret()).toEqual([22, 22]);
-          });
-
-          it.each([
-            ['historyUndo', 'undo', 'b'.repeat(4000), 20, [20, 20]],
-            ['historyRedo', 'redo', `${'b'.repeat(20)}ê${'b'.repeat(3979)}`, 21, [21, 21]],
-          ])('%s goes past the text over the limit', async (type, command, next, at, place) => {
-            await edit('b'.repeat(4000), 20);
-            const over = `${next.slice(0, 20)}êê${next.slice(20)}`;
-            // The field had these texts before.
-            write(next);
-            field().setSelectionRange(20, 20);
-            compose(['êê'], 20);
-            fireEvent.compositionEnd(field(), { data: 'êê' });
-            write(next);
-            execCommand.mockClear();
-            write(`${next.slice(0, -1)} `);
-            const values = written();
-            const step = (inputType: string, value: string, start: number, end: number) => {
-              const { set } = Object.getOwnPropertyDescriptor(
-                HTMLTextAreaElement.prototype,
-                'value'
-              )!;
-              fireEvent(field(), new InputEvent('beforeinput', { bubbles: true }));
-              set!.call(field(), value);
-              field().setSelectionRange(start, end);
-              const event = new InputEvent('input', { bubbles: true });
-              Object.defineProperty(event, 'inputType', { value: inputType });
-              fireEvent(field(), event);
-            };
-            execCommand.mockImplementation(() => {
-              // Chrome selects text behind the place of what it took away.
-              step(type, next, at, command === 'undo' ? at + 2 : at);
-              return true;
-            });
-            step(type, over, 20, 22);
-            // Not while the browser is still busy with the first step.
-            expect(execCommand).not.toHaveBeenCalled();
-            expect(field().value).toBe(over);
-            await act(async () => {
-              await new Promise(resolve => setTimeout(resolve, 5));
-            });
-            expect(execCommand.mock.calls).toEqual([[command]]);
-            expect(field().value).toBe(next);
-            expect(caret()).toEqual(place);
-            expect(values).toEqual([]);
-            expect(isNoticeShown()).toBe(false);
-          });
-        });
-
-        describe('at the end of a composition over a selection', () => {
-          const text = `Titre.\nSténose critique.\n${'a'.repeat(3975)}`;
-          const heard = 'pas de lésion significative';
-          const compose = () => {
-            fireEvent.compositionStart(field());
-            input(text.slice(0, 7) + heard + text.slice(24), 7 + heard.length, true);
-          };
-
-          it('puts back what it replaced, as an edit of the browser', async () => {
-            await edit(text, 7, 24);
-            compose();
-            expect(execCommand).not.toHaveBeenCalled();
-            fireEvent.compositionEnd(field(), { data: heard });
-            expect(execCommand.mock.calls).toEqual([['insertText', false, 'Sténose critique.']]);
-            expect(field().value).toBe(text);
-            expect(caret()).toEqual([7, 24]);
-            expect(isNoticeShown()).toBe(true);
-          });
-
-          it.each([
-            ['with execCommand', true, false],
-            ['without it', false, false],
-            ['when the chat is closed', true, true],
-          ])('is refused also when it begins with the selected words: %s', async (...row) => {
-            const [, hasCommand, isClosed] = row;
-            const words = `paroles\n${'a'.repeat(3989)}`;
-            const { rerender } = await edit(words, 0, 7);
-            if (!hasCommand) {
-              (document as any).execCommand = undefined;
-            }
-            fireEvent.compositionStart(field());
-            input(`paroles inventées${words.slice(7)}`, 17, true);
-            if (isClosed) {
-              rerender(<Chat isOpen={false} />);
-              await act(async () => rerender(<Chat />));
-            } else {
-              fireEvent.compositionEnd(field(), { data: 'paroles inventées' });
-              expect(caret()).toEqual([0, 7]);
-              expect(isNoticeShown()).toBe(true);
-            }
-            expect(field().value).toBe(words);
-          });
-
-          it('undo pressed again before undo is done goes back one more', async () => {
-            await edit(text, 7, 24);
-            const before = 'a';
-            compose();
-            const over = field().value;
-            fireEvent.compositionEnd(field(), { data: heard });
-            const steps = [over, text, before];
-            const undo = () => {
-              const { set } = Object.getOwnPropertyDescriptor(
-                HTMLTextAreaElement.prototype,
-                'value'
-              )!;
-              set!.call(field(), steps.shift()!);
-              const event = new InputEvent('input', { bubbles: true });
-              Object.defineProperty(event, 'inputType', { value: 'historyUndo' });
-              fireEvent(field(), event);
-              return true;
-            };
-            execCommand.mockReset().mockImplementation(undo);
-            undo();
-            expect(isStopped('historyUndo', null)).toBe(true);
-            await waitFor(() => expect(steps).toEqual([]));
-            expect(execCommand.mock.calls).toEqual([['undo'], ['undo']]);
-            expect(field().value).toBe(before);
-          });
-
-          it('undo does not stop at words that were only heard for a moment', async () => {
-            const { rerender } = await edit(text, 7, 24);
-            fireEvent.compositionStart(field());
-            const partly = `${text.slice(0, 7)}pas de${text.slice(24)}`;
-            input(partly, 13, true);
-            const over = text.slice(0, 7) + heard + text.slice(24);
-            input(over, 7 + heard.length, true);
-            fireEvent.compositionEnd(field(), { data: heard });
-            const steps = [over, partly, text];
-            const undo = () => {
-              const { set } = Object.getOwnPropertyDescriptor(
-                HTMLTextAreaElement.prototype,
-                'value'
-              )!;
-              set!.call(field(), steps.shift()!);
-              const event = new InputEvent('input', { bubbles: true });
-              Object.defineProperty(event, 'inputType', { value: 'historyUndo' });
-              fireEvent(field(), event);
-              return true;
-            };
-            execCommand.mockReset().mockImplementation(undo);
-            undo();
-            // The next key waits until undo is done.
-            expect(isStopped('insertText', 'x')).toBe(true);
-            await waitFor(() => expect(steps).toEqual([]));
-            expect(execCommand.mock.calls).toEqual([['undo'], ['undo']]);
-            expect(field().value).toBe(text);
-            expect(isStopped('deleteContentBackward', null)).toBe(false);
-            // Closed in the middle of it: the report has its own text.
-            steps.push(partly);
-            undo();
-            rerender(<Chat isOpen={false} />);
-            await act(async () => rerender(<Chat />));
-            expect(field().value).toBe(text);
-          });
-
-          it.each([
-            ['is at its end', 'historyUndo', null],
-            ['is at its end', 'historyRedo', null],
-            ['makes stray text', 'historyUndo', `${text}s`],
-            ['makes stray text', 'historyRedo', `${text}s`],
-          ])('gives the caret back when the history %s (%s)', async (_name, inputType, stray) => {
-            await edit(text, 7, 24);
-            compose();
-            const over = field().value;
-            // Before its end: the text is written back, and the browser does not know it.
-            act(() => field().blur());
-            expect(field().value).toBe(text);
-            const { set } = Object.getOwnPropertyDescriptor(
-              HTMLTextAreaElement.prototype,
-              'value'
-            )!;
-            const step = (value: string | null) => {
-              fireEvent(field(), new InputEvent('beforeinput', { bubbles: true }));
-              if (value !== null) {
-                set!.call(field(), value);
-                field().setSelectionRange(7, 34);
-                const event = new InputEvent('input', { bubbles: true });
-                Object.defineProperty(event, 'inputType', { value: inputType });
-                fireEvent(field(), event);
-                // The browser says the new selection after the change.
-                fireEvent.keyUp(field());
-              }
-              return true;
-            };
-            execCommand.mockReset().mockImplementation(() => step(stray));
-            act(() => field().focus());
-            for (const place of [
-              [3500, 3500],
-              [7, 24],
-            ]) {
-              field().setSelectionRange(place[0], place[1]);
-              execCommand.mockClear();
-              step(over);
-              await waitFor(() => expect(execCommand).toHaveBeenCalledTimes(1));
-              await act(async () => {});
-              expect(field().value).toBe(text);
-              expect(caret()).toEqual(place);
-            }
-          });
-
-          it.each(['historyUndo', 'historyRedo'])(
-            'stores no stray text of a later %s when the text was written back',
-            async inputType => {
-              const { rerender } = await edit(text, 7, 24);
-              execCommand.mockImplementation(() => false);
-              compose();
-              fireEvent.compositionEnd(field(), { data: heard });
-              expect(field().value).toBe(text);
-              expect(caret()).toEqual([7, 24]);
-              const step = (value: string) => {
-                fireEvent(field(), new InputEvent('beforeinput', { bubbles: true }));
-                const { set } = Object.getOwnPropertyDescriptor(
-                  HTMLTextAreaElement.prototype,
-                  'value'
-                )!;
-                set!.call(field(), value);
-                const event = new InputEvent('input', { bubbles: true });
-                Object.defineProperty(event, 'inputType', { value: inputType });
-                fireEvent(field(), event);
-              };
-              // A piece of an older text, within the limit and over it.
-              for (const stray of [`${text}s`, `${text.slice(0, 50)}Sténose${text.slice(90)}`]) {
-                step(stray);
-                expect(field().value).toBe(text);
-                expect(caret()).toEqual([7, 24]);
-                step(text + stray);
-                expect(field().value).toBe(text);
-              }
-              // A text that the field had is taken.
-              step('a');
-              expect(field().value).toBe('a');
-              rerender(<Chat isOpen={false} />);
-              await act(async () => rerender(<Chat />));
-              expect(field().value).toBe('a');
-            }
-          );
-        });
-
-        describe('after a composition that did not say it began or ended', () => {
-          const text = 'a'.repeat(3998);
-          const compose = (added: string) => {
-            const { value, selectionStart, selectionEnd } = field();
-            const start = selectionStart + added.length;
-            input(value.slice(0, selectionStart) + added + value.slice(selectionEnd), start, true);
-          };
-
-          it.each([
-            ['at the limit', 4000, 'pas de lésion significative', true],
-            ['below the limit', 3990, 'pas de lésion significative.', true],
-            ['without execCommand', 3990, 'pas de lésion significative.', false],
-          ])('no other composition replaces what a refusal gave back: %s', async (...row) => {
-            const [, length, first, hasCommand] = row;
-            const finding = `Sténose critique.\n${'a'.repeat(length - 18)}`;
-            const { rerender } = await edit(finding, 0, 17);
-            if (!hasCommand) {
-              (document as any).execCommand = undefined;
-            }
-            compose(first);
-            const start = () => {
-              fireEvent.compositionStart(field());
-              expect(field().value).toBe(finding);
-              expect(caret()).toEqual([0, 17]);
-              compose('ê');
-              expect(field().value).toBe(`ê${finding.slice(17)}`);
-            };
-            start();
-            fireEvent.compositionEnd(field(), { data: 'ê' });
-            expect(field().value).toBe(finding);
-            expect(caret()).toEqual([0, 17]);
-            expect(isNoticeShown()).toBe(true);
-            // Nor when the chat is closed in the middle of it.
-            compose(first);
-            start();
-            rerender(<Chat isOpen={false} />);
-            await act(async () => rerender(<Chat />));
-            expect(field().value).toBe(finding);
-            // The user can still replace it.
-            field().focus();
-            field().setSelectionRange(0, 17);
-            fireEvent.compositionStart(field());
-            compose('ê');
-            fireEvent.compositionEnd(field(), { data: 'ê' });
-            expect(field().value).toBe(`ê${finding.slice(17)}`);
-          });
-
-          it.each([
-            ['that is refused', 3984, 'Pas de ', [7, 15], 'lésion significative', '', [7, 15]],
-            ['that fits in part', 3989, 'ê', [10, 10], 'îx', 'î', [11, 11]],
-          ])(
-            'keeps it before a composition %s',
-            async (_name, length, first, at, then, kept, end) => {
-              const finding = `Sténose.\n${'a'.repeat(length)}`;
-              await edit(finding, 0);
-              compose(first);
-              field().setSelectionRange(at[0], at[1]);
-              fireEvent.keyUp(field());
-              fireEvent.compositionStart(field());
-              compose(then);
-              fireEvent.compositionEnd(field(), { data: then });
-              const both = first + finding;
-              expect(field().value).toBe(both.slice(0, at[0]) + kept + both.slice(at[0]));
-              expect(caret()).toEqual(end);
-            }
-          );
-
-          it.each([
-            ['SSS', 'SS', 'Sténose.'],
-            ['dede', 'de', 'de sténose.'],
-          ])(
-            'cuts "%s" and keeps the selection of the words behind it',
-            async (added, kept, words) => {
-              const finding = `${words}\n${'a'.repeat(3997 - words.length)}`;
-              await edit(finding, 0);
-              compose(added);
-              field().setSelectionRange(added.length, added.length + words.length);
-              expect(isStopped('insertText', 'Normal.')).toBe(false);
-              expect(field().value).toBe(kept + finding);
-              expect(caret()).toEqual([2, 2 + words.length]);
-            }
-          );
-
-          it('refuses a key typed elsewhere, and keeps what was composed', async () => {
-            await edit(text, 0);
-            compose('êz');
-            field().setSelectionRange(100, 100);
-            expect(isStopped('insertText', 'y')).toBe(true);
-            expect(field().value).toBe(`êz${text}`);
-            expect(caret()).toEqual([100, 100]);
-            expect(isNoticeShown()).toBe(true);
-          });
-
-          it('cuts a paste before it, and keeps what was composed', async () => {
-            await edit(text, 0);
-            compose('ê');
-            field().setSelectionRange(0, 0);
-            expect(isStopped('insertFromPaste', 'xy')).toBe(true);
-            expect(field().value).toBe(`xê${text}`);
-            expect(caret()).toEqual([1, 1]);
-          });
-
-          it('refuses a paste over what was composed', async () => {
-            await edit(text, 0);
-            compose('ê');
-            field().setSelectionRange(0, 1);
-            expect(isStopped('insertFromPaste', 'x'.repeat(20))).toBe(true);
-            expect(field().value).toBe(`ê${text}`);
-            expect(caret()).toEqual([0, 1]);
-          });
-
-          it('cuts what does not fit before the next change, where the user is now', async () => {
-            const finding = `Sténose.\n${'a'.repeat(3989)}`;
-            await edit(finding, 0);
-            compose('êzw');
-            // After "Sténose.", behind what was composed.
-            field().setSelectionRange(11, 11);
-            expect(isStopped('deleteContentBackward', null)).toBe(false);
-            expect(field().value).toBe(`êz${finding}`);
-            expect(caret()).toEqual([10, 10]);
-          });
-
-          it('does not let the next key replace the text that a refusal gave back', async () => {
-            const finding = `Sténose critique.\n${'a'.repeat(3982)}`;
-            await edit(finding, 0, 17);
-            compose('pas de lésion significative');
-            expect(isStopped('insertText', 'y')).toBe(true);
-            expect(field().value).toBe(finding);
-            expect(caret()).toEqual([0, 17]);
-            expect(isNoticeShown()).toBe(true);
-          });
-
-          it.each([
-            ['said nothing', false],
-            ['is not at its end', true],
-          ])('keeps it when the chat is closed: the composition %s', async (_name, isSaid) => {
-            const { rerender } = await edit('Fonction VG normale.', 0);
-            if (isSaid) {
-              fireEvent.compositionStart(field());
-            }
-            compose('Revu. ');
-            rerender(<Chat isOpen={false} />);
-            await act(async () => rerender(<Chat />));
-            expect(field().value).toBe('Revu. Fonction VG normale.');
-          });
-
-          it('holds it to the limit when the chat is closed', async () => {
-            const { rerender } = await edit(text, 0);
-            compose('êzw');
-            rerender(<Chat isOpen={false} />);
-            await act(async () => rerender(<Chat />));
-            expect(field().value).toBe(`êz${text}`);
-          });
-        });
-
-        it('takes such a composition when the field loses the focus', async () => {
-          await edit(NOTE.fr, 0);
-          input(`Revu. ${NOTE.fr}`, 6, true);
-          fireEvent.blur(field());
-          fireEvent.click(button('Terminé'));
-          expect(await copied()).toContain(`\nRevu. ${NOTE.fr}\n`);
-        });
-
-        const finding = 'pas de maladie.\n';
-        const report = `Fonction VG normale.\n${finding}`;
-        it.each([
-          ['like the text around it', 'a'.repeat(3990), 'a'.repeat(20), 50],
-          ['at the start', 'a'.repeat(3990), 'a'.repeat(20), 0],
-          ['like the line after it', report + 'a'.repeat(3990 - report.length), finding, 21],
-        ])('cuts a drop %s, which the browser selects', async (_name, text, added, at) => {
-          await edit(text, 0);
-          expect(isStopped('insertFromDrop', added)).toBe(false);
-          input(text.slice(0, at) + added + text.slice(at), at, false, at + added.length);
-          expect(field().value).toBe(text.slice(0, at) + added.slice(0, 10) + text.slice(at));
-          expect(caret()).toEqual([at + 10, at + 10]);
-          expect(isNoticeShown()).toBe(false);
-        });
-
-        it('cuts a paste before an emoji, not in it', async () => {
-          const text = 'a'.repeat(3998);
-          await edit(text, 5);
-          expect(isStopped('insertFromPaste', 'x😀')).toBe(true);
-          expect(execCommand.mock.calls).toEqual([['insertText', false, 'x']]);
-          expect(field().value).toBe(`aaaaax${text.slice(5)}`);
-        });
-
-        it('takes a correction of a word that is selected in part', async () => {
-          const rest = ` ${'a'.repeat(3990)}`;
-          await edit(`sténossee${rest}`, 0, 2);
-          expect(isStopped('insertReplacementText', 'sténose')).toBe(false);
-          input(`sténose${rest}`, 7);
-          expect(field().value).toBe(`sténose${rest}`);
-          expect(isNoticeShown()).toBe(false);
-        });
-
-        it.each([
-          ['its data', { data: 'x\r\nyz' }],
-          ['its data transfer', { data: null, pasted: 'x\r\nyz' }],
-        ])('inserts the part of a paste that fits, from %s', async (_name, { data, ...init }) => {
-          const text = `Sténose.\n${'a'.repeat(3988)}`;
-          await edit(text, 9);
-          expect(isStopped('insertFromPaste', data, init)).toBe(true);
-          expect(execCommand.mock.calls).toEqual([['insertText', false, 'x\ny']]);
-          expect(field().value).toBe(`${text.slice(0, 9)}x\ny${text.slice(9)}`);
-          expect(caret()).toEqual([12, 12]);
-          expect(isNoticeShown()).toBe(false);
-          expect(said()).toEqual([expect.stringContaining('Limite de 4 000')]);
-          fireEvent.click(button('Terminé'));
-          expect(await copied()).toContain('\nSténose.\nx\nya');
-        });
-
-        it.each([
-          ['has no execCommand', undefined],
-          ['refuses execCommand', () => false],
-        ])('cuts the paste afterwards when the browser %s', async (_name, command) => {
-          (document as any).execCommand = command;
-          const text = 'a'.repeat(3998);
-          await edit(text, 9);
-          expect(isStopped('insertFromPaste', 'xyz')).toBe(false);
-          replace('xyz');
-          expect(field().value).toBe(`${text.slice(0, 9)}xy${text.slice(9)}`);
-          expect(caret()).toEqual([11, 11]);
-        });
-
-        it('leaves a composition alone', async () => {
-          await edit('a'.repeat(4000), 10);
-          expect(isStopped('insertCompositionText', '^', { isComposing: true })).toBe(false);
-          expect(isStopped('insertText', '^', { cancelable: false })).toBe(false);
-          fireEvent.compositionStart(field());
-          expect(isStopped('insertText', 'ê')).toBe(false);
-          expect(isNoticeShown()).toBe(false);
-        });
+      it('is checked with what a composition leaves when "Terminé" ends it', async () => {
+        await edit();
+        write('a'.repeat(4000));
+        field().focus();
+        const area = field();
+        // The last word comes with the loss of the focus, after the click.
+        area.addEventListener('blur', () => input(`${'a'.repeat(4000)}ê`, 4001), { once: true });
+        expect(isBlocked()).toBe(false);
+        fireEvent.click(done());
+        expect(field().value).toBe(`${'a'.repeat(4000)}ê`);
+        expect(isBlocked()).toBe(true);
       });
     });
 
+    it('has the end of a composition when "Terminé" is used without leaving the field', async () => {
+      await open();
+      fireEvent.click(button('Modifier'));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Modifier : Dominance' }), {
+        target: { value: '   ' },
+      });
+      field().focus();
+      field().addEventListener('blur', () => write(`Revu.  ${NOTE.fr}`), { once: true });
+      fireEvent.click(done());
+      expect(plain(shown().textContent)).toBe(`Revu. ${NOTE.fr}`);
+      expect(line('Dominance')).toBeUndefined();
+    });
+
     it.each([
-      ['fr', '3 900 caractères sur 4 000', 'Limite de 4 000 caractères atteinte'],
-      ['en', '3,900 of 4,000 characters', 'Limit of 4,000 characters reached'],
-    ])('counts the characters near the limit and says when it is reached (%s)', async (...row) => {
-      const [language, near, full] = row;
+      ['fr', '3 900 caractères sur 4 000', '4 012 caractères sur 4 000 : 12 de trop'],
+      ['en', '3,900 of 4,000 characters', '4,012 of 4,000 characters: 12 too many'],
+    ])('counts the characters near the limit and says how many too many (%s)', async (...row) => {
+      const [language, near, over] = row;
       await open();
       if (language === 'en') {
         fireEvent.click(button('English'));
@@ -1642,23 +832,40 @@ describe('the report card', () => {
       const [text] = screen.getAllByRole('textbox', { name: /Conclusion|Impression/ });
       const put = (count: number) =>
         fireEvent.change(text, { target: { value: 'a'.repeat(count) } });
-      // A screen reader says what changes in an alert that was there before.
-      const alert = within(text.closest('li')!).getByRole('alert');
-      put(3599);
-      expect(lengths()).toHaveLength(0);
-      put(3600);
-      expect(lengths()).toHaveLength(1);
-      put(3900);
-      expect(plain(lengths()[0].textContent)).toBe(near);
-      expect(said()).toEqual([]);
-      put(4000);
-      expect(plain(lengths()[0].textContent)).toContain(full);
-      expect(said()).toEqual([expect.stringContaining(full)]);
-      expect(within(text.closest('li')!).getByRole('alert')).toBe(alert);
-      expect(lengths()[0].getAttribute('role')).toBeNull();
-      expect(text.getAttribute('aria-describedby')).toBe(lengths()[0].id);
-      put(3999);
-      expect(said()).toEqual([]);
+      const pause = () => act(() => void jest.advanceTimersByTime(1000));
+      // A screen reader says what changes in a status that was there before.
+      const status = within(text.closest('li')!).getByRole('status');
+      jest.useFakeTimers();
+      try {
+        put(3599);
+        expect(lengths()).toHaveLength(0);
+        put(3600);
+        expect(lengths()).toHaveLength(1);
+        put(3900);
+        expect(plain(lengths()[0].textContent)).toBe(near);
+        put(4000);
+        pause();
+        expect(said()).toEqual([]);
+        expect(lengths()[0].dataset.over).toBe('false');
+        expect(text.getAttribute('aria-invalid')).toBeNull();
+        put(4011);
+        put(4012);
+        expect(plain(lengths()[0].textContent)).toBe(over);
+        expect(getComputedStyle(lengths()[0]).color).toBe('rgb(251, 191, 36)');
+        expect(text.getAttribute('aria-invalid')).toBe('true');
+        expect(text.getAttribute('aria-describedby')).toBe(lengths()[0].id);
+        // Said once the user pauses, not at each key.
+        expect(said()).toEqual([]);
+        pause();
+        expect(said()).toEqual([over]);
+        expect(within(text.closest('li')!).getByRole('status')).toBe(status);
+        put(4000);
+        pause();
+        expect(said()).toEqual([]);
+        expect(text.getAttribute('aria-invalid')).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 

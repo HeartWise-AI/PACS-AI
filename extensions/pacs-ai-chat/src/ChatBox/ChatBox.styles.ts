@@ -704,10 +704,8 @@ export const chatBoxStyles = `
     grid-column: 2;
     font-size: 0.75rem;
     color: rgba(255, 255, 255, 0.65);
-    /* Scrolled into view when a change is refused: clear of the bar that sticks at the bottom. */
-    scroll-margin-bottom: 6rem;
   }
-  .chat-report-length[data-full='true'] {
+  .chat-report-length[data-over='true'] {
     color: #FBBF24;
   }
   .chat-report-left-out {
