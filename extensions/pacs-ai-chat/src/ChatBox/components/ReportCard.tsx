@@ -54,6 +54,13 @@ const textRows = (text: string) =>
       .reduce((rows, line) => rows + Math.max(1, Math.ceil(line.length / 42)), 0)
   );
 
+/** Whether `at` is inside of a character written as two code units, like an emoji. */
+const isInCharacter = (text: string, at: number) =>
+  /[\ud800-\udbff]/.test(text.charAt(at - 1)) && /[\udc00-\udfff]/.test(text.charAt(at));
+
+/** Where to cut a text at `at` or just before, not inside of a character. */
+const safeCut = (text: string, at: number) => (isInCharacter(text, at) ? at - 1 : at);
+
 /**
  * `maxLength` of a field does not hold dictation or a correction by the browser. Over the limit,
  * the text that was there is never cut. Only text added in one place, all of `before` still around
@@ -88,6 +95,11 @@ export function withinLimit(
   while (after < shorter && value[value.length - 1 - after] === before[before.length - 1 - after]) {
     after++;
   }
+  // Two emoji can share a half: that half is not text that stayed.
+  start = safeCut(before, start);
+  if (isInCharacter(before, before.length - after)) {
+    after--;
+  }
   if (start + after < shorter) {
     return refused;
   }
@@ -107,7 +119,10 @@ export function withinLimit(
   if (before.length >= max) {
     return refused;
   }
-  const kept = end - over;
+  const kept = safeCut(value, end - over);
+  if (kept <= end - (value.length - before.length)) {
+    return refused;
+  }
   return { text: value.slice(0, kept) + value.slice(end), caret: kept };
 }
 
@@ -116,9 +131,10 @@ type Selection = { start: number; end: number };
 /**
  * The text that the browser is about to insert at the selection, its line breaks as in the field.
  * Null when it is not known what will change: a composition, a deletion, undo, or a correction
- * of a word that is not selected.
+ * (`insertReplacementText`: the browser does not say which word, and the selection may be a part
+ * of it).
  */
-function textToInsert(event: InputEvent, { start, end }: Selection): string | null {
+function textToInsert(event: InputEvent): string | null {
   if (!event.cancelable || event.isComposing) {
     return null;
   }
@@ -126,11 +142,6 @@ function textToInsert(event: InputEvent, { start, end }: Selection): string | nu
     case 'insertLineBreak':
     case 'insertParagraph':
       return '\n';
-    case 'insertReplacementText':
-      if (start === end) {
-        return null;
-      }
-      break;
     case 'insertText':
     case 'insertFromPaste':
     case 'insertFromYank':
@@ -147,9 +158,10 @@ function textToInsert(event: InputEvent, { start, end }: Selection): string | nu
  * The field of a line. A change that goes over the limit is stopped before the browser makes it:
  * writing the text back afterwards would spoil the undo history of the field.
  *
- * Not every change can be stopped (dictation, a composition). Then React writes the held text back when the limit cut or refused a change,
- * and the browser then puts the caret at the end of the line: the next Backspace would delete
- * the last character of the report, far from where the user was writing. The field puts it back.
+ * Not every change can be stopped (dictation, a composition). Then React writes the held text back
+ * when the limit cut or refused it, and the browser puts the caret at the end of the line: the next
+ * Backspace would delete the last character of the report, far from where the user was writing.
+ * The field puts it back.
  *
  * A composition (dictation, a dead key, an input method) is left alone until it ends: writing
  * the value or the selection would break it off, and leave half a word in the report.
@@ -173,23 +185,27 @@ function LineField({
   const selected = useRef<Selection>({ start: 0, end: 0 });
   // To be selected once React has written the held text into the field.
   const pending = useRef<Selection | null>(null);
+  // From the start of a composition to its end, as the browser says them.
   const isComposing = useRef(false);
+  // Some keyboards say neither: only that a change is part of a composition.
+  const hasComposed = useRef(false);
   // Shown while composing; not in the report yet.
   const [composed, setComposed] = useState<string | null>(null);
 
+  const isHeld = () => isComposing.current || hasComposed.current;
   const remember = () => {
-    if (area.current && !isComposing.current) {
+    if (area.current && !isHeld()) {
       const { selectionStart: start, selectionEnd: end } = area.current;
       selected.current = { start, end };
     }
   };
   const holdToLimit = (event: InputEvent) => {
     const element = area.current;
-    if (!element || isComposing.current) {
+    if (!element || isHeld()) {
       return;
     }
     remember();
-    const added = textToInsert(event, selected.current);
+    const added = textToInsert(event);
     if (added === null) {
       return;
     }
@@ -201,7 +217,8 @@ function LineField({
     if (added.length <= Math.max(room, replaced)) {
       return;
     }
-    if (replaced > 0 || room <= 0) {
+    const fitting = added.slice(0, safeCut(added, Math.max(0, room)));
+    if (replaced > 0 || !fitting) {
       event.preventDefault();
       onRefuse();
       return;
@@ -209,7 +226,7 @@ function LineField({
     // Inserted as if it was typed, the part that fits can be undone. Where a drop lands is not
     // known here: it is cut after the change, as is a part that the browser does not insert.
     if (!isDrop && document.activeElement === element) {
-      document.execCommand?.('insertText', false, added.slice(0, room));
+      document.execCommand?.('insertText', false, fitting);
       if (element.value !== before) {
         event.preventDefault();
       }
@@ -233,8 +250,12 @@ function LineField({
   });
 
   const take = (element: HTMLTextAreaElement) => {
+    isComposing.current = false;
+    hasComposed.current = false;
+    setComposed(null);
     const typed = element.value;
-    const { text, caret } = onEdit(typed, element.selectionStart);
+    // The end of the selection: text that was dropped is selected.
+    const { text, caret } = onEdit(typed, element.selectionEnd);
     if (text === typed) {
       remember();
     } else {
@@ -246,9 +267,7 @@ function LineField({
     isComposing.current = true;
   };
   const endComposing = (event: React.SyntheticEvent<HTMLTextAreaElement>) => {
-    if (isComposing.current) {
-      isComposing.current = false;
-      setComposed(null);
+    if (isHeld()) {
       take(event.currentTarget);
     }
   };
@@ -269,10 +288,8 @@ function LineField({
       // A composition that the browser drops without saying so.
       onBlur={endComposing}
       onChange={event => {
-        if ((event.nativeEvent as InputEvent).isComposing) {
-          isComposing.current = true;
-        }
-        if (isComposing.current) {
+        if (isComposing.current || (event.nativeEvent as InputEvent).isComposing) {
+          hasComposed.current = true;
           setComposed(event.target.value);
         } else {
           take(event.target);

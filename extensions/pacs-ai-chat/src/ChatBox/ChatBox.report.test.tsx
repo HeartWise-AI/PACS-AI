@@ -826,19 +826,23 @@ describe('the report card', () => {
     describe('keeps the caret where the user was writing', () => {
       const caret = () => [field().selectionStart, field().selectionEnd];
       async function edit(text: string, start: number, end = start) {
-        await open({ fr: 'a', en: 'a' });
+        const view = await open({ fr: 'a', en: 'a' });
         fireEvent.click(button('Modifier'));
         write(text);
         field().focus();
         field().setSelectionRange(start, end);
+        return view;
       }
       /** As a browser does: `beforeinput` with the old selection, then the changed field. */
-      const input = (value: string, selectionStart: number, isComposing = false) => {
+      const input = (value: string, start: number, isComposing = false, end = start) => {
         fireEvent(field(), new InputEvent('beforeinput', { bubbles: true, isComposing }));
-        fireEvent.input(field(), {
-          target: { value, selectionStart, selectionEnd: selectionStart },
-          isComposing,
-        });
+        // Not through React, which sees the change by itself.
+        const { set } = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!;
+        set!.call(field(), value);
+        HTMLTextAreaElement.prototype.setSelectionRange.call(field(), start, end);
+        const event = new InputEvent('input', { bubbles: true, isComposing });
+        expect(event.isComposing).toBe(isComposing);
+        fireEvent(field(), event);
       };
       const replace = (added: string) => {
         const { value, selectionStart, selectionEnd } = field();
@@ -1036,7 +1040,8 @@ describe('the report card', () => {
           ['a line break at the limit', 'insertLineBreak', null, 4000, 10, 10],
           ['a drop at the limit', 'insertFromDrop', 'x', 4000, 10, 20],
           ['a paste over a selection', 'insertFromPaste', 'x'.repeat(50), 3980, 0, 25],
-          ['a correction that does not fit', 'insertReplacementText', 'xyz', 4000, 3, 5],
+          ['an emoji without room for all of it', 'insertText', '😀', 3999, 5, 5],
+          ['a dropped emoji without room for all of it', 'insertFromDrop', '😀', 3999, 5, 5],
         ])('refuses %s', async (_name, inputType, data, length, start, end) => {
           const text = 'a'.repeat(length);
           await edit(text, start, end);
@@ -1052,6 +1057,60 @@ describe('the report card', () => {
           expect(caret()).toEqual([start, end]);
           expect(setSelection).not.toHaveBeenCalled();
           expect(execCommand).not.toHaveBeenCalled();
+        });
+
+        it('takes what is typed after a composition that did not say it began or ended', async () => {
+          const text = 'a'.repeat(3998);
+          const { rerender } = await edit(text, 0);
+          input(`ê${text}`, 1, true);
+          input(`êx${text}`, 2);
+          expect(said()).toEqual([expect.stringContaining('Limite de 4 000')]);
+          expect(isStopped('insertText', 'y')).toBe(true);
+          expect(isNoticeShown()).toBe(true);
+          // The chat is closed by a shortcut: the field goes without a blur.
+          rerender(<Chat isOpen={false} />);
+          await act(async () => rerender(<Chat />));
+          expect(field().value).toBe(`êx${text}`);
+        });
+
+        it('takes such a composition when the field loses the focus', async () => {
+          await edit(NOTE.fr, 0);
+          input(`Revu. ${NOTE.fr}`, 6, true);
+          fireEvent.blur(field());
+          fireEvent.click(button('Terminé'));
+          expect(await copied()).toContain(`\nRevu. ${NOTE.fr}\n`);
+        });
+
+        const finding = 'pas de maladie.\n';
+        const report = `Fonction VG normale.\n${finding}`;
+        it.each([
+          ['like the text around it', 'a'.repeat(3990), 'a'.repeat(20), 50],
+          ['at the start', 'a'.repeat(3990), 'a'.repeat(20), 0],
+          ['like the line after it', report + 'a'.repeat(3990 - report.length), finding, 21],
+        ])('cuts a drop %s, which the browser selects', async (_name, text, added, at) => {
+          await edit(text, 0);
+          expect(isStopped('insertFromDrop', added)).toBe(false);
+          input(text.slice(0, at) + added + text.slice(at), at, false, at + added.length);
+          expect(field().value).toBe(text.slice(0, at) + added.slice(0, 10) + text.slice(at));
+          expect(caret()).toEqual([at + 10, at + 10]);
+          expect(isNoticeShown()).toBe(false);
+        });
+
+        it('cuts a paste before an emoji, not in it', async () => {
+          const text = 'a'.repeat(3998);
+          await edit(text, 5);
+          expect(isStopped('insertFromPaste', 'x😀')).toBe(true);
+          expect(execCommand.mock.calls).toEqual([['insertText', false, 'x']]);
+          expect(field().value).toBe(`aaaaax${text.slice(5)}`);
+        });
+
+        it('takes a correction of a word that is selected in part', async () => {
+          const rest = ` ${'a'.repeat(3990)}`;
+          await edit(`sténossee${rest}`, 0, 2);
+          expect(isStopped('insertReplacementText', 'sténose')).toBe(false);
+          input(`sténose${rest}`, 7);
+          expect(field().value).toBe(`sténose${rest}`);
+          expect(isNoticeShown()).toBe(false);
         });
 
         it.each([
