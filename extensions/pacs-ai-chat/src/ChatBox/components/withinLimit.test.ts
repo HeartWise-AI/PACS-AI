@@ -9,7 +9,7 @@ test('text added at the start and a change at the end: nothing is taken, nothing
     const value = added + after;
     expect(value.length).toBeGreaterThan(MAX);
     for (const caret of [added.length, value.length, null]) {
-      expect(withinLimit(value, before, MAX, caret)).toBe(before);
+      expect(withinLimit(value, before, MAX, caret).text).toBe(before);
     }
   }
 });
@@ -17,15 +17,15 @@ test('text added at the start and a change at the end: nothing is taken, nothing
 test('a replaced selection is taken only when the result fits', () => {
   const before = `${'a'.repeat(3900)} fin`;
   const replaced = (length: number) => `${'a'.repeat(3890)}${'b'.repeat(length)} fin`;
-  expect(withinLimit(replaced(106), before, MAX, 3996)).toBe(replaced(106));
-  expect(withinLimit(replaced(107), before, MAX, 3997)).toBe(before);
+  expect(withinLimit(replaced(106), before, MAX, 3996).text).toBe(replaced(106));
+  expect(withinLimit(replaced(107), before, MAX, 3997).text).toBe(before);
 });
 
 test('a text over the limit can only be shortened', () => {
   const before = `${'a'.repeat(30)}bcd`;
-  expect(withinLimit(`${'a'.repeat(30)}d`, before, 20, 30)).toBe(`${'a'.repeat(30)}d`);
-  expect(withinLimit(`${'a'.repeat(30)}xd`, before, 20, 31)).toBe(before);
-  expect(withinLimit(`${'a'.repeat(30)}xyz`, before, 20, 33)).toBe(before);
+  expect(withinLimit(`${'a'.repeat(30)}d`, before, 20, 30).text).toBe(`${'a'.repeat(30)}d`);
+  expect(withinLimit(`${'a'.repeat(30)}xd`, before, 20, 31).text).toBe(before);
+  expect(withinLimit(`${'a'.repeat(30)}xyz`, before, 20, 33).text).toBe(before);
 });
 
 /** The same numbers at each run (mulberry32). */
@@ -64,8 +64,9 @@ test('random edits near the limit: no text outside of the edit is lost', () => {
     }
     const place = head.length + added.length;
     const caret = [place, place, value.length, null][random(4)];
-    const result = withinLimit(value, before, max, caret);
+    const { text: result, caret: cutAt } = withinLimit(value, before, max, caret);
     if (result === before) {
+      expect(cutAt).toBeNull();
       seen.refused++;
       continue;
     }
@@ -89,6 +90,13 @@ test('random edits near the limit: no text outside of the edit is lost', () => {
       expect(result.length).toBeLessThanOrEqual(max);
     } else {
       expect(result.length).toBeLessThan(before.length);
+    }
+    if (result === value) {
+      expect(cutAt).toBeNull();
+    } else {
+      // The caret is after what was kept: without that part, the text is what it was.
+      const keptFrom = cutAt! - (result.length - before.length);
+      expect(result.slice(0, keptFrom) + result.slice(cutAt!)).toBe(before);
     }
     seen[result === value ? 'taken' : 'cut']++;
   }

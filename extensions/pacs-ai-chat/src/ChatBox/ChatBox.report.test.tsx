@@ -816,11 +816,167 @@ describe('the report card', () => {
         },
       });
       expect(area.value).toBe(`${text.slice(0, 5)}${added}${text.slice(5)}`);
-      await waitFor(() => expect(area.selectionStart).toBe(5 + added.length));
+      expect(area.selectionStart).toBe(5 + added.length);
       // Gone with the next change that is taken.
       change(`${text} Suivi.`);
       expect(area.value).toBe(`${text} Suivi.`);
       expect(status.textContent).toBe('');
+    });
+
+    describe('keeps the caret where the user was writing', () => {
+      const caret = () => [field().selectionStart, field().selectionEnd];
+      async function edit(text: string, start: number, end = start) {
+        await open({ fr: 'a', en: 'a' });
+        fireEvent.click(button('Modifier'));
+        write(text);
+        field().focus();
+        field().setSelectionRange(start, end);
+      }
+      /** As a browser does: `beforeinput` with the old selection, then the changed field. */
+      const input = (value: string, selectionStart: number, isComposing = false) => {
+        fireEvent(field(), new InputEvent('beforeinput', { bubbles: true, isComposing }));
+        fireEvent.input(field(), {
+          target: { value, selectionStart, selectionEnd: selectionStart },
+          isComposing,
+        });
+      };
+      const replace = (added: string) => {
+        const { value, selectionStart, selectionEnd } = field();
+        input(
+          value.slice(0, selectionStart) + added + value.slice(selectionEnd),
+          selectionStart + added.length
+        );
+      };
+
+      it('after the kept part, when the replaced words end the added text', async () => {
+        const text = `Sténose sévère 80 %.\n${'a'.repeat(3974)}`;
+        await edit(text, 0, 20);
+        replace('Progression : Sténose sévère 80 %.');
+        expect(field().value).toBe(`Progr${text}`);
+        expect(caret()).toEqual([5, 5]);
+      });
+
+      it('after the kept part, when a program leaves the caret at the end', async () => {
+        const text = `Fonction VG normale.\n${'a'.repeat(3951)}\nSténose critique de 95 %.`;
+        await edit(text, 0);
+        const room = 4000 - text.length;
+        const added = 'Antécédents : HTA.\n';
+        input(added + text, added.length + text.length);
+        expect(field().value).toBe(added.slice(0, room) + text);
+        expect(caret()).toEqual([room, room]);
+      });
+
+      it('when a change in two places is refused', async () => {
+        const text = `Fonction VG normale.\n${'a'.repeat(3930)}\nSténose critique de 95 %.`;
+        await edit(text, 21);
+        input(`${text.slice(0, 21)}${'x'.repeat(25)}${text.slice(21)}\n`, 46);
+        expect(field().value).toBe(text);
+        expect(caret()).toEqual([21, 21]);
+      });
+
+      it('and the selection, when its replacement is refused: a shorter one replaces it', async () => {
+        const rest = `\n${'a'.repeat(3954)}`;
+        await edit(`Sténose critique de 95 %.${rest}`, 0, 25);
+        replace('x'.repeat(50));
+        expect(field().value).toBe(`Sténose critique de 95 %.${rest}`);
+        expect(caret()).toEqual([0, 25]);
+        replace('Pas de sténose.');
+        expect(field().value).toBe(`Pas de sténose.${rest}`);
+      });
+
+      it('also when the browser says only that the selection changed', async () => {
+        const text = 'a'.repeat(4000);
+        await edit(text, 10, 12);
+        fireEvent(document, new Event('selectionchange'));
+        fireEvent.change(field(), {
+          target: { value: `${text}xyz`, selectionStart: 4003, selectionEnd: 4003 },
+        });
+        expect(field().value).toBe(text);
+        expect(caret()).toEqual([10, 12]);
+      });
+
+      it('once: what the user selects next stays selected', async () => {
+        const text = 'a'.repeat(4000);
+        await edit(text, 10);
+        replace('x');
+        expect(field().value).toBe(text);
+        expect(caret()).toEqual([10, 10]);
+        field().setSelectionRange(3900, 3950);
+        await act(async () => {
+          await new Promise(resolve => window.requestAnimationFrame(resolve));
+          await new Promise(resolve => window.requestAnimationFrame(resolve));
+        });
+        expect(caret()).toEqual([3900, 3950]);
+        // Nor by a later render of the card.
+        fireEvent.change(screen.getByRole('textbox', { name: 'Modifier : IVA' }), {
+          target: { value: 'IVA revue' },
+        });
+        expect(caret()).toEqual([3900, 3950]);
+      });
+
+      it('leaves dictation alone until it ends, then applies the limit once', async () => {
+        const text = `maladie coronarienne sévère.\n${'a'.repeat(3968)}`;
+        await edit(text, 0);
+        const room = 4000 - text.length;
+        const setSelection = jest.spyOn(field(), 'setSelectionRange');
+        fireEvent.compositionStart(field());
+        for (const heard of ['pas', 'sévère']) {
+          input(heard + text, heard.length, true);
+          expect(field().value).toBe(heard + text);
+          expect(caret()).toEqual([heard.length, heard.length]);
+          // Not in the report yet: the count is that of the text before.
+          expect(plain(lengths()[0].textContent)).toContain(
+            plain(text.length.toLocaleString('fr-CA'))
+          );
+        }
+        expect(setSelection).not.toHaveBeenCalled();
+        fireEvent.compositionEnd(field(), { data: 'sévère' });
+        // Nothing of "pas", which was only a guess.
+        expect(field().value).toBe('sévère'.slice(0, room) + text);
+        expect(caret()).toEqual([room, room]);
+        expect(setSelection).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        ['that fits is taken', 'ê', 3999],
+        ['that does not fit is refused', 'ê', 4000],
+      ])('a composed character %s', async (_name, character, length) => {
+        const text = 'a'.repeat(length);
+        await edit(text, 20);
+        const typed = (added: string) => text.slice(0, 20) + added + text.slice(20);
+        fireEvent.compositionStart(field());
+        for (const step of ['^', '^e', character]) {
+          input(typed(step), 20 + step.length, true);
+          expect(field().value).toBe(typed(step));
+          expect(card().textContent).not.toContain('Limite atteinte');
+        }
+        fireEvent.compositionEnd(field(), { data: character });
+        const fits = length < 4000;
+        expect(field().value).toBe(fits ? typed(character) : text);
+        expect(caret()).toEqual(fits ? [21, 21] : [20, 20]);
+        expect(!!card().textContent?.includes('Limite atteinte')).toBe(!fits);
+      });
+
+      it('gives back the selection that a refused composition replaced', async () => {
+        const text = `Sténose critique.\n${'a'.repeat(3982)}`;
+        await edit(text, 0, 17);
+        fireEvent.compositionStart(field());
+        input(`p${text.slice(17)}`, 1, true);
+        const heard = 'pas de lésion significative';
+        input(heard + text.slice(17), heard.length, true);
+        fireEvent.compositionEnd(field(), { data: heard });
+        expect(field().value).toBe(text);
+        expect(caret()).toEqual([0, 17]);
+      });
+
+      it('takes a composition that the field loses the focus in', async () => {
+        await edit(NOTE.fr, 0);
+        fireEvent.compositionStart(field());
+        input(`Revu. ${NOTE.fr}`, 6, true);
+        fireEvent.blur(field());
+        fireEvent.click(button('Terminé'));
+        expect(await copied()).toContain(`\nRevu. ${NOTE.fr}\n`);
+      });
     });
 
     it.each([
