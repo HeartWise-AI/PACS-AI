@@ -1,9 +1,8 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
-import { useTranslation } from 'react-i18next';
 import type { ChatCitation } from '../types';
 import type { ParsedAnswerCard, StructuredAnswer } from '../utils/structuredAnswer';
-import { CITATION_KINDS, CitationChip } from './CitationChip';
+import { CitationChip } from './CitationChip';
 
 interface StructuredAnswerCardsProps {
   structured: StructuredAnswer;
@@ -23,7 +22,7 @@ function HeaderCitations({
     return null;
   }
   return (
-    <span className="inline-flex flex-wrap items-center gap-0.5">
+    <span className="inline-flex max-w-[55%] flex-wrap items-center justify-end gap-0.5">
       {indexes.map(idx => {
         const citation = byIndex.get(idx);
         return citation ? (
@@ -106,30 +105,6 @@ function sourceLines(body: string, byIndex: Map<number, ChatCitation>): SourceLi
  * ordered list would number them from its first item, so a list that skips
  * a number would no longer match the [n] markers.
  */
-/** "● AI model result ● Published source", when the answer cites both kinds. */
-function CitationKey({ byIndex }: { byIndex: Map<number, ChatCitation> }) {
-  const { t } = useTranslation('ChatBox');
-  const kinds = new Set([...byIndex.values()].map(citation => citation.kind));
-  if (!kinds.has('model_result') || !kinds.has('web_source')) {
-    return null;
-  }
-  return (
-    <div
-      className="chat-citation-key"
-      data-cy="chat-citation-key"
-    >
-      {(['model_result', 'web_source'] as const).map(name => (
-        <span
-          key={name}
-          className={`chat-citation-key-${name === 'model_result' ? 'model' : 'source'}`}
-        >
-          {t(CITATION_KINDS[name].labelKey, { defaultValue: CITATION_KINDS[name].defaultLabel })}
-        </span>
-      ))}
-    </div>
-  );
-}
-
 function SourcesBody({
   body,
   byIndex,
@@ -144,7 +119,6 @@ function SourcesBody({
   const definitions = React.useContext(LinkDefinitions);
   return (
     <>
-      <CitationKey byIndex={byIndex} />
       {sourceLines(body, byIndex).map((line, idx) => {
         if (!('number' in line)) {
           return (
@@ -166,7 +140,10 @@ function SourcesBody({
             data-cy="chat-source-line"
           >
             {citation ? (
-              <CitationChip citation={citation} />
+              <CitationChip
+                citation={citation}
+                numberOnly
+              />
             ) : (
               <span className="text-[11px] opacity-75">{line.number}.</span>
             )}

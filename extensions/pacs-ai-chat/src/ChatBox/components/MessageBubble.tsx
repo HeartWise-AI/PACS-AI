@@ -10,8 +10,8 @@ import {
   listLines,
   remarkCitationMarkers,
   remarkRunSources,
-  safeLink,
 } from '../utils/citations';
+import { mergeSources } from '../utils/listedSources';
 import { parseStructuredAnswer } from '../utils/structuredAnswer';
 import { splitClinicalCards, withoutCardBlocks } from '../utils/clinicalCards';
 import { isInterrupted, readQuestionCard, type QuestionAnswer } from '../utils/questionCard';
@@ -20,6 +20,8 @@ import { QuestionCard } from './QuestionCard';
 import { ThinkingIndicator } from './ThinkingIndicator';
 import { ActivitySummary } from './ActivitySummary';
 import { CitationChip } from './CitationChip';
+import { ReferenceList } from './ReferenceList';
+import { safeMarkdownComponents } from './safeMarkdown';
 import { StructuredAnswerCards } from './StructuredAnswerCards';
 import { FeedbackReasonForm } from './FeedbackReasonForm';
 import type { ChatFeedbackEntry } from '../hooks/useChatFeedback';
@@ -95,22 +97,7 @@ function useMarkdownRendering(citations: ChatCitation[], text: string) {
         [remarkCitationMarkers, { indexes: Array.from(byIndex.keys()) }],
       ] as React.ComponentProps<typeof ReactMarkdown>['remarkPlugins'],
       components: {
-        a: ({ node: _node, href, children, ...props }) => {
-          const link = safeLink(href);
-          return link ? (
-            <a
-              {...props}
-              href={link}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {children}
-            </a>
-          ) : (
-            <span>{children}</span>
-          );
-        },
-        img: ({ node: _node, alt }) => <span>{alt ? `[Image: ${alt}]` : '[Image omitted]'}</span>,
+        ...safeMarkdownComponents,
         table: ({ node: _node, ...props }) => <ScrollingTable {...props} />,
         // A "[n]" marker with a citation (see remarkCitationMarkers).
         sup: ({ node: _node, children, ...props }) => {
@@ -118,12 +105,17 @@ function useMarkdownRendering(citations: ChatCitation[], text: string) {
           if (!citation) {
             return <sup {...props}>{children}</sup>;
           }
+          // The line of a run begins with the name of its model.
+          const isRun = !!props[CITATION_RUN_ATTRIBUTE];
           return (
             <>
-              {props[CITATION_RUN_ATTRIBUTE] && citation.kind === 'model_result' && (
+              {isRun && citation.kind === 'model_result' && (
                 <RunCompleted at={citation.completedAt} />
               )}
-              <CitationChip citation={citation} />
+              <CitationChip
+                citation={citation}
+                numberOnly={isRun}
+              />
             </>
           );
         },
@@ -181,40 +173,36 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   const isUser = message.sender === 'user';
   const isAssistant = message.sender === 'assistant';
   const citations = (isAssistant && message.citations) || NO_CITATIONS;
-  const markdown = useMarkdownRendering(citations, message.text || '');
   // A stopped answer is only said to be stopped, whatever was written of it.
   const isAnswer = isAssistant && !message.isThinking && !message.stopped;
-  const clinical = useMemo(
-    () => (isAnswer ? splitClinicalCards(message.text) : null),
-    [isAnswer, message.text]
+  const hasReferences = isAnswer && citations.length > 0;
+  // One list of sources: the references take the place of the one written in the answer.
+  const merged = useMemo(
+    () => (hasReferences ? mergeSources(message.text || '', citations) : null),
+    [hasReferences, message.text, citations]
   );
+  const text = merged ? merged.text : message.text || '';
+  const markdown = useMarkdownRendering(citations, text);
+  const clinical = useMemo(() => (isAnswer ? splitClinicalCards(text) : null), [isAnswer, text]);
   const structured = useMemo(
-    () =>
-      isAnswer && !clinical ? parseStructuredAnswer(withoutCardBlocks(message.text || '')) : null,
-    [isAnswer, message.text, clinical]
+    () => (isAnswer && !clinical ? parseStructuredAnswer(withoutCardBlocks(text)) : null),
+    [isAnswer, text, clinical]
   );
   const question = useMemo(
     () => (isAnswer ? readQuestionCard(message.text) : null),
     [isAnswer, message.text]
   );
   const wide = !!(structured || clinical || question);
-  // A table needs the room: a line of a Markdown table made of bars and dashes only.
-  const hasTable =
-    isAnswer &&
-    (message.text || '').split('\n').some(line => {
-      const row = line.trim();
-      return row.startsWith('|') && row.includes('-') && [...row].every(c => '|-: \t'.includes(c));
-    });
-
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
       <div
-        className={`${wide || hasTable ? 'max-w-[94%]' : 'max-w-[80%]'} rounded-lg px-4 py-2 ${
+        className={`${isUser ? 'max-w-[80%]' : 'max-w-[94%]'} rounded-lg px-4 py-2 ${
           isUser
             ? 'bg-gradient-to-r from-[rgba(100,180,100,0.7)] to-[rgba(180,230,100,0.7)] text-white'
             : 'bg-[#333633] text-white'
         }`}
       >
+        {/* One width for every answer: its text does not move when its citations come. */}
         <div className={wide ? 'text-sm' : 'whitespace-pre-wrap text-sm'}>
           {message.isThinking ? (
             <ThinkingIndicator
@@ -233,7 +221,6 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                     <RecommendationCard
                       key={`card-${idx}`}
                       card={part.card}
-                      citations={citations}
                       markdownComponents={markdown.components}
                       remarkPlugins={markdown.remarkPlugins}
                     />
@@ -241,7 +228,6 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                     <DictationCard
                       key={`card-${idx}`}
                       card={part.card}
-                      citations={citations}
                       markdownComponents={markdown.components}
                       remarkPlugins={markdown.remarkPlugins}
                     />
@@ -286,7 +272,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 ? t('AnswerStopped')
                 : isAssistant && message.status === 'error' && !message.text
                   ? t('ChatErrorService')
-                  : withoutCardBlocks(message.text || '').trim()}
+                  : withoutCardBlocks(text).trim()}
             </ReactMarkdown>
           )}
         </div>
@@ -298,6 +284,13 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               onReply={onQuestionReply}
             />
           </div>
+        )}
+        {hasReferences && (
+          <ReferenceList
+            citations={citations}
+            merged={merged}
+            markdown={markdown}
+          />
         )}
         {isAssistant && !message.isThinking && message.activity && (
           <ActivitySummary activity={message.activity} />
