@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import i18n from 'i18next';
 import {
   inLanguage,
@@ -63,11 +63,21 @@ const textRows = (text: string) =>
  * Added text that reads like the text beside it could be in more than one place ("pas de " before
  * "pas de maladie"): `caret`, where the added text ends, says which. When it does not, the change
  * is refused too.
+ *
+ * With the text, where the caret belongs when a part was cut: after what was kept of the added
+ * text. It is null when nothing was cut: the change was taken or refused as a whole.
  */
-export function withinLimit(value: string, before: string, max: number, caret: number | null) {
+export function withinLimit(
+  value: string,
+  before: string,
+  max: number,
+  caret: number | null
+): { text: string; caret: number | null } {
+  const taken = { text: value, caret: null };
+  const refused = { text: before, caret: null };
   const over = value.length - max;
   if (over <= 0) {
-    return value;
+    return taken;
   }
   const shorter = Math.min(value.length, before.length);
   let start = 0;
@@ -79,22 +89,125 @@ export function withinLimit(value: string, before: string, max: number, caret: n
     after++;
   }
   if (start + after < shorter) {
-    return before;
+    return refused;
   }
   if (value.length <= before.length) {
     // The text was over the limit already: a deletion is taken.
-    return value;
+    return taken;
   }
   let end = value.length - after;
   if (start + after > before.length) {
     const place = caret === null ? -1 : caret - (value.length - before.length);
     if (caret === null || place > start || place < before.length - after) {
-      return before;
+      return refused;
     }
     end = caret;
   }
   // Without room for any of it, nothing of the text before it is cut either.
-  return before.length >= max ? before : value.slice(0, end - over) + value.slice(end);
+  if (before.length >= max) {
+    return refused;
+  }
+  const kept = end - over;
+  return { text: value.slice(0, kept) + value.slice(end), caret: kept };
+}
+
+type Selection = { start: number; end: number };
+
+/**
+ * The field of a line. React writes the held text back when the limit cut or refused a change,
+ * and the browser then puts the caret at the end of the line: the next Backspace would delete
+ * the last character of the report, far from where the user was writing. The field puts it back.
+ *
+ * A composition (dictation, a dead key, an input method) is left alone until it ends: writing
+ * the value or the selection would break it off, and leave half a word in the report.
+ */
+function LineField({
+  value,
+  onEdit,
+  ...field
+}: {
+  value: string;
+  /** Stores what the limit leaves of the typed text, and says what that is. */
+  onEdit: (typed: string, caret: number | null) => ReturnType<typeof withinLimit>;
+} & Omit<React.ComponentPropsWithoutRef<'textarea'>, 'value' | 'rows' | 'onChange'>) {
+  const area = useRef<HTMLTextAreaElement>(null);
+  // What the user had selected before the change that comes next.
+  const selected = useRef<Selection>({ start: 0, end: 0 });
+  // To be selected once React has written the held text into the field.
+  const pending = useRef<Selection | null>(null);
+  const isComposing = useRef(false);
+  // Shown while composing; not in the report yet.
+  const [composed, setComposed] = useState<string | null>(null);
+
+  const remember = () => {
+    if (area.current && !isComposing.current) {
+      const { selectionStart: start, selectionEnd: end } = area.current;
+      selected.current = { start, end };
+    }
+  };
+  useLayoutEffect(() => {
+    const element = area.current;
+    remember();
+    // The event of the browser, just before any change; onBeforeInput of React is another one,
+    // without deletions.
+    element?.addEventListener('beforeinput', remember);
+    return () => element?.removeEventListener('beforeinput', remember);
+  }, []);
+  // At every render, once: a later click or key of the user is never undone.
+  useLayoutEffect(() => {
+    const place = pending.current;
+    pending.current = null;
+    if (place && area.current && document.activeElement === area.current) {
+      area.current.setSelectionRange(place.start, place.end);
+      remember();
+    }
+  });
+
+  const take = (element: HTMLTextAreaElement) => {
+    const typed = element.value;
+    const { text, caret } = onEdit(typed, element.selectionStart);
+    if (text === typed) {
+      remember();
+    } else {
+      pending.current = caret === null ? selected.current : { start: caret, end: caret };
+    }
+  };
+  const startComposing = () => {
+    remember();
+    isComposing.current = true;
+  };
+  const endComposing = (event: React.SyntheticEvent<HTMLTextAreaElement>) => {
+    if (isComposing.current) {
+      isComposing.current = false;
+      setComposed(null);
+      take(event.currentTarget);
+    }
+  };
+  const shown = composed ?? value;
+  return (
+    <textarea
+      {...field}
+      ref={area}
+      value={shown}
+      rows={textRows(shown)}
+      onFocus={remember}
+      onSelect={remember}
+      onCompositionStart={startComposing}
+      onCompositionEnd={endComposing}
+      // A composition that the browser drops without saying so.
+      onBlur={endComposing}
+      onChange={event => {
+        if ((event.nativeEvent as InputEvent).isComposing) {
+          isComposing.current = true;
+        }
+        if (isComposing.current) {
+          setComposed(event.target.value);
+        } else {
+          take(event.target);
+        }
+      }}
+    />
+  );
 }
 
 /**
@@ -408,7 +521,8 @@ function ReportCardContent({
   // As typed until Done: tidied at each key, a space or a line break could not be typed.
   const edit = (line: ReportLine, value: string, caret: number | null) => {
     const before = edits[line.key] ?? line.text;
-    const text = withinLimit(value, before, maxLength(line), caret);
+    const held = withinLimit(value, before, maxLength(line), caret);
+    const { text } = held;
     const isRefused = text === before && value !== before;
     setRefused(isRefused ? line.key : null);
     if (isRefused) {
@@ -418,32 +532,7 @@ function ReportCardContent({
       // A changed report is a draft again.
       onChange({ edits: { ...edits, [line.key]: text }, confirmed: false });
     }
-    return text;
-  };
-  /**
-   * Where the caret belongs when the limit cut or refused a change. React writes the held text
-   * back and the browser then puts the caret at the end of the line: the next Backspace would
-   * delete the last character of the report, far from where the user was writing.
-   */
-  const keepCaret = (
-    field: HTMLTextAreaElement,
-    typed: string,
-    caret: number | null,
-    text: string
-  ) => {
-    if (text === typed || caret === null) {
-      return;
-    }
-    // Text after the caret is the same in what was typed and in what is kept.
-    const place = Math.max(0, Math.min(text.length, caret - (typed.length - text.length)));
-    const put = () => {
-      if (document.activeElement === field && field.value === text) {
-        field.setSelectionRange(place, place);
-      }
-    };
-    // After React has written the held text back into the field.
-    queueMicrotask(put);
-    window.requestAnimationFrame?.(put);
+    return held;
   };
   const finishEditing = () => {
     setRefused(null);
@@ -541,24 +630,15 @@ function ReportCardContent({
                   {editing ? (
                     <label className="chat-report-edit">
                       {line.label && <span>{line.label}</span>}
-                      <textarea
+                      <LineField
                         value={value}
-                        rows={textRows(value)}
                         // Not `maxLength`: the browser would cut a paste over a selection before
                         // `withinLimit` sees it, and words of the report would be lost unnoticed.
                         data-max={max}
                         autoFocus={block === blocks[0] && index === 0}
                         aria-label={words('EditLine', { name: line.label || block.title })}
                         aria-describedby={lengthId}
-                        onChange={event => {
-                          const { value: typed, selectionStart } = event.target;
-                          keepCaret(
-                            event.target,
-                            typed,
-                            selectionStart,
-                            edit(line, typed, selectionStart)
-                          );
-                        }}
+                        onEdit={(typed, caret) => edit(line, typed, caret)}
                       />
                     </label>
                   ) : (
