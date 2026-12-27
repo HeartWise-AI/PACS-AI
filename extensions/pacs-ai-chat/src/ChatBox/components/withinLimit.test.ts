@@ -28,6 +28,28 @@ test('a text over the limit can only be shortened', () => {
   expect(withinLimit(`${'a'.repeat(30)}xyz`, before, 20, 33).text).toBe(before);
 });
 
+test('an emoji is never cut in two', () => {
+  const near = 'a'.repeat(MAX - 1);
+  // Without room for all of it, it is refused; with other text, that text is kept.
+  expect(withinLimit(`aaaaa😀${near.slice(5)}`, near, MAX, 7)).toEqual({ text: near, caret: null });
+  const text = near.slice(1);
+  expect(withinLimit(`aaaaax😀${text.slice(5)}`, text, MAX, 8)).toEqual({
+    text: `aaaaax${text.slice(5)}`,
+    caret: 6,
+  });
+  // Replaced by emoji that begin and end with the same half (U+1F389: D83C DF89).
+  const party = `${'a'.repeat(3995)}\u{1F389}`;
+  const replaced = `${'a'.repeat(3995)}\u{1F300}xxxx\u{1F789}`;
+  expect(withinLimit(replaced, party, MAX, replaced.length).text).toBe(party);
+  // Added beside an emoji that shares a half with it.
+  const fits = `${'a'.repeat(3995)}\u{1F300}\u{1F389}`;
+  expect(withinLimit(`${fits}`, party, MAX, 3997).text).toBe(fits);
+  expect(withinLimit(`${'a'.repeat(3995)}\u{1F300}xx\u{1F389}`, party, MAX, 3999)).toEqual({
+    text: `${'a'.repeat(3995)}\u{1F300}x\u{1F389}`,
+    caret: 3998,
+  });
+});
+
 /** The same numbers at each run (mulberry32). */
 function randomNumbers(seed: number) {
   let state = seed;
