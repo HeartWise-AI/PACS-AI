@@ -100,7 +100,6 @@
   "ViewerRunsOlder": "عرض التشغيلات الأقدم",
   "ViewerRunsOlderLoading": "جارٍ تحميل التشغيلات الأقدم…",
   "ViewerRunsOlderError": "تعذّر تحميل التشغيلات الأقدم.",
-  "ViewerRunsOlderNone": "لم يُعثر على أي تشغيل آخر.",
   "ViewerRunBest": "أفضل تشغيل",
   "ViewerRunBestHint": "يُعرض افتراضيًا: التشغيل الذي استخدم أكبر عدد من المقاطع المؤهلة (الأحدث عند التساوي).",
   "ViewerRunLabels": "التسميات",

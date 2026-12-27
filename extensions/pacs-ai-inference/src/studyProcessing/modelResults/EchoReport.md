@@ -29,6 +29,18 @@ The PanEcho (1.1.x / 1.2.x / 1.3.x) and EchoAlign (0.1.x) drawers show one struc
    on the class or grade the model called, not on that percentage.
    The aortic stenosis line gives P(any AS), named as such: PanEcho has one class for mild and moderate.
 
+## EchoAlign aortic stenosis screening
+
+The block has the rows of the model's own report page (`_as_block` of `html_parser.py`), in its order and words:
+the grade (always, highlighted only when `flagged`; "normal" reads "None" / « Aucune »), P(severe), P(any), the released
+classifier with its call ("2 % (Flagged, threshold 2 %)" / « 2 % (Signalé, seuil 2 %) ») and the velocity. The call is
+the stored one, never worked out from the two rounded percentages. `asScreeningBlock.test.tsx` compares it with the
+page. Every 0.1.x result is read from its stored outputs. When one lacks a field:
+
+- no grade, no classifier (or no probability of it), or no velocity: no such row, as on the page;
+- no call: the threshold alone, "2 % (threshold 2 %)", where the page says "Not flagged";
+- no threshold: the call alone, "2 % (Flagged)".
+
 ## Conclusion without a finding
 
 "Measured" counts when at least one measured value was compared with a cut-off, "AI" when the model ran

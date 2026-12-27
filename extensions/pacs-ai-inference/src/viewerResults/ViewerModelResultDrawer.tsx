@@ -1019,7 +1019,7 @@ export function ViewerModelResultDrawer({
               );
             })}
           </ul>
-          {olderRuns && olderRuns.status !== 'loaded' && (
+          {olderRuns && olderRuns.status !== 'loaded' && olderRuns.status !== 'none' && (
             <div
               className="mt-2 flex flex-wrap items-center gap-3 text-xs text-[#c5cbc5]"
               data-testid="viewer-model-result-older-runs"
@@ -1028,11 +1028,9 @@ export function ViewerModelResultDrawer({
                 <span role={olderRuns.status === 'error' ? 'alert' : 'status'}>
                   {olderRuns.status === 'loading'
                     ? t('ViewerRunsOlderLoading', { defaultValue: 'Loading older runs…' })
-                    : olderRuns.status === 'error'
-                      ? t('ViewerRunsOlderError', {
-                          defaultValue: 'The older runs could not be loaded.',
-                        })
-                      : t('ViewerRunsOlderNone', { defaultValue: 'No other run was found.' })}
+                    : t('ViewerRunsOlderError', {
+                        defaultValue: 'The older runs could not be loaded.',
+                      })}
                 </span>
               )}
               {(olderRuns.status === 'available' || olderRuns.status === 'error') && (

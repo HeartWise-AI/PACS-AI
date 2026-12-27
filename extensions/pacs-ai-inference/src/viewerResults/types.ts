@@ -56,7 +56,7 @@ export interface ViewerModelResult {
 
 // The runs of a model that the backend does not list with its result, read on request.
 export interface OlderRuns {
-  // none: the run history has no other run.
+  // none: the run history has no other run, so nothing is offered or said any more.
   status: 'available' | 'loading' | 'loaded' | 'none' | 'error';
   onLoad: () => void;
 }

@@ -100,7 +100,6 @@
   "ViewerRunsOlder": "Afficher les exécutions plus anciennes",
   "ViewerRunsOlderLoading": "Chargement des exécutions plus anciennes…",
   "ViewerRunsOlderError": "Les exécutions plus anciennes n'ont pas pu être chargées.",
-  "ViewerRunsOlderNone": "Aucune autre exécution trouvée.",
   "ViewerRunBest": "Meilleure exécution",
   "ViewerRunBestHint": "Affichée par défaut : l'exécution qui a utilisé le plus de vidéos admissibles (la plus récente en cas d'égalité).",
   "ViewerRunLabels": "Étiquettes",

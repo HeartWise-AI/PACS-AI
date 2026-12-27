@@ -276,7 +276,7 @@ describe('ViewerModelResultsProvider', () => {
       expect(older()).toBeNull();
     });
 
-    test('says when there is no other run, and lets a failure be tried again', async () => {
+    test('takes the offer away when there is no other run, and lets a failure be tried again', async () => {
       const loadModelRuns = jest
         .fn()
         .mockRejectedValueOnce(new Error('offline'))
@@ -290,6 +290,39 @@ describe('ViewerModelResultsProvider', () => {
       await load();
       expect(older()?.status).toBe('none');
       expect(shownRuns()).toHaveLength(10);
+    });
+
+    test('asks nothing when the drawer opens, and once per model of the exam', async () => {
+      const listed = newest(10).map(number => run(number));
+      const others = newest(10).map(number =>
+        run(number, { modelName: 'PanEcho', executionId: `pan-${number}`, studyServiceJobId: null })
+      );
+      const loadModelRuns = jest.fn((reported: ViewerModelResult) =>
+        Promise.resolve(reported.modelName === 'PanEcho' ? others : history(newest(11)))
+      );
+      await openWith(listed, {
+        loadLatestResults: jest.fn().mockResolvedValue([
+          { ...listed[0], runs: listed },
+          { ...others[0], runs: others },
+        ]),
+        loadModelRuns,
+      });
+      expect(loadModelRuns).not.toHaveBeenCalled();
+      await load();
+      expect(older()?.status).toBe('loaded');
+
+      act(() => context!.openResult(others[0]));
+      expect(older()?.status).toBe('available');
+      await load();
+      expect(older()?.status).toBe('none');
+
+      // Back and forth: what was found is remembered for both.
+      act(() => context!.openResult(listed[0]));
+      expect(older()?.status).toBe('loaded');
+      expect(shownRuns()).toHaveLength(11);
+      act(() => context!.openResult(others[0]));
+      expect(older()?.status).toBe('none');
+      expect(loadModelRuns).toHaveBeenCalledTimes(2);
     });
   });
 

@@ -1057,6 +1057,7 @@ export interface AsScreening {
   note?: Bilingual | null;
   grade?: string | null;
   pModerateOrSevere?: number | null;
+  /** Absent when an earlier result does not say it. */
   moderateOrSevereCalled?: boolean;
   threshold?: number | null;
   /** What the peak velocity is, when it is not to be read as a measurement. */
@@ -1127,7 +1128,9 @@ export function asScreening(
     };
     if (classifier) {
       out.pModerateOrSevere = finite(classifier.probability);
-      out.moderateOrSevereCalled = classifier.called === true;
+      if (typeof classifier.called === 'boolean') {
+        out.moderateOrSevereCalled = classifier.called;
+      }
       out.threshold = finite(classifier.threshold);
     }
     if (out.pSevere === null && out.pAny === null && out.vmax === null) {

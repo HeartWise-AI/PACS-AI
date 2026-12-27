@@ -234,10 +234,8 @@ describe('what the rows say', () => {
 
   test('a stenosis grade that the classifier does not call is shown', () => {
     const name = 'EchoAlign 0.1.13: stenosis grade without a call';
-    expect(textsOf(show(name), ['as-flagged-grade'])[0]).toContain('Moderate');
-    expect(textsOf(show(name, stored[name], null, 'fr'), ['as-flagged-grade'])[0]).toContain(
-      'Modérée'
-    );
+    expect(textsOf(show(name), ['as-ai-grade'])[0]).toContain('Moderate');
+    expect(textsOf(show(name, stored[name], null, 'fr'), ['as-ai-grade'])[0]).toContain('Modérée');
   });
 });
 

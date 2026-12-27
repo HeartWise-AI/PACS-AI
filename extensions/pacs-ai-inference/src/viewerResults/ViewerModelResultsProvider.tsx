@@ -275,11 +275,11 @@ export function ViewerModelResultsProvider({
   const [unlistedRuns, setUnlistedRuns] = useState<ViewerModelResult[]>([]);
   // Runs read from the run history when the user asks for those that the backend does not list.
   const [historyRuns, setHistoryRuns] = useState<ViewerModelResult[]>([]);
-  // `key` is the list of runs it was asked for: a new list may leave out another run.
-  const [historyLoad, setHistoryLoad] = useState<{
-    key: string;
-    status: OlderRuns['status'];
-  } | null>(null);
+  // By the list of runs it was asked for (of one model of one exam): a new list may leave out
+  // another run.
+  const [historyLoads, setHistoryLoads] = useState<ReadonlyMap<string, OlderRuns['status']>>(
+    () => new Map()
+  );
   // For the running-jobs indicator only: the last polled detail of each
   // pending run, and the runs that ended recently.
   const [pendingRunStatuses, setPendingRunStatuses] = useState<
@@ -978,7 +978,8 @@ export function ViewerModelResultsProvider({
     return runs.some(run => isSameResultRun(run, opened)) ? runs : [opened, ...runs];
   }, [openedResult, latestResults, unlistedRuns, historyRuns]);
 
-  // Offered when the backend lists as many runs as it can: there may be more.
+  // Offered when the backend lists as many runs as it can: there may be more. Whether there are is
+  // read only on request: the backend has no count of the runs of a model, only the whole history.
   const olderRuns = useMemo((): OlderRuns | null => {
     const opened = openedResult?.result;
     const group = opened ? findResultGroup(opened, latestResults) : null;
@@ -986,26 +987,26 @@ export function ViewerModelResultsProvider({
       return null;
     }
     const key = JSON.stringify(listResultRuns(group).map(viewerResultKey));
-    const status = historyLoad?.key === key ? historyLoad.status : 'available';
-    const finish = (next: OlderRuns['status']) =>
-      setHistoryLoad(current => (current?.key === key ? { key, status: next } : current));
+    const status = historyLoads.get(key) ?? 'available';
+    const setStatus = (next: OlderRuns['status']) =>
+      setHistoryLoads(current => new Map(current).set(key, next));
     return {
       status,
       onLoad: () => {
         if (status === 'loading') {
           return;
         }
-        setHistoryLoad({ key, status: 'loading' });
+        setStatus('loading');
         repository.loadModelRuns!(group).then(
           history => {
             setHistoryRuns(current => [...withoutKnownRuns(current, history), ...history]);
-            finish(withoutKnownRuns(history, listResultRuns(group)).length ? 'loaded' : 'none');
+            setStatus(withoutKnownRuns(history, listResultRuns(group)).length ? 'loaded' : 'none');
           },
-          () => finish('error')
+          () => setStatus('error')
         );
       },
     };
-  }, [openedResult, latestResults, historyLoad, repository]);
+  }, [openedResult, latestResults, historyLoads, repository]);
 
   const setResultMinimized = useCallback(
     (minimized: boolean) =>

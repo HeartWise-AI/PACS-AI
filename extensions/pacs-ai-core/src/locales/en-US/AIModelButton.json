@@ -100,7 +100,6 @@
   "ViewerRunsOlder": "Show older runs",
   "ViewerRunsOlderLoading": "Loading older runs…",
   "ViewerRunsOlderError": "The older runs could not be loaded.",
-  "ViewerRunsOlderNone": "No other run was found.",
   "ViewerRunBest": "Best run",
   "ViewerRunBestHint": "Shown by default: the run that used the most eligible videos (the newest on a tie).",
   "ViewerRunLabels": "Labels",
