@@ -259,7 +259,8 @@ export const chatBoxStyles = `
   .markdown-content td {
     white-space: normal;
     min-width: 9ch;
-    overflow-wrap: break-word;
+    /* A long name (a model) breaks rather than push the table past the narrowest panel. */
+    overflow-wrap: anywhere;
   }
   .markdown-content th {
     background-color: rgba(0, 0, 0, 0.2);

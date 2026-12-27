@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import i18n from 'i18next';
 import {
   inLanguage,
@@ -283,6 +283,29 @@ function ReportCardContent({
   const [copied, setCopied] = useState<'Copied' | 'CopyFailed' | null>(null);
   // The line whose last change was refused.
   const [refused, setRefused] = useState<string | null>(null);
+  // Counted: a second refusal of the same line must be shown again.
+  const [refusals, setRefusals] = useState(0);
+  const card = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const notice = card.current?.querySelector<HTMLElement>('[data-refused="true"]');
+    if (!refusals || !notice) {
+      return;
+    }
+    // The bar sticks over the bottom of the card: for the browser a notice behind it is in
+    // view, and scrollIntoView alone would leave it there.
+    notice.scrollIntoView?.({ block: 'nearest' });
+    const hidden =
+      notice.getBoundingClientRect().bottom -
+      (bar.current?.getBoundingClientRect().top ?? Infinity);
+    if (hidden > 0) {
+      let scroller = notice.parentElement;
+      while (scroller && scroller.scrollHeight <= scroller.clientHeight) {
+        scroller = scroller.parentElement;
+      }
+      scroller?.scrollBy?.({ top: hidden + 8 });
+    }
+  }, [refusals]);
 
   if (status !== 'ready' || !report) {
     return (
@@ -386,7 +409,11 @@ function ReportCardContent({
   const edit = (line: ReportLine, value: string, caret: number | null) => {
     const before = edits[line.key] ?? line.text;
     const text = withinLimit(value, before, maxLength(line), caret);
-    setRefused(text === before && value !== before ? line.key : null);
+    const isRefused = text === before && value !== before;
+    setRefused(isRefused ? line.key : null);
+    if (isRefused) {
+      setRefusals(count => count + 1);
+    }
     if (text !== before) {
       // A changed report is a draft again.
       onChange({ edits: { ...edits, [line.key]: text }, confirmed: false });
@@ -457,6 +484,7 @@ function ReportCardContent({
       className="chat-report-card"
       data-cy="chat-report-card"
       lang={language}
+      ref={card}
       aria-label={inLanguage(report.template.name, language)}
     >
       <header className="chat-report-header">
@@ -558,12 +586,7 @@ function ReportCardContent({
                         data-cy="chat-report-refused"
                         data-full="true"
                         role="status"
-                        // Under the bar of the card otherwise: a refusal nobody sees.
-                        ref={notice => {
-                          if (notice && refused === line.key) {
-                            notice.scrollIntoView?.({ block: 'nearest' });
-                          }
-                        }}
+                        data-refused={refused === line.key}
                       >
                         {refused === line.key && words('ChangeRefused')}
                       </small>
@@ -588,7 +611,10 @@ function ReportCardContent({
           {leftOutNote}
         </p>
       )}
-      <div className="chat-report-actions chat-report-sticky">
+      <div
+        className="chat-report-actions chat-report-sticky"
+        ref={bar}
+      >
         {incomplete && !editing && (
           <p
             id={`${state.id}-open`}
