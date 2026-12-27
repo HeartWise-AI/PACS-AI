@@ -635,7 +635,7 @@ describe('the report card', () => {
       const read = `Note${lines.join('\n')}`;
       await open({ fr: read.replace(/\n/g, lineBreak), en: 'c' });
       fireEvent.click(button('Modifier'));
-      expect(field().maxLength).toBe(read.length + 1000);
+      expect(Number(field().dataset.max)).toBe(read.length + 1000);
       expect(lengths()).toHaveLength(0);
       // Before the text, more than there is room for.
       paste(`Antécédents : ${'x'.repeat(1500)}`, 0);
@@ -698,14 +698,14 @@ describe('the report card', () => {
     it('has room for more than the longest text of a model', async () => {
       await open({ fr: `${'a'.repeat(1060)}\nNote : b`, en: 'c' });
       fireEvent.click(button('Modifier'));
-      expect(field().maxLength).toBe(4000);
+      expect(Number(field().dataset.max)).toBe(4000);
       expect(card().querySelector('[data-cy="chat-report-length"]')).toBeNull();
     });
 
     it('can be added to when it is longer than the limit', async () => {
       await open({ fr: 'a'.repeat(4100), en: 'b'.repeat(4200) });
       fireEvent.click(button('Modifier'));
-      expect(field().maxLength).toBe(5200);
+      expect(Number(field().dataset.max)).toBe(5200);
       const longer = `${'a'.repeat(4100)} suite`;
       write(longer);
       fireEvent.click(button('Terminé'));
@@ -784,7 +784,11 @@ describe('the report card', () => {
       const [area] = screen.getAllByRole<HTMLTextAreaElement>('textbox', {
         name: /Conclusion|Impression/,
       });
-      const { maxLength } = area;
+      const maxLength = Number(area.dataset.max);
+      // The browser must not cut a paste itself: it would remove selected words unnoticed.
+      expect(area.hasAttribute('maxlength')).toBe(false);
+      const shown = jest.fn();
+      Element.prototype.scrollIntoView = shown;
       const change = (value: string) => fireEvent.change(area, { target: { value } });
       // Of each line, there before it has words, and polite.
       const status = within(area.closest('li')!).getByRole('status');
@@ -795,6 +799,7 @@ describe('the report card', () => {
       expect(area.value).toBe(text);
       expect(plain(status.textContent)).toBe(notice);
       expect(within(area.closest('li')!).getByRole('status')).toBe(status);
+      expect(shown).toHaveBeenCalledWith({ block: 'nearest' });
       const statuses = [...card().querySelectorAll('[data-cy="chat-report-refused"]')];
       expect(statuses.filter(({ textContent }) => textContent)).toEqual([status]);
       // Gone with the next change that is taken.
