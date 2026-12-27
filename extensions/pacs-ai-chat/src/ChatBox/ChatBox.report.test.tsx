@@ -802,6 +802,18 @@ describe('the report card', () => {
       expect(shown).toHaveBeenCalledWith({ block: 'nearest' });
       const statuses = [...card().querySelectorAll('[data-cy="chat-report-refused"]')];
       expect(statuses.filter(({ textContent }) => textContent)).toEqual([status]);
+      // Ten characters too many, typed after the fifth: what fits is kept, and the caret stays
+      // after it, not at the end of the line (the next Backspace would delete report text).
+      area.focus();
+      const tooMany = `${added}yyyyyyyyyy`;
+      fireEvent.change(area, {
+        target: {
+          value: `${text.slice(0, 5)}${tooMany}${text.slice(5)}`,
+          selectionStart: 5 + tooMany.length,
+        },
+      });
+      expect(area.value).toBe(`${text.slice(0, 5)}${added}${text.slice(5)}`);
+      await waitFor(() => expect(area.selectionStart).toBe(5 + added.length));
       // Gone with the next change that is taken.
       change(`${text} Suivi.`);
       expect(area.value).toBe(`${text} Suivi.`);
