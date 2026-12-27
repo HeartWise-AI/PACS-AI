@@ -212,8 +212,10 @@ describe('ViewerModelResultsProvider', () => {
         bestRun: false,
         ...overrides,
       });
-    const history = (numbers: number[]) =>
-      numbers.map(number => run(number, { studyServiceJobId: null, selectedViews: null }));
+    const history = (numbers: number[], isComplete = true) => ({
+      runs: numbers.map(number => run(number, { studyServiceJobId: null, selectedViews: null })),
+      isComplete,
+    });
     const newest = (count: number) => Array.from({ length: count }, (_, index) => 11 - index);
     type OlderRunsProp = { status: string; onLoad: () => void } | null;
     const drawer = () => mockDrawerRenders[mockDrawerRenders.length - 1];
@@ -276,7 +278,7 @@ describe('ViewerModelResultsProvider', () => {
       expect(older()).toBeNull();
     });
 
-    test('says when there is no other run, and lets a failure be tried again', async () => {
+    test('takes the offer away when there is no other run, and lets a failure be tried again', async () => {
       const loadModelRuns = jest
         .fn()
         .mockRejectedValueOnce(new Error('offline'))
@@ -290,6 +292,170 @@ describe('ViewerModelResultsProvider', () => {
       await load();
       expect(older()?.status).toBe('none');
       expect(shownRuns()).toHaveLength(10);
+    });
+
+    test.each([10, 11])(
+      'a history that was not read to its end is never said to be shown whole (%d runs read)',
+      async count => {
+        await openWith(
+          newest(10).map(number => run(number)),
+          { loadModelRuns: jest.fn().mockResolvedValue(history(newest(count), false)) }
+        );
+        await load();
+        expect(older()?.status).toBe('partial');
+        expect(shownRuns()).toHaveLength(count);
+      }
+    );
+
+    describe('an answer that comes after a change', () => {
+      const listed = newest(10).map(number => run(number));
+      const reopen = async () => {
+        await act(async () => {
+          await context!.refreshLatestResults();
+        });
+        act(() => context!.openResult(listed[0]));
+      };
+      const rerender = (
+        repo: ViewerResultsRepository,
+        props: Partial<ViewerModelResultsProviderProps> = {}
+      ) =>
+        act(async () => {
+          renderer!.rerender(
+            <AlertContext.Provider value={showAlert}>
+              <ViewerModelResultsProvider
+                studyInstanceUID="1.2.3"
+                servicesManager={sameServices}
+                repository={repo}
+                pollIntervalMs={1000}
+                {...props}
+              >
+                <Probe />
+              </ViewerModelResultsProvider>
+            </AlertContext.Provider>
+          );
+        });
+      const sameServices = services().servicesManager;
+      const changes = [
+        [
+          'the exam',
+          async (repo: ViewerResultsRepository) => {
+            await rerender(repo, { studyInstanceUID: '4.5.6' });
+            await rerender(repo);
+          },
+        ],
+        [
+          'the access of the user',
+          async (repo: ViewerResultsRepository) => {
+            mockInferenceProcessing.canViewStudyProcessingRunHistory = false;
+            await rerender(repo);
+            mockInferenceProcessing.canViewStudyProcessingRunHistory = true;
+            await rerender(repo);
+          },
+        ],
+      ] as const;
+
+      test.each(changes)('%s: what was loaded is forgotten', async (_what, change) => {
+        const repo = await openWith(listed, {
+          loadModelRuns: jest.fn().mockResolvedValue(history(newest(11))),
+        });
+        await load();
+        expect(shownRuns()).toHaveLength(11);
+        await change(repo);
+        await reopen();
+        expect(older()?.status).toBe('available');
+        expect(shownRuns()).toHaveLength(10);
+      });
+
+      test.each(changes)('%s: a late answer is ignored', async (_what, change) => {
+        const answers: Array<{ resolve: (value: unknown) => void; reject: () => void }> = [];
+        const repo = await openWith(listed, {
+          loadModelRuns: jest.fn(
+            () =>
+              new Promise((resolve, reject) =>
+                answers.push({ resolve, reject: () => reject(new Error('offline')) })
+              )
+          ) as unknown as ViewerResultsRepository['loadModelRuns'],
+        });
+        await load();
+        await change(repo);
+        await reopen();
+        await load();
+        expect(answers).toHaveLength(2);
+        await act(async () => answers[0].resolve(history(newest(11))));
+        expect(older()?.status).toBe('loading');
+        expect(shownRuns()).toHaveLength(10);
+        await act(async () => answers[1].reject());
+        expect(older()?.status).toBe('error');
+      });
+
+      test('another model: each keeps its own state, whichever answers first', async () => {
+        const others = newest(10).map(number =>
+          run(number, {
+            modelName: 'PanEcho',
+            executionId: `pan-${number}`,
+            studyServiceJobId: null,
+          })
+        );
+        const answers = new Map<string, (value: unknown) => void>();
+        const loadModelRuns = jest.fn(
+          (reported: ViewerModelResult) =>
+            new Promise(resolve => answers.set(reported.modelName, resolve))
+        );
+        await openWith(listed, {
+          loadLatestResults: jest.fn().mockResolvedValue([
+            { ...listed[0], runs: listed },
+            { ...others[0], runs: others },
+          ]),
+          loadModelRuns: loadModelRuns as unknown as ViewerResultsRepository['loadModelRuns'],
+        });
+        await load();
+        act(() => context!.openResult(others[0]));
+        await load();
+        await act(async () => answers.get('DeepCORO-JEPA')!(history(newest(11))));
+        expect(older()?.status).toBe('loading');
+        expect(shownRuns()).toHaveLength(10);
+        act(() => context!.openResult(listed[0]));
+        expect(older()?.status).toBe('loaded');
+        expect(shownRuns()).toHaveLength(11);
+        expect(loadModelRuns).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    test('asks nothing when the drawer opens, and once per model of the exam', async () => {
+      const listed = newest(10).map(number => run(number));
+      const others = newest(10).map(number =>
+        run(number, { modelName: 'PanEcho', executionId: `pan-${number}`, studyServiceJobId: null })
+      );
+      const loadModelRuns = jest.fn((reported: ViewerModelResult) =>
+        Promise.resolve(
+          reported.modelName === 'PanEcho'
+            ? { runs: others, isComplete: true }
+            : history(newest(11))
+        )
+      );
+      await openWith(listed, {
+        loadLatestResults: jest.fn().mockResolvedValue([
+          { ...listed[0], runs: listed },
+          { ...others[0], runs: others },
+        ]),
+        loadModelRuns,
+      });
+      expect(loadModelRuns).not.toHaveBeenCalled();
+      await load();
+      expect(older()?.status).toBe('loaded');
+
+      act(() => context!.openResult(others[0]));
+      expect(older()?.status).toBe('available');
+      await load();
+      expect(older()?.status).toBe('none');
+
+      // Back and forth: what was found is remembered for both.
+      act(() => context!.openResult(listed[0]));
+      expect(older()?.status).toBe('loaded');
+      expect(shownRuns()).toHaveLength(11);
+      act(() => context!.openResult(others[0]));
+      expect(older()?.status).toBe('none');
+      expect(loadModelRuns).toHaveBeenCalledTimes(2);
     });
   });
 

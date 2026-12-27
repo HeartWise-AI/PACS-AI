@@ -6,6 +6,7 @@ import {
   otherLanguage,
   plainReport,
   reportBlocks,
+  sameBreaks,
   type ReportBlock,
   type ReportLine,
 } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
@@ -30,10 +31,10 @@ const MAX_LINE_CHARS = 4000;
 
 /** What may be written on a line: a text of a model leaves room to add to it, however long. */
 const maxLength = ({ sentence: { text } }: ReportLine) =>
-  Math.max(MAX_LINE_CHARS, Math.max(text.fr?.length ?? 0, text.en?.length ?? 0) + 1000);
-
-/** A text pasted from a word processor or a PDF can have line breaks other than "\n". */
-const sameBreaks = (text: string) => text.replace(/\r\n?|[\v\f\u2028\u2029]/g, '\n');
+  Math.max(
+    MAX_LINE_CHARS,
+    ...[text.fr, text.en].map(written => sameBreaks(written ?? '').length + 1000)
+  );
 
 /** The user's line, without stray spaces; its line breaks stay, also an empty line. */
 const tidyLines = (text: string) =>
@@ -55,9 +56,13 @@ const textRows = (text: string) =>
 
 /**
  * `maxLength` of a field does not hold dictation or a correction by the browser. Over the
- * limit, the end of what was added is cut, never the text that was there.
+ * limit, the end of what was added is cut, never the text that was there. `caret` is where the
+ * added text ends.
+ *
+ * Added text that reads like the text beside it could be in more than one place ("pas de " before
+ * "pas de maladie"): the caret says which. When it does not, the change is refused.
  */
-function withinLimit(value: string, before: string, max: number) {
+function withinLimit(value: string, before: string, max: number, caret: number | null) {
   const over = value.length - max;
   if (over <= 0 || value.length <= before.length) {
     return value;
@@ -66,11 +71,20 @@ function withinLimit(value: string, before: string, max: number) {
   while (start < before.length && value[start] === before[start]) {
     start++;
   }
-  let end = value.length;
-  let kept = before.length;
-  while (kept > start && value[end - 1] === before[kept - 1]) {
-    end--;
-    kept--;
+  let after = 0;
+  while (
+    after < before.length &&
+    value[value.length - 1 - after] === before[before.length - 1 - after]
+  ) {
+    after++;
+  }
+  let end = value.length - after;
+  if (start + after > before.length) {
+    const place = caret === null ? -1 : caret - (value.length - before.length);
+    if (caret === null || place > start || place < before.length - after) {
+      return before;
+    }
+    end = caret;
   }
   return value.slice(0, end - over) + value.slice(end);
 }
@@ -359,8 +373,12 @@ function ReportCardContent({
     ) || report.pending.some(question => !said.includes(question.id));
 
   // As typed until Done: tidied at each key, a space or a line break could not be typed.
-  const edit = (line: ReportLine, value: string) => {
-    const text = withinLimit(value, edits[line.key] ?? line.text, maxLength(line));
+  const edit = (line: ReportLine, value: string, caret: number | null) => {
+    const before = edits[line.key] ?? line.text;
+    const text = withinLimit(value, before, maxLength(line), caret);
+    if (text === before) {
+      return;
+    }
     // A changed report is a draft again.
     onChange({ edits: { ...edits, [line.key]: text }, confirmed: false });
   };
@@ -465,7 +483,9 @@ function ReportCardContent({
                         autoFocus={block === blocks[0] && index === 0}
                         aria-label={words('EditLine', { name: line.label || block.title })}
                         aria-describedby={lengthId}
-                        onChange={event => edit(line, event.target.value)}
+                        onChange={event =>
+                          edit(line, event.target.value, event.target.selectionStart)
+                        }
                       />
                     </label>
                   ) : (

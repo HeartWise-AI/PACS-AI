@@ -369,9 +369,9 @@ describe.each(['en', 'fr'] as const)('every class is shown in words (%s)', lang 
       grade,
       probabilities: { normal: 0.1, mild: 0.1, moderate: 0.4, severe: 0.4 },
     });
-    expect(
-      container.querySelector('[data-testid="echo-report-as-flagged-grade"] dd')?.textContent
-    ).toBe(lang === 'en' ? en : fr);
+    expect(container.querySelector('[data-testid="echo-report-as-ai-grade"] dd')?.textContent).toBe(
+      lang === 'en' ? en : fr
+    );
   });
 });
 
@@ -502,7 +502,7 @@ describe('the wording keeps the meaning', () => {
     });
     expect(
       container.querySelector('[data-testid="echo-report-as-moderate-or-severe"] dd')?.textContent
-    ).toBe('<1 % (seuil <1 %)');
+    ).toBe('<1 % (Signalé, seuil <1 %)');
   });
 
   test.each(['version', 'payload'] as const)('a result without a template (%s)', reason => {

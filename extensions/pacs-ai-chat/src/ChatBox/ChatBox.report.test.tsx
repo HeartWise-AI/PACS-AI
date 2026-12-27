@@ -513,6 +513,16 @@ describe('the report card', () => {
         plain(text.textContent).includes('Note')
       )!;
     const write = (value: string) => fireEvent.change(field(), { target: { value } });
+    /** Dictation or a paste that the browser does not hold to maxLength; the caret is after it. */
+    const paste = (added: string, at: number, caret: number | null = at + added.length) => {
+      const { value } = field();
+      fireEvent.change(field(), {
+        target: {
+          value: value.slice(0, at) + added + value.slice(at),
+          ...(caret === null ? {} : { selectionStart: caret, selectionEnd: caret }),
+        },
+      });
+    };
     const lengths = () => card().querySelectorAll('[data-cy="chat-report-length"]');
     const said = () =>
       within(card())
@@ -591,6 +601,9 @@ describe('the report card', () => {
     ])('keeps a pasted line break written as %s', async (_name, lineBreak) => {
       await open();
       fireEvent.click(button('Modifier'));
+      const wide = ['a'.repeat(42), 'b'.repeat(42)];
+      write(wide.join(lineBreak));
+      expect(field().rows).toBe(2);
       write(`FE revue.${lineBreak}Note : à vérifier`);
       fireEvent.click(button('Terminé'));
       expect(plain(shown().textContent)).toBe('FE revue.\nNote : à vérifier');
@@ -600,13 +613,34 @@ describe('the report card', () => {
       ['CRLF', '\r\n'],
       ['CR', '\r'],
     ])('reads the line breaks of the service written as %s', async (_name, lineBreak) => {
-      await open({ fr: `${'a'.repeat(42)}${lineBreak}B.`, en: 'c' });
+      const rows = ['a'.repeat(42), 'b'.repeat(42)];
+      const read = rows.join('\n');
+      await open({ fr: rows.join(lineBreak), en: 'c' });
+      const text = await copied();
+      expect(text).toContain(`\n${read}\n`);
+      expect(text).not.toContain('\r');
       fireEvent.click(button('Modifier'));
       expect(field().rows).toBe(2);
       write(`${field().value} plus`);
-      write(`${'a'.repeat(42)}\nB.`);
+      write(read);
       fireEvent.click(button('Terminé'));
       expect(card().textContent).not.toContain('Modifié par vous');
+    });
+
+    it.each([
+      ['CRLF', '\r\n'],
+      ['CR', '\r'],
+    ])('counts and limits a text of the service with %s as it is read', async (_n, lineBreak) => {
+      const lines = [...Array(3000).fill(''), 'Fonction VG normale.', 'Sténose de 95 %.', 'Suivi.'];
+      const read = `Note${lines.join('\n')}`;
+      await open({ fr: read.replace(/\n/g, lineBreak), en: 'c' });
+      fireEvent.click(button('Modifier'));
+      expect(field().maxLength).toBe(read.length + 1000);
+      expect(lengths()).toHaveLength(0);
+      // Before the text, more than there is room for.
+      paste(`Antécédents : ${'x'.repeat(1500)}`, 0);
+      expect(field().value).toHaveLength(read.length + 1000);
+      expect(field().value.endsWith(read)).toBe(true);
     });
 
     it('has a row for each line, and scrolls when it is long', async () => {
@@ -691,6 +725,51 @@ describe('the report card', () => {
       expect(said()).toHaveLength(1);
       write(`${before}${after}`);
       expect(field().value).toBe(`${before}${after}`);
+    });
+
+    describe('over the limit, with words like those that are there', () => {
+      const NEGATIVE = 'pas de maladie significative';
+      const room = 100;
+      const near = `${'b'.repeat(4000 - room - NEGATIVE.length - 1)}\n${NEGATIVE}`;
+      const added = `pas de symptôme.\n${'d'.repeat(300)}`;
+      const at = near.indexOf(NEGATIVE);
+
+      it.each([
+        ['at the start', `${NEGATIVE}\n${near.slice(0, at - 1)}`, 0],
+        ['in the middle', near, at],
+        ['at the end', near, near.length],
+      ])('cuts what was added %s', async (_name, text, place) => {
+        await open();
+        fireEvent.click(button('Modifier'));
+        write(text);
+        paste(added, place);
+        expect(field().value).toBe(text.slice(0, place) + added.slice(0, room) + text.slice(place));
+        // Without the part that was added, what was there is there to the letter.
+        expect(field().value.slice(0, place) + field().value.slice(place + room)).toBe(text);
+      });
+
+      it('takes nothing when it is not known where it was added', async () => {
+        await open();
+        fireEvent.click(button('Modifier'));
+        write(near);
+        // A program that writes the whole field leaves the caret at its end.
+        paste(added, at, null);
+        expect(field().value).toBe(near);
+      });
+
+      it('keeps the text after a selection that was replaced', async () => {
+        await open();
+        fireEvent.click(button('Modifier'));
+        write(near);
+        const value = `${near.slice(0, at - 50)}${added}${near.slice(at)}`;
+        const caret = at - 50 + added.length;
+        fireEvent.change(field(), {
+          target: { value, selectionStart: caret, selectionEnd: caret },
+        });
+        expect(field().value).toHaveLength(4000);
+        expect(field().value.startsWith(near.slice(0, at - 50) + added.slice(0, room))).toBe(true);
+        expect(field().value.endsWith(NEGATIVE)).toBe(true);
+      });
     });
 
     it.each([

@@ -314,6 +314,63 @@ describe('run labels in the result drawer', () => {
     expect(screen.getAllByTestId('viewer-model-result-run')).toHaveLength(3);
   });
 
+  test('older runs, which have no known labels, are never hidden without a word', () => {
+    const { labels: _labels, ...older } = run({
+      runId: 'run-0',
+      executionId: 'execution-0',
+      studyServiceJobId: null,
+      completedAt: '2026-11-20T09:00:00Z',
+      bestRun: false,
+    });
+    const listed = [postPci, postPciOlder, autoRun];
+    const filterBy = (label: string) =>
+      fireEvent.click(
+        screen
+          .getAllByTestId('viewer-run-label-filter-option')
+          .find(option => option.getAttribute('data-label') === label) as HTMLElement
+      );
+    const shown = () => screen.getAllByTestId('viewer-model-result-run').length;
+    const onLoad = jest.fn();
+    const props = {
+      result: postPciOlder,
+      repository: repository(),
+      onSelectRun: jest.fn(),
+      onClose: jest.fn(),
+      onMinimize: jest.fn(),
+      onSelectView: jest.fn(),
+    };
+    const view = render(
+      <ViewerModelResultDrawer
+        {...props}
+        runs={listed}
+        olderRuns={{ status: 'available', onLoad }}
+      />
+    );
+    filterBy('POST-PCI');
+    expect(shown()).toBe(2);
+    expect(screen.queryByTestId('viewer-run-label-filter-unknown')).toBeNull();
+
+    // Asking for them clears the filter.
+    fireEvent.click(screen.getByTestId('viewer-model-result-older-runs-load'));
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    expect(shown()).toBe(3);
+    view.rerender(
+      <ViewerModelResultDrawer
+        {...props}
+        runs={[...listed, older as ViewerModelResult]}
+        olderRuns={{ status: 'loaded', onLoad }}
+      />
+    );
+    expect(shown()).toBe(4);
+
+    // Filtered again: the drawer says that some are left out, and why.
+    filterBy('POST-PCI');
+    expect(shown()).toBe(2);
+    expect(screen.getByTestId('viewer-run-label-filter-unknown').textContent).toBe(
+      'Some runs are hidden: their labels are not known here.'
+    );
+  });
+
   test("a label's default run is opened even when the shown run carries the label", () => {
     const { onSelectRun } = renderDrawer({ result: postPci });
     const postFilter = screen
