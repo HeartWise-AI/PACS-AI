@@ -280,6 +280,8 @@ export function ViewerModelResultsProvider({
   const [historyLoads, setHistoryLoads] = useState<ReadonlyMap<string, OlderRuns['status']>>(
     () => new Map()
   );
+  // The request that each of them waits for. Emptied with the runs, so that a late answer is dropped.
+  const historyRequests = useRef(new Map<string, number>());
   // For the running-jobs indicator only: the last polled detail of each
   // pending run, and the runs that ended recently.
   const [pendingRunStatuses, setPendingRunStatuses] = useState<
@@ -391,6 +393,9 @@ export function ViewerModelResultsProvider({
     setOpenedResult(null);
     setReadyResults([]);
     setUnlistedRuns([]);
+    setHistoryRuns([]);
+    setHistoryLoads(new Map());
+    historyRequests.current.clear();
     void refreshLatestResults();
   }, [refreshLatestResults]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -996,13 +1001,24 @@ export function ViewerModelResultsProvider({
         if (status === 'loading') {
           return;
         }
+        const request = ++nextRequest.current;
+        historyRequests.current.set(key, request);
+        const isCurrent = () => historyRequests.current.get(key) === request;
         setStatus('loading');
         repository.loadModelRuns!(group).then(
-          history => {
+          ({ runs: history, isComplete }) => {
+            if (!isCurrent()) {
+              return;
+            }
             setHistoryRuns(current => [...withoutKnownRuns(current, history), ...history]);
-            setStatus(withoutKnownRuns(history, listResultRuns(group)).length ? 'loaded' : 'none');
+            const hasOthers = withoutKnownRuns(history, listResultRuns(group)).length > 0;
+            setStatus(!isComplete ? 'partial' : hasOthers ? 'loaded' : 'none');
           },
-          () => setStatus('error')
+          () => {
+            if (isCurrent()) {
+              setStatus('error');
+            }
+          }
         );
       },
     };

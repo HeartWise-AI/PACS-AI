@@ -2,6 +2,7 @@ import Api from '@pacs-ai/extension-core/src/pacsAPIAxios';
 import type { ChatLanguage } from '@pacs-ai/extension-core/src/service/appLanguage';
 import type { ModelExecutionResult } from '@pacs-ai/extension-core/src/studyProcessing/types';
 import { isEchoAlignModelName } from '../studyProcessing/modelResults/echoAlignContract';
+import { isSameModality } from './viewerResultsModel';
 import type {
   SelectedView,
   ViewerModelResult,
@@ -44,6 +45,12 @@ export interface RunViewerModelRequest {
   origin?: 'upload-autorun' | 'wake-run';
 }
 
+export interface ModelRunHistory {
+  runs: ViewerModelResult[];
+  // False when the history has more runs than were read.
+  isComplete: boolean;
+}
+
 export interface ViewerResultsRepository {
   loadLatestResults(studyInstanceUID: string): Promise<ViewerModelResult[]>;
   // The report in `language`. A model that has no language option draws its usual report.
@@ -61,10 +68,10 @@ export interface ViewerResultsRepository {
     studyInstanceUID: string,
     modelNames: readonly string[]
   ): Promise<Map<string, { runId: string; executionId: string }>>;
-  // Every completed run of `reported`'s model in the run history of the study: latest-results
+  // The completed runs of `reported`'s model and modality in the run history of the study: latest-results
   // lists the newest ones only (LISTED_RUNS_LIMIT). The history has no selected views, series,
   // video counts or labels. Optional so that older test doubles keep working.
-  loadModelRuns?(reported: ViewerModelResult): Promise<ViewerModelResult[]>;
+  loadModelRuns?(reported: ViewerModelResult): Promise<ModelRunHistory>;
   // Run labels (PACS-447). Each returns the run's labels after the change.
   // Optional so that older test doubles and backends keep working.
   addRunLabel?(run: ViewerModelResult, label: string): Promise<string[]>;
@@ -490,16 +497,19 @@ export function createViewerResultsRepository(
       return found;
     },
 
-    async loadModelRuns(reported: ViewerModelResult): Promise<ViewerModelResult[]> {
+    async loadModelRuns(reported: ViewerModelResult): Promise<ModelRunHistory> {
       const uid = encodedIdentifier(reported.studyInstanceUID, 'Study Instance UID');
       const isModel = (name: string | undefined) =>
         !!name &&
         (name === reported.modelName.trim() ||
           // Renamed: its old runs keep the former name.
           (isEchoAlignModelName(name) && isEchoAlignModelName(reported.modelName)));
-      const found: ViewerModelResult[] = [];
+      const study = reported.studyInstanceUID.trim();
+      // By execution: a run that starts meanwhile moves the others to the next page.
+      const found = new Map<string, ViewerModelResult>();
+      let offset = 0;
+      let isComplete = false;
       for (let page = 0; page < RUN_HISTORY_MAX_PAGES; page++) {
-        const offset = page * RUN_HISTORY_PAGE_SIZE;
         let body: unknown;
         try {
           const response = await client.get<unknown>(
@@ -514,6 +524,12 @@ export function createViewerResultsRepository(
           throw new ViewerResultsRequestError('The runs response is invalid.', null);
         }
         for (const run of body.runs.filter(isRecord)) {
+          // The report is opened by run, without its exam: a run of another exam would be shown
+          // under this patient's name. The history has no patient or tenant to compare.
+          const runStudy = optionalString(run.studyInstanceUID)?.trim();
+          if (runStudy && runStudy !== study) {
+            continue;
+          }
           const runId = optionalString(run.runId);
           const executions = Array.isArray(run.executions) ? run.executions.filter(isRecord) : [];
           for (const execution of executions) {
@@ -521,12 +537,14 @@ export function createViewerResultsRepository(
             if (
               !runId ||
               !executionId ||
+              found.has(executionId) ||
               execution.status !== 'completed' ||
-              !isModel(optionalString(execution.modelName)?.trim())
+              !isModel(optionalString(execution.modelName)?.trim()) ||
+              !isSameModality(optionalString(execution.modality), reported.modality)
             ) {
               continue;
             }
-            found.push({
+            found.set(executionId, {
               studyInstanceUID: reported.studyInstanceUID,
               modelName: reported.modelName,
               modelVersion: optionalString(execution.modelVersion),
@@ -547,11 +565,14 @@ export function createViewerResultsRepository(
             });
           }
         }
-        if (body.hasMore !== true) {
+        isComplete = body.hasMore !== true;
+        // The backend may serve smaller pages than asked for.
+        offset += body.runs.length;
+        if (isComplete || body.runs.length === 0) {
           break;
         }
       }
-      return found;
+      return { runs: [...found.values()], isComplete };
     },
 
     async loadRunStatus(runId: string): Promise<ViewerModelRunStatus> {

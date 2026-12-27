@@ -957,6 +957,17 @@ export function ViewerModelResultDrawer({
               })}
             </div>
           )}
+          {activeLabelFilter && runs.some(run => run.labels === undefined) && (
+            <p
+              className="mt-2 text-xs text-[#c5cbc5]"
+              role="status"
+              data-testid="viewer-run-label-filter-unknown"
+            >
+              {t('ViewerRunLabelFilterUnknown', {
+                defaultValue: 'Some runs are hidden: their labels are not known here.',
+              })}
+            </p>
+          )}
           <ul
             role="radiogroup"
             aria-labelledby="viewer-model-result-runs-title"
@@ -1028,9 +1039,13 @@ export function ViewerModelResultDrawer({
                 <span role={olderRuns.status === 'error' ? 'alert' : 'status'}>
                   {olderRuns.status === 'loading'
                     ? t('ViewerRunsOlderLoading', { defaultValue: 'Loading older runs…' })
-                    : t('ViewerRunsOlderError', {
-                        defaultValue: 'The older runs could not be loaded.',
-                      })}
+                    : olderRuns.status === 'partial'
+                      ? t('ViewerRunsOlderPartial', {
+                          defaultValue: 'More runs exist: not all of them are shown.',
+                        })
+                      : t('ViewerRunsOlderError', {
+                          defaultValue: 'The older runs could not be loaded.',
+                        })}
                 </span>
               )}
               {(olderRuns.status === 'available' || olderRuns.status === 'error') && (
@@ -1040,6 +1055,8 @@ export function ViewerModelResultDrawer({
                   onClick={() => {
                     // The button leaves while the runs are loaded.
                     closeButtonRef.current?.focus();
+                    // The older runs come without labels: a filter would hide them all.
+                    setLabelFilter(null);
                     olderRuns.onLoad();
                   }}
                   data-testid="viewer-model-result-older-runs-load"
