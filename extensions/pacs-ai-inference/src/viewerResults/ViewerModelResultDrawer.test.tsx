@@ -657,6 +657,38 @@ describe('ViewerModelResultDrawer', () => {
       expect(byTestId(renderer!, 'viewer-model-result-run-best')).toHaveLength(1);
     });
 
+    test.each([
+      ['available', 'Show older runs', true],
+      ['loading', 'Loading older runs…', false],
+      ['error', 'The older runs could not be loaded.Show older runs', true],
+      ['none', 'No other run was found.', false],
+      ['loaded', null, false],
+    ] as const)('older runs that are not listed (%s)', async (status, shown, hasButton) => {
+      const onLoad = jest.fn();
+      await act(async () => {
+        renderer = rtlRender(
+          <ViewerModelResultDrawer
+            result={rerun}
+            runs={[rerun, autoRun]}
+            olderRuns={{ status, onLoad }}
+            onSelectRun={onSelectRun}
+            repository={repository(report())}
+            onClose={jest.fn()}
+            onMinimize={jest.fn()}
+            onSelectView={onSelectView}
+          />
+        );
+      });
+      const [line] = byTestId(renderer!, 'viewer-model-result-older-runs');
+      expect(line?.textContent ?? null).toBe(shown);
+      const buttons = byTestId(renderer!, 'viewer-model-result-older-runs-load');
+      expect(buttons).toHaveLength(hasButton ? 1 : 0);
+      if (hasButton) {
+        fireEvent.click(buttons[0]);
+        expect(onLoad).toHaveBeenCalledTimes(1);
+      }
+    });
+
     test('switches to the run the user picks and ignores the one already shown', async () => {
       await render(rerun, repository(report()), null, [rerun, autoRun]);
       const [shown, other] = runButtons();

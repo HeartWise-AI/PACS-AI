@@ -686,6 +686,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         boxShadow: '0 10px 25px rgba(0, 0, 0, 0.3)',
         border: '1px solid rgba(255, 255, 255, 0.1)',
         maxHeight: 'calc(100vh - 100px)',
+        // 32 px on its right, 8 px on its left: in a narrow window it stays in sight.
+        maxWidth: 'calc(100vw - 40px)',
         top: 'auto',
         left: 'auto',
         bottom: '24px',

@@ -33,6 +33,8 @@ export interface ReportState {
   /** Questions the user went past without an answer: they are not asked again by themselves. */
   left: string[];
   report?: FilledReport;
+  /** The edits are as typed, not yet tidied. Kept here: closing the chat unmounts the card. */
+  editing: boolean;
   edits: ReportEdits;
   confirmed: boolean;
 }
@@ -140,6 +142,7 @@ export function useReports(getStudyInstanceUID: () => string | null) {
         error: studyInstanceUID ? undefined : 'NoStudy',
         answers: {},
         left: [],
+        editing: false,
         edits: {},
         confirmed: false,
       };

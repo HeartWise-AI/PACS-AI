@@ -54,6 +54,13 @@ export interface ViewerModelResult {
   provisional?: boolean;
 }
 
+// The runs of a model that the backend does not list with its result, read on request.
+export interface OlderRuns {
+  // none: the run history has no other run.
+  status: 'available' | 'loading' | 'loaded' | 'none' | 'error';
+  onLoad: () => void;
+}
+
 export interface ResultSeriesInfo {
   seriesInstanceUID: string;
   seriesNumber: string | null;

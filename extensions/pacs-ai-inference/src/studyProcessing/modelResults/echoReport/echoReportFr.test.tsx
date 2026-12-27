@@ -10,6 +10,8 @@ import { echoSrResultFixtures } from '../echoSrFixtures';
 import { parsePanEchoResultPayload } from '../panEchoContract';
 import results from '../panEcho130Fixtures.json';
 import parityCases from './__fixtures__/parityCases.json';
+import pageWords from './__fixtures__/reportPageWords.json';
+import storedReports from './__fixtures__/storedReports.json';
 import { ECHO_REPORT_CONFIG } from './echoReport';
 
 // The French the viewer ships; a key it lacks falls back to the English default, as in the app.
@@ -293,6 +295,109 @@ const panEchoCalls = (key: string, called: string, binaryProbabilities = {}) =>
     binaryProbabilities,
   });
 
+// What the models' own report pages say for each class: `_words` of html_parser.py (pacs-ai-backend
+// 0e3df0f1) for each class of the lists above.
+type PageWords = Record<string, Record<string, { en: string; fr: string }>>;
+const PAGE_WORDS: Record<'PanEcho' | 'EchoAlign', PageWords> = pageWords;
+
+// "none trace", "grade_i", "1.0": a class as the model writes it, not a word for the reader.
+const isRawToken = (text: string) =>
+  /^\p{Ll}/u.test(text) || /_/.test(text) || /^[\d.]+$/.test(text);
+
+describe.each(['en', 'fr'] as const)('every class is shown in words (%s)', lang => {
+  beforeEach(() => {
+    mockLanguage = lang;
+  });
+
+  /** The value of the only row of the report, without its probability. */
+  const shownValue = (container: HTMLElement) => {
+    const rows = container.querySelectorAll('[data-testid="echo-report-ai-row"]');
+    expect(rows).toHaveLength(1);
+    return rows[0].querySelector('dd')!.firstChild!.textContent!;
+  };
+  const showHead = (key: string, head: Record<string, unknown>) =>
+    showEchoAlign({ predictions: { allHeads: { [key]: head } } });
+  /** The outputs shown as a class: the others have a unit, be it empty. */
+  const classOutputs = (model: 'PanEcho' | 'EchoAlign'): string[] =>
+    ECHO_REPORT_CONFIG.aiDisplay[model]
+      .filter((spec: { unit?: string }) => spec.unit === undefined)
+      .map((spec: { key: string }) => spec.key);
+
+  test('PanEcho, as on its report page', () => {
+    expect(Object.keys(PAGE_WORDS.PanEcho).sort()).toEqual(classOutputs('PanEcho').sort());
+    for (const [key, classes] of Object.entries(PAN_ECHO_CLASSES)) {
+      expect(Object.keys(PAGE_WORDS.PanEcho[key])).toEqual(classes);
+      for (const called of classes) {
+        const shown = shownValue(panEchoCalls(key, called));
+        expect([key, called, shown]).toEqual([key, called, PAGE_WORDS.PanEcho[key][called][lang]]);
+        expect([key, shown, isRawToken(shown)]).toEqual([key, shown, false]);
+      }
+    }
+  });
+
+  test('EchoAlign, as on its report page', () => {
+    expect(Object.keys(PAGE_WORDS.EchoAlign).sort()).toEqual(Object.keys(ECHO_ALIGN_GRADES).sort());
+    for (const key of classOutputs('EchoAlign')) {
+      const grades = ECHO_ALIGN_GRADES[key];
+      if (!grades) {
+        // A yes/no output.
+        const words = { true: ['Flagged', 'Signalé'], false: ['Not flagged', 'Non signalé'] };
+        for (const called of [true, false]) {
+          const head = { type: 'classification', called, probability: 0.5, threshold: 0.5 };
+          expect([key, shownValue(showHead(key, head))]).toEqual([
+            key,
+            words[`${called}`][lang === 'en' ? 0 : 1],
+          ]);
+        }
+        continue;
+      }
+      expect(Object.keys(PAGE_WORDS.EchoAlign[key])).toEqual(grades);
+      for (const grade of grades) {
+        const shown = shownValue(showHead(key, { type: 'ordinal', grade }));
+        expect([key, grade, shown]).toEqual([key, grade, PAGE_WORDS.EchoAlign[key][grade][lang]]);
+        expect([key, shown, isRawToken(shown)]).toEqual([key, shown, false]);
+      }
+    }
+  });
+
+  test.each([
+    ['moderate', 'Moderate', 'Modérée'],
+    ['severe', 'Severe', 'Sévère'],
+  ])('the highlighted grade of the stenosis screening (%s)', (grade, en, fr) => {
+    const container = showHead('aortic_stenosis_grade', {
+      type: 'ordinal',
+      grade,
+      probabilities: { normal: 0.1, mild: 0.1, moderate: 0.4, severe: 0.4 },
+    });
+    expect(
+      container.querySelector('[data-testid="echo-report-as-flagged-grade"] dd')?.textContent
+    ).toBe(lang === 'en' ? en : fr);
+  });
+});
+
+test('the classes of the reports that the engine stored are all in the lists above', () => {
+  const known = new Map<string, string[]>(
+    Object.entries({ ...PAN_ECHO_CLASSES, ...ECHO_ALIGN_GRADES }).map(([key, classes]) => [
+      key,
+      classes.map(pretty),
+    ])
+  );
+  type Row = { key: string; display: string; value?: number | null };
+  const rowsIn = (value: unknown): Row[] => {
+    if (!value || typeof value !== 'object') {
+      return [];
+    }
+    const { ai } = value as { ai?: unknown };
+    return [...(Array.isArray(ai) ? (ai as Row[]) : []), ...Object.values(value).flatMap(rowsIn)];
+  };
+  const rows = rowsIn(storedReports).filter(row => typeof row.value !== 'number');
+  expect(rows.length).toBeGreaterThan(100);
+  const unknown = rows.filter(
+    ({ key, display }) => !(known.get(key) ?? ['called', 'not called']).includes(display)
+  );
+  expect(unknown.map(({ key, display }) => `${key}: ${display}`)).toEqual([]);
+});
+
 describe('the wording keeps the meaning', () => {
   test('a valve that is not bicuspid is not called a normal bicuspid valve', () => {
     const key = 'Bicuspid aortic valve';
@@ -323,7 +428,7 @@ describe('the wording keeps the meaning', () => {
     const result = { predictions: { allHeads: { [key]: { type: 'ordinal', grade: 'normal' } } } };
     expect(rowOf(showEchoAlign(result), french)).toBe(`${french}Aucune`);
     mockLanguage = 'en';
-    expect(rowOf(showEchoAlign(result), english)).toBe(`${english}none`);
+    expect(rowOf(showEchoAlign(result), english)).toBe(`${english}None`);
   });
 
   test('no hypertrophy: the wall thickness is what is normal', () => {
