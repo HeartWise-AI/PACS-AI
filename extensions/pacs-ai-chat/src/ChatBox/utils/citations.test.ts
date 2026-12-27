@@ -5,6 +5,7 @@ import {
   citationLabel,
   citationLinks,
   citationName,
+  citationExcerpt,
   citationShortName,
   citationTypeKey,
   citationYear,
@@ -290,8 +291,43 @@ describe('a published source', () => {
       'example.org',
     ],
     [{ authors: null, publisher: null, title: null }, ''],
+    [{ authors: ['Carlos M Sr'] }, 'Carlos 2024'],
+    [{ authors: ['Carlos MJ Jr.'] }, 'Carlos 2024'],
+    [{ authors: ['Carlos M III'] }, 'Carlos 2024'],
+    [{ authors: ['Carlos IV'] }, 'Carlos 2024'],
+    [{ authors: ['Carlos Jr, Mario'] }, 'Carlos 2024'],
+    [{ authors: ['Carlos M, Jr.'] }, 'Carlos 2024'],
+    [{ authors: ['Writing Committee Members', 'Lawton JS', 'Berg AB'] }, 'Lawton 2024'],
+    [{ authors: ['Invented Trial Investigators'], title: 'A short title' }, 'A short title'],
+    [
+      {
+        authors: ['Writing Committee Members'],
+        title: '2021 Guideline for the Invented Revascularization of Arteries',
+      },
+      '2021 Guideline',
+    ],
+    [
+      { authors: null, publisher: null, title: 'Outcomes of invented sten…' },
+      'Outcomes of invented',
+    ],
+    [{ authors: ['Invented-Longname of the Faraway Mountains AB'] }, 'Invented-Longname 2024'],
   ])('has a short name (%j)', (more, name) => {
     expect(citationShortName(paper(more))).toBe(name);
+  });
+
+  it.each([
+    ['An  INVENTED trial', ''],
+    ['An invented trial.', ''],
+    ['An invented tr…', ''],
+    ['An invented', ''],
+    [null, ''],
+    ['An invented trial of stents was done', 'An invented trial of stents was done…'],
+    ['Stents were compared. ', 'Stents were compared.'],
+    ['It said “yes.”', 'It said “yes.”'],
+    ['Stents were comp…', 'Stents were comp…'],
+    ['Stents were comp...', 'Stents were comp...'],
+  ])('shows of the excerpt %j: %j', (excerpt, shown) => {
+    expect(citationExcerpt(paper({ title: 'An invented trial', excerpt }))).toBe(shown);
   });
 
   it('knows its type written either way, and no other', () => {
