@@ -1147,6 +1147,15 @@ describe('the report card', () => {
             ['historyRedo', 'redo', `${'b'.repeat(20)}ê${'b'.repeat(3979)}`, 21, [21, 21]],
           ])('%s goes past the text over the limit', async (type, command, next, at, place) => {
             await edit('b'.repeat(4000), 20);
+            const over = `${next.slice(0, 20)}êê${next.slice(20)}`;
+            // The field had these texts before.
+            write(next);
+            field().setSelectionRange(20, 20);
+            compose(['êê'], 20);
+            fireEvent.compositionEnd(field(), { data: 'êê' });
+            write(next);
+            execCommand.mockClear();
+            write(`${next.slice(0, -1)} `);
             const values = written();
             const step = (inputType: string, value: string, start: number, end: number) => {
               const { set } = Object.getOwnPropertyDescriptor(
@@ -1165,7 +1174,6 @@ describe('the report card', () => {
               step(type, next, at, command === 'undo' ? at + 2 : at);
               return true;
             });
-            const over = `${'b'.repeat(20)}êê${'b'.repeat(3980)}`;
             step(type, over, 20, 22);
             // Not while the browser is still busy with the first step.
             expect(execCommand).not.toHaveBeenCalled();
@@ -1179,6 +1187,99 @@ describe('the report card', () => {
             expect(values).toEqual([]);
             expect(isNoticeShown()).toBe(false);
           });
+        });
+
+        describe('at the end of a composition over a selection', () => {
+          const text = `Titre.\nSténose critique.\n${'a'.repeat(3975)}`;
+          const heard = 'pas de lésion significative';
+          const compose = () => {
+            fireEvent.compositionStart(field());
+            input(text.slice(0, 7) + heard + text.slice(24), 7 + heard.length, true);
+          };
+
+          it('puts back what it replaced, as an edit of the browser', async () => {
+            await edit(text, 7, 24);
+            compose();
+            expect(execCommand).not.toHaveBeenCalled();
+            fireEvent.compositionEnd(field(), { data: heard });
+            expect(execCommand.mock.calls).toEqual([['insertText', false, 'Sténose critique.']]);
+            expect(field().value).toBe(text);
+            expect(caret()).toEqual([7, 24]);
+            expect(isNoticeShown()).toBe(true);
+          });
+
+          it('undo does not stop at words that were only heard for a moment', async () => {
+            const { rerender } = await edit(text, 7, 24);
+            fireEvent.compositionStart(field());
+            const partly = `${text.slice(0, 7)}pas de${text.slice(24)}`;
+            input(partly, 13, true);
+            const over = text.slice(0, 7) + heard + text.slice(24);
+            input(over, 7 + heard.length, true);
+            fireEvent.compositionEnd(field(), { data: heard });
+            const steps = [over, partly, text];
+            const undo = () => {
+              const { set } = Object.getOwnPropertyDescriptor(
+                HTMLTextAreaElement.prototype,
+                'value'
+              )!;
+              set!.call(field(), steps.shift()!);
+              const event = new InputEvent('input', { bubbles: true });
+              Object.defineProperty(event, 'inputType', { value: 'historyUndo' });
+              fireEvent(field(), event);
+              return true;
+            };
+            execCommand.mockReset().mockImplementation(undo);
+            undo();
+            // The next key waits until undo is done.
+            expect(isStopped('insertText', 'x')).toBe(true);
+            await waitFor(() => expect(steps).toEqual([]));
+            expect(execCommand.mock.calls).toEqual([['undo'], ['undo']]);
+            expect(field().value).toBe(text);
+            expect(isStopped('deleteContentBackward', null)).toBe(false);
+            // Closed in the middle of it: the report has its own text.
+            steps.push(partly);
+            undo();
+            rerender(<Chat isOpen={false} />);
+            await act(async () => rerender(<Chat />));
+            expect(field().value).toBe(text);
+          });
+
+          it.each(['historyUndo', 'historyRedo'])(
+            'stores no stray text of a later %s when the text was written back',
+            async inputType => {
+              const { rerender } = await edit(text, 7, 24);
+              execCommand.mockImplementation(() => false);
+              compose();
+              fireEvent.compositionEnd(field(), { data: heard });
+              expect(field().value).toBe(text);
+              expect(caret()).toEqual([7, 24]);
+              const step = (value: string) => {
+                fireEvent(field(), new InputEvent('beforeinput', { bubbles: true }));
+                const { set } = Object.getOwnPropertyDescriptor(
+                  HTMLTextAreaElement.prototype,
+                  'value'
+                )!;
+                set!.call(field(), value);
+                const event = new InputEvent('input', { bubbles: true });
+                Object.defineProperty(event, 'inputType', { value: inputType });
+                fireEvent(field(), event);
+              };
+              // A piece of an older text, within the limit and over it.
+              for (const stray of [`${text}s`, `${text.slice(0, 50)}Sténose${text.slice(90)}`]) {
+                step(stray);
+                expect(field().value).toBe(text);
+                expect(caret()).toEqual([7, 24]);
+                step(text + stray);
+                expect(field().value).toBe(text);
+              }
+              // A text that the field had is taken.
+              step('a');
+              expect(field().value).toBe('a');
+              rerender(<Chat isOpen={false} />);
+              await act(async () => rerender(<Chat />));
+              expect(field().value).toBe('a');
+            }
+          );
         });
 
         describe('after a composition that did not say it began or ended', () => {
