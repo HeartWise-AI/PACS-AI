@@ -70,7 +70,10 @@ function CardSources({ indexes, citations }: { indexes: number[]; citations: Cha
             key={citation.index}
             className="flex items-baseline gap-1.5"
           >
-            <CitationChip citation={citation} />
+            <CitationChip
+              citation={citation}
+              numberOnly
+            />
             {href ? (
               <a
                 href={href}

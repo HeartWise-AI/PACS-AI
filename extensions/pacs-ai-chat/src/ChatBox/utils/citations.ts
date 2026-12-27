@@ -5,6 +5,32 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
 const optionalText = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value.trim() : null;
 
+const SOURCE_TEXTS = [
+  'publisher',
+  'siteName',
+  'publishedDate',
+  'doi',
+  'pmid',
+  'docType',
+  'excerpt',
+  'verification',
+] as const;
+
+/** The fields of `raw` among `names` that have a text. */
+function presentTexts<Name extends string>(
+  raw: Record<string, unknown>,
+  names: readonly Name[]
+): Partial<Record<Name, string>> {
+  const texts: Partial<Record<Name, string>> = {};
+  for (const name of names) {
+    const text = optionalText(raw[name]);
+    if (text) {
+      texts[name] = text;
+    }
+  }
+  return texts;
+}
+
 /**
  * The usable citations of a chat response, or undefined when it has none
  * (older backend, answer without markers) or sent something else.
@@ -42,15 +68,23 @@ export function toCitations(value: unknown): ChatCitation[] | undefined {
         summary: optionalText(raw.summary),
         outputMode: optionalText(raw.outputMode),
         outputId: optionalText(raw.outputId),
+        ...presentTexts(raw, ['studyDate']),
       };
       citations.push(citation);
     } else if (raw.kind === 'web_source') {
-      const title = optionalText(raw.title);
-      const url = optionalText(raw.url);
-      if (!title && !url) {
-        continue;
-      }
-      const citation: ChatWebSourceCitation = { index, kind: 'web_source', title, url };
+      const authors = Array.isArray(raw.authors)
+        ? raw.authors.map(optionalText).filter((author): author is string => !!author)
+        : [];
+      const year = typeof raw.year === 'number' ? raw.year : optionalText(raw.year);
+      const citation: ChatWebSourceCitation = {
+        index,
+        kind: 'web_source',
+        title: optionalText(raw.title),
+        url: optionalText(raw.url),
+        ...(authors.length ? { authors } : {}),
+        ...(year ? { year } : {}),
+        ...presentTexts(raw, SOURCE_TEXTS),
+      };
       citations.push(citation);
     } else {
       continue;
@@ -60,14 +94,14 @@ export function toCitations(value: unknown): ChatCitation[] | undefined {
   return citations.length ? citations : undefined;
 }
 
-/** The URL when it is a web link the chat may open, else null. */
+/** The URL when it is a web link the chat may open, without a user or a password, else null. */
 export function safeExternalURL(url: string | null | undefined): string | null {
   if (!url) {
     return null;
   }
   try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : null;
+    const { protocol, username, password, href } = new URL(url);
+    return (protocol === 'https:' || protocol === 'http:') && !username && !password ? href : null;
   } catch (error: unknown) {
     return null;
   }
@@ -97,7 +131,110 @@ export function citationName(citation: ChatCitation): string {
   if (citation.kind === 'model_result') {
     return [citation.title || citation.modelName, citation.modelVersion].filter(Boolean).join(' ');
   }
-  return citation.title || citationDomain(citation.url) || citation.url || '';
+  return citation.title || citation.siteName || citationDomain(citation.url) || '';
+}
+
+const YEAR = /(?:^|\D)((?:1[89]|20)\d\d)(?!\d)/;
+
+/** The four digits of the publication year, from `year` or else from `publishedDate`. */
+export function citationYear({ year, publishedDate }: ChatWebSourceCitation): string {
+  return YEAR.exec(String(year ?? ''))?.[1] ?? YEAR.exec(publishedDate ?? '')?.[1] ?? '';
+}
+
+/** "First AB, Second CD, et al."; up to three authors are all named. */
+export function citationAuthors({ authors }: ChatWebSourceCitation): string {
+  const names = authors ?? [];
+  return names.length > 3 ? `${names[0]}, ${names[1]}, et al.` : names.join(', ');
+}
+
+/** "van der Berg" for "van der Berg AB" and for "van der Berg, Anna". */
+function familyName(author: string): string {
+  if (author.includes(',')) {
+    return author.split(',')[0].trim();
+  }
+  const words = author.split(' ').filter(Boolean);
+  const last = words[words.length - 1] ?? '';
+  const isInitials = last.length <= 3 && last === last.toUpperCase();
+  return (words.length > 1 && isInitials ? words.slice(0, -1) : words).join(' ');
+}
+
+/** What a mark in the text shows beside its number: "DeepCORO-JEPA", "Berg 2024". */
+export function citationShortName(citation: ChatCitation): string {
+  if (citation.kind === 'model_result') {
+    return citation.title || citation.modelName;
+  }
+  const origin = (citation.authors?.[0] && familyName(citation.authors[0])) || citation.publisher;
+  return origin
+    ? [origin, citationYear(citation)].filter(Boolean).join(' ')
+    : citationName(citation);
+}
+
+/** The types of source that have a name in the locale files (CitationType_…). */
+const CITATION_TYPES = new Set([
+  'rct',
+  'meta_analysis',
+  'guideline',
+  'guideline_summary',
+  'systematic_review',
+  'clinical_trial',
+  'review',
+  'commentary',
+  'preprint',
+  'article',
+]);
+
+/** The locale key of the type of a source, or null when it is missing or not known. */
+export function citationTypeKey({ docType }: ChatWebSourceCitation): string | null {
+  const type = (docType ?? '').toLowerCase().replace(/[- ]/g, '_');
+  return CITATION_TYPES.has(type) ? `CitationType_${type}` : null;
+}
+
+export interface CitationLink {
+  kind: 'pubmed' | 'doi' | 'page';
+  href: string;
+  label: string;
+}
+
+/** An address without what does not tell two pages apart. */
+function pageKey(href: string): string {
+  const { hostname, pathname, search } = new URL(href);
+  let path = pathname;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch (_notEncoded) {
+    // Compared as written.
+  }
+  const host = hostname.replace(/^(?:www|dx)\./, '');
+  return `${host}${path.endsWith('/') ? path.slice(0, -1) : path}${search}`.toLowerCase();
+}
+
+/** The links of a source: PubMed, its DOI, then its address when that is another page. */
+export function citationLinks({ pmid, doi, url }: ChatWebSourceCitation): CitationLink[] {
+  const links: CitationLink[] = [];
+  if (pmid && /^\d+$/.test(pmid)) {
+    links.push({
+      kind: 'pubmed',
+      href: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`,
+      label: 'PubMed',
+    });
+  }
+  if (doi?.startsWith('10.')) {
+    // As a path, so that the "#", "?" and "%" of some DOIs stay part of it.
+    const address = new URL('https://doi.org/');
+    address.pathname = doi.replace(/%/g, '%25');
+    links.push({ kind: 'doi', href: address.href, label: `DOI ${doi}` });
+  }
+  const page = safeExternalURL(url);
+  if (page && !links.some(link => pageKey(link.href) === pageKey(page))) {
+    links.push({ kind: 'page', href: page, label: citationDomain(page) ?? page });
+  }
+  return links;
+}
+
+/** "2026-11-13" for a date written "20261113"; any other is shown as formatCitationDate does. */
+export function formatStudyDate(value: string | null | undefined, locale?: string): string {
+  const compact = /^(\d{4})(\d{2})(\d{2})$/.exec(value?.trim() ?? '');
+  return compact ? compact.slice(1).join('-') : formatCitationDate(value, locale);
 }
 
 /** Accessible name of a citation chip: "Source 1: DeepCORO-JEPA 2.1.0". */

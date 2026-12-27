@@ -25,6 +25,24 @@ interface MessageListProps {
   renderReport?: (reportId: string) => React.ReactNode;
 }
 
+/** Whether the only news is what the numbers of an answer refer to: its reader stays in place. */
+function onlyCitationsCame(before: Message[], after: Message[]): boolean {
+  let came = false;
+  const isSame =
+    before.length === after.length &&
+    after.every((message, idx) => {
+      const old = before[idx];
+      if (message === old) {
+        return true;
+      }
+      came = came || message.citations !== old.citations;
+      return (
+        message.id === old.id && message.text === old.text && message.isThinking === old.isThinking
+      );
+    });
+  return isSame && came;
+}
+
 export const MessageList: React.FC<MessageListProps> = ({
   messages,
   isLoading,
@@ -44,8 +62,23 @@ export const MessageList: React.FC<MessageListProps> = ({
   const question = useMemo(() => lastQuestion(messages), [messages]);
   const last = messages.filter(message => !message.reportId).pop();
 
+  const scrolledTo = useRef<Message[]>([]);
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const before = scrolledTo.current;
+    scrolledTo.current = messages;
+    if (before !== messages && onlyCitationsCame(before, messages)) {
+      return;
+    }
+    const end = messagesEndRef.current;
+    const references = end?.previousElementSibling?.querySelector<HTMLElement>(
+      '[data-cy="chat-references"]'
+    );
+    // A long list of references would push the answer out of sight: stop at its title.
+    if (references && references.offsetHeight > (end?.parentElement?.clientHeight ?? 0) / 2) {
+      references.firstElementChild?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    } else {
+      end?.scrollIntoView({ behavior: 'smooth' });
+    }
   }, [messages, progress?.steps.length]);
 
   return (

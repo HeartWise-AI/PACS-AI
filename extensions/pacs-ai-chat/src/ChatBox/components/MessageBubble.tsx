@@ -20,6 +20,7 @@ import { QuestionCard } from './QuestionCard';
 import { ThinkingIndicator } from './ThinkingIndicator';
 import { ActivitySummary } from './ActivitySummary';
 import { CitationChip } from './CitationChip';
+import { ReferenceList } from './ReferenceList';
 import { StructuredAnswerCards } from './StructuredAnswerCards';
 import { FeedbackReasonForm } from './FeedbackReasonForm';
 import type { ChatFeedbackEntry } from '../hooks/useChatFeedback';
@@ -118,12 +119,17 @@ function useMarkdownRendering(citations: ChatCitation[], text: string) {
           if (!citation) {
             return <sup {...props}>{children}</sup>;
           }
+          // The line of a run begins with the name of its model.
+          const isRun = !!props[CITATION_RUN_ATTRIBUTE];
           return (
             <>
-              {props[CITATION_RUN_ATTRIBUTE] && citation.kind === 'model_result' && (
+              {isRun && citation.kind === 'model_result' && (
                 <RunCompleted at={citation.completedAt} />
               )}
-              <CitationChip citation={citation} />
+              <CitationChip
+                citation={citation}
+                numberOnly={isRun}
+              />
             </>
           );
         },
@@ -198,6 +204,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
     [isAnswer, message.text]
   );
   const wide = !!(structured || clinical || question);
+  const hasReferences = isAnswer && citations.length > 0;
   // A table needs the room: a line of a Markdown table made of bars and dashes only.
   const hasTable =
     isAnswer &&
@@ -209,7 +216,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
       <div
-        className={`${wide || hasTable ? 'max-w-[94%]' : 'max-w-[80%]'} rounded-lg px-4 py-2 ${
+        className={`${wide || hasTable || hasReferences ? 'max-w-[94%]' : 'max-w-[80%]'} rounded-lg px-4 py-2 ${
           isUser
             ? 'bg-gradient-to-r from-[rgba(100,180,100,0.7)] to-[rgba(180,230,100,0.7)] text-white'
             : 'bg-[#333633] text-white'
@@ -299,6 +306,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             />
           </div>
         )}
+        {hasReferences && <ReferenceList citations={citations} />}
         {isAssistant && !message.isThinking && message.activity && (
           <ActivitySummary activity={message.activity} />
         )}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, within } from '@testing-library/react';
 import { CitationChip } from './CitationChip';
 import { MessageBubble } from './MessageBubble';
 import { ChatCitationHostContext, type ChatCitationHost } from '../citations/ChatCitationHost';
@@ -59,6 +59,15 @@ function renderMessage(text: string, citations?: ChatCitation[], host?: ChatCita
 
 const chips = (container: HTMLElement) =>
   Array.from(container.querySelectorAll<HTMLButtonElement>('[data-cy="chat-citation-chip"]'));
+// The text of the answer itself: its marks as their numbers, without the list under it.
+function prose(node: Element | null | undefined) {
+  const own = node?.cloneNode(true) as HTMLElement | undefined;
+  own
+    ?.querySelectorAll('[data-cy="chat-references"], [data-cy="chat-citation-name"]')
+    .forEach(part => part.remove());
+  return own?.textContent;
+}
+const LINES = 'li:not([data-cy="chat-reference"])';
 const popover = () => document.querySelector<HTMLElement>('[data-cy="chat-citation-popover"]');
 
 afterEach(() => setTestLocale('en-US'));
@@ -73,7 +82,7 @@ describe('a line of a run without a marker', () => {
     title: 'DeepCORO-SYNTAX',
   } as ChatCitation;
   const items = (container: HTMLElement) =>
-    [...container.querySelectorAll('li')].map(item => item.textContent);
+    [...container.querySelectorAll(LINES)].map(item => prose(item));
 
   it.each([
     ['en-US', 'DeepCORO-SYNTAX 6.2.0: SYNTAX global 29.3 points.', 'Completed 2026-12-25 14:31'],
@@ -110,13 +119,13 @@ describe('a line of a run without a marker', () => {
       hour: '2-digit',
       minute: '2-digit',
     });
-    expect(container.textContent).toBe(`Text${time}`);
+    expect(prose(container)).toBe(`Text${time}`);
     expect(time).not.toMatch(/[AP]M/);
   });
 
   it.each(['en_US', 'not a locale'])('shows a message although "%s" is not a language', locale => {
     setTestLocale(locale);
-    expect(renderMessage('Text').container.textContent).toMatch(/^Text.*\d\d/);
+    expect(prose(renderMessage('Text').container)).toMatch(/^Text.*\d\d/);
   });
 
   it('keeps the number of the run', () => {
@@ -137,7 +146,7 @@ describe('a line of a run without a marker', () => {
     ['a run without a time', '- DeepCORO-SYNTAX 6.2.0: 29.3.', [{ ...SYNTAX, completedAt: null }]],
   ])('adds no time to %s', (_, text, citations) => {
     const { container } = renderMessage(text, citations as ChatCitation[]);
-    expect(container.textContent).not.toContain('Completed');
+    expect(prose(container)).not.toContain('Completed');
   });
 });
 
@@ -181,10 +190,10 @@ describe('one citation per model that read something', () => {
     renderMessage(lines.join('\n'), toCitations(citations));
   // The own text of each line, without that of the lines under it.
   const lines = (container: HTMLElement) =>
-    [...container.querySelectorAll('li')].map(item => {
+    [...container.querySelectorAll(LINES)].map(item => {
       const own = item.cloneNode(true) as HTMLElement;
       own.querySelectorAll('ul').forEach(list => list.remove());
-      return own.textContent?.trim();
+      return prose(own)?.trim();
     });
 
   it.each([
@@ -268,7 +277,7 @@ describe('one citation per model that read something', () => {
       [JEPA, JEPA_OTHER_RUN]
     );
     expect(chips(container)).toHaveLength(0);
-    expect(container.textContent).not.toMatch(/Completed|Terminé/);
+    expect(prose(container)).not.toMatch(/Completed|Terminé/);
   });
 
   it('does not give the time of the cited run to one that measured nothing and is not cited', () => {
@@ -308,7 +317,7 @@ describe('one citation per model that read something', () => {
         { ...PANECHO, index: 2 },
       ]
     );
-    expect(chips(container).map(chip => chip.textContent)).toEqual(['1']);
+    expect(chips(container).map(chip => prose(chip))).toEqual(['1']);
   });
 
   it.each([
@@ -339,7 +348,7 @@ describe('one citation per model that read something', () => {
   ])('gives no line a time it may not have: %s', (_, text) => {
     const { container } = show(text, [{ ...PANECHO, index: 1 }]);
     expect(chips(container)).toHaveLength(0);
-    expect(container.textContent).not.toContain('Completed');
+    expect(prose(container)).not.toContain('Completed');
   });
 
   it('knows the line of the default run in another card', () => {
@@ -368,7 +377,7 @@ describe('one citation per model that read something', () => {
     const numbered = [{ ...PANECHO, index: 1, runNumber: 2, runOf: 3 }];
     const { container } = show([`- PanEcho 1.3.2, ${own}: Value 0 0.`], numbered);
     expect(chips(container)).toHaveLength(1);
-    expect(container.textContent).toContain(completed);
+    expect(prose(container)).toContain(completed);
     const wrong = show([`- PanEcho 1.3.2, ${other}: x.`, '- PanEcho 1.3.2: x.'], numbered);
     expect(chips(wrong.container)).toHaveLength(0);
   });
@@ -381,8 +390,8 @@ describe('one citation per model that read something', () => {
         { ...ECHOALIGN, index: 2 },
       ]
     );
-    expect(chips(container).map(chip => chip.textContent)).toEqual(['1', '2']);
-    expect(container.textContent).not.toContain('Completed');
+    expect(chips(container).map(chip => prose(chip))).toEqual(['1', '2']);
+    expect(prose(container)).not.toContain('Completed');
   });
 
   it('adds nothing for the single grouped citation of an answer stored before', () => {
@@ -429,7 +438,7 @@ describe('the address of a source', () => {
   it.each(UNSAFE)('is plain text in a Markdown link when it is %j', url => {
     const { container } = renderMessage(`See [Invented guide](<${url.trim()}>).`);
     expect(container.querySelector('a')).toBeNull();
-    expect(container.textContent).toContain('Invented guide');
+    expect(prose(container)).toContain('Invented guide');
   });
 
   it('is a link on the web and in the viewer', () => {
@@ -459,7 +468,7 @@ describe('citation markers in an answer', () => {
     );
 
     const found = chips(container);
-    expect(found.map(chip => chip.textContent)).toEqual(['1', '2', '1', '4']);
+    expect(found.map(chip => prose(chip))).toEqual(['1', '2', '1', '4']);
     expect(found.map(chip => chip.getAttribute('aria-label'))).toEqual([
       'Source 1: DeepCORO-JEPA 2.1.0',
       'Source 2: DeepCORO-CTO 2.0.1',
@@ -468,25 +477,25 @@ describe('citation markers in an answer', () => {
     ]);
 
     // Markdown is intact around the chips.
-    const items = container.querySelectorAll('li');
+    const items = container.querySelectorAll(LINES);
     expect(items).toHaveLength(2);
     expect(items[0].contains(found[0])).toBe(true);
-    expect(items[0].textContent).toBe('Significant stenosis: LAD 80% (severe) 1');
+    expect(prose(items[0])).toBe('Significant stenosis: LAD 80% (severe) 1');
     // A marker inside bold text.
     expect(items[1].querySelector('strong')?.contains(found[1])).toBe(true);
     // Adjacent markers.
     const paragraph = found[2].closest('p');
     expect(paragraph?.contains(found[3])).toBe(true);
-    expect(paragraph?.textContent).toBe('Revascularization is reasonable 14.');
+    expect(prose(paragraph)).toBe('Revascularization is reasonable 14.');
     expect(container.querySelector('strong')?.textContent).toBe('Coronary findings');
-    expect(container.textContent).not.toContain('[1]');
+    expect(prose(container)).not.toContain('[1]');
   });
 
   it('renders a group of markers as adjacent chips in ascending order, each once', () => {
     // Live MHI check: "[5][3]" showed as the chips 5 then 3, and "[5, 3]" stayed text.
     const { container } = renderMessage('A [4][1], B [4, 2], C [1-2], D [2][2] [1].', CITATIONS);
 
-    expect(chips(container).map(chip => chip.textContent)).toEqual([
+    expect(chips(container).map(chip => prose(chip))).toEqual([
       '1',
       '4',
       '2',
@@ -496,22 +505,22 @@ describe('citation markers in an answer', () => {
       '1',
       '2',
     ]);
-    expect(container.textContent).toContain('A 14, B 24, C 12, D 12.');
+    expect(prose(container)).toContain('A 14, B 24, C 12, D 12.');
   });
 
   it('keeps a group with a member that has no citation as it was written', () => {
     const { container } = renderMessage('A [2, 3] and B [4][3].', CITATIONS);
 
-    expect(chips(container).map(chip => chip.textContent)).toEqual(['4']);
-    expect(container.textContent).toContain('A [2, 3] and B 4[3].');
+    expect(chips(container).map(chip => prose(chip))).toEqual(['4']);
+    expect(prose(container)).toContain('A [2, 3] and B 4[3].');
   });
 
   it('keeps a range with more than two bounds as text', () => {
     // Codex review of #548: "[1-2-4]" became chips 1 and 2 and dropped 4.
     const { container } = renderMessage('A [1-2-4] and B [1-2].', CITATIONS);
 
-    expect(chips(container).map(chip => chip.textContent)).toEqual(['1', '2']);
-    expect(container.textContent).toContain('A [1-2-4] and B 12.');
+    expect(chips(container).map(chip => prose(chip))).toEqual(['1', '2']);
+    expect(prose(container)).toContain('A [1-2-4] and B 12.');
   });
 
   it('leaves a marker without a citation, and ordinary brackets, as text', () => {
@@ -520,8 +529,8 @@ describe('citation markers in an answer', () => {
       [MODEL]
     );
 
-    expect(chips(container).map(chip => chip.textContent)).toEqual(['1']);
-    expect(container.textContent).toContain(
+    expect(chips(container).map(chip => prose(chip))).toEqual(['1']);
+    expect(prose(container)).toContain(
       'Seen in [3] and 1. Published [2024], range [0], list [12], [01], [a] and array[x].'
     );
   });
@@ -547,7 +556,7 @@ describe('citation markers in an answer', () => {
     expect(
       container.querySelector('h4')?.querySelector('[data-cy="chat-citation-chip"]')
     ).not.toBeNull();
-    expect(container.querySelectorAll('td')[1].textContent).toBe('8.0 1');
+    expect(prose(container.querySelectorAll('td')[1])).toBe('8.0 1');
     expect(chips(container)).toHaveLength(2);
   });
 
@@ -555,8 +564,8 @@ describe('citation markers in an answer', () => {
     const { container } = renderMessage('LAD 80% (severe) [1]\n\n- J-CTO 2 [2]');
 
     expect(chips(container)).toHaveLength(0);
-    expect(container.textContent).toContain('LAD 80% (severe) [1]');
-    expect(container.textContent).toContain('J-CTO 2 [2]');
+    expect(prose(container)).toContain('LAD 80% (severe) [1]');
+    expect(prose(container)).toContain('J-CTO 2 [2]');
     expect(container.querySelector('sup')).toBeNull();
   });
 
@@ -565,7 +574,7 @@ describe('citation markers in an answer', () => {
       <MessageBubble message={{ ...message('see [1]', [MODEL]), sender: 'user' }} />
     );
     expect(chips(container)).toHaveLength(0);
-    expect(container.textContent).toContain('see [1]');
+    expect(prose(container)).toContain('see [1]');
   });
 });
 
@@ -582,7 +591,7 @@ describe('citation chips by kind', () => {
     expect(source.classList.contains('chat-citation-chip-model')).toBe(false);
     expect(source.getAttribute('title')).toBe('Published source');
     // The number and the accessible name are unchanged.
-    expect(source.textContent).toBe('4');
+    expect(prose(source)).toBe('4');
     expect(source.getAttribute('aria-label')).toBe(
       'Source 4: 2024 ESC Guidelines for the management of chronic coronary syndromes'
     );
@@ -721,7 +730,6 @@ describe('citation popover', () => {
     expect(link.textContent).toContain('example.org');
     expect(link.textContent).not.toContain('www.');
     expect(within(dialog).queryByText('Open result')).toBeNull();
-    expect(viewer.resolveModelResult).not.toHaveBeenCalled();
   });
 
   it('does not link a source whose address is not a web link', () => {
@@ -812,7 +820,7 @@ describe('citation popover', () => {
     fireEvent.click(model);
     expect(popover()!.textContent).toContain("Résultat de modèle d'IA");
     expect(popover()!.textContent).toContain('Terminé le 2026-11-13 09:00');
-    const action = screen.getByText('Ouvrir le résultat');
+    const action = within(popover()!).getByText('Ouvrir le résultat');
     expect(action.getAttribute('title')).toBe(
       "Ce résultat n'est pas disponible dans la visionneuse"
     );

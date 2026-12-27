@@ -23,7 +23,7 @@ function HeaderCitations({
     return null;
   }
   return (
-    <span className="inline-flex flex-wrap items-center gap-0.5">
+    <span className="inline-flex max-w-[55%] flex-wrap items-center justify-end gap-0.5">
       {indexes.map(idx => {
         const citation = byIndex.get(idx);
         return citation ? (
@@ -166,7 +166,10 @@ function SourcesBody({
             data-cy="chat-source-line"
           >
             {citation ? (
-              <CitationChip citation={citation} />
+              <CitationChip
+                citation={citation}
+                numberOnly
+              />
             ) : (
               <span className="text-[11px] opacity-75">{line.number}.</span>
             )}
