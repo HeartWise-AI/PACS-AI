@@ -1126,7 +1126,7 @@ export function ViewerModelResultsProvider({
   // The chat's citation chips ("[1]") open the cited result through this.
   const executionResultClientRef = useRef<ModelExecutionResultClient | null>(null);
   const citationHost = useMemo<ChatCitationHost>(() => {
-    const results = [...latestResults, ...readyResults];
+    const results = [...latestResults, ...readyResults, ...unlistedRuns];
     return {
       resolveModelResult: citation =>
         resolveCitationResultActions(citation, {
@@ -1147,6 +1147,7 @@ export function ViewerModelResultsProvider({
     canViewResults,
     latestResults,
     readyResults,
+    unlistedRuns,
     latestResultsStatus,
     openResult,
     refreshLatestResults,

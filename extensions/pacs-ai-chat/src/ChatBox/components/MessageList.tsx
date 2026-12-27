@@ -43,6 +43,26 @@ function onlyCitationsCame(before: Message[], after: Message[]): boolean {
   return isSame && came;
 }
 
+// This near the end, the reader is at the end.
+const AT_END_PX = 48;
+
+/** Whether the reader just sent the last question or phrase, or these are the messages of another chat. */
+function isSentOrOtherChat(before: Message[], after: Message[]): boolean {
+  const idsOf = ({ id, backendMessageId, stoppedQuestionId }: Message) => [
+    id,
+    backendMessageId,
+    stoppedQuestionId,
+  ];
+  const known = new Set(before.flatMap(idsOf).filter(Boolean));
+  const isKnown = (message?: Message) => !!message && idsOf(message).some(id => known.has(id));
+  const last = after[after.length - 1];
+  const asked = after[after.length - 2];
+  return (
+    !after.some(isKnown) ||
+    (!!(last.isThinking || last.reportId) && asked?.sender === 'user' && !isKnown(asked))
+  );
+}
+
 export const MessageList: React.FC<MessageListProps> = ({
   messages,
   isLoading,
@@ -63,10 +83,34 @@ export const MessageList: React.FC<MessageListProps> = ({
   const last = messages.filter(message => !message.reportId).pop();
 
   const scrolledTo = useRef<Message[]>([]);
+  // The end is followed until the reader scrolls up, and again once back at it.
+  const followsEnd = useRef(true);
+  const scrollTop = useRef(0);
+  const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    const room = event.currentTarget;
+    if (event.target !== room) {
+      return; // a wide table
+    }
+    if (room.scrollHeight - room.scrollTop - room.clientHeight < AT_END_PX) {
+      followsEnd.current = true;
+    } else if (room.scrollTop < scrollTop.current) {
+      // Down but not at the end: a smooth scroll on its way there.
+      followsEnd.current = false;
+    }
+    scrollTop.current = room.scrollTop;
+  };
+
   useEffect(() => {
     const before = scrolledTo.current;
     scrolledTo.current = messages;
-    if (before !== messages && onlyCitationsCame(before, messages)) {
+    if (before !== messages) {
+      if (isSentOrOtherChat(before, messages)) {
+        followsEnd.current = true;
+      } else if (onlyCitationsCame(before, messages)) {
+        return;
+      }
+    }
+    if (!followsEnd.current) {
       return;
     }
     const end = messagesEndRef.current;
@@ -86,6 +130,8 @@ export const MessageList: React.FC<MessageListProps> = ({
       className="flex-1 space-y-4 overflow-y-auto p-4 outline-none"
       // Focused by a click on a message: the arrow and page keys then scroll the messages.
       tabIndex={-1}
+      onScroll={handleScroll}
+      data-cy="chat-messages"
     >
       {messages.length === 0 ? (
         <EmptyState

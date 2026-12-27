@@ -11,6 +11,7 @@ import {
   citationShortName,
   citationTypeKey,
   citationYear,
+  sourceToCheck,
   formatCitationDate,
   formatStudyDate,
 } from '../utils/citations';
@@ -146,7 +147,7 @@ export function useCitationCard(citation: ChatCitation) {
   return {
     label,
     isOpen,
-    open,
+    close,
     anchorProps: {
       ...hoverProps,
       ref: anchorRef,
@@ -235,21 +236,42 @@ const CitationPopover: React.FC<CitationPopoverProps> = ({
   const { t } = useTranslation('ChatBox');
   const [position, setPosition] = useState<React.CSSProperties>({ top: 0, left: 0 });
 
-  // Below the chip, or above it when there is no room; kept inside the window.
+  // Below the chip, or above it when there is more room there. It stays inside the messages of the
+  // chat, so it never covers the input under them, and scrolls in itself when it is taller.
   useLayoutEffect(() => {
     const anchor = anchorRef.current?.getBoundingClientRect();
     if (!anchor) {
       return;
     }
+    const room = {
+      top: VIEWPORT_MARGIN,
+      bottom: window.innerHeight - VIEWPORT_MARGIN,
+      left: VIEWPORT_MARGIN,
+      right: window.innerWidth - VIEWPORT_MARGIN,
+    };
+    const messages = anchorRef.current
+      ?.closest('[data-cy="chat-messages"]')
+      ?.getBoundingClientRect();
+    if (messages?.height) {
+      room.top = Math.max(room.top, messages.top);
+      room.bottom = Math.min(room.bottom, messages.bottom);
+      room.left = Math.max(room.left, messages.left);
+      room.right = Math.min(room.right, messages.right);
+    }
+    const width = Math.min(POPOVER_WIDTH, room.right - room.left);
+    const left = Math.max(room.left, Math.min(anchor.left, room.right - width));
+    // The mark itself may be partly out of the messages.
+    const under = Math.max(room.top, anchor.bottom + POPOVER_GAP);
+    const over = Math.min(room.bottom, anchor.top - POPOVER_GAP);
+    const below = room.bottom - under;
+    const above = over - room.top;
     const height = popoverRef.current?.offsetHeight ?? 0;
-    const left = Math.max(
-      VIEWPORT_MARGIN,
-      Math.min(anchor.left, window.innerWidth - POPOVER_WIDTH - VIEWPORT_MARGIN)
+    setPosition(
+      height <= below || below >= above
+        ? { left, width, top: under, maxHeight: below }
+        : // Held by its bottom: it grows upwards when its raw result is shown.
+          { left, width, bottom: window.innerHeight - over, maxHeight: above }
     );
-    const below = anchor.bottom + POPOVER_GAP;
-    const fitsBelow = below + height + VIEWPORT_MARGIN <= window.innerHeight;
-    const above = anchor.top - POPOVER_GAP - height;
-    setPosition({ left, top: fitsBelow || above < VIEWPORT_MARGIN ? below : above });
   }, [anchorRef, popoverRef]);
 
   useEffect(() => {
@@ -299,8 +321,8 @@ const CitationPopover: React.FC<CitationPopoverProps> = ({
       role="dialog"
       aria-label={label}
       tabIndex={-1}
-      className="border-white/15 fixed z-[60] max-h-[calc(100vh-16px)] overflow-y-auto rounded-lg border bg-[#232823] p-3 text-left text-xs text-white shadow-xl [overflow-wrap:anywhere] focus:outline-none"
-      style={{ ...position, width: POPOVER_WIDTH, maxWidth: 'calc(100vw - 16px)' }}
+      className="border-white/15 fixed z-[60] overflow-y-auto rounded-lg border bg-[#232823] p-3 text-left text-xs text-white shadow-xl [overflow-wrap:anywhere] focus:outline-none"
+      style={{ width: POPOVER_WIDTH, maxWidth: 'calc(100vw - 16px)', ...position }}
       // The chat box is draggable; a press in the popover is not a drag.
       onMouseDown={event => {
         event.stopPropagation();
@@ -444,6 +466,14 @@ const ModelResultCitationDetails: React.FC<{
           </button>
         )}
       </div>
+      {!open && !loading && (
+        <p
+          className="mt-2 text-[#c5cbc5]"
+          data-cy="chat-citation-unavailable"
+        >
+          {unavailable}
+        </p>
+      )}
       {raw.status === 'loading' && (
         <p
           role="status"
@@ -510,6 +540,7 @@ export const SourceDetails: React.FC<{
     .filter(Boolean)
     .join(', ');
   const links = citationLinks(citation);
+  const toCheck = sourceToCheck(citation);
 
   return (
     <>
@@ -521,16 +552,23 @@ export const SourceDetails: React.FC<{
       </p>
       {authors && <p className="mt-0.5 text-[#c5cbc5]">{authors}</p>}
       {published && <p className="mt-0.5 text-[#c5cbc5]">{published}</p>}
-      {citation.verification === 'not_retrieved' && (
+      {toCheck && (
         <p
-          className="mt-1 font-semibold text-[#FBBF24]"
-          title={t('CitationCheckSourceWhy', {
-            defaultValue: 'This source was not retrieved: check it before you rely on it',
-          })}
+          className="mt-1 text-[#FBBF24]"
           data-cy="chat-citation-check"
         >
           <span aria-hidden="true">⚠ </span>
-          {t('CitationCheckSource', { defaultValue: 'Check this source' })}
+          <span className="font-semibold">
+            {t('CitationCheckSource', { defaultValue: 'Check this source' })}
+          </span>
+          {toCheck === 'not_retrieved' && (
+            <span className="block">
+              {' '}
+              {t('CitationCheckSourceWhy', {
+                defaultValue: 'This source was not retrieved: check it before you rely on it',
+              })}
+            </span>
+          )}
         </p>
       )}
       {children}

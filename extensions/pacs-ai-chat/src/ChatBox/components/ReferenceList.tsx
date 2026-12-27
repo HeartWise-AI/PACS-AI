@@ -20,9 +20,9 @@ const SHORTENED_TO = 10;
 const ModelResultReference: React.FC<{ citation: ChatModelResultCitation }> = ({ citation }) => {
   const { t } = useTranslation('ChatBox');
   const id = useId();
-  const { open } = useChatCitationResultActions(citation, false);
+  const { open, loading } = useChatCitationResultActions(citation, false);
   // The viewer does not hold the result (yet): its card asks for it, and says so if it is not there.
-  const { anchorProps, card, open: openCard } = useCitationCard(citation);
+  const { anchorProps, card, isOpen, close } = useCitationCard(citation);
 
   return (
     <>
@@ -43,10 +43,22 @@ const ModelResultReference: React.FC<{ citation: ChatModelResultCitation }> = ({
         className={`${ACTION_CLASS} mt-1`}
         aria-labelledby={`${id}-open ${id}`}
         aria-haspopup={open ? undefined : 'dialog'}
-        onClick={open ?? openCard}
+        aria-expanded={open ? undefined : isOpen}
+        onClick={
+          open
+            ? () => {
+                close(false);
+                open();
+              }
+            : anchorProps.onClick
+        }
         data-cy="chat-reference-open-result"
       >
-        {t('CitationOpenResult', { defaultValue: 'Open result' })}
+        {open || loading
+          ? t('CitationOpenResult', { defaultValue: 'Open result' })
+          : t('CitationResultUnavailable', {
+              defaultValue: 'This result is not available in the viewer',
+            })}
       </button>
       {card}
     </>
@@ -81,8 +93,9 @@ function CitationKey({ citations }: { citations: ChatCitation[] }) {
 export const ReferenceList: React.FC<{
   citations: ChatCitation[];
   // What the answer itself said of its sources and is not in the citations.
-  merged?: MergedSources | null;
-  markdown?: Pick<React.ComponentProps<typeof ReactMarkdown>, 'components' | 'remarkPlugins'>;
+  merged: MergedSources | null;
+  // How the answer is drawn, with its safe links.
+  markdown: Pick<React.ComponentProps<typeof ReactMarkdown>, 'components' | 'remarkPlugins'>;
 }> = ({ citations, merged, markdown }) => {
   const { t } = useTranslation('ChatBox');
   const id = useId();
@@ -103,8 +116,8 @@ export const ReferenceList: React.FC<{
       >
         <ReactMarkdown
           className="markdown-content chat-card-markdown"
-          components={markdown?.components}
-          remarkPlugins={markdown?.remarkPlugins}
+          components={markdown.components}
+          remarkPlugins={markdown.remarkPlugins}
         >
           {`${text}\n\n${merged?.definitions ?? ''}`}
         </ReactMarkdown>
@@ -175,6 +188,34 @@ export const ReferenceList: React.FC<{
             ? t('CitationShowFewer', { defaultValue: 'Show fewer references' })
             : t('CitationShowAll', { total, defaultValue: `Show all ${total} references` })}
         </button>
+      )}
+      {!!merged?.others.length && (
+        <>
+          <p
+            id={`${id}-others`}
+            className="mt-2 font-semibold text-white/80"
+            data-cy="chat-other-sources-title"
+          >
+            {t('CitationOtherSources', { defaultValue: 'Other sources written in the answer' })}
+          </p>
+          <ul
+            role="list"
+            aria-labelledby={`${id}-others`}
+            className="m-0 mt-1 list-none space-y-1 p-0"
+          >
+            {merged.others.map(({ number, text }, idx) => (
+              <li
+                key={`${idx}-${number}`}
+                className="flex items-baseline gap-1.5"
+                data-cy="chat-other-source"
+              >
+                {/* As text: a Markdown list would count from its first number. */}
+                <span>{`${number}. `}</span>
+                <div className="min-w-0 flex-1">{asWritten(text, 'chat-other-source-text')}</div>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {asWritten(merged?.remark, 'chat-references-remark')}
     </div>

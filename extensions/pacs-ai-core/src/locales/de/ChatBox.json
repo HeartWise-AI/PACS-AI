@@ -68,7 +68,7 @@
   "CitationRawError": "Das Rohergebnis konnte nicht geladen werden.",
   "CitationClose": "Schließen",
   "CitationReferences": "Literatur und Quellen",
-  "CitationOtherSources": "nicht in der Quellenliste unten",
+  "CitationOtherSources": "Weitere in der Antwort genannte Quellen",
   "CitationShowAll": "Alle {{total}} Quellen anzeigen",
   "CitationShowFewer": "Weniger Quellen anzeigen",
   "CitationCheckSource": "Quelle prüfen",

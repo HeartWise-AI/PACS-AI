@@ -68,7 +68,7 @@
   "CitationRawError": "No se pudo cargar el resultado sin procesar.",
   "CitationClose": "Cerrar",
   "CitationReferences": "Referencias",
-  "CitationOtherSources": "fuera de las referencias de abajo",
+  "CitationOtherSources": "Otras fuentes escritas en la respuesta",
   "CitationShowAll": "Mostrar las {{total}} referencias",
   "CitationShowFewer": "Mostrar menos referencias",
   "CitationCheckSource": "Verifique esta fuente",

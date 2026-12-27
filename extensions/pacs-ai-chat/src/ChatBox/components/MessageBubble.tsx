@@ -191,11 +191,10 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   // A stopped answer is only said to be stopped, whatever was written of it.
   const isAnswer = isAssistant && !message.isThinking && !message.stopped;
   const hasReferences = isAnswer && citations.length > 0;
-  const otherSources = t('CitationOtherSources', { defaultValue: 'not in the references below' });
   // One list of sources: the references take the place of the one written in the answer.
   const merged = useMemo(
-    () => (hasReferences ? mergeSources(message.text || '', citations, otherSources) : null),
-    [hasReferences, message.text, citations, otherSources]
+    () => (hasReferences ? mergeSources(message.text || '', citations) : null),
+    [hasReferences, message.text, citations]
   );
   const text = merged ? merged.text : message.text || '';
   const markdown = useMarkdownRendering(citations, text);
@@ -209,23 +208,16 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
     [isAnswer, message.text]
   );
   const wide = !!(structured || clinical || question);
-  // A table needs the room: a line of a Markdown table made of bars and dashes only.
-  const hasTable =
-    isAnswer &&
-    text.split('\n').some(line => {
-      const row = line.trim();
-      return row.startsWith('|') && row.includes('-') && [...row].every(c => '|-: \t'.includes(c));
-    });
-
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
       <div
-        className={`${wide || hasTable || hasReferences ? 'max-w-[94%]' : 'max-w-[80%]'} rounded-lg px-4 py-2 ${
+        className={`${isUser ? 'max-w-[80%]' : 'max-w-[94%]'} rounded-lg px-4 py-2 ${
           isUser
             ? 'bg-gradient-to-r from-[rgba(100,180,100,0.7)] to-[rgba(180,230,100,0.7)] text-white'
             : 'bg-[#333633] text-white'
         }`}
       >
+        {/* One width for every answer: its text does not move when its citations come. */}
         <div className={wide ? 'text-sm' : 'whitespace-pre-wrap text-sm'}>
           {message.isThinking ? (
             <ThinkingIndicator

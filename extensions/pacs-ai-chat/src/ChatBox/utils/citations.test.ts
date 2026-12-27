@@ -202,23 +202,47 @@ describe('a published source', () => {
     expect(links({ url })).toEqual([PUBMED, DOI]);
   });
 
-  it.each(['12a', '12/../3', ' ', '-1', '12?x=1', null])('does not link the pmid %j', pmid => {
+  it.each([
+    '12a',
+    '12/../3',
+    ' ',
+    '-1',
+    '12?x=1',
+    '0',
+    '012',
+    '00000000000000000000',
+    '12345678901',
+    null,
+  ])('does not link the pmid %j', pmid => {
     expect(links({ pmid })).toEqual([DOI]);
   });
 
-  it.each(['11.1000/x', 'https://doi.org/10.1000/x', 'javascript:10.', null])(
-    'does not link the DOI %j',
-    doi => {
-      expect(links({ doi })).toEqual([PUBMED]);
-    }
-  );
+  it.each([
+    '11.1000/x',
+    'https://doi.org/10.1000/x',
+    'javascript:10.',
+    '10.',
+    '10.notdigits/foo bar',
+    '10.1000/',
+    '10.1000/a b',
+    '10.1000/a\nb',
+    '10.1000/\u0000',
+    '10.1000/\u202ecod',
+    '10.1000/\ud800',
+    '10.1000/../../evil',
+    '10.1000/./x',
+    '10.1000/x/..',
+    '10..\\evil',
+    '10.1000/x\\..\\evil',
+    null,
+  ])('does not link the DOI %j', doi => {
+    expect(links({ doi })).toEqual([PUBMED]);
+  });
 
   it('keeps every character of a DOI in its address', () => {
     expect(links({ pmid: null, doi: '10.1000/a<1>b?c#d%e' })).toEqual([
       ['doi', 'https://doi.org/10.1000/a%3C1%3Eb%3Fc%23d%25e'],
     ]);
-    // Half of a character: an address that cannot be written as such does not break the chat.
-    expect(() => links({ doi: '10.1000/\ud800' })).not.toThrow();
   });
 
   it.each([

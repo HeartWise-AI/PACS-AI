@@ -68,7 +68,7 @@
   "CitationRawError": "تعذر تحميل النتيجة الخام.",
   "CitationClose": "إغلاق",
   "CitationReferences": "المراجع",
-  "CitationOtherSources": "غير مدرجة في المراجع أدناه",
+  "CitationOtherSources": "مصادر أخرى مذكورة في الإجابة",
   "CitationShowAll": "عرض كل المراجع ({{total}})",
   "CitationShowFewer": "عرض مراجع أقل",
   "CitationCheckSource": "تحقق من هذا المصدر",

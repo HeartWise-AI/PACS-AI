@@ -1,12 +1,14 @@
 // Chat answers cite stored model results ("[1]"); this resolves a citation to
 // the result the viewer holds, for the chat's "Open result" and "Raw result".
 import type { ViewerModelResult } from './types';
+import { isSameResultRun } from './viewerResultsModel';
 
 // The fields of a chat `model_result` citation used here (chat backend
 // contract, "Citations"); structural, so this module does not depend on the
 // chat component.
 export interface ModelResultCitation {
   modelName: string;
+  modelVersion?: string | null;
   studyInstanceUID?: string | null;
   studyServiceJobId?: string | null;
   completedAt?: string | null;
@@ -76,11 +78,18 @@ export function isSameCompletionTime(
   );
 }
 
+// "v2.1.0" and "2.1.0" are one version.
+const version = (value: string | null | undefined): string =>
+  text(value).toLowerCase().replace(/^v/, '');
+
+/** Two known values that differ; a missing one says nothing. */
+const contradicts = (left: string, right: string): boolean => !!left && !!right && left !== right;
+
 /**
- * The stored result a citation refers to, among the results the viewer holds:
- * the one with the same study, model name and study-service job; failing
- * that, the one with the same model name and completion time. A result of
- * another study never matches.
+ * The stored result a citation refers to, among the results the viewer holds and their other
+ * runs: the one of the same exam, model and study-service job; when one of the two has no job,
+ * the only one of that exam and model completed at the same time. Never a near match: a result of
+ * another job or version is refused, and so is any for a citation that does not say its exam.
  */
 export function findResultForCitation(
   citation: ModelResultCitation,
@@ -89,25 +98,28 @@ export function findResultForCitation(
   const modelName = text(citation.modelName);
   const studyInstanceUID = text(citation.studyInstanceUID);
   const jobId = text(citation.studyServiceJobId);
-  if (!modelName) {
+  if (!modelName || !studyInstanceUID) {
     return null;
   }
-  const ofModel = results.filter(
+  // The results before their runs: a reported result carries the list of its other runs.
+  const candidates = [...results, ...results.flatMap(result => result.runs ?? [])].filter(
     result =>
       text(result.modelName) === modelName &&
-      (!studyInstanceUID || text(result.studyInstanceUID) === studyInstanceUID)
+      text(result.studyInstanceUID) === studyInstanceUID &&
+      !contradicts(version(result.modelVersion), version(citation.modelVersion)) &&
+      !contradicts(text(result.studyServiceJobId), jobId)
   );
 
-  const byJob =
-    studyInstanceUID && jobId
-      ? ofModel.find(result => text(result.studyServiceJobId) === jobId)
-      : undefined;
+  const byJob = jobId
+    ? candidates.find(result => text(result.studyServiceJobId) === jobId)
+    : undefined;
   if (byJob) {
     return byJob;
   }
-  return (
-    ofModel.find(result => isSameCompletionTime(result.completedAt, citation.completedAt)) ?? null
+  const [first, ...others] = candidates.filter(result =>
+    isSameCompletionTime(result.completedAt, citation.completedAt)
   );
+  return first && others.every(other => isSameResultRun(first, other)) ? first : null;
 }
 
 export interface CitationResultHostOptions {

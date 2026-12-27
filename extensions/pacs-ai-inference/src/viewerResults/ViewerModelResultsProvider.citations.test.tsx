@@ -158,6 +158,15 @@ describe('ViewerModelResultsProvider as the host of the chat citations', () => {
     });
   });
 
+  it('opens the cited run when it is not the default one', async () => {
+    const second = result({ studyServiceJobId: 'job-2', executionId: 'execution-2' });
+    await render([result({ runs: [result(), second] })]);
+    await settle();
+    const actions = host!.resolveModelResult({ ...CITATION, studyServiceJobId: 'job-2' });
+    act(() => actions.open?.());
+    expect(drawers()[0].textContent).toBe('DeepCORO-JEPA:job-2');
+  });
+
   it('cannot open a result the viewer does not hold', async () => {
     await render([
       result({ studyServiceJobId: 'job-7', completedAt: '2026-11-14T08:00:00-05:00' }),

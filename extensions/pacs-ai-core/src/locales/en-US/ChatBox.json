@@ -68,7 +68,7 @@
   "CitationRawError": "The raw result could not be loaded.",
   "CitationClose": "Close",
   "CitationReferences": "References",
-  "CitationOtherSources": "not in the references below",
+  "CitationOtherSources": "Other sources written in the answer",
   "CitationShowAll": "Show all {{total}} references",
   "CitationShowFewer": "Show fewer references",
   "CitationCheckSource": "Check this source",

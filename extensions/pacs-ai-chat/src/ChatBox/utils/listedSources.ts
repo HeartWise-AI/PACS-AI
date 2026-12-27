@@ -7,12 +7,15 @@ import {
   formatCitationDate,
   pageKey,
   safeExternalURL,
+  safeLink,
 } from './citations';
-import { LINK_DEFINITION, SOURCES_TITLE } from './structuredAnswer';
+import { LINK_DEFINITION } from './structuredAnswer';
 
 /** An answer whose own list of sources is merged into the references shown under it. */
 export interface MergedSources {
   text: string;
+  // The sources of that list that are no citation, with the number each one has in the answer.
+  others: { number: number; text: string }[];
   // What a line of that list said and its reference does not, by the number of the citation.
   notes: Map<number, string>;
   // What that list said of no source in particular.
@@ -23,6 +26,12 @@ export interface MergedSources {
 
 // "**Sources**" or "## Sources".
 const HEADING = /^(?:\*\*([^*\n]+)\*\*|#{1,6} ([^\n]+))$/;
+// "Sources", alone or before a remark ("Sources (PubMed)", "Sources — …"); not "Sources of embolism".
+const SOURCES_HEADING = /^sources(?: ?[—–:([-]|$)/i;
+// A bullet or a row of a table.
+const LIST_ITEM = /^(?:[-*+] |\|)/;
+// "[title](address)", "[title][label]" or a bare address.
+const LINK = /\]\(|\]\[|https?:\/\//i;
 // "1. …", "1) …" or "[1] …".
 const NUMBERED = /^(?:(\d{1,3})[.)]|\[(\d{1,3})\]) (.*)$/;
 
@@ -94,9 +103,17 @@ function unlisted(line: string, citation: ChatCitation, addresses: Map<string, s
   const isKnownLink =
     !!link &&
     isShown(link.title) &&
-    (!address || links.some(({ href }) => pageKey(href) === pageKey(address)));
+    (address
+      ? links.some(({ href }) => pageKey(href) === pageKey(address))
+      : // An address that is not opened is no loss; a page of the viewer is one.
+        !safeLink(link.address));
   let rest = link ? link.rest : line;
-  if (!link && name && line.toLowerCase().startsWith(name.toLowerCase())) {
+  if (
+    !link &&
+    name &&
+    line.toLowerCase().startsWith(name.toLowerCase()) &&
+    !/^[\p{L}\p{N}]/u.test(line.slice(name.length))
+  ) {
     rest = line.slice(name.length);
   }
   // " — Eur Heart J, 2024".
@@ -110,18 +127,46 @@ function unlisted(line: string, citation: ChatCitation, addresses: Map<string, s
 }
 
 /**
- * Takes the "Sources" list out of an answer that has one, since its citations are listed under
- * it. Its lines that are no citation of the answer stay, under a heading that says so
- * (`otherSources`).
+ * The rows of a "Sources" list among `rows`: its end is a numbered row that starts again or, after
+ * an empty line, that is not visibly a source, another heading, a bullet or a table. What follows
+ * is not of the sources, and stays where it is.
  */
-export function mergeSources(
-  text: string,
-  citations: ChatCitation[],
-  otherSources: string
-): MergedSources {
-  const notes = new Map<number, string>();
+function endOfSources(rows: string[], byIndex: Map<number, ChatCitation>): number {
+  let last = 0;
+  let isAfterGap = false;
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i].trim();
+    if (!row) {
+      isAfterGap = last > 0;
+      continue;
+    }
+    const numbered = NUMBERED.exec(row);
+    if (numbered) {
+      const number = Number(numbered[1] ?? numbered[2]);
+      const citation = byIndex.get(number);
+      const name = citation ? plain(citationName(citation)) : '';
+      const isSource =
+        LINK.test(row) || (!!name && ` ${plain(numbered[3])} `.includes(` ${name} `));
+      if (!isSource && (isAfterGap || number <= last)) {
+        return i;
+      }
+      last = number;
+    } else if (isAfterGap || HEADING.test(row) || (LIST_ITEM.test(rows[i]) && !LINK.test(row))) {
+      return i;
+    }
+    isAfterGap = false;
+  }
+  return rows.length;
+}
+
+/**
+ * Takes the "Sources" list out of an answer that has one, since its citations are listed under
+ * it. Nothing it says is lost: see MergedSources.
+ */
+export function mergeSources(text: string, citations: ChatCitation[]): MergedSources {
   const byIndex = new Map(citations.map(citation => [citation.index, citation]));
   const definitions = text.match(LINK_DEFINITION) ?? [];
+  const definitionRows = new Set(definitions.map(definition => definition.trim()));
   const addresses = new Map<string, string>();
   for (const definition of definitions) {
     const end = definition.indexOf(']:');
@@ -135,80 +180,69 @@ export function mergeSources(
     );
   }
 
-  const kept: string[] = [];
+  const notes = new Map<number, string>();
+  const others: MergedSources['others'] = [];
   const remarks: string[] = [];
-  let isFound = false;
-  const blocks = text.split(/\n{2,}/);
-  for (let i = 0; i < blocks.length; i += 1) {
-    const [first, ...rows] = blocks[i].trim().split('\n');
-    const match = HEADING.exec(first.trim());
+  const kept: string[] = [];
+  let rows = text.split('\n');
+  while (rows.length) {
+    const [row, ...rest] = rows;
+    rows = rest;
+    const match = HEADING.exec(row.trim());
     const heading = (match?.[1] ?? match?.[2] ?? '').trim();
-    if (!SOURCES_TITLE.test(heading)) {
-      kept.push(blocks[i]);
+    if (!SOURCES_HEADING.test(heading)) {
+      kept.push(row);
       continue;
     }
-    // The list may be after an empty line, or have one between its sources.
-    while (i + 1 < blocks.length && NUMBERED.test(blocks[i + 1].trim().split('\n')[0])) {
-      i += 1;
-      rows.push(...blocks[i].trim().split('\n'));
-    }
 
-    const sources: { number: number; lines: string[] }[] = [];
-    const others: string[] = [];
-    const ownDefinitions: string[] = [];
-    let canContinue = false;
-    for (const row of rows.map(line => line.trim())) {
-      const numbered = NUMBERED.exec(row);
-      if (definitions.some(definition => definition.trim() === row)) {
-        ownDefinitions.push(row);
+    const list = rest.slice(0, endOfSources(rest, byIndex));
+    const sources: { number: number; text: string }[] = [];
+    const remarksOfList: string[] = [];
+    const definitionsOfList: string[] = [];
+    for (const line of list) {
+      const said = line.trim();
+      const numbered = NUMBERED.exec(said);
+      const source = sources[sources.length - 1];
+      if (definitionRows.has(said)) {
+        definitionsOfList.push(said);
       } else if (numbered) {
-        sources.push({ number: Number(numbered[1] ?? numbered[2]), lines: [row] });
-        canContinue = true;
-      } else if (canContinue && isOpenLink(sources[sources.length - 1].lines.join(' '))) {
-        // "5. [Guideline](" then "https://…)" is one link.
-        sources[sources.length - 1].lines.push(row);
-      } else if (row) {
-        others.push(row);
+        sources.push({ number: Number(numbered[1] ?? numbered[2]), text: numbered[3].trim() });
+      } else if (said && source && (/^\s/.test(line) || isOpenLink(source.text))) {
+        // "5. [Guideline](" then "https://…)" is one link; an indented row is of its source.
+        source.text += ` ${said}`;
+      } else if (said) {
+        remarksOfList.push(said);
       }
     }
-    if (!sources.some(({ number }) => byIndex.has(number))) {
-      // Not a list of the citations.
-      kept.push([first, ...rows].join('\n'));
+    if (!sources.some(source => byIndex.has(source.number) || LINK.test(source.text))) {
+      kept.push(row);
       continue;
     }
 
-    isFound = true;
-    const uncited: string[] = [];
-    for (const { number, lines } of sources) {
-      const citation = byIndex.get(number);
+    rows = rest.slice(list.length);
+    // An empty line where the list was: what follows is a paragraph of its own.
+    kept.push('', ...definitionsOfList, '');
+    for (const source of sources) {
+      const citation = byIndex.get(source.number);
       if (!citation) {
-        uncited.push(lines.join('\n'));
+        others.push(source);
         continue;
       }
-      const said = NUMBERED.exec(lines.join(' '))?.[3].trim() ?? '';
-      const note = unlisted(said, citation, addresses);
+      const note = unlisted(source.text, citation, addresses);
       if (note) {
-        notes.set(number, [notes.get(number), note].filter(Boolean).join(' — '));
+        notes.set(source.number, [notes.get(source.number), note].filter(Boolean).join(' — '));
       }
     }
     const afterTitle = heading
-      .replace(SOURCES_TITLE, '')
+      .slice('sources'.length)
       .replace(/\[\d+\]/g, '')
       .replace(/^[\s—–:-]+/, '')
       .trim();
-    if (afterTitle) {
-      others.unshift(afterTitle);
-    }
-    if (uncited.length) {
-      kept.push([`**Sources — ${otherSources}**`, ...uncited].join('\n'));
-    }
-    remarks.push(...others);
-    if (ownDefinitions.length) {
-      kept.push(ownDefinitions.join('\n'));
-    }
+    remarks.push(...(afterTitle ? [afterTitle] : []), ...remarksOfList);
   }
   return {
-    text: isFound ? kept.join('\n\n') : text,
+    text: kept.join('\n'),
+    others,
     notes,
     remark: remarks.join('\n'),
     definitions: definitions.join('\n'),

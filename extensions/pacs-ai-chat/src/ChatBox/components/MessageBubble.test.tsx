@@ -205,16 +205,17 @@ describe('MessageBubble Markdown rendering', () => {
       expect(note?.getAttribute('href')).toBe('https://example.org/other_(2)');
     });
 
-    it('keeps a card for what is no citation, and says so', () => {
+    it('lists what is no citation apart, and says so', () => {
       const { container } = renderAssistantMessage(
         answer('**Sources**', LINE_5, '6. [Uncited page](https://example.org/uncited)', LINE_10),
         [REVIEW, CTO]
       );
-      const card = container.querySelector('[data-cy="chat-sources-card"]');
-      expect(card?.querySelector('.chat-section-subtitle')?.textContent).toBe(
-        'not in the references below'
-      );
-      expect(text(card, 'chat-source-line')).toEqual(['6.Uncited page']);
+      expect(container.querySelector('[data-cy="chat-sources-card"]')).toBeNull();
+      expect(text(container, 'chat-other-sources-title')).toEqual([
+        'Other sources written in the answer',
+      ]);
+      expect(text(container, 'chat-other-source')).toHaveLength(1);
+      expect(text(container, 'chat-other-source')[0]).toMatch(/^6\.\s+Uncited page/);
       expect(text(container, 'chat-reference')).toHaveLength(2);
     });
 

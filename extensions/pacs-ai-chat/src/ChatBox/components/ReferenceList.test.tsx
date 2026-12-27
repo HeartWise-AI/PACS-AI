@@ -238,8 +238,8 @@ describe('the card of a paper', () => {
   it('marks a source that was not retrieved, in the card and in the list', () => {
     card({ verification: 'not_retrieved' });
     expect(all('chat-citation-check').map(mark => mark.textContent)).toEqual([
-      '⚠ Check this source',
-      '⚠ Check this source',
+      expect.stringMatching(/^⚠ Check this source/),
+      expect.stringMatching(/^⚠ Check this source/),
     ]);
   });
 
@@ -352,21 +352,13 @@ describe('the list of references', () => {
     expect(all('chat-references-title')[0].textContent).toBe('Références');
     expect(all('chat-references-toggle')[0].textContent).toBe('Afficher les 20 références');
     expect(entries()[0].textContent).toContain('Examen du 2026-11-12 · Terminé le 2026-11-13');
-    expect(entries()[0].textContent).toContain('Ouvrir le résultat');
+    expect(entries()[0].textContent).toContain("n'est pas disponible dans la visionneuse");
     fireEvent.click(chip());
     expect(cards()[0].textContent).toContain('Source publiée · Méta-analyse');
     const [mark] = all('chat-citation-check', cards()[0]);
-    expect(mark.textContent).toBe('⚠ Source à vérifier');
-    expect(mark.title).toContain('récupérée : vérifiez-la');
+    expect(mark.textContent).toContain('⚠ Source à vérifier');
+    expect(mark.textContent).toContain('récupérée : vérifiez-la');
   });
-});
-
-it('says in French that a line of the answer is not in the references', () => {
-  setTestLocale('fr');
-  show('**Résumé**\nTexte [2].\n\n**Sources**\n2. Berg AB\n3. Une page', [PAPER]);
-  expect(all('chat-sources-card')[0].textContent).toBe(
-    'Sourceshors des références ci-dessous3. Une page'
-  );
 });
 
 describe('the place of the reader', () => {

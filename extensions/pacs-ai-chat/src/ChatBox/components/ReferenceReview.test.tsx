@@ -1,0 +1,395 @@
+import React from 'react';
+import { act, fireEvent, render } from '@testing-library/react';
+import { MessageBubble } from './MessageBubble';
+import { MessageList } from './MessageList';
+import {
+  ChatCitationHostContext,
+  ChatStudyContext,
+  type ChatCitationHost,
+} from '../citations/ChatCitationHost';
+import { setTestLocale } from '../testUtils/chatBoxTranslation';
+import type { ChatActivity, ChatCitation, Message } from '../types';
+import { toCitations } from '../utils/citations';
+
+jest.mock('react-i18next', () => ({
+  useTranslation: () => require('../testUtils/chatBoxTranslation').useTranslationMock(),
+}));
+
+const web = (index: number, title: string, url: string, more: object = {}) => ({
+  index,
+  kind: 'web_source',
+  title,
+  url,
+  ...more,
+});
+const model = (index: number, more: object = {}) => ({
+  index,
+  kind: 'model_result',
+  modelName: 'DeepCORO-JEPA',
+  modelVersion: '2.1.0',
+  ...more,
+});
+const answer = (text: string, citations: unknown[], more: Partial<Message> = {}): Message => ({
+  id: 'answer',
+  sender: 'assistant',
+  text,
+  timestamp: new Date('2026-11-13T12:00:00Z'),
+  citations: toCitations(citations) as ChatCitation[],
+  ...more,
+});
+const show = (text: string, citations: unknown[], host: ChatCitationHost | null = null) =>
+  render(
+    <ChatCitationHostContext.Provider value={host}>
+      <MessageBubble message={answer(text, citations)} />
+    </ChatCitationHostContext.Provider>
+  );
+const all = (name: string, root: ParentNode = document) => [
+  ...root.querySelectorAll<HTMLElement>(`[data-cy="${name}"]`),
+];
+const texts = (name: string) => all(name).map(el => el.textContent?.replace(/\s+/g, ' ').trim());
+const hrefs = () => [...document.querySelectorAll('a')].map(link => link.getAttribute('href'));
+
+afterEach(() => {
+  setTestLocale('en-US');
+  jest.restoreAllMocks();
+});
+
+describe('an address with a user or a password', () => {
+  it.each([
+    ['a note', 'See [5].\n\n**Sources**\n5. [Full guideline](https://user:secret@example.org/g)'],
+    [
+      'a remark',
+      'See [5].\n\n**Sources**\n5. [ESC](https://example.org/esc)\nMore: [all](https://user:secret@example.org/)',
+    ],
+    ['the answer', 'See [Source](//user:secret@example.org/) [5].'],
+    ['the answer, with a user only', 'See [Source](https://user@example.org/) [5].'],
+  ])('is no link in %s', (_, text) => {
+    show(text, [web(5, 'ESC Guidelines', 'https://example.org/esc')]);
+    expect(hrefs()).toEqual(['https://example.org/esc']);
+  });
+});
+
+describe('the sources an answer lists itself', () => {
+  it('keeps an uncited source when a card replaces the text', () => {
+    show(
+      '**Summary**\n- Procedure [1]\n\n**Sources**\n1. [One](https://example.org/1)\n2. [Uncited guideline](https://example.org/2)\n\n```cardio-card\n{"type":"management","summary":["Procedure [1]"]}\n```',
+      [web(1, 'One', 'https://example.org/1')]
+    );
+    expect(all('chat-recommendation-card')).toHaveLength(1);
+    expect(hrefs()).toContain('https://example.org/2');
+    expect(texts('chat-other-source')).toEqual(['2. Uncited guideline']);
+  });
+
+  it('keeps a link to a page of the viewer', () => {
+    show('A [5].\n\n**Sources**\n5. [ESC Guideline](/viewer?StudyInstanceUIDs=1.2.3)', [
+      web(5, 'ESC Guideline', 'https://example.org/esc'),
+    ]);
+    expect(hrefs()).toContain('/viewer?StudyInstanceUIDs=1.2.3');
+  });
+
+  it.each([
+    ['after an empty line', '\n'],
+    ['right under it', ''],
+  ])('leaves the numbered steps after the list in the answer (%s)', (_, gap) => {
+    const { container } = show(
+      `**Sources**\n5. [ESC](https://example.org/g)\n${gap}1. Perform FFR before PCI.\n2. Start DAPT for 12 months.`,
+      [model(1), web(5, 'ESC', 'https://example.org/g')]
+    );
+    expect(
+      [...container.querySelectorAll('.markdown-content li')].map(item => item.textContent)
+    ).toEqual(['Perform FFR before PCI.', 'Start DAPT for 12 months.']);
+    expect(all('chat-reference-note')).toHaveLength(0);
+    expect(all('chat-other-source')).toHaveLength(0);
+  });
+
+  it('leaves steps whose numbers go on after those of the sources', () => {
+    show(
+      '**Sources**\n1. [ESC](https://example.org/g)\n\n2. Start DAPT.\n\n3. Stop at 12 months.',
+      [web(1, 'ESC', 'https://example.org/g'), model(2)]
+    );
+    expect(all('chat-reference-note')).toHaveLength(0);
+    expect(document.querySelector('.markdown-content')?.textContent).toContain('Start DAPT.');
+  });
+
+  it('leaves what follows the list under another heading or as bullets', () => {
+    show(
+      '**Sources**\n5. [ESC](https://example.org/g)\n**Plan**\n- Start DAPT\n\n**Sources**\n5. [ESC](https://example.org/g)\n- Stop at 12 months',
+      [web(5, 'ESC', 'https://example.org/g')]
+    );
+    expect(all('chat-references-remark')).toHaveLength(0);
+    const prose = document.querySelector('.markdown-content')?.textContent;
+    expect(prose).toContain('Plan');
+    expect(prose).toContain('Start DAPT');
+    expect(prose).toContain('Stop at 12 months');
+  });
+
+  it.each([
+    '**Sources of embolism**\n1. Left atrium\n2. Foramen ovale',
+    '## Sources of bleeding [1]\n1. Access site\n2. Ulcer',
+  ])('leaves a clinical list alone: %j', list => {
+    const { container } = show(list, [model(1), model(2, { modelName: 'PanEcho' })]);
+    expect(container.querySelectorAll('.markdown-content li')).toHaveLength(2);
+    expect(all('chat-reference-note')).toHaveLength(0);
+  });
+
+  it('gives every source the number it has in the text', () => {
+    show(
+      'Evidence [5], [6], [10].\n\n## Sources\n5. [G](https://example.org/g)\n6. [A](https://example.org/a)\n10. [B](https://example.org/b)',
+      [web(5, 'G', 'https://example.org/g')]
+    );
+    expect(all('chat-reference').map(entry => entry.getAttribute('value'))).toEqual(['5']);
+    expect(texts('chat-other-source')).toEqual(['6. A', '10. B']);
+    expect(document.querySelector('ol[start]')).toBeNull();
+  });
+
+  it('does not cut a word that begins as the name of the source', () => {
+    show('A [5].\n\n**Sources**\n5. Trials of stents', [web(5, 'Trial', 'https://example.org/t')]);
+    expect(texts('chat-reference-note')).toEqual(['Trials of stents']);
+  });
+
+  it('says in French what the other sources are', () => {
+    setTestLocale('fr');
+    show('A [5].\n\n**Sources**\n5. [G](https://example.org/g)\n6. [A](https://example.org/a)', [
+      web(5, 'G', 'https://example.org/g'),
+    ]);
+    expect(texts('chat-other-sources-title')).toEqual(['Autres sources écrites dans la réponse']);
+  });
+});
+
+describe('the place of the card', () => {
+  const PAPER = web(5, 'Invented paper', 'https://example.org/p', { excerpt: 'Invented.' });
+  // The chat in a window of 360 x 640: its messages end above the input, at 556.
+  function open(anchor: { top: number; left?: number }, height: number, area = [90, 548]) {
+    Object.assign(window, { innerWidth: 360, innerHeight: 640 });
+    const rect = (top: number, bottom: number, left: number, right: number) =>
+      ({ top, bottom, left, right, width: right - left, height: bottom - top }) as DOMRect;
+    jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function box(
+      this: Element
+    ) {
+      return this.getAttribute('data-cy') === 'chat-messages'
+        ? rect(area[0], area[1], 8, 328)
+        : rect(anchor.top, anchor.top + 16, anchor.left ?? 200, (anchor.left ?? 200) + 40);
+    });
+    jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(height);
+    render(
+      <MessageList
+        messages={[answer('A [5].', [PAPER])]}
+        isLoading={false}
+        errorDetails=""
+        onRetry={jest.fn()}
+        messageFeedback={{}}
+        onFeedback={jest.fn()}
+      />
+    );
+    fireEvent.click(all('chat-citation-chip')[0]);
+    const { style } = all('chat-citation-popover')[0];
+    const px = (value: string) => (value ? parseFloat(value) : null);
+    const max = px(style.maxHeight) as number;
+    const shown = Math.min(height, max);
+    const top = px(style.top) ?? 640 - (px(style.bottom) as number) - shown;
+    return { top, bottom: top + shown, max, left: px(style.left)!, width: px(style.width)! };
+  }
+  const size = { innerWidth: window.innerWidth, innerHeight: window.innerHeight };
+  const scroll = Element.prototype.scrollIntoView;
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = jest.fn();
+  });
+  afterEach(() => {
+    Object.assign(window, size);
+    Element.prototype.scrollIntoView = scroll;
+  });
+
+  it('goes above its mark when it would cover the input', () => {
+    const card = open({ top: 470 }, 130);
+    expect(card.bottom).toBeLessThanOrEqual(470);
+    expect(card.bottom - card.top).toBe(130);
+  });
+
+  it.each([110, 200, 340, 500])(
+    'scrolls in itself when it is taller than the room (mark at %d)',
+    top => {
+      const card = open({ top }, 450);
+      expect(card.top).toBeGreaterThanOrEqual(90);
+      expect(card.bottom).toBeLessThanOrEqual(548);
+      expect(card.max).toBeGreaterThan(150);
+      expect(all('chat-citation-popover')[0].className).toContain('overflow-y-auto');
+    }
+  );
+
+  it('stays between the sides of the messages', () => {
+    const card = open({ top: 100, left: 300 }, 130);
+    expect(card.left).toBeGreaterThanOrEqual(8);
+    expect(card.left + card.width).toBeLessThanOrEqual(328);
+  });
+
+  it('stays in the window when the chat is partly out of it', () => {
+    const card = open({ top: 560 }, 450, [300, 900]);
+    expect(card.top).toBeGreaterThanOrEqual(300);
+    expect(card.bottom).toBeLessThanOrEqual(632);
+  });
+});
+
+describe('the place of the reader', () => {
+  const scrolled = jest.fn();
+  const original = Element.prototype.scrollIntoView;
+  beforeEach(() => {
+    scrolled.mockReset();
+    Element.prototype.scrollIntoView = scrolled;
+  });
+  afterEach(() => {
+    Element.prototype.scrollIntoView = original;
+  });
+
+  const user = (id: string): Message => ({
+    id,
+    sender: 'user',
+    text: 'Q',
+    timestamp: new Date('2026-11-13T12:00:00Z'),
+  });
+  const thinking = answer('Thinking...', [], { id: 'thinking', isThinking: true });
+  const steps = (count: number): ChatActivity =>
+    ({
+      status: 'running',
+      steps: Array.from({ length: count }, () => ({ name: 'x', status: 'done' })),
+    }) as unknown as ChatActivity;
+  const list = (messages: Message[], progress: ChatActivity | null = null) => (
+    <MessageList
+      messages={messages}
+      isLoading={false}
+      errorDetails=""
+      progress={progress}
+      onRetry={jest.fn()}
+      messageFeedback={{}}
+      onFeedback={jest.fn()}
+    />
+  );
+  // The messages are 2000 px high in a room of 500 px.
+  function at(scrollTop: number) {
+    const room = all('chat-messages')[0];
+    Object.defineProperties(room, {
+      scrollHeight: { value: 2000, configurable: true },
+      clientHeight: { value: 500, configurable: true },
+      scrollTop: { value: scrollTop, configurable: true, writable: true },
+    });
+    act(() => void fireEvent.scroll(room));
+    scrolled.mockReset();
+  }
+
+  it('is not moved by the steps of an answer once the reader scrolled up', () => {
+    const messages = [user('q'), thinking];
+    const { rerender } = render(list(messages, steps(1)));
+    at(1500);
+    rerender(list(messages, steps(2)));
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    at(900);
+    rerender(list(messages, steps(3)));
+    rerender(list(messages, steps(4)));
+    // Nor by the text of the answer, as it comes.
+    rerender(list([user('q'), answer('A', [])]));
+    rerender(list([user('q'), answer('A longer', [])]));
+    expect(scrolled).not.toHaveBeenCalled();
+    // Back at the end: it follows again.
+    at(1480);
+    rerender(list([user('q'), answer('A longer text', [])]));
+    expect(scrolled).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows the end while the list is still on its way there', () => {
+    const messages = [user('q'), thinking];
+    const { rerender } = render(list(messages, steps(1)));
+    at(600);
+    at(900); // a smooth scroll goes down
+    rerender(list(messages, steps(2)));
+    expect(scrolled).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes to a question the reader sends, and to the end of another chat', () => {
+    const first = [user('q'), answer('A', [])];
+    const { rerender } = render(list(first));
+    at(1500);
+    at(200);
+    rerender(list([...first, user('q2'), thinking]));
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    at(1500);
+    at(200);
+    rerender(list([user('other'), answer('B', [], { id: 'other-answer' })]));
+    expect(scrolled).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the width of an answer when its citations arrive', () => {
+    const plain = answer('A [5].', []);
+    const { container, rerender } = render(<MessageBubble message={plain} />);
+    const width = () => /max-w-\[\d+%\]/.exec(container.innerHTML)?.[0];
+    const before = width();
+    rerender(<MessageBubble message={answer('A [5].', [web(5, 'G', 'https://example.org/g')])} />);
+    expect(all('chat-reference')).toHaveLength(1);
+    expect(width()).toBe(before);
+  });
+});
+
+describe('a model result in the list', () => {
+  const button = () => all('chat-reference-open-result')[0];
+
+  it('says that a result is not available, and its card opens and closes', () => {
+    show('A [1].', [model(1)], { resolveModelResult: () => ({ open: null }) });
+    expect(button().textContent).toBe('This result is not available in the viewer');
+    expect(button().getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(button());
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+    expect(all('chat-citation-unavailable')).toHaveLength(1);
+    fireEvent.click(button());
+    expect(all('chat-citation-popover')).toHaveLength(0);
+  });
+
+  it('closes its card when it opens the result', () => {
+    const open = jest.fn();
+    const at = (host: ChatCitationHost) => (
+      <ChatCitationHostContext.Provider value={host}>
+        <MessageBubble message={answer('A [1].', [model(1)])} />
+      </ChatCitationHostContext.Provider>
+    );
+    const view = render(at({ resolveModelResult: () => ({ open: null, loading: true }) }));
+    expect(button().textContent).toBe('Open result');
+    fireEvent.click(button());
+    view.rerender(at({ resolveModelResult: () => ({ open }) }));
+    fireEvent.click(button());
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(all('chat-citation-popover')).toHaveLength(0);
+  });
+});
+
+it('looks for a result of the exam of the chat when the citation does not say its own', () => {
+  const resolveModelResult = jest.fn(() => ({ open: null }));
+  render(
+    <ChatCitationHostContext.Provider value={{ resolveModelResult }}>
+      <ChatStudyContext.Provider value="1.2.3">
+        <MessageBubble
+          message={answer('A.', [model(1), model(2, { studyInstanceUID: '4.5.6' })])}
+        />
+      </ChatStudyContext.Provider>
+    </ChatCitationHostContext.Provider>
+  );
+  expect(
+    (
+      resolveModelResult.mock.calls as unknown as [ChatCitation & { studyInstanceUID: string }][]
+    ).map(([cited]) => [cited.index, cited.studyInstanceUID])
+  ).toEqual([
+    [1, '1.2.3'],
+    [2, '4.5.6'],
+  ]);
+});
+
+describe('a source to check', () => {
+  const check = (verification: string) => {
+    show('A [5].', [web(5, 'G', 'https://example.org/g', { verification })]);
+    return texts('chat-citation-check');
+  };
+  it.each(['not_retrieved', 'NOT_RETRIEVED', 'not-retrieved'])('says why, in sight: %s', value => {
+    expect(check(value)).toEqual([
+      '⚠ Check this source This source was not retrieved: check it before you rely on it',
+    ]);
+  });
+  it('is marked when its state is not known', () => {
+    expect(check('a_future_state')).toEqual(['⚠ Check this source']);
+  });
+});

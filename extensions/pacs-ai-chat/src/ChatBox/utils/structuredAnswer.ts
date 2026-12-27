@@ -35,7 +35,7 @@ const CAVEAT_TITLE = new RegExp(
   `^(what cannot be decided|ce que ces données ne permettent pas|ce que ces donnees ne permettent pas|warnings?${WORD_END}|avertissements?${WORD_END}|limitations?${WORD_END}|limites?${WORD_END}|discordant)`,
   'iu'
 );
-export const SOURCES_TITLE = new RegExp(`^sources${WORD_END}`, 'iu');
+const SOURCES_TITLE = new RegExp(`^sources${WORD_END}`, 'iu');
 // A reference-style link definition line: "[label]: destination".
 export const LINK_DEFINITION = /^ {0,3}\[[^\]\n]+\]:[ \t]*\S.*$/gm;
 const TRAILING_CITATIONS = /(?:\s*\[(\d+)\])+\s*$/;

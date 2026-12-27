@@ -68,7 +68,7 @@
   "CitationRawError": "Le résultat brut n'a pas pu être chargé.",
   "CitationClose": "Fermer",
   "CitationReferences": "Références",
-  "CitationOtherSources": "hors des références ci-dessous",
+  "CitationOtherSources": "Autres sources écrites dans la réponse",
   "CitationShowAll": "Afficher les {{total}} références",
   "CitationShowFewer": "Afficher moins de références",
   "CitationCheckSource": "Source à vérifier",

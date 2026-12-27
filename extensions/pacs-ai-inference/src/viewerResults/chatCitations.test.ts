@@ -67,13 +67,6 @@ describe('findResultForCitation', () => {
     // A citation without a job.
     const withJob = result();
     expect(findResultForCitation(citation({ studyServiceJobId: null }), [withJob])).toBe(withJob);
-
-    // A citation without a study: the results held are those of the open study.
-    expect(
-      findResultForCitation(citation({ studyInstanceUID: null, studyServiceJobId: 'job-9' }), [
-        withJob,
-      ])
-    ).toBe(withJob);
   });
 
   it('does not match another model, another time or another study', () => {
@@ -96,6 +89,50 @@ describe('findResultForCitation', () => {
     ).toBeNull();
     expect(findResultForCitation(citation(), [])).toBeNull();
     expect(findResultForCitation(citation({ modelName: ' ' }), [stored])).toBeNull();
+  });
+});
+
+describe('findResultForCitation never opens a near match', () => {
+  it('refuses the run of another job that seems to have ended at the same time', () => {
+    // Five hours apart, as the time of the citation has no zone.
+    const other = result({ completedAt: '2026-11-13T04:00:00-05:00' });
+    const cited = citation({ studyServiceJobId: 'job-2', completedAt: '2026-11-13 09:00:00' });
+    expect(findResultForCitation(cited, [other])).toBeNull();
+  });
+
+  it('refuses another version, by job as by time', () => {
+    const stored = result({ modelVersion: '2.0.0' });
+    expect(findResultForCitation(citation({ modelVersion: '2.1.0' }), [stored])).toBeNull();
+    expect(
+      findResultForCitation(citation({ modelVersion: '2.1.0', studyServiceJobId: null }), [stored])
+    ).toBeNull();
+    expect(findResultForCitation(citation({ modelVersion: 'v2.0.0' }), [stored])).toBe(stored);
+    expect(findResultForCitation(citation({ modelVersion: null }), [stored])).toBe(stored);
+  });
+
+  it('refuses every exam when the citation has no study', () => {
+    const held = [result(), result({ studyInstanceUID: '1.2.3' })];
+    expect(findResultForCitation(citation({ studyInstanceUID: null }), held)).toBeNull();
+    expect(findResultForCitation(citation({ studyInstanceUID: null }), [held[0]])).toBeNull();
+  });
+
+  it('finds a run that is not the default one', () => {
+    const second = result({ studyServiceJobId: 'job-2', executionId: 'execution-2' });
+    const first = result();
+    const reported = result({ runs: [first, second] });
+    expect(findResultForCitation(citation({ studyServiceJobId: 'job-2' }), [reported])).toBe(
+      second
+    );
+    // The default run is the result itself, which holds the list of the others.
+    expect(findResultForCitation(citation(), [reported])).toBe(reported);
+    expect(
+      findResultForCitation(citation({ studyServiceJobId: null }), [result({ runs: [first] })])
+    ).toEqual(result({ runs: [first] }));
+  });
+
+  it('refuses to choose between two runs of the same time', () => {
+    const runs = [result(), result({ studyServiceJobId: 'job-2', executionId: 'execution-2' })];
+    expect(findResultForCitation(citation({ studyServiceJobId: null }), runs)).toBeNull();
   });
 });
 

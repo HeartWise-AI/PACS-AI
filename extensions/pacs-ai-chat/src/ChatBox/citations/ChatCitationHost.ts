@@ -22,6 +22,9 @@ export interface ChatCitationHost {
 
 export const ChatCitationHostContext = createContext<ChatCitationHost | null>(null);
 
+/** The exam the chat is about, for a citation of an older backend that does not say its own. */
+export const ChatStudyContext = createContext<string | null>(null);
+
 const UNAVAILABLE: ChatCitationResultActions = { open: null, loadRawResult: null };
 
 /**
@@ -34,6 +37,7 @@ export function useChatCitationResultActions(
   isShown = true
 ): ChatCitationResultActions {
   const host = useContext(ChatCitationHostContext);
+  const chatStudy = useContext(ChatStudyContext);
   const shown = useRef({ host, citation });
   shown.current = { host, citation };
   const isTold = useRef(false);
@@ -43,5 +47,9 @@ export function useChatCitationResultActions(
       shown.current.host?.onModelResultShown?.(shown.current.citation);
     }
   }, [isShown]);
-  return host?.resolveModelResult(citation) || UNAVAILABLE;
+  const cited =
+    citation.studyInstanceUID || !chatStudy
+      ? citation
+      : { ...citation, studyInstanceUID: chatStudy };
+  return host?.resolveModelResult(cited) || UNAVAILABLE;
 }
