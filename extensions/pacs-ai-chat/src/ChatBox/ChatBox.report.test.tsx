@@ -982,6 +982,23 @@ describe('the report card', () => {
         expect(await copied()).toContain(`\nRevu. ${NOTE.fr}\n`);
       });
 
+      it('takes a composition when "Terminé" is used without leaving the field', async () => {
+        await edit(NOTE.fr, 0);
+        fireEvent.change(screen.getByRole('textbox', { name: 'Modifier : Dominance' }), {
+          target: { value: '   ' },
+        });
+        fireEvent.change(screen.getByRole('textbox', { name: /^Modifier : Physiologie prédite/ }), {
+          target: { value: `${PHYSIOLOGY}  ` },
+        });
+        fireEvent.compositionStart(field());
+        input(`Revu.  ${NOTE.fr}`, 7, true);
+        fireEvent.click(button('Terminé'));
+        expect(plain(shown().textContent)).toBe(`Revu. ${NOTE.fr}`);
+        expect(line('Dominance')).toBeUndefined();
+        expect(line('Physiologie prédite').dataset.kind).toBe('predicted');
+        expect(line('Physiologie prédite').textContent).toContain('ne remplace pas une mesure');
+      });
+
       describe('and stops a change before the browser makes it, so that undo still works', () => {
         const NOTICE = 'la modification n';
         let execCommand: jest.Mock;
@@ -1244,6 +1261,51 @@ describe('the report card', () => {
             expect(field().value).toBe(text);
           });
 
+          it.each([
+            ['is at its end', 'historyUndo', null],
+            ['is at its end', 'historyRedo', null],
+            ['makes stray text', 'historyUndo', `${text}s`],
+            ['makes stray text', 'historyRedo', `${text}s`],
+          ])('gives the caret back when the history %s (%s)', async (_name, inputType, stray) => {
+            await edit(text, 7, 24);
+            compose();
+            const over = field().value;
+            // Before its end: the text is written back, and the browser does not know it.
+            act(() => field().blur());
+            expect(field().value).toBe(text);
+            const { set } = Object.getOwnPropertyDescriptor(
+              HTMLTextAreaElement.prototype,
+              'value'
+            )!;
+            const step = (value: string | null) => {
+              fireEvent(field(), new InputEvent('beforeinput', { bubbles: true }));
+              if (value !== null) {
+                set!.call(field(), value);
+                field().setSelectionRange(7, 34);
+                const event = new InputEvent('input', { bubbles: true });
+                Object.defineProperty(event, 'inputType', { value: inputType });
+                fireEvent(field(), event);
+                // The browser says the new selection after the change.
+                fireEvent.keyUp(field());
+              }
+              return true;
+            };
+            execCommand.mockReset().mockImplementation(() => step(stray));
+            act(() => field().focus());
+            for (const place of [
+              [3500, 3500],
+              [7, 24],
+            ]) {
+              field().setSelectionRange(place[0], place[1]);
+              execCommand.mockClear();
+              step(over);
+              await waitFor(() => expect(execCommand).toHaveBeenCalledTimes(1));
+              await act(async () => {});
+              expect(field().value).toBe(text);
+              expect(caret()).toEqual(place);
+            }
+          });
+
           it.each(['historyUndo', 'historyRedo'])(
             'stores no stray text of a later %s when the text was written back',
             async inputType => {
@@ -1289,6 +1351,42 @@ describe('the report card', () => {
             const start = selectionStart + added.length;
             input(value.slice(0, selectionStart) + added + value.slice(selectionEnd), start, true);
           };
+
+          it.each([
+            ['that is refused', 3984, 'Pas de ', [7, 15], 'lésion significative', '', [7, 15]],
+            ['that fits in part', 3989, 'ê', [10, 10], 'îx', 'î', [11, 11]],
+          ])(
+            'keeps it before a composition %s',
+            async (_name, length, first, at, then, kept, end) => {
+              const finding = `Sténose.\n${'a'.repeat(length)}`;
+              await edit(finding, 0);
+              compose(first);
+              field().setSelectionRange(at[0], at[1]);
+              fireEvent.keyUp(field());
+              fireEvent.compositionStart(field());
+              compose(then);
+              fireEvent.compositionEnd(field(), { data: then });
+              const both = first + finding;
+              expect(field().value).toBe(both.slice(0, at[0]) + kept + both.slice(at[0]));
+              expect(caret()).toEqual(end);
+            }
+          );
+
+          it.each([
+            ['SSS', 'SS', 'Sténose.'],
+            ['dede', 'de', 'de sténose.'],
+          ])(
+            'cuts "%s" and keeps the selection of the words behind it',
+            async (added, kept, words) => {
+              const finding = `${words}\n${'a'.repeat(3997 - words.length)}`;
+              await edit(finding, 0);
+              compose(added);
+              field().setSelectionRange(added.length, added.length + words.length);
+              expect(isStopped('insertText', 'Normal.')).toBe(false);
+              expect(field().value).toBe(kept + finding);
+              expect(caret()).toEqual([2, 2 + words.length]);
+            }
+          );
 
           it('refuses a key typed elsewhere, and keeps what was composed', async () => {
             await edit(text, 0);
