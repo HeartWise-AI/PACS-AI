@@ -7,6 +7,7 @@ import type { ViewerModelResult } from './types';
 // chat component.
 export interface ModelResultCitation {
   modelName: string;
+  modelVersion?: string | null;
   studyInstanceUID?: string | null;
   studyServiceJobId?: string | null;
   completedAt?: string | null;
@@ -20,67 +21,31 @@ export interface CitationResultActions {
 
 const text = (value: string | null | undefined): string => value?.trim() ?? '';
 
-const TIMESTAMP =
-  /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i;
+// "v2.1.0" and "2.1.0" are one version.
+const version = (value: string | null | undefined): string =>
+  text(value).toLowerCase().replace(/^v/, '');
 
-interface ParsedTimestamp {
-  // "YYYY-MM-DDTHH:MM:SS" as written, without its zone.
-  wallClock: string;
-  // Milliseconds since the epoch, when the timestamp carries a zone.
-  instant: number | null;
-}
+/** Two known values that differ; a missing one says nothing. */
+const contradicts = (left: string, right: string): boolean => !!left && !!right && left !== right;
 
-function parseTimestamp(value: string): ParsedTimestamp | null {
-  const match = TIMESTAMP.exec(value);
-  if (!match) {
-    return null;
-  }
-  const wallClock = `${match[1]}T${match[2]}:${match[3] ?? '00'}`;
-  const instant = match[4] ? Date.parse(`${wallClock}${match[4].toUpperCase()}`) : NaN;
-  return { wallClock, instant: Number.isNaN(instant) ? null : instant };
-}
+const RUN_FIELDS = [
+  'executionId',
+  'runId',
+  'studyServiceJobId',
+  'modelVersion',
+  'modality',
+  'completedAt',
+] as const;
 
-/**
- * True when two completion times are the same second. The chat backend and the
- * viewer both get the time from study-service but not always in the same
- * notation: with or without a zone, "T" or a space, fractions of a second.
- */
-export function isSameCompletionTime(
-  left: string | null | undefined,
-  right: string | null | undefined
-): boolean {
-  const a = text(left);
-  const b = text(right);
-  if (!a || !b) {
-    return false;
-  }
-  if (a === b) {
-    return true;
-  }
-  const first = parseTimestamp(a);
-  const second = parseTimestamp(b);
-  if (!first || !second) {
-    return false;
-  }
-  if (first.instant !== null && second.instant !== null) {
-    return first.instant === second.instant;
-  }
-  if (first.instant === null && second.instant === null) {
-    return first.wallClock === second.wallClock;
-  }
-  // One of them has no zone: it is the other's local or UTC wall clock.
-  const [zoned, naive] = first.instant !== null ? [first, second] : [second, first];
-  return (
-    naive.wallClock === zoned.wallClock ||
-    naive.wallClock === new Date(zoned.instant as number).toISOString().slice(0, 19)
-  );
-}
+/** One result listed twice (a result and the list of its runs): every field of its run agrees. */
+const isListedTwice = (left: ViewerModelResult, right: ViewerModelResult): boolean =>
+  left === right || RUN_FIELDS.every(field => text(left[field]) === text(right[field]));
 
 /**
- * The stored result a citation refers to, among the results the viewer holds:
- * the one with the same study, model name and study-service job; failing
- * that, the one with the same model name and completion time. A result of
- * another study never matches.
+ * The stored result a citation refers to, among the results the viewer holds and their other
+ * runs, or null. Never a near match: it is the only one of the same model, exam and study-service
+ * job, all three known on both sides, and its version is not another one. A completion time
+ * decides nothing.
  */
 export function findResultForCitation(
   citation: ModelResultCitation,
@@ -89,25 +54,18 @@ export function findResultForCitation(
   const modelName = text(citation.modelName);
   const studyInstanceUID = text(citation.studyInstanceUID);
   const jobId = text(citation.studyServiceJobId);
-  if (!modelName) {
+  if (!modelName || !studyInstanceUID || !jobId) {
     return null;
   }
-  const ofModel = results.filter(
+  // The results before their runs: a reported result carries the list of its other runs.
+  const [found, ...others] = [...results, ...results.flatMap(result => result.runs ?? [])].filter(
     result =>
       text(result.modelName) === modelName &&
-      (!studyInstanceUID || text(result.studyInstanceUID) === studyInstanceUID)
+      text(result.studyInstanceUID) === studyInstanceUID &&
+      text(result.studyServiceJobId) === jobId &&
+      !contradicts(version(result.modelVersion), version(citation.modelVersion))
   );
-
-  const byJob =
-    studyInstanceUID && jobId
-      ? ofModel.find(result => text(result.studyServiceJobId) === jobId)
-      : undefined;
-  if (byJob) {
-    return byJob;
-  }
-  return (
-    ofModel.find(result => isSameCompletionTime(result.completedAt, citation.completedAt)) ?? null
-  );
+  return found && others.every(other => isListedTwice(found, other)) ? found : null;
 }
 
 export interface CitationResultHostOptions {

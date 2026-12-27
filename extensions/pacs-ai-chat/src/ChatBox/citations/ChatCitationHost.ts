@@ -25,17 +25,23 @@ export const ChatCitationHostContext = createContext<ChatCitationHost | null>(nu
 const UNAVAILABLE: ChatCitationResultActions = { open: null, loadRawResult: null };
 
 /**
- * The host's actions for the cited model result being shown; none outside a
- * host.
+ * The host's actions for a cited model result; none outside a host. The host is
+ * told once that the result is shown, when `isShown`: it may then load its results
+ * again, which a list of sources or a pointer passing over a mark must not cause.
  */
 export function useChatCitationResultActions(
-  citation: ChatModelResultCitation
+  citation: ChatModelResultCitation,
+  isShown = true
 ): ChatCitationResultActions {
   const host = useContext(ChatCitationHostContext);
   const shown = useRef({ host, citation });
   shown.current = { host, citation };
+  const isTold = useRef(false);
   useEffect(() => {
-    shown.current.host?.onModelResultShown?.(shown.current.citation);
-  }, []);
+    if (isShown && !isTold.current) {
+      isTold.current = true;
+      shown.current.host?.onModelResultShown?.(shown.current.citation);
+    }
+  }, [isShown]);
   return host?.resolveModelResult(citation) || UNAVAILABLE;
 }

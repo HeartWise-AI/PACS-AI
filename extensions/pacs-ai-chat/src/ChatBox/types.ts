@@ -53,14 +53,30 @@ export interface ChatModelResultCitation {
   outputMode?: string | null;
   // The stored read (`output_id`) the result was taken from.
   outputId?: string | null;
+  // Date of the study the result belongs to.
+  studyDate?: string | null;
 }
 
-// ...or a published source.
+// ...or a published source. Every field but index and kind may be missing.
 export interface ChatWebSourceCitation {
   index: number;
   kind: 'web_source';
   title?: string | null;
   url?: string | null;
+  authors?: string[] | null;
+  // The journal, or the organisation that published it.
+  publisher?: string | null;
+  siteName?: string | null;
+  year?: string | number | null;
+  // Free text: "02/23/2013", "2024-03-01".
+  publishedDate?: string | null;
+  doi?: string | null;
+  pmid?: string | null;
+  // rct, meta_analysis, guideline… (CITATION_TYPES in utils/citations.ts).
+  docType?: string | null;
+  excerpt?: string | null;
+  // "read", "listed" or "not_retrieved".
+  verification?: string | null;
 }
 
 export type ChatCitation = ChatModelResultCitation | ChatWebSourceCitation;

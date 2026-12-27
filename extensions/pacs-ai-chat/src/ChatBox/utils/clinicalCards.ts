@@ -132,37 +132,6 @@ export function splitClinicalCards(text: string | undefined | null): ClinicalPar
   return parts.some(part => part.kind === 'card') ? parts : null;
 }
 
-/** "[n]" markers used anywhere in a card, in order of first use. */
-export function cardCitationIndexes(card: ClinicalCardData): number[] {
-  const texts =
-    card.type === 'management'
-      ? [
-          ...card.summary,
-          ...(card.strategy ?? []),
-          ...(card.medications ?? []).flatMap(item => [
-            item.drug,
-            item.loading_dose ?? '',
-            item.maintenance ?? '',
-            item.duration ?? '',
-            item.notes ?? '',
-          ]),
-          ...(card.alternatives ?? []),
-          ...(card.checks ?? []),
-          ...(card.follow_up ?? []),
-        ]
-      : card.sections.map(section => section.body);
-  const seen: number[] = [];
-  for (const text of texts) {
-    for (const match of text.matchAll(/\[(\d{1,3})\]/g)) {
-      const index = Number(match[1]);
-      if (!seen.includes(index)) {
-        seen.push(index);
-      }
-    }
-  }
-  return seen;
-}
-
 /** Plain text of a dictation for the clipboard. */
 export function dictationText(card: DictationCardData): string {
   const lines = [card.title, ''];
