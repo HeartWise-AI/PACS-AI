@@ -800,9 +800,22 @@ describe('the report card', () => {
         // The last word comes with the loss of the focus, after the click.
         area.addEventListener('blur', () => input(`${'a'.repeat(4000)}ê`, 4001), { once: true });
         expect(isBlocked()).toBe(false);
+        // Said by an element that was there before: the focus came before the explanation.
+        const status = card().querySelector('[data-cy="chat-report-not-finished"]')!;
+        expect(status.getAttribute('role')).toBe('status');
+        expect(status.textContent).toBe('');
         fireEvent.click(done());
         expect(field().value).toBe(`${'a'.repeat(4000)}ê`);
         expect(isBlocked()).toBe(true);
+        expect(card().contains(status)).toBe(true);
+        expect(status.textContent).toBe('Raccourcissez les lignes trop longues, puis terminez.');
+        // Said again at a second refusal, and gone with the next change.
+        const words = status.firstChild;
+        fireEvent.click(done());
+        expect(status.textContent).toBe(words!.textContent);
+        expect(status.firstChild).not.toBe(words);
+        write('a'.repeat(4002));
+        expect(status.textContent).toBe('');
       });
     });
 
@@ -857,12 +870,23 @@ describe('the report card', () => {
         // Said once the user pauses, not at each key.
         expect(said()).toEqual([]);
         pause();
-        expect(said()).toEqual([over]);
+        const name = language === 'fr' ? 'Conclusion : ' : 'Conclusion: ';
+        expect(said()).toEqual([name + over]);
         expect(within(text.closest('li')!).getByRole('status')).toBe(status);
+        // Cleared at once, with no timer for a line that fits; the same count is said again.
         put(4000);
-        pause();
         expect(said()).toEqual([]);
+        expect(jest.getTimerCount()).toBe(0);
         expect(text.getAttribute('aria-invalid')).toBeNull();
+        put(4012);
+        expect(said()).toEqual([]);
+        pause();
+        expect(said()).toEqual([name + over]);
+        // Another line that is too long is said with its own name.
+        const [other] = screen.getAllByRole('textbox', { name: /: (IVA|LAD)$/ });
+        fireEvent.change(other, { target: { value: 'b'.repeat(4012) } });
+        pause();
+        expect(said()).toEqual([`${language === 'fr' ? 'IVA : ' : 'LAD: '}${over}`, name + over]);
       } finally {
         jest.useRealTimers();
       }

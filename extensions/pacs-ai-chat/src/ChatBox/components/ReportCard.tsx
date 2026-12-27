@@ -68,11 +68,14 @@ const ANNOUNCE_AFTER_MS = 1000;
  */
 function LineLength({
   id,
+  name,
   used,
   max,
   language,
 }: {
   id: string;
+  /** Said with the count: more than one line can be too long. */
+  name: string;
   used: number;
   max: number;
   language: ReportLanguage;
@@ -86,6 +89,11 @@ function LineLength({
   // Not at each key: the count changes with every one.
   const [announced, setAnnounced] = useState('');
   useEffect(() => {
+    if (!tooLong) {
+      // At once: the same count a moment later is said again.
+      setAnnounced('');
+      return;
+    }
     const timer = setTimeout(() => setAnnounced(tooLong), ANNOUNCE_AFTER_MS);
     return () => clearTimeout(timer);
   }, [tooLong]);
@@ -96,7 +104,7 @@ function LineLength({
         className="sr-only"
         role="status"
       >
-        {announced}
+        {announced && `${name}${labelSeparator(language)}${announced}`}
       </span>
       {isNearLimit(used, max) && (
         <small
@@ -254,6 +262,8 @@ function ReportCardContent({
   const { language, report, edits, confirmed, status, editing } = state;
   const words = reportWords(language);
   const [copied, setCopied] = useState<'Copied' | 'CopyFailed' | null>(null);
+  // How many times Done was refused since the last change.
+  const [refusals, setRefusals] = useState(0);
   // With the changes that are not rendered yet.
   const latestEdits = useRef(edits);
   latestEdits.current = edits;
@@ -364,6 +374,7 @@ function ReportCardContent({
 
   // As typed until Done: tidied at each key, a space or a line break could not be typed.
   const edit = (line: ReportLine, text: string) => {
+    setRefusals(0);
     // A changed report is a draft again.
     latestEdits.current = { ...latestEdits.current, [line.key]: text };
     onChange({ edits: latestEdits.current, confirmed: false });
@@ -373,6 +384,7 @@ function ReportCardContent({
     // ends first, not after the edits were checked and tidied.
     event.currentTarget.focus();
     if (hasTooLong(latestEdits.current)) {
+      setRefusals(count => count + 1);
       return;
     }
     // While editing, the blocks have the text of the report. A line that still says it is not
@@ -494,6 +506,7 @@ function ReportCardContent({
                   {editing && (
                     <LineLength
                       id={lengthId}
+                      name={line.label || block.title}
                       used={used}
                       max={max}
                       language={language}
@@ -538,6 +551,17 @@ function ReportCardContent({
               </button>
             )}
           </p>
+        )}
+        {editing && (
+          // The button can have the focus before it says that it is disabled, and why.
+          <span
+            className="sr-only"
+            role="status"
+            data-cy="chat-report-not-finished"
+          >
+            {/* A new element each time: the same words are said again. */}
+            {refusals > 0 && <span key={refusals}>{words('LinesTooLong')}</span>}
+          </span>
         )}
         {blocked && (
           <p
