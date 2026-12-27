@@ -613,8 +613,9 @@ describe('the report card', () => {
       ['CRLF', '\r\n'],
       ['CR', '\r'],
     ])('reads the line breaks of the service written as %s', async (_name, lineBreak) => {
-      const read = `${'a'.repeat(42)}\n${'b'.repeat(42)}`;
-      await open({ fr: read.replace('\n', lineBreak), en: 'c' });
+      const rows = ['a'.repeat(42), 'b'.repeat(42)];
+      const read = rows.join('\n');
+      await open({ fr: rows.join(lineBreak), en: 'c' });
       const text = await copied();
       expect(text).toContain(`\n${read}\n`);
       expect(text).not.toContain('\r');
