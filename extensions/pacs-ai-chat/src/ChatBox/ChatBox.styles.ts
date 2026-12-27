@@ -253,10 +253,19 @@ export const chatBoxStyles = `
     border: 1px solid rgba(255, 255, 255, 0.2);
     padding: 0.25rem;
     text-align: left;
-    white-space: nowrap;
+    vertical-align: top;
+  }
+  /* A long cell (ECG findings, about 100 characters) wraps: the table then needs little or no
+     sideways scrolling in the panel. Short cells and headings stay on one line. */
+  .markdown-content td {
+    white-space: normal;
+    min-width: 5ch;
+    max-width: 34ch;
+    overflow-wrap: break-word;
   }
   .markdown-content th {
     background-color: rgba(0, 0, 0, 0.2);
+    white-space: nowrap;
   }
 
   /* Structured clinical summary & evidence cards */
