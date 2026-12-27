@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import i18n from 'i18next';
 import {
   inLanguage,
@@ -128,6 +129,15 @@ export function withinLimit(
 
 type Selection = { start: number; end: number };
 
+/** Where a place in `from` is in `to`, a text that differs from it in one part. */
+function samePlace(at: number, from: string, to: string) {
+  let start = 0;
+  while (start < at && start < to.length && from[start] === to[start]) {
+    start++;
+  }
+  return start === at ? at : Math.max(start, at - (from.length - to.length));
+}
+
 /**
  * The text that the browser is about to insert at the selection, its line breaks as in the field.
  * Null when it is not known what will change: a composition, a deletion, undo, or a correction
@@ -187,12 +197,12 @@ function LineField({
   const pending = useRef<Selection | null>(null);
   // From the start of a composition to its end, as the browser says them.
   const isComposing = useRef(false);
-  // Some keyboards say neither: only that a change is part of a composition.
-  const hasComposed = useRef(false);
-  // Shown while composing; not in the report yet.
+  // Shown while composing; not in the report yet. Some keyboards say neither the start nor the
+  // end, only that a change is part of a composition.
   const [composed, setComposed] = useState<string | null>(null);
+  const composition = useRef<(Selection & { text: string }) | null>(null);
 
-  const isHeld = () => isComposing.current || hasComposed.current;
+  const isHeld = () => isComposing.current || composition.current !== null;
   const remember = () => {
     if (area.current && !isHeld()) {
       const { selectionStart: start, selectionEnd: end } = area.current;
@@ -201,7 +211,23 @@ function LineField({
   };
   const holdToLimit = (event: InputEvent) => {
     const element = area.current;
-    if (!element || isHeld()) {
+    if (!element) {
+      return;
+    }
+    const isPart = event.isComposing || event.inputType === 'insertCompositionText';
+    if (composition.current && !isComposing.current && !isPart) {
+      // It ended without saying so. It is stored first: this change is one to the text with it.
+      let isRefused = false;
+      flushSync(() => {
+        isRefused = take(element);
+      });
+      if (isRefused) {
+        // Made for a text that is no longer there.
+        event.preventDefault();
+        return;
+      }
+    }
+    if (isHeld()) {
       return;
     }
     remember();
@@ -249,19 +275,42 @@ function LineField({
     }
   });
 
-  const take = (element: HTMLTextAreaElement) => {
+  /** Stores the text of the field, held to the limit. Returns whether the change was refused. */
+  const take = (element: HTMLTextAreaElement): boolean => {
+    const { value: typed, selectionStart: start, selectionEnd: end } = element;
+    // Since a composition that did not say its end, the user may have gone elsewhere.
+    const silent = !isComposing.current && composition.current;
+    const last = silent && silent.text === typed ? silent : null;
     isComposing.current = false;
-    hasComposed.current = false;
+    composition.current = null;
     setComposed(null);
-    const typed = element.value;
     // The end of the selection: text that was dropped is selected.
-    const { text, caret } = onEdit(typed, element.selectionEnd);
+    const { text, caret } = onEdit(typed, last ? last.end : end);
     if (text === typed) {
       remember();
+      return false;
+    }
+    if (last && (last.start !== start || last.end !== end)) {
+      pending.current = {
+        start: samePlace(start, typed, text),
+        end: samePlace(end, typed, text),
+      };
     } else {
       pending.current = caret === null ? selected.current : { start: caret, end: caret };
     }
+    return caret === null;
   };
+  // The chat can be closed by a shortcut, without a blur: what was composed is stored then.
+  const latestEdit = useRef(onEdit);
+  latestEdit.current = onEdit;
+  useEffect(
+    () => () => {
+      if (composition.current) {
+        latestEdit.current(composition.current.text, composition.current.end);
+      }
+    },
+    []
+  );
   const startComposing = () => {
     remember();
     isComposing.current = true;
@@ -289,8 +338,9 @@ function LineField({
       onBlur={endComposing}
       onChange={event => {
         if (isComposing.current || (event.nativeEvent as InputEvent).isComposing) {
-          hasComposed.current = true;
-          setComposed(event.target.value);
+          const { value: text, selectionStart: start, selectionEnd: end } = event.target;
+          composition.current = { text, start, end };
+          setComposed(text);
         } else {
           take(event.target);
         }
