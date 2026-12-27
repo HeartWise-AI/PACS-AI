@@ -977,6 +977,121 @@ describe('the report card', () => {
         fireEvent.click(button('Terminé'));
         expect(await copied()).toContain(`\nRevu. ${NOTE.fr}\n`);
       });
+
+      describe('and stops a change before the browser makes it, so that undo still works', () => {
+        const NOTICE = 'la modification n';
+        let execCommand: jest.Mock;
+        beforeEach(() => {
+          // As a browser: the text replaces the selection, and `input` says so.
+          execCommand = jest.fn((_command, _ui, added: string) => {
+            replace(added);
+            return true;
+          });
+          (document as any).execCommand = execCommand;
+        });
+        afterEach(() => {
+          delete (document as any).execCommand;
+        });
+        /** Whether the change was stopped. */
+        const isStopped = (
+          inputType: string,
+          data: string | null,
+          { pasted, ...init }: InputEventInit & { pasted?: string } = {}
+        ) => {
+          const event = new InputEvent('beforeinput', {
+            bubbles: true,
+            cancelable: true,
+            data,
+            ...init,
+          });
+          Object.defineProperty(event, 'inputType', { value: inputType });
+          Object.defineProperty(event, 'dataTransfer', {
+            value: pasted === undefined ? null : { getData: () => pasted },
+          });
+          fireEvent(field(), event);
+          return event.defaultPrevented;
+        };
+        const isNoticeShown = () => !!card().textContent?.includes(NOTICE);
+
+        it.each<[string, string, string | null, number, number, number]>([
+          ['a key', 'insertText', 'x', 3999, 5, 5],
+          ['a line break', 'insertLineBreak', null, 3999, 5, 5],
+          ['a paste', 'insertFromPaste', 'x'.repeat(10), 3990, 5, 5],
+          ['CRLF as one character', 'insertFromPaste', 'a\r\nb', 3997, 5, 5],
+          ['a paste over a selection', 'insertFromPaste', 'x'.repeat(20), 4000, 5, 25],
+          ['a drop', 'insertFromDrop', 'x'.repeat(10), 3990, 5, 25],
+          ['a deletion', 'deleteContentBackward', null, 4000, 5, 5],
+          ['undo', 'historyUndo', null, 4000, 5, 5],
+          ['a correction of a word not selected', 'insertReplacementText', 'xx', 4000, 5, 5],
+          ['a drop that fits in part: its place is not known', 'insertFromDrop', 'xyz', 3999, 5, 5],
+        ])('not %s', async (_name, inputType, data, length, start, end) => {
+          await edit('a'.repeat(length), start, end);
+          expect(isStopped(inputType, data)).toBe(false);
+          expect(execCommand).not.toHaveBeenCalled();
+          expect(isNoticeShown()).toBe(false);
+        });
+
+        it.each<[string, string, string | null, number, number, number]>([
+          ['a key at the limit', 'insertText', 'x', 4000, 10, 10],
+          ['a line break at the limit', 'insertLineBreak', null, 4000, 10, 10],
+          ['a drop at the limit', 'insertFromDrop', 'x', 4000, 10, 20],
+          ['a paste over a selection', 'insertFromPaste', 'x'.repeat(50), 3980, 0, 25],
+          ['a correction that does not fit', 'insertReplacementText', 'xyz', 4000, 3, 5],
+        ])('refuses %s', async (_name, inputType, data, length, start, end) => {
+          const text = 'a'.repeat(length);
+          await edit(text, start, end);
+          const shown = jest.fn();
+          Element.prototype.scrollIntoView = shown;
+          const setSelection = jest.spyOn(field(), 'setSelectionRange');
+          expect(isStopped(inputType, data)).toBe(true);
+          expect(isNoticeShown()).toBe(true);
+          // Shown again at a second refusal.
+          expect(isStopped(inputType, data)).toBe(true);
+          expect(shown).toHaveBeenCalledTimes(2);
+          expect(field().value).toBe(text);
+          expect(caret()).toEqual([start, end]);
+          expect(setSelection).not.toHaveBeenCalled();
+          expect(execCommand).not.toHaveBeenCalled();
+        });
+
+        it.each([
+          ['its data', { data: 'x\r\nyz' }],
+          ['its data transfer', { data: null, pasted: 'x\r\nyz' }],
+        ])('inserts the part of a paste that fits, from %s', async (_name, { data, ...init }) => {
+          const text = `Sténose.\n${'a'.repeat(3988)}`;
+          await edit(text, 9);
+          expect(isStopped('insertFromPaste', data, init)).toBe(true);
+          expect(execCommand.mock.calls).toEqual([['insertText', false, 'x\ny']]);
+          expect(field().value).toBe(`${text.slice(0, 9)}x\ny${text.slice(9)}`);
+          expect(caret()).toEqual([12, 12]);
+          expect(isNoticeShown()).toBe(false);
+          expect(said()).toEqual([expect.stringContaining('Limite de 4 000')]);
+          fireEvent.click(button('Terminé'));
+          expect(await copied()).toContain('\nSténose.\nx\nya');
+        });
+
+        it.each([
+          ['has no execCommand', undefined],
+          ['refuses execCommand', () => false],
+        ])('cuts the paste afterwards when the browser %s', async (_name, command) => {
+          (document as any).execCommand = command;
+          const text = 'a'.repeat(3998);
+          await edit(text, 9);
+          expect(isStopped('insertFromPaste', 'xyz')).toBe(false);
+          replace('xyz');
+          expect(field().value).toBe(`${text.slice(0, 9)}xy${text.slice(9)}`);
+          expect(caret()).toEqual([11, 11]);
+        });
+
+        it('leaves a composition alone', async () => {
+          await edit('a'.repeat(4000), 10);
+          expect(isStopped('insertCompositionText', '^', { isComposing: true })).toBe(false);
+          expect(isStopped('insertText', '^', { cancelable: false })).toBe(false);
+          fireEvent.compositionStart(field());
+          expect(isStopped('insertText', 'ê')).toBe(false);
+          expect(isNoticeShown()).toBe(false);
+        });
+      });
     });
 
     it.each([

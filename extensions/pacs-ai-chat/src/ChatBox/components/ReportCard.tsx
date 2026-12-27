@@ -114,7 +114,40 @@ export function withinLimit(
 type Selection = { start: number; end: number };
 
 /**
- * The field of a line. React writes the held text back when the limit cut or refused a change,
+ * The text that the browser is about to insert at the selection, its line breaks as in the field.
+ * Null when it is not known what will change: a composition, a deletion, undo, or a correction
+ * of a word that is not selected.
+ */
+function textToInsert(event: InputEvent, { start, end }: Selection): string | null {
+  if (!event.cancelable || event.isComposing) {
+    return null;
+  }
+  switch (event.inputType) {
+    case 'insertLineBreak':
+    case 'insertParagraph':
+      return '\n';
+    case 'insertReplacementText':
+      if (start === end) {
+        return null;
+      }
+      break;
+    case 'insertText':
+    case 'insertFromPaste':
+    case 'insertFromYank':
+    case 'insertFromDrop':
+      break;
+    default:
+      return null;
+  }
+  const text = event.data ?? event.dataTransfer?.getData('text/plain');
+  return text ? text.replace(/\r\n?/g, '\n') : null;
+}
+
+/**
+ * The field of a line. A change that goes over the limit is stopped before the browser makes it:
+ * writing the text back afterwards would spoil the undo history of the field.
+ *
+ * Not every change can be stopped (dictation, a composition). Then React writes the held text back when the limit cut or refused a change,
  * and the browser then puts the caret at the end of the line: the next Backspace would delete
  * the last character of the report, far from where the user was writing. The field puts it back.
  *
@@ -123,12 +156,17 @@ type Selection = { start: number; end: number };
  */
 function LineField({
   value,
+  max,
   onEdit,
+  onRefuse,
   ...field
 }: {
   value: string;
+  max: number;
   /** Stores what the limit leaves of the typed text, and says what that is. */
   onEdit: (typed: string, caret: number | null) => ReturnType<typeof withinLimit>;
+  /** Says that a change was stopped. */
+  onRefuse: () => void;
 } & Omit<React.ComponentPropsWithoutRef<'textarea'>, 'value' | 'rows' | 'onChange'>) {
   const area = useRef<HTMLTextAreaElement>(null);
   // What the user had selected before the change that comes next.
@@ -145,14 +183,45 @@ function LineField({
       selected.current = { start, end };
     }
   };
+  const holdToLimit = (event: InputEvent) => {
+    const element = area.current;
+    if (!element || isComposing.current) {
+      return;
+    }
+    remember();
+    const added = textToInsert(event, selected.current);
+    if (added === null) {
+      return;
+    }
+    const before = element.value;
+    const isDrop = event.inputType === 'insertFromDrop';
+    // Dropped text goes where the pointer is; it does not replace what is selected.
+    const replaced = isDrop ? 0 : selected.current.end - selected.current.start;
+    const room = max - before.length + replaced;
+    if (added.length <= Math.max(room, replaced)) {
+      return;
+    }
+    if (replaced > 0 || room <= 0) {
+      event.preventDefault();
+      onRefuse();
+      return;
+    }
+    // Inserted as if it was typed, the part that fits can be undone. Where a drop lands is not
+    // known here: it is cut after the change, as is a part that the browser does not insert.
+    if (!isDrop && document.activeElement === element) {
+      document.execCommand?.('insertText', false, added.slice(0, room));
+      if (element.value !== before) {
+        event.preventDefault();
+      }
+    }
+  };
+  useLayoutEffect(remember, []);
   useLayoutEffect(() => {
     const element = area.current;
-    remember();
-    // The event of the browser, just before any change; onBeforeInput of React is another one,
-    // without deletions.
-    element?.addEventListener('beforeinput', remember);
-    return () => element?.removeEventListener('beforeinput', remember);
-  }, []);
+    // The event of the browser, just before any change; onBeforeInput of React is another one.
+    element?.addEventListener('beforeinput', holdToLimit);
+    return () => element?.removeEventListener('beforeinput', holdToLimit);
+  });
   // At every render, once: a later click or key of the user is never undone.
   useLayoutEffect(() => {
     const place = pending.current;
@@ -189,6 +258,9 @@ function LineField({
       {...field}
       ref={area}
       value={shown}
+      // Not `maxLength`: the browser would cut a paste over a selection unnoticed, and words of the
+      // report would be lost.
+      data-max={max}
       rows={textRows(shown)}
       onFocus={remember}
       onSelect={remember}
@@ -518,15 +590,19 @@ function ReportCardContent({
       )
     ) || report.pending.some(question => !said.includes(question.id));
 
+  const refuse = (line: ReportLine) => {
+    setRefused(line.key);
+    setRefusals(count => count + 1);
+  };
   // As typed until Done: tidied at each key, a space or a line break could not be typed.
   const edit = (line: ReportLine, value: string, caret: number | null) => {
     const before = edits[line.key] ?? line.text;
     const held = withinLimit(value, before, maxLength(line), caret);
     const { text } = held;
-    const isRefused = text === before && value !== before;
-    setRefused(isRefused ? line.key : null);
-    if (isRefused) {
-      setRefusals(count => count + 1);
+    if (text === before && value !== before) {
+      refuse(line);
+    } else {
+      setRefused(null);
     }
     if (text !== before) {
       // A changed report is a draft again.
@@ -632,13 +708,12 @@ function ReportCardContent({
                       {line.label && <span>{line.label}</span>}
                       <LineField
                         value={value}
-                        // Not `maxLength`: the browser would cut a paste over a selection before
-                        // `withinLimit` sees it, and words of the report would be lost unnoticed.
-                        data-max={max}
+                        max={max}
                         autoFocus={block === blocks[0] && index === 0}
                         aria-label={words('EditLine', { name: line.label || block.title })}
                         aria-describedby={lengthId}
                         onEdit={(typed, caret) => edit(line, typed, caret)}
+                        onRefuse={() => refuse(line)}
                       />
                     </label>
                   ) : (
