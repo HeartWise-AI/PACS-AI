@@ -192,7 +192,8 @@ function LineField({
   // end, only that a change is part of a composition.
   const [composed, setComposed] = useState<string | null>(null);
   const composition = useRef<(Selection & { text: string }) | null>(null);
-  // This composition began on a text that a refusal had just given back: it is refused too.
+  // This composition began on a text that a refusal had just given back, or before undo was done:
+  // it is refused too.
   const isRejected = useRef(false);
   const isTrimming = useRef(false);
   // Undo and redo may only stop at a text that was in the report. A text that was in the field
@@ -224,7 +225,8 @@ function LineField({
     if (stepping.current !== null) {
       // Undo is not done yet.
       event.preventDefault();
-      if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
+      const isStep = event.inputType === 'historyUndo' || event.inputType === 'historyRedo';
+      if (event.cancelable && isStep) {
         queued.current.push(event.inputType === 'historyUndo' ? 'undo' : 'redo');
       }
       return;
@@ -336,6 +338,16 @@ function LineField({
     }
     return element.value === text ? { start: from, end: from + replaced.length } : null;
   };
+  /** When another change comes before undo is done. Returns whether it did. */
+  const stopStepping = () => {
+    const wasStepping = stepping.current !== null;
+    if (wasStepping) {
+      stepping.current = null;
+      isStepping.current = false;
+      queued.current = [];
+    }
+    return wasStepping;
+  };
   /** Stores the text of the field, held to the limit. Returns whether the change was refused. */
   const take = (element: HTMLTextAreaElement): boolean => {
     const { value: typed, selectionStart: start, selectionEnd: end } = element;
@@ -343,10 +355,11 @@ function LineField({
     const silent = !isComposing.current && composition.current;
     const last = silent && silent.text === typed ? silent : null;
     const wasHeld = isHeld();
-    const isWhole = wasHeld && isRefusedWhole(typed);
+    // Before undo is done the field has a text that is not of the report: nor is a change to it.
+    const isWhole =
+      (stopStepping() && !reported.current.has(typed)) || (wasHeld && isRefusedWhole(typed));
     isRejected.current = false;
     passing.current.add(typed);
-    stepping.current = null;
     isComposing.current = false;
     composition.current = null;
     // The end of the selection: text that was dropped is selected.
@@ -439,7 +452,11 @@ function LineField({
           element.setSelectionRange(place, place);
         }
         remember();
-        while (queued.current.length && stepping.current === null) {
+        while (
+          queued.current.length &&
+          stepping.current === null &&
+          document.activeElement === element
+        ) {
           document.execCommand?.(queued.current.shift()!);
         }
       }
@@ -454,6 +471,9 @@ function LineField({
         isRefused = take(element);
       });
       isRejected.current = isRefused;
+    } else if (element && stopStepping()) {
+      flushSync(putBack);
+      isRejected.current = true;
     }
     remember();
     isComposing.current = true;
@@ -478,7 +498,10 @@ function LineField({
       onCompositionStart={startComposing}
       onCompositionEnd={endComposing}
       // A composition that the browser drops without saying so.
-      onBlur={endComposing}
+      onBlur={event => {
+        queued.current = [];
+        endComposing(event);
+      }}
       onChange={event => {
         const { value: text, selectionStart: start, selectionEnd: end } = event.target;
         const { isComposing: isPart, inputType } = event.nativeEvent as InputEvent;
@@ -488,6 +511,9 @@ function LineField({
           passing.current.add(text);
           setComposed(text);
         } else if (isComposing.current || isPart) {
+          if (stopStepping()) {
+            isRejected.current = true;
+          }
           passing.current.add(text);
           composition.current = { text, start, end };
           setComposed(text);
