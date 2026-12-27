@@ -195,6 +195,8 @@ function LineField({
   // This composition began on a text that a refusal had just given back, or before undo was done:
   // it is refused too.
   const isRejected = useRef(false);
+  // Counts the ends of compositions.
+  const ends = useRef(0);
   const isTrimming = useRef(false);
   // Undo and redo may only stop at a text that was in the report. A text that was in the field
   // alone (while composing, or over the limit) is gone past. Any other is stray: after React wrote
@@ -333,6 +335,8 @@ function LineField({
       } else {
         document.execCommand('delete');
       }
+    } catch (_error) {
+      // The text of the field says below whether it was done.
     } finally {
       isTrimming.current = false;
     }
@@ -420,7 +424,10 @@ function LineField({
   /** After undo or redo that cannot be taken: the field gets the text of the report back. */
   const putBack = () => {
     queued.current = [];
+    stepping.current = null;
     isStepping.current = false;
+    composition.current = null;
+    isRejected.current = false;
     setComposed(null);
     pending.current = selected.current;
     renderAgain(count => count + 1);
@@ -436,43 +443,63 @@ function LineField({
         isStepping.current = stepping.current !== null;
         return;
       }
-      stepping.current = null;
-      if (document.activeElement === element) {
-        document.execCommand?.(command);
-      }
-      if (element.value === text) {
+      try {
+        finishStep(element, command, text, start);
+      } catch (_error) {
         putBack();
-      } else if (isStepping.current && stepping.current === null) {
-        // Done, at a text of the report.
-        isStepping.current = false;
-        if (command === 'undo') {
-          // Chrome selects as much as was composed, now of the text behind it: the next key would
-          // replace that.
-          const place = Math.min(start, element.selectionStart);
-          element.setSelectionRange(place, place);
-        }
-        remember();
-        while (
-          queued.current.length &&
-          stepping.current === null &&
-          document.activeElement === element
-        ) {
-          document.execCommand?.(queued.current.shift()!);
-        }
       }
     });
+  };
+  const finishStep = (
+    element: HTMLTextAreaElement,
+    command: 'undo' | 'redo',
+    text: string,
+    start: number
+  ) => {
+    stepping.current = null;
+    if (document.activeElement === element) {
+      document.execCommand?.(command);
+    }
+    if (element.value === text) {
+      putBack();
+    } else if (isStepping.current && stepping.current === null) {
+      // Done, at a text of the report.
+      isStepping.current = false;
+      if (command === 'undo') {
+        // Chrome selects as much as was composed, now of the text behind it: the next key would
+        // replace that.
+        const place = Math.min(start, element.selectionStart);
+        element.setSelectionRange(place, place);
+      }
+      remember();
+      while (
+        queued.current.length &&
+        stepping.current === null &&
+        document.activeElement === element
+      ) {
+        document.execCommand?.(queued.current.shift()!);
+      }
+    }
   };
   const startComposing = () => {
     const element = area.current;
     if (element && composition.current && !isComposing.current) {
       // One before it ended without saying so: this one is a change to the text with it.
+      const before = ends.current;
       let isRefused = false;
       flushSync(() => {
         isRefused = take(element);
       });
+      if (ends.current !== before) {
+        // The browser broke this one off when the field was written into.
+        return;
+      }
       isRejected.current = isRefused;
     } else if (element && stopStepping()) {
-      flushSync(putBack);
+      // Refused at its end, and the text of the report put back then: writing into the field now
+      // could break it off.
+      const { value: text, selectionStart: start, selectionEnd: end } = element;
+      composition.current = { text, start, end };
       isRejected.current = true;
     }
     remember();
@@ -496,7 +523,10 @@ function LineField({
       onFocus={remember}
       onSelect={remember}
       onCompositionStart={startComposing}
-      onCompositionEnd={endComposing}
+      onCompositionEnd={event => {
+        ends.current++;
+        endComposing(event);
+      }}
       // A composition that the browser drops without saying so.
       onBlur={event => {
         queued.current = [];
@@ -506,6 +536,15 @@ function LineField({
         const { value: text, selectionStart: start, selectionEnd: end } = event.target;
         const { isComposing: isPart, inputType } = event.nativeEvent as InputEvent;
         const isStep = inputType === 'historyUndo' || inputType === 'historyRedo';
+        if (
+          isComposing.current &&
+          isPart === false &&
+          /^(insertText|delete|history)/.test(inputType)
+        ) {
+          // An ordinary change: the browser broke the composition off without saying so.
+          isComposing.current = false;
+          isRejected.current = isRejected.current && composition.current !== null;
+        }
         if (isTrimming.current) {
           // Not stored yet, but React must not write the text from before into the field.
           passing.current.add(text);
