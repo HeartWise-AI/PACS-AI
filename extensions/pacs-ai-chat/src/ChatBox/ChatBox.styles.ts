@@ -155,6 +155,10 @@ export const chatBoxStyles = `
   .markdown-content {
     font-size: 0.875rem;
     line-height: 1.5;
+    /* A DOI or an address written in the text has no place to break: it
+       wraps instead of widening the answer on a narrow panel. Table cells
+       keep their own rule (whole words). */
+    overflow-wrap: anywhere;
   }
   /* A plain bubble keeps the line breaks of its text; the breaks between
      Markdown blocks are not text and would show as empty lines. */
