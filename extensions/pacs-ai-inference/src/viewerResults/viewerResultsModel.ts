@@ -118,6 +118,7 @@ export function mergeResultRuns(
     run =>
       run.studyInstanceUID === reported.studyInstanceUID &&
       run.modelName === reported.modelName &&
+      isSameModality(run.modality, reported.modality) &&
       !runs.some(listed => isSameResultRun(listed, run))
   );
   return extra.length
@@ -643,6 +644,31 @@ const RESULT_DICOM_MODALITIES: Record<string, string[]> = {
 /** DICOM modalities of a result modality ("angiogram" -> XA); null when unknown. */
 export function resultDicomModalities(modality: string | null | undefined): string[] | null {
   return RESULT_DICOM_MODALITIES[modality?.trim().toLowerCase() ?? ''] ?? null;
+}
+
+// What else study-service (modality.py) and api-pacs (study_service_modality.go) call them: one
+// name for CR and DX, and "unknown" for the modalities that have no name of their own.
+const STORED_DICOM_MODALITIES = new Map([
+  ['chest_xray', ['CR', 'DX']],
+  ['cr', ['CR', 'DX']],
+  ['dx', ['CR', 'DX']],
+  ['unknown', ['CT', 'MR', 'PT', 'NM', 'OT', 'SR']],
+]);
+
+/** False when two runs read different modalities, by a stored name or a DICOM one; true when one is not known. */
+export function isSameModality(
+  left: string | null | undefined,
+  right: string | null | undefined
+): boolean {
+  const [ofLeft, ofRight] = [left, right].map(value => {
+    const name = value?.trim() ?? '';
+    return (
+      STORED_DICOM_MODALITIES.get(name.toLowerCase()) ??
+      resultDicomModalities(name) ??
+      (name ? [name.toUpperCase()] : null)
+    );
+  });
+  return !ofLeft || !ofRight || ofLeft.some(modality => ofRight.includes(modality));
 }
 
 interface InputInstance {

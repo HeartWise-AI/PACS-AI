@@ -245,18 +245,27 @@ export const chatBoxStyles = `
   }
   .markdown-content table {
     border-collapse: collapse;
-    width: max-content;
-    min-width: 100%;
+    /* As wide as the answer: the columns share that room and long cells wrap. It scrolls
+       sideways only when the columns cannot be narrower (min-width of a cell). */
+    width: 100%;
   }
   .markdown-content th,
   .markdown-content td {
     border: 1px solid rgba(255, 255, 255, 0.2);
     padding: 0.25rem;
     text-align: left;
-    white-space: nowrap;
+    vertical-align: top;
+  }
+  .markdown-content td {
+    white-space: normal;
+    /* Words stay whole (a word cut without a hyphen reads badly); only a word longer than
+       its cell breaks. In the narrowest panel a table may scroll sideways a little. */
+    min-width: 6ch;
+    overflow-wrap: break-word;
   }
   .markdown-content th {
     background-color: rgba(0, 0, 0, 0.2);
+    white-space: normal;
   }
 
   /* Structured clinical summary & evidence cards */
@@ -693,6 +702,8 @@ export const chatBoxStyles = `
     grid-column: 2;
     font-size: 0.75rem;
     color: rgba(255, 255, 255, 0.65);
+    /* Scrolled into view when a change is refused: clear of the bar that sticks at the bottom. */
+    scroll-margin-bottom: 6rem;
   }
   .chat-report-length[data-full='true'] {
     color: #FBBF24;

@@ -106,6 +106,10 @@ describe('runs of a model', () => {
     // A run the backend lists is not repeated.
     expect(mergeResultRuns(reported, [unlisted])).toEqual([viewerRerun, autoRun]);
     expect(mergeResultRuns(alone, [])).toEqual([alone]);
+    // The same model on another modality has its own list.
+    expect(mergeResultRuns(alone, [{ ...unlisted, modality: 'MR' }])).toEqual([alone]);
+    const sameModality = { ...unlisted, modality: 'XA' };
+    expect(mergeResultRuns(alone, [sameModality])).toEqual([sameModality, alone]);
     expect(mergeResultRuns(null, [unlisted])).toEqual([]);
   });
 

@@ -555,11 +555,12 @@ describe('viewer results repository', () => {
       '1.2.3'
     )!;
 
-    const runs = await createViewerResultsRepository(http).loadModelRuns!(reported);
+    const { runs, isComplete } = await createViewerResultsRepository(http).loadModelRuns!(reported);
 
+    expect(isComplete).toBe(true);
     expect(http.get.mock.calls.map(([url]) => url)).toEqual([
       '/v1/inference/worklist/studies/1.2.3/runs?limit=100&offset=0',
-      '/v1/inference/worklist/studies/1.2.3/runs?limit=100&offset=100',
+      '/v1/inference/worklist/studies/1.2.3/runs?limit=100&offset=1',
     ]);
     expect(runs.map(run => [run.runId, run.executionId, run.trigger])).toEqual([
       ['run-2', 'execution-2', 'VIEWER_REQUEST'],
@@ -581,6 +582,106 @@ describe('viewer results repository', () => {
     await expect(createViewerResultsRepository(http).loadModelRuns!(reported)).rejects.toThrow(
       'The runs response is invalid.'
     );
+  });
+
+  describe('the runs of the history that are not those of the model for the exam', () => {
+    const loadRuns = async (pages: unknown[], overrides: Record<string, unknown> = {}) => {
+      const http = client();
+      for (const data of pages) {
+        http.get.mockResolvedValueOnce({ data: { success: true, data } });
+      }
+      const reported = mapViewerModelResult(
+        { modelName: 'PanEcho', modality: 'echocardiogram', reportAvailable: true, ...overrides },
+        '1.2.3'
+      )!;
+      const history = await createViewerResultsRepository(http).loadModelRuns!(reported);
+      const offsets = http.get.mock.calls.map(([url]) => Number(/offset=(\d+)/.exec(url)![1]));
+      return { ...history, ids: history.runs.map(item => item.executionId), offsets };
+    };
+    const historyRun = (
+      number: number,
+      run: Record<string, unknown> = {},
+      execution: Record<string, unknown> = {}
+    ) => ({
+      runId: `run-${number}`,
+      studyInstanceUID: '1.2.3',
+      executions: [
+        {
+          executionId: `execution-${number}`,
+          modelName: 'PanEcho',
+          status: 'completed',
+          ...execution,
+        },
+      ],
+      ...run,
+    });
+
+    test('a run of another exam is never one of this exam', async () => {
+      const { ids, isComplete } = await loadRuns([
+        {
+          runs: [
+            historyRun(1),
+            historyRun(2, { studyInstanceUID: '9.9.9' }),
+            historyRun(3, { studyInstanceUID: ' 1.2.3 ' }),
+            // An api-pacs that does not say it: asked for this exam.
+            historyRun(4, { studyInstanceUID: undefined }),
+          ],
+          hasMore: false,
+        },
+      ]);
+      expect(ids).toEqual(['execution-1', 'execution-3', 'execution-4']);
+      expect(isComplete).toBe(true);
+    });
+
+    test('a run that moved to the next page is there once, and short pages skip none', async () => {
+      const { ids, offsets, isComplete } = await loadRuns([
+        { runs: [historyRun(5), historyRun(4)], hasMore: true },
+        { runs: [historyRun(4), historyRun(3)], hasMore: true },
+        { runs: [historyRun(2)], hasMore: false },
+      ]);
+      expect(ids).toEqual(['execution-5', 'execution-4', 'execution-3', 'execution-2']);
+      expect(offsets).toEqual([0, 2, 4]);
+      expect(isComplete).toBe(true);
+    });
+
+    test('an empty page ends the reading', async () => {
+      const { ids, offsets, isComplete } = await loadRuns([
+        { runs: [historyRun(1)], hasMore: true },
+        { runs: [], hasMore: true },
+        { runs: [historyRun(9)], hasMore: false },
+      ]);
+      expect([ids, offsets]).toEqual([['execution-1'], [0, 1]]);
+      // The backend still says that there are more.
+      expect(isComplete).toBe(false);
+    });
+
+    test('a history longer than what is read is not complete', async () => {
+      const pages = Array.from({ length: 21 }, (_, page) => ({
+        runs: [historyRun(page)],
+        hasMore: true,
+      }));
+      const { offsets, isComplete } = await loadRuns(pages);
+      expect(offsets).toHaveLength(20);
+      expect(isComplete).toBe(false);
+    });
+
+    // As stored by study-service, or the DICOM modality of the request.
+    test.each([
+      ['echocardiogram', ['echocardiogram', 'US', 'us', null], ['MR', 'angiogram', 'unknown']],
+      ['angiogram', ['XA', 'Angiogram'], ['US', 'CT']],
+      ['chest_xray', ['chest_xray', 'CR', 'DX'], ['CT', 'unknown']],
+      ['CT', ['ct', 'unknown'], ['MR', 'XA']],
+      // study-service has one name for CT, MR, PT...
+      ['unknown', ['unknown', 'CT', 'MR'], ['XA', 'US']],
+      ['device-x', ['Device-X'], ['US']],
+      [null, ['US', 'XA', null], []],
+    ])('a model run on %s', async (modality, same, others) => {
+      const runs = [...same, ...others].map((value, index) =>
+        historyRun(index, {}, { modality: value })
+      );
+      const { ids } = await loadRuns([{ runs, hasMore: false }], { modality });
+      expect(ids).toEqual(same.map((_, index) => `execution-${index}`));
+    });
   });
 
   test('reports run status request failures with their status', async () => {

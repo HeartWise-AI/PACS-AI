@@ -1,0 +1,398 @@
+[
+  {
+    "file": "olderResults",
+    "index": 0,
+    "grade": "normal",
+    "called": false,
+    "en": [
+      ["AS grade (released grade cuts)", "None"],
+      ["P(severe AS)", "0 %"],
+      ["P(any AS)", "21 %"],
+      ["P(moderate or severe AS), released classifier", "<1 % (Not flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s ± 1.14"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Aucune"],
+      ["P(SA sévère)", "0 %"],
+      ["P(toute SA)", "21 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "<1 % (Non signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s ± 1,14"]
+    ]
+  },
+  {
+    "file": "olderResults",
+    "index": 90,
+    "grade": "moderate",
+    "called": true,
+    "en": [
+      ["AS grade (released grade cuts)", "Moderate"],
+      ["P(severe AS)", "0 %"],
+      ["P(any AS)", "100 %"],
+      ["P(moderate or severe AS), released classifier", "90 % (Flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s ± 1.14"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Modérée"],
+      ["P(SA sévère)", "0 %"],
+      ["P(toute SA)", "100 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "90 % (Signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s ± 1,14"]
+    ]
+  },
+  {
+    "file": "engineResults12",
+    "index": 430,
+    "grade": "normal",
+    "called": false,
+    "en": [
+      ["AS grade (released grade cuts)", "None"],
+      ["P(severe AS)", "0 %"],
+      ["P(any AS)", "21 %"],
+      ["P(moderate or severe AS), released classifier", "<1 % (Not flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Aucune"],
+      ["P(SA sévère)", "0 %"],
+      ["P(toute SA)", "21 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "<1 % (Non signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s"]
+    ]
+  },
+  {
+    "file": "engineResults12",
+    "index": 464,
+    "grade": "normal",
+    "called": false,
+    "en": [
+      ["AS grade (released grade cuts)", "None"],
+      ["P(severe AS)", "0 %"],
+      ["P(any AS)", "21 %"],
+      ["P(moderate or severe AS), released classifier", "<1 % (Not flagged, threshold 2 %)"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Aucune"],
+      ["P(SA sévère)", "0 %"],
+      ["P(toute SA)", "21 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "<1 % (Non signalé, seuil 2 %)"]
+    ]
+  },
+  {
+    "file": "engineResults12",
+    "index": 474,
+    "grade": "normal",
+    "called": true,
+    "en": [
+      ["AS grade (released grade cuts)", "None"],
+      ["P(severe AS)", "0 %"],
+      ["P(any AS)", "21 %"],
+      ["P(moderate or severe AS), released classifier", "90 % (Flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Aucune"],
+      ["P(SA sévère)", "0 %"],
+      ["P(toute SA)", "21 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "90 % (Signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s"]
+    ]
+  },
+  {
+    "file": "engineResults12",
+    "index": 485,
+    "grade": "mild",
+    "called": false,
+    "en": [
+      ["AS grade (released grade cuts)", "Mild"],
+      ["P(severe AS)", "0 %"],
+      ["P(any AS)", "63 %"],
+      ["P(moderate or severe AS), released classifier", "<1 % (Not flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Légère"],
+      ["P(SA sévère)", "0 %"],
+      ["P(toute SA)", "63 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "<1 % (Non signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s"]
+    ]
+  },
+  {
+    "file": "engineResults12",
+    "index": 487,
+    "grade": "mild",
+    "called": true,
+    "en": [
+      ["AS grade (released grade cuts)", "Mild"],
+      ["P(severe AS)", "0 %"],
+      ["P(any AS)", "63 %"],
+      ["P(moderate or severe AS), released classifier", "90 % (Flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Légère"],
+      ["P(SA sévère)", "0 %"],
+      ["P(toute SA)", "63 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "90 % (Signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s"]
+    ]
+  },
+  {
+    "file": "engineResults12",
+    "index": 498,
+    "grade": "moderate",
+    "called": false,
+    "en": [
+      ["AS grade (released grade cuts)", "Moderate"],
+      ["P(severe AS)", "0 %"],
+      ["P(any AS)", "100 %"],
+      ["P(moderate or severe AS), released classifier", "<1 % (Not flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Modérée"],
+      ["P(SA sévère)", "0 %"],
+      ["P(toute SA)", "100 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "<1 % (Non signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s"]
+    ]
+  },
+  {
+    "file": "engineResults12",
+    "index": 500,
+    "grade": "moderate",
+    "called": true,
+    "en": [
+      ["AS grade (released grade cuts)", "Moderate"],
+      ["P(severe AS)", "0 %"],
+      ["P(any AS)", "100 %"],
+      ["P(moderate or severe AS), released classifier", "90 % (Flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Modérée"],
+      ["P(SA sévère)", "0 %"],
+      ["P(toute SA)", "100 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "90 % (Signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s"]
+    ]
+  },
+  {
+    "file": "engineResults12",
+    "index": 511,
+    "grade": "severe",
+    "called": false,
+    "en": [
+      ["AS grade (released grade cuts)", "Severe"],
+      ["P(severe AS)", "75 %"],
+      ["P(any AS)", "100 %"],
+      ["P(moderate or severe AS), released classifier", "<1 % (Not flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Sévère"],
+      ["P(SA sévère)", "75 %"],
+      ["P(toute SA)", "100 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "<1 % (Non signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s"]
+    ]
+  },
+  {
+    "file": "engineResults12",
+    "index": 513,
+    "grade": "severe",
+    "called": true,
+    "en": [
+      ["AS grade (released grade cuts)", "Severe"],
+      ["P(severe AS)", "75 %"],
+      ["P(any AS)", "100 %"],
+      ["P(moderate or severe AS), released classifier", "90 % (Flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Sévère"],
+      ["P(SA sévère)", "75 %"],
+      ["P(toute SA)", "100 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "90 % (Signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s"]
+    ]
+  },
+  {
+    "file": "engineResults13",
+    "index": 570,
+    "grade": "normal",
+    "called": false,
+    "en": [
+      ["AS grade (released grade cuts)", "None"],
+      ["P(severe AS)", "0 %"],
+      ["P(any AS)", "21 %"],
+      ["P(moderate or severe AS), released classifier", "<1 % (Not flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Aucune"],
+      ["P(SA sévère)", "0 %"],
+      ["P(toute SA)", "21 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "<1 % (Non signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s"]
+    ]
+  },
+  {
+    "file": "engineResults13",
+    "index": 602,
+    "grade": "normal",
+    "called": false,
+    "en": [
+      ["AS grade (released grade cuts)", "None"],
+      ["P(severe AS)", "0 %"],
+      ["P(any AS)", "21 %"],
+      ["P(moderate or severe AS), released classifier", "<1 % (Not flagged, threshold 2 %)"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Aucune"],
+      ["P(SA sévère)", "0 %"],
+      ["P(toute SA)", "21 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "<1 % (Non signalé, seuil 2 %)"]
+    ]
+  },
+  {
+    "file": "engineResults13",
+    "index": 614,
+    "grade": "normal",
+    "called": true,
+    "en": [
+      ["AS grade (released grade cuts)", "None"],
+      ["P(severe AS)", "0 %"],
+      ["P(any AS)", "21 %"],
+      ["P(moderate or severe AS), released classifier", "90 % (Flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Aucune"],
+      ["P(SA sévère)", "0 %"],
+      ["P(toute SA)", "21 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "90 % (Signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s"]
+    ]
+  },
+  {
+    "file": "engineResults13",
+    "index": 625,
+    "grade": "mild",
+    "called": false,
+    "en": [
+      ["AS grade (released grade cuts)", "Mild"],
+      ["P(severe AS)", "0 %"],
+      ["P(any AS)", "63 %"],
+      ["P(moderate or severe AS), released classifier", "<1 % (Not flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Légère"],
+      ["P(SA sévère)", "0 %"],
+      ["P(toute SA)", "63 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "<1 % (Non signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s"]
+    ]
+  },
+  {
+    "file": "engineResults13",
+    "index": 627,
+    "grade": "mild",
+    "called": true,
+    "en": [
+      ["AS grade (released grade cuts)", "Mild"],
+      ["P(severe AS)", "0 %"],
+      ["P(any AS)", "63 %"],
+      ["P(moderate or severe AS), released classifier", "90 % (Flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Légère"],
+      ["P(SA sévère)", "0 %"],
+      ["P(toute SA)", "63 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "90 % (Signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s"]
+    ]
+  },
+  {
+    "file": "engineResults13",
+    "index": 638,
+    "grade": "moderate",
+    "called": false,
+    "en": [
+      ["AS grade (released grade cuts)", "Moderate"],
+      ["P(severe AS)", "0 %"],
+      ["P(any AS)", "100 %"],
+      ["P(moderate or severe AS), released classifier", "<1 % (Not flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Modérée"],
+      ["P(SA sévère)", "0 %"],
+      ["P(toute SA)", "100 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "<1 % (Non signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s"]
+    ]
+  },
+  {
+    "file": "engineResults13",
+    "index": 640,
+    "grade": "moderate",
+    "called": true,
+    "en": [
+      ["AS grade (released grade cuts)", "Moderate"],
+      ["P(severe AS)", "0 %"],
+      ["P(any AS)", "100 %"],
+      ["P(moderate or severe AS), released classifier", "90 % (Flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Modérée"],
+      ["P(SA sévère)", "0 %"],
+      ["P(toute SA)", "100 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "90 % (Signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s"]
+    ]
+  },
+  {
+    "file": "engineResults13",
+    "index": 651,
+    "grade": "severe",
+    "called": false,
+    "en": [
+      ["AS grade (released grade cuts)", "Severe"],
+      ["P(severe AS)", "75 %"],
+      ["P(any AS)", "100 %"],
+      ["P(moderate or severe AS), released classifier", "<1 % (Not flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Sévère"],
+      ["P(SA sévère)", "75 %"],
+      ["P(toute SA)", "100 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "<1 % (Non signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s"]
+    ]
+  },
+  {
+    "file": "engineResults13",
+    "index": 653,
+    "grade": "severe",
+    "called": true,
+    "en": [
+      ["AS grade (released grade cuts)", "Severe"],
+      ["P(severe AS)", "75 %"],
+      ["P(any AS)", "100 %"],
+      ["P(moderate or severe AS), released classifier", "90 % (Flagged, threshold 2 %)"],
+      ["AV peak velocity (AI estimate)", "1.3 m/s"]
+    ],
+    "fr": [
+      ["Grade de sténose aortique (seuils publiés)", "Sévère"],
+      ["P(SA sévère)", "75 %"],
+      ["P(toute SA)", "100 %"],
+      ["P(SA modérée ou sévère), classificateur publié", "90 % (Signalé, seuil 2 %)"],
+      ["Vitesse de pointe aortique (estimation IA)", "1,3 m/s"]
+    ]
+  }
+]

@@ -648,6 +648,9 @@ const TEXT_COPIES: [string, string[], number | null][] = [
   ['ejection_fraction', ['value'], 0],
 ];
 const ABSENT = Symbol('absent');
+/** What a copy of an output can say that is not a normal exam. */
+const isAbnormalClaim = (claim: unknown): boolean =>
+  claim === true || claim === 'moderate' || claim === 'severe';
 
 function at(value: unknown, path: string[]): unknown {
   let found = value;
@@ -678,11 +681,17 @@ function readEchoAlign(result: Rec, reader: Reader): Rec {
       )
     );
   }
-  const isRead = (key: string) => isWhole || heads.has(key);
+  // An earlier result can lack an output, but not one that its summary or its text calls abnormal.
+  const isRead = (key: string, claim: unknown) =>
+    isWhole || heads.has(key) || isAbnormalClaim(claim);
   if (isWhole ? 'summary' in predictions : isRecord(predictions.summary)) {
-    for (const [path, key, field] of SUMMARY_COPIES.filter(copy => isRead(copy[1]))) {
+    for (const [path, key, field] of SUMMARY_COPIES) {
       const claim = at(predictions.summary, path);
-      if (claim !== ABSENT && (!heads.get(key) || !isSame(claim, at(heads.get(key), field)))) {
+      if (
+        isRead(key, claim) &&
+        claim !== ABSENT &&
+        (!heads.get(key) || !isSame(claim, at(heads.get(key), field)))
+      ) {
         wrong.push(key);
       }
     }
@@ -692,7 +701,8 @@ function readEchoAlign(result: Rec, reader: Reader): Rec {
     TEXT_COPIES.forEach(([key, field, digits], index) => {
       const value = at(heads.get(key), field);
       const said = isNumber(value) && digits !== null ? toFixedPy(value, digits) : value;
-      if (isRead(key) && (!text || !heads.get(key) || text[index + 1] !== said)) {
+      const claim = text?.[index + 1];
+      if (isRead(key, claim) && (!text || !heads.get(key) || claim !== said)) {
         wrong.push(key);
       }
     });

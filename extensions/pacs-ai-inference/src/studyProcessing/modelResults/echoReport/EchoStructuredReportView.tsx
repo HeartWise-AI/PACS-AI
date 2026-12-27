@@ -142,6 +142,7 @@ function AsScreeningBlock({ screening, model }: { screening: AsScreening; model:
   const { t } = useTranslation('StudyList');
   const lang = useLang();
   const pct = (value: number | null | undefined) => formatPercent(value) ?? '—';
+  // The rows, their order and their words are those of _as_block in html_parser.py of the models.
   const vmax =
     screening.vmax === null
       ? '—'
@@ -150,6 +151,17 @@ function AsScreeningBlock({ screening, model }: { screening: AsScreening; model:
         }`;
   const isEchoAlign = model === MODEL_ECHOALIGN;
   const calibrated = screening.calibratedLabel;
+  // What is said of the released classifier: its call (not in every earlier result) and its threshold.
+  const classifier = [
+    screening.moderateOrSevereCalled === undefined
+      ? null
+      : screening.moderateOrSevereCalled
+        ? t('EchoReportCalled', { defaultValue: 'Flagged' })
+        : t('EchoReportNotCalled', { defaultValue: 'Not flagged' }),
+    typeof screening.threshold === 'number'
+      ? `${ECHO_REPORT_CONFIG.strings.threshold[lang]} ${formatPercent(screening.threshold)}`
+      : null,
+  ].filter(Boolean);
   return (
     <div
       className="my-2 rounded-lg border border-orange-400/40 bg-orange-500/[0.06] px-3 py-2"
@@ -180,6 +192,20 @@ function AsScreeningBlock({ screening, model }: { screening: AsScreening; model:
         </p>
       )}
       <dl className="grid grid-cols-1 gap-1 text-sm sm:grid-cols-3">
+        {isEchoAlign && screening.grade && (
+          <div
+            className={screening.flagged ? 'bg-orange-500/15 rounded px-1' : ''}
+            data-testid="echo-report-as-ai-grade"
+            data-flagged={screening.flagged ? 'true' : 'false'}
+          >
+            <dt className="text-xs text-[#c5cbc5]">
+              {t('EchoReportAsGrade', { defaultValue: 'AS grade (released grade cuts)' })}
+            </dt>
+            <dd className={`font-bold ${screening.flagged ? 'text-orange-200' : 'text-white'}`}>
+              {aiRowText({ key: 'aortic_stenosis_grade', display: screening.grade }, lang)}
+            </dd>
+          </div>
+        )}
         <div data-testid="echo-report-as-severe">
           <dt className="text-xs text-[#c5cbc5]">
             {t('PanEchoAsSevere', { defaultValue: 'P(severe AS)' })}
@@ -195,49 +221,7 @@ function AsScreeningBlock({ screening, model }: { screening: AsScreening; model:
           </dt>
           <dd className="font-bold tabular-nums text-white">{pct(screening.pAny)}</dd>
         </div>
-        <div data-testid="echo-report-as-vmax">
-          <dt className="text-xs text-[#c5cbc5]">
-            {screening.vmaxUncorrected === null
-              ? t('PanEchoAvVmaxEstimate', { defaultValue: 'AV peak velocity (AI estimate)' })
-              : t('PanEchoAvVmaxCalibrated', {
-                  defaultValue: 'AV peak velocity (AI estimate, MHI-calibrated)',
-                })}
-          </dt>
-          <dd className="font-bold tabular-nums text-white">{vmax}</dd>
-          {screening.vmaxDetail && (
-            <dd
-              className="text-xs text-[#c5cbc5]"
-              data-testid="echo-report-as-vmax-detail"
-            >
-              {screening.vmaxDetail[lang]}
-            </dd>
-          )}
-          {screening.vmaxUncorrected !== null && (
-            <dd
-              className="text-xs text-[#c5cbc5]"
-              data-testid="echo-report-as-vmax-uncorrected"
-            >
-              {t('PanEchoAvVmaxUncorrected', {
-                defaultValue: 'uncorrected model output {{value}} m/s',
-                value: formatNumber(screening.vmaxUncorrected, 1, lang),
-              })}
-            </dd>
-          )}
-        </div>
-        {isEchoAlign && screening.flagged && screening.grade && (
-          <div
-            className="bg-orange-500/15 rounded px-1"
-            data-testid="echo-report-as-flagged-grade"
-          >
-            <dt className="text-xs text-[#c5cbc5]">
-              {t('EchoReportAsGrade', { defaultValue: 'AS grade (AI estimate)' })}
-            </dt>
-            <dd className="font-bold text-orange-200">
-              {aiRowText({ key: 'aortic_stenosis_grade', display: screening.grade }, lang)}
-            </dd>
-          </div>
-        )}
-        {isEchoAlign && screening.pModerateOrSevere !== undefined && (
+        {isEchoAlign && typeof screening.pModerateOrSevere === 'number' && (
           <div data-testid="echo-report-as-moderate-or-severe">
             <dt className="text-xs text-[#c5cbc5]">
               {t('EchoReportAsModerateOrSevere', {
@@ -246,10 +230,39 @@ function AsScreeningBlock({ screening, model }: { screening: AsScreening; model:
             </dt>
             <dd className="font-bold tabular-nums text-white">
               {pct(screening.pModerateOrSevere)}
-              {screening.threshold !== null && screening.threshold !== undefined
-                ? ` (${ECHO_REPORT_CONFIG.strings.threshold[lang]} ${formatPercent(screening.threshold)})`
-                : ''}
+              {classifier.length ? ` (${classifier.join(', ')})` : ''}
             </dd>
+          </div>
+        )}
+        {(screening.vmax !== null || screening.vmaxUncorrected !== null) && (
+          <div data-testid="echo-report-as-vmax">
+            <dt className="text-xs text-[#c5cbc5]">
+              {screening.vmaxUncorrected === null
+                ? t('PanEchoAvVmaxEstimate', { defaultValue: 'AV peak velocity (AI estimate)' })
+                : t('PanEchoAvVmaxCalibrated', {
+                    defaultValue: 'AV peak velocity (AI estimate, MHI-calibrated)',
+                  })}
+            </dt>
+            <dd className="font-bold tabular-nums text-white">{vmax}</dd>
+            {screening.vmaxDetail && (
+              <dd
+                className="text-xs text-[#c5cbc5]"
+                data-testid="echo-report-as-vmax-detail"
+              >
+                {screening.vmaxDetail[lang]}
+              </dd>
+            )}
+            {screening.vmaxUncorrected !== null && (
+              <dd
+                className="text-xs text-[#c5cbc5]"
+                data-testid="echo-report-as-vmax-uncorrected"
+              >
+                {t('PanEchoAvVmaxUncorrected', {
+                  defaultValue: 'uncorrected model output {{value}} m/s',
+                  value: formatNumber(screening.vmaxUncorrected, 1, lang),
+                })}
+              </dd>
+            )}
           </div>
         )}
       </dl>

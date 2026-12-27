@@ -661,7 +661,8 @@ describe('ViewerModelResultDrawer', () => {
       ['available', 'Show older runs', true],
       ['loading', 'Loading older runs…', false],
       ['error', 'The older runs could not be loaded.Show older runs', true],
-      ['none', 'No other run was found.', false],
+      ['partial', 'More runs exist: not all of them are shown.', false],
+      ['none', null, false],
       ['loaded', null, false],
     ] as const)('older runs that are not listed (%s)', async (status, shown, hasButton) => {
       const onLoad = jest.fn();
