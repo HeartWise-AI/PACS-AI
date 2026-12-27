@@ -12,6 +12,7 @@ import {
   remarkRunSources,
   safeLink,
 } from '../utils/citations';
+import { mergeSources } from '../utils/listedSources';
 import { parseStructuredAnswer } from '../utils/structuredAnswer';
 import { splitClinicalCards, withoutCardBlocks } from '../utils/clinicalCards';
 import { isInterrupted, readQuestionCard, type QuestionAnswer } from '../utils/questionCard';
@@ -187,28 +188,31 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   const isUser = message.sender === 'user';
   const isAssistant = message.sender === 'assistant';
   const citations = (isAssistant && message.citations) || NO_CITATIONS;
-  const markdown = useMarkdownRendering(citations, message.text || '');
   // A stopped answer is only said to be stopped, whatever was written of it.
   const isAnswer = isAssistant && !message.isThinking && !message.stopped;
-  const clinical = useMemo(
-    () => (isAnswer ? splitClinicalCards(message.text) : null),
-    [isAnswer, message.text]
+  const hasReferences = isAnswer && citations.length > 0;
+  const otherSources = t('CitationOtherSources', { defaultValue: 'not in the references below' });
+  // One list of sources: the references take the place of the one written in the answer.
+  const merged = useMemo(
+    () => (hasReferences ? mergeSources(message.text || '', citations, otherSources) : null),
+    [hasReferences, message.text, citations, otherSources]
   );
+  const text = merged ? merged.text : message.text || '';
+  const markdown = useMarkdownRendering(citations, text);
+  const clinical = useMemo(() => (isAnswer ? splitClinicalCards(text) : null), [isAnswer, text]);
   const structured = useMemo(
-    () =>
-      isAnswer && !clinical ? parseStructuredAnswer(withoutCardBlocks(message.text || '')) : null,
-    [isAnswer, message.text, clinical]
+    () => (isAnswer && !clinical ? parseStructuredAnswer(withoutCardBlocks(text)) : null),
+    [isAnswer, text, clinical]
   );
   const question = useMemo(
     () => (isAnswer ? readQuestionCard(message.text) : null),
     [isAnswer, message.text]
   );
   const wide = !!(structured || clinical || question);
-  const hasReferences = isAnswer && citations.length > 0;
   // A table needs the room: a line of a Markdown table made of bars and dashes only.
   const hasTable =
     isAnswer &&
-    (message.text || '').split('\n').some(line => {
+    text.split('\n').some(line => {
       const row = line.trim();
       return row.startsWith('|') && row.includes('-') && [...row].every(c => '|-: \t'.includes(c));
     });
@@ -240,7 +244,6 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                     <RecommendationCard
                       key={`card-${idx}`}
                       card={part.card}
-                      citations={citations}
                       markdownComponents={markdown.components}
                       remarkPlugins={markdown.remarkPlugins}
                     />
@@ -248,7 +251,6 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                     <DictationCard
                       key={`card-${idx}`}
                       card={part.card}
-                      citations={citations}
                       markdownComponents={markdown.components}
                       remarkPlugins={markdown.remarkPlugins}
                     />
@@ -293,7 +295,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                 ? t('AnswerStopped')
                 : isAssistant && message.status === 'error' && !message.text
                   ? t('ChatErrorService')
-                  : withoutCardBlocks(message.text || '').trim()}
+                  : withoutCardBlocks(text).trim()}
             </ReactMarkdown>
           )}
         </div>
@@ -306,7 +308,13 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             />
           </div>
         )}
-        {hasReferences && <ReferenceList citations={citations} />}
+        {hasReferences && (
+          <ReferenceList
+            citations={citations}
+            merged={merged}
+            markdown={markdown}
+          />
+        )}
         {isAssistant && !message.isThinking && message.activity && (
           <ActivitySummary activity={message.activity} />
         )}

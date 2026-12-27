@@ -243,6 +243,12 @@ describe('the card of a paper', () => {
     ]);
   });
 
+  it.each(['read', 'listed'])('carries "%s" as an attribute only', verification => {
+    expect(card({ verification }).dataset.verification).toBe(verification);
+    expect(entries()[0].dataset.verification).toBe(verification);
+    expect(all('chat-citation-check')).toHaveLength(0);
+  });
+
   it('links nothing unsafe', () => {
     card({ pmid: '1;2', doi: 'x', url: 'https://user:secret@example.org/' });
     expect(document.querySelectorAll('a')).toHaveLength(0);
@@ -353,6 +359,14 @@ describe('the list of references', () => {
     expect(mark.textContent).toBe('⚠ Source à vérifier');
     expect(mark.title).toContain('récupérée : vérifiez-la');
   });
+});
+
+it('says in French that a line of the answer is not in the references', () => {
+  setTestLocale('fr');
+  show('**Résumé**\nTexte [2].\n\n**Sources**\n2. Berg AB\n3. Une page', [PAPER]);
+  expect(all('chat-sources-card')[0].textContent).toBe(
+    'Sourceshors des références ci-dessous3. Une page'
+  );
 });
 
 describe('the place of the reader', () => {

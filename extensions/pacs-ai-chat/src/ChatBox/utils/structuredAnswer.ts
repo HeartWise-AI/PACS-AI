@@ -35,9 +35,9 @@ const CAVEAT_TITLE = new RegExp(
   `^(what cannot be decided|ce que ces données ne permettent pas|ce que ces donnees ne permettent pas|warnings?${WORD_END}|avertissements?${WORD_END}|limitations?${WORD_END}|limites?${WORD_END}|discordant)`,
   'iu'
 );
-const SOURCES_TITLE = new RegExp(`^sources${WORD_END}`, 'iu');
+export const SOURCES_TITLE = new RegExp(`^sources${WORD_END}`, 'iu');
 // A reference-style link definition line: "[label]: destination".
-const LINK_DEFINITION = /^ {0,3}\[[^\]\n]+\]:[ \t]*\S.*$/gm;
+export const LINK_DEFINITION = /^ {0,3}\[[^\]\n]+\]:[ \t]*\S.*$/gm;
 const TRAILING_CITATIONS = /(?:\s*\[(\d+)\])+\s*$/;
 const SINGLE_CITATION = /\[(\d+)\]/g;
 const PROVENANCE_SUFFIX = /\s*\((AI estimates?|estimations? de l['’]IA)\)\s*$/i;
@@ -89,7 +89,9 @@ function parseHeading(rawHeading: string): {
   }
 
   const dashIndex = working.indexOf(' — ');
-  const rawTitle = (dashIndex >= 0 ? working.slice(0, dashIndex) : working).replace(/:$/, '').trim();
+  const rawTitle = (dashIndex >= 0 ? working.slice(0, dashIndex) : working)
+    .replace(/:$/, '')
+    .trim();
   const rest = dashIndex >= 0 ? working.slice(dashIndex + 3).trim() : '';
 
   if (SUMMARY_TITLE.test(rawTitle)) {

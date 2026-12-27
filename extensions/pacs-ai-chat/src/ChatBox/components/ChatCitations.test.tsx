@@ -429,7 +429,7 @@ describe('the address of a source', () => {
 
   it.each(UNSAFE)('is plain text in every place when it is %j', url => {
     const { container } = renderMessage(cardOf, toCitations([web(url)]));
-    const sources = container.querySelector('[data-cy="chat-clinical-sources"]');
+    const sources = container.querySelector('[data-cy="chat-references"]');
     expect(sources?.textContent).toContain('Invented guide');
     fireEvent.click(chips(container)[0]);
     expect(document.querySelectorAll('a')).toHaveLength(0);
@@ -443,9 +443,9 @@ describe('the address of a source', () => {
 
   it('is a link on the web and in the viewer', () => {
     const { container } = renderMessage(cardOf, toCitations([web('https://example.org/g')]));
-    expect(
-      container.querySelector('[data-cy="chat-clinical-sources"] a')?.getAttribute('href')
-    ).toBe('https://example.org/g');
+    expect(container.querySelector('[data-cy="chat-references"] a')?.getAttribute('href')).toBe(
+      'https://example.org/g'
+    );
     const { container: text } = renderMessage('[a](http://example.org/g) [b](/viewer?x=1)');
     expect([...text.querySelectorAll('a')].map(link => link.getAttribute('href'))).toEqual([
       'http://example.org/g',

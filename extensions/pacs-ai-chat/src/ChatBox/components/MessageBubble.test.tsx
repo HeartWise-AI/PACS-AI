@@ -137,115 +137,139 @@ describe('MessageBubble Markdown rendering', () => {
     expect(sectionCards[1].querySelector('.chat-section-title')?.textContent).toBe('DeepCORO-CTO');
 
     expect(container.querySelector('[data-cy="chat-caveats-card"]')).not.toBeNull();
-    expect(container.querySelector('[data-cy="chat-sources-card"]')).not.toBeNull();
+    // Its sources are in the references under it.
+    expect(container.querySelector('[data-cy="chat-sources-card"]')).toBeNull();
+    expect(container.querySelectorAll('[data-cy="chat-reference"]')).toHaveLength(5);
     expect(container.querySelector('.chat-answer-footer')?.textContent).toContain(
       'These are published options, not a recommendation.'
     );
   });
 
-  it('numbers each source of the Sources card as the text cites it, not by list position', () => {
-    // An ordered list numbers from its first item: "5., 6., 10." showed as 5, 6, 7.
-    const answer = [
-      '**Synthesis — 2 vessels with significant disease (AI estimates) [1]**\n- Guidelines weigh PCI and CABG [5][10].',
+  describe('has one list of its sources', () => {
+    const paper = (index: number, title: string, path: string) => ({
+      index,
+      kind: 'web_source' as const,
+      title,
+      url: `https://example.org/${path}`,
+    });
+    const REVIEW = paper(5, 'Myocardial revascularization guideline', 'multivessel');
+    const CTO = paper(10, 'CTO PCI consensus', 'cto');
+    const text = (root: Element | null, name: string) =>
+      Array.from(root?.querySelectorAll(`[data-cy="${name}"]`) ?? []).map(el => el.textContent);
+    const answer = (...sources: string[]) =>
+      ['**Summary**\n- Guidelines weigh PCI and CABG [5][10].', sources.join('\n')].join('\n\n');
+    const LINE_5 = '5. [Myocardial revascularization guideline](https://example.org/multivessel)';
+    const LINE_10 = '10. [CTO PCI consensus](https://example.org/cto)';
+
+    it('replaces a Sources card that lists the citations', () => {
+      const { container } = renderAssistantMessage(answer('**Sources**', LINE_5, LINE_10), [
+        REVIEW,
+        CTO,
+      ]);
+      expect(container.querySelector('[data-cy="chat-sources-card"]')).toBeNull();
+      expect(text(container, 'chat-reference')).toHaveLength(2);
+      expect(text(container, 'chat-reference-note')).toEqual([]);
+      expect(container.querySelectorAll('a')).toHaveLength(2);
+    });
+
+    it('moves what only the card said to the reference, and its remark under the list', () => {
+      const { container } = renderAssistantMessage(
+        answer('**Sources**', `${LINE_5} — Eur Heart J, 2024`, LINE_10, 'Retrieved today.'),
+        [REVIEW, { ...CTO, publisher: 'Invented Heart Journal', year: 2023 }]
+      );
+      expect(container.querySelector('[data-cy="chat-sources-card"]')).toBeNull();
+      expect(text(container, 'chat-reference-note').map(note => note?.trim())).toEqual([
+        'Eur Heart J, 2024',
+      ]);
+      expect(
+        container.querySelector('[data-cy="chat-reference"][value="5"]')?.textContent
+      ).toContain('Eur Heart J, 2024');
+      expect(text(container, 'chat-references-remark')[0]).toContain('Retrieved today.');
+    });
+
+    it('does not repeat the journal and the year the reference has', () => {
+      const { container } = renderAssistantMessage(
+        answer('**Sources**', `${LINE_10} — Invented Heart Journal, 2023`),
+        [{ ...CTO, publisher: 'Invented heart journal', year: 2023 }]
+      );
+      expect(text(container, 'chat-reference-note')).toEqual([]);
+    });
+
+    it('keeps another address or title of the card with the reference', () => {
+      const { container } = renderAssistantMessage(
+        answer('**Sources**', '5. [Another title](https://example.org/other_(2))'),
+        [REVIEW]
+      );
+      const note = container.querySelector('[data-cy="chat-reference-note"] a');
+      expect(note?.textContent).toBe('Another title');
+      expect(note?.getAttribute('href')).toBe('https://example.org/other_(2)');
+    });
+
+    it('keeps a card for what is no citation, and says so', () => {
+      const { container } = renderAssistantMessage(
+        answer('**Sources**', LINE_5, '6. [Uncited page](https://example.org/uncited)', LINE_10),
+        [REVIEW, CTO]
+      );
+      const card = container.querySelector('[data-cy="chat-sources-card"]');
+      expect(card?.querySelector('.chat-section-subtitle')?.textContent).toBe(
+        'not in the references below'
+      );
+      expect(text(card, 'chat-source-line')).toEqual(['6.Uncited page']);
+      expect(text(container, 'chat-reference')).toHaveLength(2);
+    });
+
+    it('keeps the card of an answer without citations as it is', () => {
+      const { container } = renderAssistantMessage(answer('**Sources**', LINE_5));
+      expect(container.querySelector('[data-cy="chat-sources-card"]')?.textContent).toBe(
+        'Sources5. Myocardial revascularization guideline'
+      );
+      expect(container.querySelector('.chat-section-subtitle')).toBeNull();
+    });
+
+    it.each([
+      ['a title and an empty line', `Text [5].\n\n## Sources\n\n${LINE_5}\n\n${LINE_10}\n\nEnd.`],
       [
-        '**Sources**',
-        '5. [Myocardial revascularization guideline](https://example.org/multivessel) — Eur Heart J, 2024',
-        '6. [Uncited page](https://example.org/uncited)',
-        '10. [CTO PCI consensus](https://example.org/cto)',
-        'Retrieved for this answer only.',
-      ].join('\n'),
-    ].join('\n\n');
+        'numbers in brackets',
+        'Text [5].\n\n**Sources**\n[5] Myocardial revascularization guideline\n\nEnd.',
+      ],
+    ])('does the same in an answer without cards: %s', (_, markdown) => {
+      const { container } = renderAssistantMessage(markdown, [REVIEW, CTO]);
+      expect(container.textContent).not.toContain('Sources');
+      expect(container.textContent).toContain('End.');
+      // Once in the list, and as the name in the mark.
+      expect(container.textContent?.split(REVIEW.title)).toHaveLength(3);
+      expect(text(container, 'chat-reference')).toHaveLength(2);
+    });
 
-    const { container } = renderAssistantMessage(answer, [
-      { index: 1, kind: 'model_result', modelName: 'DeepCORO-JEPA' },
-      {
-        index: 5,
-        kind: 'web_source',
-        title: 'Myocardial revascularization guideline',
-        url: 'https://example.org/multivessel',
-      },
-      { index: 10, kind: 'web_source', title: 'CTO PCI consensus', url: 'https://example.org/cto' },
-    ]);
+    it('reads a link over two lines and a reference link', () => {
+      const { container } = renderAssistantMessage(
+        answer(
+          '**Sources**',
+          '5. [Myocardial revascularization guideline](',
+          '  https://example.org/multivessel)',
+          '10. [CTO PCI consensus][c] — see [more][m]',
+          '',
+          '[c]: https://example.org/cto',
+          '[m]: https://example.org/more'
+        ),
+        [REVIEW, CTO]
+      );
+      expect(container.querySelector('[data-cy="chat-sources-card"]')).toBeNull();
+      expect(text(container, 'chat-reference-note').map(note => note?.trim())).toEqual([
+        'see more',
+      ]);
+      expect(
+        container.querySelector('[data-cy="chat-reference-note"] a')?.getAttribute('href')
+      ).toBe('https://example.org/more');
+    });
 
-    const sources = container.querySelector('[data-cy="chat-sources-card"]');
-    expect(sources?.querySelector('ol')).toBeNull();
-    const lines = Array.from(sources?.querySelectorAll('[data-cy="chat-source-line"]') || []);
-    expect(
-      lines.map(line => line.querySelector('[data-cy="chat-citation-chip"]')?.textContent ?? null)
-    ).toEqual(['5', null, '10']);
-    expect(lines[1].textContent).toBe('6.Uncited page');
-    expect(lines[2].querySelector('a')?.getAttribute('href')).toBe('https://example.org/cto');
-    expect(lines[0].textContent).toContain('Eur Heart J, 2024');
-    expect(sources?.textContent).toContain('Retrieved for this answer only.');
-  });
-
-  it('takes only plausible source numbers as sources, in "n." or "n)" style', () => {
-    const answer = [
-      '**Summary**\n- Guidelines weigh PCI and CABG [1][2].',
-      [
-        '**Sources**',
-        '1) [Myocardial revascularization guideline](https://example.org/multivessel)',
-        '2) [CTO PCI consensus](https://example.org/cto)',
-        '2024. Focused update, not a numbered source.',
-        '9. A ninth item of a list of three, without a citation.',
-      ].join('\n'),
-    ].join('\n\n');
-
-    const { container } = renderAssistantMessage(answer, [
-      {
-        index: 1,
-        kind: 'web_source',
-        title: 'Myocardial revascularization guideline',
-        url: 'https://example.org/multivessel',
-      },
-      { index: 2, kind: 'web_source', title: 'CTO PCI consensus', url: 'https://example.org/cto' },
-    ]);
-
-    const sources = container.querySelector('[data-cy="chat-sources-card"]');
-    const lines = Array.from(sources?.querySelectorAll('[data-cy="chat-source-line"]') || []);
-    expect(
-      lines.map(line => line.querySelector('[data-cy="chat-citation-chip"]')?.textContent)
-    ).toEqual(['1', '2']);
-    expect(sources?.textContent).toContain('2024. Focused update, not a numbered source.');
-    expect(sources?.textContent).toContain('A ninth item of a list of three');
-  });
-
-  it('styles the chips of the Sources card by kind, with a key when both kinds are cited', () => {
-    const answer = [
-      '**Summary — 2 vessels (AI estimates) [1]**\n- Guidelines weigh PCI and CABG [2].',
-      '**Sources**\n2. [Myocardial revascularization guideline](https://example.org/multivessel)',
-    ].join('\n\n');
-
-    const { container } = renderAssistantMessage(answer, [
-      { index: 1, kind: 'model_result', modelName: 'DeepCORO-JEPA' },
-      {
-        index: 2,
-        kind: 'web_source',
-        title: 'Myocardial revascularization guideline',
-        url: 'https://example.org/multivessel',
-      },
-    ]);
-
-    const sources = container.querySelector('[data-cy="chat-sources-card"]');
-    const chip = sources?.querySelector('[data-cy="chat-citation-chip"]');
-    expect(chip?.classList.contains('chat-citation-chip-source')).toBe(true);
-    const key = sources?.querySelector('[data-cy="chat-citation-key"]');
-    expect(key?.textContent).toBe('AI model resultPublished source');
-    expect(key?.querySelector('.chat-citation-key-model')).not.toBeNull();
-    expect(key?.querySelector('.chat-citation-key-source')).not.toBeNull();
-  });
-
-  it('shows no key in a Sources card when the answer cites one kind only', () => {
-    const answer = [
-      '**Summary**\n- Guidelines weigh PCI and CABG [1].',
-      '**Sources**\n1. [Guideline](https://example.org/g)',
-    ].join('\n\n');
-
-    const { container } = renderAssistantMessage(answer, [
-      { index: 1, kind: 'web_source', title: 'Guideline', url: 'https://example.org/g' },
-    ]);
-
-    expect(container.querySelector('[data-cy="chat-citation-key"]')).toBeNull();
+    it('says the colour of each kind when both are cited', () => {
+      const model = { index: 1, kind: 'model_result' as const, modelName: 'DeepCORO-JEPA' };
+      const { container } = renderAssistantMessage('A [1][5].', [model, REVIEW]);
+      expect(text(container, 'chat-citation-key')).toEqual(['AI model resultPublished source']);
+      const { container: one } = renderAssistantMessage('A [5].', [REVIEW]);
+      expect(text(one, 'chat-citation-key')).toEqual([]);
+    });
   });
 
   it('renders findings_summary lead Summary section in its own summary card', () => {
@@ -300,25 +324,6 @@ describe('MessageBubble Markdown rendering', () => {
     expect(link?.getAttribute('href')).toBe('https://example.org/guideline');
     expect(container.textContent).not.toContain('[acc]');
   });
-
-  it('keeps a source link written over two lines, and a reference link, in the Sources card', () => {
-    // Codex review of #543: each numbered source was parsed alone.
-    const { container } = renderAssistantMessage(
-      [
-        '**Summary**\n- Guidelines weigh PCI and CABG [5][6].',
-        '**Sources**\n5. [Guideline](\n  https://example.org/guideline)\n6. [Trial][t]\n\n[t]: https://example.org/trial',
-      ].join('\n\n'),
-      [
-        { index: 5, kind: 'web_source', title: 'Guideline', url: 'https://example.org/guideline' },
-        { index: 6, kind: 'web_source', title: 'Trial', url: 'https://example.org/trial' },
-      ]
-    );
-
-    const lines = container.querySelectorAll('[data-cy="chat-source-line"]');
-    expect(lines).toHaveLength(2);
-    expect(lines[0].querySelector('a')?.getAttribute('href')).toBe('https://example.org/guideline');
-    expect(lines[1].querySelector('a')?.getAttribute('href')).toBe('https://example.org/trial');
-  });
 });
 
 describe('MessageBubble clinical cards', () => {
@@ -369,6 +374,10 @@ describe('MessageBubble clinical cards', () => {
     const dictationCard = container.querySelector('[data-cy="chat-dictation-card"]');
     expect(dictationCard?.textContent).toContain('Recommendations');
     expect(dictationCard?.querySelector('[data-cy="chat-dictation-copy"]')).not.toBeNull();
+    // One list for the text and its cards.
+    expect(container.querySelectorAll('[data-cy="chat-reference"]')).toHaveLength(2);
+    expect(container.querySelectorAll('details summary')).toHaveLength(2);
+    expect(container.textContent).not.toContain('Sources');
     // The card blocks are never shown as code.
     expect(container.textContent).not.toContain('cardio-card');
     expect(container.textContent).not.toContain('"type"');

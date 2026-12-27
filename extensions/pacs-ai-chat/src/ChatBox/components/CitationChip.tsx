@@ -307,6 +307,7 @@ const CitationPopover: React.FC<CitationPopoverProps> = ({
         onKeep();
       }}
       onFocus={onKeep}
+      data-verification={(citation.kind === 'web_source' && citation.verification) || undefined}
       data-cy="chat-citation-popover"
     >
       <button

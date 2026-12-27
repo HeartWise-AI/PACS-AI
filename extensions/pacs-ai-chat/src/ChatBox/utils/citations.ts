@@ -196,7 +196,7 @@ export interface CitationLink {
 }
 
 /** An address without what does not tell two pages apart. */
-function pageKey(href: string): string {
+export function pageKey(href: string): string {
   const { hostname, pathname, search } = new URL(href);
   let path = pathname;
   try {

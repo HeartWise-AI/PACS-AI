@@ -1,9 +1,12 @@
 import React, { useId, useMemo, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
 import { useTranslation } from 'react-i18next';
 import type { ChatCitation, ChatModelResultCitation } from '../types';
 import { useChatCitationResultActions } from '../citations/ChatCitationHost';
+import type { MergedSources } from '../utils/listedSources';
 import {
   ACTION_CLASS,
+  CITATION_KINDS,
   CitationChip,
   ModelResultDates,
   SourceDetails,
@@ -50,8 +53,37 @@ const ModelResultReference: React.FC<{ citation: ChatModelResultCitation }> = ({
   );
 };
 
+/** "● AI model result ● Published source", when the answer cites both kinds. */
+function CitationKey({ citations }: { citations: ChatCitation[] }) {
+  const { t } = useTranslation('ChatBox');
+  const kinds = new Set(citations.map(citation => citation.kind));
+  if (!kinds.has('model_result') || !kinds.has('web_source')) {
+    return null;
+  }
+  return (
+    <div
+      className="chat-citation-key"
+      data-cy="chat-citation-key"
+    >
+      {(['model_result', 'web_source'] as const).map(name => (
+        <span
+          key={name}
+          className={`chat-citation-key-${name === 'model_result' ? 'model' : 'source'}`}
+        >
+          {t(CITATION_KINDS[name].labelKey, { defaultValue: CITATION_KINDS[name].defaultLabel })}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** Under an answer: what each of its numbers refers to, always in sight. */
-export const ReferenceList: React.FC<{ citations: ChatCitation[] }> = ({ citations }) => {
+export const ReferenceList: React.FC<{
+  citations: ChatCitation[];
+  // What the answer itself said of its sources and is not in the citations.
+  merged?: MergedSources | null;
+  markdown?: Pick<React.ComponentProps<typeof ReactMarkdown>, 'components' | 'remarkPlugins'>;
+}> = ({ citations, merged, markdown }) => {
   const { t } = useTranslation('ChatBox');
   const id = useId();
   const [showsAll, setShowsAll] = useState(false);
@@ -62,6 +94,22 @@ export const ReferenceList: React.FC<{ citations: ChatCitation[] }> = ({ citatio
   }
   const isLong = total > LONG_LIST;
   const listed = isLong && !showsAll ? sorted.slice(0, SHORTENED_TO) : sorted;
+
+  const asWritten = (text: string | undefined, dataCy: string) =>
+    text && (
+      <div
+        className="mt-0.5 text-[#c5cbc5]"
+        data-cy={dataCy}
+      >
+        <ReactMarkdown
+          className="markdown-content chat-card-markdown"
+          components={markdown?.components}
+          remarkPlugins={markdown?.remarkPlugins}
+        >
+          {`${text}\n\n${merged?.definitions ?? ''}`}
+        </ReactMarkdown>
+      </div>
+    );
 
   return (
     <div
@@ -75,6 +123,7 @@ export const ReferenceList: React.FC<{ citations: ChatCitation[] }> = ({ citatio
       >
         {t('CitationReferences', { defaultValue: 'References' })}
       </p>
+      <CitationKey citations={citations} />
       <ol
         id={`${id}-list`}
         // Said again: some screen readers drop the list of an <ol> without its own numbers.
@@ -87,6 +136,9 @@ export const ReferenceList: React.FC<{ citations: ChatCitation[] }> = ({ citatio
             key={citation.index}
             value={citation.index}
             className="flex items-start gap-1.5"
+            data-verification={
+              (citation.kind === 'web_source' && citation.verification) || undefined
+            }
             data-cy="chat-reference"
           >
             <span className="shrink-0">
@@ -105,6 +157,7 @@ export const ReferenceList: React.FC<{ citations: ChatCitation[] }> = ({ citatio
                   titleClassName="font-semibold"
                 />
               )}
+              {asWritten(merged?.notes.get(citation.index), 'chat-reference-note')}
             </div>
           </li>
         ))}
@@ -123,6 +176,7 @@ export const ReferenceList: React.FC<{ citations: ChatCitation[] }> = ({ citatio
             : t('CitationShowAll', { total, defaultValue: `Show all ${total} references` })}
         </button>
       )}
+      {asWritten(merged?.remark, 'chat-references-remark')}
     </div>
   );
 };
