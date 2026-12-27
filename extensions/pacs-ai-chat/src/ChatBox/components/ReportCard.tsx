@@ -192,6 +192,8 @@ function LineField({
   // end, only that a change is part of a composition.
   const [composed, setComposed] = useState<string | null>(null);
   const composition = useRef<(Selection & { text: string }) | null>(null);
+  // This composition began on a text that a refusal had just given back: it is refused too.
+  const isRejected = useRef(false);
   const isTrimming = useRef(false);
   // Undo and redo may only stop at a text that was in the report. A text that was in the field
   // alone (while composing, or over the limit) is gone past. Any other is stray: after React wrote
@@ -203,6 +205,8 @@ function LineField({
   const stepping = useRef<string | null>(null);
   // Until undo is done: what is selected meanwhile is not a choice of the user.
   const isStepping = useRef(false);
+  // Undo and redo that the user asked for meanwhile.
+  const queued = useRef<('undo' | 'redo')[]>([]);
   const [, renderAgain] = useState(0);
 
   const isHeld = () => isComposing.current || composition.current !== null;
@@ -220,6 +224,9 @@ function LineField({
     if (stepping.current !== null) {
       // Undo is not done yet.
       event.preventDefault();
+      if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
+        queued.current.push(event.inputType === 'historyUndo' ? 'undo' : 'redo');
+      }
       return;
     }
     if (isStepping.current) {
@@ -287,13 +294,21 @@ function LineField({
   });
 
   /**
+   * Whether a composition is refused as a whole, whatever the text is like: also when it begins
+   * or ends with the words that were selected, it replaced them, and is not cut.
+   */
+  const isRefusedWhole = (typed: string) =>
+    isRejected.current || (typed.length > max && selected.current.start < selected.current.end);
+  /**
    * Takes what a composition added over the limit out of the field, as if the user did it: undo
    * still works then. What a refused composition replaced is put back. Returns what is selected
    * afterwards, or null when it could not be done.
    */
-  const trim = (element: HTMLTextAreaElement, end: number): Selection | null => {
+  const trim = (
+    element: HTMLTextAreaElement,
+    { text, caret }: ReturnType<typeof withinLimit>
+  ): Selection | null => {
     const typed = element.value;
-    const { text, caret } = withinLimit(typed, value, max, end);
     const isCut = caret !== null;
     const from = isCut ? caret : selected.current.start;
     const replaced = isCut ? '' : value.slice(from, selected.current.end);
@@ -301,7 +316,8 @@ function LineField({
     if (
       !document.execCommand ||
       text === typed ||
-      to <= from ||
+      to < from ||
+      (to === from && !replaced) ||
       typed.slice(0, from) + replaced + typed.slice(to) !== text ||
       document.activeElement !== element
     ) {
@@ -327,6 +343,8 @@ function LineField({
     const silent = !isComposing.current && composition.current;
     const last = silent && silent.text === typed ? silent : null;
     const wasHeld = isHeld();
+    const isWhole = wasHeld && isRefusedWhole(typed);
+    isRejected.current = false;
     passing.current.add(typed);
     stepping.current = null;
     isComposing.current = false;
@@ -343,7 +361,12 @@ function LineField({
       const place = (at: number) => (at <= from ? at : at >= to ? at - less : from);
       return { start: place(start), end: place(end) };
     };
-    const trimmed = wasHeld ? trim(element, addedTo) : null;
+    const trimmed = wasHeld
+      ? trim(
+          element,
+          isWhole ? { text: value, caret: null } : withinLimit(typed, value, max, addedTo)
+        )
+      : null;
     setComposed(null);
     if (trimmed) {
       const text = element.value;
@@ -355,6 +378,11 @@ function LineField({
       }
       onEdit(text, trimmed.end);
       return false;
+    }
+    if (isWhole) {
+      pending.current = hasMoved ? moved(value, null) : selected.current;
+      onRefuse();
+      return true;
     }
     const { text, caret } = onEdit(typed, addedTo);
     if (text === typed) {
@@ -369,18 +397,16 @@ function LineField({
     return caret === null;
   };
   // The chat can be closed by a shortcut, without a blur: what was composed is stored then.
-  const latestEdit = useRef(onEdit);
-  latestEdit.current = onEdit;
-  useEffect(
-    () => () => {
-      if (composition.current) {
-        latestEdit.current(composition.current.text, composition.current.end);
-      }
-    },
-    []
-  );
+  const store = useRef(() => {});
+  store.current = () => {
+    if (composition.current && !isRefusedWhole(composition.current.text)) {
+      onEdit(composition.current.text, composition.current.end);
+    }
+  };
+  useEffect(() => () => store.current(), []);
   /** After undo or redo that cannot be taken: the field gets the text of the report back. */
   const putBack = () => {
+    queued.current = [];
     isStepping.current = false;
     setComposed(null);
     pending.current = selected.current;
@@ -413,6 +439,9 @@ function LineField({
           element.setSelectionRange(place, place);
         }
         remember();
+        while (queued.current.length && stepping.current === null) {
+          document.execCommand?.(queued.current.shift()!);
+        }
       }
     });
   };
@@ -420,9 +449,11 @@ function LineField({
     const element = area.current;
     if (element && composition.current && !isComposing.current) {
       // One before it ended without saying so: this one is a change to the text with it.
+      let isRefused = false;
       flushSync(() => {
-        take(element);
+        isRefused = take(element);
       });
+      isRejected.current = isRefused;
     }
     remember();
     isComposing.current = true;
