@@ -171,16 +171,26 @@ function familyName(author: string): string {
 const GROUP_WORDS = new Set(
   (
     'committee members group investigators collaborators collaboration consortium society ' +
-    'association college organization organisation federation foundation council force network ' +
+    'association college organization organisation federation foundation network ' +
     'comité groupe membres investigateurs société collège fondation réseau'
   ).split(' ')
 );
+// Group words that are also family names ("Force T", "Council ML"): they
+// make a group only when the author is not a family name with initials.
+const AMBIGUOUS_GROUP_WORDS = new Set(['council', 'force']);
+const isFamilyNameWithInitials = (author: string) => {
+  const words = author.trim().split(' ').filter(Boolean);
+  const initials = words[words.length - 1] || '';
+  return words.length === 2 && initials.length <= 3 && /^\p{Lu}+$/u.test(initials);
+};
 
-const isGroup = (author: string) =>
-  author
-    .toLowerCase()
-    .split(/[^\p{L}]+/u)
-    .some(word => GROUP_WORDS.has(word));
+const isGroup = (author: string) => {
+  const words = author.toLowerCase().split(/[^\p{L}]+/u);
+  return (
+    words.some(word => GROUP_WORDS.has(word)) ||
+    (!isFamilyNameWithInitials(author) && words.some(word => AMBIGUOUS_GROUP_WORDS.has(word)))
+  );
+};
 
 // What fits in a mark (its width is set in CitationChip).
 const SHORT_NAME_LENGTH = 28;
@@ -202,6 +212,13 @@ function shortened(name: string, length: number): string {
   if (isCut && end > 1) end -= 1;
   while (end > 1 && words.slice(0, end).join(' ').length > length) end -= 1;
   while (end > 1 && LINKING_WORDS.has(words[end - 1].toLowerCase())) end -= 1;
+  // "van der Heijden-Klooster" must not become "van", nor a title "The":
+  // keep up to the first word that says something; the mark clips the rest.
+  const isLinking = (word: string) => LINKING_WORDS.has(word.toLowerCase());
+  if (words.slice(0, end).every(isLinking)) {
+    const first = words.findIndex(word => !isLinking(word));
+    end = first === -1 ? words.length : first + 1;
+  }
   return words
     .slice(0, end)
     .join(' ')
