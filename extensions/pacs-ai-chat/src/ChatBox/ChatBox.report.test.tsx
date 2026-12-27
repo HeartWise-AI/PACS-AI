@@ -1275,6 +1275,75 @@ describe('the report card', () => {
             expect(field().value).toBe(before);
           });
 
+          it.each<[string, (over: string) => void, number]>([
+            ['an undo that cannot be stopped', () => {}, 1],
+            [
+              'a composition',
+              () => {
+                fireEvent.compositionStart(field());
+                input(`ê${field().value}`, 1, true);
+                fireEvent.compositionEnd(field(), { data: 'ê' });
+              },
+              0,
+            ],
+            [
+              'a composition that does not say its start',
+              over => {
+                input(`ê${over.slice(100)}`, 1, true);
+                act(() => field().blur());
+                act(() => field().focus());
+              },
+              0,
+            ],
+            ['another change', over => input(over.slice(100), 0), 0],
+            [
+              'a blur',
+              () => {
+                act(() => field().blur());
+                act(() => field().focus());
+              },
+              1,
+            ],
+          ])('no undo is left waiting after %s', async (name, interrupt, calls) => {
+            await edit(text, 7, 24);
+            compose();
+            const over = field().value;
+            fireEvent.compositionEnd(field(), { data: heard });
+            const undoTo = (value: string) => {
+              const { set } = Object.getOwnPropertyDescriptor(
+                HTMLTextAreaElement.prototype,
+                'value'
+              )!;
+              set!.call(field(), value);
+              const event = new InputEvent('input', { bubbles: true });
+              Object.defineProperty(event, 'inputType', { value: 'historyUndo' });
+              fireEvent(field(), event);
+              return true;
+            };
+            execCommand.mockReset().mockImplementation(() => undoTo(text));
+            const settle = () =>
+              act(async () => {
+                await new Promise(resolve => setTimeout(resolve, 10));
+              });
+            undoTo(over);
+            const cancelable = name !== 'an undo that cannot be stopped';
+            expect(isStopped('historyUndo', null, { cancelable })).toBe(cancelable);
+            interrupt(over);
+            await settle();
+            expect(execCommand.mock.calls.filter(([command]) => command === 'undo')).toHaveLength(
+              calls
+            );
+            // Nothing made of a text that was not in the report is stored.
+            expect(field().value).toBe(text);
+            // The next undo is one step.
+            execCommand.mockClear();
+            undoTo(over);
+            await settle();
+            expect(execCommand.mock.calls).toEqual([['undo']]);
+            expect(field().value).toBe(text);
+            expect(isStopped('deleteContentBackward', null)).toBe(false);
+          });
+
           it('undo does not stop at words that were only heard for a moment', async () => {
             const { rerender } = await edit(text, 7, 24);
             fireEvent.compositionStart(field());
@@ -1439,6 +1508,32 @@ describe('the report card', () => {
             compose('ê');
             fireEvent.compositionEnd(field(), { data: 'ê' });
             expect(field().value).toBe(`ê${finding.slice(17)}`);
+          });
+
+          it.each([
+            ['its end', () => fireEvent.compositionEnd(field(), { data: 'ê' })],
+            [
+              'a blur',
+              () => {
+                act(() => field().blur());
+                act(() => field().focus());
+              },
+            ],
+          ])('only that composition is refused: after %s the next is taken', async (_name, end) => {
+            const finding = `Sténose critique.\n${'a'.repeat(3972)}`;
+            await edit(finding, 0, 17);
+            compose('pas de lésion significative.');
+            fireEvent.compositionStart(field());
+            compose('ê');
+            end();
+            expect(field().value).toBe(finding);
+            // In the same field: a new one would not know of the refusal.
+            field().setSelectionRange(0, 17);
+            fireEvent.compositionStart(field());
+            compose('ê');
+            fireEvent.compositionEnd(field(), { data: 'ê' });
+            expect(field().value).toBe(`ê${finding.slice(17)}`);
+            expect(isNoticeShown()).toBe(false);
           });
 
           it.each([
