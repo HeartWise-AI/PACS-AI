@@ -1073,6 +1073,86 @@ describe('the report card', () => {
           expect(field().value).toBe(`êx${text}`);
         });
 
+        describe('after a composition that did not say it began or ended', () => {
+          const text = 'a'.repeat(3998);
+          const compose = (added: string) => {
+            const { value, selectionStart, selectionEnd } = field();
+            const start = selectionStart + added.length;
+            input(value.slice(0, selectionStart) + added + value.slice(selectionEnd), start, true);
+          };
+
+          it('refuses a key typed elsewhere, and keeps what was composed', async () => {
+            await edit(text, 0);
+            compose('êz');
+            field().setSelectionRange(100, 100);
+            expect(isStopped('insertText', 'y')).toBe(true);
+            expect(field().value).toBe(`êz${text}`);
+            expect(caret()).toEqual([100, 100]);
+            expect(isNoticeShown()).toBe(true);
+          });
+
+          it('cuts a paste before it, and keeps what was composed', async () => {
+            await edit(text, 0);
+            compose('ê');
+            field().setSelectionRange(0, 0);
+            expect(isStopped('insertFromPaste', 'xy')).toBe(true);
+            expect(field().value).toBe(`xê${text}`);
+            expect(caret()).toEqual([1, 1]);
+          });
+
+          it('refuses a paste over what was composed', async () => {
+            await edit(text, 0);
+            compose('ê');
+            field().setSelectionRange(0, 1);
+            expect(isStopped('insertFromPaste', 'x'.repeat(20))).toBe(true);
+            expect(field().value).toBe(`ê${text}`);
+            expect(caret()).toEqual([0, 1]);
+          });
+
+          it('cuts what does not fit before the next change, where the user is now', async () => {
+            const finding = `Sténose.\n${'a'.repeat(3989)}`;
+            await edit(finding, 0);
+            compose('êzw');
+            // After "Sténose.", behind what was composed.
+            field().setSelectionRange(11, 11);
+            expect(isStopped('deleteContentBackward', null)).toBe(false);
+            expect(field().value).toBe(`êz${finding}`);
+            expect(caret()).toEqual([10, 10]);
+          });
+
+          it('does not let the next key replace the text that a refusal gave back', async () => {
+            const finding = `Sténose critique.\n${'a'.repeat(3982)}`;
+            await edit(finding, 0, 17);
+            compose('pas de lésion significative');
+            expect(isStopped('insertText', 'y')).toBe(true);
+            expect(field().value).toBe(finding);
+            expect(caret()).toEqual([0, 17]);
+            expect(isNoticeShown()).toBe(true);
+          });
+
+          it.each([
+            ['said nothing', false],
+            ['is not at its end', true],
+          ])('keeps it when the chat is closed: the composition %s', async (_name, isSaid) => {
+            const { rerender } = await edit('Fonction VG normale.', 0);
+            if (isSaid) {
+              fireEvent.compositionStart(field());
+            }
+            compose('Revu. ');
+            rerender(<Chat isOpen={false} />);
+            await act(async () => rerender(<Chat />));
+            expect(field().value).toBe('Revu. Fonction VG normale.');
+          });
+
+          it('holds it to the limit when the chat is closed', async () => {
+            const { rerender } = await edit(text, 0);
+            compose('êzw');
+            rerender(<Chat isOpen={false} />);
+            await act(async () => rerender(<Chat />));
+            expect(field().value).toBe(`êz${text}`);
+          });
+        });
+
         it('takes such a composition when the field loses the focus', async () => {
           await edit(NOTE.fr, 0);
           input(`Revu. ${NOTE.fr}`, 6, true);
