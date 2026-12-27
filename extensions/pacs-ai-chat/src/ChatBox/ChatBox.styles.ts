@@ -272,6 +272,7 @@ export const chatBoxStyles = `
   .markdown-content th {
     background-color: rgba(0, 0, 0, 0.2);
     white-space: normal;
+    overflow-wrap: break-word;
   }
 
   /* Structured clinical summary & evidence cards */
