@@ -2,14 +2,12 @@ import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react';
 import { MessageBubble } from './MessageBubble';
 import { MessageList } from './MessageList';
-import {
-  ChatCitationHostContext,
-  ChatStudyContext,
-  type ChatCitationHost,
-} from '../citations/ChatCitationHost';
+import { ReferenceList } from './ReferenceList';
+import { ChatCitationHostContext, type ChatCitationHost } from '../citations/ChatCitationHost';
 import { setTestLocale } from '../testUtils/chatBoxTranslation';
 import type { ChatActivity, ChatCitation, Message } from '../types';
 import { toCitations } from '../utils/citations';
+import { mergeSources } from '../utils/listedSources';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => require('../testUtils/chatBoxTranslation').useTranslationMock(),
@@ -121,6 +119,25 @@ describe('the sources an answer lists itself', () => {
     expect(prose).toContain('Plan');
     expect(prose).toContain('Start DAPT');
     expect(prose).toContain('Stop at 12 months');
+  });
+
+  it('leaves steps that name a cited model', () => {
+    const { container } = show(
+      '**Sources**\n5. [ESC](https://example.org/g)\n\n1. Confirm DeepCORO-JEPA findings before PCI.\n2. Start DAPT.',
+      [model(1, { modelVersion: null }), web(5, 'ESC', 'https://example.org/g')]
+    );
+    expect(container.querySelectorAll('.markdown-content li')).toHaveLength(2);
+    expect(all('chat-reference-note')).toHaveLength(0);
+    expect(all('chat-other-source')).toHaveLength(0);
+  });
+
+  it('leaves the card that follows the list without an empty line', () => {
+    show(
+      '**Sources**\n1. [One](https://example.org/1)\n```cardio-card\n{"type":"management","summary":["Procedure [1]"]}\n```',
+      [web(1, 'One', 'https://example.org/1')]
+    );
+    expect(all('chat-recommendation-card')).toHaveLength(1);
+    expect(all('chat-references-remark')).toHaveLength(0);
   });
 
   it.each([
@@ -358,25 +375,29 @@ describe('a model result in the list', () => {
   });
 });
 
-it('looks for a result of the exam of the chat when the citation does not say its own', () => {
-  const resolveModelResult = jest.fn(() => ({ open: null }));
+it('does not guess the exam of a citation that does not say it', () => {
+  const resolveModelResult = jest.fn((_cited: ChatCitation) => ({ open: null }));
+  show('A.', [model(1)], { resolveModelResult });
+  expect(resolveModelResult.mock.calls[0][0]).toHaveProperty('studyInstanceUID', null);
+});
+
+it('draws safe links and no image whatever the renderers it is given', () => {
+  const citations = toCitations([web(5, 'G', 'https://example.org/g')]) as ChatCitation[];
   render(
-    <ChatCitationHostContext.Provider value={{ resolveModelResult }}>
-      <ChatStudyContext.Provider value="1.2.3">
-        <MessageBubble
-          message={answer('A.', [model(1), model(2, { studyInstanceUID: '4.5.6' })])}
-        />
-      </ChatStudyContext.Provider>
-    </ChatCitationHostContext.Provider>
+    <ReferenceList
+      citations={citations}
+      merged={mergeSources(
+        '**Sources**\n5. [G](https://example.org/g)\nSee [x](https://user:secret@example.org/) [y](https://example.org/y) ![z](https://example.org/z.png)',
+        citations
+      )}
+      markdown={{}}
+    />
   );
-  expect(
-    (
-      resolveModelResult.mock.calls as unknown as [ChatCitation & { studyInstanceUID: string }][]
-    ).map(([cited]) => [cited.index, cited.studyInstanceUID])
-  ).toEqual([
-    [1, '1.2.3'],
-    [2, '4.5.6'],
-  ]);
+  expect(hrefs()).toEqual(['https://example.org/g', 'https://example.org/y']);
+  expect(document.querySelectorAll('a[target="_blank"][rel="noopener noreferrer"]')).toHaveLength(
+    2
+  );
+  expect(document.querySelector('img')).toBeNull();
 });
 
 describe('a source to check', () => {

@@ -28,6 +28,8 @@ export interface MergedSources {
 const HEADING = /^(?:\*\*([^*\n]+)\*\*|#{1,6} ([^\n]+))$/;
 // "Sources", alone or before a remark ("Sources (PubMed)", "Sources — …"); not "Sources of embolism".
 const SOURCES_HEADING = /^sources(?: ?[—–:([-]|$)/i;
+// The start of a block of code, such as a card of the answer.
+const FENCE = /^(?:```|~~~)/;
 // A bullet or a row of a table.
 const LIST_ITEM = /^(?:[-*+] |\|)/;
 // "[title](address)", "[title][label]" or a bare address.
@@ -127,9 +129,9 @@ function unlisted(line: string, citation: ChatCitation, addresses: Map<string, s
 }
 
 /**
- * The rows of a "Sources" list among `rows`: its end is a numbered row that starts again or, after
- * an empty line, that is not visibly a source, another heading, a bullet or a table. What follows
- * is not of the sources, and stays where it is.
+ * The rows of a "Sources" list among `rows`. It ends where the numbers start again, at a numbered
+ * row after an empty line that is not visibly a source, and at another heading, a bullet, a table or
+ * a block of code. What follows is not of the sources, and stays where it is.
  */
 function endOfSources(rows: string[], byIndex: Map<number, ChatCitation>): number {
   let last = 0;
@@ -144,14 +146,20 @@ function endOfSources(rows: string[], byIndex: Map<number, ChatCitation>): numbe
     if (numbered) {
       const number = Number(numbered[1] ?? numbered[2]);
       const citation = byIndex.get(number);
-      const name = citation ? plain(citationName(citation)) : '';
+      // A step may well name a model.
+      const title = citation?.kind === 'web_source' ? plain(citationName(citation)) : '';
       const isSource =
-        LINK.test(row) || (!!name && ` ${plain(numbered[3])} `.includes(` ${name} `));
-      if (!isSource && (isAfterGap || number <= last)) {
+        LINK.test(row) || (!!title && ` ${plain(numbered[3])} `.startsWith(` ${title} `));
+      if (number <= last || (isAfterGap && !isSource)) {
         return i;
       }
       last = number;
-    } else if (isAfterGap || HEADING.test(row) || (LIST_ITEM.test(rows[i]) && !LINK.test(row))) {
+    } else if (
+      isAfterGap ||
+      FENCE.test(row) ||
+      HEADING.test(row) ||
+      (LIST_ITEM.test(rows[i]) && !LINK.test(row))
+    ) {
       return i;
     }
     isAfterGap = false;

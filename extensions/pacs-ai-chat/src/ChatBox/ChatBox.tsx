@@ -25,7 +25,6 @@ import { getOpenStudyContext, openStudyMetadata } from './utils/getOpenStudyCont
 import { ChatHeader } from './components/ChatHeader';
 import { ChatHistoryPanel } from './components/ChatHistoryPanel';
 import { SeriesCarousel } from './components/SeriesCarousel';
-import { ChatStudyContext } from './citations/ChatCitationHost';
 import { MessageList } from './components/MessageList';
 import { InputArea } from './components/InputArea';
 import { ReportCard } from './components/ReportCard';
@@ -788,22 +787,20 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             onRemoveSeries={handleRemoveSeries}
           />
 
-          <ChatStudyContext.Provider value={getOpenStudyUID()}>
-            <MessageList
-              messages={shownMessages}
-              isLoading={chat.isLoading}
-              errorDetails={chat.errorDetails}
-              progress={chat.progress}
-              notice={notice}
-              onRetry={chat.handleRetryThreadCreation}
-              messageFeedback={chatFeedback.feedback}
-              onFeedback={chatFeedback.toggle}
-              onFeedbackDetails={chatFeedback.saveDetails}
-              onRetryMessage={retryMessage}
-              onQuestionReply={sendFromButton}
-              renderReport={renderReport}
-            />
-          </ChatStudyContext.Provider>
+          <MessageList
+            messages={shownMessages}
+            isLoading={chat.isLoading}
+            errorDetails={chat.errorDetails}
+            progress={chat.progress}
+            notice={notice}
+            onRetry={chat.handleRetryThreadCreation}
+            messageFeedback={chatFeedback.feedback}
+            onFeedback={chatFeedback.toggle}
+            onFeedbackDetails={chatFeedback.saveDetails}
+            onRetryMessage={retryMessage}
+            onQuestionReply={sendFromButton}
+            renderReport={renderReport}
+          />
 
           <div
             className="sr-only"

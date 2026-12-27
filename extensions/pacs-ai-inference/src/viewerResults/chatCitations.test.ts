@@ -31,6 +31,7 @@ function result(overrides: Partial<ViewerModelResult> = {}): ViewerModelResult {
 function citation(overrides: Partial<ModelResultCitation> = {}): ModelResultCitation {
   return {
     modelName: 'DeepCORO-JEPA',
+    modelVersion: '2.0.0',
     studyInstanceUID: STUDY_UID,
     studyServiceJobId: 'job-1',
     completedAt: '2026-11-13T09:00:00-05:00',
@@ -59,14 +60,12 @@ describe('findResultForCitation', () => {
     expect(findResultForCitation(citation(), [byTime, byJob])).toBe(byJob);
   });
 
-  it('falls back to model name and completion time', () => {
-    // A result of an api-pacs run whose study-service job the viewer does not know.
+  it('compares the completion time only when neither has a job', () => {
     const stored = result({ studyServiceJobId: null });
-    expect(findResultForCitation(citation(), [stored])).toBe(stored);
-
-    // A citation without a job.
-    const withJob = result();
-    expect(findResultForCitation(citation({ studyServiceJobId: null }), [withJob])).toBe(withJob);
+    const cited = citation({ studyServiceJobId: null });
+    expect(findResultForCitation(cited, [stored])).toBe(stored);
+    expect(findResultForCitation(citation(), [stored])).toBeNull();
+    expect(findResultForCitation(cited, [result()])).toBeNull();
   });
 
   it('does not match another model, another time or another study', () => {
@@ -100,63 +99,101 @@ describe('findResultForCitation never opens a near match', () => {
     expect(findResultForCitation(cited, [other])).toBeNull();
   });
 
-  it('refuses another version, by job as by time', () => {
-    const stored = result({ modelVersion: '2.0.0' });
-    expect(findResultForCitation(citation({ modelVersion: '2.1.0' }), [stored])).toBeNull();
-    expect(
-      findResultForCitation(citation({ modelVersion: '2.1.0', studyServiceJobId: null }), [stored])
-    ).toBeNull();
-    expect(findResultForCitation(citation({ modelVersion: 'v2.0.0' }), [stored])).toBe(stored);
-    expect(findResultForCitation(citation({ modelVersion: null }), [stored])).toBe(stored);
+  it.each([
+    ['a run without a job', { studyServiceJobId: null }, { studyServiceJobId: 'job-2' }],
+    ['a citation without a job', { studyServiceJobId: 'job-1' }, { studyServiceJobId: null }],
+    ['neither with a job', { studyServiceJobId: null }, { studyServiceJobId: null }],
+  ])('refuses a run five hours away: %s', (_, stored, cited) => {
+    const held = result({ ...stored, completedAt: '2026-11-13T04:00:00-05:00' });
+    // The UTC wall clock of the run, then its local one: neither says which it is.
+    for (const completedAt of ['2026-11-13 09:00:00', '2026-11-13 04:00:00']) {
+      expect(findResultForCitation(citation({ ...cited, completedAt }), [held])).toBeNull();
+    }
   });
 
-  it('refuses every exam when the citation has no study', () => {
-    const held = [result(), result({ studyInstanceUID: '1.2.3' })];
-    expect(findResultForCitation(citation({ studyInstanceUID: null }), held)).toBeNull();
-    expect(findResultForCitation(citation({ studyInstanceUID: null }), [held[0]])).toBeNull();
+  it('refuses another version, and one that is not known when there is no job', () => {
+    const stored = result();
+    expect(findResultForCitation(citation({ modelVersion: '2.1.0' }), [stored])).toBeNull();
+    expect(findResultForCitation(citation({ modelVersion: 'v2.0.0' }), [stored])).toBe(stored);
+    expect(findResultForCitation(citation({ modelVersion: null }), [stored])).toBe(stored);
+
+    const noJob = { studyServiceJobId: null };
+    const cited = (modelVersion: string | null) => citation({ ...noJob, modelVersion });
+    expect(findResultForCitation(cited('2.1.0'), [result(noJob)])).toBeNull();
+    expect(findResultForCitation(cited(null), [result(noJob)])).toBeNull();
+    for (const version of ['2.0.0', null]) {
+      expect(
+        findResultForCitation(cited(version), [result({ ...noJob, modelVersion: null })])
+      ).toBeNull();
+    }
+  });
+
+  it('needs the job when the citation does not say its exam', () => {
+    const cited = { studyInstanceUID: null };
+    const stored = result();
+    expect(findResultForCitation(citation(cited), [stored])).toBe(stored);
+    // The same job in two exams: not one result.
+    expect(
+      findResultForCitation(citation(cited), [stored, result({ studyInstanceUID: '1.2.3' })])
+    ).toBeNull();
+    expect(
+      findResultForCitation(citation({ ...cited, studyServiceJobId: null }), [
+        result({ studyServiceJobId: null }),
+      ])
+    ).toBeNull();
   });
 
   it('finds a run that is not the default one', () => {
     const second = result({ studyServiceJobId: 'job-2', executionId: 'execution-2' });
-    const first = result();
-    const reported = result({ runs: [first, second] });
+    const reported = result({ runs: [result(), second] });
     expect(findResultForCitation(citation({ studyServiceJobId: 'job-2' }), [reported])).toBe(
       second
     );
     // The default run is the result itself, which holds the list of the others.
     expect(findResultForCitation(citation(), [reported])).toBe(reported);
-    expect(
-      findResultForCitation(citation({ studyServiceJobId: null }), [result({ runs: [first] })])
-    ).toEqual(result({ runs: [first] }));
+    const noJob = { studyServiceJobId: null };
+    const reportedNoJob = result({ ...noJob, runs: [result(noJob)] });
+    expect(findResultForCitation(citation(noJob), [reportedNoJob])).toBe(reportedNoJob);
   });
 
-  it('refuses to choose between two runs of the same time', () => {
-    const runs = [result(), result({ studyServiceJobId: 'job-2', executionId: 'execution-2' })];
-    expect(findResultForCitation(citation({ studyServiceJobId: null }), runs)).toBeNull();
+  it.each([
+    ['with their executions', { executionId: 'execution-2' }, {}],
+    [
+      'that nothing tells apart',
+      { executionId: null, runId: null },
+      { executionId: null, runId: null },
+    ],
+  ])('refuses to choose between two runs of one version and time %s', (_, one, other) => {
+    const noJob = { studyServiceJobId: null };
+    const runs = [result({ ...noJob, ...one }), result({ ...noJob, ...other })];
+    expect(findResultForCitation(citation(noJob), runs)).toBeNull();
   });
 });
 
 describe('isSameCompletionTime', () => {
-  it('compares the instant whatever the notation', () => {
+  it('compares two instants whatever their zones', () => {
     expect(isSameCompletionTime('2026-11-13T09:00:00-05:00', '2026-11-13T14:00:00Z')).toBe(true);
-    expect(isSameCompletionTime('2026-11-13T09:00:00.250-05:00', '2026-11-13 14:00:00+00:00')).toBe(
+    expect(isSameCompletionTime('2026-11-13T09:00:00.250-0500', '2026-11-13 14:00:00.25Z')).toBe(
       true
     );
     expect(isSameCompletionTime('2026-11-13T09:00:00-05:00', '2026-11-13T09:00:00Z')).toBe(false);
+    expect(isSameCompletionTime('2026-11-13T09:00:00.250Z', '2026-11-13T09:00:00Z')).toBe(false);
   });
 
-  it('compares a time without a zone with the wall clock of the other', () => {
+  it('compares a time without a zone only with another one', () => {
     expect(isSameCompletionTime('2026-11-13 09:00:00', '2026-11-13T09:00:00')).toBe(true);
-    expect(isSameCompletionTime('2026-11-13 09:00:00', '2026-11-13T09:00:00-05:00')).toBe(true);
-    expect(isSameCompletionTime('2026-11-13 14:00:00', '2026-11-13T09:00:00-05:00')).toBe(true);
-    expect(isSameCompletionTime('2026-11-13 10:00:00', '2026-11-13T09:00:00-05:00')).toBe(false);
+    expect(isSameCompletionTime('2026-11-13 09:00:00', '2026-11-13 09:00:01')).toBe(false);
+    for (const zoned of ['2026-11-13T09:00:00-05:00', '2026-11-13T04:00:00-05:00']) {
+      expect(isSameCompletionTime('2026-11-13 09:00:00', zoned)).toBe(false);
+      expect(isSameCompletionTime(zoned, '2026-11-13 09:00:00')).toBe(false);
+    }
   });
 
-  it('never matches a missing or unreadable time, except the same text', () => {
+  it('never matches a missing or unreadable time', () => {
     expect(isSameCompletionTime(null, null)).toBe(false);
     expect(isSameCompletionTime('', '2026-11-13T09:00:00Z')).toBe(false);
-    expect(isSameCompletionTime('yesterday', '2026-11-13T09:00:00Z')).toBe(false);
-    expect(isSameCompletionTime(' yesterday', 'yesterday ')).toBe(true);
+    expect(isSameCompletionTime('yesterday', 'yesterday')).toBe(false);
+    expect(isSameCompletionTime('2026-13-45T09:00:00Z', '2026-13-45T09:00:00Z')).toBe(false);
   });
 });
 

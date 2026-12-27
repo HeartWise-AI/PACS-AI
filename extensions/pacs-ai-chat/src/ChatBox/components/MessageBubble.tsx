@@ -10,7 +10,6 @@ import {
   listLines,
   remarkCitationMarkers,
   remarkRunSources,
-  safeLink,
 } from '../utils/citations';
 import { mergeSources } from '../utils/listedSources';
 import { parseStructuredAnswer } from '../utils/structuredAnswer';
@@ -22,6 +21,7 @@ import { ThinkingIndicator } from './ThinkingIndicator';
 import { ActivitySummary } from './ActivitySummary';
 import { CitationChip } from './CitationChip';
 import { ReferenceList } from './ReferenceList';
+import { safeMarkdownComponents } from './safeMarkdown';
 import { StructuredAnswerCards } from './StructuredAnswerCards';
 import { FeedbackReasonForm } from './FeedbackReasonForm';
 import type { ChatFeedbackEntry } from '../hooks/useChatFeedback';
@@ -97,22 +97,7 @@ function useMarkdownRendering(citations: ChatCitation[], text: string) {
         [remarkCitationMarkers, { indexes: Array.from(byIndex.keys()) }],
       ] as React.ComponentProps<typeof ReactMarkdown>['remarkPlugins'],
       components: {
-        a: ({ node: _node, href, children, ...props }) => {
-          const link = safeLink(href);
-          return link ? (
-            <a
-              {...props}
-              href={link}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {children}
-            </a>
-          ) : (
-            <span>{children}</span>
-          );
-        },
-        img: ({ node: _node, alt }) => <span>{alt ? `[Image: ${alt}]` : '[Image omitted]'}</span>,
+        ...safeMarkdownComponents,
         table: ({ node: _node, ...props }) => <ScrollingTable {...props} />,
         // A "[n]" marker with a citation (see remarkCitationMarkers).
         sup: ({ node: _node, children, ...props }) => {

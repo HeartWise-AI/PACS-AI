@@ -13,6 +13,8 @@ import {
   useCitationCard,
 } from './CitationChip';
 
+import { safeMarkdownComponents } from './safeMarkdown';
+
 // A list longer than this starts with its first ones only.
 const LONG_LIST = 15;
 const SHORTENED_TO = 10;
@@ -94,7 +96,7 @@ export const ReferenceList: React.FC<{
   citations: ChatCitation[];
   // What the answer itself said of its sources and is not in the citations.
   merged: MergedSources | null;
-  // How the answer is drawn, with its safe links.
+  // How the answer is drawn.
   markdown: Pick<React.ComponentProps<typeof ReactMarkdown>, 'components' | 'remarkPlugins'>;
 }> = ({ citations, merged, markdown }) => {
   const { t } = useTranslation('ChatBox');
@@ -116,7 +118,7 @@ export const ReferenceList: React.FC<{
       >
         <ReactMarkdown
           className="markdown-content chat-card-markdown"
-          components={markdown.components}
+          components={{ ...safeMarkdownComponents, ...markdown.components }}
           remarkPlugins={markdown.remarkPlugins}
         >
           {`${text}\n\n${merged?.definitions ?? ''}`}
