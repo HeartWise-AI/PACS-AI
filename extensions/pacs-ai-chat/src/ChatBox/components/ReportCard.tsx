@@ -491,7 +491,9 @@ function ReportCardContent({
                       <textarea
                         value={value}
                         rows={textRows(value)}
-                        maxLength={max}
+                        // Not `maxLength`: the browser would cut a paste over a selection before
+                        // `withinLimit` sees it, and words of the report would be lost unnoticed.
+                        data-max={max}
                         autoFocus={block === blocks[0] && index === 0}
                         aria-label={words('EditLine', { name: line.label || block.title })}
                         aria-describedby={lengthId}
@@ -525,6 +527,12 @@ function ReportCardContent({
                         data-cy="chat-report-refused"
                         data-full="true"
                         role="status"
+                        // Under the bar of the card otherwise: a refusal nobody sees.
+                        ref={notice => {
+                          if (notice && refused === line.key) {
+                            notice.scrollIntoView?.({ block: 'nearest' });
+                          }
+                        }}
                       >
                         {refused === line.key && words('ChangeRefused')}
                       </small>
