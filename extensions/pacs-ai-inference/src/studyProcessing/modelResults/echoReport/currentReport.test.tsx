@@ -220,19 +220,21 @@ describe('what the rows say', () => {
     expect(container!.querySelectorAll('[data-flagged="true"]').length).toBeGreaterThan(0);
   });
 
-  test('a doubtful normal class keeps its class, in French the one of the report', () => {
+  test('a doubtful normal class keeps its class, in French the one of the dictionary', () => {
     const name = 'PanEcho 1.3.3: normal class less likely than the others';
     const row = stored[name].structuredReport.sections
       .flatMap((section: Json) => section.ai)
       .find((item: Json) => item.key === 'LV systolic function');
     const fr = rowOf(show(name, stored[name], null, 'fr'), row.label.fr);
-    expect(fr?.textContent).toContain(row.displayFr);
+    expect(row.displayFr).toBe('Normal / Hyperdynamique');
+    expect(fr?.textContent).toContain('Normale / hyperdynamique');
+    expect(fr?.textContent).not.toContain(row.displayFr);
     expect(fr?.textContent).toContain(row.detail.fr);
   });
 
   test('a stenosis grade that the classifier does not call is shown', () => {
     const name = 'EchoAlign 0.1.13: stenosis grade without a call';
-    expect(textsOf(show(name), ['as-flagged-grade'])[0]).toContain('moderate');
+    expect(textsOf(show(name), ['as-flagged-grade'])[0]).toContain('Moderate');
     expect(textsOf(show(name, stored[name], null, 'fr'), ['as-flagged-grade'])[0]).toContain(
       'Modérée'
     );

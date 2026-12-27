@@ -29,7 +29,10 @@ import {
   findResultGroup,
   findRunResult,
   isSameResultRun,
+  LISTED_RUNS_LIMIT,
+  listResultRuns,
   mergeResultRuns,
+  withoutKnownRuns,
   withRunLabels,
   newestCompletedAt,
   resolveResultInput,
@@ -41,6 +44,7 @@ import {
 } from './viewerResultsModel';
 import type {
   EndedViewerModelRun,
+  OlderRuns,
   PendingRunEnd,
   PendingRunFailure,
   PendingViewerModelRun,
@@ -269,6 +273,13 @@ export function ViewerModelResultsProvider({
   // api-pacs or study-service without the run list): kept so the user can
   // still open them after looking at another run.
   const [unlistedRuns, setUnlistedRuns] = useState<ViewerModelResult[]>([]);
+  // Runs read from the run history when the user asks for those that the backend does not list.
+  const [historyRuns, setHistoryRuns] = useState<ViewerModelResult[]>([]);
+  // `key` is the list of runs it was asked for: a new list may leave out another run.
+  const [historyLoad, setHistoryLoad] = useState<{
+    key: string;
+    status: OlderRuns['status'];
+  } | null>(null);
   // For the running-jobs indicator only: the last polled detail of each
   // pending run, and the runs that ended recently.
   const [pendingRunStatuses, setPendingRunStatuses] = useState<
@@ -961,9 +972,40 @@ export function ViewerModelResultsProvider({
     if (!opened) {
       return [];
     }
-    const runs = mergeResultRuns(findResultGroup(opened, latestResults), unlistedRuns);
+    const group = findResultGroup(opened, latestResults);
+    const known = [...listResultRuns(group), ...unlistedRuns];
+    const runs = mergeResultRuns(group, [...unlistedRuns, ...withoutKnownRuns(historyRuns, known)]);
     return runs.some(run => isSameResultRun(run, opened)) ? runs : [opened, ...runs];
-  }, [openedResult, latestResults, unlistedRuns]);
+  }, [openedResult, latestResults, unlistedRuns, historyRuns]);
+
+  // Offered when the backend lists as many runs as it can: there may be more.
+  const olderRuns = useMemo((): OlderRuns | null => {
+    const opened = openedResult?.result;
+    const group = opened ? findResultGroup(opened, latestResults) : null;
+    if (!group || !repository.loadModelRuns || (group.runs?.length ?? 0) < LISTED_RUNS_LIMIT) {
+      return null;
+    }
+    const key = JSON.stringify(listResultRuns(group).map(viewerResultKey));
+    const status = historyLoad?.key === key ? historyLoad.status : 'available';
+    const finish = (next: OlderRuns['status']) =>
+      setHistoryLoad(current => (current?.key === key ? { key, status: next } : current));
+    return {
+      status,
+      onLoad: () => {
+        if (status === 'loading') {
+          return;
+        }
+        setHistoryLoad({ key, status: 'loading' });
+        repository.loadModelRuns!(group).then(
+          history => {
+            setHistoryRuns(current => [...withoutKnownRuns(current, history), ...history]);
+            finish(withoutKnownRuns(history, listResultRuns(group)).length ? 'loaded' : 'none');
+          },
+          () => finish('error')
+        );
+      },
+    };
+  }, [openedResult, latestResults, historyLoad, repository]);
 
   const setResultMinimized = useCallback(
     (minimized: boolean) =>
@@ -1158,6 +1200,7 @@ export function ViewerModelResultsProvider({
             getActiveDisplaySets(servicesManager.services.displaySetService)
           )}
           runs={openedRuns}
+          olderRuns={olderRuns}
           onSelectRun={openResult}
           canEditLabels={canEditLabels}
           onRunLabelsChanged={handleRunLabelsChanged}

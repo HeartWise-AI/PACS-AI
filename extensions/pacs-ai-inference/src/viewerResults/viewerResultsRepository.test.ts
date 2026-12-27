@@ -2,6 +2,7 @@ import {
   createViewerResultsRepository,
   isViewerResultsEndpointMissing,
   mapSelectedViews,
+  mapViewerModelResult,
   ViewerResultsRequestError,
   type ViewerResultsHTTPClient,
 } from './viewerResultsRepository';
@@ -504,6 +505,81 @@ describe('viewer results repository', () => {
     expect(http.get).toHaveBeenCalledWith(
       '/v1/inference/worklist/studies/1.2.3/runs?limit=25&offset=0',
       { timeout: 30_000 }
+    );
+  });
+
+  test('reads every completed run of a model from the run history, page after page', async () => {
+    const http = client();
+    const execution = (id: string, modelName: string, status = 'completed') => ({
+      executionId: id,
+      modelName,
+      modelVersion: '0.1.7',
+      status,
+      completedAt: '2026-11-10T10:00:00Z',
+    });
+    const page = (runs: unknown[], hasMore: boolean) => ({
+      data: { success: true, data: { runs, limit: 100, offset: 0, hasMore } },
+    });
+    http.get
+      .mockResolvedValueOnce(
+        page(
+          [
+            {
+              runId: 'run-2',
+              trigger: 'VIEWER_REQUEST',
+              executions: [
+                execution('execution-2', 'EchoAlign'),
+                execution('other', 'PanEcho'),
+                execution('failed', 'EchoAlign', 'failed'),
+              ],
+            },
+          ],
+          true
+        )
+      )
+      .mockResolvedValueOnce(
+        page(
+          [
+            {
+              runId: 'run-1',
+              trigger: 'AUTO',
+              // Its name before it was renamed.
+              executions: [execution('execution-1', 'EchoAlign (research use only)')],
+            },
+          ],
+          false
+        )
+      );
+    const reported = mapViewerModelResult(
+      { modelName: 'EchoAlign', modelVersion: '0.1.14', containerId: 'c-1', reportAvailable: true },
+      '1.2.3'
+    )!;
+
+    const runs = await createViewerResultsRepository(http).loadModelRuns!(reported);
+
+    expect(http.get.mock.calls.map(([url]) => url)).toEqual([
+      '/v1/inference/worklist/studies/1.2.3/runs?limit=100&offset=0',
+      '/v1/inference/worklist/studies/1.2.3/runs?limit=100&offset=100',
+    ]);
+    expect(runs.map(run => [run.runId, run.executionId, run.trigger])).toEqual([
+      ['run-2', 'execution-2', 'VIEWER_REQUEST'],
+      ['run-1', 'execution-1', 'AUTO'],
+    ]);
+    expect(runs[1]).toMatchObject({
+      studyInstanceUID: '1.2.3',
+      modelName: 'EchoAlign',
+      modelVersion: '0.1.7',
+      containerId: 'c-1',
+      selectedViews: null,
+      bestRun: false,
+    });
+    // Not recorded in the history: never said to be "all series" or without labels.
+    expect(runs[1]).not.toHaveProperty('dispatchSeriesInstanceUIDs');
+    expect(runs[1]).not.toHaveProperty('labels');
+
+    http.get.mockReset().mockResolvedValue({ data: { success: true, data: {} } });
+    await expect(createViewerResultsRepository(http).loadModelRuns!(reported)).rejects.toThrow(
+      'The runs response is invalid.'
     );
   });
 

@@ -1,0 +1,418 @@
+{
+  "PanEcho": {
+    "Pericardial effusion": {
+      "mild_mod_severe": {
+        "en": "Mild / moderate / severe",
+        "fr": "Léger / modéré / sévère"
+      },
+      "none_trace": {
+        "en": "None / trace",
+        "fr": "Aucun / minime"
+      }
+    },
+    "LV size": {
+      "Mildly Increased": {
+        "en": "Mildly Increased",
+        "fr": "Légèrement augmentée"
+      },
+      "Moderately|Severely Increased": {
+        "en": "Moderately / Severely Increased",
+        "fr": "Modérément / sévèrement augmentée"
+      },
+      "Normal": {
+        "en": "Normal",
+        "fr": "Normale"
+      }
+    },
+    "Any level of LV hypertrophy (increased wall thickness)": {
+      "Increased": {
+        "en": "Increased",
+        "fr": "Épaisseur augmentée"
+      },
+      "Normal": {
+        "en": "Normal wall thickness",
+        "fr": "Épaisseur normale"
+      }
+    },
+    "Moderate or greater LV hypertrophy (increased wall thickness)": {
+      "Moderately|severely increased": {
+        "en": "Moderately / severely increased",
+        "fr": "Épaisseur modérément / sévèrement augmentée"
+      },
+      "Normal or mildly increased": {
+        "en": "Normal or mildly increased",
+        "fr": "Épaisseur normale ou légèrement augmentée"
+      }
+    },
+    "LV systolic function": {
+      "Mildly Decreased": {
+        "en": "Mildly Decreased",
+        "fr": "Légèrement réduite"
+      },
+      "Moderately|Severely Decreased": {
+        "en": "Moderately / Severely Decreased",
+        "fr": "Modérément / sévèrement réduite"
+      },
+      "Normal|Hyperdynamic": {
+        "en": "Normal / Hyperdynamic",
+        "fr": "Normale / hyperdynamique"
+      }
+    },
+    "LV wall motion abnormalities": {
+      "None": {
+        "en": "None",
+        "fr": "Aucune"
+      },
+      "Present": {
+        "en": "Present",
+        "fr": "Présentes"
+      }
+    },
+    "LV diastolic function": {
+      "Mild|Indeterminate": {
+        "en": "Mild / Indeterminate",
+        "fr": "Dysfonction légère ou fonction indéterminée"
+      },
+      "Moderate|Severe": {
+        "en": "Moderate / Severe",
+        "fr": "Dysfonction modérée / sévère"
+      },
+      "Normal": {
+        "en": "Normal",
+        "fr": "Normale"
+      }
+    },
+    "RV size": {
+      "Mildly Increased": {
+        "en": "Mildly Increased",
+        "fr": "Légèrement augmentée"
+      },
+      "Moderately|Severely Increased": {
+        "en": "Moderately / Severely Increased",
+        "fr": "Modérément / sévèrement augmentée"
+      },
+      "Normal": {
+        "en": "Normal",
+        "fr": "Normale"
+      }
+    },
+    "RV systolic function": {
+      "Decreased": {
+        "en": "Decreased",
+        "fr": "Réduite"
+      },
+      "Normal": {
+        "en": "Normal",
+        "fr": "Normale"
+      }
+    },
+    "Left atrial (LA) size": {
+      "Mildly Dilated": {
+        "en": "Mildly Dilated",
+        "fr": "Légèrement dilatée"
+      },
+      "Moderately|Severely Dilated": {
+        "en": "Moderately / Severely Dilated",
+        "fr": "Modérément / sévèrement dilatée"
+      },
+      "Normal": {
+        "en": "Normal",
+        "fr": "Normale"
+      }
+    },
+    "Right atrial (RA) size": {
+      "Dilated": {
+        "en": "Dilated",
+        "fr": "Dilatée"
+      },
+      "Normal": {
+        "en": "Normal",
+        "fr": "Normale"
+      }
+    },
+    "Bicuspid aortic valve": {
+      "Bicuspid": {
+        "en": "Bicuspid",
+        "fr": "Bicuspide"
+      },
+      "Normal": {
+        "en": "Not detected",
+        "fr": "Non détectée"
+      }
+    },
+    "Aortic valve regurgitation": {
+      "Mild": {
+        "en": "Mild",
+        "fr": "Légère"
+      },
+      "Moderate|Severe": {
+        "en": "Moderate / Severe",
+        "fr": "Modérée / sévère"
+      },
+      "None|Trace": {
+        "en": "None / Trace",
+        "fr": "Aucune / minime"
+      }
+    },
+    "Elevated LV outflow tract pressure": {
+      "0.0": {
+        "en": "Not flagged",
+        "fr": "Non signalé"
+      },
+      "1.0": {
+        "en": "Flagged",
+        "fr": "Signalé"
+      }
+    },
+    "Mitral valve stenosis": {
+      "Mild|Moderate|Severe": {
+        "en": "Mild / Moderate / Severe",
+        "fr": "Légère / modérée / sévère"
+      },
+      "None": {
+        "en": "None",
+        "fr": "Aucune"
+      }
+    },
+    "Mitral valve regurgitation": {
+      "Mild": {
+        "en": "Mild",
+        "fr": "Légère"
+      },
+      "Moderate|Severe": {
+        "en": "Moderate / Severe",
+        "fr": "Modérée / sévère"
+      },
+      "None|Trace": {
+        "en": "None / Trace",
+        "fr": "Aucune / minime"
+      }
+    },
+    "Tricuspid valve regurgitation": {
+      "Mild": {
+        "en": "Mild",
+        "fr": "Légère"
+      },
+      "Moderate|Severe": {
+        "en": "Moderate / Severe",
+        "fr": "Modérée / sévère"
+      },
+      "None|Trace": {
+        "en": "None / Trace",
+        "fr": "Aucune / minime"
+      }
+    },
+    "Elevated RA pressure": {
+      "0.0": {
+        "en": "Not flagged",
+        "fr": "Non signalé"
+      },
+      "1.0": {
+        "en": "Flagged",
+        "fr": "Signalé"
+      }
+    }
+  },
+  "EchoAlign": {
+    "aortic_regurgitation_grade": {
+      "normal": {
+        "en": "None",
+        "fr": "Aucune"
+      },
+      "trace": {
+        "en": "Trace",
+        "fr": "Minime"
+      },
+      "mild": {
+        "en": "Mild",
+        "fr": "Légère"
+      },
+      "moderate": {
+        "en": "Moderate",
+        "fr": "Modérée"
+      },
+      "severe": {
+        "en": "Severe",
+        "fr": "Sévère"
+      }
+    },
+    "mitral_regurgitation_grade": {
+      "normal": {
+        "en": "None",
+        "fr": "Aucune"
+      },
+      "trace": {
+        "en": "Trace",
+        "fr": "Minime"
+      },
+      "mild": {
+        "en": "Mild",
+        "fr": "Légère"
+      },
+      "moderate": {
+        "en": "Moderate",
+        "fr": "Modérée"
+      },
+      "severe": {
+        "en": "Severe",
+        "fr": "Sévère"
+      }
+    },
+    "tricuspid_regurgitation_grade": {
+      "normal": {
+        "en": "None",
+        "fr": "Aucune"
+      },
+      "trace": {
+        "en": "Trace",
+        "fr": "Minime"
+      },
+      "mild": {
+        "en": "Mild",
+        "fr": "Légère"
+      },
+      "moderate": {
+        "en": "Moderate",
+        "fr": "Modérée"
+      },
+      "severe": {
+        "en": "Severe",
+        "fr": "Sévère"
+      }
+    },
+    "la_enlargement_grade": {
+      "normal": {
+        "en": "Normal",
+        "fr": "Normale"
+      },
+      "mild": {
+        "en": "Mild enlargement",
+        "fr": "Dilatation légère"
+      },
+      "moderate": {
+        "en": "Moderate enlargement",
+        "fr": "Dilatation modérée"
+      },
+      "severe": {
+        "en": "Severe enlargement",
+        "fr": "Dilatation sévère"
+      }
+    },
+    "lv_diastolic_dysfunction_grade": {
+      "normal": {
+        "en": "Normal",
+        "fr": "Normale"
+      },
+      "grade_i": {
+        "en": "Grade I",
+        "fr": "Dysfonction de grade I"
+      },
+      "grade_ii": {
+        "en": "Grade II",
+        "fr": "Dysfonction de grade II"
+      },
+      "grade_iii": {
+        "en": "Grade III",
+        "fr": "Dysfonction de grade III"
+      }
+    },
+    "lv_enlargement_grade": {
+      "normal": {
+        "en": "Normal",
+        "fr": "Normale"
+      },
+      "mild_enlargement": {
+        "en": "Mild enlargement",
+        "fr": "Dilatation légère"
+      },
+      "moderate_enlargement": {
+        "en": "Moderate enlargement",
+        "fr": "Dilatation modérée"
+      },
+      "severe_enlargement": {
+        "en": "Severe enlargement",
+        "fr": "Dilatation sévère"
+      }
+    },
+    "lv_systolic_dysfunction_grade": {
+      "normal": {
+        "en": "Normal",
+        "fr": "Normale"
+      },
+      "mildly_reduced": {
+        "en": "Mildly reduced",
+        "fr": "Légèrement réduite"
+      },
+      "moderately_reduced": {
+        "en": "Moderately reduced",
+        "fr": "Modérément réduite"
+      },
+      "severely_reduced": {
+        "en": "Severely reduced",
+        "fr": "Sévèrement réduite"
+      }
+    },
+    "lvh_grade": {
+      "normal": {
+        "en": "None",
+        "fr": "Aucune"
+      },
+      "borderline": {
+        "en": "Borderline",
+        "fr": "Limite"
+      },
+      "mild": {
+        "en": "Mild",
+        "fr": "Légère"
+      },
+      "moderate": {
+        "en": "Moderate",
+        "fr": "Modérée"
+      },
+      "severe": {
+        "en": "Severe",
+        "fr": "Sévère"
+      }
+    },
+    "mitral_calcification_grade": {
+      "no_mitral_calcification": {
+        "en": "None",
+        "fr": "Aucune"
+      },
+      "mac_mild": {
+        "en": "Mild",
+        "fr": "Légère"
+      },
+      "mac_moderate": {
+        "en": "Moderate",
+        "fr": "Modérée"
+      },
+      "mac_severe": {
+        "en": "Severe",
+        "fr": "Sévère"
+      }
+    },
+    "pulmonary_hypertension_grade": {
+      "normal": {
+        "en": "None",
+        "fr": "Aucune"
+      },
+      "borderline": {
+        "en": "Borderline",
+        "fr": "Limite"
+      },
+      "mild": {
+        "en": "Mild",
+        "fr": "Légère"
+      },
+      "moderate": {
+        "en": "Moderate",
+        "fr": "Modérée"
+      },
+      "severe": {
+        "en": "Severe",
+        "fr": "Sévère"
+      }
+    }
+  }
+}

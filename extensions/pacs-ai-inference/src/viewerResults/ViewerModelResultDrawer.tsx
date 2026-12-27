@@ -51,7 +51,13 @@ import {
   type InputCheck,
   type InputSelection,
 } from './inputSelection';
-import type { ResultInput, ResultSeriesScope, SelectedView, ViewerModelResult } from './types';
+import type {
+  OlderRuns,
+  ResultInput,
+  ResultSeriesScope,
+  SelectedView,
+  ViewerModelResult,
+} from './types';
 
 export interface ViewerModelResultDrawerProps {
   result: ViewerModelResult;
@@ -63,6 +69,8 @@ export interface ViewerModelResultDrawerProps {
   // The model's completed runs for the study, newest first, `result` among
   // them. With more than one the drawer offers to switch between them.
   runs?: ViewerModelResult[];
+  // Set when `runs` may leave out runs of the model; null when they are all there.
+  olderRuns?: OlderRuns | null;
   onSelectRun?: (run: ViewerModelResult) => void;
   // Whether the user may add and remove run labels (models.use); the backend
   // also checks access to the run's model.
@@ -181,6 +189,7 @@ export function ViewerModelResultDrawer({
   seriesScope = null,
   input = null,
   runs = [],
+  olderRuns = null,
   onSelectRun,
   canEditLabels = false,
   onRunLabelsChanged,
@@ -1010,6 +1019,38 @@ export function ViewerModelResultDrawer({
               );
             })}
           </ul>
+          {olderRuns && olderRuns.status !== 'loaded' && (
+            <div
+              className="mt-2 flex flex-wrap items-center gap-3 text-xs text-[#c5cbc5]"
+              data-testid="viewer-model-result-older-runs"
+            >
+              {olderRuns.status !== 'available' && (
+                <span role={olderRuns.status === 'error' ? 'alert' : 'status'}>
+                  {olderRuns.status === 'loading'
+                    ? t('ViewerRunsOlderLoading', { defaultValue: 'Loading older runs…' })
+                    : olderRuns.status === 'error'
+                      ? t('ViewerRunsOlderError', {
+                          defaultValue: 'The older runs could not be loaded.',
+                        })
+                      : t('ViewerRunsOlderNone', { defaultValue: 'No other run was found.' })}
+                </span>
+              )}
+              {(olderRuns.status === 'available' || olderRuns.status === 'error') && (
+                <button
+                  type="button"
+                  className="border-white/15 rounded-md border px-2 py-1 font-semibold hover:bg-white/10"
+                  onClick={() => {
+                    // The button leaves while the runs are loaded.
+                    closeButtonRef.current?.focus();
+                    olderRuns.onLoad();
+                  }}
+                  data-testid="viewer-model-result-older-runs-load"
+                >
+                  {t('ViewerRunsOlder', { defaultValue: 'Show older runs' })}
+                </button>
+              )}
+            </div>
+          )}
         </section>
       )}
 
