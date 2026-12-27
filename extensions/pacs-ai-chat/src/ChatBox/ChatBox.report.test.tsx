@@ -792,6 +792,64 @@ describe('the report card', () => {
         expect(field().value).toBe(TOO_LONG);
       });
 
+      it('cannot be finished with the keyboard', async () => {
+        await edit();
+        write(TOO_LONG);
+        const keys = [
+          { key: 'Enter' },
+          { key: ' ' },
+          { key: 'Enter', ctrlKey: true },
+          { key: 'Enter', metaKey: true },
+          { key: 's', ctrlKey: true },
+          { key: 'Escape' },
+        ];
+        for (const target of [done(), field()]) {
+          act(() => target.focus());
+          for (const key of keys) {
+            // A browser clicks a button at Enter and Space, unless the key was taken.
+            const isTaken = !fireEvent.keyDown(target, key);
+            fireEvent.keyUp(target, key);
+            if (target === done() && !isTaken && ['Enter', ' '].includes(key.key)) {
+              fireEvent.click(target, { detail: 0 });
+            }
+            expect(field().value).toBe(TOO_LONG);
+            expect(isBlocked()).toBe(true);
+            expect(document.activeElement).toBe(target);
+          }
+        }
+        expect(screen.queryByRole('button', { name: 'Tout confirmer' })).toBeNull();
+      });
+
+      it.each([
+        ['spaces', ' a  b '],
+        ['line breaks', 'a\n\n b \n'],
+        ['other line breaks', 'a\u2028\u2029\v\fb'],
+        ['other spaces', 'a\u00a0\u202f\tb\u3000'],
+        ['emoji', '😀 \n😀'],
+      ])('is not reached by the tidying of a line that is full of %s', async (_name, part) => {
+        await edit();
+        const full = `x${part.repeat(4000)}`.slice(0, 3999) + 'x';
+        write(full);
+        expect(isBlocked()).toBe(false);
+        fireEvent.click(done());
+        fireEvent.click(button('Modifier'));
+        expect(field().value.length).toBeLessThanOrEqual(4000);
+        expect(field().value.replace(/\s/g, '')).toBe(full.replace(/\s/g, ''));
+        expect(isBlocked()).toBe(false);
+      });
+
+      it('counts a composition that has not ended', async () => {
+        await edit();
+        write('a'.repeat(4000));
+        field().focus();
+        fireEvent.compositionStart(field());
+        const composing = { inputType: 'insertCompositionText', isComposing: true };
+        input(`${'a'.repeat(4000)}^`, 4001, composing);
+        fireEvent.click(done());
+        expect(field().value).toBe(`${'a'.repeat(4000)}^`);
+        expect(isBlocked()).toBe(true);
+      });
+
       it('is checked with what a composition leaves when "Terminé" ends it', async () => {
         await edit();
         write('a'.repeat(4000));
