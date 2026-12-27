@@ -245,8 +245,9 @@ export const chatBoxStyles = `
   }
   .markdown-content table {
     border-collapse: collapse;
-    width: max-content;
-    min-width: 100%;
+    /* As wide as the answer: the columns share that room and long cells wrap. It scrolls
+       sideways only when the columns cannot be narrower (min-width of a cell). */
+    width: 100%;
   }
   .markdown-content th,
   .markdown-content td {
@@ -255,17 +256,14 @@ export const chatBoxStyles = `
     text-align: left;
     vertical-align: top;
   }
-  /* A long cell (ECG findings, about 100 characters) wraps: the table then needs little or no
-     sideways scrolling in the panel. Short cells and headings stay on one line. */
   .markdown-content td {
     white-space: normal;
-    min-width: 5ch;
-    max-width: 34ch;
+    min-width: 9ch;
     overflow-wrap: break-word;
   }
   .markdown-content th {
     background-color: rgba(0, 0, 0, 0.2);
-    white-space: nowrap;
+    white-space: normal;
   }
 
   /* Structured clinical summary & evidence cards */
