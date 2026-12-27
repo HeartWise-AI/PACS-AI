@@ -800,6 +800,9 @@ describe('the report card', () => {
       expect(plain(status.textContent)).toBe(notice);
       expect(within(area.closest('li')!).getByRole('status')).toBe(status);
       expect(shown).toHaveBeenCalledWith({ block: 'nearest' });
+      // Shown again at a second refusal of the same line.
+      change(`${added}\n${text}\n`);
+      expect(shown).toHaveBeenCalledTimes(2);
       const statuses = [...card().querySelectorAll('[data-cy="chat-report-refused"]')];
       expect(statuses.filter(({ textContent }) => textContent)).toEqual([status]);
       // Ten characters too many, typed after the fifth: what fits is kept, and the caret stays
