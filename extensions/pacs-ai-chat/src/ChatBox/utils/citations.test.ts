@@ -311,6 +311,18 @@ describe('a published source', () => {
       'Outcomes of invented',
     ],
     [{ authors: ['Invented-Longname of the Faraway Mountains AB'] }, 'Invented-Longname 2024'],
+    // A family name that is also a group word is a person.
+    [{ authors: ['Force T', 'Krause DS'] }, 'Force 2024'],
+    [{ authors: ['Council ML', 'Berg AB'] }, 'Council 2024'],
+    [{ authors: ['Invented Task Force', 'Berg AB'] }, 'Berg 2024'],
+    [{ authors: ['Invented Resuscitation Council', 'Berg AB'] }, 'Berg 2024'],
+    // Never a bare particle or article.
+    [{ authors: ['van der Heijden-Klooster AB'] }, 'van der Heijden-Klooster 2024'],
+    [{ authors: ['de la Fuente-Castellanos JM'] }, 'de la Fuente-Castellanos 2024'],
+    [
+      { authors: null, publisher: null, title: 'The Electrocardiographic-Angiographic Study' },
+      'The Electrocardiographic-Angiographic',
+    ],
   ])('has a short name (%j)', (more, name) => {
     expect(citationShortName(paper(more))).toBe(name);
   });
