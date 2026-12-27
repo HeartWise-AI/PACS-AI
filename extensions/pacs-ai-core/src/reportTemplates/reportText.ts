@@ -36,6 +36,9 @@ export interface ReportBlock {
   lines: ReportLine[];
 }
 
+/** The service, a word processor or a PDF can write line breaks other than "\n". */
+export const sameBreaks = (text: string): string => text.replace(/\r\n?|[\v\f\u2028\u2029]/g, '\n');
+
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -104,7 +107,10 @@ export function reportBlocks(
             key,
             label,
             // The user's words stay as written in both languages.
-            text: edited ? edits[key] : withoutLabel(label, inLanguage(sentence.text, language)),
+            // That of the service has the line breaks that a field, a count and a copy have.
+            text: edited
+              ? edits[key]
+              : withoutLabel(label, sameBreaks(inLanguage(sentence.text, language))),
             sentence,
             edited,
           };
