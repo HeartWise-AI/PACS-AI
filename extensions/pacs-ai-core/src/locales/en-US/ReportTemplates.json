@@ -110,6 +110,7 @@
   "EditLine": "Edit: {{name}}",
   "LineLength": "{{used}} of {{max}} characters",
   "LineFull": "Limit of {{max}} characters reached. Remove some text to add more.",
+  "ChangeRefused": "Limit reached: the change was not applied",
   "SourceYou": "Edited by you",
   "SourceAnswer": "Your answer",
   "SourceText": "Text of the template",

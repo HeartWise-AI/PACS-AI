@@ -715,8 +715,9 @@ describe('the report card', () => {
     it('never goes over the limit, and only what was added is cut', async () => {
       await open();
       fireEvent.click(button('Modifier'));
+      // All of the text replaced by one that does not fit.
       write('a'.repeat(5000));
-      expect(field().value).toBe('a'.repeat(4000));
+      expect(field().value).toBe(NOTE.fr);
       // Dictation or a correction in the middle: the browser does not hold it to maxLength.
       const [before, after] = ['b'.repeat(2000), 'c'.repeat(1990)];
       write(before + after);
@@ -757,7 +758,7 @@ describe('the report card', () => {
         expect(field().value).toBe(near);
       });
 
-      it('keeps the text after a selection that was replaced', async () => {
+      it('refuses a replaced selection that does not fit', async () => {
         await open();
         fireEvent.click(button('Modifier'));
         write(near);
@@ -766,10 +767,40 @@ describe('the report card', () => {
         fireEvent.change(field(), {
           target: { value, selectionStart: caret, selectionEnd: caret },
         });
-        expect(field().value).toHaveLength(4000);
-        expect(field().value.startsWith(near.slice(0, at - 50) + added.slice(0, room))).toBe(true);
-        expect(field().value.endsWith(NEGATIVE)).toBe(true);
+        expect(field().value).toBe(near);
       });
+    });
+
+    it.each([
+      ['fr', "Limite atteinte : la modification n'a pas été appliquée"],
+      ['en', 'Limit reached: the change was not applied'],
+    ])('says that a change was refused (%s)', async (language, notice) => {
+      const text = `Fonction VG normale.\n${'a'.repeat(3930)}\nSténose critique de 95 %.`;
+      await open({ fr: text, en: text });
+      if (language === 'en') {
+        fireEvent.click(button('English'));
+      }
+      fireEvent.click(button(/^(Modifier|Edit)$/));
+      const [area] = screen.getAllByRole<HTMLTextAreaElement>('textbox', {
+        name: /Conclusion|Impression/,
+      });
+      const { maxLength } = area;
+      const change = (value: string) => fireEvent.change(area, { target: { value } });
+      // Of each line, there before it has words, and polite.
+      const status = within(area.closest('li')!).getByRole('status');
+      expect(status.textContent).toBe('');
+      // Dictated at the start, and a line break added at the end by the same change.
+      const added = 'x'.repeat(maxLength - text.length);
+      change(`${added}\n${text}\n`);
+      expect(area.value).toBe(text);
+      expect(plain(status.textContent)).toBe(notice);
+      expect(within(area.closest('li')!).getByRole('status')).toBe(status);
+      const statuses = [...card().querySelectorAll('[data-cy="chat-report-refused"]')];
+      expect(statuses.filter(({ textContent }) => textContent)).toEqual([status]);
+      // Gone with the next change that is taken.
+      change(`${text} Suivi.`);
+      expect(area.value).toBe(`${text} Suivi.`);
+      expect(status.textContent).toBe('');
     });
 
     it.each([
