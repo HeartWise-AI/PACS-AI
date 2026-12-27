@@ -1,4 +1,5 @@
 import type { ChatCitation, ChatModelResultCitation, ChatWebSourceCitation } from '../types';
+import { takeWrittenName, textOf, type InlineNode as MarkdownNode } from './writtenNames';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -411,12 +412,9 @@ export const CITATION_INDEX_ATTRIBUTE = 'data-citation-index';
 // On the marker of a run: its completion time is shown before the chip.
 export const CITATION_RUN_ATTRIBUTE = 'data-citation-run';
 
-interface MarkdownNode {
-  type: string;
-  value?: string;
-  children?: MarkdownNode[];
-  data?: Record<string, unknown>;
-}
+// On the marker of a model whose name is written before it: that name, which the marker holds, or
+// '' when the name is that of the marker beside it.
+export const CITATION_WRITTEN_NAME_ATTRIBUTE = 'data-citation-written-name';
 
 // Text in these is left alone: a chip is a button and cannot sit in a link.
 const SKIPPED_PARENTS = new Set(['link', 'linkReference', 'definition']);
@@ -510,7 +508,47 @@ function splitMarkers(text: string, indexes: ReadonlySet<number>): MarkdownNode[
   return nodes;
 }
 
-function markChildren(node: MarkdownNode, indexes: ReadonlySet<number>): void {
+/**
+ * Makes the name of a model that is written right before its marker part of the marker, so that it
+ * is not said twice: "DeepCORO-JEPA 2.2.6 [1]".
+ */
+function markWrittenNames(
+  children: MarkdownNode[],
+  models: ReadonlyMap<number, ChatModelResultCitation>
+): MarkdownNode[] {
+  const nodes: MarkdownNode[] = [];
+  let named: { marker: MarkdownNode; modelName: string } | null = null;
+  for (const child of children) {
+    const properties = child.data?.hProperties as Record<string, string> | undefined;
+    const model =
+      child.type === 'citationMarker' && !properties?.[CITATION_RUN_ATTRIBUTE]
+        ? models.get(Number(properties?.[CITATION_INDEX_ATTRIBUTE]))
+        : undefined;
+    if (model && properties) {
+      const name = takeWrittenName(nodes, model, [...models.values()]);
+      if (name) {
+        child.children = name;
+        properties[CITATION_WRITTEN_NAME_ATTRIBUTE] = name.map(textOf).join('').trim();
+        named = { marker: child, modelName: model.modelName };
+      } else if (
+        named?.marker === nodes[nodes.length - 1] &&
+        named?.modelName === model.modelName
+      ) {
+        // "DeepCORO-JEPA [1][2]": two reads of the model that is named.
+        properties[CITATION_WRITTEN_NAME_ATTRIBUTE] = '';
+        named.marker = child;
+      }
+    }
+    nodes.push(child);
+  }
+  return nodes;
+}
+
+function markChildren(
+  node: MarkdownNode,
+  indexes: ReadonlySet<number>,
+  models: ReadonlyMap<number, ChatModelResultCitation>
+): void {
   if (!Array.isArray(node.children) || SKIPPED_PARENTS.has(node.type)) {
     return;
   }
@@ -525,15 +563,12 @@ function markChildren(node: MarkdownNode, indexes: ReadonlySet<number>): void {
     if (marked) {
       children.push(...marked);
     } else {
-      markChildren(child, indexes);
+      markChildren(child, indexes, models);
       children.push(child);
     }
   }
-  node.children = children;
+  node.children = markWrittenNames(children, models);
 }
-
-const textOf = (node: MarkdownNode): string =>
-  node.value ?? (node.children ?? []).map(textOf).join('');
 
 const runName = (run: ChatModelResultCitation) => `${run.modelName} ${run.modelVersion}`;
 
@@ -641,13 +676,21 @@ export function remarkRunSources(
  * into a `<sup data-citation-index="n">[n]</sup>` element, which the message
  * renders as a citation chip. A group ("[5, 3]", "[3-5]", "[5][3]") whose
  * members are all citations becomes adjacent chips in ascending order, each
- * once. Every other "[n]" stays text.
+ * once. Every other "[n]" stays text. The marker of one of `citations` that is
+ * a model result takes the name of the model when it is written right before it.
  */
-export function remarkCitationMarkers(options?: { indexes?: Iterable<number> } | null) {
+export function remarkCitationMarkers(
+  options?: { indexes?: Iterable<number>; citations?: ChatCitation[] } | null
+) {
   const indexes = new Set(options?.indexes ?? []);
+  const models = new Map(
+    (options?.citations ?? []).flatMap(citation =>
+      citation.kind === 'model_result' ? [[citation.index, citation] as const] : []
+    )
+  );
   return (tree: unknown) => {
     if (indexes.size) {
-      markChildren(tree as MarkdownNode, indexes);
+      markChildren(tree as MarkdownNode, indexes, models);
     }
   };
 }

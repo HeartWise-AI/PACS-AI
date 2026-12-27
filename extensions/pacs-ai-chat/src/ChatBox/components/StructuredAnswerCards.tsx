@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import type { ChatCitation } from '../types';
 import type { ParsedAnswerCard, StructuredAnswer } from '../utils/structuredAnswer';
 import { CitationChip } from './CitationChip';
+import { isNamedIn } from '../utils/writtenNames';
 
 interface StructuredAnswerCardsProps {
   structured: StructuredAnswer;
@@ -12,9 +13,12 @@ interface StructuredAnswerCardsProps {
 }
 
 function HeaderCitations({
+  title,
   indexes,
   byIndex,
 }: {
+  // The heading beside the marks: a model it names is not named again.
+  title: string;
   indexes: number[];
   byIndex: Map<number, ChatCitation>;
 }) {
@@ -29,6 +33,7 @@ function HeaderCitations({
           <CitationChip
             key={idx}
             citation={citation}
+            numberOnly={citation.kind === 'model_result' && isNamedIn(title, citation)}
           />
         ) : (
           <span
@@ -191,6 +196,7 @@ function CardItem({
             {card.provenance && <span className="chat-card-provenance">{card.provenance}</span>}
           </div>
           <HeaderCitations
+            title={[card.title, card.subtitle].filter(Boolean).join(' ')}
             indexes={card.citationIndexes}
             byIndex={byIndex}
           />
@@ -250,6 +256,7 @@ function CardItem({
           {card.subtitle && <div className="chat-section-subtitle">{card.subtitle}</div>}
         </div>
         <HeaderCitations
+          title={[card.title, card.subtitle].filter(Boolean).join(' ')}
           indexes={card.citationIndexes}
           byIndex={byIndex}
         />
