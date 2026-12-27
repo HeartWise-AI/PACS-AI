@@ -5,6 +5,7 @@ import type { ChatCitation, ChatModelResultCitation, ChatWebSourceCitation } fro
 import { useChatCitationResultActions } from '../citations/ChatCitationHost';
 import {
   citationAuthors,
+  citationExcerpt,
   citationLabel,
   citationLinks,
   citationName,
@@ -198,7 +199,7 @@ export const CitationChip: React.FC<CitationChipProps> = ({
       >
         {name && (
           <span
-            className="mr-1 max-w-[9rem] truncate leading-4"
+            className="mr-1 max-w-[12rem] truncate leading-4"
             data-cy="chat-citation-name"
           >
             {`${name} `}
@@ -600,6 +601,7 @@ export const SourceDetails: React.FC<{
 const WebSourceCitationDetails: React.FC<{ citation: ChatWebSourceCitation }> = ({ citation }) => {
   const { t } = useTranslation('ChatBox');
   const typeKey = citationTypeKey(citation);
+  const excerpt = citationExcerpt(citation);
 
   return (
     <>
@@ -611,12 +613,12 @@ const WebSourceCitationDetails: React.FC<{ citation: ChatWebSourceCitation }> = 
         citation={citation}
         titleClassName="mt-0.5 text-sm font-semibold"
       >
-        {citation.excerpt && (
+        {excerpt && (
           <blockquote
             className="mt-2 border-l-2 border-white/20 pl-2 text-white/90"
             data-cy="chat-citation-excerpt"
           >
-            {citation.excerpt}
+            {excerpt}
           </blockquote>
         )}
       </SourceDetails>

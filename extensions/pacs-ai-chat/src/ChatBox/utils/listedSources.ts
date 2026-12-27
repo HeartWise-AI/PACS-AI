@@ -43,6 +43,54 @@ const plain = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 
+// A heading that only says that sources follow, in either language.
+const BARE_SOURCES = new Set(['sources', 'références', 'references']);
+// A line that is all bold, with or without a colon after it.
+const BOLD_LINE = /^(?:\*\*[^*]+\*\*|__[^_]+__) ?:?$/;
+const CARD_FENCE = /^```cardio-card/;
+const RULE = /^(?:-{3,}|\*{3,}|_{3,})$/;
+
+/** 1 to 6 for "#" to "######", 7 for a bold line, 0 for a row that is no heading. */
+function headingLevel(row: string): number {
+  const hashes = /^#{1,6}(?=\s)/.exec(row)?.[0].length;
+  return hashes ?? (BOLD_LINE.test(row) ? 7 : 0);
+}
+
+const isBareSources = (row: string) =>
+  headingLevel(row) > 0 && BARE_SOURCES.has(plain(row.normalize('NFC')));
+
+/** `rows` without the headings of sources that have nothing under them. */
+function withoutEmptySources(rows: string[], definitionRows: Set<string>): string[] {
+  let fence = '';
+  const isCode = rows.map(line => {
+    const mark = FENCE.exec(line.trim())?.[0] ?? '';
+    const inside = !!fence;
+    if (mark && (!fence || fence === mark)) {
+      fence = fence ? '' : mark;
+    }
+    return inside;
+  });
+  const result = [...rows];
+  // From the end: a heading may be left empty by the one under it. `next`: the row that follows.
+  let next = '';
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const row = rows[i].trim();
+    if (!isCode[i] && isBareSources(row)) {
+      const level = headingLevel(next);
+      if (!next || CARD_FENCE.test(next) || (level > 0 && level <= headingLevel(row))) {
+        result[i] = '';
+        continue;
+      }
+    }
+    // Neither a link definition nor a line across the answer is a content.
+    if (row && (isCode[i] || !(definitionRows.has(row) || RULE.test(row)))) {
+      // Code is a content, whatever it looks like.
+      next = isCode[i] ? 'code' : row;
+    }
+  }
+  return result;
+}
+
 /** The end of the parenthesis that opens at `start`, those of the address included, or -1. */
 function closingParenthesis(text: string, start: number): number {
   let depth = 0;
@@ -228,6 +276,12 @@ export function mergeSources(text: string, citations: ChatCitation[]): MergedSou
     }
 
     rows = rest.slice(list.length);
+    // The list was all that a heading just above it had.
+    let above = kept.length - 1;
+    while (above >= 0 && !kept[above].trim()) above -= 1;
+    if (above >= 0 && isBareSources(kept[above].trim())) {
+      kept[above] = '';
+    }
     // An empty line where the list was: what follows is a paragraph of its own.
     kept.push('', ...definitionsOfList, '');
     for (const source of sources) {
@@ -249,7 +303,7 @@ export function mergeSources(text: string, citations: ChatCitation[]): MergedSou
     remarks.push(...(afterTitle ? [afterTitle] : []), ...remarksOfList);
   }
   return {
-    text: kept.join('\n'),
+    text: withoutEmptySources(kept, definitionRows).join('\n'),
     others,
     notes,
     remark: remarks.join('\n'),

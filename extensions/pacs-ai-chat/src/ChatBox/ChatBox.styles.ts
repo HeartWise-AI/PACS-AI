@@ -771,6 +771,13 @@ export const chatBoxStyles = `
     border-color: #C8F469;
     color: #1E211F;
   }
+  .chat-report-primary[aria-disabled='true'],
+  .chat-report-primary[aria-disabled='true']:hover {
+    background-color: #3A3D3A;
+    border-color: #4A4E4A;
+    color: #A5ABA5;
+    opacity: 1;
+  }
   .chat-phrase-list {
     position: absolute;
     bottom: calc(100% + 0.5rem);

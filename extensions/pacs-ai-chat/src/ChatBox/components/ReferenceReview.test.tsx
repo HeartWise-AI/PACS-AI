@@ -173,6 +173,74 @@ describe('the sources an answer lists itself', () => {
   });
 });
 
+describe('a heading of sources with nothing left under it', () => {
+  const LIST = '**Sources**\n5. [G](https://example.org/g)';
+  const left = (text: string) =>
+    mergeSources(text, toCitations([web(5, 'G', 'https://example.org/g')]) as ChatCitation[])
+      .text.split('\n')
+      .filter(Boolean);
+
+  it.each([
+    '## Sources',
+    '###### Références',
+    '# References :',
+    '**Sources**',
+    '**Sources :**',
+    '**Références**:',
+    '### **Sources**',
+    '__References__',
+  ])('is removed: %s', heading => {
+    expect(left(`A [5].\n\n${heading}\n\n${LIST}\n\nThe end.`)).toEqual(['A [5].', 'The end.']);
+    expect(left(`A [5].\n\n${heading}\n\n# Plan\nB.\n\n${LIST}`)).toEqual([
+      'A [5].',
+      '# Plan',
+      'B.',
+    ]);
+    expect(left(`A [5].\n\n${heading}\n`)).toEqual(['A [5].']);
+  });
+
+  it('is removed before a card, and under another one', () => {
+    const card = ['```cardio-card', '{}', '```'];
+    expect(left(`A.\n**Sources**\n\n${card.join('\n')}`)).toEqual(['A.', ...card]);
+    expect(left('A.\n## Sources\n### References\n')).toEqual(['A.']);
+  });
+
+  it.each([
+    '**Sources**\nThe registry of the hospital.',
+    '**Références**\n- Un registre',
+    '## Sources\n### Guidelines\n- One',
+    '## Sources\n**Guidelines**\n- One',
+    '**Sources of embolism**',
+    '**Plan**',
+    '```\n# Sources\n```',
+  ])('stays otherwise: %j', text => {
+    expect(left(text)).toEqual(text.split('\n'));
+  });
+
+  it('is found in a long answer without delay', () => {
+    const start = Date.now();
+    left(`**${' Sources'.repeat(20000)}\n${'**Sources**\n\n'.repeat(5000)}`);
+    expect(Date.now() - start).toBeLessThan(2000);
+  });
+});
+
+describe('the excerpt in the card', () => {
+  const excerptOf = (excerpt: string) => {
+    show('A [5].', [web(5, 'Invented paper', 'https://example.org/p', { excerpt })]);
+    fireEvent.click(all('chat-citation-chip')[0]);
+    expect(all('chat-citation-popover')).toHaveLength(1);
+    return texts('chat-citation-excerpt');
+  };
+
+  it('is not shown when it repeats the title', () => {
+    expect(excerptOf('INVENTED  paper')).toEqual([]);
+  });
+
+  it('says that it goes on', () => {
+    expect(excerptOf('Stents were compared with')).toEqual(['Stents were compared with…']);
+  });
+});
+
 describe('the place of the card', () => {
   const PAPER = web(5, 'Invented paper', 'https://example.org/p', { excerpt: 'Invented.' });
   // The chat in a window of 360 x 640: its messages end above the input, at 556.

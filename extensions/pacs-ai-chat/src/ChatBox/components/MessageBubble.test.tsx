@@ -237,8 +237,11 @@ describe('MessageBubble Markdown rendering', () => {
       const { container } = renderAssistantMessage(markdown, [REVIEW, CTO]);
       expect(container.textContent).not.toContain('Sources');
       expect(container.textContent).toContain('End.');
-      // Once in the list, and as the name in the mark.
-      expect(container.textContent?.split(REVIEW.title)).toHaveLength(3);
+      // Once in the list; the mark has a shorter name.
+      expect(container.textContent?.split(REVIEW.title)).toHaveLength(2);
+      expect(text(container, 'chat-citation-name').map(name => name?.trim())).toEqual([
+        'Myocardial revascularization',
+      ]);
       expect(text(container, 'chat-reference')).toHaveLength(2);
     });
 
