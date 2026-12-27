@@ -1225,6 +1225,56 @@ describe('the report card', () => {
             expect(isNoticeShown()).toBe(true);
           });
 
+          it.each([
+            ['with execCommand', true, false],
+            ['without it', false, false],
+            ['when the chat is closed', true, true],
+          ])('is refused also when it begins with the selected words: %s', async (...row) => {
+            const [, hasCommand, isClosed] = row;
+            const words = `paroles\n${'a'.repeat(3989)}`;
+            const { rerender } = await edit(words, 0, 7);
+            if (!hasCommand) {
+              (document as any).execCommand = undefined;
+            }
+            fireEvent.compositionStart(field());
+            input(`paroles inventées${words.slice(7)}`, 17, true);
+            if (isClosed) {
+              rerender(<Chat isOpen={false} />);
+              await act(async () => rerender(<Chat />));
+            } else {
+              fireEvent.compositionEnd(field(), { data: 'paroles inventées' });
+              expect(caret()).toEqual([0, 7]);
+              expect(isNoticeShown()).toBe(true);
+            }
+            expect(field().value).toBe(words);
+          });
+
+          it('undo pressed again before undo is done goes back one more', async () => {
+            await edit(text, 7, 24);
+            const before = 'a';
+            compose();
+            const over = field().value;
+            fireEvent.compositionEnd(field(), { data: heard });
+            const steps = [over, text, before];
+            const undo = () => {
+              const { set } = Object.getOwnPropertyDescriptor(
+                HTMLTextAreaElement.prototype,
+                'value'
+              )!;
+              set!.call(field(), steps.shift()!);
+              const event = new InputEvent('input', { bubbles: true });
+              Object.defineProperty(event, 'inputType', { value: 'historyUndo' });
+              fireEvent(field(), event);
+              return true;
+            };
+            execCommand.mockReset().mockImplementation(undo);
+            undo();
+            expect(isStopped('historyUndo', null)).toBe(true);
+            await waitFor(() => expect(steps).toEqual([]));
+            expect(execCommand.mock.calls).toEqual([['undo'], ['undo']]);
+            expect(field().value).toBe(before);
+          });
+
           it('undo does not stop at words that were only heard for a moment', async () => {
             const { rerender } = await edit(text, 7, 24);
             fireEvent.compositionStart(field());
@@ -1351,6 +1401,45 @@ describe('the report card', () => {
             const start = selectionStart + added.length;
             input(value.slice(0, selectionStart) + added + value.slice(selectionEnd), start, true);
           };
+
+          it.each([
+            ['at the limit', 4000, 'pas de lésion significative', true],
+            ['below the limit', 3990, 'pas de lésion significative.', true],
+            ['without execCommand', 3990, 'pas de lésion significative.', false],
+          ])('no other composition replaces what a refusal gave back: %s', async (...row) => {
+            const [, length, first, hasCommand] = row;
+            const finding = `Sténose critique.\n${'a'.repeat(length - 18)}`;
+            const { rerender } = await edit(finding, 0, 17);
+            if (!hasCommand) {
+              (document as any).execCommand = undefined;
+            }
+            compose(first);
+            const start = () => {
+              fireEvent.compositionStart(field());
+              expect(field().value).toBe(finding);
+              expect(caret()).toEqual([0, 17]);
+              compose('ê');
+              expect(field().value).toBe(`ê${finding.slice(17)}`);
+            };
+            start();
+            fireEvent.compositionEnd(field(), { data: 'ê' });
+            expect(field().value).toBe(finding);
+            expect(caret()).toEqual([0, 17]);
+            expect(isNoticeShown()).toBe(true);
+            // Nor when the chat is closed in the middle of it.
+            compose(first);
+            start();
+            rerender(<Chat isOpen={false} />);
+            await act(async () => rerender(<Chat />));
+            expect(field().value).toBe(finding);
+            // The user can still replace it.
+            field().focus();
+            field().setSelectionRange(0, 17);
+            fireEvent.compositionStart(field());
+            compose('ê');
+            fireEvent.compositionEnd(field(), { data: 'ê' });
+            expect(field().value).toBe(`ê${finding.slice(17)}`);
+          });
 
           it.each([
             ['that is refused', 3984, 'Pas de ', [7, 15], 'lésion significative', '', [7, 15]],
