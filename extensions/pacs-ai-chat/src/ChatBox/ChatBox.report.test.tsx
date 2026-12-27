@@ -1344,6 +1344,132 @@ describe('the report card', () => {
             expect(isStopped('deleteContentBackward', null)).toBe(false);
           });
 
+          describe('when undo is broken off', () => {
+            const settle = () =>
+              act(async () => {
+                await new Promise(resolve => setTimeout(resolve, 10));
+              });
+            /** A change by the browser, as it says it. */
+            const change = (value: string, inputType: string, at = 0) => {
+              const { set } = Object.getOwnPropertyDescriptor(
+                HTMLTextAreaElement.prototype,
+                'value'
+              )!;
+              set!.call(field(), value);
+              HTMLTextAreaElement.prototype.setSelectionRange.call(field(), at, at);
+              const event = new InputEvent('input', { bubbles: true });
+              Object.defineProperty(event, 'inputType', { value: inputType });
+              fireEvent(field(), event);
+              return true;
+            };
+            const over = text.slice(0, 7) + heard + text.slice(24);
+            /** Undo is at the text over the limit, and will go one step more. */
+            async function undoToOver() {
+              const view = await edit(text, 7, 24);
+              compose();
+              fireEvent.compositionEnd(field(), { data: heard });
+              expect(field().value).toBe(text);
+              execCommand.mockReset().mockImplementation(() => change('a', 'historyUndo'));
+              change(over, 'historyUndo', 34);
+              return view;
+            }
+            /** Keys and compositions are taken as before. */
+            const isAlive = () => {
+              const { value } = field();
+              const typed = `x${value.slice(1)}`;
+              change(typed, 'insertText', 1);
+              expect(field().value).toBe(typed);
+              field().setSelectionRange(0, 1);
+              fireEvent.keyUp(field());
+              fireEvent.compositionStart(field());
+              input(`ê${typed.slice(1)}`, 1, true);
+              fireEvent.compositionEnd(field(), { data: 'ê' });
+              expect(field().value).toBe(`ê${typed.slice(1)}`);
+              expect(isNoticeShown()).toBe(false);
+              // The limit still acts first.
+              expect(isStopped('insertFromPaste', 'y'.repeat(4001))).toBe(true);
+            };
+
+            it.each(['historyUndo', 'historyRedo'])(
+              'by a %s that cannot be stopped and gives stray text, it goes no further',
+              async inputType => {
+                await undoToOver();
+                expect(isStopped(inputType, null, { cancelable: false })).toBe(false);
+                change(`${text}s`, inputType);
+                expect(field().value).toBe(text);
+                await settle();
+                expect(execCommand).not.toHaveBeenCalled();
+                expect(field().value).toBe(text);
+                isAlive();
+              }
+            );
+
+            it('by a composition, the field is not written into before that ends', async () => {
+              await undoToOver();
+              const selections = jest.spyOn(field(), 'setSelectionRange');
+              fireEvent.compositionStart(field());
+              expect(field().value).toBe(over);
+              expect(selections).not.toHaveBeenCalled();
+              input(`${over.slice(0, 34)}ê${over.slice(34)}`, 35, true);
+              fireEvent.compositionEnd(field(), { data: 'ê' });
+              expect(field().value).toBe(text);
+              expect(caret()).toEqual([7, 24]);
+              expect(isNoticeShown()).toBe(true);
+              await settle();
+              expect(execCommand).not.toHaveBeenCalledWith('undo');
+              isAlive();
+            });
+
+            it('by a composition that never ends, only the next key is refused', async () => {
+              const { rerender } = await undoToOver();
+              fireEvent.compositionStart(field());
+              change(`${over.slice(0, 34)}y${over.slice(34)}`, 'insertText', 35);
+              expect(field().value).toBe(text);
+              expect(isNoticeShown()).toBe(true);
+              isAlive();
+              const { value } = field();
+              rerender(<Chat isOpen={false} />);
+              await act(async () => rerender(<Chat />));
+              expect(field().value).toBe(value);
+            });
+
+            it.each([
+              ['undo', 0],
+              ['undo that waited', 1],
+            ])('by an error of the browser at the %s, the text is put back', async (_name, at) => {
+              await undoToOver();
+              if (at) {
+                expect(isStopped('historyUndo', null)).toBe(true);
+                expect(isStopped('historyUndo', null)).toBe(true);
+                execCommand.mockImplementationOnce(() => change(text, 'historyUndo'));
+              }
+              execCommand.mockImplementationOnce(() => {
+                throw new Error('NS_ERROR_FAILURE');
+              });
+              await settle();
+              expect(execCommand).toHaveBeenCalledTimes(at + 1);
+              expect(field().value).toBe(text);
+              // Nothing is left waiting for a later undo.
+              execCommand.mockReset().mockImplementation(() => change(text, 'historyUndo'));
+              change(over, 'historyUndo');
+              await settle();
+              expect(execCommand).toHaveBeenCalledTimes(1);
+              isAlive();
+            });
+          });
+
+          it('the text is written back when the browser fails to put it back', async () => {
+            await edit(text, 7, 24);
+            compose();
+            execCommand.mockImplementation(() => {
+              throw new Error('NS_ERROR_FAILURE');
+            });
+            fireEvent.compositionEnd(field(), { data: heard });
+            expect(field().value).toBe(text);
+            expect(caret()).toEqual([7, 24]);
+            expect(isNoticeShown()).toBe(true);
+          });
+
           it('undo does not stop at words that were only heard for a moment', async () => {
             const { rerender } = await edit(text, 7, 24);
             fireEvent.compositionStart(field());
@@ -1535,6 +1661,39 @@ describe('the report card', () => {
             expect(field().value).toBe(`ê${finding.slice(17)}`);
             expect(isNoticeShown()).toBe(false);
           });
+
+          it.each([
+            ['says so', true],
+            ['does not say so', false],
+          ])(
+            'a composition that the refusal breaks off holds nothing: it %s',
+            async (_n, isSaid) => {
+              const finding = `Sténose critique.\n${'a'.repeat(3972)}`;
+              await edit(finding, 0, 17);
+              compose('pas de lésion significative.');
+              const area = field();
+              if (isSaid) {
+                // The browser ends it as soon as the field is written into.
+                execCommand.mockImplementation((_command, _ui, added: string) => {
+                  replace(added ?? '');
+                  fireEvent.compositionEnd(area);
+                  return true;
+                });
+              }
+              fireEvent.compositionStart(area);
+              expect(area.value).toBe(finding);
+              const { set } = Object.getOwnPropertyDescriptor(
+                HTMLTextAreaElement.prototype,
+                'value'
+              )!;
+              set!.call(area, `${finding}b`);
+              const event = new InputEvent('input', { bubbles: true });
+              Object.defineProperty(event, 'inputType', { value: 'insertText' });
+              fireEvent(area, event);
+              act(() => area.blur());
+              expect(area.value).toBe(`${finding}b`);
+            }
+          );
 
           it.each([
             ['that is refused', 3984, 'Pas de ', [7, 15], 'lésion significative', '', [7, 15]],
