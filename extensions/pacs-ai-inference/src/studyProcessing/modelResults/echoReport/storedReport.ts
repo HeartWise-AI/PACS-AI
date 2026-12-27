@@ -679,9 +679,13 @@ export function buildEarlierReport(
   if (report.aiSkipped) {
     // "Not run", with outputs that the current rules flag: a contradiction. The findings are shown.
     const outputs = withoutSkip(result);
-    const hidden = aiFindings(family, outputs, sex, cfg).some(finding => finding.positive);
+    const shown = buildReport(family, outputs, values, sex, cfg);
+    const hidden =
+      aiFindings(family, outputs, sex, cfg).some(finding => finding.positive) ||
+      shown.sections.some(
+        ({ asScreening }) => asScreening && isScreeningFlagged(family, asScreening, cfg)
+      );
     if (hidden && !readSkip(family, result, cfg).skip) {
-      const shown = buildReport(family, outputs, values, sex, cfg);
       const unreadable = { ai: true, stored: false };
       return withStoredReport({ ...shown, unreadable }, outputs, values, cfg);
     }

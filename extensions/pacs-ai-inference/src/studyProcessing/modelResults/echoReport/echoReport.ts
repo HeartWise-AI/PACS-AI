@@ -1120,7 +1120,7 @@ export function asScreening(
     const out: AsScreening = {
       pSevere,
       pAny,
-      grade: grade ? ((grade.grade as string) ?? null) : null,
+      grade: typeof grade?.grade === 'string' && grade.grade ? grade.grade : null,
       vmax: vmax ? finite(vmax.value) : null,
       vmaxUncorrected: null,
       vmaxBand: band,
@@ -1133,7 +1133,8 @@ export function asScreening(
       }
       out.threshold = finite(classifier.threshold);
     }
-    if (out.pSevere === null && out.pAny === null && out.vmax === null) {
+    // An earlier result can have the grade alone.
+    if (out.pSevere === null && out.pAny === null && out.vmax === null && !out.grade) {
       return null;
     }
     return out;

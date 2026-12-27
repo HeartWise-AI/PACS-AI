@@ -55,28 +55,35 @@ const textRows = (text: string) =>
   );
 
 /**
- * `maxLength` of a field does not hold dictation or a correction by the browser. Over the
- * limit, the end of what was added is cut, never the text that was there. `caret` is where the
- * added text ends.
+ * `maxLength` of a field does not hold dictation or a correction by the browser. Over the limit,
+ * the text that was there is never cut. Only text added in one place, all of `before` still around
+ * it, is taken as far as there is room; any other change is refused as a whole (`before` is
+ * returned): a selection that was replaced, or a change in two places.
  *
  * Added text that reads like the text beside it could be in more than one place ("pas de " before
- * "pas de maladie"): the caret says which. When it does not, the change is refused.
+ * "pas de maladie"): `caret`, where the added text ends, says which. When it does not, the change
+ * is refused too.
  */
-function withinLimit(value: string, before: string, max: number, caret: number | null) {
+export function withinLimit(value: string, before: string, max: number, caret: number | null) {
   const over = value.length - max;
-  if (over <= 0 || value.length <= before.length) {
+  if (over <= 0) {
     return value;
   }
+  const shorter = Math.min(value.length, before.length);
   let start = 0;
-  while (start < before.length && value[start] === before[start]) {
+  while (start < shorter && value[start] === before[start]) {
     start++;
   }
   let after = 0;
-  while (
-    after < before.length &&
-    value[value.length - 1 - after] === before[before.length - 1 - after]
-  ) {
+  while (after < shorter && value[value.length - 1 - after] === before[before.length - 1 - after]) {
     after++;
+  }
+  if (start + after < shorter) {
+    return before;
+  }
+  if (value.length <= before.length) {
+    // The text was over the limit already: a deletion is taken.
+    return value;
   }
   let end = value.length - after;
   if (start + after > before.length) {
@@ -86,7 +93,8 @@ function withinLimit(value: string, before: string, max: number, caret: number |
     }
     end = caret;
   }
-  return value.slice(0, end - over) + value.slice(end);
+  // Without room for any of it, nothing of the text before it is cut either.
+  return before.length >= max ? before : value.slice(0, end - over) + value.slice(end);
 }
 
 /**
@@ -273,6 +281,8 @@ function ReportCardContent({
   const { language, report, edits, confirmed, status, editing } = state;
   const words = reportWords(language);
   const [copied, setCopied] = useState<'Copied' | 'CopyFailed' | null>(null);
+  // The line whose last change was refused.
+  const [refused, setRefused] = useState<string | null>(null);
 
   if (status !== 'ready' || !report) {
     return (
@@ -376,6 +386,7 @@ function ReportCardContent({
   const edit = (line: ReportLine, value: string, caret: number | null) => {
     const before = edits[line.key] ?? line.text;
     const text = withinLimit(value, before, maxLength(line), caret);
+    setRefused(text === before && value !== before ? line.key : null);
     if (text === before) {
       return;
     }
@@ -383,6 +394,7 @@ function ReportCardContent({
     onChange({ edits: { ...edits, [line.key]: text }, confirmed: false });
   };
   const finishEditing = () => {
+    setRefused(null);
     // While editing, the blocks have the text of the report. A line that still says it is not
     // the user's: it keeps its source, its caution and its other language.
     const originals = new Map(
@@ -500,12 +512,23 @@ function ReportCardContent({
                     </div>
                   )}
                   {editing && (
-                    <LineLength
-                      id={lengthId}
-                      used={value.length}
-                      max={max}
-                      language={language}
-                    />
+                    <>
+                      <LineLength
+                        id={lengthId}
+                        used={value.length}
+                        max={max}
+                        language={language}
+                      />
+                      {/* There before it has words: a screen reader says only what changes in it. */}
+                      <small
+                        className="chat-report-length"
+                        data-cy="chat-report-refused"
+                        data-full="true"
+                        role="status"
+                      >
+                        {refused === line.key && words('ChangeRefused')}
+                      </small>
+                    </>
                   )}
                   {!editing && (
                     <small className="chat-report-source">

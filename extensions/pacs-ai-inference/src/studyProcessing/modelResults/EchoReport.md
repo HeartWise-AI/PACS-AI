@@ -39,7 +39,9 @@ page. Every 0.1.x result is read from its stored outputs. When one lacks a field
 
 - no grade, no classifier (or no probability of it), or no velocity: no such row, as on the page;
 - no call: the threshold alone, "2 % (threshold 2 %)", where the page says "Not flagged";
-- no threshold: the call alone, "2 % (Flagged)".
+- no threshold: the call alone, "2 % (Flagged)";
+- no probabilities and no velocity: the block stays for the grade alone. A moderate or severe grade that is only in the
+  summary, the text or the key heads counts as an AI output that could not be read: never "no abnormality".
 
 ## Conclusion without a finding
 

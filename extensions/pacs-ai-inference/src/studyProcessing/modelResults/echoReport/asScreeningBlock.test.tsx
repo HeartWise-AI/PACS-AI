@@ -5,8 +5,10 @@ import { join } from 'path';
 import { brotliDecompressSync } from 'zlib';
 import React from 'react';
 import { render } from '@testing-library/react';
-import { EchoAlignResult } from '../EchoAlignResult';
+import { buildEchoAlignReport, EchoAlignResult } from '../EchoAlignResult';
 import { parseEchoAlignResultPayload } from '../echoAlignContract';
+import type { EchoSrResultPayload } from '../echoSrContract';
+import { conclusionLines } from './echoReport';
 import pageCases from './__fixtures__/asBlockPage.json';
 
 let mockLanguage = 'en-US';
@@ -126,5 +128,149 @@ describe('an earlier result that lacks a field', () => {
       'P(any AS)',
       'AV peak velocity (AI estimate)',
     ]);
+  });
+});
+
+// Up to 0.1.12 the report is made from the outputs that are there; later, every output has all its fields.
+describe('a stored grade never reads as a normal exam', () => {
+  const EARLIER = ['0.1.0', '0.1.2', '0.1.10', '0.1.11', '0.1.12'];
+  const CURRENT = ['0.1.13', '0.1.14'];
+  const CHANCES: Record<string, number[]> = {
+    normal: [1, 0, 0, 0],
+    mild: [0.5, 0.4, 0.1, 0],
+    moderate: [0.1, 0.4, 0.4, 0.1],
+    severe: [0, 0, 0.1, 0.9],
+  };
+  const GRADES = Object.keys(CHANCES);
+  const ejection_fraction = { type: 'regression', value: 60, unit: '%' };
+  const gradeHead = (grade: string, hasChances = false) => ({
+    type: 'ordinal',
+    grade,
+    ...(hasChances
+      ? { probabilities: Object.fromEntries(GRADES.map((g, i) => [g, CHANCES[grade][i]])) }
+      : {}),
+  });
+  /** The drawer with these predictions: its conclusion, and the grade of its stenosis screening. */
+  function read(predictions: Record<string, unknown>, version: string, more = {}) {
+    const block = show({ predictions, ...more }, version, 'en');
+    const said = Array.from(
+      document.querySelectorAll(
+        '[data-testid="echo-report-no-abnormality"], [data-testid="echo-report-not-assessed"]'
+      ),
+      element => element.textContent
+    ).join(' ');
+    return { said, text: document.body.textContent ?? '', grade: gradeRow(block) };
+  }
+  const NORMAL = /No significant abnormality/;
+  const matrix = (versions: string[]) =>
+    versions.flatMap(version =>
+      GRADES.flatMap(grade => [true, false].map(has => [version, grade, has] as const))
+    );
+
+  test.each(matrix(EARLIER))('%s, grade %s, with probabilities: %s', (version, grade, has) => {
+    const allHeads = { ejection_fraction, aortic_stenosis_grade: gradeHead(grade, has) };
+    const { said, text, grade: row } = read({ allHeads }, version);
+    const isAbnormal = ['moderate', 'severe'].includes(grade);
+    expect(row?.querySelector('dd')?.textContent?.toLowerCase()).toBe(
+      grade === 'normal' ? 'none' : grade
+    );
+    expect(row?.getAttribute('data-flagged')).toBe(String(isAbnormal));
+    if (isAbnormal) {
+      expect(text).not.toMatch(NORMAL);
+      expect(said).toMatch(/^Abnormal AI estimate\(s\) shown in the sections/);
+    } else {
+      expect(said).toMatch(NORMAL);
+    }
+  });
+
+  test.each(matrix(CURRENT))('%s, grade %s, with probabilities: %s', (version, grade, has) => {
+    const allHeads = { ejection_fraction, aortic_stenosis_grade: gradeHead(grade, has) };
+    const { said, text } = read({ allHeads }, version);
+    expect(text).not.toMatch(NORMAL);
+    expect(said).toMatch(/^Not assessed/);
+  });
+
+  // Whole stored results, as each version writes them, and the same without the probabilities of the grade.
+  test.each(cases.map(item => [item.file, item.grade, item.called, item.index] as const))(
+    '%s: grade %s, called %s (%d), with and without probabilities',
+    (file, grade, _called, index) => {
+      const result = results.get(file)![index].result as { predictions: Record<string, unknown> };
+      const allHeads = result.predictions.allHeads as Record<string, Record<string, unknown>>;
+      const head = { ...allHeads.aortic_stenosis_grade, probabilities: undefined };
+      const without = {
+        ...result,
+        predictions: {
+          ...result.predictions,
+          allHeads: { ...allHeads, aortic_stenosis_grade: head },
+        },
+      };
+      for (const stored of [result, without]) {
+        const { container, unmount } = render(
+          <EchoAlignResult
+            payload={parseEchoAlignResultPayload(JSON.parse(JSON.stringify(stored)))!}
+            modelName="EchoAlign"
+            modelVersion={VERSIONS.get(file)!}
+            status="completed"
+          />
+        );
+        if (stored === without || ['moderate', 'severe'].includes(grade)) {
+          expect(container.textContent).not.toMatch(NORMAL);
+        }
+        unmount();
+      }
+    }
+  );
+
+  describe.each(EARLIER)('%s, a grade that is not among the outputs', version => {
+    const text = (grade: string) =>
+      `[Research use only] AS grade ${grade} (P severe 0.90, P moderate or severe 0.95); AV Vmax estimate 3.10 m/s; MG estimate 30 mmHg; LVEF 60%`;
+    const summary = (aorticStenosis: Record<string, unknown>) => ({
+      allHeads: { ejection_fraction },
+      summary: { aorticStenosis },
+    });
+
+    test.each(['moderate', 'severe'])('%s', grade => {
+      for (const { text: shown } of [
+        read(summary({ grade }), version),
+        read({ allHeads: { ejection_fraction } }, version, { diagnosis: text(grade) }),
+        read({ keyHeads: { ejection_fraction, aortic_stenosis_grade: gradeHead(grade) } }, version),
+      ]) {
+        expect(shown).not.toMatch(NORMAL);
+      }
+    });
+
+    test('the call of the released classifier', () => {
+      expect(read(summary({ moderateOrSevereCalled: true }), version).text).not.toMatch(NORMAL);
+    });
+
+    test('a normal one changes nothing', () => {
+      expect(read(summary({ grade: 'normal' }), version).said).toMatch(NORMAL);
+    });
+  });
+
+  test.each(EARLIER)('%s, "not run" with a severe grade', version => {
+    const allHeads = { ejection_fraction, aortic_stenosis_grade: gradeHead('severe') };
+    const measured = {
+      schema: 'echo-sr-measurements/1',
+      summary: { tapse: { value: 2.2, unit: 'cm' } },
+      measurements: [
+        {
+          site: 'Tricuspid Valve',
+          measurement: 'Tricuspid Annular Plane Systolic Excursion (TAPSE)',
+          value: 2.2,
+          unit: 'cm',
+        },
+      ],
+      asGrading: null,
+    } as unknown as EchoSrResultPayload;
+    const result = { predictions: { allHeads, skipReason: 'NO_VIDEO_CLIPS' } };
+    const report = buildEchoAlignReport(
+      parseEchoAlignResultPayload(result)!,
+      measured,
+      null,
+      version
+    );
+    expect(report.noAbnormality).toBe(false);
+    expect(conclusionLines(report).join(' ')).not.toMatch(NORMAL);
   });
 });
