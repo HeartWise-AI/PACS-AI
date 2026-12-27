@@ -145,26 +145,104 @@ export function citationAuthors({ authors }: ChatWebSourceCitation): string {
   return names.length > 3 ? `${names[0]}, ${names[1]}, et al.` : names.join(', ');
 }
 
-/** "van der Berg" for "van der Berg AB" and for "van der Berg, Anna". */
+const NAME_SUFFIX = /^(?:jr|sr|ii|iii|iv|2nd|3rd|4th)\.?$/i;
+
+/** `words` without the suffixes of a name at their end ("Jr", "III"). */
+function withoutSuffix(words: string[]): string[] {
+  let end = words.length;
+  while (end > 1 && NAME_SUFFIX.test(words[end - 1])) end -= 1;
+  return words.slice(0, end);
+}
+
+/** "van der Berg" for "van der Berg AB", for "van der Berg AB Jr" and for "van der Berg, Anna". */
 function familyName(author: string): string {
-  if (author.includes(',')) {
-    return author.split(',')[0].trim();
+  const [name, ...given] = author.split(',').map(part => part.trim());
+  const words = withoutSuffix(name.split(' ').filter(Boolean));
+  // "Berg AB, Jr" has no given name after its comma.
+  if (given.some(part => part && !NAME_SUFFIX.test(part))) {
+    return words.join(' ');
   }
-  const words = author.split(' ').filter(Boolean);
   const last = words[words.length - 1] ?? '';
   const isInitials = last.length <= 3 && last === last.toUpperCase();
   return (words.length > 1 && isInitials ? words.slice(0, -1) : words).join(' ');
 }
 
+// Words of the name of a group, which no person has.
+const GROUP_WORDS = new Set(
+  (
+    'committee members group investigators collaborators collaboration consortium society ' +
+    'association college organization organisation federation foundation council force network ' +
+    'comité groupe membres investigateurs société collège fondation réseau'
+  ).split(' ')
+);
+
+const isGroup = (author: string) =>
+  author
+    .toLowerCase()
+    .split(/[^\p{L}]+/u)
+    .some(word => GROUP_WORDS.has(word));
+
+// What fits in a mark (its width is set in CitationChip).
+const SHORT_NAME_LENGTH = 28;
+// A shortened name does not end with one of these.
+const LINKING_WORDS = new Set(
+  'a an and by for from in of on or the to with de des du en et la le les pour van der von'.split(
+    ' '
+  )
+);
+
+/** The first whole words of `name` that fit in `length`: at least one, and none that is cut. */
+function shortened(name: string, length: number): string {
+  const isCut = /(?:…|\.\.\.)$/.test(name);
+  if (!isCut && name.length <= length) {
+    return name;
+  }
+  const words = name.split(' ').filter(Boolean);
+  let end = words.length;
+  if (isCut && end > 1) end -= 1;
+  while (end > 1 && words.slice(0, end).join(' ').length > length) end -= 1;
+  while (end > 1 && LINKING_WORDS.has(words[end - 1].toLowerCase())) end -= 1;
+  return words
+    .slice(0, end)
+    .join(' ')
+    .replace(/[,;:–—-]$/, '')
+    .trim();
+}
+
 /** What a mark in the text shows beside its number: "DeepCORO-JEPA", "Berg 2024". */
 export function citationShortName(citation: ChatCitation): string {
   if (citation.kind === 'model_result') {
-    return citation.title || citation.modelName;
+    return shortened(citation.title || citation.modelName, SHORT_NAME_LENGTH);
   }
-  const origin = (citation.authors?.[0] && familyName(citation.authors[0])) || citation.publisher;
-  return origin
-    ? [origin, citationYear(citation)].filter(Boolean).join(' ')
-    : citationName(citation);
+  const authors = citation.authors ?? [];
+  const person = authors.find(author => !isGroup(author));
+  // The title says more than "Writing Committee Members".
+  const isOnlyGroups = authors.length > 0 && !person;
+  const origin =
+    (person && familyName(person)) || (isOnlyGroups && citation.title ? '' : citation.publisher);
+  if (!origin) {
+    return shortened(citationName(citation), SHORT_NAME_LENGTH);
+  }
+  const year = citationYear(citation);
+  return [shortened(origin, SHORT_NAME_LENGTH - (year ? year.length + 1 : 0)), year]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** The excerpt of a source for its card, or '' when it says no more than the title. */
+export function citationExcerpt({ excerpt, title }: ChatWebSourceCitation): string {
+  const text = excerpt?.trim() ?? '';
+  const said = (value: string) =>
+    value
+      .replace(/(?:…|\.{1,3})$/, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  if (!text || (title && said(title.trim()).startsWith(said(text)))) {
+    return '';
+  }
+  // A closing quote or parenthesis may follow the end of the sentence.
+  return /[.!?…]["'”’»)\]\s]{0,4}$/.test(text) ? text : `${text}…`;
 }
 
 /** How a source to check is marked: 'not_retrieved', 'unknown', or null when nothing is to be said. */

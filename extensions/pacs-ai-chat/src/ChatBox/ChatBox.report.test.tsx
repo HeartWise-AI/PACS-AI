@@ -638,6 +638,28 @@ describe('the report card', () => {
       expect(done().getAttribute('aria-disabled')).toBe('true');
     });
 
+    it('has a Done button that looks disabled only while it is blocked', async () => {
+      await open();
+      fireEvent.click(button('Modifier'));
+      const look = () => {
+        const { backgroundColor, color, cursor } = window.getComputedStyle(done());
+        return { backgroundColor, color, cursor };
+      };
+      const enabled = look();
+      expect(enabled.backgroundColor).toBe('rgb(200, 244, 105)');
+      write('a'.repeat(20000));
+      expect(done().getAttribute('aria-disabled')).toBe('true');
+      expect(look()).toEqual({
+        backgroundColor: 'rgb(58, 61, 58)',
+        color: 'rgb(165, 171, 165)',
+        cursor: 'not-allowed',
+      });
+      done().focus();
+      expect(document.activeElement).toBe(done());
+      write('A.');
+      expect(look()).toEqual(enabled);
+    });
+
     it('has a row for each line, and scrolls when it is long', async () => {
       await open();
       fireEvent.click(button('Modifier'));
