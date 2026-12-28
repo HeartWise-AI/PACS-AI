@@ -1,6 +1,6 @@
 /**
- * The series order the run-model series dialog offers ("Select first N",
- * "Select maximum") and sends in the run request (`seriesInstanceUIDs`).
+ * The series order the run-model series dialog offers, ticks
+ * when it opens (the first N, "Select maximum") and sends in the run request (`seriesInstanceUIDs`).
  *
  * Source: SelectSeriesModal lists `selectedModalities` (core study context);
  * PacsAiStudyBrowser fills it with buildInferenceStudyModalities from the
@@ -103,7 +103,7 @@ describe('run-model series order', () => {
     arrivals.forEach(arrival => expect(dialogOrder(arrival)).toEqual(expected));
   });
 
-  test('"Select first N" therefore picks the same series every time', () => {
+  test('the first N series are therefore the same every time', () => {
     const firstFour = dialogOrder([...all].reverse()).slice(0, 4);
     expect(firstFour).toEqual(['s1', 's2a', 's2b', 's3a']);
   });

@@ -45,11 +45,16 @@ describe('SelectSeriesModal series count selection', () => {
 
   const button = (name: string) => renderer.getByRole('button', { name }) as HTMLButtonElement;
   const status = () => renderer.getByRole('status').textContent;
-  const countInput = () => renderer.getByRole('spinbutton');
-  const chooseCount = (value: string) => {
-    fireEvent.change(countInput(), { target: { value } });
-    fireEvent.click(button('Select'));
-  };
+  const rows = () => renderer.getAllByRole('checkbox');
+  const row = (name: string) => renderer.getByRole('checkbox', { name: new RegExp(name) });
+  const ticked = () => rows().map(item => item.getAttribute('aria-checked') === 'true');
+  const press = (key: string, options = {}) =>
+    fireEvent.keyDown(document.activeElement!, { key, ...options });
+  const exam = (...displaySets: Record<string, unknown>[]) =>
+    (useStudyContext as jest.Mock).mockReturnValue({
+      selectedModalities: { XA: { modality: 'XA', displaySets } },
+    });
+  const five = () => exam(...['s1', 's2', 's3', 's4', 's5'].map(uid => series(uid)));
   const mount = (overrides = {}) => {
     renderer = render(
       <SelectSeriesModal
@@ -85,13 +90,10 @@ describe('SelectSeriesModal series count selection', () => {
 
   afterEach(() => act(() => renderer?.unmount()));
 
-  test('selects unique supported series in displayed order and caps at the model maximum', () => {
+  test('opens with the unique supported series ticked, in displayed order, up to the model maximum', () => {
     mount();
-    expect(status()).toBe('0 of 2 selected · 3 available');
-    expect(countInput().getAttribute('max')).toBe('2');
     expect(renderer.getAllByRole('checkbox', { name: /third/ })).toHaveLength(1);
-
-    chooseCount('100');
+    expect(ticked()).toEqual([true, true, false]);
     expect(status()).toBe('2 of 2 selected · 3 available');
     fireEvent.click(button('Run'));
     expect(predict).toHaveBeenCalledWith(
@@ -106,10 +108,12 @@ describe('SelectSeriesModal series count selection', () => {
   test('bulk selection respects the maximum and manual clicks cannot exceed it', () => {
     mount();
     fireEvent.click(button('Select maximum'));
-    const lastRow = renderer.getByRole('checkbox', { name: /first/ }) as HTMLButtonElement;
-    // The limit is stated before the click: the extra row is disabled, no error pops up.
+    const lastRow = row('first');
+    // The limit is stated before the click: the extra row is disabled and says why.
     expect(renderer.container.textContent).toContain('This model uses up to 2 series.');
-    expect(lastRow.disabled).toBe(true);
+    expect(lastRow.getAttribute('aria-disabled')).toBe('true');
+    expect(lastRow.textContent).toContain('Maximum reached');
+    expect(row('third').textContent).not.toContain('Maximum reached');
     expect(renderer.container.textContent).toContain(
       'Maximum reached (2). Untick a series to choose another.'
     );
@@ -119,20 +123,19 @@ describe('SelectSeriesModal series count selection', () => {
     expect(status()).toBe('0 of 2 selected · 3 available');
   });
 
-  test('first X replaces an initial selection and retains minimum validation', () => {
+  test('the maximum replaces an initial selection and retains minimum validation', () => {
     mount({
       selectedInferenceModel: { ...model, dicomUploadMin: 2 },
       initialSeriesSelection: { selectedSeries: ['first'], studyInstanceUID: 'study-1' },
     });
     expect(status()).toBe('1 of 2 selected · 3 available');
     expect(renderer.container.textContent).toContain('This model needs exactly 2 series.');
-    chooseCount('1');
     // Below the minimum: Run is disabled and the reason is shown inline.
     expect(button('Run').disabled).toBe(true);
     expect(renderer.container.textContent).toContain('Choose at least 2 series to continue.');
     fireEvent.click(button('Run'));
     expect(predict).not.toHaveBeenCalled();
-    chooseCount('2');
+    fireEvent.click(button('Select maximum'));
     fireEvent.click(button('Run'));
     expect(predict.mock.calls[0][1]).toEqual(['third', 'second']);
   });
@@ -159,7 +162,6 @@ describe('SelectSeriesModal series count selection', () => {
     );
     renderer = render(picker());
     fireEvent.change(renderer.getByLabelText('Exam'), { target: { value: 'study-2' } });
-    chooseCount('1');
     renderer.rerender(picker());
     fireEvent.click(button('Run'));
     expect(predict).toHaveBeenCalledWith('model-container', ['new'], 'study-2', {}, 'HTML');
@@ -190,13 +192,11 @@ describe('SelectSeriesModal series count selection', () => {
       },
     });
     mount();
-    chooseCount('1');
     const examPicker = () => renderer.getByRole('combobox');
     expect(examPicker().querySelectorAll('option')).toHaveLength(2);
     fireEvent.change(examPicker(), { target: { value: 'study-2' } });
-    expect(status()).toBe('0 of 2 selected · 1 available');
+    expect(status()).toBe('1 of 2 selected · 1 available');
     expect(renderer.queryByRole('checkbox', { name: /old-series/ })).toBeNull();
-    chooseCount('1');
     fireEvent.click(button('Run'));
     expect(predict).toHaveBeenCalledWith('model-container', ['new-series'], 'study-2', {}, 'HTML');
   });
@@ -254,21 +254,142 @@ describe('SelectSeriesModal series count selection', () => {
       },
     });
     mount();
-    expect(status()).toBe('0 of 2 selected · 1 available');
-    chooseCount('2');
+    expect(status()).toBe('1 of 2 selected · 1 available');
+    expect(renderer.getByTestId('select-series-not-offered').textContent).toBe(
+      'Series not offered (report, PDF or single image): 3'
+    );
     fireEvent.click(button('Run'));
     expect(predict).toHaveBeenCalledWith('model-container', ['cine'], 'study-1', {}, 'HTML');
   });
 
-  test('disables invalid counts and caps selection to available series', () => {
-    mount({ selectedInferenceModel: { ...model, dicomUploadMax: 10 } });
-    expect(countInput().getAttribute('max')).toBe('3');
-    for (const value of ['', '0', '-1', '1.5']) {
-      fireEvent.change(countInput(), { target: { value } });
-      expect(button('Select').disabled).toBe(true);
-    }
-    chooseCount('10');
-    expect(status()).toBe('3 of 10 selected · 3 available');
+  test('Run says why it is disabled when nothing is ticked', () => {
+    mount();
+    fireEvent.click(button('Clear selection'));
+    expect(button('Run').disabled).toBe(true);
+    const reason = document.getElementById(button('Run').getAttribute('aria-describedby')!);
+    expect(reason?.textContent).toBe('Select at least one series to continue.');
+    fireEvent.click(row('second'));
+    expect(button('Run').disabled).toBe(false);
+    expect(reason?.textContent).toBe('');
+  });
+
+  test('ticks series that load later until the user chooses', () => {
+    exam();
+    mount({ initialSeriesSelection: { studyInstanceUID: 'study-1' } });
+    expect(button('Run').disabled).toBe(true);
+    five();
+    renderer.rerender(
+      <SelectSeriesModal
+        isOpen
+        onClose={jest.fn()}
+        applyPredictInferenceModel={predict}
+        loading={false}
+        title="JEPA"
+        selectedInferenceModel={model}
+      />
+    );
+    expect(ticked()).toEqual([true, true, false, false, false]);
+    expect(document.activeElement).toBe(row('s1'));
+  });
+
+  test('with one series to choose, another row takes its place', () => {
+    mount({ selectedInferenceModel: { ...model, dicomUploadMax: 1 } });
+    expect(ticked()).toEqual([true, false, false]);
+    fireEvent.click(row('first'));
+    expect(ticked()).toEqual([false, false, true]);
+    expect(renderer.queryByRole('button', { name: 'Select maximum' })).toBeNull();
+  });
+
+  test('the keys move, tick and tick a range, and never reach the viewer', () => {
+    const hotkey = jest.fn();
+    window.addEventListener('keydown', hotkey);
+    five();
+    mount({ selectedInferenceModel: { ...model, dicomUploadMax: 4 } });
+    fireEvent.click(button('Clear selection'));
+    // One stop for Tab.
+    expect(rows().filter(item => item.tabIndex === 0)).toEqual([row('s1')]);
+    row('s1').focus();
+    press('ArrowUp');
+    expect(document.activeElement).toBe(row('s1'));
+    press('ArrowDown');
+    expect(document.activeElement).toBe(row('s2'));
+    expect(status()).toContain('0 of 4');
+    press(' ');
+    expect(ticked()).toEqual([false, true, false, false, false]);
+    press('Enter');
+    expect(status()).toContain('0 of 4');
+    expect(predict).not.toHaveBeenCalled();
+    press('ArrowDown', { shiftKey: true });
+    press('ArrowDown', { shiftKey: true });
+    expect(ticked()).toEqual([false, true, true, true, false]);
+    press('End');
+    expect(document.activeElement).toBe(row('s5'));
+    press('Home');
+    press(' ');
+    // At the limit a row can still be reached, not ticked.
+    press('End');
+    press(' ');
+    expect(ticked()).toEqual([true, true, true, true, false]);
+    expect(hotkey).not.toHaveBeenCalled();
+    window.removeEventListener('keydown', hotkey);
+  });
+
+  test('Shift+click ticks a range, from its start and up to the limit', () => {
+    five();
+    mount({ selectedInferenceModel: { ...model, dicomUploadMax: 3 } });
+    fireEvent.click(button('Clear selection'));
+    fireEvent.click(row('s5'));
+    fireEvent.click(row('s1'), { shiftKey: true });
+    expect(ticked()).toEqual([false, false, true, true, true]);
+    fireEvent.click(button('Run'));
+    expect(predict.mock.calls[0][1]).toEqual(['s5', 's4', 's3']);
+  });
+
+  test('Tab stays in the dialog, Escape closes it and gives the focus back', () => {
+    const opener = document.body.appendChild(document.createElement('button'));
+    opener.focus();
+    const onClose = jest.fn();
+    mount({ onClose });
+    expect(document.activeElement).toBe(row('third'));
+    button('Run').focus();
+    press('Tab');
+    expect(document.activeElement).toBe(renderer.getByRole('combobox'));
+    press('Tab', { shiftKey: true });
+    expect(document.activeElement).toBe(button('Run'));
+    press('Escape');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    renderer.unmount();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  test('says what is known of a series and never shows a UID', () => {
+    const uid = (n: number) => `1.2.826.0.1.77777.${n}`;
+    exam(
+      {
+        ...series(uid(1)),
+        StudyInstanceUID: uid(9),
+        seriesNumber: 4,
+        description: 'Coro 15 fps',
+        frameCount: 80,
+        frameRate: 15,
+        acquisitionTime: '10:20',
+      },
+      { ...series(uid(2)), StudyInstanceUID: uid(9), seriesNumber: 5, description: 'Fluoro' },
+      { ...series(uid(3)), StudyInstanceUID: uid(9), seriesNumber: 6 },
+      { ...series(uid(4)), StudyInstanceUID: uid(9), seriesNumber: 7, description: uid(4) }
+    );
+    mount();
+    expect(row('Coro').textContent).toContain('Series 4 · 80 images · 15 fps · 10:20');
+    expect(row('Coro').querySelector('[data-testid="select-series-fluoroscopy"]')).toBeNull();
+    expect(row('Series 5').textContent).toContain('Fluoroscopy');
+    expect(row('Series 6').textContent).toContain('No description');
+    expect(row('Series 7').textContent).toContain('No description');
+    expect(renderer.container.textContent).not.toContain('77777');
+    // The value of the exam choice is not shown or read out.
+    renderer.container.querySelectorAll('*:not(option)').forEach(element => {
+      Array.from(element.attributes).forEach(({ value }) => expect(value).not.toContain('77777'));
+    });
   });
 
   test('an exam still loading cannot silently switch to a loaded prior', () => {
@@ -289,7 +410,9 @@ describe('SelectSeriesModal series count selection', () => {
         onSelect={add}
       />
     );
-    fireEvent.click(renderer.getByRole('checkbox', { name: /second/ }));
+    // Nothing goes to the chat that was not chosen.
+    expect(ticked()).not.toContain(true);
+    fireEvent.click(row('second'));
     fireEvent.click(button('Add series'));
     expect(add).toHaveBeenCalledWith(['second'], 'study-1');
     expect(predict).not.toHaveBeenCalled();
@@ -305,7 +428,7 @@ describe('SelectSeriesModal series count selection', () => {
         ],
       },
     });
-    chooseCount('1');
+    fireEvent.click(row('second'));
     fireEvent.click(button('Continue'));
     fireEvent.change(renderer.getByRole('textbox'), { target: { value: '  ' } });
     expect(button('Run').disabled).toBe(true);
@@ -340,7 +463,6 @@ describe('SelectSeriesModal series count selection', () => {
       />
     );
     renderer = render(picker);
-    chooseCount('2');
     fireEvent.click(button('Continue'));
     (useStudyContext as jest.Mock).mockReturnValue({
       selectedModalities: { XA: { modality: 'XA', displaySets: [series('second')] } },

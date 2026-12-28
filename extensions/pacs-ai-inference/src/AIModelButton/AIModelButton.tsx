@@ -60,6 +60,9 @@ const MENU_WIDTH = 488;
 const MENU_MIN_HEIGHT = 240;
 // More open exams than this: the last chip becomes "+n" and lists the others.
 const MAX_EXAM_CHIPS = 6;
+// Every exam chip, "+n" included.
+const EXAM_CHIP =
+  'flex h-[72px] w-full min-w-0 flex-col overflow-hidden rounded-lg border px-2 py-1.5';
 const MODALITY_BADGE: Record<string, string> = {
   XA: 'bg-[#1C2A40] text-[#9CC3FF]',
   US: 'bg-[#15312E] text-[#7FE3D5]',
@@ -990,26 +993,40 @@ const AIModelButton = ({
       visible = [...visible.slice(0, -1), selectedInfo];
     }
     const hidden = sectionInfo.filter(info => !visible.includes(info));
-    const columns = visible.length + (hidden.length ? 1 : 0);
     return (
       <div className="relative">
         <div
           role="tablist"
           aria-label={t('AIMenuExamsLabel')}
-          className="grid gap-1.5"
-          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+          // Six in a row, fewer in a narrow window: a chip has one size, however many there are.
+          className="grid grid-cols-[repeat(auto-fill,minmax(68px,1fr))] gap-1.5"
         >
           {visible.map(info => {
             const selected = info === selectedInfo;
             const modality = mainModality(info.section.modality);
             const done =
               info.withResult.filter(row => row.latest).length + info.studyService.length;
+            // In full for assistive technology: the chip itself cuts its text.
+            const state = info.section.onPacs
+              ? t('AIMenuOnPacs')
+              : info.active.length
+                ? t('ViewerRunInProgress')
+                : done
+                  ? t('AIMenuResultsCount', { count: done })
+                  : '';
+            const name = [
+              modality,
+              formatExamDate(info.section.date, language, true),
+              info.section.description,
+              state,
+            ];
             return (
               <button
                 key={info.key}
                 type="button"
                 role="tab"
                 aria-selected={selected}
+                aria-label={name.filter(Boolean).join(' · ')}
                 data-testid="ai-menu-exam-chip"
                 title={examShortName(info.section)}
                 onClick={() => {
@@ -1017,13 +1034,13 @@ const AIModelButton = ({
                   setModelFilter('');
                   setShowMoreExams(false);
                 }}
-                className={`flex min-w-0 flex-col gap-1 rounded-lg border p-2 text-left ${
+                className={`${EXAM_CHIP} justify-between text-left ${
                   selected
                     ? 'border-[#C8F03C] bg-[#2E3530] shadow-[0_0_0_3px_rgba(200,240,60,0.12)]'
                     : 'border-[#343B3A] bg-[#181C1D] hover:border-[#4A5251]'
                 }`}
               >
-                <span className="flex items-center justify-between gap-1">
+                <span className="flex h-[18px] items-center justify-between gap-1">
                   <span className={modalityBadgeClass(modality)}>{modality}</span>
                   {info.section.onPacs ? (
                     <span
@@ -1055,10 +1072,10 @@ const AIModelButton = ({
                     </span>
                   ) : null}
                 </span>
-                <span className="whitespace-nowrap text-xs font-semibold">
+                <span className="truncate text-xs font-semibold leading-4">
                   {formatExamDate(info.section.date, language, false) || modality}
                 </span>
-                <span className="truncate text-[10px] text-[#A9B0A8]">
+                <span className="truncate text-[10px] leading-[14px] text-[#A9B0A8]">
                   {info.section.description || '—'}
                 </span>
               </button>
@@ -1068,9 +1085,10 @@ const AIModelButton = ({
             <button
               type="button"
               aria-expanded={showMoreExams}
+              aria-label={`${t('AIMenuExamsLabel')} · ${t('AIMenuMoreExams', { count: hidden.length })}`}
               data-testid="ai-menu-exam-more"
               onClick={() => setShowMoreExams(open => !open)}
-              className="flex min-w-0 flex-col items-center justify-center rounded-lg border border-[#343B3A] bg-[#181C1D] p-2 text-sm font-bold hover:border-[#4A5251]"
+              className={`${EXAM_CHIP} items-center justify-center border-[#343B3A] bg-[#181C1D] text-sm font-bold hover:border-[#4A5251]`}
             >
               {t('AIMenuMoreExams', { count: hidden.length })}
             </button>

@@ -871,6 +871,18 @@ describe('AIModelButton runs', () => {
       expect(all('[data-testid="ai-menu-exam-chip"]')).toHaveLength(5);
       const more = all('[data-testid="ai-menu-exam-more"]')[0];
       expect(more.textContent).toBe('AIMenuMoreExams');
+      // One size for every chip, "+n" included, selected or not.
+      const sizes = [...all('[data-testid="ai-menu-exam-chip"]'), more].map(chip =>
+        chip.className
+          .split(' ')
+          .filter(name => /^(h|w|min-w|px|py|border)$|^(h|w|min-w|px|py)-/.test(name))
+      );
+      sizes.forEach(size => expect(size).toEqual(sizes[0]));
+      expect(sizes[0]).toContain('h-[72px]');
+      // Cut on screen, in full for assistive technology.
+      expect(all('[data-testid="ai-menu-exam-chip"]')[0].getAttribute('aria-label')).toMatch(
+        /^XA · .*2026 · EXAM 7/
+      );
       act(() => {
         fireEvent.click(more);
       });

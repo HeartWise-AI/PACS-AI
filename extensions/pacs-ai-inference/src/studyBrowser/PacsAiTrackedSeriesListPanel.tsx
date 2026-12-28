@@ -9,6 +9,7 @@
 import React, { useContext, useEffect } from 'react';
 import { useSystem, utils } from '@ohif/core';
 import PacsAiPanelStudyBrowser from './PacsAiPanelStudyBrowser';
+import { seriesFacts } from './seriesFacts';
 import { UntrackSeriesModal } from './UntrackSeriesModal';
 import { usePanelStudyBrowserProps } from './usePanelStudyBrowserProps';
 
@@ -112,6 +113,7 @@ export default function PacsAiTrackedSeriesListPanel() {
           seriesNumber: ds.SeriesNumber,
           modality: ds.Modality,
           seriesDate: formatDate(ds.SeriesDate),
+          ...seriesFacts(ds), // PACS-AI
           numInstances: ds.numImageFrames ?? ds.instances?.length,
           loadingProgress,
           countIcon: ds.countIcon,

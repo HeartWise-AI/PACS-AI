@@ -682,7 +682,7 @@ interface InputInstance {
   ContentTime?: unknown;
 }
 
-interface InputDisplaySet extends SeriesScopeDisplaySet, InputInstance {
+export interface InputDisplaySet extends SeriesScopeDisplaySet, InputInstance {
   instance?: InputInstance;
   instances?: Array<InputInstance | undefined>;
 }
@@ -716,7 +716,7 @@ function dicomDateTime(date: unknown, time: unknown): string | null {
 
 // Acquisition date and time of a series: its acquisition, else its content,
 // else the series date and time.
-function seriesAcquiredAt(displaySet: InputDisplaySet): string | null {
+export function seriesAcquiredAt(displaySet: InputDisplaySet): string | null {
   const instance = displaySet.instance ?? displaySet.instances?.[0] ?? {};
   const pick = (key: keyof InputInstance) => instance[key] ?? displaySet[key];
   const combined = firstText(pick('AcquisitionDateTime'));
