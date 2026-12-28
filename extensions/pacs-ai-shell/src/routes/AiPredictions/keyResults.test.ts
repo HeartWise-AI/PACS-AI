@@ -328,8 +328,8 @@ describe('key results', () => {
         'Branch Vessel': [1, 's'],
       })
     ).toEqual([
-      'Left main: left main flagged · RCA: mid RCA severe ~70% · LAD: prox LAD mild ~10% · LCx: ramus flagged',
-      'Tronc commun : tronc commun signalé · CD : CD moyenne sévère ~70 % · IVA : IVA proximale légère ~10 % · Cx : ramus signalé',
+      'Left main: left main: stenosis flagged · RCA: mid RCA severe ~70% · LAD: prox LAD mild ~10% · LCx: ramus: stenosis flagged',
+      'Tronc commun : tronc commun : sténose signalée · CD : CD moyenne sévère ~70 % · IVA : IVA proximale légère ~10 % · Cx : ramus : sténose signalée',
     ]);
     expect(keyResultModel('DeepCORO-CLIP')).toBe('clip-generic');
   });

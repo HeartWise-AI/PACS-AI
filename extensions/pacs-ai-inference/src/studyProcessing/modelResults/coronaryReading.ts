@@ -6,8 +6,8 @@
 // only the name of its rules. DeepCORO-JEPA also stores its lines: as in its own report_input.py, a
 // result whose lines are not exactly those of its segments is not read. The tests compare both with
 // what the containers write: change this file with them. The one difference: up to fr8 the containers
-// also note on a lesion that the model flagged it (from fr9 only on one without a %), which the viewer
-// does not say. The stored lines are compared without that note.
+// also note on a lesion that the model flagged it, which the viewer does not say. The stored
+// lines are compared without that note.
 
 import { withoutModelFlag } from '@pacs-ai/extension-core/src/utils/modelFlag';
 
@@ -198,32 +198,50 @@ const KNOWN_RULES = new Set(['fr1', 'fr2', 'fr3', 'fr7', 'fr8', 'fr9']);
 const GRADED_RULES = new Set(['fr7', 'fr8', 'fr9']);
 // Rules whose lines name a flagged branch apart from another that reads the same.
 const FLAG_APART_RULES = new Set(['fr7', 'fr8']);
+// Rules where "OM1, ramus" is a masculine plural in French, and not a feminine one.
+const MIXED_GENDER_RULES = new Set(['fr9']);
 const severeFrom = (name: string, rules: string) =>
   name !== 'left_main' ? 70 : GRADED_RULES.has(rules) ? 45 : 50;
 
-// English, then French feminine singular, feminine plural and masculine.
-type Word = [string, string, string, string];
+// English, then French feminine singular, feminine plural, masculine singular and masculine plural.
+type Word = [string, string, string, string, string];
 const WORDS = {
-  mild: ['mild', 'légère', 'légères', 'léger'],
-  mild_moderate: ['mild to moderate', 'légère à modérée', 'légères à modérées', 'léger à modéré'],
-  moderate: ['moderate', 'modérée', 'modérées', 'modéré'],
-  intermediate: ['intermediate', 'intermédiaire', 'intermédiaires', 'intermédiaire'],
+  mild: ['mild', 'légère', 'légères', 'léger', 'légers'],
+  mild_moderate: [
+    'mild to moderate',
+    'légère à modérée',
+    'légères à modérées',
+    'léger à modéré',
+    'légers à modérés',
+  ],
+  moderate: ['moderate', 'modérée', 'modérées', 'modéré', 'modérés'],
+  intermediate: [
+    'intermediate',
+    'intermédiaire',
+    'intermédiaires',
+    'intermédiaire',
+    'intermédiaires',
+  ],
   moderate_severe: [
     'moderate to severe',
     'modérée à sévère',
     'modérées à sévères',
     'modéré à sévère',
+    'modérés à sévères',
   ],
-  significant: ['significant', 'significative', 'significatives', 'significatif'],
-  severe: ['severe', 'sévère', 'sévères', 'sévère'],
-  critical: ['critical', 'critique', 'critiques', 'critique'],
-  occluded: ['occluded', 'occluse', 'occluses', 'occlus'],
+  significant: ['significant', 'significative', 'significatives', 'significatif', 'significatifs'],
+  severe: ['severe', 'sévère', 'sévères', 'sévère', 'sévères'],
+  critical: ['critical', 'critique', 'critiques', 'critique', 'critiques'],
+  occluded: ['occluded', 'occluse', 'occluses', 'occlus', 'occlus'],
 } satisfies Record<string, Word>;
-// All that is said of a flagged lesion without a usable %.
-const FLAGGED: Word = ['flagged', 'signalée', 'signalées', 'signalé'];
+// What is said of flagged segments without a usable %, one and several: "ramus: stenosis flagged".
+const FLAGGED = [
+  [': stenosis flagged', ' : sténose signalée'],
+  [': stenoses flagged', ' : sténoses signalées'],
+];
 const TAGS: [Call, Word][] = [
-  ['calcif', ['calcified', 'calcifiée', 'calcifiées', 'calcifié']],
-  ['thrombus', ['thrombus', 'thrombus', 'thrombus', 'thrombus']],
+  ['calcif', ['calcified', 'calcifiée', 'calcifiées', 'calcifié', 'calcifiés']],
+  ['thrombus', ['thrombus', 'thrombus', 'thrombus', 'thrombus', 'thrombus']],
 ];
 const MASCULINE = new Set(['left_main', 'bx']);
 
@@ -284,7 +302,10 @@ function writeItem(
   rules: string,
   tagged: boolean
 ): CoronaryWords {
-  const form = names.length > 1 ? 2 : MASCULINE.has(names[0]) ? 3 : 1;
+  const isPlural = names.length > 1;
+  const isMasculine =
+    names.some(name => MASCULINE.has(name)) && (!isPlural || MIXED_GENDER_RULES.has(rules));
+  const form = (isMasculine ? 3 : 1) + (isPlural ? 1 : 0);
   const both = (word: Word) => [word[0], word[form]];
   const subject = [
     names.map(name => NAMES[name].en).join(', '),
@@ -293,13 +314,13 @@ function writeItem(
   const { percent, state, occluded, occlusionTag, calls } = segment;
   let said: string[];
   if (percent === null) {
-    said = both(FLAGGED);
+    said = FLAGGED[isPlural ? 1 : 0];
   } else if (occluded) {
-    said = both(WORDS.occluded);
+    said = both(WORDS.occluded).map(word => ` ${word}`);
   } else {
     const [en, fr] = both(WORDS[wordOf(names[0], percent, state, rules)]);
     const shown = roundedPercent(names[0], percent, rules);
-    said = [`${en} ~${shown}%`, `${fr} ~${shown} %`];
+    said = [` ${en} ~${shown}%`, ` ${fr} ~${shown} %`];
   }
   const tags = [
     ...(occluded && occlusionTag === 'CTO' ? [['CTO', 'CTO']] : []),
@@ -307,7 +328,7 @@ function writeItem(
   ];
   const [en, fr] = [0, 1].map(language => {
     const bracket = tags.length ? ` (${tags.map(tag => tag[language]).join(', ')})` : '';
-    return `${subject[language]} ${said[language]}${bracket}`;
+    return `${subject[language]}${said[language]}${bracket}`;
   });
   return { en, fr };
 }

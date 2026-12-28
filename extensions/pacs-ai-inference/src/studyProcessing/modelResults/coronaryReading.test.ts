@@ -87,7 +87,7 @@ describe('rules fr9', () => {
 
   test('the stored lines of DeepCORO-JEPA have no flag words, and are read as they are', () => {
     const samples = named(jepaCases);
-    expect(samples.length).toBe(11);
+    expect(samples.length).toBe(17);
     for (const { name } of samples) {
       const stored = storedJepa(name).predictions.final_reading;
       expect(stored.rules).toBe('fr9');
@@ -107,6 +107,57 @@ describe('rules fr9', () => {
     // The lines of fr8 would name them apart.
     stored.predictions.final_reading.rules = 'fr8';
     expect(readJepa(stored)).toEqual({ kind: 'see-report' });
+  });
+
+  test.each([
+    [
+      'fr9, OM1 flagged and ramus',
+      'OM1, ramus légers à modérés ~40 %',
+      'OM1 légère à modérée ~40 % (signalée par le modèle, à vérifier), ramus léger à modéré ~40 %',
+    ],
+    ['fr9, OM1, OM2 and ramus', 'OM1, OM2, ramus modérés ~60 %', 'OM1, OM2, ramus modérées ~60 %'],
+    [
+      'fr9, OM1 and ramus, calcified',
+      'OM1, ramus légers à modérés ~40 % (calcifiés)',
+      'OM1, ramus légères à modérées ~40 % (calcifiées)',
+    ],
+  ])('branches with the ramus are masculine from fr9 only: %s', (name, line, before) => {
+    const stored = storedJepa(name);
+    expect(readingOf(readJepa(stored))?.lines[2].text.fr).toBe(line);
+    const { final_reading } = stored.predictions;
+    final_reading.rules = 'fr8';
+    expect(readJepa(stored)).toEqual({ kind: 'see-report' });
+    final_reading.lines[2].fr = before;
+    if (name.includes('flagged')) {
+      final_reading.lines[2].en =
+        'OM1 mild to moderate ~40% (flagged by the model, to verify), ramus mild to moderate ~40%';
+    }
+    expect(readingOf(readJepa(stored))?.lines[2].text.fr).toBe(withoutFlag(before));
+  });
+
+  test.each([
+    ['Left Main Branch', 0, 'left main: stenosis flagged', 'tronc commun : sténose signalée'],
+    ['Branch Vessel', 2, 'ramus: stenosis flagged', 'ramus : sténose signalée'],
+    ['OM1 (Obtuse Marginal 1)', 2, 'OM1: stenosis flagged', 'OM1 : sténose signalée'],
+  ])('a flagged segment without a %% reads as on the page: %s', (segment, line, en, fr) => {
+    for (const rules of ['fr8', 'fr9']) {
+      const reading = readingOf(readClipGeneric(storedClip({ [segment]: [3, 's'] }, rules)));
+      expect(reading?.lines[line].text).toEqual({ en, fr });
+    }
+  });
+
+  test('several flagged branches without a % are plural', () => {
+    const segments: Record<string, [number, string]> = {
+      'D1 Branch': [3, 's'],
+      'D2 Branch': [3, 's'],
+      'OM1 (Obtuse Marginal 1)': [3, 's'],
+      'Branch Vessel': [3, 's'],
+    };
+    const reading = readingOf(readClipGeneric(storedClip(segments, 'fr9')));
+    expect(reading?.lines.slice(1, 3).map(({ text }) => [text.en, text.fr])).toEqual([
+      ['D1, D2: stenoses flagged', 'D1, D2 : sténoses signalées'],
+      ['OM1, ramus: stenoses flagged', 'OM1, ramus : sténoses signalées'],
+    ]);
   });
 
   test('DeepCoro CLIP generic reads the same under fr8 and fr9', () => {
@@ -132,10 +183,8 @@ describe('DeepCoro CLIP generic', () => {
     'writes the lines of its page: $name',
     ({ rules, segments, lines, posteriorLv }) => {
       const reading = readingOf(readClipGeneric(storedClip(segments, rules)));
-      expect(reading?.lines.map(({ text, band }) => [text.en, text.fr, band])).toEqual(
-        lines.map(([en, fr, band]) => [withoutFlag(en), withoutFlag(fr), band])
-      );
-      // The page of the model is cleaned by the other function: it says the same.
+      expect(reading?.lines.map(({ text, band }) => [text.en, text.fr, band])).toEqual(lines);
+      // The page is cleaned when it is shown: that leaves these lines as they are.
       expect(lines.map(([en, fr]) => [withoutModelFlag(en), withoutModelFlag(fr)])).toEqual(
         reading?.lines.map(({ text }) => [text.en, text.fr])
       );
