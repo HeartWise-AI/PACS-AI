@@ -5,7 +5,10 @@ import type {
   RunPhaseChoice,
   RunPhaseSource,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
-import { procedurePhasesEnabled } from '@pacs-ai/extension-core/src/procedurePhases/flag';
+import {
+  procedurePhaseModels,
+  procedurePhasesEnabled,
+} from '@pacs-ai/extension-core/src/procedurePhases/flag';
 
 type RunPhaseHTTPClient = {
   post<T>(url: string, body: unknown): Promise<{ data: T }>;
@@ -89,12 +92,19 @@ export function createRunPhaseSource(
         lastPhases.set(memory, advice.phases);
         return advice;
       } catch (error) {
+        // The last answer for the model, "no phases" included: the question is asked without
+        // its hint, or not asked.
         const phases = lastPhases.get(memory);
-        if (!phases) {
+        if (phases) {
+          return { phases, suggestedPhase: null, reason: null };
+        }
+        // Never answered: only a model listed as having phases waits for them. An outage of
+        // the advice must not stop the manual run of any other model.
+        const name = model?.modelName?.trim().toLowerCase();
+        if (name && procedurePhaseModels().some(known => known.trim().toLowerCase() === name)) {
           throw error;
         }
-        // The question is asked without its hint.
-        return { phases, suggestedPhase: null, reason: null };
+        return { phases: [], suggestedPhase: null, reason: null };
       } finally {
         clearTimeout(timer);
       }

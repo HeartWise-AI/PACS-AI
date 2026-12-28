@@ -1,4 +1,4 @@
-import { procedurePhasesEnabled } from './flag';
+import { procedurePhaseModels, procedurePhasesEnabled } from './flag';
 
 const config = (value: unknown) => {
   (window as unknown as { config?: unknown }).config = value;
@@ -26,5 +26,16 @@ test('the shipped configuration has the switch off', () => {
     require('path').resolve(__dirname, '../../../../pacs-ai/config/pacs-ai.js'),
     'utf-8'
   );
-  expect(source).toMatch(/\n {2}phases: \{ enabled: false \},\n/);
+  expect(source).toMatch(/\n {2}phases: \{ enabled: false, models: \['DeepCORO-JEPA'\] \},\n/);
+});
+
+test.each([
+  [undefined, ['DeepCORO-JEPA']],
+  [{ phases: { enabled: true } }, ['DeepCORO-JEPA']],
+  [{ phases: { models: 'DeepCORO-JEPA' } }, ['DeepCORO-JEPA']],
+  [{ phases: { models: [] } }, []],
+  [{ phases: { models: ['Model-A', '', 3, 'Model-B'] } }, ['Model-A', 'Model-B']],
+])('models known to have phases with %j: %j', (value, models) => {
+  config(value);
+  expect(procedurePhaseModels()).toEqual(models);
 });

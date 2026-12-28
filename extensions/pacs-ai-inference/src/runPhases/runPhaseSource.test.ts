@@ -1,10 +1,14 @@
 import { createRunPhaseSource, forgetRunPhases, mapRunPhaseAdvice } from './runPhaseSource';
 
-const setSwitch = (enabled: boolean | undefined) => {
+const setSwitch = (enabled: boolean | undefined, models?: string[]) => {
   (window as unknown as { config?: Record<string, unknown> }).config =
-    enabled === undefined ? {} : { phases: { enabled } };
+    enabled === undefined ? {} : { phases: { enabled, ...(models ? { models } : {}) } };
 };
-const model = { containerId: 'container-1', modelId: 'deepcoro-jepa' } as never;
+const model = {
+  containerId: 'container-1',
+  modelId: 'deepcoro-jepa',
+  modelName: 'DeepCORO-JEPA',
+} as never;
 const answer = {
   success: true,
   data: {
@@ -40,13 +44,67 @@ describe('procedure phase of a run on picked series', () => {
     expect(advice.suggestedPhase).toBeNull();
     expect(advice.reason).toBeNull();
     // Another model learns nothing from it.
-    await expect(
-      createRunPhaseSource({ containerId: 'container-2' } as never, 'XA', { client })!.advise(
+    expect(
+      await createRunPhaseSource({ containerId: 'container-2' } as never, 'XA', { client })!.advise(
         '1.2.4',
         ['1.2.4.10']
       )
-    ).rejects.toThrow('503');
+    ).toEqual({ phases: [], suggestedPhase: null, reason: null });
   });
+
+  test('"no phases" is remembered too: a later failure asks nothing', async () => {
+    setSwitch(true);
+    const client = {
+      post: jest.fn().mockResolvedValueOnce({ data: { data: { phases: [], reason: 'x' } } }),
+    };
+    // Listed as having phases, but the server said it has none: the server comes first.
+    const source = createRunPhaseSource(model, 'XA', { client })!;
+    await source.advise('1.2.3', ['1.2.3.10']);
+    client.post.mockRejectedValue(new Error('503'));
+
+    expect(await source.advise('1.2.3', ['1.2.3.10'])).toEqual({
+      phases: [],
+      suggestedPhase: null,
+      reason: null,
+    });
+  });
+
+  test.each([
+    ['CathEF', undefined],
+    ['DeepCORO-SCAD', undefined],
+    ['DeepCORO-JEPA', ['Another-Model']],
+    ['DeepCORO-JEPA', []],
+  ])(
+    'never answered and not listed as having phases (%s): runs as before',
+    async (name, models) => {
+      setSwitch(true, models);
+      const client = { post: jest.fn().mockRejectedValue(new Error('503')) };
+      const other = { containerId: 'container-9', modelName: name } as never;
+
+      expect(await createRunPhaseSource(other, 'XA', { client })!.advise('1.2.3', ['s'])).toEqual({
+        phases: [],
+        suggestedPhase: null,
+        reason: null,
+      });
+    }
+  );
+
+  test.each([
+    ['DeepCORO-JEPA', undefined],
+    [' deepcoro-jepa ', undefined],
+    ['Model-B', ['Model-A', 'Model-B']],
+  ])(
+    'never answered and listed as having phases (%s): the failure is shown',
+    async (name, models) => {
+      setSwitch(true, models);
+      const client = { post: jest.fn().mockRejectedValue(new Error('503')) };
+      const listed = { containerId: 'container-9', modelName: name } as never;
+
+      await expect(
+        createRunPhaseSource(listed, 'XA', { client })!.advise('1.2.3', ['s'])
+      ).rejects.toThrow('503');
+    }
+  );
 
   test('an answer that does not come is a failure after the time allowed', async () => {
     jest.useFakeTimers();
