@@ -6,7 +6,6 @@ import type { ChatActivity, ChatCitation, Message } from '../types';
 import {
   CITATION_INDEX_ATTRIBUTE,
   CITATION_RUN_ATTRIBUTE,
-  CITATION_WRITTEN_NAME_ATTRIBUTE,
   formatCitationDate,
   listLines,
   remarkCitationMarkers,
@@ -95,7 +94,7 @@ function useMarkdownRendering(citations: ChatCitation[], text: string) {
         remarkGfm,
         // The lines of the whole answer: each of its cards is a document of its own.
         [remarkRunSources, { citations, lines: listLines(text) }],
-        [remarkCitationMarkers, { indexes: Array.from(byIndex.keys()), citations }],
+        [remarkCitationMarkers, { indexes: Array.from(byIndex.keys()) }],
       ] as React.ComponentProps<typeof ReactMarkdown>['remarkPlugins'],
       components: {
         ...safeMarkdownComponents,
@@ -106,7 +105,6 @@ function useMarkdownRendering(citations: ChatCitation[], text: string) {
           if (!citation) {
             return <sup {...props}>{children}</sup>;
           }
-          const writtenName: string | undefined = props[CITATION_WRITTEN_NAME_ATTRIBUTE];
           // The line of a run begins with the name of its model.
           const isRun = !!props[CITATION_RUN_ATTRIBUTE];
           return (
@@ -116,8 +114,7 @@ function useMarkdownRendering(citations: ChatCitation[], text: string) {
               )}
               <CitationChip
                 citation={citation}
-                numberOnly={isRun || writtenName !== undefined}
-                written={writtenName ? { name: writtenName, content: children } : undefined}
+                numberOnly={isRun}
               />
             </>
           );

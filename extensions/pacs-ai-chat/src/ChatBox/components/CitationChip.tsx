@@ -27,16 +27,11 @@ interface CitationChipProps {
   citation: ChatCitation;
   // Where the name of the source is written beside the chip.
   numberOnly?: boolean;
-  // The name of the source as the answer writes it right before its number: it is the mark.
-  written?: { name: string; content: React.ReactNode };
   dataCy?: string;
 }
 
 const CHIP_CLASS =
   'mx-0.5 inline-flex h-4 min-w-[1rem] items-center justify-center rounded-full border px-1 align-super text-[10px] font-semibold leading-none transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C8F469]';
-// The name keeps the size of the text around it and is never cut: it wraps.
-const WRITTEN_CHIP_CLASS =
-  'inline max-w-full whitespace-normal rounded border px-1 text-left align-baseline [font:inherit] [overflow-wrap:anywhere] transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C8F469]';
 // A citation of an unknown kind keeps the neutral look of the first chips.
 const NEUTRAL_CHIP_CLASS =
   'border-white/30 bg-white/10 text-white/90 hover:border-[#C8F469] hover:text-[#C8F469] focus-visible:border-[#C8F469] focus-visible:text-[#C8F469] aria-expanded:border-[#C8F469] aria-expanded:text-[#C8F469]';
@@ -184,21 +179,19 @@ export function useCitationCard(citation: ChatCitation) {
 export const CitationChip: React.FC<CitationChipProps> = ({
   citation,
   numberOnly = false,
-  written,
   dataCy = 'chat-citation-chip',
 }) => {
   const { t } = useTranslation('ChatBox');
   const { anchorProps, card, isOpen } = useCitationCard(citation);
   const kind = CITATION_KINDS[citation.kind];
-  const name = numberOnly || written ? '' : citationShortName(citation);
+  const name = numberOnly ? '' : citationShortName(citation);
 
   return (
     <>
       <button
         {...anchorProps}
-        aria-label={written ? `${written.name} ${citation.index}` : anchorProps['aria-label']}
         type="button"
-        className={`${written ? WRITTEN_CHIP_CLASS : CHIP_CLASS} ${kind ? kind.className : NEUTRAL_CHIP_CLASS}`}
+        className={`${CHIP_CLASS} ${kind ? kind.className : NEUTRAL_CHIP_CLASS}`}
         // The card says the kind too: no tooltip over it.
         title={kind && !isOpen ? t(kind.labelKey, { defaultValue: kind.defaultLabel }) : undefined}
         data-cy={dataCy}
@@ -212,16 +205,7 @@ export const CitationChip: React.FC<CitationChipProps> = ({
             {`${name} `}
           </span>
         )}
-        {written ? (
-          <>
-            <span data-cy="chat-citation-written-name">{written.content}</span>
-            <span className="align-super text-[10px] font-semibold leading-none">
-              {citation.index}
-            </span>
-          </>
-        ) : (
-          citation.index
-        )}
+        {citation.index}
       </button>
       {card}
     </>
