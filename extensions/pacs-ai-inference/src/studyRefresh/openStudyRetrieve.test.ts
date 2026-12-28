@@ -12,6 +12,8 @@ import {
   PARTIAL,
   REFUSED,
   refusedJob,
+  UNREACHABLE,
+  unreachableJob,
 } from './pacsRetrieveFailure.testSupport';
 
 jest.mock('@pacs-ai/extension-core/src/pacsAPIAxios');
@@ -206,6 +208,12 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
   it.each<[string, unknown[], boolean, unknown]>([
     ['every job is Failure', [refusedJob('a'), refusedJob('b'), refusedJob('c')], true, REFUSED],
     [
+      'the PACS refuses the connection',
+      [unreachableJob('a'), unreachableJob('b'), unreachableJob('c')],
+      true,
+      UNREACHABLE,
+    ],
+    [
       'every job is Failure, waiting for all',
       [refusedJob('a'), refusedJob('b'), refusedJob('c')],
       false,
@@ -257,7 +265,7 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
     ).toEqual({
       status: 'failed',
       reason: 'retrieveFailed',
-      failure: { reason: 'pacsRefused', arrived: 0, total: 1, detail: null },
+      failure: { reason: 'unknown', arrived: 0, total: 1, detail: null },
     });
 
     let t = 0;
@@ -384,7 +392,7 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
       ).toEqual({
         status: 'failed',
         reason: 'retrieveFailed',
-        failure: { reason: 'pacsRefused', arrived: 0, total: 1, detail: null },
+        failure: { reason: 'unknown', arrived: 0, total: 1, detail: null },
       });
       expect(failed.isStored).toHaveBeenCalledTimes(1);
     }
@@ -563,7 +571,7 @@ describe('an exam nobody recorded or selected a source for', () => {
     expect(failed.outcome).toEqual({
       status: 'failed',
       reason: 'retrieveFailed',
-      failure: { reason: 'pacsRefused', arrived: 0, total: 1, detail: null },
+      failure: { reason: 'unknown', arrived: 0, total: 1, detail: null },
     });
     expect(failed.asked).toEqual(['B']);
   });

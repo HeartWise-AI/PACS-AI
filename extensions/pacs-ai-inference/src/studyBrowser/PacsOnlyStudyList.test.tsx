@@ -6,7 +6,6 @@ import type { PacsRetrievalState, PacsStudy } from './pacsStudies';
 import {
   expectNoIdentifiers,
   MESSAGE_CASES,
-  TECHNICAL_DETAIL,
   TEST_STUDY_UID,
 } from '../studyRefresh/pacsRetrieveFailure.testSupport';
 
@@ -52,7 +51,7 @@ test.each(MESSAGE_CASES)(
     const row = screen.getByTestId('pacs-only-study');
     expect(screen.getByRole('alert').textContent).toBe(english);
     expect(row.getAttribute('title')).toBe(
-      failure?.detail ? `${english}\nTechnical detail: ${TECHNICAL_DETAIL}` : english
+      failure?.detail ? `${english}\nTechnical detail: ${failure.detail}` : english
     );
     expect(screen.getByTestId('pacs-only-study-action').textContent).toBe('PacsOnlyRetry');
     expectNoIdentifiers(view.container);

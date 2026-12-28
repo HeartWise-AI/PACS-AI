@@ -30,6 +30,7 @@
   "View More": "Mehr anzeigen",
   "Yes": "Ja",
   "PacsRetrieveRefused": "Das PACS hat die Übertragung abgelehnt.",
+  "PacsRetrieveUnreachable": "Das PACS antwortet nicht.",
   "PacsRetrievePartial": "Das PACS hat nur {{arrived}} von {{total}} Serien übertragen und die übrigen abgelehnt.",
   "PacsRetrieveTimedOut": "Die Übertragung vom PACS dauert zu lange.",
   "PacsRetrieveUnknown": "Die Untersuchung konnte nicht vom PACS abgerufen werden.",

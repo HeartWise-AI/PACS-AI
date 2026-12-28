@@ -25,6 +25,14 @@ export function refusedJob(id = TEST_JOB_ID) {
   };
 }
 
+/** The same when the PACS node refuses the connection itself. */
+export function unreachableJob(id = TEST_JOB_ID) {
+  return {
+    ...refusedJob(id),
+    errorDetails: `DicomAssociation - connecting to AET "${TEST_AET}": TCP Initialization Error: Connection refused`,
+  };
+}
+
 export function arrivedJob(id = 'job-arrived') {
   return { id, progress: 100, state: 'Success' };
 }
@@ -36,6 +44,13 @@ export const REFUSED: PacsRetrieveFailure = {
   arrived: 0,
   total: 3,
   detail: TECHNICAL_DETAIL,
+};
+export const UNREACHABLE_DETAIL = 'Error in the network protocol — Connection refused';
+export const UNREACHABLE: PacsRetrieveFailure = {
+  reason: 'pacsUnreachable',
+  arrived: 0,
+  total: 3,
+  detail: UNREACHABLE_DETAIL,
 };
 export const PARTIAL: PacsRetrieveFailure = {
   reason: 'partial',
@@ -80,6 +95,10 @@ export const REFUSED_EN =
   "The PACS refused the transfer. This exam's images are not on the local server; AI results already computed remain available. Try again later. If it persists, contact the PACS team.";
 export const REFUSED_FR =
   "Le PACS a refusé le transfert. Les images de cet examen ne sont pas sur le serveur local ; les résultats d'IA déjà calculés restent consultables. Réessayez plus tard. Si le problème persiste, contactez l'équipe PACS.";
+export const UNREACHABLE_EN =
+  "The PACS is not responding. This exam's images are not on the local server; AI results already computed remain available. Try again later. If it persists, contact the PACS team.";
+export const UNREACHABLE_FR =
+  "Le PACS ne répond pas. Les images de cet examen ne sont pas sur le serveur local ; les résultats d'IA déjà calculés restent consultables. Réessayez plus tard. Si le problème persiste, contactez l'équipe PACS.";
 export const PARTIAL_EN =
   'The PACS transferred only 2 of 5 series and refused the others. AI results already computed remain available. Try again later. If it persists, contact the PACS team.';
 export const PARTIAL_FR =
@@ -96,6 +115,7 @@ export const UNKNOWN_FR =
 /** [name, failure, English, French]: every reason, as each call site must show it. */
 export const MESSAGE_CASES: Array<[string, PacsRetrieveFailure | undefined, string, string]> = [
   ['refused', REFUSED, REFUSED_EN, REFUSED_FR],
+  ['unreachable', UNREACHABLE, UNREACHABLE_EN, UNREACHABLE_FR],
   ['partial', PARTIAL, PARTIAL_EN, PARTIAL_FR],
   ['timed out', TIMED_OUT, TIMED_OUT_EN, TIMED_OUT_FR],
   ['unknown', UNKNOWN, UNKNOWN_EN, UNKNOWN_FR],

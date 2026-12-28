@@ -92,6 +92,7 @@
   "StartDate": "Date de début",
   "EndDate": "Date de fin",
   "PacsRetrieveRefused": "Le PACS a refusé le transfert.",
+  "PacsRetrieveUnreachable": "Le PACS ne répond pas.",
   "PacsRetrievePartial": "Le PACS n'a transféré que {{arrived}} des {{total}} séries et a refusé les autres.",
   "PacsRetrieveTimedOut": "Le transfert depuis le PACS prend trop de temps.",
   "PacsRetrieveUnknown": "L'examen n'a pas pu être récupéré depuis le PACS.",

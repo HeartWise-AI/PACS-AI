@@ -6,6 +6,8 @@ import {
   PARTIAL,
   REFUSED,
   refusedJob,
+  UNREACHABLE,
+  unreachableJob,
 } from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure.testSupport';
 import {
   SELECTED_DICOM_MODALITY_STORAGE_KEY,
@@ -37,6 +39,11 @@ function repository(overrides = {}) {
 describe('AI predictions exam retrieval', () => {
   test.each<[string, unknown[], PacsRetrieveFailure]>([
     ['every job is Failure', [refusedJob('a'), refusedJob('b'), refusedJob('c')], REFUSED],
+    [
+      'the PACS refuses the connection',
+      [unreachableJob('a'), unreachableJob('b'), unreachableJob('c')],
+      UNREACHABLE,
+    ],
     [
       'some arrived, some were refused',
       [arrivedJob('a'), refusedJob('b'), arrivedJob('c'), refusedJob('d'), refusedJob('e')],
@@ -195,7 +202,7 @@ describe('AI predictions exam retrieval', () => {
     const failure = await failed.retrieve(STUDY, 'PACS1', () => undefined).catch(error => error);
     expect(failure).toBeInstanceOf(ExamRetrievalError);
     expect(failure.reason).toBe('failed');
-    expect(failure.failure).toEqual({ reason: 'pacsRefused', arrived: 0, total: 1, detail: null });
+    expect(failure.failure).toEqual({ reason: 'unknown', arrived: 0, total: 1, detail: null });
 
     let clock = 0;
     const slow = createExamRetriever(

@@ -7,7 +7,6 @@ import StudyRetrieveModal from './StudyRetrieveModal';
 import {
   expectNoIdentifiers,
   MESSAGE_CASES,
-  TECHNICAL_DETAIL,
   TIMED_OUT_EN,
   UNKNOWN_EN,
 } from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure.testSupport';
@@ -64,7 +63,7 @@ describe('StudyRetrieveModal', () => {
       expect(screen.getByRole('alert').textContent).toBe(english);
       const detail = document.querySelector('[data-cy="study-retrieve-failure-detail"]');
       expect(detail?.textContent ?? null).toBe(
-        failure?.detail ? `Technical detail: ${TECHNICAL_DETAIL}` : null
+        failure?.detail ? `Technical detail: ${failure.detail}` : null
       );
       expectNoIdentifiers(document.body);
       expect(screen.getByRole('button', { name: 'RetrieveStudyClose' })).toBeTruthy();

@@ -5,6 +5,8 @@ import {
   PARTIAL,
   REFUSED,
   refusedJob,
+  UNREACHABLE,
+  unreachableJob,
 } from './pacsRetrieveFailure.testSupport';
 
 const noWait = () => Promise.resolve();
@@ -48,6 +50,11 @@ describe('a job at progress 100 that did not succeed', () => {
 describe('why the wait for the jobs failed', () => {
   it.each<[string, unknown[], unknown]>([
     ['every job is Failure: refused', [refusedJob('a'), refusedJob('b'), refusedJob('c')], REFUSED],
+    [
+      'the PACS refuses the connection: unreachable',
+      [unreachableJob('a'), unreachableJob('b'), unreachableJob('c')],
+      UNREACHABLE,
+    ],
     [
       'mixed: partial, with the counts',
       [arrivedJob('a'), refusedJob('b'), arrivedJob('c'), refusedJob('d'), refusedJob('e')],

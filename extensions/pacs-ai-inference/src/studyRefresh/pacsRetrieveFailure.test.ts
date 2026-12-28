@@ -22,6 +22,9 @@ import {
   TEST_STUDY_UID,
   TIMED_OUT,
   UNKNOWN,
+  UNREACHABLE,
+  UNREACHABLE_DETAIL,
+  unreachableJob,
 } from './pacsRetrieveFailure.testSupport';
 
 const moving = { id: 'job-moving', progress: 40, state: 'Running' };
@@ -37,14 +40,149 @@ describe('classifyPacsRetrieveFailure', () => {
       REFUSED,
     ],
     [
-      'one job, Failure, without error text',
+      'one job, Failure, without error text: not called a refusal',
       { jobs: [{ progress: 20, state: 'Failure' }] },
-      { reason: 'pacsRefused', arrived: 0, total: 1, detail: null },
+      { reason: 'unknown', arrived: 0, total: 1, detail: null },
+    ],
+    [
+      'the real text of a refused C-MOVE (DIMSE 0xC000): the PACS refused',
+      {
+        jobs: [
+          {
+            progress: 0,
+            state: 'Failure',
+            errorDescription: 'Error in the network protocol',
+            errorDetails:
+              'C-MOVE SCU to AET "…" has failed with DIMSE status 0xC000 (unable to process - resource not found ?)',
+          },
+        ],
+      },
+      { reason: 'pacsRefused', arrived: 0, total: 1, detail: TECHNICAL_DETAIL },
+    ],
+    [
+      'the real text of a refused connection: the PACS is unreachable',
+      {
+        jobs: [
+          {
+            progress: 0,
+            state: 'Failure',
+            errorDescription: 'Error in the network protocol',
+            errorDetails:
+              'DicomAssociation - connecting to AET "…": TCP Initialization Error: Connection refused',
+          },
+        ],
+      },
+      { reason: 'pacsUnreachable', arrived: 0, total: 1, detail: UNREACHABLE_DETAIL },
+    ],
+    [
+      'every job could not connect',
+      { jobs: [unreachableJob('a'), unreachableJob('b'), unreachableJob('c')] },
+      UNREACHABLE,
+    ],
+    [
+      'a failure status counts before a connection that did not open',
+      { jobs: [unreachableJob('a'), refusedJob('b'), unreachableJob('c')] },
+      { ...REFUSED, detail: UNREACHABLE_DETAIL },
+    ],
+    [
+      'a timeout that is not about connecting is not "unreachable"',
+      {
+        jobs: [
+          {
+            progress: 0,
+            state: 'Failure',
+            errorDetails: 'Timeout while writing to the storage area',
+          },
+        ],
+      },
+      { reason: 'unknown', arrived: 0, total: 1, detail: null },
+    ],
+    [
+      'an error the server names otherwise is unknown, with its name',
+      { jobs: [{ progress: 0, state: 'Failure', errorDescription: 'Not enough memory' }] },
+      { reason: 'unknown', arrived: 0, total: 1, detail: 'Not enough memory' },
+    ],
+    [
+      'no route to host',
+      {
+        jobs: [
+          {
+            progress: 0,
+            state: 'Failure',
+            errorDescription: 'Error in the network protocol',
+            errorDetails:
+              'DicomAssociation - connecting to AET "X": TCP Initialization Error: No route to host',
+          },
+        ],
+      },
+      {
+        reason: 'pacsUnreachable',
+        arrived: 0,
+        total: 1,
+        detail: 'Error in the network protocol — No route to host',
+      },
+    ],
+    [
+      'connecting timed out',
+      {
+        jobs: [
+          {
+            progress: 0,
+            state: 'Failure',
+            errorDescription: 'Error in the network protocol',
+            errorDetails: 'DicomAssociation - connecting to AET "X": timed out',
+          },
+        ],
+      },
+      {
+        reason: 'pacsUnreachable',
+        arrived: 0,
+        total: 1,
+        detail: 'Error in the network protocol — Timeout',
+      },
+    ],
+    [
+      'a timeout while connecting',
+      {
+        jobs: [
+          {
+            progress: 0,
+            state: 'Failure',
+            errorDescription: 'Error in the network protocol',
+            errorDetails: 'Timeout while connecting to the remote modality',
+          },
+        ],
+      },
+      {
+        reason: 'pacsUnreachable',
+        arrived: 0,
+        total: 1,
+        detail: 'Error in the network protocol — Timeout',
+      },
+    ],
+    [
+      'TCP initialization',
+      {
+        jobs: [
+          {
+            progress: 0,
+            state: 'Failure',
+            errorDescription: 'Error in the network protocol',
+            errorDetails: 'TCP Initialization Error',
+          },
+        ],
+      },
+      {
+        reason: 'pacsUnreachable',
+        arrived: 0,
+        total: 1,
+        detail: 'Error in the network protocol — TCP Initialization Error',
+      },
     ],
     [
       'a job that failed at progress 100 did not arrive',
       { jobs: [{ progress: 100, state: 'Failure' }] },
-      { reason: 'pacsRefused', arrived: 0, total: 1, detail: null },
+      { reason: 'unknown', arrived: 0, total: 1, detail: null },
     ],
     [
       'a job failed while the others have not arrived yet',
@@ -94,6 +232,7 @@ describe('classifyPacsRetrieveFailure', () => {
 describe('pacsRetrieveTechnicalDetail', () => {
   test.each<[string, PacsRetrieveJob, string | null]>([
     ['what Orthanc answers for a refused C-MOVE', refusedJob(), TECHNICAL_DETAIL],
+    ['what Orthanc answers for a refused connection', unreachableJob(), UNREACHABLE_DETAIL],
     [
       'the error name alone',
       { errorDescription: 'Error in the network protocol' },
@@ -203,6 +342,12 @@ describe('pacsRetrieveFailureText', () => {
       "Le PACS a refusé le transfert. L'examen affiché n'a pas été mis à jour. Réessayez plus tard. Si le problème persiste, contactez l'équipe PACS.",
     ],
     [
+      'unreachable',
+      UNREACHABLE,
+      'The PACS is not responding. The exam on screen was not updated. Try again later. If it persists, contact the PACS team.',
+      "Le PACS ne répond pas. L'examen affiché n'a pas été mis à jour. Réessayez plus tard. Si le problème persiste, contactez l'équipe PACS.",
+    ],
+    [
       'partial',
       PARTIAL,
       'The PACS transferred only 2 of 5 series and refused the others. The exam on screen was not updated. Try again later. If it persists, contact the PACS team.',
@@ -248,6 +393,7 @@ describe('pacsRetrieveFailureText', () => {
       'PacsRetrieveResultsKept',
       'PacsRetrieveTimedOut',
       'PacsRetrieveUnknown',
+      'PacsRetrieveUnreachable',
       'PacsRetrieveViewerUnchanged',
     ]);
     for (const language of ['fr', 'de', 'es', 'ar', 'test-LNG']) {

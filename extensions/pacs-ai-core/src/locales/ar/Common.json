@@ -24,6 +24,7 @@
   "User Onboarding": "إعداد المستخدم",
   "View More": "عرض المزيد",
   "PacsRetrieveRefused": "رفض نظام PACS عملية النقل.",
+  "PacsRetrieveUnreachable": "نظام PACS لا يستجيب.",
   "PacsRetrievePartial": "نقل نظام PACS {{arrived}} فقط من أصل {{total}} سلسلة ورفض الباقي.",
   "PacsRetrieveTimedOut": "النقل من نظام PACS يستغرق وقتًا طويلاً.",
   "PacsRetrieveUnknown": "تعذّر استرجاع الفحص من نظام PACS.",

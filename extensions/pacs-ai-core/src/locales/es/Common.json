@@ -32,6 +32,7 @@
   "View More": "Ver más",
   "Yes": "Sí",
   "PacsRetrieveRefused": "El PACS rechazó la transferencia.",
+  "PacsRetrieveUnreachable": "El PACS no responde.",
   "PacsRetrievePartial": "El PACS transfirió solo {{arrived}} de {{total}} series y rechazó las demás.",
   "PacsRetrieveTimedOut": "La transferencia desde el PACS está tardando demasiado.",
   "PacsRetrieveUnknown": "No se pudo recuperar el examen desde el PACS.",

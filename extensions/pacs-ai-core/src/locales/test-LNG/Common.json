@@ -1,5 +1,6 @@
 {
   "PacsRetrieveRefused": "Test PacsRetrieveRefused",
+  "PacsRetrieveUnreachable": "Test PacsRetrieveUnreachable",
   "PacsRetrievePartial": "Test PacsRetrievePartial {{arrived}} {{total}}",
   "PacsRetrieveTimedOut": "Test PacsRetrieveTimedOut",
   "PacsRetrieveUnknown": "Test PacsRetrieveUnknown",

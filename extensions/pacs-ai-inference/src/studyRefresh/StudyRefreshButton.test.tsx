@@ -11,9 +11,9 @@ import {
   expectNoIdentifiers,
   PARTIAL,
   REFUSED,
-  TECHNICAL_DETAIL,
   TIMED_OUT,
   UNKNOWN,
+  UNREACHABLE,
 } from './pacsRetrieveFailure.testSupport';
 import type { PacsRetrieveFailure } from './pacsRetrieveFailure';
 
@@ -162,6 +162,13 @@ describe('StudyRefreshButton', () => {
       'Le PACS a refusé le transfert',
     ],
     [
+      'unreachable',
+      'retrieveFailed',
+      UNREACHABLE,
+      'The PACS is not responding',
+      'Le PACS ne répond pas',
+    ],
+    [
       'partial',
       'retrieveFailed',
       PARTIAL,
@@ -199,7 +206,7 @@ describe('StudyRefreshButton', () => {
       expect(status(root).getAttribute('role')).toBe('alert');
       expect(text(status(root))).toBe(english_);
       expect(status(root).getAttribute('title')).toBe(
-        `${english_}. ${SHOWN_EN} ${ADVICE_EN}${detail ? `\nTechnical detail: ${TECHNICAL_DETAIL}` : ''}`
+        `${english_}. ${SHOWN_EN} ${ADVICE_EN}${detail ? `\nTechnical detail: ${detail}` : ''}`
       );
       expectNoIdentifiers(root);
       // Still a button to try again.
@@ -210,7 +217,7 @@ describe('StudyRefreshButton', () => {
       root = render(state);
       expect(text(status(root))).toBe(french_);
       expect(status(root).getAttribute('title')).toBe(
-        `${french_}. ${SHOWN_FR} ${ADVICE_FR}${detail ? `\nDétail technique : ${TECHNICAL_DETAIL}` : ''}`
+        `${french_}. ${SHOWN_FR} ${ADVICE_FR}${detail ? `\nDétail technique : ${detail}` : ''}`
       );
     }
   );

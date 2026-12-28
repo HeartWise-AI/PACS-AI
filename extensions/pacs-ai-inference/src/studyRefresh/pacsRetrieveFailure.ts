@@ -9,12 +9,16 @@
 // code only.
 
 export type PacsRetrieveFailureReason =
-  // A retrieval job ended in failure and no series arrived: the PACS said no.
+  // The PACS answered the transfer with a failure status (DIMSE, e.g. 0xC000)
+  // and no series arrived: the PACS said no.
   | 'pacsRefused'
+  // The connection to the PACS could not be opened: it does not answer.
+  | 'pacsUnreachable'
   | 'timedOut'
   // Some series arrived, the PACS refused others.
   | 'partial'
-  // The request was rejected, or the progress could not be read.
+  // The request was rejected, the progress could not be read, or a job failed
+  // for a cause the server does not name.
   | 'unknown';
 
 export interface PacsRetrieveFailure {
@@ -34,6 +38,17 @@ export interface PacsRetrieveJob {
   errorDetails?: unknown;
 }
 
+const DIMSE_STATUS = /\bDIMSE status (0x[0-9A-Fa-f]{1,4})\b/;
+// The association with the PACS could not be opened.
+const CONNECTION_PHRASES = ['Connection refused', 'No route to host', 'TCP Initialization Error'];
+const CONNECTION_FAILURE =
+  /DicomAssociation - connecting|TCP Initialization|Connection refused|No route to host|connecting\b.*\btime(?:d out|out)|\btime(?:d out|out)\b.*\bconnecting/i;
+
+const detailsOf = (job: PacsRetrieveJob) =>
+  typeof job.errorDetails === 'string' ? job.errorDetails : '';
+const wasRefused = (job: PacsRetrieveJob) => DIMSE_STATUS.test(detailsOf(job));
+const wasUnreachable = (job: PacsRetrieveJob) => CONNECTION_FAILURE.test(detailsOf(job));
+
 const hasFailed = (job: PacsRetrieveJob) => job.state === 'Failure';
 // As isRetrieveJobComplete (retrieveJobs.ts), which imports this file.
 const hasArrived = (job: PacsRetrieveJob) =>
@@ -46,12 +61,19 @@ const hasArrived = (job: PacsRetrieveJob) =>
  */
 export function pacsRetrieveTechnicalDetail(job: PacsRetrieveJob): string | null {
   const description = typeof job.errorDescription === 'string' ? job.errorDescription.trim() : '';
-  const details = typeof job.errorDetails === 'string' ? job.errorDetails : '';
+  const details = detailsOf(job);
   const plain = /^[A-Za-z][A-Za-z ,'-]{2,79}$/.test(description) ? description : '';
   const operation = /\bC-(?:MOVE|GET|STORE|FIND)\b/.exec(details)?.[0] ?? '';
-  const status = /\bDIMSE status (0x[0-9A-Fa-f]{1,4})\b/.exec(details)?.[1] ?? '';
+  const status = DIMSE_STATUS.exec(details)?.[1] ?? '';
   const dimse = [operation, status ? `DIMSE ${status}` : ''].filter(Boolean).join(' ');
-  return [plain, dimse].filter(Boolean).join(' — ') || null;
+  let connection = '';
+  if (!status && wasUnreachable(job)) {
+    const lower = details.toLowerCase();
+    connection =
+      CONNECTION_PHRASES.find(phrase => lower.includes(phrase.toLowerCase())) ??
+      (/time(?:d out|out)/i.test(details) ? 'Timeout' : '');
+  }
+  return [plain, dimse, connection].filter(Boolean).join(' — ') || null;
 }
 
 export interface ClassifyPacsRetrieveFailureInput {
@@ -68,8 +90,18 @@ export function classifyPacsRetrieveFailure({
   const failed = list.filter(hasFailed);
   const counts = { arrived: list.filter(hasArrived).length, total: list.length };
   if (failed.length) {
+    // A failure status of the PACS first, then a connection that did not open;
+    // a failed job that names neither is not called a refusal.
+    let reason: PacsRetrieveFailureReason = 'unknown';
+    if (counts.arrived > 0) {
+      reason = 'partial';
+    } else if (failed.some(wasRefused)) {
+      reason = 'pacsRefused';
+    } else if (failed.some(wasUnreachable)) {
+      reason = 'pacsUnreachable';
+    }
     return {
-      reason: counts.arrived > 0 ? 'partial' : 'pacsRefused',
+      reason,
       ...counts,
       detail: failed.map(pacsRetrieveTechnicalDetail).find(Boolean) ?? null,
     };
@@ -123,6 +155,10 @@ const LEAD: Record<PacsRetrieveFailureReason, { key: string; defaultValue: strin
     key: 'Common:PacsRetrieveRefused',
     defaultValue: 'The PACS refused the transfer.',
   },
+  pacsUnreachable: {
+    key: 'Common:PacsRetrieveUnreachable',
+    defaultValue: 'The PACS is not responding.',
+  },
   partial: {
     key: 'Common:PacsRetrievePartial',
     defaultValue:
@@ -159,7 +195,7 @@ export function pacsRetrieveFailureText(
   let consequence: string;
   if (context === 'viewer') {
     consequence = say('Common:PacsRetrieveViewerUnchanged', 'The exam on screen was not updated.');
-  } else if (failure.reason === 'pacsRefused') {
+  } else if (failure.reason === 'pacsRefused' || failure.reason === 'pacsUnreachable') {
     consequence = say(
       'Common:PacsRetrieveNotStored',
       "This exam's images are not on the local server; AI results already computed remain available."

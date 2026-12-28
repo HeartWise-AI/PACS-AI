@@ -842,6 +842,7 @@ describe('AIModelButton runs', () => {
           expect(expected.message).toContain(
             {
               pacsRefused: 'Common:PacsRetrieveRefused Common:PacsRetrieveNotStored',
+              pacsUnreachable: 'Common:PacsRetrieveUnreachable Common:PacsRetrieveNotStored',
               partial: 'Common:PacsRetrievePartial',
               timedOut: 'Common:PacsRetrieveTimedOut',
               unknown: 'Common:PacsRetrieveUnknown',
