@@ -35,6 +35,9 @@ export interface ViewerModelReport {
   contentType: string;
 }
 
+// The name of the declared procedure phase in the body of a run request to api-pacs.
+export const RUN_PHASE_FIELD = 'runPhase';
+
 export interface RunViewerModelRequest {
   studyInstanceUID: string;
   // Registration id, container id or model-info modelId; the viewer sends the
@@ -44,6 +47,8 @@ export interface RunViewerModelRequest {
   modality?: string | null;
   // Series chosen in the viewer; study-service selects them itself when absent.
   seriesInstanceUIDs?: string[];
+  // The procedure phase the user declared for the chosen series ("post_pci"); sent only with them.
+  runPhase?: string | null;
   // What started the run (AI usage log); omitted for a click.
   origin?: 'upload-autorun' | 'wake-run';
 }
@@ -488,9 +493,12 @@ export function createViewerResultsRepository(
       const seriesInstanceUIDs = (request.seriesInstanceUIDs ?? [])
         .map(uid => uid?.trim())
         .filter(Boolean);
+      const runPhase = request.runPhase?.trim();
       const body = {
         ...(modality ? { modality } : {}),
         ...(seriesInstanceUIDs.length ? { seriesInstanceUIDs } : {}),
+        // Declared for the chosen series only: without them the server plans the phases.
+        ...(runPhase && seriesInstanceUIDs.length ? { [RUN_PHASE_FIELD]: runPhase } : {}),
         ...(request.origin ? { origin: request.origin } : {}),
       };
 

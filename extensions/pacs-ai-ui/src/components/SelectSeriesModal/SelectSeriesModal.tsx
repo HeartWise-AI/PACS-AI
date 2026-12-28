@@ -7,11 +7,14 @@ import type {
   GetInferenceAvailableModelsResponse,
   InferenceAdditionalMetadata,
   InferenceAvailableAdditionalMetadata,
+  RunPhaseChoice,
+  RunPhaseSource,
   UpstreamInputsSource,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import { isInferenceSeriesEligible } from './isInferenceSeriesEligible';
 import { SeriesRow } from './SeriesRow';
 import { useDialogFocus } from './useDialogFocus';
+import { useRunPhases } from './useRunPhases';
 import { useUpstreamInputs } from './useUpstreamInputs';
 
 type Details = Record<string, string | null>;
@@ -61,10 +64,14 @@ type SelectSeriesModalProps = {
         series: string[],
         study: string,
         metadata: InferenceAdditionalMetadata,
-        outputMode: string
+        outputMode: string,
+        // The procedure phase the user declared for the ticked series; absent when not asked.
+        runPhase?: string
       ) => void;
       // For a model that reads other models' stored results of the exam.
       upstreamInputs?: UpstreamInputsSource | null;
+      // For a model with procedure phases: a run on ticked series must say which phase it is.
+      runPhases?: RunPhaseSource | null;
     }
   | { onSelect: (series: string[], study: string) => void; maxSeries: number }
 );
@@ -142,13 +149,47 @@ function SeriesPicker(props: SelectSeriesModalProps) {
     'automaticSelection' in props && !!props.automaticSelection && !fields.length && enough;
   // chosen, not selected: series the user ticked and that disappeared are not "no choice".
   const automatic = canBeAutomatic && !chosen.length;
-  const canSubmit = !!activeStudy && (automatic || (count >= min && count <= limit));
+  const enoughSeries = !!activeStudy && (automatic || (count >= min && count <= limit));
   const allChecked = count === limit && firstSeries.every(uid => selected.includes(uid));
   // With one series to choose, another row takes its place: no need to untick first.
   const single = limit === 1;
   const canBlock = limit < series.size && !single;
 
+  // The procedure phase of a run on ticked series is the user's to say: asked for a model that
+  // has several, never with the automatic selection (the server then plans the phases itself).
+  const phaseSource = 'runPhases' in props ? props.runPhases : null;
+  const runPhases = useRunPhases(phaseSource, activeStudy, selected, !automatic && !props.loading);
+  const asksPhase = !automatic && count > 0 && runPhases.phases.length > 1;
+  const [phaseChoice, setPhaseChoice] = useState<string | null>(null);
+  const runPhase =
+    asksPhase && runPhases.phases.some(item => item.phase === phaseChoice) ? phaseChoice : null;
+  // Until the phases are read, it is not known whether the run has one to declare.
+  const phasePending =
+    !automatic &&
+    count > 0 &&
+    !runPhases.phases.length &&
+    (runPhases.status === 'loading' || runPhases.status === 'error');
+  const phaseReady = !phasePending && (!asksPhase || runPhase !== null);
+  const phaseName = (item: RunPhaseChoice | undefined) =>
+    (french ? item?.label.fr || item?.label.en : item?.label.en || item?.label.fr) ||
+    item?.phase ||
+    '';
+  const suggested = runPhases.phases.find(item => item.phase === runPhases.suggestedPhase);
+  const phaseButtons = useRef(new Map<string, HTMLButtonElement>());
+  const pressOnPhase = (event: React.KeyboardEvent, index: number) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step) {
+      return;
+    }
+    event.preventDefault();
+    const { phases } = runPhases;
+    const next = phases[(index + step + phases.length) % phases.length];
+    setPhaseChoice(next.phase);
+    phaseButtons.current.get(next.phase)?.focus();
+  };
+
   const [showDetails, setShowDetails] = useState(false);
+  const canSubmit = enoughSeries && phaseReady;
   // Re-confirm the selection if a series disappears during metadata entry.
   const inDetails = showDetails && canSubmit && chosen.length === count;
   const upstreamSource = 'upstreamInputs' in props ? props.upstreamInputs : null;
@@ -256,7 +297,14 @@ function SeriesPicker(props: SelectSeriesModalProps) {
     const metadata: InferenceAdditionalMetadata = Object.keys(upstream.chosen).length
       ? { ...details, upstreamRuns: upstream.chosen }
       : details;
-    props.applyPredictInferenceModel(containerId, selected, activeStudy, metadata, outputMode);
+    props.applyPredictInferenceModel(
+      containerId,
+      selected,
+      activeStudy,
+      metadata,
+      outputMode,
+      ...(runPhase ? [runPhase] : [])
+    );
   };
 
   const renderField = (field: InferenceAvailableAdditionalMetadata) => {
@@ -397,9 +445,32 @@ function SeriesPicker(props: SelectSeriesModalProps) {
         ? min > 1
           ? t('SeriesModalNeedMore', { min })
           : t('SeriesModalNoneSelected')
-        : (canBlock && count >= limit) || count > limit
+        : count > limit
           ? t('SeriesModalMaximumReached', { max: limit })
-          : '';
+          : phasePending
+            ? t(runPhases.status === 'error' ? 'SeriesModalPhaseError' : 'SeriesModalPhaseLoading')
+            : asksPhase && !runPhase
+              ? t('SeriesModalPhaseNeeded')
+              : canBlock && count >= limit
+                ? t('SeriesModalMaximumReached', { max: limit })
+                : '';
+  // What the server reads in the ticked series, in one line; nothing when it does not say.
+  const PHASE_REASONS: Record<string, string> = {
+    after_pci_on_treated_side: 'SeriesModalPhaseAfterPci',
+    before_and_after_pci: 'SeriesModalPhaseBeforeAndAfterPci',
+    before_pci: 'SeriesModalPhaseBeforePci',
+    no_pci_seen: 'SeriesModalPhaseNoPci',
+  };
+  const phaseAdvice = !suggested
+    ? ''
+    : runPhase && runPhase !== suggested.phase
+      ? t('SeriesModalPhaseDiffers', {
+          chosen: phaseName(runPhases.phases.find(item => item.phase === runPhase)),
+          suggested: phaseName(suggested),
+        })
+      : t(PHASE_REASONS[runPhases.reason ?? ''] ?? 'SeriesModalPhaseSuggested', {
+          phase: phaseName(suggested),
+        });
   const action =
     'onSelect' in props
       ? 'SeriesModalAdd'
@@ -582,6 +653,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                     className="h-9 min-w-0 flex-1 rounded-md border border-[#8E968D] bg-[#161A1B] px-2 text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C8F03C]"
                     onChange={event => {
                       setStudy(event.target.value);
+                      setPhaseChoice(null);
                       setChosen([]);
                       setCurrent('');
                       anchor.current = '';
@@ -737,6 +809,86 @@ function SeriesPicker(props: SelectSeriesModalProps) {
               className="shrink-0 border-t border-[#2E3434] bg-[#1A1E1F] px-4 py-3"
               data-testid="select-series-footer"
             >
+              {!inDetails && asksPhase && (
+                <div
+                  className="pb-2"
+                  data-testid="select-series-phase"
+                >
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <p
+                      id="select-series-phase-label"
+                      className="text-[13px] font-semibold"
+                    >
+                      {t('SeriesModalPhase')}
+                    </p>
+                    <div
+                      role="radiogroup"
+                      aria-labelledby="select-series-phase-label"
+                      aria-describedby={phaseAdvice ? 'select-series-phase-advice' : undefined}
+                      aria-required="true"
+                      className="flex flex-wrap gap-2"
+                    >
+                      {runPhases.phases.map((item, index) => {
+                        const checked = item.phase === runPhase;
+                        return (
+                          <button
+                            key={item.phase}
+                            ref={element => {
+                              if (element) {
+                                phaseButtons.current.set(item.phase, element);
+                              } else {
+                                phaseButtons.current.delete(item.phase);
+                              }
+                            }}
+                            type="button"
+                            role="radio"
+                            aria-checked={checked}
+                            // One stop for Tab: the chosen phase, else the first.
+                            tabIndex={checked || (!runPhase && index === 0) ? 0 : -1}
+                            className={`h-8 min-w-[104px] whitespace-nowrap rounded-lg border px-3 text-[13px] font-semibold ${FOCUS_RING} ${
+                              checked
+                                ? 'border-[#C8F03C] bg-[#2A3226] text-[#F2F4F1]'
+                                : 'border-[#8E968D] hover:bg-white/10'
+                            }`}
+                            onClick={() => setPhaseChoice(item.phase)}
+                            onKeyDown={event => pressOnPhase(event, index)}
+                            data-testid="select-series-phase-option"
+                            data-phase={item.phase}
+                          >
+                            {phaseName(item)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  {/* The line keeps its place with or without advice: the buttons do not move. */}
+                  <p
+                    id="select-series-phase-advice"
+                    aria-live="polite"
+                    className="min-h-[16px] pt-1 text-[12px] leading-4 text-[#A9B0A8]"
+                    data-testid="select-series-phase-advice"
+                    data-state={
+                      !phaseAdvice
+                        ? 'none'
+                        : runPhase && runPhase !== suggested?.phase
+                          ? 'differs'
+                          : 'suggested'
+                    }
+                  >
+                    {phaseAdvice}
+                  </p>
+                </div>
+              )}
+              {!inDetails && phasePending && runPhases.status === 'error' && (
+                <button
+                  type="button"
+                  className={TEXT_BUTTON}
+                  onClick={runPhases.retry}
+                  data-testid="select-series-phase-retry"
+                >
+                  {t('SeriesModalPhaseRetry')}
+                </button>
+              )}
               {!inDetails && (
                 // Two lines in a narrow window, one in a wide one, with or without a reason: the
                 // buttons and the list stay where they are.

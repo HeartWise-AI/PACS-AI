@@ -238,6 +238,25 @@ export function planLanguageFor(uiLanguage: string | null | undefined): Language
   return language.startsWith('fr') ? 'fr' : language.startsWith('en') ? 'en' : null;
 }
 
+/**
+ * The listed results of one model for one procedure phase other than the diagnostic one: the
+ * result kept beside the model's diagnostic result, or the one of an exam without a diagnostic
+ * result.
+ */
+export function phaseEntries(
+  model: Pick<ViewerModelResult, 'studyInstanceUID' | 'modelName'>,
+  phase: string,
+  results: ViewerModelResult[],
+  phaseOnly: ViewerModelResult[]
+): ViewerModelResult[] {
+  return [...results.flatMap(result => result.phaseResults ?? []), ...phaseOnly].filter(
+    entry =>
+      entry.studyInstanceUID === model.studyInstanceUID &&
+      entry.modelName.trim() === model.modelName.trim() &&
+      resultPhase(entry) === phase
+  );
+}
+
 const PHASE_LABEL_KEYS: Record<string, string> = {
   [DIAGNOSTIC_PHASE]: 'ViewerPhaseDiagnostic',
   [POST_PCI_PHASE]: 'ViewerPhasePostPci',

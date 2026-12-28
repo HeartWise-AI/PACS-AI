@@ -209,6 +209,8 @@ export interface PendingViewerModelRun {
   baselineCompletedAt: string | null;
   // Series the run was requested with; null when none were picked.
   seriesInstanceUIDs?: string[] | null;
+  // The procedure phase the user declared for those series; absent when none was.
+  runPhase?: string;
   // Open the result as soon as it is ready (runs started by "Analyse with AI").
   openWhenReady?: boolean;
 }

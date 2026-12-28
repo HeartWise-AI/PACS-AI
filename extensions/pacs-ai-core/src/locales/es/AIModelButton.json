@@ -194,5 +194,16 @@
   "ViewerPhaseMissingOther": "Sin informe {{phase}} para este examen.",
   "ViewerPhaseDiagnostic": "Diagnóstico",
   "ViewerPhasePostPci": "Post-ICP",
-  "ViewerPhaseSideLineUnknown": "{{side}}: {{videos}}"
+  "ViewerPhaseSideLineUnknown": "{{side}}: {{videos}}",
+  "SeriesModalPhase": "Fase del examen",
+  "SeriesModalPhaseNeeded": "Indique la fase del examen para ejecutar.",
+  "SeriesModalPhaseLoading": "Leyendo las fases de este modelo…",
+  "SeriesModalPhaseError": "No se pudieron leer las fases de este modelo.",
+  "SeriesModalPhaseRetry": "Reintentar",
+  "SeriesModalPhaseAfterPci": "Estas series parecen adquiridas después de la ICP.",
+  "SeriesModalPhaseBeforeAndAfterPci": "Algunas de estas series parecen adquiridas después de la ICP.",
+  "SeriesModalPhaseBeforePci": "Estas series parecen adquiridas antes de la ICP.",
+  "SeriesModalPhaseNoPci": "No se vio ninguna ICP en este examen.",
+  "SeriesModalPhaseSuggested": "Estas series parecen corresponder a: {{phase}}.",
+  "SeriesModalPhaseDiffers": "Su elección ({{chosen}}) difiere de lo que sugieren las series ({{suggested}}). Puede ejecutar de todos modos."
 }

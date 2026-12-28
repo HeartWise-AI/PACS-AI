@@ -194,5 +194,16 @@
   "ViewerPhaseMissingOther": "Kein Bericht {{phase}} für diese Untersuchung.",
   "ViewerPhaseDiagnostic": "Diagnostik",
   "ViewerPhasePostPci": "Nach PCI",
-  "ViewerPhaseSideLineUnknown": "{{side}}: {{videos}}"
+  "ViewerPhaseSideLineUnknown": "{{side}}: {{videos}}",
+  "SeriesModalPhase": "Phase der Untersuchung",
+  "SeriesModalPhaseNeeded": "Wählen Sie die Phase der Untersuchung, um zu starten.",
+  "SeriesModalPhaseLoading": "Die Phasen dieses Modells werden gelesen…",
+  "SeriesModalPhaseError": "Die Phasen dieses Modells konnten nicht gelesen werden.",
+  "SeriesModalPhaseRetry": "Erneut versuchen",
+  "SeriesModalPhaseAfterPci": "Diese Serien scheinen nach der PCI aufgenommen zu sein.",
+  "SeriesModalPhaseBeforeAndAfterPci": "Einige dieser Serien scheinen nach der PCI aufgenommen zu sein.",
+  "SeriesModalPhaseBeforePci": "Diese Serien scheinen vor der PCI aufgenommen zu sein.",
+  "SeriesModalPhaseNoPci": "In dieser Untersuchung wurde keine PCI gesehen.",
+  "SeriesModalPhaseSuggested": "Diese Serien scheinen zu passen zu: {{phase}}.",
+  "SeriesModalPhaseDiffers": "Ihre Wahl ({{chosen}}) weicht von dem ab, was die Serien nahelegen ({{suggested}}). Sie können trotzdem starten."
 }

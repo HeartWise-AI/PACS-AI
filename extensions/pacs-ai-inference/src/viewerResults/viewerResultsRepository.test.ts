@@ -694,4 +694,43 @@ describe('viewer results repository', () => {
 
     expect(error).toMatchObject({ status: 404, errorCode: 'MISSING_RECORD' });
   });
+
+  test('declares the procedure phase of a run on picked series, and only then', async () => {
+    const http = client();
+    http.post.mockResolvedValue({ data: { success: true, data: { runId: 'run-2' } } });
+    const repository = createViewerResultsRepository(http);
+
+    await repository.runModel({
+      studyInstanceUID: '1.2.3',
+      modelRef: 'container-1',
+      seriesInstanceUIDs: ['1.2.3.10'],
+      runPhase: ' post_pci ',
+    });
+    expect(http.post).toHaveBeenLastCalledWith(
+      '/v1/inference/worklist/studies/1.2.3/models/container-1/run',
+      { seriesInstanceUIDs: ['1.2.3.10'], runPhase: 'post_pci' }
+    );
+
+    // Automatic selection: the server plans the phases; none is declared.
+    await repository.runModel({
+      studyInstanceUID: '1.2.3',
+      modelRef: 'container-1',
+      runPhase: 'post_pci',
+    });
+    expect(http.post).toHaveBeenLastCalledWith(
+      '/v1/inference/worklist/studies/1.2.3/models/container-1/run',
+      {}
+    );
+
+    await repository.runModel({
+      studyInstanceUID: '1.2.3',
+      modelRef: 'container-1',
+      seriesInstanceUIDs: ['1.2.3.10'],
+      runPhase: null,
+    });
+    expect(http.post).toHaveBeenLastCalledWith(
+      '/v1/inference/worklist/studies/1.2.3/models/container-1/run',
+      { seriesInstanceUIDs: ['1.2.3.10'] }
+    );
+  });
 });

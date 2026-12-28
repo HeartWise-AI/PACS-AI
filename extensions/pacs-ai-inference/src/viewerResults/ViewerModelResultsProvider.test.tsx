@@ -1299,4 +1299,157 @@ describe('ViewerModelResultsProvider', () => {
       expect(context!.getLatestResult(model)?.runId).toBe('run-1');
     });
   });
+
+  describe('a run declared of a procedure phase', () => {
+    const started = {
+      runId: 'run-9',
+      runNumber: 9,
+      trigger: 'VIEWER_REQUEST',
+      executionId: 'execution-9',
+      modelName: 'DeepCORO-JEPA',
+      modelVersion: '1.3.0',
+    };
+    // As the repository maps a result of another phase: its job, no run ids, its phase.
+    const postPci = (overrides: Partial<ViewerModelResult> = {}) =>
+      result({
+        runId: null,
+        executionId: null,
+        studyServiceJobId: 'job-post',
+        completedAt: '2026-11-13T10:00:00Z',
+        trigger: 'VIEWER_REQUEST',
+        runPhase: 'post_pci',
+        ...overrides,
+      });
+
+    test('sends the phase with the picked series, never without them', async () => {
+      const repo = repository({ runModel: jest.fn().mockResolvedValue(started) });
+      await render(repo);
+
+      await act(async () => {
+        await context!.startManagedRun({
+          model,
+          seriesInstanceUIDs: ['series-1'],
+          runPhase: 'post_pci',
+        });
+      });
+      expect(repo.runModel).toHaveBeenLastCalledWith({
+        studyInstanceUID: '1.2.3',
+        modelRef: 'container-1',
+        seriesInstanceUIDs: ['series-1'],
+        runPhase: 'post_pci',
+      });
+      expect(context!.getPendingRun(model)?.runPhase).toBe('post_pci');
+    });
+
+    test('automatic selection declares nothing', async () => {
+      const repo = repository({ runModel: jest.fn().mockResolvedValue(started) });
+      await render(repo);
+
+      await act(async () => {
+        await context!.startManagedRun({ model, runPhase: 'post_pci' });
+      });
+      expect(repo.runModel).toHaveBeenLastCalledWith({
+        studyInstanceUID: '1.2.3',
+        modelRef: 'container-1',
+      });
+      expect(context!.getPendingRun(model)?.runPhase).toBeUndefined();
+    });
+
+    test('ends on the result of its phase, not on a newer diagnostic one', async () => {
+      jest.useFakeTimers();
+      const earlier = postPci({
+        studyServiceJobId: 'job-post-old',
+        completedAt: '2026-11-11T10:00:00Z',
+      });
+      const diagnostic = result({ phaseResults: [earlier] });
+      const repo = repository({
+        loadLatestResults: jest.fn().mockResolvedValue([diagnostic]),
+        runModel: jest.fn().mockResolvedValue(started),
+        loadRunStatus: jest.fn().mockResolvedValue({
+          phase: 'COMPLETED',
+          outcome: 'COMPLETED',
+          executions: [],
+        }),
+      });
+      await render(repo);
+      await act(async () => {
+        await context!.refreshLatestResults();
+      });
+      let outcome: ForegroundRunOutcome | undefined;
+      await act(async () => {
+        void context!
+          .startForegroundRun({ model, seriesInstanceUIDs: ['series-1'], runPhase: 'post_pci' })
+          .then(value => {
+            outcome = value;
+          });
+      });
+
+      // A diagnostic run of someone else completes meanwhile: it is not this run's result,
+      // and the earlier post-PCI result is not either.
+      repo.loadLatestResults.mockResolvedValue([
+        result({
+          runId: 'run-other',
+          executionId: 'execution-other',
+          completedAt: '2026-11-13T09:00:00Z',
+          phaseResults: [earlier],
+        }),
+      ]);
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+      await flush();
+      expect(context!.getPendingRun(model)).not.toBeNull();
+      expect(outcome).toBeUndefined();
+
+      const mine = postPci();
+      repo.loadLatestResults.mockResolvedValue([
+        result({
+          runId: 'run-other',
+          executionId: 'execution-other',
+          completedAt: '2026-11-13T09:00:00Z',
+          phaseResults: [mine],
+        }),
+      ]);
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+      await flush();
+
+      expect(context!.getPendingRun(model)).toBeNull();
+      expect(outcome).toMatchObject({ status: 'completed' });
+      expect(context!.openedResult?.result).toMatchObject({
+        runPhase: 'post_pci',
+        studyServiceJobId: 'job-post',
+      });
+      expect(context!.openedResult?.result.provisional).toBeUndefined();
+    });
+
+    test('a declared diagnostic run ends as a run always did', async () => {
+      jest.useFakeTimers();
+      const repo = repository({ runModel: jest.fn().mockResolvedValue(started) });
+      await render(repo);
+      await act(async () => {
+        await context!.startManagedRun({
+          model,
+          seriesInstanceUIDs: ['series-1'],
+          runPhase: 'diagnostic',
+        });
+      });
+      repo.loadLatestResults.mockResolvedValue([
+        result({
+          runId: 'run-9',
+          executionId: 'execution-9',
+          completedAt: '2026-11-13T10:00:00Z',
+          phaseResults: [postPci({ completedAt: '2026-11-13T11:00:00Z' })],
+        }),
+      ]);
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+      await flush();
+
+      expect(context!.getPendingRun(model)).toBeNull();
+      expect(context!.getLatestResult(model)?.runId).toBe('run-9');
+    });
+  });
 });

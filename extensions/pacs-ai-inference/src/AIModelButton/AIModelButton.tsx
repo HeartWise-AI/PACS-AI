@@ -49,6 +49,7 @@ import { pacsAiModelsService } from '@pacs-ai/extension-core/src/services/PacsAi
 import { addSegmentationFromLabelmap } from '../utils/addSegmentation';
 import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvider';
 import { createUpstreamInputsSource } from '../upstreamInputs/upstreamInputs';
+import { createRunPhaseSource } from '../runPhases/runPhaseSource';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
 import type { ViewerModelResult } from '../viewerResults/types';
 import { isSameModel, useWakingModels, wakeModelOnce } from '../runningJobs/wakingModelsStore';
@@ -490,7 +491,9 @@ const AIModelButton = ({
     seriesInstanceUIDs: string[],
     studyInstanceUID: string,
     additionalMetadata: InferenceAdditionalMetadata,
-    outputMode: string
+    outputMode: string,
+    // The procedure phase the user declared in the pop-up for the ticked series.
+    runPhase?: string
   ) => {
     const model = selectedInferenceModel;
     const automatic = !seriesInstanceUIDs.length;
@@ -521,7 +524,7 @@ const AIModelButton = ({
           menuSections.find(section => section.studyInstanceUID === studyInstanceUID)?.modality ??
             ''
         ),
-        ...(automatic ? {} : { seriesInstanceUIDs }),
+        ...(automatic ? {} : { seriesInstanceUIDs, ...(runPhase ? { runPhase } : {}) }),
         studyInstanceUID,
       });
       if (outcome.status === 'fallback') {
@@ -583,6 +586,22 @@ const AIModelButton = ({
     selectedModalities as Parameters<typeof buildAIModelMenuSections>[0],
     [...knownModels.filter(isUp), ...knownModels.filter(model => !isUp(model))],
     uploads
+  );
+
+  // Only a managed run is stored as the exam's result, and so has a procedure phase to declare.
+  const runPhaseModality =
+    selectedInferenceModel && seriesPicker
+      ? sectionRunModality(
+          selectedInferenceModel,
+          menuSections.find(section => section.studyInstanceUID === seriesPicker.studyInstanceUID)
+            ?.modality ?? ''
+        )
+      : null;
+  const asksRunPhase =
+    !!selectedInferenceModel && !manualSeriesOnly && canQueueModel(selectedInferenceModel);
+  const runPhaseSource = useMemo(
+    () => (asksRunPhase ? createRunPhaseSource(selectedInferenceModel, runPhaseModality) : null),
+    [asksRunPhase, selectedInferenceModel, runPhaseModality]
   );
 
   // What each exam has, one row per model; each row's state decides its section
@@ -1623,6 +1642,7 @@ const AIModelButton = ({
           dismissLoadingLabel={t('ViewerRunForegroundDismiss')}
           selectedInferenceModel={selectedInferenceModel}
           upstreamInputs={upstreamInputsSource}
+          runPhases={runPhaseSource}
         />
       )}
     </div>

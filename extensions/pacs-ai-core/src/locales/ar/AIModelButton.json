@@ -194,5 +194,16 @@
   "ViewerPhaseMissingOther": "لا يوجد تقرير {{phase}} لهذا الفحص.",
   "ViewerPhaseDiagnostic": "تشخيصي",
   "ViewerPhasePostPci": "بعد PCI",
-  "ViewerPhaseSideLineUnknown": "{{side}}: {{videos}}"
+  "ViewerPhaseSideLineUnknown": "{{side}}: {{videos}}",
+  "SeriesModalPhase": "مرحلة الفحص",
+  "SeriesModalPhaseNeeded": "اختر مرحلة الفحص للتشغيل.",
+  "SeriesModalPhaseLoading": "جارٍ قراءة مراحل هذا النموذج…",
+  "SeriesModalPhaseError": "تعذّرت قراءة مراحل هذا النموذج.",
+  "SeriesModalPhaseRetry": "إعادة المحاولة",
+  "SeriesModalPhaseAfterPci": "يبدو أن هذه السلاسل التُقطت بعد PCI.",
+  "SeriesModalPhaseBeforeAndAfterPci": "يبدو أن بعض هذه السلاسل التُقط بعد PCI.",
+  "SeriesModalPhaseBeforePci": "يبدو أن هذه السلاسل التُقطت قبل PCI.",
+  "SeriesModalPhaseNoPci": "لم يُرَ أي PCI في هذا الفحص.",
+  "SeriesModalPhaseSuggested": "يبدو أن هذه السلاسل توافق: {{phase}}.",
+  "SeriesModalPhaseDiffers": "اختيارك ({{chosen}}) يختلف عمّا تقترحه السلاسل ({{suggested}}). يمكنك التشغيل مع ذلك."
 }

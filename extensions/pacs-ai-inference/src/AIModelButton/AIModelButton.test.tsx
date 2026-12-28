@@ -444,6 +444,86 @@ describe('AIModelButton runs', () => {
     expect(seriesModal().props.loading).toBe(false);
   });
 
+  describe('procedure phase declared in the series pop-up', () => {
+    const setSwitch = (enabled: boolean) => {
+      (window as unknown as { config?: Record<string, unknown> }).config = {
+        phases: { enabled },
+      };
+    };
+    afterEach(() => setSwitch(false));
+
+    test('with the switch on, the pop-up gets what it needs to ask the phase', () => {
+      setSwitch(true);
+      mount(viewerResults());
+      chooseSeries();
+
+      expect(seriesModal().props.runPhases).toEqual({ advise: expect.any(Function) });
+    });
+
+    test('with the switch off, the pop-up asks nothing', () => {
+      setSwitch(false);
+      mount(viewerResults());
+      chooseSeries();
+
+      expect(seriesModal().props.runPhases).toBeNull();
+    });
+
+    test('a run that is not managed has no phase to declare', () => {
+      setSwitch(true);
+      mount(viewerResults({ canRunManaged: false }));
+      chooseSeries();
+
+      expect(seriesModal().props.runPhases).toBeNull();
+    });
+
+    test('the declared phase goes with the picked series', async () => {
+      setSwitch(true);
+      const provider = viewerResults();
+      mount(provider);
+      chooseSeries();
+
+      await act(async () => {
+        void seriesModal().props.applyPredictInferenceModel(
+          model.containerId,
+          ['series-1'],
+          '1.2.3',
+          {},
+          model.outputMode,
+          'post_pci'
+        );
+      });
+
+      expect(provider.startForegroundRun).toHaveBeenCalledWith({
+        model,
+        modality: null,
+        seriesInstanceUIDs: ['series-1'],
+        runPhase: 'post_pci',
+        studyInstanceUID: '1.2.3',
+      });
+    });
+
+    test('automatic selection never carries a phase', async () => {
+      setSwitch(true);
+      const provider = viewerResults();
+      mount(provider);
+      chooseSeries();
+
+      await act(async () => {
+        void seriesModal().props.applyPredictInferenceModel(
+          model.containerId,
+          [],
+          '1.2.3',
+          {},
+          model.outputMode,
+          'post_pci'
+        );
+      });
+
+      expect(provider.startForegroundRun.mock.calls[0][0]).not.toHaveProperty('runPhase');
+      expect(provider.startForegroundRun.mock.calls[0][0]).not.toHaveProperty('seriesInstanceUIDs');
+    });
+  });
+
   test('a start error is shown and keeps the pop-up usable', async () => {
     const provider = viewerResults({
       startForegroundRun: jest.fn().mockRejectedValue(new Error('ViewerRunQuotaExceeded')),

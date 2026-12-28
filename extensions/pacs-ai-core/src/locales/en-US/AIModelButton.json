@@ -290,5 +290,16 @@
   "ViewerPhaseMissingOther": "No {{phase}} report for this exam.",
   "ViewerPhaseDiagnostic": "Diagnostic",
   "ViewerPhasePostPci": "Post-PCI",
-  "ViewerPhaseSideLineUnknown": "{{side}}: {{videos}}"
+  "ViewerPhaseSideLineUnknown": "{{side}}: {{videos}}",
+  "SeriesModalPhase": "Procedure phase",
+  "SeriesModalPhaseNeeded": "Choose the procedure phase to run.",
+  "SeriesModalPhaseLoading": "Reading the phases of this model…",
+  "SeriesModalPhaseError": "The phases of this model could not be read.",
+  "SeriesModalPhaseRetry": "Try again",
+  "SeriesModalPhaseAfterPci": "These series look acquired after the PCI.",
+  "SeriesModalPhaseBeforeAndAfterPci": "Some of these series look acquired after the PCI.",
+  "SeriesModalPhaseBeforePci": "These series look acquired before the PCI.",
+  "SeriesModalPhaseNoPci": "No PCI was seen in this exam.",
+  "SeriesModalPhaseSuggested": "These series look like: {{phase}}.",
+  "SeriesModalPhaseDiffers": "Your choice ({{chosen}}) differs from what the series suggest ({{suggested}}). You can still run."
 }
