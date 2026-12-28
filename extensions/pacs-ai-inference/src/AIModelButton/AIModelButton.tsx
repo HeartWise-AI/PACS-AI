@@ -54,6 +54,7 @@ import {
 } from '@pacs-ai/extension-core/src/runStatus';
 import AIModelMenuRow, { Spinner, type ModelRowActions } from './AIModelMenuRow';
 import { describeModelRow, type ModelRow } from './modelRow';
+import { menuPhaseLines, phaseName, resultPhase } from '../viewerResults/procedurePhases';
 
 const baseClasses = 'relative overflow-hidden rounded-lg p-1 ml-2';
 const MENU_WIDTH = 488;
@@ -583,8 +584,19 @@ const AIModelButton = ({
       describeModelRow(model, studyUID, { viewerResults, waking, serverRuns })
     );
     const studyService = viewerResults?.getStudyServiceResults?.(studyUID) ?? [];
+    // Results of another procedure phase of a model that has no diagnostic result here: listed
+    // as such under the results. Its row stays a model without a result, and is not counted.
+    const phaseOnly = rows
+      .filter(row => !row.latest)
+      .flatMap(row =>
+        (viewerResults?.getPhaseOnlyResults?.(row.model, studyUID) ?? []).map(result => ({
+          model: row.model,
+          result,
+        }))
+      );
     return {
       rows,
+      phaseOnly,
       active: rows.filter(row => isActiveRunStatus(row.state)),
       running: rows.filter(row => row.section === 'running'),
       withResult: rows.filter(row => row.section === 'results'),
@@ -698,6 +710,12 @@ const AIModelButton = ({
   rowHandlersRef.current = {
     viewResult: onRow(row => openRowResult(row.latest)),
     viewNewestRun: onRow(row => openRowResult(row.newer)),
+    viewPhase: (rowKey, phase) =>
+      onRow(row =>
+        openRowResult(
+          row.latest?.phaseResults?.find(result => resultPhase(result) === phase) ?? null
+        )
+      )(rowKey),
     askRerun: rowKey => setConfirmRunModelKey(rowKey),
     confirmRerun: onRow(({ model, studyUID }) => {
       if (needsWake(model)) {
@@ -727,6 +745,7 @@ const AIModelButton = ({
     () => ({
       viewResult: rowKey => rowHandlersRef.current?.viewResult(rowKey),
       viewNewestRun: rowKey => rowHandlersRef.current?.viewNewestRun(rowKey),
+      viewPhase: (rowKey, phase) => rowHandlersRef.current?.viewPhase?.(rowKey, phase),
       askRerun: rowKey => rowHandlersRef.current?.askRerun(rowKey),
       confirmRerun: rowKey => rowHandlersRef.current?.confirmRerun(rowKey),
       openSeriesPicker: rowKey => rowHandlersRef.current?.openSeriesPicker(rowKey),
@@ -758,6 +777,7 @@ const AIModelButton = ({
         latestSubset={scope?.kind === 'subset' ? scope.used : null}
         hasNewer={!!newer}
         newerCompletedAt={newer?.completedAt ?? null}
+        phaseLines={menuPhaseLines(latest)}
         actions={rowActions}
       />
     );
@@ -957,6 +977,65 @@ const AIModelButton = ({
         </button>
       </li>
     ));
+  // A post-PCI result of a model without a diagnostic result for the exam: its own line, with
+  // its phase. The drawer says that there is no diagnostic report.
+  const phaseOnlyRows = (
+    items: Array<{ model: GetInferenceAvailableModelsResponse; result: ViewerModelResult }>
+  ) =>
+    items.map(({ model, result }) => {
+      const phase = resultPhase(result);
+      const name = phaseName(phase, result.phasePlan, i18n?.language, t);
+      return (
+        <li
+          key={`phase-only-${viewerModelKey(model)}-${phase}`}
+          className="flex flex-col gap-1.5 rounded-lg bg-[#262C2E] px-3 py-2.5"
+          data-testid="ai-model-phase-only-result"
+          data-model={model.modelName}
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-[13px] font-semibold">{t(model.modelName)}</span>
+            <span className="shrink-0 text-[11px] text-[#A9B0A8]">{result.modelVersion}</span>
+          </span>
+          <div
+            className="flex flex-wrap items-center gap-2"
+            data-testid="ai-model-phase-line"
+            data-phase={phase}
+          >
+            <span
+              className="shrink-0 rounded border border-white/25 px-1.5 py-0.5 text-[11px] font-semibold text-[#D5DAD4]"
+              data-testid="ai-model-phase-tag"
+            >
+              {name}
+            </span>
+            <button
+              type="button"
+              className="whitespace-nowrap rounded-md bg-[#C8F03C] px-2.5 py-1 text-xs font-bold text-[#0B0D0C] hover:bg-[#D9FF66]"
+              onClick={() => {
+                setIsOpen(false);
+                viewerResults?.openResult(result);
+              }}
+              aria-label={[
+                t('ViewerViewResult', { date: formatResultDate(result.completedAt) }),
+                t(model.modelName),
+                name,
+                t('ViewerPhaseLessReliable'),
+              ].join(' · ')}
+              data-testid="ai-model-phase-view"
+            >
+              {t('ViewerViewResult', { date: formatResultDate(result.completedAt) })}
+            </button>
+            <span
+              className="text-[11px] font-semibold text-[#F5B942]"
+              // Said in the name of the button beside it.
+              aria-hidden="true"
+              data-testid="ai-model-phase-less-reliable"
+            >
+              {t('ViewerPhaseLessReliable')}
+            </span>
+          </div>
+        </li>
+      );
+    });
   // Stored results of open exams that no section shows: no model of their
   // modality is available (none registered, or all busy).
   const renderUnlistedStudyServiceResults = () => {
@@ -1228,7 +1307,11 @@ const AIModelButton = ({
         model.modelName.toLowerCase().includes(filter)
     );
     const queueable = selectedInfo.runnable.filter(isTickable);
-    const hasResults = selectedInfo.withResult.length + selectedInfo.studyService.length > 0;
+    const hasResults =
+      selectedInfo.withResult.length +
+        selectedInfo.studyService.length +
+        selectedInfo.phaseOnly.length >
+      0;
     return (
       <>
         {selectedInfo.running.length > 0 && (
@@ -1242,6 +1325,7 @@ const AIModelButton = ({
           <ul className="flex flex-col gap-1">
             {studyServiceRows(selectedInfo.studyService)}
             {selectedInfo.withResult.map(renderRow)}
+            {phaseOnlyRows(selectedInfo.phaseOnly)}
           </ul>
         ) : (
           <p className="rounded-lg border border-dashed border-[#3A4140] px-3 py-2.5 text-xs text-[#A9B0A8]">

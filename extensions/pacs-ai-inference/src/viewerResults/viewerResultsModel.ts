@@ -22,6 +22,7 @@ import type {
   ViewerResultModelIdentity,
 } from './types';
 import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
+import { isDiagnosticResult, resultPhase } from './resultPhase';
 
 function sameText(left: string | null | undefined, right: string | null | undefined): boolean {
   const normalizedLeft = left?.trim();
@@ -84,6 +85,8 @@ export function viewerResultKey(result: ViewerModelResult): string {
     result.executionId,
     result.studyServiceJobId,
     result.completedAt,
+    // A result of another procedure phase is never the diagnostic one, whatever its ids.
+    ...(isDiagnosticResult(result) ? [] : [resultPhase(result)]),
   ]);
 }
 
@@ -154,6 +157,14 @@ export function withoutKnownRuns(
 export function isSameResultRun(left: ViewerModelResult, right: ViewerModelResult): boolean {
   if (left.studyInstanceUID !== right.studyInstanceUID || left.modelName !== right.modelName) {
     return false;
+  }
+  // Two procedure phases are two runs, also when a backend gives them one execution; a run of
+  // another phase than the diagnostic one is its study-service job.
+  if (resultPhase(left) !== resultPhase(right)) {
+    return false;
+  }
+  if (!isDiagnosticResult(left) && (left.studyServiceJobId || right.studyServiceJobId)) {
+    return left.studyServiceJobId === right.studyServiceJobId;
   }
   if (left.executionId && right.executionId) {
     return left.executionId === right.executionId;
@@ -447,7 +458,12 @@ export function describeResultRun(
   return {
     completedTime: time || null,
     // A null trigger means study-service ran the model without an api-pacs run.
-    trigger: run.trigger ? (RUN_TRIGGERS[run.trigger] ?? 'legacy') : 'legacy',
+    // The job of another procedure phase never has one: it is an automatic run, not an old one.
+    trigger: run.trigger
+      ? (RUN_TRIGGERS[run.trigger] ?? 'legacy')
+      : isDiagnosticResult(run)
+        ? 'legacy'
+        : 'auto',
     series:
       series === undefined
         ? null
@@ -961,7 +977,14 @@ export function withRunLabels(
     isSameResultRun(item, run) ? { ...item, labels } : item;
   return results.map(result => {
     const updated = relabel(result);
-    return result.runs ? { ...updated, runs: result.runs.map(relabel) } : updated;
+    return {
+      ...updated,
+      ...(result.runs ? { runs: result.runs.map(relabel) } : {}),
+      // The results of the model's other procedure phases, and their runs.
+      ...(result.phaseResults
+        ? { phaseResults: withRunLabels(result.phaseResults, run, labels) }
+        : {}),
+    };
   });
 }
 

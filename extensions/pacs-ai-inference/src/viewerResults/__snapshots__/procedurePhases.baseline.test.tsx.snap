@@ -1,0 +1,101 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`procedure phases switch off: the viewer of before no switch in the configuration: the request, the menu line and the drawer of before: drawer 1`] = `"<aside role="dialog" aria-modal="false" aria-labelledby="viewer-model-result-title" tabindex="-1" class="border-white/15 fixed top-0 right-0 z-[9999] flex h-full w-full max-w-3xl flex-col border-l bg-[#151815] text-white shadow-2xl outline-none" data-testid="viewer-model-result-drawer"><header class="flex flex-wrap items-start gap-x-4 gap-y-3 border-b border-white/10 px-5 py-4 sm:flex-nowrap"><div class="min-w-0 grow basis-48"><h2 id="viewer-model-result-title" class="text-lg font-bold">DeepCORO-JEPA<span class="ml-2 text-sm font-normal text-[#c5cbc5]">v2.2.14</span></h2><p class="mt-1 text-sm text-[#c5cbc5]">Dec 28, 2026, 3:10 PM · Automatic · <span class="group relative inline-block focus:outline-none" data-testid="viewer-model-result-series-scope" data-series-scope="all"><span class="group-focus:underline">Submitted: All series</span></span></p><div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs" data-testid="viewer-run-labels"><span class="text-[#c5cbc5]">Labels</span><span class="text-[#c5cbc5]">None</span><form class="flex items-center gap-1"><input type="text" maxlength="60" list=":r0:" placeholder="Add label" aria-label="Add label" class="w-32 rounded border border-white/20 bg-black/30 px-2 py-0.5 text-white placeholder:text-white/40 focus:border-[#3ef1d1] focus:outline-none" data-testid="viewer-run-label-input" value=""><datalist id=":r0:"><option value="DIAGNOSTIC"></option><option value="POST-PCI"></option><option value="PRE-PCI"></option><option value="LEFT"></option><option value="RIGHT"></option></datalist><button type="submit" disabled="" class="rounded border border-white/20 px-2 py-0.5 font-semibold text-white/80 hover:bg-white/10 disabled:opacity-40" data-testid="viewer-run-label-submit">Add</button></form></div></div><div class="ml-auto flex shrink-0 gap-2"><button type="button" class="rounded-md border border-white/20 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10" data-testid="viewer-model-result-minimize">Hide</button><button type="button" class="rounded-md border border-white/20 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10" data-testid="viewer-model-result-close">Close</button></div></header><section class="border-b border-white/10 px-5 py-3" data-testid="viewer-model-result-selected-views"><p class="text-sm text-[#c5cbc5]">Views not recorded for this run</p></section><div class="ohif-scrollbar min-h-0 grow overflow-y-auto"><iframe srcdoc="<html><body><p>/v1/inference/processing/runs/run-diag/executions/execution-diag/report</p></body></html>" class="h-full w-full bg-white" title="DeepCORO-JEPA" sandbox="allow-scripts" data-testid="viewer-model-result-report"></iframe></div></aside>"`;
+
+exports[`procedure phases switch off: the viewer of before no switch in the configuration: the request, the menu line and the drawer of before: menu line 1`] = `"<ul><li class="flex flex-col gap-1.5 rounded-lg bg-[#262C2E] px-3 py-2.5" data-testid="ai-model-previous-result" data-model="DeepCORO-JEPA (2.2.14-html)" data-state="done"><div class="flex items-center gap-2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7FD48B" stroke-width="2.2" aria-hidden="true" class="shrink-0"><circle cx="12" cy="12" r="9"></circle><path d="M8 12l3 3 5-6"></path></svg><span class="flex min-w-0 items-center gap-1.5"><span class="truncate text-[13px] font-semibold">DeepCORO-JEPA</span><span class="shrink-0 text-[11px] text-[#A9B0A8]">2.2.14</span></span></div><div class="flex flex-wrap items-center gap-2 pl-6"><button type="button" class="whitespace-nowrap rounded-md bg-[#C8F03C] px-2.5 py-1 text-xs font-bold text-[#0B0D0C] hover:bg-[#D9FF66]">View result · Dec 28, 2026, 3:10 PM</button><button type="button" class="flex items-center gap-1 whitespace-nowrap rounded-md border border-[#454D4C] px-2.5 py-1 text-xs hover:bg-white/10">Rerun</button></div></li></ul>"`;
+
+exports[`procedure phases switch off: the viewer of before no switch in the configuration: the request, the menu line and the drawer of before: result 1`] = `
+{
+  "artifactModelId": "DeepCORO_JEPA",
+  "completedAt": "2026-12-28T15:10:00Z",
+  "containerId": "container-jepa",
+  "dispatchSeriesInstanceUIDs": null,
+  "eligibleVideoCount": 7,
+  "executionId": "execution-diag",
+  "inputVideoCount": 9,
+  "labels": [],
+  "modality": "angiogram",
+  "modelId": "registration-jepa",
+  "modelName": "DeepCORO-JEPA",
+  "modelVersion": "2.2.14",
+  "reportAvailable": true,
+  "runId": "run-diag",
+  "runs": [
+    {
+      "artifactModelId": "DeepCORO_JEPA",
+      "bestRun": true,
+      "completedAt": "2026-12-28T15:10:00Z",
+      "containerId": "container-jepa",
+      "dispatchSeriesInstanceUIDs": null,
+      "eligibleVideoCount": 7,
+      "executionId": "execution-diag",
+      "inputVideoCount": 9,
+      "labels": [],
+      "modality": "angiogram",
+      "modelId": "registration-jepa",
+      "modelName": "DeepCORO-JEPA",
+      "modelVersion": "2.2.14",
+      "reportAvailable": true,
+      "runId": "run-diag",
+      "selectedViews": null,
+      "studyInstanceUID": "1.2.3",
+      "studyServiceJobId": "job-diag",
+      "trigger": "AUTO",
+    },
+  ],
+  "selectedViews": null,
+  "studyInstanceUID": "1.2.3",
+  "studyServiceJobId": "job-diag",
+  "trigger": "AUTO",
+}
+`;
+
+exports[`procedure phases switch off: the viewer of before the switch off: the request, the menu line and the drawer of before: drawer 1`] = `"<aside role="dialog" aria-modal="false" aria-labelledby="viewer-model-result-title" tabindex="-1" class="border-white/15 fixed top-0 right-0 z-[9999] flex h-full w-full max-w-3xl flex-col border-l bg-[#151815] text-white shadow-2xl outline-none" data-testid="viewer-model-result-drawer"><header class="flex flex-wrap items-start gap-x-4 gap-y-3 border-b border-white/10 px-5 py-4 sm:flex-nowrap"><div class="min-w-0 grow basis-48"><h2 id="viewer-model-result-title" class="text-lg font-bold">DeepCORO-JEPA<span class="ml-2 text-sm font-normal text-[#c5cbc5]">v2.2.14</span></h2><p class="mt-1 text-sm text-[#c5cbc5]">Dec 28, 2026, 3:10 PM · Automatic · <span class="group relative inline-block focus:outline-none" data-testid="viewer-model-result-series-scope" data-series-scope="all"><span class="group-focus:underline">Submitted: All series</span></span></p><div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs" data-testid="viewer-run-labels"><span class="text-[#c5cbc5]">Labels</span><span class="text-[#c5cbc5]">None</span><form class="flex items-center gap-1"><input type="text" maxlength="60" list=":r1:" placeholder="Add label" aria-label="Add label" class="w-32 rounded border border-white/20 bg-black/30 px-2 py-0.5 text-white placeholder:text-white/40 focus:border-[#3ef1d1] focus:outline-none" data-testid="viewer-run-label-input" value=""><datalist id=":r1:"><option value="DIAGNOSTIC"></option><option value="POST-PCI"></option><option value="PRE-PCI"></option><option value="LEFT"></option><option value="RIGHT"></option></datalist><button type="submit" disabled="" class="rounded border border-white/20 px-2 py-0.5 font-semibold text-white/80 hover:bg-white/10 disabled:opacity-40" data-testid="viewer-run-label-submit">Add</button></form></div></div><div class="ml-auto flex shrink-0 gap-2"><button type="button" class="rounded-md border border-white/20 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10" data-testid="viewer-model-result-minimize">Hide</button><button type="button" class="rounded-md border border-white/20 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10" data-testid="viewer-model-result-close">Close</button></div></header><section class="border-b border-white/10 px-5 py-3" data-testid="viewer-model-result-selected-views"><p class="text-sm text-[#c5cbc5]">Views not recorded for this run</p></section><div class="ohif-scrollbar min-h-0 grow overflow-y-auto"><iframe srcdoc="<html><body><p>/v1/inference/processing/runs/run-diag/executions/execution-diag/report</p></body></html>" class="h-full w-full bg-white" title="DeepCORO-JEPA" sandbox="allow-scripts" data-testid="viewer-model-result-report"></iframe></div></aside>"`;
+
+exports[`procedure phases switch off: the viewer of before the switch off: the request, the menu line and the drawer of before: menu line 1`] = `"<ul><li class="flex flex-col gap-1.5 rounded-lg bg-[#262C2E] px-3 py-2.5" data-testid="ai-model-previous-result" data-model="DeepCORO-JEPA (2.2.14-html)" data-state="done"><div class="flex items-center gap-2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7FD48B" stroke-width="2.2" aria-hidden="true" class="shrink-0"><circle cx="12" cy="12" r="9"></circle><path d="M8 12l3 3 5-6"></path></svg><span class="flex min-w-0 items-center gap-1.5"><span class="truncate text-[13px] font-semibold">DeepCORO-JEPA</span><span class="shrink-0 text-[11px] text-[#A9B0A8]">2.2.14</span></span></div><div class="flex flex-wrap items-center gap-2 pl-6"><button type="button" class="whitespace-nowrap rounded-md bg-[#C8F03C] px-2.5 py-1 text-xs font-bold text-[#0B0D0C] hover:bg-[#D9FF66]">View result · Dec 28, 2026, 3:10 PM</button><button type="button" class="flex items-center gap-1 whitespace-nowrap rounded-md border border-[#454D4C] px-2.5 py-1 text-xs hover:bg-white/10">Rerun</button></div></li></ul>"`;
+
+exports[`procedure phases switch off: the viewer of before the switch off: the request, the menu line and the drawer of before: result 1`] = `
+{
+  "artifactModelId": "DeepCORO_JEPA",
+  "completedAt": "2026-12-28T15:10:00Z",
+  "containerId": "container-jepa",
+  "dispatchSeriesInstanceUIDs": null,
+  "eligibleVideoCount": 7,
+  "executionId": "execution-diag",
+  "inputVideoCount": 9,
+  "labels": [],
+  "modality": "angiogram",
+  "modelId": "registration-jepa",
+  "modelName": "DeepCORO-JEPA",
+  "modelVersion": "2.2.14",
+  "reportAvailable": true,
+  "runId": "run-diag",
+  "runs": [
+    {
+      "artifactModelId": "DeepCORO_JEPA",
+      "bestRun": true,
+      "completedAt": "2026-12-28T15:10:00Z",
+      "containerId": "container-jepa",
+      "dispatchSeriesInstanceUIDs": null,
+      "eligibleVideoCount": 7,
+      "executionId": "execution-diag",
+      "inputVideoCount": 9,
+      "labels": [],
+      "modality": "angiogram",
+      "modelId": "registration-jepa",
+      "modelName": "DeepCORO-JEPA",
+      "modelVersion": "2.2.14",
+      "reportAvailable": true,
+      "runId": "run-diag",
+      "selectedViews": null,
+      "studyInstanceUID": "1.2.3",
+      "studyServiceJobId": "job-diag",
+      "trigger": "AUTO",
+    },
+  ],
+  "selectedViews": null,
+  "studyInstanceUID": "1.2.3",
+  "studyServiceJobId": "job-diag",
+  "trigger": "AUTO",
+}
+`;

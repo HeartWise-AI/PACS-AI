@@ -68,7 +68,11 @@ jest.mock('../studyBrowser/pacsStudies', () => ({
   retrievePacsStudy: jest.fn(async () => true),
   usePacsRetrievals: () => new Map(),
 }));
-jest.mock('../viewerResults/ViewerModelResultDrawer', () => () => null);
+const mockDrawer = jest.fn();
+jest.mock('../viewerResults/ViewerModelResultDrawer', () => (props: unknown) => {
+  mockDrawer(props);
+  return null;
+});
 jest.mock('../JSONOutputModeModal', () => () => null);
 jest.mock('../WebappOutputModeModal', () => () => null);
 jest.mock('../HTMLOutputModeModal', () => () => null);
@@ -317,6 +321,122 @@ describe('AI menu rows', () => {
     expect(row('Breaks').dataset.state).toBe('failed');
     expect(inRow('Breaks', '[data-testid="ai-menu-last-run-failed"]')).not.toBeNull();
     expect(inRow('Breaks', 'input[type="checkbox"]').disabled).toBe(false);
+  });
+
+  test('a model with a result per procedure phase has one line per phase and counts once', async () => {
+    const diagnostic = viewerResult({
+      modelName: 'Reads',
+      containerId: 'container-Reads',
+      artifactModelId: null,
+      executionId: 'execution-Reads',
+      studyServiceJobId: 'job-diagnostic',
+      runPhase: 'diagnostic',
+    });
+    const postPci = {
+      ...diagnostic,
+      runId: null,
+      executionId: null,
+      studyServiceJobId: 'job-post-pci',
+      runPhase: 'post_pci',
+    };
+    const other = viewerResult({
+      modelName: 'Scores',
+      containerId: 'container-Scores',
+      artifactModelId: null,
+      executionId: 'execution-Scores',
+    });
+    results.loadLatestResults.mockResolvedValue([
+      { ...diagnostic, phaseResults: [postPci] },
+      other,
+    ]);
+    await mount([menuModel('Reads'), menuModel('Scores')]);
+    await toggleMenu();
+
+    const lines = Array.from(row('Reads').querySelectorAll('[data-testid="ai-model-phase-line"]'));
+    expect(lines.map(line => line.getAttribute('data-phase'))).toEqual(['diagnostic', 'post_pci']);
+    expect(
+      row('Reads').querySelectorAll('[data-testid="ai-model-phase-less-reliable"]')
+    ).toHaveLength(1);
+    // A model with one result is drawn as before.
+    expect(row('Scores').querySelectorAll('[data-testid="ai-model-phase-line"]')).toHaveLength(0);
+    expect(row('Scores').querySelectorAll('[data-testid="ai-model-phase-tag"]')).toHaveLength(0);
+    // Two models have a result: the phases of one are not counted.
+    const counts = (mockT.mock.calls as unknown[][])
+      .filter(([key]) => key === 'AIMenuResultsCount')
+      .map(([, options]) => (options as unknown as { count: number }).count);
+    expect(new Set(counts)).toEqual(new Set([2]));
+    expect(all('[data-testid="ai-model-previous-result"]')).toHaveLength(2);
+
+    expect(lines.map(line => line.querySelector('button')?.getAttribute('aria-label'))).toEqual([
+      'ViewerViewResult · ViewerPhaseDiagnostic',
+      'ViewerViewResult · ViewerPhasePostPci · ViewerPhaseLessReliable',
+    ]);
+    const opened = () => mockDrawer.mock.calls.at(-1)?.[0].result.studyServiceJobId;
+    await click(lines[1].querySelector('button')!);
+    expect(opened()).toBe('job-post-pci');
+    expect(
+      mockDrawer.mock.calls.at(-1)?.[0].phases.map((tab: { phase: string }) => tab.phase)
+    ).toEqual(['diagnostic', 'post_pci']);
+    // The runs offered with it are its own.
+    expect(
+      mockDrawer.mock.calls
+        .at(-1)?.[0]
+        .runs.map((run: { studyServiceJobId: string }) => run.studyServiceJobId)
+    ).toEqual(['job-post-pci']);
+
+    await toggleMenu();
+    await click(row('Reads').querySelector('[data-testid="ai-model-phase-line"] button')!);
+    expect(opened()).toBe('job-diagnostic');
+  });
+
+  test('a post-PCI result without a diagnostic one has its own line; the model stays to run', async () => {
+    const postPci = viewerResult({
+      modelName: 'Reads',
+      containerId: 'container-Reads',
+      artifactModelId: null,
+      runId: null,
+      executionId: null,
+      studyServiceJobId: 'job-post-pci',
+      runPhase: 'post_pci',
+    });
+    const byPhase = jest.fn().mockResolvedValue({ results: [], phaseOnly: [postPci] });
+    (results as Record<string, unknown>).loadLatestResultsByPhase = byPhase;
+    try {
+      await mount([menuModel('Reads')]);
+      await toggleMenu();
+
+      // No result of the model: it is offered to run, and no result is counted.
+      expect(row('Reads').dataset.testid).toBe('ai-menu-runnable');
+      expect(all('[data-testid="ai-model-previous-result"]')).toHaveLength(0);
+      const counts = (mockT.mock.calls as unknown[][])
+        .filter(([key]) => key === 'AIMenuResultsCount')
+        .map(([, options]) => (options as unknown as { count: number }).count);
+      expect(new Set(counts)).toEqual(new Set([0]));
+
+      const [line] = all('[data-testid="ai-model-phase-only-result"]');
+      expect(line.dataset.model).toBe('Reads');
+      expect(
+        line.querySelector('[data-testid="ai-model-phase-line"]')?.getAttribute('data-phase')
+      ).toBe('post_pci');
+      expect(line.querySelector('[data-testid="ai-model-phase-tag"]')?.textContent).toBe(
+        'ViewerPhasePostPci'
+      );
+      // Read aloud: the model, the phase, and that it is less reliable.
+      expect(line.querySelector('button')?.getAttribute('aria-label')).toBe(
+        'ViewerViewResult · Reads · ViewerPhasePostPci · ViewerPhaseLessReliable'
+      );
+      expect(line.querySelectorAll('[data-testid="ai-model-phase-less-reliable"]')).toHaveLength(1);
+
+      await click(line.querySelector('button')!);
+      const drawer = mockDrawer.mock.calls.at(-1)?.[0];
+      expect(drawer.result.studyServiceJobId).toBe('job-post-pci');
+      expect(drawer.phases.map((tab: { phase: string }) => tab.phase)).toEqual(['post_pci']);
+      expect(
+        drawer.runs.map((run: { studyServiceJobId: string }) => run.studyServiceJobId)
+      ).toEqual(['job-post-pci']);
+    } finally {
+      delete (results as Record<string, unknown>).loadLatestResultsByPhase;
+    }
   });
 
   test('a run that starts after the viewer opened is found when the menu opens', async () => {

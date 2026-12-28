@@ -54,6 +54,13 @@ import type {
   ViewerModelRunStatus,
   ViewerResultModelIdentity,
 } from './types';
+import {
+  findPhaseOnlyEntry,
+  findPhaseOwner,
+  isDiagnosticResult,
+  resultPhaseTabs,
+  type ResultPhaseTab,
+} from './procedurePhases';
 import { ChatCitationHostContext, type ChatCitationHost } from '@pacs-ai/extension-chat/citations';
 import {
   createModelExecutionResultClient,
@@ -81,6 +88,9 @@ interface ExamResults {
   request: number;
   status: LatestResultsStatus;
   results: ViewerModelResult[];
+  // Results of another procedure phase whose model has no diagnostic result: never among
+  // `results`, so no reader takes one for the result of its model.
+  phaseOnly?: ViewerModelResult[];
 }
 
 export type ManagedRunOutcome = 'queued' | 'fallback';
@@ -173,6 +183,13 @@ export interface ViewerModelResultsContextValue {
   // The same results for every open exam, whether or not a model of its
   // modality is available (the menu lists them even then).
   getOpenStudyServiceResults?: () => ViewerModelResult[];
+  // The model's results of another procedure phase (post-PCI) for an exam where it has no
+  // diagnostic result. getLatestResult and getResultRuns never return them: only the menu
+  // lists them, as what they are.
+  getPhaseOnlyResults?: (
+    model: ViewerResultModelIdentity,
+    studyInstanceUID?: string | null
+  ) => ViewerModelResult[];
 }
 
 const ViewerModelResultsContext = createContext<ViewerModelResultsContextValue | null>(null);
@@ -363,8 +380,10 @@ export function ViewerModelResultsProvider({
       }
       let exam: ExamResults;
       try {
-        const results = await repository.loadLatestResults(uid);
-        exam = { status: 'ready', results, request };
+        const { results, phaseOnly } = repository.loadLatestResultsByPhase
+          ? await repository.loadLatestResultsByPhase(uid)
+          : { results: await repository.loadLatestResults(uid), phaseOnly: [] };
+        exam = { status: 'ready', results, request, ...(phaseOnly.length ? { phaseOnly } : {}) };
       } catch (error) {
         if (source === 'poll') return null; // Retry on the next tick.
         exam = {
@@ -406,6 +425,19 @@ export function ViewerModelResultsProvider({
       }
       const study = forStudyInstanceUID?.trim() || studyInstanceUID?.trim();
       return findLatestResultForModel(model, resultsByExam.get(study)?.results ?? []);
+    },
+    [canViewResults, resultsByExam, studyInstanceUID]
+  );
+
+  const getPhaseOnlyResults = useCallback(
+    (model: ViewerResultModelIdentity, forStudyInstanceUID?: string | null) => {
+      if (!canViewResults) {
+        return [];
+      }
+      const study = forStudyInstanceUID?.trim() || studyInstanceUID?.trim();
+      return (resultsByExam.get(study)?.phaseOnly ?? []).filter(
+        result => findLatestResultForModel(model, [result]) !== null
+      );
     },
     [canViewResults, resultsByExam, studyInstanceUID]
   );
@@ -931,6 +963,7 @@ export function ViewerModelResultsProvider({
       return new Map(current).set(run.studyInstanceUID, {
         ...exam,
         results: withRunLabels(exam.results, run, labels),
+        ...(exam.phaseOnly ? { phaseOnly: withRunLabels(exam.phaseOnly, run, labels) } : {}),
       });
     });
     setUnlistedRuns(current => withRunLabels(current, run, labels));
@@ -977,17 +1010,32 @@ export function ViewerModelResultsProvider({
     if (!opened) {
       return [];
     }
+    // The result of another procedure phase: the runs of that phase, never the diagnostic ones.
+    const phase = findPhaseOwner(opened, latestResults);
+    if (phase || !isDiagnosticResult(opened)) {
+      // Without a diagnostic result, the listed result of the phase holds its runs: the run
+      // opened from the list is one of them, and the others stay offered.
+      const listed =
+        phase?.phaseResult ??
+        findPhaseOnlyEntry(opened, resultsByExam.get(opened.studyInstanceUID)?.phaseOnly ?? []);
+      const runs = listResultRuns(listed ?? opened);
+      return runs.some(run => isSameResultRun(run, opened)) ? runs : [opened, ...runs];
+    }
     const group = findResultGroup(opened, latestResults);
     const known = [...listResultRuns(group), ...unlistedRuns];
     const runs = mergeResultRuns(group, [...unlistedRuns, ...withoutKnownRuns(historyRuns, known)]);
     return runs.some(run => isSameResultRun(run, opened)) ? runs : [opened, ...runs];
-  }, [openedResult, latestResults, unlistedRuns, historyRuns]);
+  }, [openedResult, latestResults, resultsByExam, unlistedRuns, historyRuns]);
 
   // Offered when the backend lists as many runs as it can: there may be more. Whether there are is
   // read only on request: the backend has no count of the runs of a model, only the whole history.
   const olderRuns = useMemo((): OlderRuns | null => {
     const opened = openedResult?.result;
-    const group = opened ? findResultGroup(opened, latestResults) : null;
+    // The run history of api-pacs has the diagnostic runs only.
+    const group =
+      opened && isDiagnosticResult(opened) && !findPhaseOwner(opened, latestResults)
+        ? findResultGroup(opened, latestResults)
+        : null;
     if (!group || !repository.loadModelRuns || (group.runs?.length ?? 0) < LISTED_RUNS_LIMIT) {
       return null;
     }
@@ -1023,6 +1071,18 @@ export function ViewerModelResultsProvider({
       },
     };
   }, [openedResult, latestResults, historyLoads, repository]);
+
+  // One tab per procedure phase of the opened result's model; none when it has one phase.
+  const openedPhases = useMemo((): ResultPhaseTab[] => {
+    const opened = openedResult?.result;
+    if (!opened) {
+      return [];
+    }
+    const owner =
+      findPhaseOwner(opened, latestResults)?.owner ??
+      (isDiagnosticResult(opened) ? findResultGroup(opened, latestResults) : null);
+    return resultPhaseTabs(opened, owner);
+  }, [openedResult, latestResults]);
 
   const setResultMinimized = useCallback(
     (minimized: boolean) =>
@@ -1176,6 +1236,7 @@ export function ViewerModelResultsProvider({
       loadSelectedView,
       getStudyServiceResults,
       getOpenStudyServiceResults,
+      getPhaseOnlyResults,
     }),
     [
       canViewResults,
@@ -1200,6 +1261,7 @@ export function ViewerModelResultsProvider({
       loadSelectedView,
       getStudyServiceResults,
       getOpenStudyServiceResults,
+      getPhaseOnlyResults,
     ]
   );
 
@@ -1217,6 +1279,7 @@ export function ViewerModelResultsProvider({
             getActiveDisplaySets(servicesManager.services.displaySetService)
           )}
           runs={openedRuns}
+          {...(openedPhases.length ? { phases: openedPhases, onSelectPhase: openResult } : {})}
           olderRuns={olderRuns}
           onSelectRun={openResult}
           canEditLabels={canEditLabels}
