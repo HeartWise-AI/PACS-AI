@@ -734,25 +734,21 @@ export const chatBoxStyles = `
     border-top: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 0 0 0.5rem 0.5rem;
   }
-  /* One row of equal buttons, whatever the language or the state: a button is wider than the others
-     only when its label needs it. */
+  /* Equal buttons, whatever the language or the state: a button is wider than the others only when
+     its label needs it. A label is never cut: without room, a button goes to the next row. */
   .chat-report-buttons {
     display: flex;
     flex: 1 1 100%;
+    flex-wrap: wrap;
     min-width: 0;
     gap: 0.375rem;
   }
   .chat-report-buttons .chat-report-button {
-    flex: 1 1 5.5rem;
+    flex: 1 0 5rem;
+    min-width: max-content;
     max-width: 9.5rem;
     padding: 0 0.5rem;
     font-size: 0.8125rem;
-  }
-  /* The longest label, of a button that is not in use yet: it gives way in the narrowest chat. */
-  .chat-report-buttons .chat-report-button[title] {
-    flex-basis: auto;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .chat-report-open {
     width: 100%;

@@ -365,6 +365,43 @@ describe('AIModelButton runs', () => {
     expect(showAlert).not.toHaveBeenCalled();
   });
 
+  test('no series confirmed: the server selects them, in a managed run', async () => {
+    const provider = viewerResults();
+    mount(provider);
+    chooseSeries();
+    expect(seriesModal().props.automaticSelection).toBe(true);
+
+    await confirmSeries([]);
+
+    expect(provider.startForegroundRun).toHaveBeenCalledTimes(1);
+    expect(provider.startForegroundRun.mock.calls[0][0]).not.toHaveProperty('seriesInstanceUIDs');
+    expect(predict).not.toHaveBeenCalled();
+  });
+
+  test('without managed runs, automatic selection becomes a choice by hand', async () => {
+    const provider = viewerResults({
+      startForegroundRun: jest.fn().mockResolvedValue({ status: 'fallback' }),
+    });
+    mount(provider);
+    chooseSeries();
+
+    await confirmSeries([]);
+
+    expect(predict).not.toHaveBeenCalled();
+    expect(showAlert).toHaveBeenCalledWith('SeriesModalAutomaticUnavailable', 'error');
+    expect(seriesModal().props).toMatchObject({ automaticSelection: false, loading: false });
+  });
+
+  test.each([
+    [{ supportedAdditionalMetadata: [{ id: 'age' }] }],
+    [{ outputMode: 'OHIF_ANNOTATIONS' }],
+    [{ outputMode: 'JSON' }],
+  ])('the user chooses the series of a model a managed run cannot carry: %j', async change => {
+    mount(viewerResults(), [{ ...model, ...change } as never]);
+    chooseSeries();
+    expect(seriesModal().props.automaticSelection).toBe(false);
+  });
+
   test('dismissing the pop-up stops waiting and leaves the run to the provider', async () => {
     const run = deferred<{ status: string }>();
     const provider = viewerResults({ startForegroundRun: jest.fn().mockReturnValue(run.promise) });

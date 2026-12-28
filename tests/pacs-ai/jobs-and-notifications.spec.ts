@@ -72,7 +72,7 @@ test('a run shows the running-jobs card with counts, cancels from the card, and 
   expect(model, 'DeepRV-CLIP result available').toBeTruthy();
   await chooseModelSeries(page, model!);
   const dialog = page.locator(SERIES_DIALOG);
-  // It opens with the series ticked.
+  // Nothing ticked: the server selects the series.
   await dialog.getByRole('button', { name: 'Run', exact: true }).click();
   const background = page.getByRole('button', { name: 'Continue in background' });
   if (await background.isVisible({ timeout: 10_000 }).catch(() => false)) await background.click();

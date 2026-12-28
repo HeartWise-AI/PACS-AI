@@ -9,7 +9,7 @@ import { chooseModelSeries, modelRow, RESULT_DRAWER, menuModels, openAiMenu, ope
 /**
  * F5 — run a model from the viewer — and the owner's 1:1 requirement: for each
  * reference study and model, the same clicks as the reference run (Choose series ->
- * the N = min(model maximum, available) first series, ticked when it opens -> Run)
+ * "Select all" or "Select maximum", the N = min(model maximum, available) first series -> Run)
  * must send the same seriesInstanceUIDs in the same order and render the same
  * result text as the golden output, apart from the run timestamp.
  *
@@ -92,7 +92,7 @@ const runs = selectedRuns();
 const studiesWithRuns = [...new Set(runs.map(r => r.study))];
 
 test.describe('model picker and series selection', () => {
-  test('the AI menu lists the models of the reference runs; the series dialog opens with the maximum ticked', async ({
+  test('the AI menu lists the models of the reference runs; the series dialog opens with nothing ticked', async ({
     page,
   }) => {
     const study = xaStudies()[0];
@@ -114,10 +114,7 @@ test.describe('model picker and series selection', () => {
     const dialog = page.locator(SERIES_DIALOG);
     const info = await selectionInfo(page);
     expect(info.available).toBeGreaterThan(0);
-    await expect(dialog.locator(SERIES_STATUS)).toHaveAttribute(
-      'data-selected',
-      String(Math.min(info.maximum, info.available))
-    );
+    await expect(dialog.locator(SERIES_STATUS)).toHaveAttribute('data-selected', '0');
     // Close without running anything.
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(dialog).toBeHidden();
@@ -174,6 +171,7 @@ for (const tag of studiesWithRuns) {
         }
         const n = Math.min(info.maximum, info.available);
         const dialog = page.locator(SERIES_DIALOG);
+        await dialog.getByRole('button', { name: /^Select (all|maximum)$/ }).click();
         await expect(dialog.locator(SERIES_STATUS)).toHaveAttribute('data-selected', String(n));
 
         const runUrls: string[] = [];

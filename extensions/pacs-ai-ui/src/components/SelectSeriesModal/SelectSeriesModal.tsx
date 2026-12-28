@@ -51,6 +51,9 @@ type SelectSeriesModalProps = {
   | {
       title: string;
       selectedInferenceModel: GetInferenceAvailableModelsResponse;
+      // The model can be run without a list of series: the server then selects them. No series is
+      // passed to applyPredictInferenceModel in that case.
+      automaticSelection?: boolean;
       applyPredictInferenceModel: (
         containerId: string,
         series: string[],
@@ -119,15 +122,17 @@ function SeriesPicker(props: SelectSeriesModalProps) {
   const min = Math.max(1, model?.dicomUploadMin || 1);
   const uids = Array.from(series.keys());
   const firstSeries = uids.slice(0, limit);
-  // null until the user chooses: a model then starts with the first series it can use, up to its
-  // maximum, also while the exam is still loading. The chat starts with none.
-  const untouched = model ? null : [];
-  const [chosen, setChosen] = useState<string[] | null>(() =>
-    initial?.selectedSeries?.length ? Array.from(new Set(initial.selectedSeries)) : untouched
-  );
-  const selected = chosen ? chosen.filter(uid => series.has(uid)) : firstSeries;
+  // Never ticked for the user: the server takes a list of series as the user's own choice and skips
+  // checks of its automatic selection (DeepCORO-JEPA: fluoroscopy and device runs).
+  const [chosen, setChosen] = useState(() => Array.from(new Set(initial?.selectedSeries)));
+  const selected = chosen.filter(uid => series.has(uid));
   const count = selected.length;
-  const canSubmit = count >= min && count <= limit && !!activeStudy;
+  // A managed run cannot carry the details some models ask for.
+  const canBeAutomatic =
+    'automaticSelection' in props && !!props.automaticSelection && !fields.length;
+  // chosen, not selected: series the user ticked and that disappeared are not "no choice".
+  const automatic = canBeAutomatic && !chosen.length;
+  const canSubmit = !!activeStudy && (automatic ? limit >= min : count >= min && count <= limit);
   const allChecked = count === limit && firstSeries.every(uid => selected.includes(uid));
   // With one series to choose, another row takes its place: no need to untick first.
   const single = limit === 1;
@@ -135,7 +140,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
 
   const [showDetails, setShowDetails] = useState(false);
   // Re-confirm the selection if a series disappears during metadata entry.
-  const inDetails = showDetails && canSubmit && (chosen ?? selected).length === count;
+  const inDetails = showDetails && canSubmit && chosen.length === count;
   const upstreamSource = 'upstreamInputs' in props ? props.upstreamInputs : null;
   const upstreamRoles = upstreamSource?.declaration.roles ?? [];
   const roleOfField = new Map(
@@ -376,7 +381,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
     ? ''
     : limit < min
       ? t('SeriesModalInsufficient', { min })
-      : count < min
+      : !automatic && count < min
         ? min > 1
           ? t('SeriesModalNeedMore', { min })
           : t('SeriesModalNoneSelected')
@@ -549,7 +554,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                     className="h-9 min-w-0 flex-1 rounded-md border border-[#8E968D] bg-[#161A1B] px-2 text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C8F03C]"
                     onChange={event => {
                       setStudy(event.target.value);
-                      setChosen(untouched);
+                      setChosen([]);
                       setCurrent('');
                       anchor.current = '';
                       setDetails(defaults());
@@ -575,6 +580,35 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                     ))}
                   </select>
                 </label>
+                {canBeAutomatic && series.size > 0 && (
+                  <div
+                    className={`mt-3 rounded-lg border px-3 py-2 ${
+                      automatic ? 'border-[#C8F03C] bg-[#2A3226]' : 'border-[#383F3E] bg-[#262C2E]'
+                    }`}
+                    data-testid="select-series-mode"
+                    data-mode={automatic ? 'automatic' : 'manual'}
+                  >
+                    {/* Both texts take their place, one is seen: the list never moves. */}
+                    <div className="grid">
+                      {[true, false].map(mode => (
+                        <div
+                          key={String(mode)}
+                          aria-hidden={mode !== automatic || undefined}
+                          className={`col-start-1 row-start-1 ${mode === automatic ? '' : 'invisible'}`}
+                        >
+                          <p className="font-semibold">
+                            {t(mode ? 'SeriesModalAutomatic' : 'SeriesModalManual')}
+                          </p>
+                          <p className="text-[12px] leading-4 text-[#A9B0A8]">
+                            {t(mode ? 'SeriesModalAutomaticHelp' : 'SeriesModalManualHelp', {
+                              clear: t('SeriesModalClear'),
+                            })}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {series.size > 0 && (
                   <>
                     <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-4 bg-[#1E2224] py-1.5">
@@ -593,7 +627,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                       <button
                         type="button"
                         className={TEXT_BUTTON}
-                        aria-disabled={!count || undefined}
+                        aria-disabled={!chosen.length || undefined}
                         onClick={() => select([])}
                       >
                         {t('SeriesModalClear')}
@@ -685,11 +719,13 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                     data-maximum={limited ? maximum : ''}
                     data-available={series.size}
                   >
-                    {t(limited ? 'SeriesModalStatus' : 'SeriesModalStatusNoLimit', {
-                      selected: count,
-                      max: maximum,
-                      available: series.size,
-                    })}
+                    {automatic
+                      ? t('SeriesModalAutomatic')
+                      : t(limited ? 'SeriesModalStatus' : 'SeriesModalStatusNoLimit', {
+                          selected: count,
+                          max: maximum,
+                          available: series.size,
+                        })}
                   </p>
                 )}
                 <div className="ml-auto flex gap-2">

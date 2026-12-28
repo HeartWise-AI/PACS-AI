@@ -90,11 +90,15 @@ describe('SelectSeriesModal series count selection', () => {
 
   afterEach(() => act(() => renderer?.unmount()));
 
-  test('opens with the unique supported series ticked, in displayed order, up to the model maximum', () => {
+  test('the maximum ticks unique supported series in displayed order', () => {
     mount();
+    // Never for the user: the server takes a list as the user's own choice.
+    expect(ticked()).not.toContain(true);
+    expect(button('Run').disabled).toBe(true);
+    fireEvent.click(button('Select maximum'));
     expect(renderer.getAllByRole('checkbox', { name: /third/ })).toHaveLength(1);
     expect(ticked()).toEqual([true, true, false]);
-    expect(status()).toBe('2 of 2 selected · 3 available');
+    expect(status()).toBe('Your selection: 2 of 2 · 3 available');
     fireEvent.click(button('Run'));
     expect(predict).toHaveBeenCalledWith(
       'model-container',
@@ -118,9 +122,9 @@ describe('SelectSeriesModal series count selection', () => {
       'Maximum reached (2). Untick a series to choose another.'
     );
     fireEvent.click(lastRow);
-    expect(status()).toBe('2 of 2 selected · 3 available');
+    expect(status()).toBe('Your selection: 2 of 2 · 3 available');
     fireEvent.click(button('Clear selection'));
-    expect(status()).toBe('0 of 2 selected · 3 available');
+    expect(status()).toBe('Your selection: 0 of 2 · 3 available');
   });
 
   test('the maximum replaces an initial selection and retains minimum validation', () => {
@@ -128,7 +132,7 @@ describe('SelectSeriesModal series count selection', () => {
       selectedInferenceModel: { ...model, dicomUploadMin: 2 },
       initialSeriesSelection: { selectedSeries: ['first'], studyInstanceUID: 'study-1' },
     });
-    expect(status()).toBe('1 of 2 selected · 3 available');
+    expect(status()).toBe('Your selection: 1 of 2 · 3 available');
     expect(renderer.container.textContent).toContain('This model needs exactly 2 series.');
     // Below the minimum: Run is disabled and the reason is shown inline.
     expect(button('Run').disabled).toBe(true);
@@ -162,6 +166,7 @@ describe('SelectSeriesModal series count selection', () => {
     );
     renderer = render(picker());
     fireEvent.change(renderer.getByLabelText('Exam'), { target: { value: 'study-2' } });
+    fireEvent.click(row('new'));
     renderer.rerender(picker());
     fireEvent.click(button('Run'));
     expect(predict).toHaveBeenCalledWith('model-container', ['new'], 'study-2', {}, 'HTML');
@@ -174,7 +179,7 @@ describe('SelectSeriesModal series count selection', () => {
         studyInstanceUID: 'study-1',
       },
     });
-    expect(status()).toBe('2 of 2 selected · 3 available');
+    expect(status()).toBe('Your selection: 2 of 2 · 3 available');
     fireEvent.click(button('Run'));
     expect(predict.mock.calls[0][1]).toEqual(['first', 'third']);
   });
@@ -192,11 +197,13 @@ describe('SelectSeriesModal series count selection', () => {
       },
     });
     mount();
+    fireEvent.click(row('old-series'));
     const examPicker = () => renderer.getByRole('combobox');
     expect(examPicker().querySelectorAll('option')).toHaveLength(2);
     fireEvent.change(examPicker(), { target: { value: 'study-2' } });
-    expect(status()).toBe('1 of 2 selected · 1 available');
+    expect(status()).toBe('Your selection: 0 of 2 · 1 available');
     expect(renderer.queryByRole('checkbox', { name: /old-series/ })).toBeNull();
+    fireEvent.click(row('new-series'));
     fireEvent.click(button('Run'));
     expect(predict).toHaveBeenCalledWith('model-container', ['new-series'], 'study-2', {}, 'HTML');
   });
@@ -230,10 +237,10 @@ describe('SelectSeriesModal series count selection', () => {
       },
     });
     mount({ initialSeriesSelection: { selectedSeries: ['new'], studyInstanceUID: 'study-2' } });
-    expect(status()).toBe('1 of 2 selected · 1 available');
+    expect(status()).toBe('Your selection: 1 of 2 · 1 available');
     fireEvent.click(button('Clear selection'));
     expect((renderer.getByRole('combobox') as HTMLSelectElement).value).toBe('study-2');
-    expect(status()).toBe('0 of 2 selected · 1 available');
+    expect(status()).toBe('Your selection: 0 of 2 · 1 available');
     fireEvent.click(button('Select all'));
     fireEvent.click(button('Run'));
     expect(predict.mock.calls[0][2]).toBe('study-2');
@@ -254,7 +261,8 @@ describe('SelectSeriesModal series count selection', () => {
       },
     });
     mount();
-    expect(status()).toBe('1 of 2 selected · 1 available');
+    fireEvent.click(button('Select all'));
+    expect(status()).toBe('Your selection: 1 of 2 · 1 available');
     expect(renderer.getByTestId('select-series-not-offered').textContent).toBe(
       'Series not offered (report, PDF or single image): 3'
     );
@@ -264,7 +272,6 @@ describe('SelectSeriesModal series count selection', () => {
 
   test('Run says why it is disabled when nothing is ticked', () => {
     mount();
-    fireEvent.click(button('Clear selection'));
     expect(button('Run').disabled).toBe(true);
     const reason = document.getElementById(button('Run').getAttribute('aria-describedby')!);
     expect(reason?.textContent).toBe('Select at least one series to continue.');
@@ -273,27 +280,80 @@ describe('SelectSeriesModal series count selection', () => {
     expect(reason?.textContent).toBe('');
   });
 
-  test('ticks series that load later until the user chooses', () => {
-    exam();
-    mount({ initialSeriesSelection: { studyInstanceUID: 'study-1' } });
-    expect(button('Run').disabled).toBe(true);
-    five();
-    renderer.rerender(
-      <SelectSeriesModal
-        isOpen
-        onClose={jest.fn()}
-        applyPredictInferenceModel={predict}
-        loading={false}
-        title="JEPA"
-        selectedInferenceModel={model}
-      />
-    );
-    expect(ticked()).toEqual([true, true, false, false, false]);
-    expect(document.activeElement).toBe(row('s1'));
+  describe('automatic selection', () => {
+    const mode = () => renderer.getByTestId('select-series-mode').getAttribute('data-mode');
+
+    test('opens with nothing ticked, and Run sends no series', () => {
+      mount({ automaticSelection: true });
+      expect(ticked()).not.toContain(true);
+      expect(mode()).toBe('automatic');
+      expect(status()).toBe('Automatic selection (recommended)');
+      expect(button('Run').disabled).toBe(false);
+      fireEvent.click(button('Run'));
+      expect(predict).toHaveBeenCalledWith('model-container', [], 'study-1', {}, 'HTML');
+    });
+
+    test('a ticked series is the user selection, sent as it is', () => {
+      mount({ automaticSelection: true });
+      fireEvent.click(row('second'));
+      expect(mode()).toBe('manual');
+      expect(status()).toBe('Your selection: 1 of 2 · 3 available');
+      fireEvent.click(button('Run'));
+      expect(predict.mock.calls[0][1]).toEqual(['second']);
+    });
+
+    test('Clear, unticking the last series and another exam return to automatic', () => {
+      exam(series('one'), { ...series('two'), StudyInstanceUID: 'study-2' });
+      mount({ automaticSelection: true });
+      fireEvent.click(row('one'));
+      fireEvent.click(button('Clear selection'));
+      expect(mode()).toBe('automatic');
+      fireEvent.click(row('one'));
+      fireEvent.click(row('one'));
+      expect(mode()).toBe('automatic');
+      fireEvent.click(row('one'));
+      fireEvent.change(renderer.getByRole('combobox'), { target: { value: 'study-2' } });
+      expect(mode()).toBe('automatic');
+      fireEvent.click(button('Run'));
+      expect(predict.mock.calls[0].slice(1, 3)).toEqual([[], 'study-2']);
+    });
+
+    test('a ticked series that disappears is not taken for automatic selection', () => {
+      const props = {
+        isOpen: true,
+        onClose: jest.fn(),
+        applyPredictInferenceModel: predict,
+        loading: false,
+        title: 'JEPA',
+        selectedInferenceModel: model,
+        automaticSelection: true,
+      };
+      renderer = render(<SelectSeriesModal {...props} />);
+      fireEvent.click(row('third'));
+      exam(series('second'));
+      renderer.rerender(<SelectSeriesModal {...props} />);
+      expect(mode()).toBe('manual');
+      expect(button('Run').disabled).toBe(true);
+    });
+
+    test('is not offered for a model that asks for details', () => {
+      mount({
+        automaticSelection: true,
+        selectedInferenceModel: {
+          ...model,
+          supportedAdditionalMetadata: [
+            { id: 'label', name: 'Label', type: 'string', required: true },
+          ],
+        },
+      });
+      expect(renderer.queryByTestId('select-series-mode')).toBeNull();
+      expect(button('Continue').disabled).toBe(true);
+    });
   });
 
   test('with one series to choose, another row takes its place', () => {
     mount({ selectedInferenceModel: { ...model, dicomUploadMax: 1 } });
+    fireEvent.click(row('third'));
     expect(ticked()).toEqual([true, false, false]);
     fireEvent.click(row('first'));
     expect(ticked()).toEqual([false, false, true]);
@@ -305,7 +365,6 @@ describe('SelectSeriesModal series count selection', () => {
     window.addEventListener('keydown', hotkey);
     five();
     mount({ selectedInferenceModel: { ...model, dicomUploadMax: 4 } });
-    fireEvent.click(button('Clear selection'));
     // One stop for Tab.
     expect(rows().filter(item => item.tabIndex === 0)).toEqual([row('s1')]);
     row('s1').focus();
@@ -337,7 +396,6 @@ describe('SelectSeriesModal series count selection', () => {
   test('Shift+click ticks a range, from its start and up to the limit', () => {
     five();
     mount({ selectedInferenceModel: { ...model, dicomUploadMax: 3 } });
-    fireEvent.click(button('Clear selection'));
     fireEvent.click(row('s5'));
     fireEvent.click(row('s1'), { shiftKey: true });
     expect(ticked()).toEqual([false, false, true, true, true]);
@@ -349,7 +407,7 @@ describe('SelectSeriesModal series count selection', () => {
     const opener = document.body.appendChild(document.createElement('button'));
     opener.focus();
     const onClose = jest.fn();
-    mount({ onClose });
+    mount({ onClose, automaticSelection: true });
     expect(document.activeElement).toBe(row('third'));
     button('Run').focus();
     press('Tab');
@@ -394,7 +452,7 @@ describe('SelectSeriesModal series count selection', () => {
 
   test('an exam still loading cannot silently switch to a loaded prior', () => {
     mount({ initialSeriesSelection: { studyInstanceUID: 'pending' } });
-    expect(status()).toBe('0 of 2 selected · 0 available');
+    expect(status()).toBe('Your selection: 0 of 2 · 0 available');
     expect(button('Run').disabled).toBe(true);
     expect(renderer.queryAllByRole('checkbox')).toHaveLength(0);
   });
@@ -410,8 +468,7 @@ describe('SelectSeriesModal series count selection', () => {
         onSelect={add}
       />
     );
-    // Nothing goes to the chat that was not chosen.
-    expect(ticked()).not.toContain(true);
+    expect(button('Add series').disabled).toBe(true);
     fireEvent.click(row('second'));
     fireEvent.click(button('Add series'));
     expect(add).toHaveBeenCalledWith(['second'], 'study-1');
@@ -439,7 +496,7 @@ describe('SelectSeriesModal series count selection', () => {
     expect(predict).toHaveBeenCalledTimes(1);
     expect(predict).toHaveBeenCalledWith(
       'model-container',
-      ['third'],
+      ['second'],
       'study-1',
       { label: 'test', flag: 'true' },
       'HTML'
@@ -463,12 +520,13 @@ describe('SelectSeriesModal series count selection', () => {
       />
     );
     renderer = render(picker);
+    fireEvent.click(button('Select maximum'));
     fireEvent.click(button('Continue'));
     (useStudyContext as jest.Mock).mockReturnValue({
       selectedModalities: { XA: { modality: 'XA', displaySets: [series('second')] } },
     });
     renderer.rerender(React.cloneElement(picker));
-    expect(status()).toBe('1 of 2 selected · 1 available');
+    expect(status()).toBe('Your selection: 1 of 2 · 1 available');
     expect(renderer.queryByRole('button', { name: 'Run' })).toBeNull();
     fireEvent.click(button('Continue'));
     fireEvent.click(button('Run'));

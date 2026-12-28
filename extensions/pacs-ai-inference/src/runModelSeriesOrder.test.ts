@@ -1,6 +1,6 @@
 /**
  * The series order the run-model series dialog offers, ticks
- * when it opens (the first N, "Select maximum") and sends in the run request (`seriesInstanceUIDs`).
+ * with "Select maximum" (the first N) and sends in the run request (`seriesInstanceUIDs`).
  *
  * Source: SelectSeriesModal lists `selectedModalities` (core study context);
  * PacsAiStudyBrowser fills it with buildInferenceStudyModalities from the

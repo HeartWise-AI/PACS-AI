@@ -145,6 +145,8 @@ const AIModelButton = ({
     model: GetInferenceAvailableModelsResponse;
   } | null>(null);
   const selectedInferenceModel = seriesPicker?.model;
+  // An api-pacs without managed runs cannot select the series itself.
+  const [manualSeriesOnly, setManualSeriesOnly] = useState(false);
   const [prediction, setPrediction] = useState<{
     mode: string;
     model: GetInferenceAvailableModelsResponse;
@@ -467,7 +469,8 @@ const AIModelButton = ({
   };
 
   // Confirmed series selection: a managed run the pop-up waits on when the
-  // model supports it, the direct predict call otherwise.
+  // model supports it, the direct predict call otherwise. No series: the
+  // server selects them, which only a managed run can do.
   const applySelectedSeries = async (
     containerId: string,
     seriesInstanceUIDs: string[],
@@ -476,14 +479,21 @@ const AIModelButton = ({
     outputMode: string
   ) => {
     const model = selectedInferenceModel;
-    const applyPredict = () =>
-      applyPredictInferenceModel(
+    const automatic = !seriesInstanceUIDs.length;
+    const applyPredict = () => {
+      if (automatic) {
+        setManualSeriesOnly(true);
+        showAlert(t('SeriesModalAutomaticUnavailable'), 'error');
+        return;
+      }
+      return applyPredictInferenceModel(
         containerId,
         seriesInstanceUIDs,
         studyInstanceUID,
         additionalMetadata,
         outputMode
       );
+    };
     if (!model || !canQueueModel(model)) {
       return applyPredict();
     }
@@ -498,7 +508,7 @@ const AIModelButton = ({
           menuSections.find(section => section.studyInstanceUID === studyInstanceUID)?.modality ??
             ''
         ),
-        seriesInstanceUIDs,
+        ...(automatic ? {} : { seriesInstanceUIDs }),
         studyInstanceUID,
       });
       if (outcome.status === 'fallback') {
@@ -1478,6 +1488,7 @@ const AIModelButton = ({
           onClose={() => {
             setSeriesPicker(null);
           }}
+          automaticSelection={!manualSeriesOnly && canQueueModel(selectedInferenceModel)}
           applyPredictInferenceModel={applySelectedSeries}
           title={outputModeTitle}
           loading={isLoading || !!foregroundRunModelName}
