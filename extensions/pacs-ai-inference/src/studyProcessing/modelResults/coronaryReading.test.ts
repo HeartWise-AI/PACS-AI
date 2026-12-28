@@ -79,11 +79,58 @@ describe('DeepCORO-JEPA', () => {
   });
 });
 
+// DeepCORO-JEPA 2.2.14 and DeepCoro CLIP generic 1.2.4: the reading of fr8 without its flag words.
+describe('rules fr9', () => {
+  const named = <T extends { name: string }>(cases: T[]) =>
+    cases.filter(({ name }) => name.startsWith('fr9'));
+
+  test('the stored lines of DeepCORO-JEPA have no flag words, and are read as they are', () => {
+    const samples = named(jepaCases);
+    expect(samples.length).toBe(11);
+    for (const { name } of samples) {
+      const stored = storedJepa(name).predictions.final_reading;
+      expect(stored.rules).toBe('fr9');
+      expect(JSON.stringify(stored)).not.toMatch(/to verify|à vérifier/);
+      expect(readingOf(readJepa(storedJepa(name)))?.lines.map(({ text }) => text)).toEqual(
+        stored.lines.slice(0, 4).map(({ en, fr }: { en: string; fr: string }) => ({ en, fr }))
+      );
+    }
+  });
+
+  test('a flagged branch and another that read the same are named together', () => {
+    const stored = storedJepa('fr9, D1 flagged and D2 not, same reading');
+    expect(readingOf(readJepa(stored))?.lines[1].text).toEqual({
+      en: 'D1, D2 mild to moderate ~40%',
+      fr: 'D1, D2 légères à modérées ~40 %',
+    });
+    // The lines of fr8 would name them apart.
+    stored.predictions.final_reading.rules = 'fr8';
+    expect(readJepa(stored)).toEqual({ kind: 'see-report' });
+  });
+
+  test('DeepCoro CLIP generic reads the same under fr8 and fr9', () => {
+    const samples = named(clipCases);
+    expect(samples.length).toBe(11);
+    for (const { segments } of samples) {
+      const reading = readClipGeneric(storedClip(segments, 'fr9'));
+      expect(reading.kind).toBe('reading');
+      expect(reading).toEqual(readClipGeneric(storedClip(segments, 'fr8')));
+      expect(JSON.stringify(reading)).not.toMatch(/to verify|à vérifier/);
+    }
+  });
+
+  test('DeepCoro CLIP generic is not read under rules it never had', () => {
+    for (const rules of ['fr3', 'fr7', 'fr10']) {
+      expect(readClipGeneric(storedClip({}, rules))).toEqual({ kind: 'not-assessed' });
+    }
+  });
+});
+
 describe('DeepCoro CLIP generic', () => {
   test.each(clipCases)(
     'writes the lines of its page: $name',
-    ({ segments, lines, posteriorLv }) => {
-      const reading = readingOf(readClipGeneric(storedClip(segments)));
+    ({ rules, segments, lines, posteriorLv }) => {
+      const reading = readingOf(readClipGeneric(storedClip(segments, rules)));
       expect(reading?.lines.map(({ text, band }) => [text.en, text.fr, band])).toEqual(
         lines.map(([en, fr, band]) => [withoutFlag(en), withoutFlag(fr), band])
       );

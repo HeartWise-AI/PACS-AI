@@ -89,7 +89,7 @@ describe('key results', () => {
   });
 
   test.each<[string, (predictions: any) => void]>([
-    ['unknown rules', p => (p.final_reading.rules = 'fr9')],
+    ['unknown rules', p => (p.final_reading.rules = 'fr10')],
     ['rules never deployed', p => (p.final_reading.rules = 'fr5')],
     ['rules that are not a name', p => (p.final_reading.rules = null)],
     ['a number for the rules', p => (p.final_reading.rules = 8)],
@@ -340,7 +340,7 @@ describe('key results', () => {
     ['an unknown stenosis call', r => (r.predictions['Mid LAD'].diagnosis_stenosis = 'Normal')],
     ['an unknown thrombus call', r => (r.predictions['Mid LAD'].diagnosis_thrombus = '')],
     ['a missing segment', r => delete r.predictions['Left Main Branch']],
-    ['unknown rules', r => (r.final_reading.rules = 'fr9')],
+    ['unknown rules', r => (r.final_reading.rules = 'fr10')],
   ])('DeepCoro CLIP generic is not assessed: %s', (_name, damage) => {
     const result = storedClip({});
     damage(result);

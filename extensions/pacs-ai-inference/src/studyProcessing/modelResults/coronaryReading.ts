@@ -5,9 +5,9 @@
 // both containers, and of `segments_of` in the report_html.py of DeepCoro CLIP generic, which stores
 // only the name of its rules. DeepCORO-JEPA also stores its lines: as in its own report_input.py, a
 // result whose lines are not exactly those of its segments is not read. The tests compare both with
-// what the containers write: change this file with them. The one difference: the containers up to
-// 2026-12 also note on a lesion that the model flagged it, which the viewer does not say. The stored
-// lines are compared without that note, so results with and without it are read.
+// what the containers write: change this file with them. The one difference: up to fr8 the containers
+// also note on a lesion that the model flagged it (from fr9 only on one without a %), which the viewer
+// does not say. The stored lines are compared without that note.
 
 import { withoutModelFlag } from '@pacs-ai/extension-core/src/utils/modelFlag';
 
@@ -192,10 +192,12 @@ function findingsOf(segments: Segments, more: unknown[]): string {
 // ---- The lines of final_reading.py ----
 
 // fr4 to fr6 were never deployed.
-const KNOWN_RULES = new Set(['fr1', 'fr2', 'fr3', 'fr7', 'fr8']);
+const KNOWN_RULES = new Set(['fr1', 'fr2', 'fr3', 'fr7', 'fr8', 'fr9']);
 // Rules with one scale of words, where the left main is severe from 45% and not 50%, and where the
 // predicted FFR/iFR is a statement of its own instead of the opening of the LAD line.
-const GRADED_RULES = new Set(['fr7', 'fr8']);
+const GRADED_RULES = new Set(['fr7', 'fr8', 'fr9']);
+// Rules whose lines name a flagged branch apart from another that reads the same.
+const FLAG_APART_RULES = new Set(['fr7', 'fr8']);
 const severeFrom = (name: string, rules: string) =>
   name !== 'left_main' ? 70 : GRADED_RULES.has(rules) ? 45 : 50;
 
@@ -336,12 +338,11 @@ function writeLine(
   const mains = present(main, segments)
     .filter(isNamed)
     .map(([name, segment]) => writeItem([name], segment, rules, tagged));
-  // Branches that read the same are named together; a flagged one only with other flagged ones, as the
-  // containers do.
+  // Branches that read the same are named together, as the containers do.
   const groups: { names: string[]; segment: Segment; same: string }[] = [];
   for (const [name, segment] of present(branches, segments).filter(isNamed)) {
-    const isPossible = GRADED_RULES.has(rules) && segment.state === 'possible';
-    const same = `${isPossible} ${writeItem([], segment, rules, tagged).en}`;
+    const isApart = FLAG_APART_RULES.has(rules) && segment.state === 'possible';
+    const same = `${isApart} ${writeItem([], segment, rules, tagged).en}`;
     const group = groups.find(item => item.same === same);
     if (group) {
       group.names.push(name);
@@ -782,7 +783,8 @@ export function readJepa(result: unknown): CoronaryResult {
 
 // ---- DeepCoro CLIP generic ----
 
-const CLIP_RULES = 'fr8';
+// 1.2.2 and 1.2.3, then 1.2.4. Their segments are the same.
+const CLIP_RULES = new Set(['fr8', 'fr9']);
 // Segment -> its name in the stored result (class_mapping.json).
 const CLIP_SEGMENTS: Record<string, string> = {
   left_main: 'Left Main Branch',
@@ -814,7 +816,7 @@ const CLIP_CALLS: [string, string][] = [
 const CLIP_PERCENT_SEGMENTS = new Set(['prox_rca', 'mid_rca', 'prox_lad', 'mid_lad', 'prox_lcx']);
 const CLIP_MIN_SHOWN_PERCENT = 5;
 
-function clipSegment(name: string, data: unknown): Segment | null {
+function clipSegment(name: string, data: unknown, rules: string): Segment | null {
   if (!isRecord(data)) {
     return null;
   }
@@ -837,9 +839,9 @@ function clipSegment(name: string, data: unknown): Segment | null {
       ? Math.trunc(printed)
       : null;
   if (percent !== null && !isFlagged) {
-    percent = Math.min(percent, severeFrom(name, CLIP_RULES) - 1);
+    percent = Math.min(percent, severeFrom(name, rules) - 1);
   }
-  const severe = isFlagged && percent !== null && percent >= severeFrom(name, CLIP_RULES);
+  const severe = isFlagged && percent !== null && percent >= severeFrom(name, rules);
   return {
     percent,
     state: severe ? 'severe' : isFlagged ? 'possible' : 'not_flagged',
@@ -873,12 +875,13 @@ export function readClipGeneric(result: unknown): CoronaryResult {
   if (!('final_reading' in result)) {
     return SEE_REPORT;
   }
-  if (!isRecord(result.final_reading) || result.final_reading.rules !== CLIP_RULES) {
+  const rules = isRecord(result.final_reading) ? result.final_reading.rules : null;
+  if (typeof rules !== 'string' || !CLIP_RULES.has(rules)) {
     return NOT_ASSESSED;
   }
   const segments: Record<string, Segment> = {};
   for (const [name, stored] of Object.entries(CLIP_SEGMENTS)) {
-    const segment = clipSegment(name, predictions[stored]);
+    const segment = clipSegment(name, predictions[stored], rules);
     if (!segment) {
       return NOT_ASSESSED;
     }
@@ -888,7 +891,7 @@ export function readClipGeneric(result: unknown): CoronaryResult {
   return {
     kind: 'reading',
     reading: {
-      lines: VESSELS.map(vessel => writeLine(vessel, segments, CLIP_RULES, false)),
+      lines: VESSELS.map(vessel => writeLine(vessel, segments, rules, false)),
       physiology: null,
       calls: posteriorLvCalls(segments.lvp),
       findings: findingsOf(segments, [state, calls]),

@@ -1,7 +1,7 @@
 // Test helpers: invented results of the two coronary models, with the lines their containers write.
 import cases from './coronaryReadingCases.json';
 
-type JepaSegment = [number, string, string, string, string];
+type JepaSegment = [number, string, string, string, string, string?];
 interface JepaCase {
   name: string;
   segments: Record<string, JepaSegment | null>;
@@ -9,6 +9,8 @@ interface JepaCase {
 }
 interface ClipCase {
   name: string;
+  // fr8 when left out.
+  rules?: string;
   segments: Record<string, [number, string]>;
   lines: [string, string, string][];
   posteriorLv: [string, string] | null;
@@ -54,7 +56,13 @@ export function storedJepa(name: string): any {
   const segments = Object.fromEntries(
     JEPA_SEGMENTS.map(segment => {
       const stored = found.segments[segment];
-      const [pct, state, category, calls, tag] = stored ?? [0, 'not_flagged', 'normal', '', ''];
+      const [pct, state, category, calls, tag, severity] = stored ?? [
+        0,
+        'not_flagged',
+        'normal',
+        '',
+        '',
+      ];
       const flags = {
         significant: calls.includes('s'),
         calcif: calls.includes('c'),
@@ -70,6 +78,7 @@ export function storedJepa(name: string): any {
               display_pct: pct,
               display_state: state,
               display_category: category,
+              ...(severity ? { display_severity: severity } : {}),
               occlusion_tag: tag,
               occluded: category === 'occluded',
             },
@@ -79,9 +88,9 @@ export function storedJepa(name: string): any {
   return JSON.parse(JSON.stringify({ predictions: { ...found.predictions, segments } }));
 }
 
-export function storedClip(segments: Record<string, [number, string]>): any {
+export function storedClip(segments: Record<string, [number, string]>, rules = 'fr8'): any {
   return {
-    final_reading: { rules: 'fr8' },
+    final_reading: { rules },
     predictions: Object.fromEntries(
       cases.clipSegments.map(name => {
         const [regression, calls] = segments[name] ?? [0.4, ''];
