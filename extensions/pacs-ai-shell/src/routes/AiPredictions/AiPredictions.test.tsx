@@ -18,7 +18,11 @@ import {
   PARTIAL_EN,
   REFUSED_EN,
   refusedJob,
-  TECHNICAL_DETAIL,
+  STATUS_DETAIL_EN,
+  CONNECTION_DETAIL_EN,
+  consoleText,
+  UNREACHABLE_EN,
+  unreachableJob,
   TIMED_OUT_EN,
   UNKNOWN_EN,
 } from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure.testSupport';
@@ -617,7 +621,13 @@ describe('AI Predictions page', () => {
       'every job failed: the PACS refused',
       async () => [refusedJob('a'), refusedJob('b'), refusedJob('c')],
       REFUSED_EN,
-      `Technical detail: ${TECHNICAL_DETAIL}`,
+      STATUS_DETAIL_EN,
+    ],
+    [
+      'the PACS refuses the connection',
+      async () => [unreachableJob('a'), unreachableJob('b'), unreachableJob('c')],
+      UNREACHABLE_EN,
+      CONNECTION_DETAIL_EN,
     ],
     [
       'some series arrived, others were refused',
@@ -629,7 +639,7 @@ describe('AI Predictions page', () => {
         refusedJob('e'),
       ],
       PARTIAL_EN,
-      `Technical detail: ${TECHNICAL_DETAIL}`,
+      STATUS_DETAIL_EN,
     ],
     [
       'the progress cannot be read',
@@ -642,6 +652,9 @@ describe('AI Predictions page', () => {
   ])(
     'the row says why the retrieval failed and keeps saying it: %s',
     async (_name, loadJobs, message, detail) => {
+      const consoles = (['log', 'info', 'warn', 'error'] as const).map(method =>
+        jest.spyOn(console, method).mockImplementation(() => undefined)
+      );
       const retriever = createExamRetriever(
         {
           loadModalities: async () => ({ PACS1: { allowMove: true } }),
@@ -665,7 +678,9 @@ describe('AI Predictions page', () => {
       const alert = await within(row).findByRole('alert');
       expect(alert.textContent).toBe(message);
       expect(alert.getAttribute('title')).toBe(detail ? `${message}\n${detail}` : message);
-      expectNoIdentifiers(alert);
+      expectNoIdentifiers(row);
+      expectNoIdentifiers(consoleText(...consoles));
+      consoles.forEach(spy => spy.mockRestore());
       // Not a toast: it is still there later, with the retry.
       await act(async () => {
         await new Promise(resolve => setTimeout(resolve, 20));

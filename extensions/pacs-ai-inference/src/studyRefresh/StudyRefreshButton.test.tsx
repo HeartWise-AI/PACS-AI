@@ -9,8 +9,10 @@ import englishCommon from '@pacs-ai/extension-core/src/locales/en-US/Common.json
 import frenchCommon from '@pacs-ai/extension-core/src/locales/fr/Common.json';
 import {
   expectNoIdentifiers,
+  MESSAGE_CASES,
   PARTIAL,
   REFUSED,
+  STATUS_DETAIL_EN,
   TIMED_OUT,
   UNKNOWN,
   UNREACHABLE,
@@ -172,8 +174,8 @@ describe('StudyRefreshButton', () => {
       'partial',
       'retrieveFailed',
       PARTIAL,
-      'The PACS transferred only 2 of 5 series and refused the others',
-      "Le PACS n'a transféré que 2 des 5 séries et a refusé les autres",
+      'Only 2 of 5 series were retrieved from the PACS',
+      'Seules 2 des 5 séries ont été récupérées depuis le PACS',
     ],
     [
       'timed out',
@@ -200,13 +202,15 @@ describe('StudyRefreshButton', () => {
     'says why the retrieval failed, the whole message in the title: %s',
     (_name, error, failure, english_, french_) => {
       const state = { phase: 'error' as const, error, ...(failure ? { failure } : {}) };
-      const detail = failure?.detail ?? null;
+      const [, , , , detailEnglish, detailFrench] = MESSAGE_CASES.find(
+        ([, known]) => known === failure
+      ) as (typeof MESSAGE_CASES)[number];
 
       let root = render(state);
       expect(status(root).getAttribute('role')).toBe('alert');
       expect(text(status(root))).toBe(english_);
       expect(status(root).getAttribute('title')).toBe(
-        `${english_}. ${SHOWN_EN} ${ADVICE_EN}${detail ? `\nTechnical detail: ${detail}` : ''}`
+        `${english_}. ${SHOWN_EN} ${ADVICE_EN}${detailEnglish ? `\n${detailEnglish}` : ''}`
       );
       expectNoIdentifiers(root);
       // Still a button to try again.
@@ -217,10 +221,40 @@ describe('StudyRefreshButton', () => {
       root = render(state);
       expect(text(status(root))).toBe(french_);
       expect(status(root).getAttribute('title')).toBe(
-        `${french_}. ${SHOWN_FR} ${ADVICE_FR}${detail ? `\nDétail technique : ${detail}` : ''}`
+        `${french_}. ${SHOWN_FR} ${ADVICE_FR}${detailFrench ? `\n${detailFrench}` : ''}`
       );
     }
   );
+
+  it('a failed retrieval whose reload still brought series says so in the title too', () => {
+    const state = {
+      phase: 'error' as const,
+      error: 'retrieveFailed' as const,
+      failure: REFUSED,
+      result: { newSeries: 2, newImages: 2, retrievedFromPACS: false },
+    };
+    let root = render(state);
+    expect(text(status(root))).toBe('The PACS refused the transfer · 2 new series');
+    expect(status(root).getAttribute('title')).toBe(
+      `The PACS refused the transfer · 2 new series. ${ADVICE_EN}\n${STATUS_DETAIL_EN}`
+    );
+    expect(status(root).getAttribute('title')).not.toContain(SHOWN_EN);
+    renderer?.unmount();
+
+    mockStrings = FRENCH;
+    root = render({ ...state, failure: TIMED_OUT, error: 'retrieveTimedOut' });
+    expect(text(status(root))).toBe(
+      'Le transfert depuis le PACS prend trop de temps · 2 nouvelles séries'
+    );
+    expect(status(root).getAttribute('title')).toBe(
+      `Le transfert depuis le PACS prend trop de temps · 2 nouvelles séries. ${ADVICE_FR}`
+    );
+    renderer?.unmount();
+
+    // Nothing new: the exam on screen was indeed not updated.
+    root = render({ ...state, result: { newSeries: 0, newImages: 0, retrievedFromPACS: false } });
+    expect(status(root).getAttribute('title')).toContain(SHOWN_FR);
+  });
 
   it('hints that the exam is still in progress', () => {
     let root = render({}, { growing: true });

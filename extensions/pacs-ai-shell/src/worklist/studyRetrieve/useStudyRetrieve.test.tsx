@@ -1,6 +1,14 @@
 import { act, renderHook } from '@testing-library/react';
 import type { OpenStudyRepository } from '@pacs-ai/extension-inference/src/studyRefresh/openStudyRetrieve';
 import { useStudyRetrieve } from './useStudyRetrieve';
+import {
+  consoleText,
+  expectNoIdentifiers,
+  REFUSED,
+  refusedJob,
+  UNREACHABLE,
+  unreachableJob,
+} from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure.testSupport';
 
 const UID = '1.2.840.10008.1';
 
@@ -171,6 +179,23 @@ describe('useStudyRetrieve', () => {
     expect(h.result.current.phase).toEqual({ status: 'idle' });
     await elapse(5_000);
     expect(h.onOpen).not.toHaveBeenCalled();
+  });
+
+  test.each<[string, unknown[], unknown]>([
+    ['the PACS refused every series', [refusedJob('a'), refusedJob('b'), refusedJob('c')], REFUSED],
+    [
+      'the PACS refuses the connection',
+      [unreachableJob('a'), unreachableJob('b'), unreachableJob('c')],
+      UNREACHABLE,
+    ],
+  ])('the failed phase says why, the log only the reason: %s', async (_name, jobs, failure) => {
+    const h = setup({ loadJobs: async () => jobs as never }, 'PACS');
+    await h.start();
+    await elapse(0);
+    expect(h.result.current.phase).toEqual({ status: 'failed', reason: 'retrieveFailed', failure });
+    expect(warn.mock.calls).toEqual([['Work list: study retrieve failed (retrieveFailed)']]);
+    expectNoIdentifiers(consoleText(warn));
+    expectNoIdentifiers(JSON.stringify(h.result.current.phase));
   });
 
   test('cancel aborts the retrieve request; its late success opens nothing', async () => {

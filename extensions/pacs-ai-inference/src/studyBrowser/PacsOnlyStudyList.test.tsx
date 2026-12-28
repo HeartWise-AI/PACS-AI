@@ -26,7 +26,7 @@ afterEach(() => {
 
 test.each(MESSAGE_CASES)(
   'a failed retrieval says why under the exam, with the retry: %s',
-  (_name, failure, english, french) => {
+  (_name, failure, english, french, detailEnglish, detailFrench) => {
     const study = {
       studyInstanceUid: TEST_STUDY_UID,
       rawDate: '20001205',
@@ -51,7 +51,7 @@ test.each(MESSAGE_CASES)(
     const row = screen.getByTestId('pacs-only-study');
     expect(screen.getByRole('alert').textContent).toBe(english);
     expect(row.getAttribute('title')).toBe(
-      failure?.detail ? `${english}\nTechnical detail: ${failure.detail}` : english
+      detailEnglish ? `${english}\n${detailEnglish}` : english
     );
     expect(screen.getByTestId('pacs-only-study-action').textContent).toBe('PacsOnlyRetry');
     expectNoIdentifiers(view.container);
@@ -62,6 +62,10 @@ test.each(MESSAGE_CASES)(
     view.rerender(<div key="other" />);
     view.rerender(list);
     expect(screen.getByRole('alert').textContent).toBe(french);
+    expect(screen.getByTestId('pacs-only-study').getAttribute('title')).toBe(
+      detailFrench ? `${french}\n${detailFrench}` : french
+    );
+    expectNoIdentifiers(view.container);
   }
 );
 

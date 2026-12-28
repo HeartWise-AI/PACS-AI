@@ -17,6 +17,7 @@ import {
   registerPacsStudies,
   resetPacsStudiesStore,
   retrievePacsStudy,
+  getPacsRetrievalState,
   usePacsRetrievals,
   PACS_STUDIES_LIMIT,
 } from './pacsStudies';
@@ -28,6 +29,11 @@ import {
   REFUSED,
   refusedJob,
   UNKNOWN,
+  consoleText,
+  TEST_AET,
+  TEST_PERSON,
+  UNREACHABLE,
+  unreachableJob,
 } from '../studyRefresh/pacsRetrieveFailure.testSupport';
 
 const loadModalities = async () => ({ PACS_QUERY: { aet: 'PACS', retrieve: true } as never });
@@ -208,6 +214,11 @@ describe('retrievePacsStudy', () => {
       [arrivedJob('a'), refusedJob('b'), arrivedJob('c'), refusedJob('d'), refusedJob('e')],
       PARTIAL,
     ],
+    [
+      'the PACS refuses the connection: unreachable',
+      [unreachableJob('a'), unreachableJob('b'), unreachableJob('c')],
+      UNREACHABLE,
+    ],
     ['the request was rejected: unknown', null, UNKNOWN],
   ])('a failed retrieval says why: %s', async (_name, jobs, failure) => {
     registerPacsStudies([study]);
@@ -218,7 +229,10 @@ describe('retrievePacsStudy', () => {
         await retrievePacsStudy('echo', {
           retrieveStudy: jest.fn(async () => {
             if (!jobs) {
-              throw { errorCode: 'ORTHANC_ERROR' };
+              throw {
+                errorCode: 'ORTHANC_ERROR',
+                message: `No answer from ${TEST_AET} for ${TEST_PERSON}`,
+              };
             }
             return (jobs as Array<{ id: string }>).map(job => job.id);
           }),
@@ -233,7 +247,14 @@ describe('retrievePacsStudy', () => {
         progress: 0,
         failure,
       });
+      expect(getPacsRetrievalState('echo')).toEqual(view.result.current.get('echo'));
+      expect(getPacsRetrievalState('other')).toBeUndefined();
       expectNoIdentifiers(JSON.stringify([...view.result.current.values()]));
+      // The log names the reason, nothing the server answered.
+      expect(warn.mock.calls).toEqual([
+        [`PACS retrieval failed (${(failure as { reason: string }).reason})`],
+      ]);
+      expectNoIdentifiers(consoleText(warn));
       view.unmount();
     } finally {
       warn.mockRestore();

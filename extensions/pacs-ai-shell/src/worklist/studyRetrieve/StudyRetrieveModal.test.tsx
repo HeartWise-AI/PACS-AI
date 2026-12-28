@@ -56,15 +56,13 @@ describe('StudyRetrieveModal', () => {
 
   test.each(MESSAGE_CASES)(
     'says why the PACS retrieval failed, until closed: %s',
-    (_name, failure, english, french) => {
+    (_name, failure, english, french, detailEnglish, detailFrench) => {
       const reason = failure?.reason === 'timedOut' ? 'timedOut' : 'retrieveFailed';
       const phase: RetrievePhase = { status: 'failed', reason, ...(failure ? { failure } : {}) };
       const view = show(phase);
       expect(screen.getByRole('alert').textContent).toBe(english);
       const detail = document.querySelector('[data-cy="study-retrieve-failure-detail"]');
-      expect(detail?.textContent ?? null).toBe(
-        failure?.detail ? `Technical detail: ${failure.detail}` : null
-      );
+      expect(detail?.textContent ?? null).toBe(detailEnglish);
       expectNoIdentifiers(document.body);
       expect(screen.getByRole('button', { name: 'RetrieveStudyClose' })).toBeTruthy();
       view.unmount();
@@ -72,6 +70,10 @@ describe('StudyRetrieveModal', () => {
       mockLanguage = 'fr';
       show(phase);
       expect(screen.getByRole('alert').textContent).toBe(french);
+      expect(
+        document.querySelector('[data-cy="study-retrieve-failure-detail"]')?.textContent ?? null
+      ).toBe(detailFrench);
+      expectNoIdentifiers(document.body);
     }
   );
 

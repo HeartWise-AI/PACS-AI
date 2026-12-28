@@ -202,7 +202,13 @@ describe('AI predictions exam retrieval', () => {
     const failure = await failed.retrieve(STUDY, 'PACS1', () => undefined).catch(error => error);
     expect(failure).toBeInstanceOf(ExamRetrievalError);
     expect(failure.reason).toBe('failed');
-    expect(failure.failure).toEqual({ reason: 'unknown', arrived: 0, total: 1, detail: null });
+    expect(failure.failure).toEqual({
+      reason: 'unknown',
+      arrived: 0,
+      total: 1,
+      detail: null,
+      status: null,
+    });
 
     let clock = 0;
     const slow = createExamRetriever(

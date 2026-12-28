@@ -218,7 +218,7 @@ describe('useStudyRefresh', () => {
       progress: null,
       result: { newSeries: 1, newImages: 1, retrievedFromPACS: false },
       error: 'retrieveFailed',
-      failure: { reason: 'unknown', arrived: 0, total: 1, detail: null },
+      failure: { reason: 'unknown', arrived: 0, total: 1, detail: null, status: null },
     });
   });
 

@@ -25,12 +25,14 @@
   "View More": "عرض المزيد",
   "PacsRetrieveRefused": "رفض نظام PACS عملية النقل.",
   "PacsRetrieveUnreachable": "نظام PACS لا يستجيب.",
-  "PacsRetrievePartial": "نقل نظام PACS {{arrived}} فقط من أصل {{total}} سلسلة ورفض الباقي.",
+  "PacsRetrievePartial": "تم استرجاع {{arrived}} فقط من أصل {{total}} سلسلة من نظام PACS.",
   "PacsRetrieveTimedOut": "النقل من نظام PACS يستغرق وقتًا طويلاً.",
   "PacsRetrieveUnknown": "تعذّر استرجاع الفحص من نظام PACS.",
   "PacsRetrieveNotStored": "صور هذا الفحص غير موجودة على الخادم المحلي؛ نتائج الذكاء الاصطناعي المحسوبة سابقًا تبقى متاحة.",
   "PacsRetrieveResultsKept": "نتائج الذكاء الاصطناعي المحسوبة سابقًا تبقى متاحة.",
   "PacsRetrieveViewerUnchanged": "لم يتم تحديث الفحص المعروض.",
   "PacsRetrieveAdvice": "حاول مرة أخرى لاحقًا. إذا استمرت المشكلة، تواصل مع فريق PACS.",
-  "PacsRetrieveDetail": "تفاصيل تقنية: {{detail}}"
+  "PacsRetrieveDetailStatus": "تفاصيل تقنية: أجاب نظام PACS بحالة DICOM {{status}}.",
+  "PacsRetrieveDetailAssociation": "تفاصيل تقنية: رفض نظام PACS ارتباط DICOM.",
+  "PacsRetrieveDetailConnection": "تفاصيل تقنية: لا يوجد اتصال شبكي بنظام PACS."
 }

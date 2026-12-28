@@ -8,8 +8,8 @@ export interface RetrieveJobInfo {
   id?: string;
   progress: number;
   state?: string;
-  // Set by the server on a failed job.
-  errorDescription?: string;
+  // Set by the server on a failed job; only ever matched against (see
+  // pacsRetrieveFailure.ts), never shown or logged.
   errorDetails?: unknown;
 }
 

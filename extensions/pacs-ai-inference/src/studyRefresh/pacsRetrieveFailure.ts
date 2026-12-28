@@ -4,9 +4,9 @@
 // AI menu, and the AI Predictions page all go through here.
 //
 // The reason comes from what /v1/orthanc/jobs answers for each retrieval job
-// (state, errorDescription, errorDetails). No identifier is ever shown: the
-// technical detail keeps the error name, the DICOM operation and its status
-// code only.
+// (state, errorDetails). Nothing the server wrote is ever shown or logged:
+// every sentence, the technical line included, is the viewer's own, and the
+// only value taken from the error text is the DIMSE status code.
 
 export type PacsRetrieveFailureReason =
   // The PACS answered the transfer with a failure status (DIMSE, e.g. 0xC000)
@@ -26,55 +26,52 @@ export interface PacsRetrieveFailure {
   // Series (retrieval jobs) that arrived, of the total asked for.
   arrived: number;
   total: number;
-  // "Error in the network protocol — C-MOVE DIMSE 0xC000", or null.
-  detail: string | null;
+  // What the technical line says, from a closed list; null for none. Never
+  // text of the server.
+  detail: PacsRetrieveTechnicalDetail | null;
+  // The DIMSE status code of the refusal ("0xC000"), with detail 'dimseStatus'.
+  status: string | null;
 }
+
+// The technical line is one of the viewer's own sentences, chosen by what
+// the failed job matched. The error text of the server (which can name an AE
+// title, a host or a patient) is only matched against, never shown or logged.
+export type PacsRetrieveTechnicalDetail =
+  // The PACS answered the transfer with a failure status.
+  | 'dimseStatus'
+  // The PACS rejected the DICOM association.
+  | 'associationRejected'
+  // No network connection to the PACS.
+  | 'noConnection';
 
 /** A retrieval job as /v1/orthanc/jobs returns it (the fields read here). */
 export interface PacsRetrieveJob {
   progress?: number;
   state?: string;
-  errorDescription?: unknown;
   errorDetails?: unknown;
 }
 
-const DIMSE_STATUS = /\bDIMSE status (0x[0-9A-Fa-f]{1,4})\b/;
-// The association with the PACS could not be opened.
-const CONNECTION_PHRASES = ['Connection refused', 'No route to host', 'TCP Initialization Error'];
+// The only piece of the server's text that is kept: four hexadecimal digits.
+const DIMSE_STATUS = /\bDIMSE status (0x[0-9A-F]{4})(?![0-9A-Za-z])/;
+// The PACS answered, and said no to the association itself.
+const ASSOCIATION_REJECTED = /Association Rejected|No Acceptable Presentation Context/i;
+// The connection to the PACS could not be opened (transport errors only:
+// every association error of Orthanc starts with "DicomAssociation - connecting").
 const CONNECTION_FAILURE =
-  /DicomAssociation - connecting|TCP Initialization|Connection refused|No route to host|connecting\b.*\btime(?:d out|out)|\btime(?:d out|out)\b.*\bconnecting/i;
+  /TCP Initialization|Connection refused|No route to host|Network is unreachable|Host is unreachable|Name or service not known|connecting\b.*\btime(?:d out|out)|\btime(?:d out|out)\b.*\bconnecting/i;
 
 const detailsOf = (job: PacsRetrieveJob) =>
   typeof job.errorDetails === 'string' ? job.errorDetails : '';
-const wasRefused = (job: PacsRetrieveJob) => DIMSE_STATUS.test(detailsOf(job));
-const wasUnreachable = (job: PacsRetrieveJob) => CONNECTION_FAILURE.test(detailsOf(job));
+const dimseStatusOf = (job: PacsRetrieveJob) => DIMSE_STATUS.exec(detailsOf(job))?.[1] ?? null;
+const wasRejected = (job: PacsRetrieveJob) => ASSOCIATION_REJECTED.test(detailsOf(job));
+const wasRefused = (job: PacsRetrieveJob) => dimseStatusOf(job) !== null || wasRejected(job);
+const wasUnreachable = (job: PacsRetrieveJob) =>
+  !wasRefused(job) && CONNECTION_FAILURE.test(detailsOf(job));
 
 const hasFailed = (job: PacsRetrieveJob) => job.state === 'Failure';
 // As isRetrieveJobComplete (retrieveJobs.ts), which imports this file.
 const hasArrived = (job: PacsRetrieveJob) =>
   job.progress === 100 && (!job.state || job.state === 'Success');
-
-/**
- * What the server says of a failed job, without anything that could name a
- * patient, an exam or a machine: the error name when it is plain words, the
- * DICOM operation and the status code.
- */
-export function pacsRetrieveTechnicalDetail(job: PacsRetrieveJob): string | null {
-  const description = typeof job.errorDescription === 'string' ? job.errorDescription.trim() : '';
-  const details = detailsOf(job);
-  const plain = /^[A-Za-z][A-Za-z ,'-]{2,79}$/.test(description) ? description : '';
-  const operation = /\bC-(?:MOVE|GET|STORE|FIND)\b/.exec(details)?.[0] ?? '';
-  const status = DIMSE_STATUS.exec(details)?.[1] ?? '';
-  const dimse = [operation, status ? `DIMSE ${status}` : ''].filter(Boolean).join(' ');
-  let connection = '';
-  if (!status && wasUnreachable(job)) {
-    const lower = details.toLowerCase();
-    connection =
-      CONNECTION_PHRASES.find(phrase => lower.includes(phrase.toLowerCase())) ??
-      (/time(?:d out|out)/i.test(details) ? 'Timeout' : '');
-  }
-  return [plain, dimse, connection].filter(Boolean).join(' — ') || null;
-}
 
 export interface ClassifyPacsRetrieveFailureInput {
   // The retrieval jobs as last read; none when the request itself was rejected.
@@ -89,27 +86,28 @@ export function classifyPacsRetrieveFailure({
   const list = Array.isArray(jobs) ? jobs : [];
   const failed = list.filter(hasFailed);
   const counts = { arrived: list.filter(hasArrived).length, total: list.length };
+  const none = { detail: null, status: null };
   if (failed.length) {
-    // A failure status of the PACS first, then a connection that did not open;
-    // a failed job that names neither is not called a refusal.
+    // A refusal of the PACS first, then a connection that did not open; a
+    // failed job that names neither is not called a refusal.
+    const refused = failed.filter(wasRefused);
     let reason: PacsRetrieveFailureReason = 'unknown';
-    if (counts.arrived > 0) {
-      reason = 'partial';
-    } else if (failed.some(wasRefused)) {
+    let technical: Pick<PacsRetrieveFailure, 'detail' | 'status'> = none;
+    if (refused.length) {
       reason = 'pacsRefused';
+      const status = refused.map(dimseStatusOf).find(Boolean) ?? null;
+      technical = { detail: status ? 'dimseStatus' : 'associationRejected', status };
     } else if (failed.some(wasUnreachable)) {
       reason = 'pacsUnreachable';
+      technical = { detail: 'noConnection', status: null };
     }
-    return {
-      reason,
-      ...counts,
-      detail: failed.map(pacsRetrieveTechnicalDetail).find(Boolean) ?? null,
-    };
+    // Some series arrived: the message gives the counts, the line the cause.
+    return { reason: counts.arrived > 0 ? 'partial' : reason, ...counts, ...technical };
   }
   if (timedOut) {
-    return { reason: 'timedOut', ...counts, detail: null };
+    return { reason: 'timedOut', ...counts, ...none };
   }
-  return { reason: 'unknown', ...counts, detail: null };
+  return { reason: 'unknown', ...counts, ...none };
 }
 
 /**
@@ -144,8 +142,10 @@ export interface PacsRetrieveFailureText {
   headline: string;
   // The whole message: what happened, what it means, what to do.
   message: string;
-  // "Technical detail: …", for a tooltip or a small second line; null when none.
+  // The technical line, for a tooltip or a small second line; null when none.
   detail: string | null;
+  // "Try again later. …", for a place that words the rest itself.
+  advice: string;
   // The message and the detail, for a title attribute.
   title: string;
 }
@@ -161,8 +161,7 @@ const LEAD: Record<PacsRetrieveFailureReason, { key: string; defaultValue: strin
   },
   partial: {
     key: 'Common:PacsRetrievePartial',
-    defaultValue:
-      'The PACS transferred only {{arrived}} of {{total}} series and refused the others.',
+    defaultValue: 'Only {{arrived}} of {{total}} series were retrieved from the PACS.',
   },
   timedOut: {
     key: 'Common:PacsRetrieveTimedOut',
@@ -171,6 +170,21 @@ const LEAD: Record<PacsRetrieveFailureReason, { key: string; defaultValue: strin
   unknown: {
     key: 'Common:PacsRetrieveUnknown',
     defaultValue: 'The exam could not be retrieved from the PACS.',
+  },
+};
+
+const DETAIL: Record<PacsRetrieveTechnicalDetail, { key: string; defaultValue: string }> = {
+  dimseStatus: {
+    key: 'Common:PacsRetrieveDetailStatus',
+    defaultValue: 'Technical detail: the PACS answered with DICOM status {{status}}.',
+  },
+  associationRejected: {
+    key: 'Common:PacsRetrieveDetailAssociation',
+    defaultValue: 'Technical detail: the PACS rejected the DICOM association.',
+  },
+  noConnection: {
+    key: 'Common:PacsRetrieveDetailConnection',
+    defaultValue: 'Technical detail: no network connection to the PACS.',
   },
 };
 
@@ -211,8 +225,12 @@ export function pacsRetrieveFailureText(
     'Try again later. If it persists, contact the PACS team.'
   );
   const message = [headline, consequence, advice].join(' ');
-  const detail = failure.detail
-    ? say('Common:PacsRetrieveDetail', 'Technical detail: {{detail}}', { detail: failure.detail })
-    : null;
-  return { headline, message, detail, title: detail ? `${message}\n${detail}` : message };
+  const line = failure.detail ? DETAIL[failure.detail] : null;
+  // The status is shown only in the strict form it was extracted in.
+  const status = /^0x[0-9A-F]{4}$/.test(failure.status ?? '') ? failure.status : null;
+  const detail =
+    line && (failure.detail !== 'dimseStatus' || status)
+      ? say(line.key, line.defaultValue, status ? { status } : {})
+      : null;
+  return { headline, message, detail, advice, title: detail ? `${message}\n${detail}` : message };
 }

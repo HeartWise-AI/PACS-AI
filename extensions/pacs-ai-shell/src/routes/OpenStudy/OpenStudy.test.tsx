@@ -10,7 +10,11 @@ import {
   PARTIAL_FR,
   REFUSED_FR,
   refusedJob,
-  TECHNICAL_DETAIL,
+  STATUS_DETAIL_FR,
+  CONNECTION_DETAIL_FR,
+  consoleText,
+  UNREACHABLE_FR,
+  unreachableJob,
   TIMED_OUT_FR,
   UNKNOWN_FR,
 } from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure.testSupport';
@@ -155,7 +159,7 @@ test('shows why a study cannot be opened, with a retry and a way back', async ()
 
 const FIVE_JOBS = ['a', 'b', 'c', 'd', 'e'].map((id, order) => ({ id, order }));
 
-test.each<[string, Partial<OpenStudyRepository>, string, boolean]>([
+test.each<[string, Partial<OpenStudyRepository>, string, string | null]>([
   [
     'every job failed: the PACS refused',
     {
@@ -163,7 +167,20 @@ test.each<[string, Partial<OpenStudyRepository>, string, boolean]>([
       loadJobs: jest.fn(async () => [refusedJob('a'), refusedJob('b'), refusedJob('c')]),
     },
     REFUSED_FR,
-    true,
+    STATUS_DETAIL_FR,
+  ],
+  [
+    'the PACS refuses the connection',
+    {
+      retrieveStudy: jest.fn(async () => FIVE_JOBS.slice(0, 3)),
+      loadJobs: jest.fn(async () => [
+        unreachableJob('a'),
+        unreachableJob('b'),
+        unreachableJob('c'),
+      ]),
+    },
+    UNREACHABLE_FR,
+    CONNECTION_DETAIL_FR,
   ],
   [
     'some series arrived, the first and others were refused',
@@ -178,7 +195,7 @@ test.each<[string, Partial<OpenStudyRepository>, string, boolean]>([
       ]),
     },
     PARTIAL_FR,
-    true,
+    STATUS_DETAIL_FR,
   ],
   [
     'the request was rejected',
@@ -188,18 +205,23 @@ test.each<[string, Partial<OpenStudyRepository>, string, boolean]>([
       }),
     },
     UNKNOWN_FR,
-    false,
+    null,
   ],
 ])(
   'says why the PACS retrieval failed, and keeps saying it: %s',
-  async (_name, overrides, message, detailed) => {
+  async (_name, overrides, message, detail) => {
+    const consoles = (['log', 'info', 'warn', 'error'] as const).map(method =>
+      jest.spyOn(console, method).mockImplementation(() => undefined)
+    );
     renderAt(`/open-study?StudyInstanceUIDs=${UID}`, repo(overrides));
     const alert = await screen.findByRole('alert');
     expect(alert.querySelector('h4')?.textContent).toBe(message);
     expect(alert.querySelector('[data-cy="open-study-failure-detail"]')?.textContent ?? null).toBe(
-      detailed ? `Détail technique : ${TECHNICAL_DETAIL}` : null
+      detail
     );
     expectNoIdentifiers(alert);
+    expectNoIdentifiers(consoleText(...consoles));
+    consoles.forEach(spy => spy.mockRestore());
     // Not a toast: still there later, with the retry.
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(screen.getByRole('alert').querySelector('h4')?.textContent).toBe(message);

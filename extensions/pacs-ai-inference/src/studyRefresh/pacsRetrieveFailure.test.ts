@@ -4,185 +4,181 @@ import {
   pacsRetrieveFailureOf,
   pacsRetrieveFailureOfError,
   pacsRetrieveFailureText,
-  pacsRetrieveTechnicalDetail,
   type PacsRetrieveFailure,
   type PacsRetrieveJob,
 } from './pacsRetrieveFailure';
 import { RetrieveJobsError } from './retrieveJobs';
 import {
   arrivedJob,
+  CONNECTION_DETAIL_EN,
+  CONNECTION_DETAIL_FR,
   expectNoIdentifiers,
   MESSAGE_CASES,
   pacsRetrieveTranslator,
   PARTIAL,
   REFUSED,
   refusedJob,
-  TECHNICAL_DETAIL,
+  STATUS_DETAIL_EN,
+  STATUS_DETAIL_FR,
   TEST_AET,
-  TEST_STUDY_UID,
+  TEST_HOST,
+  TEST_PERSON,
   TIMED_OUT,
   UNKNOWN,
   UNREACHABLE,
-  UNREACHABLE_DETAIL,
   unreachableJob,
 } from './pacsRetrieveFailure.testSupport';
 
 const moving = { id: 'job-moving', progress: 40, state: 'Running' };
 const pending = { id: 'job-pending', progress: 0, state: 'Pending' };
+const NONE = { detail: null, status: null };
+// A failed job with these details (and the error name Orthanc gives them).
+const failedWith = (errorDetails: unknown, errorDescription = 'Error in the network protocol') => ({
+  progress: 0,
+  state: 'Failure',
+  errorDescription,
+  errorDetails,
+});
+const one = (reason: PacsRetrieveFailure['reason'], technical: object = NONE) =>
+  ({ reason, arrived: 0, total: 1, ...technical }) as PacsRetrieveFailure;
+const STATUS = { detail: 'dimseStatus', status: '0xC000' };
+const REJECTED = { detail: 'associationRejected', status: null };
+const NO_CONNECTION = { detail: 'noConnection', status: null };
 
 describe('classifyPacsRetrieveFailure', () => {
   const cases: Array<
     [string, { jobs?: PacsRetrieveJob[] | null; timedOut?: boolean }, PacsRetrieveFailure]
   > = [
-    [
-      'every job is Failure: the PACS refused',
-      { jobs: [refusedJob('a'), refusedJob('b'), refusedJob('c')] },
-      REFUSED,
-    ],
-    [
-      'one job, Failure, without error text: not called a refusal',
-      { jobs: [{ progress: 20, state: 'Failure' }] },
-      { reason: 'unknown', arrived: 0, total: 1, detail: null },
-    ],
+    // The two texts seen on the server.
     [
       'the real text of a refused C-MOVE (DIMSE 0xC000): the PACS refused',
       {
         jobs: [
-          {
-            progress: 0,
-            state: 'Failure',
-            errorDescription: 'Error in the network protocol',
-            errorDetails:
-              'C-MOVE SCU to AET "…" has failed with DIMSE status 0xC000 (unable to process - resource not found ?)',
-          },
+          failedWith(
+            'C-MOVE SCU to AET "…" has failed with DIMSE status 0xC000 (unable to process - resource not found ?)'
+          ),
         ],
       },
-      { reason: 'pacsRefused', arrived: 0, total: 1, detail: TECHNICAL_DETAIL },
+      one('pacsRefused', STATUS),
     ],
     [
       'the real text of a refused connection: the PACS is unreachable',
       {
         jobs: [
-          {
-            progress: 0,
-            state: 'Failure',
-            errorDescription: 'Error in the network protocol',
-            errorDetails:
-              'DicomAssociation - connecting to AET "…": TCP Initialization Error: Connection refused',
-          },
+          failedWith(
+            'DicomAssociation - connecting to AET "…": TCP Initialization Error: Connection refused'
+          ),
         ],
       },
-      { reason: 'pacsUnreachable', arrived: 0, total: 1, detail: UNREACHABLE_DETAIL },
+      one('pacsUnreachable', NO_CONNECTION),
+    ],
+    [
+      'every job is Failure with a DIMSE status: the PACS refused',
+      { jobs: [refusedJob('a'), refusedJob('b'), refusedJob('c')] },
+      REFUSED,
     ],
     [
       'every job could not connect',
       { jobs: [unreachableJob('a'), unreachableJob('b'), unreachableJob('c')] },
       UNREACHABLE,
     ],
+    // The PACS answered and rejected the association: a refusal, not silence.
     [
-      'a failure status counts before a connection that did not open',
-      { jobs: [unreachableJob('a'), refusedJob('b'), unreachableJob('c')] },
-      { ...REFUSED, detail: UNREACHABLE_DETAIL },
+      'an association the PACS rejected is a refusal',
+      { jobs: [failedWith('DicomAssociation - connecting to AET "X": DUL Association Rejected')] },
+      one('pacsRefused', REJECTED),
     ],
     [
-      'a timeout that is not about connecting is not "unreachable"',
+      'no acceptable presentation context is a refusal',
       {
         jobs: [
-          {
-            progress: 0,
-            state: 'Failure',
-            errorDetails: 'Timeout while writing to the storage area',
-          },
+          failedWith(
+            'DicomAssociation - connecting to AET "X": No Acceptable Presentation Context'
+          ),
         ],
       },
-      { reason: 'unknown', arrived: 0, total: 1, detail: null },
+      one('pacsRefused', REJECTED),
     ],
     [
-      'an error the server names otherwise is unknown, with its name',
-      { jobs: [{ progress: 0, state: 'Failure', errorDescription: 'Not enough memory' }] },
-      { reason: 'unknown', arrived: 0, total: 1, detail: 'Not enough memory' },
+      'an association error that names no cause is unknown',
+      { jobs: [failedWith('DicomAssociation - connecting to AET "X": Peer aborted')] },
+      one('unknown'),
     ],
+    // Transport errors.
     [
       'no route to host',
       {
         jobs: [
-          {
-            progress: 0,
-            state: 'Failure',
-            errorDescription: 'Error in the network protocol',
-            errorDetails:
-              'DicomAssociation - connecting to AET "X": TCP Initialization Error: No route to host',
-          },
+          failedWith(
+            'DicomAssociation - connecting to AET "X": TCP Initialization Error: No route to host'
+          ),
         ],
       },
-      {
-        reason: 'pacsUnreachable',
-        arrived: 0,
-        total: 1,
-        detail: 'Error in the network protocol — No route to host',
-      },
+      one('pacsUnreachable', NO_CONNECTION),
     ],
     [
       'connecting timed out',
-      {
-        jobs: [
-          {
-            progress: 0,
-            state: 'Failure',
-            errorDescription: 'Error in the network protocol',
-            errorDetails: 'DicomAssociation - connecting to AET "X": timed out',
-          },
-        ],
-      },
-      {
-        reason: 'pacsUnreachable',
-        arrived: 0,
-        total: 1,
-        detail: 'Error in the network protocol — Timeout',
-      },
+      { jobs: [failedWith('DicomAssociation - connecting to AET "X": timed out')] },
+      one('pacsUnreachable', NO_CONNECTION),
     ],
     [
       'a timeout while connecting',
-      {
-        jobs: [
-          {
-            progress: 0,
-            state: 'Failure',
-            errorDescription: 'Error in the network protocol',
-            errorDetails: 'Timeout while connecting to the remote modality',
-          },
-        ],
-      },
-      {
-        reason: 'pacsUnreachable',
-        arrived: 0,
-        total: 1,
-        detail: 'Error in the network protocol — Timeout',
-      },
+      { jobs: [failedWith('Timeout while connecting to the remote modality')] },
+      one('pacsUnreachable', NO_CONNECTION),
     ],
     [
       'TCP initialization',
-      {
-        jobs: [
-          {
-            progress: 0,
-            state: 'Failure',
-            errorDescription: 'Error in the network protocol',
-            errorDetails: 'TCP Initialization Error',
-          },
-        ],
-      },
-      {
-        reason: 'pacsUnreachable',
-        arrived: 0,
-        total: 1,
-        detail: 'Error in the network protocol — TCP Initialization Error',
-      },
+      { jobs: [failedWith('TCP Initialization Error')] },
+      one('pacsUnreachable', NO_CONNECTION),
+    ],
+    [
+      'a host name that does not resolve',
+      { jobs: [failedWith('TCP Initialization Error: Name or service not known')] },
+      one('pacsUnreachable', NO_CONNECTION),
+    ],
+    // Not called a refusal.
+    [
+      'a timeout that is not about connecting is unknown',
+      { jobs: [failedWith('Timeout while writing to the storage area', 'Timeout')] },
+      one('unknown'),
+    ],
+    [
+      'an error of the local server is unknown, and its name is not kept',
+      { jobs: [failedWith(undefined, 'Not enough memory')] },
+      one('unknown'),
+    ],
+    [
+      'one job, Failure, without error text',
+      { jobs: [{ progress: 20, state: 'Failure' }] },
+      one('unknown'),
     ],
     [
       'a job that failed at progress 100 did not arrive',
       { jobs: [{ progress: 100, state: 'Failure' }] },
-      { reason: 'unknown', arrived: 0, total: 1, detail: null },
+      one('unknown'),
+    ],
+    ['details that are not text', { jobs: [failedWith({ Status: '0xC000' })] }, one('unknown')],
+    // The status code is kept only in its strict form.
+    [
+      'a status that is not four hexadecimal digits is not a status',
+      { jobs: [failedWith(`C-MOVE has failed with DIMSE status 0x${TEST_AET}`)] },
+      one('unknown'),
+    ],
+    [
+      'a longer run after 0x is not a status',
+      { jobs: [failedWith('C-MOVE has failed with DIMSE status 0xC0001234')] },
+      one('unknown'),
+    ],
+    [
+      'another failure status',
+      { jobs: [failedWith('C-MOVE SCU to AET "X" has failed with DIMSE status 0xA702')] },
+      one('pacsRefused', { detail: 'dimseStatus', status: '0xA702' }),
+    ],
+    // Several jobs.
+    [
+      'a refusal counts before a connection that did not open, with its own detail',
+      { jobs: [unreachableJob('a'), refusedJob('b'), unreachableJob('c')] },
+      REFUSED,
     ],
     [
       'a job failed while the others have not arrived yet',
@@ -195,9 +191,19 @@ describe('classifyPacsRetrieveFailure', () => {
       PARTIAL,
     ],
     [
+      'some series arrived, then the connection dropped',
+      { jobs: [arrivedJob('a'), unreachableJob('b')] },
+      { reason: 'partial', arrived: 1, total: 2, ...NO_CONNECTION } as PacsRetrieveFailure,
+    ],
+    [
+      'some series arrived, then the local server failed',
+      { jobs: [arrivedJob('a'), failedWith(undefined, 'Not enough memory')] },
+      { reason: 'partial', arrived: 1, total: 2, ...NONE },
+    ],
+    [
       'a failed job counts before the time limit',
       { jobs: [arrivedJob('a'), refusedJob('b')], timedOut: true },
-      { reason: 'partial', arrived: 1, total: 2, detail: TECHNICAL_DETAIL },
+      { reason: 'partial', arrived: 1, total: 2, ...STATUS } as PacsRetrieveFailure,
     ],
     [
       'took too long, nothing failed',
@@ -207,21 +213,23 @@ describe('classifyPacsRetrieveFailure', () => {
     [
       'took too long with series arrived',
       { jobs: [arrivedJob(), moving], timedOut: true },
-      { reason: 'timedOut', arrived: 1, total: 2, detail: null },
+      { reason: 'timedOut', arrived: 1, total: 2, ...NONE },
     ],
     ['took too long, jobs never read', { timedOut: true }, { ...TIMED_OUT, total: 0 }],
     ['the request was rejected: no job', {}, UNKNOWN],
     ['no job list', { jobs: null }, UNKNOWN],
     ['an empty job list', { jobs: [] }, UNKNOWN],
-    [
-      'jobs still moving, none failed',
-      { jobs: [moving] },
-      { reason: 'unknown', arrived: 0, total: 1, detail: null },
-    ],
+    ['jobs still moving, none failed', { jobs: [moving] }, one('unknown')],
   ];
 
   test.each(cases)('%s', (_name, input, expected) => {
-    expect(classifyPacsRetrieveFailure(input)).toEqual(expected);
+    const failure = classifyPacsRetrieveFailure(input);
+    expect(failure).toEqual(expected);
+    // Whatever the jobs said, the result holds a reason, counts, a kind of
+    // detail from the closed list and at most a status code.
+    expect(failure.detail === null || typeof failure.detail === 'string').toBe(true);
+    expect(['dimseStatus', 'associationRejected', 'noConnection', null]).toContain(failure.detail);
+    expect(failure.status === null || /^0x[0-9A-F]{4}$/.test(failure.status)).toBe(true);
   });
 
   test('without arguments it is unknown', () => {
@@ -229,37 +237,49 @@ describe('classifyPacsRetrieveFailure', () => {
   });
 });
 
-describe('pacsRetrieveTechnicalDetail', () => {
-  test.each<[string, PacsRetrieveJob, string | null]>([
-    ['what Orthanc answers for a refused C-MOVE', refusedJob(), TECHNICAL_DETAIL],
-    ['what Orthanc answers for a refused connection', unreachableJob(), UNREACHABLE_DETAIL],
+describe('nothing the server wrote is kept, shown or logged', () => {
+  // Error names and details as a PACS or Orthanc could word them: an AE title
+  // of letters, a host name, a person's name; no digit or quote to trip on.
+  const hostile: Array<[string, PacsRetrieveJob & { errorDescription?: string }]> = [
+    ['an AE title in the error name', failedWith(undefined, `No answer from ${TEST_AET}`)],
+    ['a host in the error name', failedWith(undefined, `Cannot reach ${TEST_HOST}`)],
+    ['a person in the error name', failedWith(undefined, `Unknown patient ${TEST_PERSON}`)],
+    ['all of them in a refusal', refusedJob()],
+    ['all of them in a refused connection', unreachableJob()],
     [
-      'the error name alone',
-      { errorDescription: 'Error in the network protocol' },
-      'Error in the network protocol',
+      'a person where the status should be',
+      failedWith(`C-MOVE to ${TEST_AET} has failed with DIMSE status ${TEST_PERSON}`),
     ],
     [
-      'the status alone',
-      { errorDetails: 'C-MOVE SCU to AET "X" has failed with DIMSE status 0xA702' },
-      'C-MOVE DIMSE 0xA702',
+      'a rejected association that names the machine',
+      failedWith(
+        `DicomAssociation - connecting to AET ${TEST_AET} (${TEST_HOST}): DUL Association Rejected for ${TEST_PERSON}`
+      ),
     ],
-    [
-      'an error name that carries an identifier is dropped',
-      { errorDescription: `Unknown resource ${TEST_STUDY_UID}` },
-      null,
-    ],
-    [
-      'an error name that names a machine is dropped',
-      { errorDescription: `No answer from "${TEST_AET}"` },
-      null,
-    ],
-    ['details that are not text', { errorDetails: { StudyInstanceUID: TEST_STUDY_UID } }, null],
-    ['nothing', {}, null],
-    ['empty text', { errorDescription: '  ', errorDetails: '' }, null],
-  ])('%s', (_name, job, expected) => {
-    const detail = pacsRetrieveTechnicalDetail(job);
-    expect(detail).toBe(expected);
-    expectNoIdentifiers(detail ?? '');
+  ];
+
+  test.each(hostile)('%s', (_name, job) => {
+    const failure = classifyPacsRetrieveFailure({ jobs: [job, arrivedJob('x'), job] });
+    expectNoIdentifiers(JSON.stringify(failure));
+    for (const language of ['en-US', 'fr'] as const) {
+      for (const context of ['notStored', 'viewer'] as const) {
+        const text = pacsRetrieveFailureText(failure, pacsRetrieveTranslator(language), {
+          context,
+        });
+        expectNoIdentifiers(Object.values(text).join('\n'));
+      }
+    }
+    const error = new RetrieveJobsError('failed', [job as never]);
+    expectNoIdentifiers(`${error.message} ${JSON.stringify({ ...error })}`);
+  });
+
+  test('a status that reaches the text in another form is not shown', () => {
+    const forged = { ...REFUSED, status: TEST_PERSON } as PacsRetrieveFailure;
+    const text = pacsRetrieveFailureText(forged, pacsRetrieveTranslator('en-US'));
+    expect(text.detail).toBeNull();
+    expectNoIdentifiers(text.title);
+    const unknownKind = { ...REFUSED, detail: TEST_AET } as unknown as PacsRetrieveFailure;
+    expect(pacsRetrieveFailureText(unknownKind, pacsRetrieveTranslator('en-US')).detail).toBeNull();
   });
 });
 
@@ -271,7 +291,6 @@ describe('the failure an error or an outcome carries', () => {
       refusedJob('c'),
     ]);
     expect(pacsRetrieveFailureOfError(error)).toEqual(REFUSED);
-    expectNoIdentifiers(JSON.stringify(error.failure));
     expectNoIdentifiers(JSON.stringify({ ...error, message: error.message }));
   });
 
@@ -299,8 +318,8 @@ describe('the failure an error or an outcome carries', () => {
 
 describe('pacsRetrieveFailureText', () => {
   test.each(MESSAGE_CASES.filter(([, failure]) => failure))(
-    '%s: the whole message, English and French',
-    (_name, failure, english, french) => {
+    '%s: the whole message and the technical line, English and French',
+    (_name, failure, english, french, detailEnglish, detailFrench) => {
       const en = pacsRetrieveFailureText(
         failure as PacsRetrieveFailure,
         pacsRetrieveTranslator('en-US')
@@ -313,25 +332,51 @@ describe('pacsRetrieveFailureText', () => {
       expect(fr.message).toBe(french);
       expect(english.startsWith(en.headline)).toBe(true);
       expect(french.startsWith(fr.headline)).toBe(true);
+      expect(english.endsWith(en.advice)).toBe(true);
+      expect(en.detail).toBe(detailEnglish);
+      expect(fr.detail).toBe(detailFrench);
+      expect(en.title).toBe(detailEnglish ? `${english}\n${detailEnglish}` : english);
+      expect(fr.title).toBe(detailFrench ? `${french}\n${detailFrench}` : french);
       // No DICOM word or code in the sentences; the detail is apart.
       for (const text of [en.message, fr.message]) {
-        expect(text).not.toMatch(/DIMSE|C-MOVE|0x[0-9A-F]/i);
-        expectNoIdentifiers(text);
+        expect(text).not.toMatch(/DIMSE|DICOM|C-MOVE|0x[0-9A-F]/i);
       }
       expectNoIdentifiers(en.title);
       expectNoIdentifiers(fr.title);
     }
   );
 
-  test('the technical detail is a second line, once', () => {
-    const en = pacsRetrieveFailureText(REFUSED, pacsRetrieveTranslator('en-US'));
-    expect(en.detail).toBe(`Technical detail: ${TECHNICAL_DETAIL}`);
-    expect(en.title).toBe(`${en.message}\n${en.detail}`);
-    const fr = pacsRetrieveFailureText(REFUSED, pacsRetrieveTranslator('fr'));
-    expect(fr.detail).toBe(`Détail technique : ${TECHNICAL_DETAIL}`);
-    const none = pacsRetrieveFailureText(TIMED_OUT, pacsRetrieveTranslator('fr'));
-    expect(none.detail).toBeNull();
-    expect(none.title).toBe(none.message);
+  test('the technical lines', () => {
+    const line = (failure: PacsRetrieveFailure, language: 'en-US' | 'fr') =>
+      pacsRetrieveFailureText(failure, pacsRetrieveTranslator(language)).detail;
+    expect(line(REFUSED, 'en-US')).toBe(STATUS_DETAIL_EN);
+    expect(line(REFUSED, 'fr')).toBe(STATUS_DETAIL_FR);
+    expect(line(UNREACHABLE, 'en-US')).toBe(CONNECTION_DETAIL_EN);
+    expect(line(UNREACHABLE, 'fr')).toBe(CONNECTION_DETAIL_FR);
+    const rejected = { ...REFUSED, ...REJECTED } as PacsRetrieveFailure;
+    expect(line(rejected, 'en-US')).toBe(
+      'Technical detail: the PACS rejected the DICOM association.'
+    );
+    expect(line(rejected, 'fr')).toBe("Détail technique : le PACS a rejeté l'association DICOM.");
+    expect(line(TIMED_OUT, 'fr')).toBeNull();
+  });
+
+  test('a partial retrieval does not say that the other series were refused', () => {
+    for (const language of ['en-US', 'fr'] as const) {
+      const dropped = classifyPacsRetrieveFailure({ jobs: [arrivedJob('a'), unreachableJob('b')] });
+      const text = pacsRetrieveFailureText(dropped, pacsRetrieveTranslator(language));
+      expect(text.message).not.toMatch(/refus/i);
+      expect(text.detail).toBe(language === 'fr' ? CONNECTION_DETAIL_FR : CONNECTION_DETAIL_EN);
+      // One arrived, one failed, three still moving: only the count is stated.
+      const moving_ = classifyPacsRetrieveFailure({
+        jobs: [arrivedJob('a'), refusedJob('b'), moving, pending, pending],
+      });
+      expect(pacsRetrieveFailureText(moving_, pacsRetrieveTranslator(language)).headline).toBe(
+        language === 'fr'
+          ? 'Seules 1 des 5 séries ont été récupérées depuis le PACS.'
+          : 'Only 1 of 5 series were retrieved from the PACS.'
+      );
+    }
   });
 
   test.each<[string, PacsRetrieveFailure, string, string]>([
@@ -350,8 +395,8 @@ describe('pacsRetrieveFailureText', () => {
     [
       'partial',
       PARTIAL,
-      'The PACS transferred only 2 of 5 series and refused the others. The exam on screen was not updated. Try again later. If it persists, contact the PACS team.',
-      "Le PACS n'a transféré que 2 des 5 séries et a refusé les autres. L'examen affiché n'a pas été mis à jour. Réessayez plus tard. Si le problème persiste, contactez l'équipe PACS.",
+      'Only 2 of 5 series were retrieved from the PACS. The exam on screen was not updated. Try again later. If it persists, contact the PACS team.',
+      "Seules 2 des 5 séries ont été récupérées depuis le PACS. L'examen affiché n'a pas été mis à jour. Réessayez plus tard. Si le problème persiste, contactez l'équipe PACS.",
     ],
   ])('in the viewer the exam is on screen (%s)', (_name, failure, english, french) => {
     const context = { context: 'viewer' as const };
@@ -363,16 +408,14 @@ describe('pacsRetrieveFailureText', () => {
     );
   });
 
-  test('falls back to English when a translation is missing, with the counts filled in', () => {
+  test('falls back to English when a translation is missing, with the values filled in', () => {
     const t = (_key: string, options?: Record<string, unknown>) => String(options?.defaultValue);
-    for (const [, failure, english] of MESSAGE_CASES) {
+    for (const [, failure, english, , detailEnglish] of MESSAGE_CASES) {
       if (failure) {
         expect(pacsRetrieveFailureText(failure, t).message).toBe(english);
+        expect(pacsRetrieveFailureText(failure, t).detail).toBe(detailEnglish);
       }
     }
-    expect(pacsRetrieveFailureText(REFUSED, t).detail).toBe(
-      `Technical detail: ${TECHNICAL_DETAIL}`
-    );
   });
 
   test('every language has the strings, with the same placeholders', () => {
@@ -386,7 +429,9 @@ describe('pacsRetrieveFailureText', () => {
     const english = keysOf('en-US');
     expect(Object.keys(english).sort()).toEqual([
       'PacsRetrieveAdvice',
-      'PacsRetrieveDetail',
+      'PacsRetrieveDetailAssociation',
+      'PacsRetrieveDetailConnection',
+      'PacsRetrieveDetailStatus',
       'PacsRetrieveNotStored',
       'PacsRetrievePartial',
       'PacsRetrieveRefused',
@@ -396,6 +441,10 @@ describe('pacsRetrieveFailureText', () => {
       'PacsRetrieveUnreachable',
       'PacsRetrieveViewerUnchanged',
     ]);
+    // The only values a sentence takes: the counts and the status code.
+    expect(new Set(Object.values(english).flatMap(names))).toEqual(
+      new Set(['{{arrived}}', '{{total}}', '{{status}}'])
+    );
     for (const language of ['fr', 'de', 'es', 'ar', 'test-LNG']) {
       const strings = keysOf(language);
       expect([language, Object.keys(strings).sort()]).toEqual([

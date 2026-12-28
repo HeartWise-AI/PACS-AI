@@ -84,14 +84,26 @@ describe('why the wait for the jobs failed', () => {
         time += ms;
       },
     }).catch(caught => caught);
-    expect(slow.failure).toEqual({ reason: 'timedOut', arrived: 1, total: 2, detail: null });
+    expect(slow.failure).toEqual({
+      reason: 'timedOut',
+      arrived: 1,
+      total: 2,
+      detail: null,
+      status: null,
+    });
 
     const down = await pollRetrieveJobs({
       jobIds: ['a'],
       loadJobs: jest.fn().mockRejectedValue(new Error('network')),
       wait: noWait,
     }).catch(caught => caught);
-    expect(down.failure).toEqual({ reason: 'unknown', arrived: 0, total: 0, detail: null });
+    expect(down.failure).toEqual({
+      reason: 'unknown',
+      arrived: 0,
+      total: 0,
+      detail: null,
+      status: null,
+    });
   });
 });
 

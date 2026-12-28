@@ -46,6 +46,7 @@ const mockPacs = {
 jest.mock('../studyBrowser/pacsStudies', () => ({
   retrievePacsStudy: (uid: string) => mockPacs.retrievePacsStudy(uid),
   usePacsRetrievals: () => mockPacs.retrievals,
+  getPacsRetrievalState: (uid: string) => mockPacs.retrievals.get(uid),
 }));
 jest.mock('../viewerResults/ViewerModelResultsProvider', () => ({
   useViewerModelResults: jest.fn(),
@@ -858,6 +859,56 @@ describe('AIModelButton runs', () => {
           expect(mockPacs.retrievePacsStudy).toHaveBeenCalledWith('tte');
         } finally {
           mockPacs.retrievals = before;
+        }
+      }
+    );
+
+    test.each(MESSAGE_CASES)(
+      'a run or Series… on an exam whose retrieval fails says why, not a generic failure: %s',
+      async (_name, failure) => {
+        mockStudyContext.selectedModalities = {
+          ...twoExams,
+          US: {
+            modality: 'US',
+            studies: [
+              { studyInstanceUID: 'tte', date: '2026-10-09', description: 'TTE', onPacs: true },
+            ],
+          },
+        };
+        const before = mockPacs.retrievals;
+        // The state is read after the retrieval ended, not from the render before it.
+        mockPacs.retrievePacsStudy.mockImplementation(async () => {
+          mockPacs.retrievals = new Map([
+            ['tte', { phase: 'failed', ...(failure ? { failure } : {}) }],
+          ]) as typeof before;
+          return false;
+        });
+        try {
+          const provider = viewerResults({ startManagedRun: jest.fn(async () => 'queued') });
+          mountWith(provider, [model, echoModel], servicesWithActive('cath'));
+          act(() => {
+            fireEvent.click(all('[data-testid="ai-menu-exam-chip"]')[1]);
+          });
+          const expected = pacsRetrieveFailureText(failure ?? UNKNOWN, key => key).message;
+          act(() => {
+            fireEvent.click(checkbox('PanEcho'));
+          });
+          await act(async () => {
+            fireEvent.click(all('[data-testid="ai-menu-run-selected"]')[0]);
+          });
+          expect(showAlert.mock.calls).toEqual([[expected, 'error']]);
+          expect(provider.startManagedRun).not.toHaveBeenCalled();
+
+          showAlert.mockClear();
+          await act(async () => {
+            chooseSeries();
+          });
+          expect(showAlert.mock.calls).toEqual([[expected, 'error']]);
+          expect(JSON.stringify(showAlert.mock.calls)).not.toContain('AIMenuPacsFailed');
+          expectNoIdentifiers(JSON.stringify(showAlert.mock.calls));
+        } finally {
+          mockPacs.retrievals = before;
+          mockPacs.retrievePacsStudy.mockImplementation(async () => true);
         }
       }
     );

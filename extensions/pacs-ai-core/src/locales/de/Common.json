@@ -31,12 +31,14 @@
   "Yes": "Ja",
   "PacsRetrieveRefused": "Das PACS hat die Übertragung abgelehnt.",
   "PacsRetrieveUnreachable": "Das PACS antwortet nicht.",
-  "PacsRetrievePartial": "Das PACS hat nur {{arrived}} von {{total}} Serien übertragen und die übrigen abgelehnt.",
+  "PacsRetrievePartial": "Nur {{arrived}} von {{total}} Serien wurden vom PACS abgerufen.",
   "PacsRetrieveTimedOut": "Die Übertragung vom PACS dauert zu lange.",
   "PacsRetrieveUnknown": "Die Untersuchung konnte nicht vom PACS abgerufen werden.",
   "PacsRetrieveNotStored": "Die Bilder dieser Untersuchung liegen nicht auf dem lokalen Server; bereits berechnete KI-Ergebnisse bleiben einsehbar.",
   "PacsRetrieveResultsKept": "Bereits berechnete KI-Ergebnisse bleiben einsehbar.",
   "PacsRetrieveViewerUnchanged": "Die angezeigte Untersuchung wurde nicht aktualisiert.",
   "PacsRetrieveAdvice": "Versuchen Sie es später erneut. Wenn das Problem weiter besteht, wenden Sie sich an das PACS-Team.",
-  "PacsRetrieveDetail": "Technisches Detail: {{detail}}"
+  "PacsRetrieveDetailStatus": "Technisches Detail: Das PACS hat mit dem DICOM-Status {{status}} geantwortet.",
+  "PacsRetrieveDetailAssociation": "Technisches Detail: Das PACS hat die DICOM-Verbindung (Association) abgelehnt.",
+  "PacsRetrieveDetailConnection": "Technisches Detail: keine Netzwerkverbindung zum PACS."
 }

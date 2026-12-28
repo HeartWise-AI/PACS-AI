@@ -265,7 +265,7 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
     ).toEqual({
       status: 'failed',
       reason: 'retrieveFailed',
-      failure: { reason: 'unknown', arrived: 0, total: 1, detail: null },
+      failure: { reason: 'unknown', arrived: 0, total: 1, detail: null, status: null },
     });
 
     let t = 0;
@@ -392,7 +392,7 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
       ).toEqual({
         status: 'failed',
         reason: 'retrieveFailed',
-        failure: { reason: 'unknown', arrived: 0, total: 1, detail: null },
+        failure: { reason: 'unknown', arrived: 0, total: 1, detail: null, status: null },
       });
       expect(failed.isStored).toHaveBeenCalledTimes(1);
     }
@@ -571,7 +571,7 @@ describe('an exam nobody recorded or selected a source for', () => {
     expect(failed.outcome).toEqual({
       status: 'failed',
       reason: 'retrieveFailed',
-      failure: { reason: 'unknown', arrived: 0, total: 1, detail: null },
+      failure: { reason: 'unknown', arrived: 0, total: 1, detail: null, status: null },
     });
     expect(failed.asked).toEqual(['B']);
   });

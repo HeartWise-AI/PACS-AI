@@ -7,7 +7,11 @@ import {
   mainModality,
   type AIModelMenuSection,
 } from './aiModelMenuSections';
-import { retrievePacsStudy, usePacsRetrievals } from '../studyBrowser/pacsStudies';
+import {
+  getPacsRetrievalState,
+  retrievePacsStudy,
+  usePacsRetrievals,
+} from '../studyBrowser/pacsStudies';
 import {
   pacsRetrieveFailureOf,
   pacsRetrieveFailureText,
@@ -669,6 +673,13 @@ const AIModelButton = ({
       : '';
   usePowerFollowing(changingPower);
 
+  // Why the retrieval just awaited failed: the same sentences as the exam card.
+  const pacsFailureMessage = (studyUID: string) =>
+    pacsRetrieveFailureText(
+      pacsRetrieveFailureOf(getPacsRetrievalState(studyUID)?.failure),
+      t as PacsRetrieveTranslate
+    ).message;
+
   // The series pop-up lists the exam's loaded series: an exam only on the PACS
   // is retrieved first (its series then load like the others).
   const chooseSeries = async (
@@ -678,7 +689,7 @@ const AIModelButton = ({
     if (selectedInfo?.section.onPacs && studyUID) {
       const stored = await retrievePacsStudy(studyUID);
       if (!stored) {
-        showAlert(t('AIMenuPacsFailed'), 'error');
+        showAlert(pacsFailureMessage(studyUID), 'error');
         return;
       }
     }
@@ -788,7 +799,7 @@ const AIModelButton = ({
       if (selectedInfo.section.onPacs && studyUID) {
         const stored = await retrievePacsStudy(studyUID);
         if (!stored) {
-          showAlert(t('AIMenuPacsFailed'), 'error');
+          showAlert(pacsFailureMessage(studyUID), 'error');
           return;
         }
       }

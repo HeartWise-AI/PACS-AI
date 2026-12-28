@@ -8,5 +8,7 @@
   "PacsRetrieveResultsKept": "Test PacsRetrieveResultsKept",
   "PacsRetrieveViewerUnchanged": "Test PacsRetrieveViewerUnchanged",
   "PacsRetrieveAdvice": "Test PacsRetrieveAdvice",
-  "PacsRetrieveDetail": "Test PacsRetrieveDetail {{detail}}"
+  "PacsRetrieveDetailStatus": "Test PacsRetrieveDetailStatus {{status}}",
+  "PacsRetrieveDetailAssociation": "Test PacsRetrieveDetailAssociation",
+  "PacsRetrieveDetailConnection": "Test PacsRetrieveDetailConnection"
 }

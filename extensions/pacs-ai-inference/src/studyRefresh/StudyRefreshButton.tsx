@@ -122,6 +122,15 @@ export function StudyRefreshButton({ state, growing = false, onRefresh }: StudyR
   const status = statusLabel(state, t as Translate);
   const failed = state.phase === 'error';
   const retrieveFailure = retrieveFailureText(state, t as Translate);
+  // The whole message. When the reload still brought new series or images,
+  // the line shown says so: the title then must not say "not updated".
+  let failureTitle: string | null = null;
+  if (retrieveFailure && status) {
+    const reloaded = !!state.result && state.result.newSeries + state.result.newImages > 0;
+    failureTitle = reloaded
+      ? [`${status}. ${retrieveFailure.advice}`, retrieveFailure.detail].filter(Boolean).join('\n')
+      : retrieveFailure.title;
+  }
 
   return (
     <span
@@ -165,7 +174,7 @@ export function StudyRefreshButton({ state, growing = false, onRefresh }: StudyR
         <span
           role={failed ? 'alert' : 'status'}
           className={`min-w-0 truncate text-xs ${failed ? 'text-[#ffb0b0]' : 'text-[#c5cbc5]'}`}
-          title={retrieveFailure ? retrieveFailure.title : status}
+          title={failureTitle ?? status}
           data-testid="study-refresh-status"
         >
           {status}

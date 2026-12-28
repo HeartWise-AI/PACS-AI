@@ -250,14 +250,10 @@ export function retrievePacsStudy(
       storedCallbacks.forEach(callback => callback(uid));
       return true;
     } catch (error: unknown) {
-      console.warn('PACS retrieval failed', error);
-      setState(uid, {
-        phase: 'failed',
-        completed: 0,
-        total: 0,
-        progress: 0,
-        failure: pacsRetrieveFailureOfError(error),
-      });
+      const failure = pacsRetrieveFailureOfError(error);
+      // The reason only: what the server answered can name a machine or a patient.
+      console.warn(`PACS retrieval failed (${failure.reason})`);
+      setState(uid, { phase: 'failed', completed: 0, total: 0, progress: 0, failure });
       return false;
     } finally {
       inflight.delete(uid);
@@ -270,6 +266,11 @@ export function retrievePacsStudy(
 function subscribe(listener: Listener) {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+/** The retrieval state of a study as it is now (for a handler that just awaited it). */
+export function getPacsRetrievalState(studyInstanceUID: string): PacsRetrievalState | undefined {
+  return states.get((studyInstanceUID || '').trim());
 }
 
 /** The retrieval state of every study (re-renders on change). */
