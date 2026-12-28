@@ -132,7 +132,7 @@ export const diagnosticOnlyPayload = {
 
 /** `twoPhasePayload` with other plans (null: the entry of that phase is left out). */
 export function phasePayload(plans: {
-  diagnostic?: Record<string, unknown>;
+  diagnostic?: Record<string, unknown> | null;
   postPci?: Record<string, unknown> | null;
 }) {
   const [postPci, diagnostic] = twoPhasePayload.results;
@@ -147,7 +147,7 @@ export function phasePayload(plans: {
   return {
     results: [
       ...(plans.postPci === null ? [] : [withPlan(postPci, plans.postPci)]),
-      withPlan(diagnostic, plans.diagnostic),
+      ...(plans.diagnostic === null ? [] : [withPlan(diagnostic, plans.diagnostic)]),
     ],
   };
 }

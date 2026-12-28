@@ -339,7 +339,8 @@ export function ViewerModelResultDrawer({
   // Procedure phases: tabs when the model has several, and the phase in the title.
   const phase = resultPhase(result);
   const phaseName = usePhaseLabel();
-  const hasPhaseTabs = phases.length > 1;
+  // One tab alone: the phase of an exam without a diagnostic report.
+  const hasPhaseTabs = phases.length > 1 || (phases.length === 1 && phase !== DIAGNOSTIC_PHASE);
   // Set when a tab opens another phase: the focus then stays on the tabs.
   const phaseSwitchRef = useRef(false);
   const selectPhase = (tab: ResultPhaseTab) => {

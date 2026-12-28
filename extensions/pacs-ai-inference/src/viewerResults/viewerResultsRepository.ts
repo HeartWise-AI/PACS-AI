@@ -3,7 +3,7 @@ import type { ChatLanguage } from '@pacs-ai/extension-core/src/service/appLangua
 import type { ModelExecutionResult } from '@pacs-ai/extension-core/src/studyProcessing/types';
 import { procedurePhasesEnabled } from '@pacs-ai/extension-core/src/procedurePhases/flag';
 import { isEchoAlignModelName } from '../studyProcessing/modelResults/echoAlignContract';
-import { groupPhaseResults, mapPhasePlan } from './procedurePhases';
+import { groupPhaseResults, mapPhasePlan, phaseOnlyResults } from './procedurePhases';
 import { isSameModality } from './viewerResultsModel';
 import type {
   SelectedView,
@@ -53,8 +53,18 @@ export interface ModelRunHistory {
   isComplete: boolean;
 }
 
+// The results of an exam, and beside them the results of another procedure phase whose model has
+// no diagnostic result: shown as such by the menu and the drawer, read by nothing else.
+export interface LatestResultsByPhase {
+  results: ViewerModelResult[];
+  phaseOnly: ViewerModelResult[];
+}
+
 export interface ViewerResultsRepository {
   loadLatestResults(studyInstanceUID: string): Promise<ViewerModelResult[]>;
+  // The same request and results, with the phase-only results beside them. Optional so that
+  // older test doubles keep working.
+  loadLatestResultsByPhase?(studyInstanceUID: string): Promise<LatestResultsByPhase>;
   // The report in `language`. A model that has no language option draws its usual report.
   loadReport(result: ViewerModelResult, language: ChatLanguage): Promise<ViewerModelReport>;
   // Stored result JSON of a study-service job that has no api-pacs run
@@ -328,43 +338,51 @@ function mapViewerModelRun(value: unknown): ViewerModelRun {
 export function createViewerResultsRepository(
   client: ViewerResultsHTTPClient = Api() as ViewerResultsHTTPClient
 ): ViewerResultsRepository {
-  return {
-    async loadLatestResults(studyInstanceUID: string): Promise<ViewerModelResult[]> {
-      const encodedStudyInstanceUID = encodedIdentifier(studyInstanceUID, 'Study Instance UID');
-      // The result of every procedure phase is asked for only with the switch on. An api-pacs
-      // of before the phases ignores the parameter and answers as it always did.
-      const phases = procedurePhasesEnabled();
-      let body: unknown;
-      try {
-        const response = await client.get<unknown>(
-          `/v1/inference/worklist/studies/${encodedStudyInstanceUID}/latest-results${
-            phases ? '?phases=all' : ''
-          }`,
-          pollOptions
-        );
-        body = unwrap(response.data);
-      } catch (error: unknown) {
-        throw requestError(error, 'Unable to load previous model results.');
-      }
+  async function loadLatestResultsByPhase(studyInstanceUID: string): Promise<LatestResultsByPhase> {
+    const encodedStudyInstanceUID = encodedIdentifier(studyInstanceUID, 'Study Instance UID');
+    // The result of every procedure phase is asked for only with the switch on. An api-pacs
+    // of before the phases ignores the parameter and answers as it always did.
+    const phases = procedurePhasesEnabled();
+    let body: unknown;
+    try {
+      const response = await client.get<unknown>(
+        `/v1/inference/worklist/studies/${encodedStudyInstanceUID}/latest-results${
+          phases ? '?phases=all' : ''
+        }`,
+        pollOptions
+      );
+      body = unwrap(response.data);
+    } catch (error: unknown) {
+      throw requestError(error, 'Unable to load previous model results.');
+    }
 
-      // Never an empty list for an answer that cannot be read: the study would be said to have no
-      // measured values.
-      const invalid = () =>
-        new ViewerResultsRequestError('The latest results response is invalid.', null);
-      if (!isRecord(body) || !Array.isArray(body.results)) {
+    // Never an empty list for an answer that cannot be read: the study would be said to have no
+    // measured values.
+    const invalid = () =>
+      new ViewerResultsRequestError('The latest results response is invalid.', null);
+    if (!isRecord(body) || !Array.isArray(body.results)) {
+      throw invalid();
+    }
+    const results = body.results.map(value => {
+      const result = mapViewerModelResult(value, studyInstanceUID.trim(), false, phases);
+      if (!result) {
         throw invalid();
       }
-      const results = body.results.map(value => {
-        const result = mapViewerModelResult(value, studyInstanceUID.trim(), false, phases);
-        if (!result) {
-          throw invalid();
-        }
-        return result;
-      });
-      // The diagnostic results only: the result of another phase stays on the diagnostic
-      // result of its model, so no reader takes it for the reading of the exam.
-      return phases ? groupPhaseResults(results) : results;
+      return result;
+    });
+    // The diagnostic results only: the result of another phase stays on the diagnostic
+    // result of its model, so no reader takes it for the reading of the exam.
+    return phases
+      ? { results: groupPhaseResults(results), phaseOnly: phaseOnlyResults(results) }
+      : { results, phaseOnly: [] };
+  }
+
+  return {
+    async loadLatestResults(studyInstanceUID: string): Promise<ViewerModelResult[]> {
+      return (await loadLatestResultsByPhase(studyInstanceUID)).results;
     },
+
+    loadLatestResultsByPhase,
 
     async loadReport(
       result: ViewerModelResult,

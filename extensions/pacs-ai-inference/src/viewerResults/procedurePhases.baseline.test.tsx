@@ -494,4 +494,100 @@ describe('procedure phases switch off: the viewer of before', () => {
       expect(cite('job-post').open).toBeNull();
     });
   });
+
+  describe('a post-PCI result of an exam without a diagnostic one, the switch on', () => {
+    beforeEach(() => setPhasesSwitch(true));
+
+    // The diagnostic phase was skipped: no video before the PCI.
+    const skipped = (reason: string | null) => ({
+      ...postPciPlan,
+      otherPhases: reason === null ? [] : [{ phase: 'diagnostic', planned: false, reason }],
+    });
+    const only = (reason: string | null) =>
+      phaseHttp(phasePayload({ diagnostic: null, postPci: skipped(reason) }));
+    const openPhaseOnly = async () => {
+      const [postPci] = context!.getPhaseOnlyResults!(phaseModel, PHASE_STUDY);
+      await act(async () => {
+        context!.openResult(postPci);
+      });
+      await flush();
+      return postPci;
+    };
+
+    test('the model has no result for any reader, never the post-PCI one', async () => {
+      await mount(only('no_video'));
+
+      expect(context!.getLatestResult(phaseModel, PHASE_STUDY)).toBeNull();
+      expect(context!.getResultRuns(phaseModel, PHASE_STUDY)).toEqual([]);
+      const row = describeModelRow(phaseModel, PHASE_STUDY, {
+        viewerResults: context,
+        waking: [],
+        serverRuns: new Map(),
+      });
+      expect(row.latest).toBeNull();
+      expect(row.newer).toBeNull();
+      // A model to run, as if it had no result.
+      expect(row.section).toBe('run');
+      expect(
+        context!.getPhaseOnlyResults!(phaseModel, PHASE_STUDY).map(item => item.studyServiceJobId)
+      ).toEqual(['job-post']);
+      expect(
+        context!.getPhaseOnlyResults!({
+          ...phaseModel,
+          containerId: 'x',
+          modelId: 'x',
+          modelName: 'x',
+        })
+      ).toEqual([]);
+    });
+
+    test.each([
+      ['en-US', 'no_video', 'Post-PCI', 'No diagnostic report: no video to read.'],
+      ['fr', 'no_video', 'Post-ICP', 'Pas de rapport diagnostic : aucune vidéo à lire.'],
+      ['en-US', null, 'Post-PCI', 'No diagnostic report for this exam.'],
+      ['fr', 'a_code_of_later', 'Post-ICP', 'Pas de rapport diagnostic pour cet examen.'],
+    ])(
+      'the drawer has the post-PCI tab alone and says there is no diagnostic report (%s, %s)',
+      async (language, reason, label, line) => {
+        mockLanguage.current = language;
+        const http = only(reason);
+        await mount(http);
+        await openPhaseOnly();
+
+        expect(tabs().map(tab => tab.textContent)).toEqual([label]);
+        expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
+        expect(drawer().querySelector('#viewer-model-result-title')?.textContent).toBe(
+          `DeepCORO-JEPA · ${label}v2.2.14`
+        );
+        expect(texts('viewer-model-result-phase-missing')).toEqual([line]);
+        expect(all('viewer-model-result-phase-warning')).toHaveLength(1);
+        expect(all('viewer-model-result-phase-side')).toHaveLength(2);
+        expect(reportRoute()).toContain(`/worklist/studies/${PHASE_STUDY}/jobs/job-post/report`);
+        expect(urlsOf(http).some(url => url.includes('/processing/runs/'))).toBe(false);
+        if (reason) {
+          expect(drawer().textContent).not.toContain(reason);
+        }
+      }
+    );
+
+    test('a chat reference and the upstream picker do not find it', async () => {
+      await mount(only('no_video'));
+      const results = [
+        context!.getLatestResult(phaseModel, PHASE_STUDY),
+        ...context!.getResultRuns(phaseModel, PHASE_STUDY),
+      ].filter((item): item is NonNullable<typeof item> => item !== null);
+
+      expect(
+        resolveCitationResultActions(
+          {
+            studyInstanceUID: PHASE_STUDY,
+            modelName: 'DeepCORO-JEPA',
+            modelVersion: '2.2.14',
+            studyServiceJobId: 'job-post',
+          },
+          { canViewResults: true, results, openResult: jest.fn() }
+        ).open
+      ).toBeNull();
+    });
+  });
 });

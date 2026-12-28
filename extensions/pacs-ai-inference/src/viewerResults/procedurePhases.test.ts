@@ -9,6 +9,7 @@ import {
   menuPhaseLines,
   missingPhase,
   phaseLabel,
+  phaseOnlyResults,
   planWarningText,
   resultPhase,
 } from './procedurePhases';
@@ -24,6 +25,7 @@ import {
   LATEST_RESULTS_URL,
   phaseHttp,
   phaseModel,
+  phasePayload,
   PHASE_STUDY,
   postPciPlan,
   setPhasesSwitch,
@@ -138,6 +140,41 @@ describe('latest results and the procedure phases switch', () => {
     const mapped = [mapViewerModelResult(postPci, PHASE_STUDY, false, true)!];
 
     expect(groupPhaseResults(mapped)).toEqual([]);
+    expect(phaseOnlyResults(mapped).map(item => item.studyServiceJobId)).toEqual(['job-post']);
+  });
+
+  test('an exam with a post-PCI result only: no result for the readers, the post-PCI one beside', async () => {
+    setPhasesSwitch(true);
+    const http = phaseHttp(phasePayload({ diagnostic: null }));
+    const repository = createViewerResultsRepository(http);
+
+    expect(await repository.loadLatestResults(PHASE_STUDY)).toEqual([]);
+    const byPhase = await repository.loadLatestResultsByPhase!(PHASE_STUDY);
+    expect(byPhase.results).toEqual([]);
+    expect(byPhase.phaseOnly.map(item => item.studyServiceJobId)).toEqual(['job-post']);
+    // The picker of VENTRIC-AI reads the results: it offers nothing.
+    expect(
+      upstreamRunsByRole(
+        {
+          modality: 'XA',
+          roles: [{ role: 'jepa', modelIds: ['DeepCORO_JEPA'], label: 'JEPA', fields: [] }],
+        } as unknown as UpstreamInputsDeclaration,
+        byPhase.results
+      )
+    ).toEqual({ jepa: [] });
+  });
+
+  test('a model with both phases has no phase-only result; the switch off has none', async () => {
+    setPhasesSwitch(true);
+    expect(
+      (await createViewerResultsRepository(phaseHttp()).loadLatestResultsByPhase!(PHASE_STUDY))
+        .phaseOnly
+    ).toEqual([]);
+    setPhasesSwitch(false);
+    const http = phaseHttp();
+    http.get.mockResolvedValue({ data: phasePayload({ diagnostic: null }) });
+    const off = await createViewerResultsRepository(http).loadLatestResultsByPhase!(PHASE_STUDY);
+    expect(off.phaseOnly).toEqual([]);
   });
 
   test('the labels of a post-PCI run are changed where it is kept', async () => {
@@ -228,6 +265,17 @@ describe('phase plan', () => {
       missingPhase(mapPhasePlan({ planned: true, otherPhases: [] }), ['diagnostic'])
     ).toBeNull();
     expect(missingPhase(null, ['diagnostic'])).toBeNull();
+    // No diagnostic report among those shown: said, with the reason when the plan has it.
+    const noDiagnostic = mapPhasePlan({
+      phase: 'post_pci',
+      planned: true,
+      otherPhases: [{ phase: 'diagnostic', planned: false, reason: 'no_video' }],
+    });
+    expect(missingPhase(noDiagnostic, ['post_pci'])).toEqual({
+      phase: 'diagnostic',
+      reason: 'no_video',
+    });
+    expect(missingPhase(null, ['post_pci'])).toEqual({ phase: 'diagnostic', reason: null });
   });
 });
 

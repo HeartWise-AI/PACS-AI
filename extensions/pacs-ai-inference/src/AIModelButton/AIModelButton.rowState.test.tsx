@@ -361,7 +361,7 @@ describe('AI menu rows', () => {
     expect(row('Scores').querySelectorAll('[data-testid="ai-model-phase-line"]')).toHaveLength(0);
     expect(row('Scores').querySelectorAll('[data-testid="ai-model-phase-tag"]')).toHaveLength(0);
     // Two models have a result: the phases of one are not counted.
-    const counts = mockT.mock.calls
+    const counts = (mockT.mock.calls as unknown[][])
       .filter(([key]) => key === 'AIMenuResultsCount')
       .map(([, options]) => (options as unknown as { count: number }).count);
     expect(new Set(counts)).toEqual(new Set([2]));
@@ -383,6 +383,52 @@ describe('AI menu rows', () => {
     await toggleMenu();
     await click(row('Reads').querySelector('[data-testid="ai-model-phase-line"] button')!);
     expect(opened()).toBe('job-diagnostic');
+  });
+
+  test('a post-PCI result without a diagnostic one has its own line; the model stays to run', async () => {
+    const postPci = viewerResult({
+      modelName: 'Reads',
+      containerId: 'container-Reads',
+      artifactModelId: null,
+      runId: null,
+      executionId: null,
+      studyServiceJobId: 'job-post-pci',
+      runPhase: 'post_pci',
+    });
+    const byPhase = jest.fn().mockResolvedValue({ results: [], phaseOnly: [postPci] });
+    (results as Record<string, unknown>).loadLatestResultsByPhase = byPhase;
+    try {
+      await mount([menuModel('Reads')]);
+      await toggleMenu();
+
+      // No result of the model: it is offered to run, and no result is counted.
+      expect(row('Reads').dataset.testid).toBe('ai-menu-runnable');
+      expect(all('[data-testid="ai-model-previous-result"]')).toHaveLength(0);
+      const counts = (mockT.mock.calls as unknown[][])
+        .filter(([key]) => key === 'AIMenuResultsCount')
+        .map(([, options]) => (options as unknown as { count: number }).count);
+      expect(new Set(counts)).toEqual(new Set([0]));
+
+      const [line] = all('[data-testid="ai-model-phase-only-result"]');
+      expect(line.dataset.model).toBe('Reads');
+      expect(
+        line.querySelector('[data-testid="ai-model-phase-line"]')?.getAttribute('data-phase')
+      ).toBe('post_pci');
+      expect(line.querySelector('[data-testid="ai-model-phase-tag"]')?.textContent).toBe(
+        'Post-ICP'
+      );
+      expect(line.querySelectorAll('[data-testid="ai-model-phase-less-reliable"]')).toHaveLength(1);
+
+      await click(line.querySelector('button')!);
+      const drawer = mockDrawer.mock.calls.at(-1)?.[0];
+      expect(drawer.result.studyServiceJobId).toBe('job-post-pci');
+      expect(drawer.phases.map((tab: { phase: string }) => tab.phase)).toEqual(['post_pci']);
+      expect(
+        drawer.runs.map((run: { studyServiceJobId: string }) => run.studyServiceJobId)
+      ).toEqual(['job-post-pci']);
+    } finally {
+      delete (results as Record<string, unknown>).loadLatestResultsByPhase;
+    }
   });
 
   test('a run that starts after the viewer opened is found when the menu opens', async () => {

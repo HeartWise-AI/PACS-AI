@@ -99,17 +99,40 @@ function phaseOrder(phase: string): string {
   return phase === POST_PCI_PHASE ? '' : phase;
 }
 
+const ofPhase = (result: ViewerModelResult, phase: string): ViewerModelResult =>
+  result.runs ? { ...result, runs: result.runs.filter(run => resultPhase(run) === phase) } : result;
+
+/**
+ * The results of another phase whose model has no diagnostic result for the exam (the diagnostic
+ * phase was skipped), the newest of each model and phase. They are no reader's result of the
+ * model: the menu and the drawer show them as what they are, and nothing else reads them.
+ */
+export function phaseOnlyResults(results: ViewerModelResult[]): ViewerModelResult[] {
+  const diagnostic = results.filter(isDiagnosticResult);
+  const kept: ViewerModelResult[] = [];
+  results
+    .filter(result => !isDiagnosticResult(result))
+    .filter(result => !diagnostic.some(item => sameModel(item, result)))
+    .forEach(result => {
+      const phase = resultPhase(result);
+      const index = kept.findIndex(item => sameModel(item, result) && resultPhase(item) === phase);
+      if (index < 0) {
+        kept.push(ofPhase(result, phase));
+      } else if (completedTime(result) > completedTime(kept[index])) {
+        kept[index] = ofPhase(result, phase);
+      }
+    });
+  return kept;
+}
+
 /**
  * The results of an exam as every reader takes them: the diagnostic results only, in the order
  * received. The result of another phase is kept on the diagnostic result of its model
  * (`phaseResults`), and its runs with it. A result of another phase whose model has no
- * diagnostic result is left out: nothing may take it for the reading of the exam.
+ * diagnostic result is left out (see phaseOnlyResults): nothing may take it for the reading of
+ * the exam.
  */
 export function groupPhaseResults(results: ViewerModelResult[]): ViewerModelResult[] {
-  const ofPhase = (result: ViewerModelResult, phase: string): ViewerModelResult =>
-    result.runs
-      ? { ...result, runs: result.runs.filter(run => resultPhase(run) === phase) }
-      : result;
   const others = results.filter(result => !isDiagnosticResult(result));
   if (!others.length) {
     return results.map(result => ofPhase(result, DIAGNOSTIC_PHASE));
@@ -183,7 +206,8 @@ export function resultPhaseTabs(
   diagnostic: ViewerModelResult | null
 ): ResultPhaseTab[] {
   if (!diagnostic?.phaseResults?.length) {
-    return [];
+    // A phase without a diagnostic result: its own tab, alone.
+    return isDiagnosticResult(opened) ? [] : [{ phase: resultPhase(opened), result: opened }];
   }
   const openedPhase = resultPhase(opened);
   return [diagnostic, ...diagnostic.phaseResults].map(result => {
@@ -235,8 +259,12 @@ export function missingPhase(
   plan: PhasePlan | null | undefined,
   shownPhases: readonly string[]
 ): { phase: string; reason: string | null } | null {
+  // No diagnostic report at all: said even when the plan does not tell why.
+  const noDiagnostic = shownPhases.includes(DIAGNOSTIC_PHASE)
+    ? null
+    : { phase: DIAGNOSTIC_PHASE, reason: null };
   if (!plan) {
-    return null;
+    return noDiagnostic;
   }
   const skipped = plan.otherPhases.find(
     other => other.planned === false && !shownPhases.includes(other.phase)
@@ -248,7 +276,7 @@ export function missingPhase(
   if (plan.planned === false && plan.reason && !shownPhases.includes(POST_PCI_PHASE)) {
     return { phase: POST_PCI_PHASE, reason: plan.reason };
   }
-  return null;
+  return noDiagnostic;
 }
 
 /**
