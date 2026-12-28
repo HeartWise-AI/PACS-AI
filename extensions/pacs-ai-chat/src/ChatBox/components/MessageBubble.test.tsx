@@ -3,7 +3,11 @@ import { render } from '@testing-library/react';
 import { MessageBubble } from './MessageBubble';
 import type { Message } from '../types';
 
-const renderAssistantMessage = (text: string, citations = undefined as Message['citations']) => {
+const renderAssistantMessage = (
+  text: string,
+  citations = undefined as Message['citations'],
+  openQuestionId?: string
+) => {
   const message: Message = {
     id: 'assistant-message',
     sender: 'assistant',
@@ -12,7 +16,12 @@ const renderAssistantMessage = (text: string, citations = undefined as Message['
     ...(citations ? { citations } : {}),
   };
 
-  return render(<MessageBubble message={message} />);
+  return render(
+    <MessageBubble
+      message={message}
+      openQuestionId={openQuestionId}
+    />
+  );
 };
 
 describe('MessageBubble Markdown rendering', () => {
@@ -421,8 +430,15 @@ describe('MessageBubble clinical cards', () => {
   ])('shows a %s card without the flag of the model', (type, fields) => {
     const card = ascii({ type, ...fields });
     expect(card).toContain('\\u00e9');
-    const { container } = renderAssistantMessage(`Texte.\n\n\`\`\`cardio-card\n${card}\n\`\`\``);
-    expect(container.textContent).toContain('Cx légère ~20 %');
+    const { container } = renderAssistantMessage(
+      `Texte.\n\n\`\`\`cardio-card\n${card}\n\`\`\``,
+      undefined,
+      'q'
+    );
+    // In each of its places.
+    expect(container.textContent?.split('Cx légère ~20 %').length).toBe(
+      type === 'dictation' ? 2 : 3
+    );
     expect(container.textContent).not.toContain('par le modèle');
   });
 

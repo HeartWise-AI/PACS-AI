@@ -28,7 +28,9 @@ function sentenceWords(sentence: ReportSentence, language: ReportLanguage): stri
   if (kinds.some(kind => kind === 'question' || kind === 'text')) {
     return inLanguage(text, language);
   }
-  return label ? modelWords(text, language) : withoutRuleFlag(inLanguage(text, language));
+  return inLanguage(label, language)
+    ? modelWords(text, language)
+    : withoutRuleFlag(inLanguage(text, language));
 }
 
 export const labelSeparator = (language: ReportLanguage): string =>

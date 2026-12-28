@@ -17,11 +17,11 @@ describe('text stored with the flag of the model', () => {
     [`distale légère ~20 % (${FR})`, 'distale légère ~20 %'],
     ['tronc commun léger ~20 % (signalé par le modèle, à vérifier)', 'tronc commun léger ~20 %'],
     ['OM1, OM2 légères ~20 % (signalées par le modèle, à vérifier).', 'OM1, OM2 légères ~20 %.'],
-    ['ramus, D1 (signalés par le modèle, à vérifier)', 'ramus, D1 (signalés)'],
+    ['ramus, D1 (signalés par le modèle, à vérifier)', 'ramus, D1 : sténoses signalées'],
     // The bracket holds other things.
     [`mid RCA mild ~40% (calcified; ${EN}), then dist`, 'mid RCA mild ~40% (calcified), then dist'],
     [`légère ~10 % (calcifiée ; ${FR}) ; OM2`, 'légère ~10 % (calcifiée) ; OM2'],
-    [`x (calcified, thrombus; ${EN})`, 'x (calcified, thrombus)'],
+    [`x (calcified, thrombus; ${EN})`, 'x: flagged (calcified, thrombus)'],
     [`SYNTAX ≥ 23 (${EN}; model's estimate 22.9)`, "SYNTAX ≥ 23 (model's estimate 22.9)"],
     [
       'SYNTAX ≥ 23 (signalé par le modèle, à vérifier ; estimation du modèle 22,9)',
@@ -54,10 +54,10 @@ describe('text stored with the flag of the model', () => {
       'Lésions signalées par le modèle, à vérifier, non comptées : IVA, Cx.',
       'Lésions non comptées : IVA, Cx.',
     ],
-    // Without a percentage the flag is all that is said of the segment: one word of it stays.
-    [`Left main: left main ${EN}`, 'Left main: left main flagged'],
-    ['Cx : ramus signalé par le modèle, à vérifier', 'Cx : ramus signalé'],
-    ['OM1, OM2 signalées par le modèle, à vérifier ; D1', 'OM1, OM2 signalées ; D1'],
+    // Without a percentage the flag is all that is said of the segment: it stays in the words of the models.
+    [`Left main: left main ${EN}`, 'Left main: left main: stenosis flagged'],
+    ['Cx : ramus signalé par le modèle, à vérifier', 'Cx : ramus : sténose signalée'],
+    ['OM1, OM2 signalées par le modèle, à vérifier ; D1', 'OM1, OM2 : sténoses signalées ; D1'],
     [
       '17 segments: 3 severe, 1 flagged by the model (to verify); sum 3.6',
       '17 segments: 3 severe, 1 flagged; sum 3.6',
@@ -82,12 +82,48 @@ describe('text stored with the flag of the model', () => {
     [`garde le mot de son % avec la mention « ${FR} ». Sa`, 'garde le mot de son %. Sa'],
     ['D1 ~20% (Flagged by the model,\u00a0to verify)', 'D1 ~20%'],
     // Nothing else is said of the lesion: it does not read as a bare name.
-    ['D1 (Flagged by the model,\u00a0to verify)', 'D1 (Flagged)'],
-    [`Left main, ${EN}; LAD normal`, 'Left main, flagged; LAD normal'],
-    [`OM1, ${FR} ; Cx normale`, 'OM1, signalée ; Cx normale'],
-    [`Diagonale (D1), ${FR}`, 'Diagonale (D1), signalée'],
-    [`17 segments: 3 severe, ${EN}`, '17 segments: 3 severe, flagged'],
-    [`LCx ~40%; left main, ${EN}`, 'LCx ~40%; left main, flagged'],
+    ['D1 (Flagged by the model,\u00a0to verify)', 'D1: stenosis flagged'],
+    [`Left main, ${EN}; LAD normal`, 'Left main: stenosis flagged; LAD normal'],
+    [`OM1, ${FR} ; Cx normale`, 'OM1 : sténose signalée ; Cx normale'],
+    [`Diagonale (D1), ${FR}`, 'Diagonale (D1) : sténose signalée'],
+    [`17 segments: 3 severe, ${EN}`, '17 segments: 3 severe'],
+    [`LCx ~40%; left main, ${EN}`, 'LCx ~40%; left main: stenosis flagged'],
+    // The value is that of another lesion.
+    [
+      `Mid LAD severe ~80%. Left main (${EN}).`,
+      'Mid LAD severe ~80%. Left main: stenosis flagged.',
+    ],
+    [`IVA moyenne sévère ~80 %. OM1 (${FR}).`, 'IVA moyenne sévère ~80 %. OM1 : sténose signalée.'],
+    [`OM1 severe ~80%, ramus (${EN})`, 'OM1 severe ~80%, ramus: stenosis flagged'],
+    [`Cx moyenne sévère ~80 %, OM1 (${FR})`, 'Cx moyenne sévère ~80 %, OM1 : sténose signalée'],
+    [`LAD severe ~80% and left main (${EN})`, 'LAD severe ~80% and left main: stenosis flagged'],
+    [`IVA sévère ~80 % et Cx (${FR})`, 'IVA sévère ~80 % et Cx : sténose signalée'],
+    [`LAD severe ~80% left main (${EN})`, 'LAD severe ~80% left main: stenosis flagged'],
+    [`prox severe ~80%, then mid (${EN})`, 'prox severe ~80%, then mid: stenosis flagged'],
+    // A number that is not a value.
+    [`1. Left main (${EN})`, '1. Left main: stenosis flagged'],
+    ['2) Tronc commun (signalé par le modèle, à vérifier)', '2) Tronc commun : sténose signalée'],
+    [`Left main (segment 5), ${EN}`, 'Left main (segment 5): stenosis flagged'],
+    [`Cx (segment 11), ${FR}`, 'Cx (segment 11) : sténose signalée'],
+    [`Obtuse marginal (OM 1), ${EN}`, 'Obtuse marginal (OM 1): stenosis flagged'],
+    [`Marginale (OM 1), ${FR}`, 'Marginale (OM 1) : sténose signalée'],
+    // The bracket says something else.
+    [`D1 (${EN}; calcified)`, 'D1: stenosis flagged (calcified)'],
+    [`D1 (${FR} ; calcifiée)`, 'D1 : sténose signalée (calcifiée)'],
+    [`D1 (calcified, ${EN})`, 'D1: stenosis flagged (calcified)'],
+    [`LCx 40% (left main, ${EN})`, 'LCx 40% (left main: stenosis flagged)'],
+    [`**LCx**: ${EN}`, '**LCx**: stenosis flagged'],
+    [`Tronc commun : ${FR}`, 'Tronc commun : sténose signalée'],
+    [`D1, D2 (${EN})`, 'D1, D2: stenoses flagged'],
+    [`**Left main** *(${EN})*`, '**Left main**: stenosis flagged'],
+    [`Left main ${EN}, not counted`, 'Left main: stenosis flagged, not counted'],
+    [`Left main not severe (${EN})`, 'Left main not severe: stenosis flagged'],
+    // Another finding is not a stenosis.
+    [`LAD thrombus (${EN})`, 'LAD thrombus: flagged'],
+    [
+      `SYNTAX score 23 or more (${EN}). Estimated: 23.0`,
+      'SYNTAX score 23 or more. Estimated: 23.0',
+    ],
     // Accents as two characters, and as entities.
     [`IVA légère ~20 % (${FR.normalize('NFD')})`, 'IVA légère ~20 %'],
     ['IVA ~20 % (signal&eacute;e par le mod&egrave;le, &agrave; v&eacute;rifier)', 'IVA ~20 %'],
@@ -117,6 +153,62 @@ describe('text stored with the flag of the model', () => {
     'Double  spaces ; and ( brackets ) of others stay',
   ])('leaves other sentences: %s', text => expect(withoutModelFlag(text)).toBe(text));
 
+  // Every order of three findings, in every form that a flag takes.
+  const vessels = {
+    en: ['Left main', 'mid LAD', 'OM1', 'Obtuse marginal (OM 1)', 'Left main (segment 5)', 'ramus'],
+    fr: ['Tronc commun', 'IVA moyenne', 'OM1', 'Marginale (OM 1)', 'Cx (segment 11)', 'ramus'],
+  };
+  const values = {
+    en: ['', ' severe ~80%', ' mild ~20%', ' 42.5%', ' (calcified)'],
+    fr: ['', ' sévère ~80 %', ' légère ~20 %', ' 42,5 %', ' (calcifiée)'],
+  };
+  const flags = [' (F)', ', F', ' F', ' (F; x)', ' (x; F)', ' (x, F)', ' *(F)*', '; F', ''];
+  const joints = {
+    en: ['; ', ', ', '. ', ' and ', ', then ', '\n', '\n2. ', ' - ', ' / '],
+    fr: [' ; ', ', ', '. ', ' et ', ', puis ', '\n', '\n2. ', ' - ', ' / '],
+  };
+
+  it.each(['en', 'fr'] as const)('loses no lesion and no percentage of a finding: %s', language => {
+    const flag = { en: EN, fr: FR }[language];
+    const findings = vessels[language].flatMap(vessel =>
+      values[language].flatMap(value =>
+        flags.map(form => ({
+          vessel,
+          isFlagged: form !== '',
+          isValued: /%/.test(value),
+          text: `${vessel}${value}${form.replace('F', flag)}`,
+        }))
+      )
+    );
+    const percentages = (text: string) => text.match(/\d+(?:[.,]\d+)? ?%/g) ?? [];
+    const lost: string[] = [];
+    findings.forEach((finding, index) => {
+      for (const start of ['', '1. ', '- ']) {
+        for (const joint of joints[language]) {
+          for (const step of [1, 7, 38]) {
+            const others = [index + step, index + 2 * step].map(i => findings[i % findings.length]);
+            const all = [others[0], finding, others[1]];
+            const shown = withoutModelFlag(start + all.map(({ text }) => text).join(joint));
+            const said = shown.match(/(?:stenos[ie]s flagged|sténoses? signalées?)/g) ?? [];
+            const isLost =
+              FLAG_WORDS.test(shown) ||
+              withoutModelFlag(shown) !== shown ||
+              said.length < all.filter(item => item.isFlagged && !item.isValued).length ||
+              String(percentages(shown)) !== String(all.flatMap(({ text }) => percentages(text)));
+            if (isLost) {
+              lost.push(`${all.map(({ text }) => text).join(joint)} -> ${shown}`);
+            }
+          }
+        }
+      }
+      const alone = withoutModelFlag(finding.text);
+      if (finding.isFlagged && vessels[language].includes(alone.trim())) {
+        lost.push(finding.text);
+      }
+    });
+    expect(lost.slice(0, 5)).toEqual([]);
+  });
+
   it('takes the time of the length of the text', () => {
     const started = Date.now();
     withoutModelFlag(`${' '.repeat(200_000)}flagged${' '.repeat(200_000)}`);
@@ -141,6 +233,16 @@ describe('text stored with the flag of the model', () => {
     );
     expect(withoutModelFlagIn(cleaned)).toBe(cleaned);
     expect(withoutModelFlagIn(`{not JSON ~20% (${EN})`)).toBe('{not JSON ~20%');
+  });
+
+  it('is cleaned in a card with other line breaks, and in one that cannot be read', () => {
+    const fence = (body: string) => `\`\`\`cardio-card\r\n${body}\r\n\`\`\``;
+    expect(
+      withoutModelFlagInAnswer(
+        fence('{"a":"~20 % (signal\\u00e9e par le mod\\u00e8le, \\u00e0 v\\u00e9rifier)"}')
+      )
+    ).toBe(fence('{"a":"~20 %"}'));
+    expect(withoutModelFlagInAnswer(fence(`{"a":"~20% (${EN})`))).toBe(fence('{"a":"~20%'));
   });
 
   it('is cleaned in the Markdown and the cards of an answer', () => {
@@ -215,6 +317,21 @@ describe('a report template filled by a server that still sends the flag', () =>
     ['a text beside a rule', { source: { kind: 'rule' }, sources: [{ kind: 'rule' }] }],
   ])('keeps the words of the user: %s', (_name, sentence) => {
     expect(shownAs({ ...sentence, text: { en: typed } })).toContain(typed);
+  });
+
+  it('cleans the sentence of DeepCORO-SYNTAX 6.2.0, which has no label', () => {
+    const model = {
+      label: { en: '', fr: '' },
+      source: { kind: 'model' },
+      sources: [{ kind: 'model' }],
+    };
+    const en = `SYNTAX score 23 or more (${EN}). Estimated score: 23.0 (left 16.8 + right 6.2).`;
+    const fr =
+      'Score SYNTAX de 23 ou plus (signalé par le modèle, à vérifier). Score estimé : 23,0.';
+    expect(shownAs({ ...model, text: { en } })).toBe(en.replace(` (${EN})`, ''));
+    expect(shownAs({ ...model, text: { en: fr } })).toBe(
+      'Score SYNTAX de 23 ou plus. Score estimé : 23,0.'
+    );
   });
 
   it('keeps the names that a user gave', () => {

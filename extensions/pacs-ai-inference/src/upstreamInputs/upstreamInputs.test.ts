@@ -115,7 +115,14 @@ describe('upstream model inputs', () => {
     };
     const expected = {
       fields: {
-        ai_flag_only: { value: 1, source: 'jepa', sameForAllModels: true, columns: {} },
+        // The flag is all that it says: one word of it stays.
+        ai_flag_only: {
+          value: 1,
+          source: 'jepa',
+          sameForAllModels: true,
+          columns: {},
+          display: { en: '(flagged)' },
+        },
         ai_lvef_pct: { value: 54.2, source: 'cathef', sameForAllModels: true, columns: {} },
         ai_calcif_burden: {
           value: 0.0401,

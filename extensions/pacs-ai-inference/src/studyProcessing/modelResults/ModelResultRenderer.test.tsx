@@ -85,8 +85,12 @@ describe('ModelResultRenderer', () => {
           }}
         />
       );
-      expect(container.textContent).not.toBe('');
-      expect(renderedContent(container)).not.toMatch(/by the model, to|par le modèle, à/);
+      const { band } = result.predictions.syntax;
+      expect(band).toContain(', flagged by the model, to verify');
+      const shown = renderedContent(container);
+      expect(shown).toContain(band.split(',')[0]);
+      expect(shown).not.toContain(`${band.split(',')[0]}, flagged`);
+      expect(shown).not.toMatch(/by the model|par le modèle/);
     }
   );
 

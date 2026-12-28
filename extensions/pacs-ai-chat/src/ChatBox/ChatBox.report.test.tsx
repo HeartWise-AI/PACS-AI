@@ -505,11 +505,20 @@ describe('the report card', () => {
       fr: 'Atteinte de 2 vaisseaux. Lésion signalée par le modèle, à vérifier, non comptée : Cx.',
       en: 'Two-vessel disease. Lesion flagged by the model, to verify, not counted: LCx.',
     };
+    const vessel = report.sections[1].sentences[2];
+    expect(vessel.label.en).toBe('LCx');
+    vessel.text = {
+      fr: 'légère ~20 % (signalée par le modèle, à vérifier)',
+      en: 'mild ~20% (flagged by the model, to verify)',
+    };
     templates.Render.mockResolvedValue(report);
     await start();
     expect(plain(card().textContent)).toContain('Lésion non comptée : Cx');
+    expect(line('Cx').textContent?.replace(/\u00a0/g, ' ')).toContain('légère ~20 %');
+    expect(card().textContent).not.toMatch(/par le modèle, à/);
     fireEvent.click(button('English'));
     expect(plain(card().textContent)).toContain('Lesion not counted: LCx');
+    expect(line('LCx').textContent).toContain('mild ~20%');
     expect(card().textContent).not.toMatch(/by the model|par le modèle, à/);
   });
 
