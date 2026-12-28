@@ -186,7 +186,9 @@ function canLoadReport(result: ViewerModelResult): boolean {
   return (
     result.reportAvailable &&
     !STRUCTURED_FIRST_MODELS.has(result.modelName) &&
-    (!!(result.runId && result.executionId) || !!result.studyServiceJobId)
+    // An execution is a diagnostic run's: another phase has the report of its job, or none.
+    ((isDiagnosticResult(result) && !!(result.runId && result.executionId)) ||
+      !!result.studyServiceJobId)
   );
 }
 
@@ -249,9 +251,7 @@ export function ViewerModelResultDrawer({
   const [reportAttempt, setReportAttempt] = useState(0);
   const structured = useModelExecutionResultViewer(resultKey);
   // The report of another procedure phase is read from its job, not from an execution.
-  const hasExecution =
-    !!(result.runId && result.executionId) &&
-    (isDiagnosticResult(result) || !result.studyServiceJobId);
+  const hasExecution = isDiagnosticResult(result) && !!(result.runId && result.executionId);
   // Right after a switch of run the state is still the previous run's: as for the report and the
   // job result, it then reads as loading.
   const { selection: storedSelection } = structured.state;
@@ -437,7 +437,7 @@ export function ViewerModelResultDrawer({
       return;
     }
     openedStructuredRef.current = resultKey;
-    if (result.runId && result.executionId) {
+    if (hasExecution && result.runId && result.executionId) {
       openStructured({
         studyInstanceUID: result.studyInstanceUID,
         runId: result.runId,

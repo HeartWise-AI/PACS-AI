@@ -2,13 +2,7 @@
 // Everything that reads "the" result of a model reads the diagnostic one: the results of the other
 // phases are kept beside it (ViewerModelResult.phaseResults) and are only shown as such.
 import type { PhasePlan, PhaseSide, ViewerModelResult } from './types';
-import {
-  DIAGNOSTIC_PHASE,
-  isDiagnosticResult,
-  POST_PCI_PHASE,
-  resultPhase,
-  statedPhase,
-} from './resultPhase';
+import { DIAGNOSTIC_PHASE, isDiagnosticResult, POST_PCI_PHASE, resultPhase } from './resultPhase';
 import { isSameModality } from './viewerResultsModel';
 
 export { DIAGNOSTIC_PHASE, isDiagnosticResult, POST_PCI_PHASE, resultPhase };
@@ -98,12 +92,10 @@ function phaseOrder(phase: string): string {
   return phase === POST_PCI_PHASE ? '' : phase;
 }
 
-// The result with the runs of its own phase only. A run that names no phase is of the phase of
-// the result it is listed with.
+// The result with the runs of its own phase only. The phase of a run is the one the repository
+// mapper gave it (its own, else the phase of the result it is listed under).
 const ofPhase = (result: ViewerModelResult, phase: string): ViewerModelResult =>
-  result.runs
-    ? { ...result, runs: result.runs.filter(run => (statedPhase(run) ?? phase) === phase) }
-    : result;
+  result.runs ? { ...result, runs: result.runs.filter(run => resultPhase(run) === phase) } : result;
 
 /**
  * The results of another phase whose model has no diagnostic result for the exam (the diagnostic
@@ -169,8 +161,10 @@ function isSameJobOrRun(left: ViewerModelResult, right: ViewerModelResult): bool
     left.studyInstanceUID === right.studyInstanceUID &&
     left.modelName === right.modelName &&
     resultPhase(left) === resultPhase(right) &&
-    !!left.studyServiceJobId &&
-    left.studyServiceJobId === right.studyServiceJobId
+    (left.studyServiceJobId || right.studyServiceJobId
+      ? left.studyServiceJobId === right.studyServiceJobId
+      : // Without a job (nothing to open): the same result when completed at the same time.
+        left.completedAt === right.completedAt)
   );
 }
 

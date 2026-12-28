@@ -1,6 +1,7 @@
 // Invented exam, runs and plans for the tests of the procedure phases. No patient data.
 import enUS from '@pacs-ai/extension-core/src/locales/en-US/AIModelButton.json';
 import fr from '@pacs-ai/extension-core/src/locales/fr/AIModelButton.json';
+import zh from '@pacs-ai/extension-core/src/locales/zh/AIModelButton.json';
 import type { ViewerResultsHTTPClient } from './viewerResultsRepository';
 
 export const PHASE_STUDY = '1.2.3';
@@ -13,7 +14,7 @@ export const phaseModel = {
   version: '2.2.14',
 };
 
-const LOCALES: Record<string, Record<string, string>> = { 'en-US': enUS, fr };
+const LOCALES: Record<string, Record<string, string>> = { 'en-US': enUS, fr, zh };
 
 /** `t` of the AIModelButton namespace, read from the locale files of the viewer. */
 export function mockLocaleText(

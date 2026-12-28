@@ -126,6 +126,109 @@ describe('latest results and the procedure phases switch', () => {
     );
   });
 
+  // A backend that names the phase on the result only: its listed runs name none.
+  const unphasedRuns = (ids: Record<string, unknown> = {}) => {
+    const [postPci, diagnostic] = twoPhasePayload.results;
+    const { runPhase: _phase, phasePlan: _plan, ...run } = postPci.runs[0];
+    return {
+      results: [
+        {
+          ...postPci,
+          ...ids,
+          runs: [
+            { ...run, ...ids, bestRun: true },
+            {
+              ...run,
+              ...ids,
+              bestRun: false,
+              studyServiceJobId: 'job-post-earlier',
+              completedAt: '2026-12-28T15:11:00Z',
+            },
+          ],
+        },
+        diagnostic,
+      ],
+    };
+  };
+
+  test.each([
+    ['without ids', {}],
+    [
+      'with the ids of the diagnostic execution',
+      { runId: 'run-diag', executionId: 'execution-diag' },
+    ],
+  ])(
+    'the listed runs of a post-PCI result that name no phase are post-PCI runs (%s)',
+    async (_name, ids) => {
+      setPhasesSwitch(true);
+      const [result] = await load(phaseHttp(unphasedRuns(ids)));
+      const [other] = result.phaseResults!;
+
+      expect(other.runs?.map(run => run.studyServiceJobId)).toEqual([
+        'job-post',
+        'job-post-earlier',
+      ]);
+      for (const run of [other, ...other.runs!]) {
+        expect(run.runPhase).toBe('post_pci');
+        expect(resultPhase(run)).toBe('post_pci');
+        expect([run.runId, run.executionId]).toEqual([null, null]);
+        expect(describeResultRun(run, other.runs!).trigger).toBe('auto');
+      }
+      expect(isSameResultRun(other.runs![0], other)).toBe(true);
+      // None of them is a run of the diagnostic result.
+      expect(listResultRuns(result).map(run => run.studyServiceJobId)).toEqual(['job-diag']);
+    }
+  );
+
+  test('a listed run that names another phase than its result is not one of its runs', async () => {
+    setPhasesSwitch(true);
+    const [postPci, diagnostic] = twoPhasePayload.results;
+    const [result] = await load(
+      phaseHttp({
+        results: [{ ...postPci, runs: [...postPci.runs, diagnostic.runs[0]] }, diagnostic],
+      })
+    );
+
+    expect(result.phaseResults![0].runs?.map(run => run.studyServiceJobId)).toEqual(['job-post']);
+  });
+
+  test('a diagnostic result and its unphased runs are read as before the phases', async () => {
+    const off = await load(phaseHttp(diagnosticOnlyPayload));
+    setPhasesSwitch(true);
+    const on = await load(phaseHttp(diagnosticOnlyPayload));
+
+    expect(on).toEqual(off);
+    expect(JSON.stringify(on)).not.toContain('runPhase');
+  });
+
+  test('a post-PCI result without a job has no report to open, never the diagnostic execution', async () => {
+    setPhasesSwitch(true);
+    const [postPci, diagnostic] = twoPhasePayload.results;
+    const http = phaseHttp({
+      results: [
+        {
+          ...postPci,
+          studyServiceJobId: null,
+          runId: 'run-diag',
+          executionId: 'execution-diag',
+          runs: [],
+        },
+        diagnostic,
+      ],
+    });
+    const [result] = await load(http);
+    const [other] = result.phaseResults!;
+
+    expect([other.runId, other.executionId, other.studyServiceJobId]).toEqual([null, null, null]);
+    // Even unmapped, with the ids of the execution: the report is not asked from it.
+    await createViewerResultsRepository(http)
+      .loadReport({ ...other, runId: 'run-diag', executionId: 'execution-diag' }, 'en')
+      .catch(() => undefined);
+    expect(http.get.mock.calls.some(([url]) => String(url).includes('/processing/runs/'))).toBe(
+      false
+    );
+  });
+
   test('one model named "XA" and "angiogram": its post-PCI result is not taken for another model', () => {
     const [postPci, diagnostic] = twoPhasePayload.results.map(
       entry => mapViewerModelResult(entry, PHASE_STUDY, false, true)!

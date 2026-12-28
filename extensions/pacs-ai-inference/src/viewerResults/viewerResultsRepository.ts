@@ -266,7 +266,9 @@ export function mapViewerModelResult(
   // Set when mapping one of a result's listed runs, which have no runs.
   listedRun = false,
   // Set to read the procedure phase and its plan (latest-results?phases=all).
-  phases = false
+  phases = false,
+  // The phase of the result a listed run is listed under: the run's own when it names none.
+  listedUnderPhase: string | null = null
 ): ViewerModelResult | null {
   if (!isRecord(value)) {
     return null;
@@ -280,18 +282,34 @@ export function mapViewerModelResult(
   const inputVideoCount = mapCount(value.inputVideoCount);
   const labels = mapRunLabels(value.labels);
   const eligibleVideoCount = mapCount(value.eligibleVideoCount);
-  const runPhase = phases ? optionalString(value.runPhase)?.trim() : null;
+  // The one place where the phase of a result is decided. A result or a run of another phase
+  // than the diagnostic one always carries it in `runPhase` from here on: what it names itself,
+  // else the phase of the result it is listed under. Everything downstream reads that value.
+  const phase = phases ? (rawStatedPhase(value) ?? listedUnderPhase) : null;
+  const otherPhase = phase !== null && phase !== DIAGNOSTIC_PHASE;
+  const runPhase = phases
+    ? optionalString(value.runPhase)?.trim() || (otherPhase ? phase : null)
+    : null;
   const phasePlan = phases ? mapPhasePlan(value.phasePlan) : null;
   // A run of another procedure phase is addressed by its study-service job alone: an execution
-  // is the diagnostic run's, and would open the diagnostic report under the other phase.
-  const byJobOnly = phases && isOtherPhase(value) && !!optionalString(value.studyServiceJobId);
+  // is the diagnostic run's, and would open the diagnostic report under the other phase. With
+  // no job it has no report to open.
+  const byJobOnly = otherPhase;
+  const job = optionalString(value.studyServiceJobId);
   const runs =
     !listedRun && Array.isArray(value.runs)
       ? value.runs
           // Without the phases, a run of another phase is not a run of the model.
           .filter(run => phases || !isOtherPhase(run))
-          .map(run => mapViewerModelResult(run, studyInstanceUID, true, phases))
+          .map(run => mapViewerModelResult(run, studyInstanceUID, true, phases, phase))
           .filter((run): run is ViewerModelResult => run !== null)
+          // The listed run of the result's own job was planned as the result was: it has the
+          // plan (the videos used) when the backend gives it on the result only.
+          .map(run =>
+            phasePlan && !run.phasePlan && job && run.studyServiceJobId === job
+              ? { ...run, phasePlan }
+              : run
+          )
       : [];
 
   return {
@@ -405,9 +423,7 @@ export function createViewerResultsRepository(
       language: ChatLanguage
     ): Promise<ViewerModelReport> {
       const path =
-        result.runId &&
-        result.executionId &&
-        (isDiagnosticResult(result) || !result.studyServiceJobId)
+        result.runId && result.executionId && isDiagnosticResult(result)
           ? `/v1/inference/processing/runs/${encodedIdentifier(
               result.runId,
               'Processing run ID'

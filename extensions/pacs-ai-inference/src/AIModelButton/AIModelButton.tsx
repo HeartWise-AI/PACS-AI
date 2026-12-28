@@ -984,7 +984,7 @@ const AIModelButton = ({
   ) =>
     items.map(({ model, result }) => {
       const phase = resultPhase(result);
-      const name = phaseName(phase, result.phasePlan, language, t);
+      const name = phaseName(phase, result.phasePlan, i18n?.language, t);
       return (
         <li
           key={`phase-only-${viewerModelKey(model)}-${phase}`}

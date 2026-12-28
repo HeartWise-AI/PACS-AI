@@ -637,6 +637,110 @@ describe('procedure phases switch off: the viewer of before', () => {
       expect(all('viewer-model-result-phase-warning')).toHaveLength(1);
     });
 
+    // A backend that names the phase on the result only: its listed runs name none.
+    const unphasedRuns = (ids: Record<string, unknown> = {}) => {
+      const [postPci, diagnostic] = twoPhasePayload.results;
+      const { runPhase: _phase, phasePlan: _plan, ...run } = postPci.runs[0];
+      const earlier = {
+        ...run,
+        ...ids,
+        bestRun: false,
+        studyServiceJobId: 'job-post-earlier',
+        completedAt: '2026-12-28T15:11:00Z',
+      };
+      return {
+        results: [
+          { ...postPci, ...ids, runs: [{ ...run, ...ids, bestRun: true }, earlier] },
+          diagnostic,
+        ],
+      };
+    };
+
+    test.each([
+      ['without ids', {}],
+      [
+        'with the ids of the diagnostic execution',
+        { runId: 'run-diag', executionId: 'execution-diag' },
+      ],
+    ])(
+      'post-PCI runs listed without a phase keep both tabs, the warning and their own report (%s)',
+      async (_name, ids) => {
+        const http = phaseHttp(unphasedRuns(ids));
+        await menuRowAndDrawer(http);
+        await openTab(1);
+
+        const check = (job: string, sides: number) => {
+          expect(tabs().map(tab => tab.textContent)).toEqual(['Diagnostic', 'Post-PCI']);
+          expect(tabs().map(tab => tab.getAttribute('aria-selected'))).toEqual(['false', 'true']);
+          expect(drawer().querySelector('#viewer-model-result-title')?.textContent).toBe(
+            'DeepCORO-JEPA · Post-PCIv2.2.14'
+          );
+          expect(all('viewer-model-result-phase-missing')).toHaveLength(0);
+          expect(all('viewer-model-result-phase-warning')).toHaveLength(1);
+          expect(all('viewer-model-result-phase-side')).toHaveLength(sides);
+          // The two runs of the phase, once each, none said to be an old run.
+          expect(all('viewer-model-result-run')).toHaveLength(2);
+          expect(drawer().textContent).not.toMatch(/legacy/i);
+          expect(reportRoute()).toContain(`/jobs/${job}/report`);
+        };
+        check('job-post', 2);
+
+        // The other run of the phase, as the run switcher opens it.
+        const listed = context!.getLatestResult(phaseModel, PHASE_STUDY)!.phaseResults![0];
+        await act(async () => {
+          context!.openResult(listed.runs![1]);
+        });
+        await flush();
+        // The plan of that other job is not known: its videos are not said.
+        check('job-post-earlier', 0);
+
+        // Nothing of the post-PCI phase was read from an execution.
+        expect(
+          urlsOf(http).filter(url => url.includes('/processing/runs/') && !url.includes('run-diag'))
+        ).toEqual([]);
+        expect(
+          urlsOf(http).filter(url => url.includes('/executions/execution-diag/')).length
+        ).toBeLessThanOrEqual(2);
+      }
+    );
+
+    test('a post-PCI result without a job shows no report, never the diagnostic one', async () => {
+      const [postPci, diagnostic] = twoPhasePayload.results;
+      const http = phaseHttp({
+        results: [
+          {
+            ...postPci,
+            studyServiceJobId: null,
+            runId: 'run-diag',
+            executionId: 'execution-diag',
+            runs: [],
+          },
+          diagnostic,
+        ],
+      });
+      await menuRowAndDrawer(http);
+      const before = urlsOf(http).length;
+      await openTab(1);
+
+      expect(tabs().map(tab => tab.getAttribute('aria-selected'))).toEqual(['false', 'true']);
+      expect(all('viewer-model-result-phase-warning')).toHaveLength(1);
+      expect(reportRoute() ?? '').not.toContain('/processing/runs/');
+      expect(urlsOf(http).slice(before)).toEqual([]);
+    });
+
+    test('the Chinese line of a skipped phase keeps the capitals of "PCI"', async () => {
+      mockLanguage.current = 'zh';
+      const plan = {
+        ...diagnosticPlan,
+        otherPhases: [{ phase: 'post_pci', planned: false, reason: 'no_video' }],
+      };
+      await menuRowAndDrawer(phaseHttp(phasePayload({ diagnostic: plan, postPci: null })));
+
+      expect(texts('viewer-model-result-phase-missing')).toEqual([
+        '无PCI 术后报告：没有可判读的视频。',
+      ]);
+    });
+
     test('a side whose treatment the plan does not say is shown without it', async () => {
       const plan = {
         ...postPciPlan,

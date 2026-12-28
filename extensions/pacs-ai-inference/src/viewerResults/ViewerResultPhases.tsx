@@ -180,7 +180,10 @@ export function MissingPhaseLine({
   }
   // Inside a sentence: "post-PCI", « post-ICP ».
   const name = label(missing.phase);
-  const phase = name.charAt(0).toLocaleLowerCase() + name.slice(1);
+  // An acronym keeps its capitals ("PCI 术后").
+  const phase = /^\p{Lu}{2}/u.test(name)
+    ? name
+    : name.charAt(0).toLocaleLowerCase() + name.slice(1);
   const known = MISSING_REASON_TEXT[missing.reason as keyof typeof MISSING_REASON_TEXT];
   return (
     <p
