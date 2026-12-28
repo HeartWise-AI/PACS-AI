@@ -22,5 +22,14 @@
   "Target AET": "الهدف AET",
   "Update modality information.": "تحديث معلومات الوضعية.",
   "User Onboarding": "إعداد المستخدم",
-  "View More": "عرض المزيد"
+  "View More": "عرض المزيد",
+  "PacsRetrieveRefused": "رفض نظام PACS عملية النقل.",
+  "PacsRetrievePartial": "نقل نظام PACS {{arrived}} فقط من أصل {{total}} سلسلة ورفض الباقي.",
+  "PacsRetrieveTimedOut": "النقل من نظام PACS يستغرق وقتًا طويلاً.",
+  "PacsRetrieveUnknown": "تعذّر استرجاع الفحص من نظام PACS.",
+  "PacsRetrieveNotStored": "صور هذا الفحص غير موجودة على الخادم المحلي؛ نتائج الذكاء الاصطناعي المحسوبة سابقًا تبقى متاحة.",
+  "PacsRetrieveResultsKept": "نتائج الذكاء الاصطناعي المحسوبة سابقًا تبقى متاحة.",
+  "PacsRetrieveViewerUnchanged": "لم يتم تحديث الفحص المعروض.",
+  "PacsRetrieveAdvice": "حاول مرة أخرى لاحقًا. إذا استمرت المشكلة، تواصل مع فريق PACS.",
+  "PacsRetrieveDetail": "تفاصيل تقنية: {{detail}}"
 }

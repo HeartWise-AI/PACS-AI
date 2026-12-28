@@ -1,0 +1,11 @@
+{
+  "PacsRetrieveRefused": "Test PacsRetrieveRefused",
+  "PacsRetrievePartial": "Test PacsRetrievePartial {{arrived}} {{total}}",
+  "PacsRetrieveTimedOut": "Test PacsRetrieveTimedOut",
+  "PacsRetrieveUnknown": "Test PacsRetrieveUnknown",
+  "PacsRetrieveNotStored": "Test PacsRetrieveNotStored",
+  "PacsRetrieveResultsKept": "Test PacsRetrieveResultsKept",
+  "PacsRetrieveViewerUnchanged": "Test PacsRetrieveViewerUnchanged",
+  "PacsRetrieveAdvice": "Test PacsRetrieveAdvice",
+  "PacsRetrieveDetail": "Test PacsRetrieveDetail {{detail}}"
+}

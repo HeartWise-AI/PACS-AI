@@ -90,5 +90,14 @@
   "Previous": "Précédent",
   "Next": "Suivant",
   "StartDate": "Date de début",
-  "EndDate": "Date de fin"
+  "EndDate": "Date de fin",
+  "PacsRetrieveRefused": "Le PACS a refusé le transfert.",
+  "PacsRetrievePartial": "Le PACS n'a transféré que {{arrived}} des {{total}} séries et a refusé les autres.",
+  "PacsRetrieveTimedOut": "Le transfert depuis le PACS prend trop de temps.",
+  "PacsRetrieveUnknown": "L'examen n'a pas pu être récupéré depuis le PACS.",
+  "PacsRetrieveNotStored": "Les images de cet examen ne sont pas sur le serveur local ; les résultats d'IA déjà calculés restent consultables.",
+  "PacsRetrieveResultsKept": "Les résultats d'IA déjà calculés restent consultables.",
+  "PacsRetrieveViewerUnchanged": "L'examen affiché n'a pas été mis à jour.",
+  "PacsRetrieveAdvice": "Réessayez plus tard. Si le problème persiste, contactez l'équipe PACS.",
+  "PacsRetrieveDetail": "Détail technique : {{detail}}"
 }

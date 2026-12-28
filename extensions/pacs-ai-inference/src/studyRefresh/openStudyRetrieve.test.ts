@@ -6,6 +6,13 @@ import {
   type OpenStudyRepository,
 } from './openStudyRetrieve';
 import { STUDY_SOURCE_MODALITY_STORAGE_KEY } from './sourceModality';
+import {
+  arrivedJob,
+  expectNoIdentifiers,
+  PARTIAL,
+  REFUSED,
+  refusedJob,
+} from './pacsRetrieveFailure.testSupport';
 
 jest.mock('@pacs-ai/extension-core/src/pacsAPIAxios');
 
@@ -60,7 +67,10 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
       sessionStorage: session,
       localStorage: memory(),
     });
-    expect(repo.retrieveStudy).toHaveBeenCalledWith({ modalityId: 'PACS_QUERY', studyInstanceUID: UID });
+    expect(repo.retrieveStudy).toHaveBeenCalledWith({
+      modalityId: 'PACS_QUERY',
+      studyInstanceUID: UID,
+    });
     expect(outcome).toEqual({ status: 'open', remainingJobIds: ['b'], modalityId: 'PACS_QUERY' });
     expect(progress).toEqual([0, 0, 50]);
     // The viewer's "Refresh study from PACS" knows the source.
@@ -100,7 +110,10 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
 
     // A later series failed: what arrived is opened, nothing left to follow.
     const partial = repository({
-      retrieveStudy: jest.fn(async () => [{ id: 'a', order: 0 }, { id: 'b', order: 1 }]),
+      retrieveStudy: jest.fn(async () => [
+        { id: 'a', order: 0 },
+        { id: 'b', order: 1 },
+      ]),
       loadJobs: jest.fn(async () => [
         { id: 'a', progress: 100, state: 'Success' },
         { id: 'b', progress: 30, state: 'Failure' },
@@ -190,6 +203,44 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
     ).toEqual({ status: 'failed', reason: 'retrieveFailed' });
   });
 
+  it.each<[string, unknown[], boolean, unknown]>([
+    ['every job is Failure', [refusedJob('a'), refusedJob('b'), refusedJob('c')], true, REFUSED],
+    [
+      'every job is Failure, waiting for all',
+      [refusedJob('a'), refusedJob('b'), refusedJob('c')],
+      false,
+      REFUSED,
+    ],
+    [
+      'some arrived, the first was refused',
+      [refusedJob('a'), arrivedJob('b'), refusedJob('c'), arrivedJob('d'), refusedJob('e')],
+      true,
+      PARTIAL,
+    ],
+    [
+      'some arrived, some refused, waiting for all',
+      [arrivedJob('a'), refusedJob('b'), arrivedJob('c'), refusedJob('d'), refusedJob('e')],
+      false,
+      PARTIAL,
+    ],
+  ])('says why the retrieval failed: %s', async (_name, jobs, openOnFirstSeries, failure) => {
+    const outcome = await prepareStudyForViewer({
+      studyInstanceUID: UID,
+      repository: repository({
+        retrieveStudy: jest.fn(async () =>
+          (jobs as Array<{ id: string }>).map((job, order) => ({ id: job.id, order }))
+        ),
+        loadJobs: jest.fn(async () => jobs as never),
+      }),
+      openOnFirstSeries,
+      wait: noWait,
+      sessionStorage: memory(),
+      localStorage: memory(),
+    });
+    expect(outcome).toEqual({ status: 'failed', reason: 'retrieveFailed', failure });
+    expectNoIdentifiers(JSON.stringify(outcome));
+  });
+
   it('gives up when the first series fails or the retrieve takes too long', async () => {
     const failing = repository({
       retrieveStudy: jest.fn(async () => [{ id: 'a', order: 0 }]),
@@ -203,7 +254,11 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
         sessionStorage: memory(),
         localStorage: memory(),
       })
-    ).toEqual({ status: 'failed', reason: 'retrieveFailed' });
+    ).toEqual({
+      status: 'failed',
+      reason: 'retrieveFailed',
+      failure: { reason: 'pacsRefused', arrived: 0, total: 1, detail: null },
+    });
 
     let t = 0;
     const slow = repository({
@@ -251,7 +306,10 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
 
     // Status unreadable three times: every job is handed over.
     const blind = repository({
-      retrieveStudy: jest.fn(async () => [{ id: 'a', order: 0 }, { id: 'b', order: 1 }]),
+      retrieveStudy: jest.fn(async () => [
+        { id: 'a', order: 0 },
+        { id: 'b', order: 1 },
+      ]),
       loadJobs: jest.fn(async () => {
         throw new Error('502');
       }),
@@ -323,7 +381,11 @@ describe('prepareStudyForViewer (the work list open, for every study link)', () 
           sessionStorage: memory(),
           localStorage: memory(),
         })
-      ).toEqual({ status: 'failed', reason: 'retrieveFailed' });
+      ).toEqual({
+        status: 'failed',
+        reason: 'retrieveFailed',
+        failure: { reason: 'pacsRefused', arrived: 0, total: 1, detail: null },
+      });
       expect(failed.isStored).toHaveBeenCalledTimes(1);
     }
   );
@@ -498,7 +560,11 @@ describe('an exam nobody recorded or selected a source for', () => {
     const failed = await open({
       loadJobs: jest.fn(async () => [{ id: 'a', progress: 20, state: 'Failure' }]),
     });
-    expect(failed.outcome).toEqual({ status: 'failed', reason: 'retrieveFailed' });
+    expect(failed.outcome).toEqual({
+      status: 'failed',
+      reason: 'retrieveFailed',
+      failure: { reason: 'pacsRefused', arrived: 0, total: 1, detail: null },
+    });
     expect(failed.asked).toEqual(['B']);
   });
 

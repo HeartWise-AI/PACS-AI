@@ -11,6 +11,10 @@ import { useSyncExternalStore } from 'react';
 import orthancRepository from '@pacs-ai/extension-core/src/api/orthancRepository';
 import { createStudyRefreshRepository } from '../studyRefresh/studyRefreshRepository';
 import { pollRetrieveJobs, type RetrieveJobsSummary } from '../studyRefresh/retrieveJobs';
+import {
+  pacsRetrieveFailureOfError,
+  type PacsRetrieveFailure,
+} from '../studyRefresh/pacsRetrieveFailure';
 import { rememberStudySourceModality, resolveSourceModality } from '../studyRefresh/sourceModality';
 
 export interface PacsStudy {
@@ -148,6 +152,8 @@ export interface PacsRetrievalState {
   completed: number;
   total: number;
   progress: number;
+  // Why it failed (what the PACS answered); with phase 'failed' only.
+  failure?: PacsRetrieveFailure;
 }
 
 type Listener = () => void;
@@ -245,7 +251,13 @@ export function retrievePacsStudy(
       return true;
     } catch (error: unknown) {
       console.warn('PACS retrieval failed', error);
-      setState(uid, { phase: 'failed', completed: 0, total: 0, progress: 0 });
+      setState(uid, {
+        phase: 'failed',
+        completed: 0,
+        total: 0,
+        progress: 0,
+        failure: pacsRetrieveFailureOfError(error),
+      });
       return false;
     } finally {
       inflight.delete(uid);

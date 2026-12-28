@@ -9,19 +9,21 @@
 //   failed  -- close -->    idle
 
 import type { OpenStudyFailure } from '@pacs-ai/extension-inference/src/studyRefresh/openStudyRetrieve';
+import type { PacsRetrieveFailure } from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure';
 
 export type RetrievePhase =
   | { status: 'idle' }
   // percent: share of the retrieve jobs completed, null while unknown.
   | { status: 'working'; percent: number | null }
-  | { status: 'failed'; reason: OpenStudyFailure };
+  // failure: what the retrieval jobs answered, when they failed.
+  | { status: 'failed'; reason: OpenStudyFailure; failure?: PacsRetrieveFailure };
 
 export type RetrieveEvent =
   | { type: 'start' }
   | { type: 'progress'; percent: number | null }
   | { type: 'opened' }
   | { type: 'cancel' }
-  | { type: 'fail'; reason: OpenStudyFailure }
+  | { type: 'fail'; reason: OpenStudyFailure; failure?: PacsRetrieveFailure }
   | { type: 'close' };
 
 export const IDLE: RetrievePhase = { status: 'idle' };
@@ -45,7 +47,8 @@ const TRANSITIONS: Transitions = {
       phase.percent === percent ? phase : { status: 'working', percent },
     opened: () => IDLE,
     cancel: () => IDLE,
-    fail: ({ reason }) => ({ status: 'failed', reason }),
+    fail: ({ reason, failure }) =>
+      failure ? { status: 'failed', reason, failure } : { status: 'failed', reason },
   },
   failed: {
     close: () => IDLE,

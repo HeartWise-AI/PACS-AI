@@ -12,6 +12,16 @@ import { exam, model, NOW } from './testSupport';
 import type { PredictionsPage } from './types';
 import type { PredictionStudyResolver } from './studyLabels';
 import { createExamRetriever, ExamRetrievalError, type ExamRetriever } from './examRetrieval';
+import {
+  arrivedJob,
+  expectNoIdentifiers,
+  PARTIAL_EN,
+  REFUSED_EN,
+  refusedJob,
+  TECHNICAL_DETAIL,
+  TIMED_OUT_EN,
+  UNKNOWN_EN,
+} from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure.testSupport';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -597,12 +607,73 @@ describe('AI Predictions page', () => {
     fireEvent.click(
       await within(row).findByRole('button', { name: 'Retrieve from PACS and open' })
     );
-    expect((await within(row).findByRole('alert')).textContent).toBe(
-      'Retrieving the exam from the PACS took too long.'
-    );
+    expect((await within(row).findByRole('alert')).textContent).toBe(TIMED_OUT_EN);
     expect(within(row).getByRole('button', { name: 'Try the retrieval again' })).toBeTruthy();
     expect(screen.getByTestId('location').textContent).toBe('/ai-predictions');
   });
+
+  test.each<[string, () => Promise<unknown[]>, string, string | null]>([
+    [
+      'every job failed: the PACS refused',
+      async () => [refusedJob('a'), refusedJob('b'), refusedJob('c')],
+      REFUSED_EN,
+      `Technical detail: ${TECHNICAL_DETAIL}`,
+    ],
+    [
+      'some series arrived, others were refused',
+      async () => [
+        arrivedJob('a'),
+        refusedJob('b'),
+        arrivedJob('c'),
+        refusedJob('d'),
+        refusedJob('e'),
+      ],
+      PARTIAL_EN,
+      `Technical detail: ${TECHNICAL_DETAIL}`,
+    ],
+    [
+      'the progress cannot be read',
+      async () => {
+        throw { errorCode: 'ORTHANC_ERROR' };
+      },
+      UNKNOWN_EN,
+      null,
+    ],
+  ])(
+    'the row says why the retrieval failed and keeps saying it: %s',
+    async (_name, loadJobs, message, detail) => {
+      const retriever = createExamRetriever(
+        {
+          loadModalities: async () => ({ PACS1: { allowMove: true } }),
+          retrieveStudy: jest.fn(async () => ['a', 'b', 'c', 'd', 'e']),
+          loadJobs,
+        },
+        {
+          sessionStorage: null,
+          localStorage: null,
+          wait: async () => undefined,
+          loadUploadedStudyUIDs: async () => new Set(),
+        }
+      );
+      setup({ resolver: notStoredResolver(), retriever });
+      const row = (await screen.findByText('Patient name unavailable (images removed)')).closest(
+        'tr'
+      ) as HTMLElement;
+      fireEvent.click(
+        await within(row).findByRole('button', { name: 'Retrieve from PACS and open' })
+      );
+      const alert = await within(row).findByRole('alert');
+      expect(alert.textContent).toBe(message);
+      expect(alert.getAttribute('title')).toBe(detail ? `${message}\n${detail}` : message);
+      expectNoIdentifiers(alert);
+      // Not a toast: it is still there later, with the retry.
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 20));
+      });
+      expect(within(row).getByRole('alert').textContent).toBe(message);
+      expect(within(row).getByRole('button', { name: 'Try the retrieval again' })).toBeTruthy();
+    }
+  );
 
   test('a PACS that could not be reached can be asked again from the row', async () => {
     const retriever = createExamRetriever(

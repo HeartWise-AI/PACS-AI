@@ -8,6 +8,11 @@ import {
   type AIModelMenuSection,
 } from './aiModelMenuSections';
 import { retrievePacsStudy, usePacsRetrievals } from '../studyBrowser/pacsStudies';
+import {
+  pacsRetrieveFailureOf,
+  pacsRetrieveFailureText,
+  type PacsRetrieveTranslate,
+} from '../studyRefresh/pacsRetrieveFailure';
 import ReactDOM from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Error } from '@pacs-ai/extension-core/src/api/dto';
@@ -1145,24 +1150,37 @@ const AIModelButton = ({
     const state = studyUID ? pacsRetrievals.get(studyUID) : undefined;
     const retrieving = state?.phase === 'retrieving';
     const failed = state?.phase === 'failed';
+    // Stays until the retry starts.
+    const failure = failed
+      ? pacsRetrieveFailureText(pacsRetrieveFailureOf(state?.failure), t as PacsRetrieveTranslate)
+      : null;
     return (
       <div
-        className="mt-1.5 flex items-center gap-2"
+        className={`mt-1.5 flex gap-2 ${failure ? 'items-start' : 'items-center'}`}
         data-testid="ai-menu-exam-pacs"
       >
-        <span className="text-[11px] text-[#B8CCEA]">
-          {retrieving
-            ? state && state.total
-              ? t('PacsOnlyRetrievingCount', { done: state.completed, total: state.total })
-              : t('PacsOnlyRetrieving')
-            : failed
-              ? t('AIMenuPacsFailed')
+        {failure ? (
+          <span
+            role="alert"
+            className="min-w-0 whitespace-normal text-[11px] leading-snug text-[#FFB4AB]"
+            title={failure.title}
+            data-testid="ai-menu-exam-pacs-failure"
+          >
+            {failure.message}
+          </span>
+        ) : (
+          <span className="text-[11px] text-[#B8CCEA]">
+            {retrieving
+              ? state && state.total
+                ? t('PacsOnlyRetrievingCount', { done: state.completed, total: state.total })
+                : t('PacsOnlyRetrieving')
               : t('AIMenuOnPacs')}
-        </span>
+          </span>
+        )}
         {!retrieving && studyUID && (
           <button
             type="button"
-            className="rounded bg-[#2B3B12] px-2 py-0.5 text-[11px] font-semibold text-[#C8F03C] hover:bg-[#35481A]"
+            className="shrink-0 rounded bg-[#2B3B12] px-2 py-0.5 text-[11px] font-semibold text-[#C8F03C] hover:bg-[#35481A]"
             onClick={() => void retrievePacsStudy(studyUID)}
             data-testid="ai-menu-exam-pacs-retrieve"
           >

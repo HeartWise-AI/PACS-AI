@@ -1,6 +1,11 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatViewerDay } from '@pacs-ai/extension-core/src/utils/viewerDate';
+import {
+  pacsRetrieveFailureOf,
+  pacsRetrieveFailureText,
+  type PacsRetrieveTranslate,
+} from '../studyRefresh/pacsRetrieveFailure';
 import type { PacsRetrievalState, PacsStudy } from './pacsStudies';
 
 export interface PacsOnlyStudyListProps {
@@ -43,6 +48,13 @@ export function PacsOnlyStudyList({ studies, retrievals, onRetrieve }: PacsOnlyS
         const retrieving = state?.phase === 'retrieving';
         const failed = state?.phase === 'failed';
         const mods = study.modalities.replace(/\\/g, '/');
+        // Stays until the retry starts.
+        const failure = failed
+          ? pacsRetrieveFailureText(
+              pacsRetrieveFailureOf(state?.failure),
+              t as PacsRetrieveTranslate
+            )
+          : null;
         return (
           <button
             key={study.studyInstanceUid}
@@ -52,7 +64,7 @@ export function PacsOnlyStudyList({ studies, retrievals, onRetrieve }: PacsOnlyS
             onDoubleClick={() => onRetrieve(study.studyInstanceUid)}
             className="flex w-full items-center gap-2 rounded-md border border-dashed border-[#3A4140] bg-[#181C1D] px-2.5 py-2 text-left text-white hover:border-[#C8F03C] disabled:cursor-progress"
             data-testid="pacs-only-study"
-            title={t('PacsOnlyRetrieveHint')}
+            title={failure ? failure.title : t('PacsOnlyRetrieveHint')}
           >
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[12px] font-semibold">
@@ -62,6 +74,15 @@ export function PacsOnlyStudyList({ studies, retrievals, onRetrieve }: PacsOnlyS
               <span className="block truncate text-[11px] text-[#A9B0A8]">
                 {study.description || t('PacsOnlyNoDescription')}
               </span>
+              {failure && (
+                <span
+                  role="alert"
+                  className="mt-1 block whitespace-normal text-[11px] leading-snug text-[#FFB4AB]"
+                  data-testid="pacs-only-study-failure"
+                >
+                  {failure.message}
+                </span>
+              )}
               {retrieving && (
                 <span
                   className="mt-1 block h-1 overflow-hidden rounded bg-[#2C3B52]"

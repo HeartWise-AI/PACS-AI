@@ -4,9 +4,25 @@ import english from '@pacs-ai/extension-core/src/locales/en-US/StudyList.json';
 import french from '@pacs-ai/extension-core/src/locales/fr/StudyList.json';
 import type { RetrievePhase } from './retrievePhase';
 import StudyRetrieveModal from './StudyRetrieveModal';
+import {
+  expectNoIdentifiers,
+  MESSAGE_CASES,
+  TECHNICAL_DETAIL,
+  TIMED_OUT_EN,
+  UNKNOWN_EN,
+} from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure.testSupport';
 
+let mockLanguage: 'en-US' | 'fr' = 'en-US';
+// The shared retrieval-failure sentences are real; the other strings are their keys.
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, options?: Record<string, unknown>) =>
+      jest
+        .requireActual(
+          '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure.testSupport'
+        )
+        .pacsRetrieveTranslator(mockLanguage)(key, options),
+  }),
 }));
 jest.mock('@pacs-ai/ui', () => ({
   Button: ({ children, onClick }) => <button onClick={onClick}>{children}</button>,
@@ -14,9 +30,9 @@ jest.mock('@pacs-ai/ui', () => ({
 
 const REASON_KEYS = {
   noSource: 'OpenStudyNoSource',
-  retrieveFailed: 'OpenStudyRetrieveFailed',
+  retrieveFailed: UNKNOWN_EN,
   unavailable: 'OpenStudyUnavailable',
-  timedOut: 'OpenStudyTimedOut',
+  timedOut: TIMED_OUT_EN,
 } as const;
 
 function show(phase: RetrievePhase) {
@@ -35,6 +51,31 @@ function show(phase: RetrievePhase) {
 const backdrop = () => document.querySelector('[data-cy="modal-backdrop"]') as HTMLElement;
 
 describe('StudyRetrieveModal', () => {
+  afterEach(() => {
+    mockLanguage = 'en-US';
+  });
+
+  test.each(MESSAGE_CASES)(
+    'says why the PACS retrieval failed, until closed: %s',
+    (_name, failure, english, french) => {
+      const reason = failure?.reason === 'timedOut' ? 'timedOut' : 'retrieveFailed';
+      const phase: RetrievePhase = { status: 'failed', reason, ...(failure ? { failure } : {}) };
+      const view = show(phase);
+      expect(screen.getByRole('alert').textContent).toBe(english);
+      const detail = document.querySelector('[data-cy="study-retrieve-failure-detail"]');
+      expect(detail?.textContent ?? null).toBe(
+        failure?.detail ? `Technical detail: ${TECHNICAL_DETAIL}` : null
+      );
+      expectNoIdentifiers(document.body);
+      expect(screen.getByRole('button', { name: 'RetrieveStudyClose' })).toBeTruthy();
+      view.unmount();
+
+      mockLanguage = 'fr';
+      show(phase);
+      expect(screen.getByRole('alert').textContent).toBe(french);
+    }
+  );
+
   test('is not shown while idle', () => {
     show({ status: 'idle' });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -65,7 +106,8 @@ describe('StudyRetrieveModal', () => {
 
   test('every text exists in English and French', () => {
     const keys = [
-      ...Object.values(REASON_KEYS),
+      'OpenStudyNoSource',
+      'OpenStudyUnavailable',
       'OrthancServiceProgress',
       'OrthancServiceInfo',
       'RetrieveStudyFailed',

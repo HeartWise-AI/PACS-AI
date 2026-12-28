@@ -17,8 +17,18 @@ import {
   registerPacsStudies,
   resetPacsStudiesStore,
   retrievePacsStudy,
+  usePacsRetrievals,
   PACS_STUDIES_LIMIT,
 } from './pacsStudies';
+import { act, renderHook } from '@testing-library/react';
+import {
+  arrivedJob,
+  expectNoIdentifiers,
+  PARTIAL,
+  REFUSED,
+  refusedJob,
+  UNKNOWN,
+} from '../studyRefresh/pacsRetrieveFailure.testSupport';
 
 const loadModalities = async () => ({ PACS_QUERY: { aet: 'PACS', retrieve: true } as never });
 
@@ -189,6 +199,45 @@ describe('retrievePacsStudy', () => {
     await expect(retrievePacsStudy('echo', { retrieveStudy })).resolves.toBe(false);
     expect(retrieveStudy).toHaveBeenCalledTimes(2);
     expect(readStudySourceModality('echo')).toBeNull();
+  });
+
+  test.each<[string, unknown[] | null, unknown]>([
+    ['every job is Failure: refused', [refusedJob('a'), refusedJob('b'), refusedJob('c')], REFUSED],
+    [
+      'mixed: partial, with the counts',
+      [arrivedJob('a'), refusedJob('b'), arrivedJob('c'), refusedJob('d'), refusedJob('e')],
+      PARTIAL,
+    ],
+    ['the request was rejected: unknown', null, UNKNOWN],
+  ])('a failed retrieval says why: %s', async (_name, jobs, failure) => {
+    registerPacsStudies([study]);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const view = renderHook(() => usePacsRetrievals());
+      await act(async () => {
+        await retrievePacsStudy('echo', {
+          retrieveStudy: jest.fn(async () => {
+            if (!jobs) {
+              throw { errorCode: 'ORTHANC_ERROR' };
+            }
+            return (jobs as Array<{ id: string }>).map(job => job.id);
+          }),
+          loadJobs: jest.fn(async () => (jobs ?? []) as never),
+          wait: async () => undefined,
+        });
+      });
+      expect(view.result.current.get('echo')).toEqual({
+        phase: 'failed',
+        completed: 0,
+        total: 0,
+        progress: 0,
+        failure,
+      });
+      expectNoIdentifiers(JSON.stringify([...view.result.current.values()]));
+      view.unmount();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test('an unknown study is not retrieved', async () => {

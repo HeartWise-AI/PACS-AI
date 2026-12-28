@@ -5,6 +5,7 @@ import {
   type RetrieveJobInfo,
   type RetrieveJobsSummary,
 } from './retrieveJobs';
+import { pacsRetrieveFailureOfError, type PacsRetrieveFailure } from './pacsRetrieveFailure';
 import { resolveSourceModality, type SourceModalities } from './sourceModality';
 import type { StudySeriesSnapshot } from './reloadStudySeries';
 
@@ -37,6 +38,8 @@ export interface StudyRefreshState {
   // What the reload changed; set when it ran, also after a failed retrieval.
   result: StudyRefreshResult | null;
   error: StudyRefreshError | null;
+  // Why the retrieval failed (what the PACS answered); with a retrieve error only.
+  failure?: PacsRetrieveFailure;
 }
 
 export interface StudyRefreshRepository {
@@ -148,6 +151,7 @@ export function useStudyRefresh({
     const { repository: api, reloadSeries: reload, getSeriesSnapshot: snapshot } = latest.current;
 
     // Each step catches its own failure: 'stale' ends the refresh quietly.
+    let retrieveFailure: PacsRetrieveFailure | null = null;
     const retrieveFromPACS = async (
       modalityId: string
     ): Promise<StudyRefreshError | 'stale' | null> => {
@@ -169,8 +173,9 @@ export function useStudyRefresh({
           ...(wait ? { wait } : {}),
         });
         return completed ? null : 'stale';
-      } catch (retrieveFailure: unknown) {
-        return retrieveFailure instanceof RetrieveJobsError && retrieveFailure.reason === 'timedOut'
+      } catch (thrown: unknown) {
+        retrieveFailure = pacsRetrieveFailureOfError(thrown);
+        return thrown instanceof RetrieveJobsError && thrown.reason === 'timedOut'
           ? 'retrieveTimedOut'
           : 'retrieveFailed';
       }
@@ -223,7 +228,13 @@ export function useStudyRefresh({
       };
       report(
         retrieveError
-          ? { phase: 'error', progress: null, result, error: retrieveError }
+          ? {
+              phase: 'error',
+              progress: null,
+              result,
+              error: retrieveError,
+              ...(retrieveFailure ? { failure: retrieveFailure } : {}),
+            }
           : { phase: 'done', progress: null, result, error: null }
       );
     };

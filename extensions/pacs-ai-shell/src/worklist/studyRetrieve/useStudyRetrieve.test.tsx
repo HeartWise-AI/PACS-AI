@@ -162,7 +162,7 @@ describe('useStudyRetrieve', () => {
     const h = setup(overrides, modalityId);
     await h.start();
     await elapse(ms);
-    expect(h.result.current.phase).toEqual({ status: 'failed', reason });
+    expect(h.result.current.phase).toMatchObject({ status: 'failed', reason });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(warn.mock.calls)).not.toContain(UID);
     expect(jest.getTimerCount()).toBe(0);

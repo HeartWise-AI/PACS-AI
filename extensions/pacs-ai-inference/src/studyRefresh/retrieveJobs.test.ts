@@ -1,4 +1,11 @@
 import { pollRetrieveJobs, RetrieveJobsError, summarizeRetrieveJobs } from './retrieveJobs';
+import {
+  arrivedJob,
+  expectNoIdentifiers,
+  PARTIAL,
+  REFUSED,
+  refusedJob,
+} from './pacsRetrieveFailure.testSupport';
 
 const noWait = () => Promise.resolve();
 
@@ -35,6 +42,49 @@ describe('a job at progress 100 that did not succeed', () => {
     const summary = summarizeRetrieveJobs([{ progress: 100, state }]);
     expect(summary).toMatchObject({ completed: 0, overallProgress: 0, done: false });
     expect(summary.failed).toBe(state === 'Failure');
+  });
+});
+
+describe('why the wait for the jobs failed', () => {
+  it.each<[string, unknown[], unknown]>([
+    ['every job is Failure: refused', [refusedJob('a'), refusedJob('b'), refusedJob('c')], REFUSED],
+    [
+      'mixed: partial, with the counts',
+      [arrivedJob('a'), refusedJob('b'), arrivedJob('c'), refusedJob('d'), refusedJob('e')],
+      PARTIAL,
+    ],
+  ])('%s', async (_name, jobs, failure) => {
+    const error = await pollRetrieveJobs({
+      jobIds: (jobs as Array<{ id: string }>).map(job => job.id),
+      loadJobs: jest.fn(async () => jobs as never),
+      wait: noWait,
+    }).catch(caught => caught);
+    expect(error).toBeInstanceOf(RetrieveJobsError);
+    expect(error.reason).toBe('failed');
+    expect(error.failure).toEqual(failure);
+    // The error is logged: it must not carry what the jobs say of the exam.
+    expectNoIdentifiers(JSON.stringify({ ...error, message: error.message }));
+  });
+
+  it('a wait that takes too long, or cannot read the progress, says so', async () => {
+    let time = 0;
+    const slow = await pollRetrieveJobs({
+      jobIds: ['a', 'b'],
+      loadJobs: jest.fn(async () => [arrivedJob('a'), { id: 'b', progress: 10, state: 'Running' }]),
+      timeoutMs: 2_000,
+      now: () => time,
+      wait: async ms => {
+        time += ms;
+      },
+    }).catch(caught => caught);
+    expect(slow.failure).toEqual({ reason: 'timedOut', arrived: 1, total: 2, detail: null });
+
+    const down = await pollRetrieveJobs({
+      jobIds: ['a'],
+      loadJobs: jest.fn().mockRejectedValue(new Error('network')),
+      wait: noWait,
+    }).catch(caught => caught);
+    expect(down.failure).toEqual({ reason: 'unknown', arrived: 0, total: 0, detail: null });
   });
 });
 

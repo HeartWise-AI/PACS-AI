@@ -4,6 +4,12 @@ import AIModelButton from './AIModelButton';
 import inferenceRepository from '@pacs-ai/extension-core/src/api/inferenceRepository';
 import { AlertContext } from '@pacs-ai/extension-core/src/providers/AlertProvider';
 import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvider';
+import { pacsRetrieveFailureText } from '../studyRefresh/pacsRetrieveFailure';
+import {
+  expectNoIdentifiers,
+  MESSAGE_CASES,
+  UNKNOWN,
+} from '../studyRefresh/pacsRetrieveFailure.testSupport';
 
 jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }));
 jest.mock('react-i18next', () => ({
@@ -803,6 +809,57 @@ describe('AIModelButton runs', () => {
         mockPacs.retrievals = before;
       }
     });
+
+    test.each(MESSAGE_CASES)(
+      'a failed retrieval says why in the exam card, with the retry: %s',
+      (_name, failure) => {
+        mockPacs.retrievePacsStudy.mockClear();
+        mockStudyContext.selectedModalities = {
+          ...twoExams,
+          US: {
+            modality: 'US',
+            studies: [
+              { studyInstanceUID: 'tte', date: '2026-10-09', description: 'TTE', onPacs: true },
+            ],
+          },
+        };
+        const before = mockPacs.retrievals;
+        mockPacs.retrievals = new Map([
+          ['tte', { phase: 'failed', ...(failure ? { failure } : {}) }],
+        ]) as typeof before;
+        try {
+          mountWith(viewerResults(), [model, echoModel], servicesWithActive('cath'));
+          act(() => {
+            fireEvent.click(all('[data-testid="ai-menu-exam-chip"]')[1]);
+          });
+          // This file's t gives the keys back: the shared helper is asked with them.
+          const expected = pacsRetrieveFailureText(failure ?? UNKNOWN, key => key);
+          const alerts = all('[data-testid="ai-menu-exam-pacs-failure"]');
+          expect(alerts).toHaveLength(1);
+          expect(alerts[0].getAttribute('role')).toBe('alert');
+          expect(alerts[0].textContent).toBe(expected.message);
+          expect(alerts[0].getAttribute('title')).toBe(expected.title);
+          expect(expected.message).toContain(
+            {
+              pacsRefused: 'Common:PacsRetrieveRefused Common:PacsRetrieveNotStored',
+              partial: 'Common:PacsRetrievePartial',
+              timedOut: 'Common:PacsRetrieveTimedOut',
+              unknown: 'Common:PacsRetrieveUnknown',
+            }[(failure ?? UNKNOWN).reason]
+          );
+          expectNoIdentifiers(all('[data-testid="ai-menu-exam-pacs"]')[0]);
+          const retry = all('[data-testid="ai-menu-exam-pacs-retrieve"]');
+          expect(retry).toHaveLength(1);
+          expect(retry[0].textContent).toBe('PacsOnlyRetry');
+          act(() => {
+            fireEvent.click(retry[0]);
+          });
+          expect(mockPacs.retrievePacsStudy).toHaveBeenCalledWith('tte');
+        } finally {
+          mockPacs.retrievals = before;
+        }
+      }
+    );
 
     test('an exam only on the PACS is marked, can be retrieved, and is retrieved before its run', async () => {
       mockPacs.retrievePacsStudy.mockClear();

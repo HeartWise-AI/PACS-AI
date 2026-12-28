@@ -2,10 +2,15 @@
 // local store. Shared by the work list (which waits for them before opening
 // the viewer) and the viewer's "Refresh study from PACS".
 
+import { classifyPacsRetrieveFailure, type PacsRetrieveFailure } from './pacsRetrieveFailure';
+
 export interface RetrieveJobInfo {
   id?: string;
   progress: number;
   state?: string;
+  // Set by the server on a failed job.
+  errorDescription?: string;
+  errorDetails?: unknown;
 }
 
 export interface RetrieveJobsSummary {
@@ -56,11 +61,14 @@ export type RetrieveJobsFailure = 'failed' | 'timedOut' | 'unavailable';
 
 export class RetrieveJobsError extends Error {
   readonly reason: RetrieveJobsFailure;
+  // Why, for the user (see pacsRetrieveFailure.ts); from the jobs as last read.
+  readonly failure: PacsRetrieveFailure;
 
-  constructor(reason: RetrieveJobsFailure) {
+  constructor(reason: RetrieveJobsFailure, jobs: readonly RetrieveJobInfo[] | null = null) {
     super(`Study retrieval ${reason}`);
     this.name = 'RetrieveJobsError';
     this.reason = reason;
+    this.failure = classifyPacsRetrieveFailure({ jobs, timedOut: reason === 'timedOut' });
   }
 }
 
@@ -103,6 +111,7 @@ export async function pollRetrieveJobs({
   }
   const startedAt = now();
   let statusFailures = 0;
+  let lastJobs: readonly RetrieveJobInfo[] | null = null;
 
   for (;;) {
     if (isCancelled()) {
@@ -116,7 +125,7 @@ export async function pollRetrieveJobs({
     } catch (error: unknown) {
       statusFailures += 1;
       if (statusFailures >= MAX_STATUS_FAILURES) {
-        throw new RetrieveJobsError('unavailable');
+        throw new RetrieveJobsError('unavailable', lastJobs);
       }
     }
     if (isCancelled()) {
@@ -124,10 +133,11 @@ export async function pollRetrieveJobs({
     }
 
     if (jobs) {
+      lastJobs = jobs;
       const summary = summarizeRetrieveJobs(jobs);
       onProgress?.(summary);
       if (summary.failed) {
-        throw new RetrieveJobsError('failed');
+        throw new RetrieveJobsError('failed', jobs);
       }
       if (summary.done) {
         return true;
@@ -135,7 +145,7 @@ export async function pollRetrieveJobs({
     }
 
     if (now() - startedAt >= timeoutMs) {
-      throw new RetrieveJobsError('timedOut');
+      throw new RetrieveJobsError('timedOut', lastJobs);
     }
     await wait(intervalMs);
   }

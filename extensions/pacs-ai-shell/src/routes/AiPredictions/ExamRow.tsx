@@ -3,6 +3,12 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { studyOpenPath } from '@pacs-ai/extension-core/src/utils/viewerUrl';
 import type { ExecutionResults, KeyResultState } from './useExecutionResults';
+import {
+  pacsRetrieveFailureOfError,
+  pacsRetrieveFailureText,
+  type PacsRetrieveFailure,
+  type PacsRetrieveTranslate,
+} from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure';
 import { ExamRetrievalError, type ExamRetriever } from './examRetrieval';
 import {
   canRunAgain,
@@ -520,7 +526,7 @@ type RetrievePhase =
   | { status: 'retrieving'; modalityId: string; percent: number | null }
   // No PACS of the workspace delivered it: the user has to choose one.
   | { status: 'chooseSource' }
-  | { status: 'error'; modalityId: string; timedOut: boolean };
+  | { status: 'error'; modalityId: string; failure: PacsRetrieveFailure };
 
 /**
  * For an exam whose images were removed from the local store: retrieves it
@@ -587,7 +593,7 @@ export function RetrieveAndOpen({
               : {
                   status: 'error',
                   modalityId,
-                  timedOut: error instanceof ExamRetrievalError && error.reason === 'timedOut',
+                  failure: pacsRetrieveFailureOfError(error),
                 }
           )
       );
@@ -652,6 +658,10 @@ export function RetrieveAndOpen({
     );
   }
 
+  const failure =
+    phase.status === 'error'
+      ? pacsRetrieveFailureText(phase.failure, t as PacsRetrieveTranslate)
+      : null;
   return (
     <span className="inline-flex flex-col items-start">
       <button
@@ -661,14 +671,15 @@ export function RetrieveAndOpen({
       >
         {phase.status === 'error' ? t('Try the retrieval again') : t('Retrieve from PACS and open')}
       </button>
-      {phase.status === 'error' && (
+      {failure && (
+        // Stays until the retry starts.
         <span
           role="alert"
           className="max-w-[220px] whitespace-normal px-2.5 text-xs text-[#FFB199]"
+          title={failure.title}
+          data-testid="ai-predictions-retrieve-failure"
         >
-          {phase.timedOut
-            ? t('Retrieving the exam from the PACS took too long.')
-            : t('The exam could not be retrieved from the PACS.')}
+          {failure.message}
         </span>
       )}
     </span>

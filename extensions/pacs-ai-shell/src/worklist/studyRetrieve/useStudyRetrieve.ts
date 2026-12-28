@@ -122,7 +122,11 @@ export function useStudyRetrieve(
           return;
         }
         if (outcome.status === 'failed') {
-          fail({ type: 'fail', reason: outcome.reason });
+          fail({
+            type: 'fail',
+            reason: outcome.reason,
+            ...(outcome.failure ? { failure: outcome.failure } : {}),
+          });
         } else if (send({ type: 'opened' })) {
           onOpen(outcome.remainingJobIds);
         }

@@ -20,6 +20,7 @@ import {
   summarizeRetrieveJobs,
   type RetrieveJobInfo,
 } from './retrieveJobs';
+import { classifyPacsRetrieveFailure, type PacsRetrieveFailure } from './pacsRetrieveFailure';
 import { firstSeriesJobIds, isReadyToOpen, type RetrieveJobRef } from './progressiveRetrieve';
 import {
   rememberStudySourceModality,
@@ -132,7 +133,8 @@ export type OpenStudyFailure =
 
 export type OpenStudyOutcome =
   | { status: 'open'; remainingJobIds: string[]; modalityId: string | null }
-  | { status: 'failed'; reason: OpenStudyFailure }
+  // failure: set when retrieval jobs failed (what the PACS answered).
+  | { status: 'failed'; reason: OpenStudyFailure; failure?: PacsRetrieveFailure }
   | { status: 'cancelled' };
 
 export interface PrepareStudyOptions {
@@ -183,7 +185,8 @@ export async function prepareStudyForViewer({
   // up; the viewer follows them if the partial copy is opened.
   const storedFallback = async (
     reason: OpenStudyFailure,
-    remainingJobIds: string[] = []
+    remainingJobIds: string[] = [],
+    failedJobs: readonly RetrieveJobInfo[] | null = null
   ): Promise<OpenStudyOutcome> => {
     if (isCancelled()) {
       return { status: 'cancelled' };
@@ -198,8 +201,11 @@ export async function prepareStudyForViewer({
     if (isCancelled()) {
       return { status: 'cancelled' };
     }
-    return stored
-      ? { status: 'open', remainingJobIds, modalityId: null }
+    if (stored) {
+      return { status: 'open', remainingJobIds, modalityId: null };
+    }
+    return failedJobs
+      ? { status: 'failed', reason, failure: classifyPacsRetrieveFailure({ jobs: failedJobs }) }
       : { status: 'failed', reason };
   };
 
@@ -310,7 +316,8 @@ interface RetrieveAttemptOptions
   onNotFound?: () => void;
   storedFallback: (
     reason: OpenStudyFailure,
-    remainingJobIds?: string[]
+    remainingJobIds?: string[],
+    failedJobs?: readonly RetrieveJobInfo[] | null
   ) => Promise<OpenStudyOutcome>;
 }
 
@@ -381,14 +388,14 @@ async function retrieveFromSource(
       const allFinished =
         !openOnFirstSeries && infos.length > 0 && infos.every(isRetrieveJobFinished);
       if (allFinished && !summary.done) {
-        return storedFallback('retrieveFailed');
+        return storedFallback('retrieveFailed', [], infos);
       }
       if (summary.done || (openOnFirstSeries && isReadyToOpen(infos, firstIds))) {
         return { status: 'open', remainingJobIds: unfinished, modalityId };
       }
       // The first series will not arrive: open what the store has, if anything.
       if (infos.some(job => firstIds.includes(job.id as string) && job.state === 'Failure')) {
-        return storedFallback('retrieveFailed', unfinished);
+        return storedFallback('retrieveFailed', unfinished, infos);
       }
     }
     if (now() - startedAt >= timeoutMs) {

@@ -1,13 +1,34 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import OpenStudy, { openViewerWithPageLoad } from './OpenStudy';
 import type { OpenStudyRepository } from '@pacs-ai/extension-inference/src/studyRefresh/openStudyRetrieve';
 import { PENDING_RETRIEVE_STORAGE_KEY } from '@pacs-ai/extension-inference/src/studyRefresh/progressiveRetrieve';
-import { takeViewerStudyToRetrieve, recordViewerStudyRequest } from '@pacs-ai/extension-core/src/utils/viewerUrl';
+import {
+  arrivedJob,
+  expectNoIdentifiers,
+  PARTIAL_FR,
+  REFUSED_FR,
+  refusedJob,
+  TECHNICAL_DETAIL,
+  TIMED_OUT_FR,
+  UNKNOWN_FR,
+} from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure.testSupport';
+import {
+  takeViewerStudyToRetrieve,
+  recordViewerStudyRequest,
+} from '@pacs-ai/extension-core/src/utils/viewerUrl';
 
+// The shared retrieval-failure sentences are real; the other strings are their keys.
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, options?: Record<string, unknown>) =>
+      jest
+        .requireActual(
+          '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure.testSupport'
+        )
+        .pacsRetrieveTranslator('fr')(key, options),
+  }),
 }));
 
 const UID = '1.2.840.113619.2.1';
@@ -89,10 +110,7 @@ test('retrieves the study, then replaces itself with the viewer (no patient keys
       { id: 'b', progress: 0, state: 'Pending' },
     ]),
   });
-  renderAt(
-    `/open-study?StudyInstanceUIDs=${UID}&modalitiesInStudy=XA&patientId=MRN1`,
-    repository
-  );
+  renderAt(`/open-study?StudyInstanceUIDs=${UID}&modalitiesInStudy=XA&patientId=MRN1`, repository);
   // Loading state while the PACS answers.
   expect(screen.getByRole('status').textContent).toContain('OpenStudyRetrieving');
   await waitFor(() => expect(repository.retrieveStudy).toHaveBeenCalled());
@@ -110,7 +128,9 @@ test('retrieves the study, then replaces itself with the viewer (no patient keys
     studyInstanceUID: UID,
   });
   // The viewer follows the series still arriving.
-  expect(JSON.parse(window.sessionStorage.getItem(PENDING_RETRIEVE_STORAGE_KEY) || '{}')[UID].jobIds).toEqual(['b']);
+  expect(
+    JSON.parse(window.sessionStorage.getItem(PENDING_RETRIEVE_STORAGE_KEY) || '{}')[UID].jobIds
+  ).toEqual(['b']);
   // The not-found page will not retrieve it a second time.
   recordViewerStudyRequest('/viewer', `?StudyInstanceUIDs=${UID}`);
   expect(takeViewerStudyToRetrieve()).toBeNull();
@@ -123,7 +143,7 @@ test('shows why a study cannot be opened, with a retry and a way back', async ()
     }),
   });
   renderAt(`/open-study?StudyInstanceUIDs=${UID}`, repository);
-  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('OpenStudyRetrieveFailed'));
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain(UNKNOWN_FR));
   expect(screen.getByRole('link', { name: 'OpenStudyBackToList' }).getAttribute('href')).toBe('/');
 
   (repository.retrieveStudy as jest.Mock).mockResolvedValueOnce([]);
@@ -131,6 +151,79 @@ test('shows why a study cannot be opened, with a retry and a way back', async ()
   await waitFor(() =>
     expect(screen.getByTestId('location').textContent).toBe(`/viewer?StudyInstanceUIDs=${UID}`)
   );
+});
+
+const FIVE_JOBS = ['a', 'b', 'c', 'd', 'e'].map((id, order) => ({ id, order }));
+
+test.each<[string, Partial<OpenStudyRepository>, string, boolean]>([
+  [
+    'every job failed: the PACS refused',
+    {
+      retrieveStudy: jest.fn(async () => FIVE_JOBS.slice(0, 3)),
+      loadJobs: jest.fn(async () => [refusedJob('a'), refusedJob('b'), refusedJob('c')]),
+    },
+    REFUSED_FR,
+    true,
+  ],
+  [
+    'some series arrived, the first and others were refused',
+    {
+      retrieveStudy: jest.fn(async () => FIVE_JOBS),
+      loadJobs: jest.fn(async () => [
+        refusedJob('a'),
+        arrivedJob('b'),
+        refusedJob('c'),
+        arrivedJob('d'),
+        refusedJob('e'),
+      ]),
+    },
+    PARTIAL_FR,
+    true,
+  ],
+  [
+    'the request was rejected',
+    {
+      retrieveStudy: jest.fn(async () => {
+        throw { errorCode: 'ORTHANC_ERROR' };
+      }),
+    },
+    UNKNOWN_FR,
+    false,
+  ],
+])(
+  'says why the PACS retrieval failed, and keeps saying it: %s',
+  async (_name, overrides, message, detailed) => {
+    renderAt(`/open-study?StudyInstanceUIDs=${UID}`, repo(overrides));
+    const alert = await screen.findByRole('alert');
+    expect(alert.querySelector('h4')?.textContent).toBe(message);
+    expect(alert.querySelector('[data-cy="open-study-failure-detail"]')?.textContent ?? null).toBe(
+      detailed ? `Détail technique : ${TECHNICAL_DETAIL}` : null
+    );
+    expectNoIdentifiers(alert);
+    // Not a toast: still there later, with the retry.
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(screen.getByRole('alert').querySelector('h4')?.textContent).toBe(message);
+    expect(screen.getByRole('button', { name: 'OpenStudyTryAgain' })).toBeTruthy();
+  }
+);
+
+test('a retrieval that takes too long says so', async () => {
+  jest.useFakeTimers();
+  try {
+    renderAt(
+      `/open-study?StudyInstanceUIDs=${UID}`,
+      repo({
+        retrieveStudy: jest.fn(async () => [{ id: 'a', order: 0 }]),
+        loadJobs: jest.fn(async () => [{ id: 'a', progress: 10, state: 'Running' }]),
+      })
+    );
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(601_000);
+    });
+    expect(screen.getByRole('alert').querySelector('h4')?.textContent).toBe(TIMED_OUT_FR);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('a direct link finds the PACS source, except for an upload', async () => {
@@ -154,12 +247,13 @@ test('a multi-study link retrieves each study and opens them together', async ()
   const repository = repo();
   renderAt('/open-study?StudyInstanceUIDs=1.2.3,4.5.6', repository);
   await waitFor(() =>
-    expect(screen.getByTestId('location').textContent).toBe('/viewer?StudyInstanceUIDs=1.2.3%2C4.5.6')
+    expect(screen.getByTestId('location').textContent).toBe(
+      '/viewer?StudyInstanceUIDs=1.2.3%2C4.5.6'
+    )
   );
-  expect((repository.retrieveStudy as jest.Mock).mock.calls.map(([r]) => r.studyInstanceUID)).toEqual([
-    '1.2.3',
-    '4.5.6',
-  ]);
+  expect(
+    (repository.retrieveStudy as jest.Mock).mock.calls.map(([r]) => r.studyInstanceUID)
+  ).toEqual(['1.2.3', '4.5.6']);
 });
 
 test('viewer options of the link reach the viewer, patient keys do not', async () => {
@@ -220,22 +314,26 @@ test('a link longer than the viewer selection starts no PACS retrieval', async (
   const repository = repo();
   const allowedView = renderAt(`/open-study?StudyInstanceUIDs=${allowed.join(',')}`, repository);
   await waitFor(() =>
-    expect(screen.getByTestId('location').textContent?.startsWith('/viewer?StudyInstanceUIDs=')).toBe(true)
+    expect(
+      screen.getByTestId('location').textContent?.startsWith('/viewer?StudyInstanceUIDs=')
+    ).toBe(true)
   );
-  expect((repository.retrieveStudy as jest.Mock).mock.calls.map(([request]) => request.studyInstanceUID)).toEqual(
-    allowed
-  );
+  expect(
+    (repository.retrieveStudy as jest.Mock).mock.calls.map(([request]) => request.studyInstanceUID)
+  ).toEqual(allowed);
   allowedView.unmount();
 
   const duplicates = repo();
-  const repeatedUid = Array(MAX_OPEN_STUDY_SELECTION + 5).fill('1.2.840.9').join(',');
+  const repeatedUid = Array(MAX_OPEN_STUDY_SELECTION + 5)
+    .fill('1.2.840.9')
+    .join(',');
   const duplicateView = renderAt(`/open-study?StudyInstanceUIDs=${repeatedUid}`, duplicates);
   await waitFor(() =>
     expect(screen.getByTestId('location').textContent).toBe('/viewer?StudyInstanceUIDs=1.2.840.9')
   );
-  expect((duplicates.retrieveStudy as jest.Mock).mock.calls.map(([request]) => request.studyInstanceUID)).toEqual([
-    '1.2.840.9',
-  ]);
+  expect(
+    (duplicates.retrieveStudy as jest.Mock).mock.calls.map(([request]) => request.studyInstanceUID)
+  ).toEqual(['1.2.840.9']);
   duplicateView.unmount();
 });
 
@@ -246,7 +344,9 @@ test('opens the viewer with a full page load under the router basename', () => {
     location: { replace },
   } as unknown as Window);
   expect(replace).toHaveBeenCalledWith('/base/viewer?StudyInstanceUIDs=1.2');
-  openViewerWithPageLoad('/viewer?StudyInstanceUIDs=1.2', { location: { replace } } as unknown as Window);
+  openViewerWithPageLoad('/viewer?StudyInstanceUIDs=1.2', {
+    location: { replace },
+  } as unknown as Window);
   expect(replace).toHaveBeenLastCalledWith('/viewer?StudyInstanceUIDs=1.2');
   // routerBasename unset: the PUBLIC_URL fallback, as OHIF's router uses.
   openViewerWithPageLoad('/viewer?StudyInstanceUIDs=1.2', {
