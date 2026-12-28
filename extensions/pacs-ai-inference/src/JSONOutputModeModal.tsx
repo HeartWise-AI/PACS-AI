@@ -5,7 +5,7 @@ import {
   GetInferenceAvailableModelsResponse,
   PredictInferenceModelJSONResponse,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
-import { withoutModelFlag } from '@pacs-ai/extension-core/src/utils/modelFlag';
+import { withoutModelFlagIn } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import ReactSpeedometer from 'react-d3-speedometer';
 import AddModelFeedback, { type FeedbackReportRef } from './AddModelFeedback';
 
@@ -60,7 +60,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function toDisplayText(value: unknown): string | null {
   if (typeof value === 'string') {
-    return withoutModelFlag(value);
+    return withoutModelFlagIn(value);
   }
   if ((typeof value === 'number' && Number.isFinite(value)) || typeof value === 'boolean') {
     return String(value);

@@ -47,7 +47,7 @@ const toolCalls = [
     args_summary: 'description=Read the LAD',
     run_selection: null,
     input: null,
-    result_summary: 'LAD 70%. · 2 citations',
+    result_summary: 'LAD 70% (flagged by the model, to verify). · 2 citations',
     error: null,
     result_truncated: false,
     arguments: { subagent_type: 'angiogram-agent', description: 'Read the LAD' },
@@ -195,6 +195,8 @@ describe('ChatFeedbackSection', () => {
     expect(container.querySelector('[data-cy="chat-feedback-tool-raw"]')?.textContent).toContain(
       '"tool": "deepcoro_jepa"'
     );
+    expect(container.textContent).toContain('LAD 70%. · 2 citations');
+    expect(container.textContent).not.toContain('by the model');
     const toolToggle = container.querySelector(
       '[data-cy="chat-feedback-tool-use"] button[aria-expanded]'
     ) as HTMLButtonElement;

@@ -70,6 +70,26 @@ describe('ModelResultRenderer', () => {
     expect(renderedContent(container)).not.toMatch(/by the model|par le modèle/);
   });
 
+  test.each(['16.18', '31.0'] as const)(
+    'shows the stored DeepCORO-SYNTAX 6.2.0 result of %s without the flag, also in its raw data',
+    score => {
+      const result = storedDeepCoroSyntaxV620[score];
+      expect(JSON.stringify(result)).toMatch(/by the model/);
+      const { container } = render(
+        <ModelResultRenderer
+          result={{
+            ...modelExecutionResultFixtures.available,
+            modelName: 'DeepCORO-SYNTAX',
+            modelVersion: '6.2.0',
+            result,
+          }}
+        />
+      );
+      expect(container.textContent).not.toBe('');
+      expect(renderedContent(container)).not.toMatch(/by the model, to|par le modèle, à/);
+    }
+  );
+
   test('renders a valid CardioSyntax payload with the custom component', () => {
     const { container } = render(
       <ModelResultRenderer

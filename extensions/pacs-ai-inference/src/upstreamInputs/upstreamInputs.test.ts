@@ -103,6 +103,11 @@ describe('upstream model inputs', () => {
           source: 'jepa',
           display: { en: 'No (flagged by the model, to verify)', fr: '' },
         },
+        ai_flag_only: {
+          value: 1,
+          source: 'jepa',
+          display: { en: '(flagged by the model, to verify)', fr: '' },
+        },
         broken: 'x',
         nested: { value: { a: 1 }, display: 'text' },
       },
@@ -110,6 +115,7 @@ describe('upstream model inputs', () => {
     };
     const expected = {
       fields: {
+        ai_flag_only: { value: 1, source: 'jepa', sameForAllModels: true, columns: {} },
         ai_lvef_pct: { value: 54.2, source: 'cathef', sameForAllModels: true, columns: {} },
         ai_calcif_burden: {
           value: 0.0401,

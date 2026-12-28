@@ -1,3 +1,4 @@
+import { withoutModelFlag } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import { readClipGeneric, readJepa } from './coronaryReading';
 import {
   clipCases,
@@ -133,6 +134,10 @@ describe('DeepCoro CLIP generic', () => {
       const reading = readingOf(readClipGeneric(storedClip(segments, rules)));
       expect(reading?.lines.map(({ text, band }) => [text.en, text.fr, band])).toEqual(
         lines.map(([en, fr, band]) => [withoutFlag(en), withoutFlag(fr), band])
+      );
+      // The page of the model is cleaned by the other function: it says the same.
+      expect(lines.map(([en, fr]) => [withoutModelFlag(en), withoutModelFlag(fr)])).toEqual(
+        reading?.lines.map(({ text }) => [text.en, text.fr])
       );
       const page = posteriorLv?.map(line =>
         line.toLowerCase().replace(/, which is not on the schema|, absente du schéma|\.$/g, '')

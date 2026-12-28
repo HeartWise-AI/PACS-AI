@@ -1,9 +1,9 @@
 import { readdirSync, readFileSync } from 'fs';
 import path from 'path';
-import { inLanguage, labelled, plainReport } from '../reportTemplates/reportText';
+import { inLanguage, labelled, modelWords, plainReport } from '../reportTemplates/reportText';
 import library from '../reportTemplates/testUtils/library.json';
 import type { ElementWords, FilledReport } from '../reportTemplates/types';
-import { withoutModelFlag, withoutModelFlagIn } from './modelFlag';
+import { withoutModelFlag, withoutModelFlagIn, withoutModelFlagInAnswer } from './modelFlag';
 
 const EN = 'flagged by the model, to verify';
 const FR = 'signalée par le modèle, à vérifier';
@@ -17,7 +17,7 @@ describe('text stored with the flag of the model', () => {
     [`distale légère ~20 % (${FR})`, 'distale légère ~20 %'],
     ['tronc commun léger ~20 % (signalé par le modèle, à vérifier)', 'tronc commun léger ~20 %'],
     ['OM1, OM2 légères ~20 % (signalées par le modèle, à vérifier).', 'OM1, OM2 légères ~20 %.'],
-    ['ramus, D1 (signalés par le modèle, à vérifier)', 'ramus, D1'],
+    ['ramus, D1 (signalés par le modèle, à vérifier)', 'ramus, D1 (signalés)'],
     // The bracket holds other things.
     [`mid RCA mild ~40% (calcified; ${EN}), then dist`, 'mid RCA mild ~40% (calcified), then dist'],
     [`légère ~10 % (calcifiée ; ${FR}) ; OM2`, 'légère ~10 % (calcifiée) ; OM2'],
@@ -80,7 +80,27 @@ describe('text stored with the flag of the model', () => {
       'keeps its word. Next',
     ],
     [`garde le mot de son % avec la mention « ${FR} ». Sa`, 'garde le mot de son %. Sa'],
-    ['D1 (Flagged by the model,\u00a0to verify)', 'D1'],
+    ['D1 ~20% (Flagged by the model,\u00a0to verify)', 'D1 ~20%'],
+    // Nothing else is said of the lesion: it does not read as a bare name.
+    ['D1 (Flagged by the model,\u00a0to verify)', 'D1 (Flagged)'],
+    [`Left main, ${EN}; LAD normal`, 'Left main, flagged; LAD normal'],
+    [`OM1, ${FR} ; Cx normale`, 'OM1, signalée ; Cx normale'],
+    [`Diagonale (D1), ${FR}`, 'Diagonale (D1), signalée'],
+    [`17 segments: 3 severe, ${EN}`, '17 segments: 3 severe, flagged'],
+    [`LCx ~40%; left main, ${EN}`, 'LCx ~40%; left main, flagged'],
+    // Accents as two characters, and as entities.
+    [`IVA légère ~20 % (${FR.normalize('NFD')})`, 'IVA légère ~20 %'],
+    ['IVA ~20 % (signal&eacute;e par le mod&egrave;le, &agrave; v&eacute;rifier)', 'IVA ~20 %'],
+    [`Lésion ${FR}, non\u00a0comptée : Cx.`, 'Lésion non\u00a0comptée : Cx.'],
+    [`D1 ~20%&NBSP;(${EN})`, 'D1 ~20%'],
+    [`D1 ~20%&#xa0;(${EN})`, 'D1 ~20%'],
+    // What the method says of the words, with other quotes.
+    [`garde son mot avec la mention «&nbsp;${FR}&nbsp;». Sa`, 'garde son mot. Sa'],
+    [`garde son mot, suivie de &laquo;&nbsp;${FR}&nbsp;&raquo;.`, 'garde son mot.'],
+    [`keeps its word, followed by “(${EN})”.`, 'keeps its word.'],
+    [`keeps its word and reads &quot;${EN}&quot;.`, 'keeps its word.'],
+    // A quote of another kind does not close it.
+    [`avec la mention « ${FR}" x`, 'avec la mention « signalée" x'],
   ])('%s', (stored, shown) => {
     expect(withoutModelFlag(stored)).toBe(shown);
     expect(withoutModelFlag(shown)).toBe(shown);
@@ -100,7 +120,7 @@ describe('text stored with the flag of the model', () => {
   it('takes the time of the length of the text', () => {
     const started = Date.now();
     withoutModelFlag(`${' '.repeat(200_000)}flagged${' '.repeat(200_000)}`);
-    expect(withoutModelFlag(`D1 (${EN}); `.repeat(20_000))).toBe('D1; '.repeat(20_000));
+    expect(withoutModelFlag(`D1 1% (${EN}); `.repeat(20_000))).toBe('D1 1%; '.repeat(20_000));
     expect(Date.now() - started).toBeLessThan(2000);
   });
 
@@ -110,6 +130,25 @@ describe('text stored with the flag of the model', () => {
     const stored = { lines: [{ en: `D1 ~20% (${EN})`, pct: 20 }], other };
     expect(withoutModelFlagIn(stored)).toEqual({ lines: [{ en: 'D1 ~20%', pct: 20 }], other });
     expect(stored.lines[0].en).toContain(EN);
+  });
+
+  it('is cleaned in a JSON document stored as a text, which stays the same document', () => {
+    const escaped = '(signal\\u00e9e par le mod\\u00e8le, \\u00e0 v\\u00e9rifier)';
+    const stored = `{"a": 1.0, "Cx": "l\\u00e9g\\u00e8re ~20 % ${escaped}", "b": ["x\\"y"], "c": "mention « ${FR}"}`;
+    const cleaned = withoutModelFlagIn({ diagnosis: stored }).diagnosis;
+    expect(cleaned).toBe(
+      '{"a": 1.0, "Cx": "légère ~20 %", "b": ["x\\"y"], "c": "mention « signalée"}'
+    );
+    expect(withoutModelFlagIn(cleaned)).toBe(cleaned);
+    expect(withoutModelFlagIn(`{not JSON ~20% (${EN})`)).toBe('{not JSON ~20%');
+  });
+
+  it('is cleaned in the Markdown and the cards of an answer', () => {
+    const card = (body: string) => `\n\n\`\`\`cardio-card\n${body}\n\`\`\`\n\n`;
+    const answer = (flag: string, body: string) => `D1 ~20%${flag}${card(body)}D2 ~30%${flag}`;
+    expect(withoutModelFlagInAnswer(answer(` (${EN})`, `{"body":"D1 1% (${EN})"}`))).toBe(
+      answer('', '{"body":"D1 1%"}')
+    );
   });
 });
 
@@ -140,7 +179,8 @@ describe('a report template filled by a server that still sends the flag', () =>
   it('is copied without it, and keeps what the user wrote', () => {
     const text = { fr: `légère ~20 % (${FR})`, en: `mild ~20% (${EN})` };
     const label = { fr: 'Cx', en: 'LCx' };
-    const sentences = ['a', 'b'].map(id => ({ id, label, text, state: 'written' }));
+    const source = { kind: 'model' };
+    const sentences = ['a', 'b'].map(id => ({ id, label, text, state: 'written', source }));
     const report = {
       template: { name: { fr: 'Coro', en: 'Angio' } },
       sections: [{ id: 's', title: { fr: 'Résultats', en: 'Findings' }, sentences }],
@@ -148,7 +188,51 @@ describe('a report template filled by a server that still sends the flag', () =>
     expect(plainReport(report, { 's/b': `à moi (${FR})` }, 'fr')).toBe(
       `Coro\n\nRésultats\nCx : légère ~20 %\nCx : à moi (${FR})`
     );
-    expect(inLanguage(text, 'en')).toBe('mild ~20%');
+    expect(modelWords(text, 'en')).toBe('mild ~20%');
+  });
+
+  const shownAs = (sentence: Record<string, unknown>) =>
+    plainReport(
+      {
+        template: { name: { en: '' } },
+        sections: [{ id: 's', title: { en: '' }, sentences: [{ id: 'a', ...sentence }] }],
+      } as unknown as FilledReport,
+      {},
+      'en'
+    ).trim();
+  const typed = `Confirm the mid LAD lesion ~60% (${EN}) with FFR`;
+
+  it.each([
+    ['an answer', { source: { kind: 'question' }, sources: [{ kind: 'question' }] }],
+    ['a labelled answer', { label: { en: 'Plan' }, source: { kind: 'question' }, sources: [] }],
+    ['the text of a template', { source: { kind: 'text' }, sources: [{ kind: 'text' }] }],
+    // The source of a line is that of the model when it has one.
+    [
+      'an answer beside a value',
+      { source: { kind: 'model' }, sources: [{ kind: 'model' }, { kind: 'question' }] },
+    ],
+    ['a text beside a value', { source: { kind: 'model' }, sources: [{ kind: 'model' }] }],
+    ['a text beside a rule', { source: { kind: 'rule' }, sources: [{ kind: 'rule' }] }],
+  ])('keeps the words of the user: %s', (_name, sentence) => {
+    expect(shownAs({ ...sentence, text: { en: typed } })).toContain(typed);
+  });
+
+  it('keeps the names that a user gave', () => {
+    expect(inLanguage({ en: typed }, 'en')).toBe(typed);
+  });
+
+  it('cleans the sentence of the rule that counts the vessels, which has no label', () => {
+    const rule = { source: { kind: 'rule' }, sources: [{ kind: 'rule' }] };
+    const text = {
+      en: `Two-vessel disease (LAD, RCA). Lesion ${EN}, not counted: LCx.`,
+      fr: 'Atteinte. Lésions signalées par le modèle, à vérifier, non comptées : IVA, Cx.',
+    };
+    expect(shownAs({ ...rule, text })).toBe(
+      'Two-vessel disease (LAD, RCA). Lesion not counted: LCx.'
+    );
+    expect(shownAs({ ...rule, text: { en: text.fr } })).toBe(
+      'Atteinte. Lésions non comptées : IVA, Cx.'
+    );
   });
 });
 

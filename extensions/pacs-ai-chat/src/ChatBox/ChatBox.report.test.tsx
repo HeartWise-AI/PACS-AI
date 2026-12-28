@@ -502,14 +502,14 @@ describe('the report card', () => {
   it('shows the text of a server that still sends the flag of the model without it', async () => {
     const report = clone(coro.filled);
     report.sections[2].sentences[0].text = {
-      fr: 'Atteinte de 2 vaisseaux. Lésion signalée par le modèle, à vérifier, non comptée : Cx légère ~20 % (signalée par le modèle, à vérifier).',
-      en: 'Two-vessel disease. Lesion flagged by the model, to verify, not counted: LCx mild ~20% (flagged by the model, to verify).',
+      fr: 'Atteinte de 2 vaisseaux. Lésion signalée par le modèle, à vérifier, non comptée : Cx.',
+      en: 'Two-vessel disease. Lesion flagged by the model, to verify, not counted: LCx.',
     };
     templates.Render.mockResolvedValue(report);
     await start();
-    expect(plain(card().textContent)).toContain('Lésion non comptée : Cx légère ~20 %.');
+    expect(plain(card().textContent)).toContain('Lésion non comptée : Cx');
     fireEvent.click(button('English'));
-    expect(plain(card().textContent)).toContain('Lesion not counted: LCx mild ~20%.');
+    expect(plain(card().textContent)).toContain('Lesion not counted: LCx');
     expect(card().textContent).not.toMatch(/by the model|par le modèle, à/);
   });
 

@@ -1,6 +1,7 @@
 import { compareKeyResults, keyResultModel, summarizeKeyResult } from './keyResults';
 import { translate as t, translateFrench as tFrench } from './testSupport';
 import {
+  clipCases,
   storedClip,
   storedJepa,
 } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/coronaryReadingFixtures';
@@ -360,6 +361,28 @@ describe('key results', () => {
       change(result.predictions);
       return result;
     };
+
+    test('the rules fr9 alone are no difference', () => {
+      // The same segments under both rules: only the name and the words of the reading change.
+      const flag = ' (flagged by the model, to verify)';
+      const words = { en: 'D1 mild to moderate ~40%', fr: 'D1 légère à modérée ~40 %' };
+      const run = (rules: string, en: string, fr: string) =>
+        changed('normal', p => {
+          p.segments.D1.display_pct = 40;
+          p.segments.D1.display_category = 'moderate';
+          p.segments.D1.display_state = 'possible';
+          p.segments.D1.significant = true;
+          p.final_reading.rules = rules;
+          Object.assign(p.final_reading.lines[1], { en, fr, band: 'yellow' });
+        });
+      const fr8 = run('fr8', words.en + flag, `${words.fr} (signalée par le modèle, à vérifier)`);
+      expect(compare(run('fr9', words.en, words.fr), fr8)).toBeNull();
+      for (const { segments } of clipCases) {
+        expect(
+          compare(storedClip(segments, 'fr9'), storedClip(segments), 'DeepCoro_CLIP_generic')
+        ).toBeNull();
+      }
+    });
 
     test('the same reading in the words of two versions does not differ', () => {
       expect(compare(storedJepa('normal'), storedJepa('normal'))).toBeNull();

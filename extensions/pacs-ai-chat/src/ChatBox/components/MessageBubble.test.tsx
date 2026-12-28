@@ -400,6 +400,41 @@ describe('MessageBubble clinical cards', () => {
     expect(container.textContent).not.toContain('"type"');
   });
 
+  // As Python writes it: every accent is escaped.
+  const ascii = (value: unknown) =>
+    JSON.stringify(value).replace(
+      /[^\x20-\x7e]/g,
+      letter => `\\u${letter.charCodeAt(0).toString(16).padStart(4, '0')}`
+    );
+  const flagged = 'Cx légère ~20 % (signalée par le modèle, à vérifier)';
+
+  it.each([
+    ['dictation', { sections: [{ label: 'Cx', body: flagged }] }],
+    ['management', { summary: [flagged], checks: [flagged] }],
+    [
+      'question',
+      {
+        id: 'q',
+        questions: [{ question: flagged, options: [{ label: 'x', description: flagged }] }],
+      },
+    ],
+  ])('shows a %s card without the flag of the model', (type, fields) => {
+    const card = ascii({ type, ...fields });
+    expect(card).toContain('\\u00e9');
+    const { container } = renderAssistantMessage(`Texte.\n\n\`\`\`cardio-card\n${card}\n\`\`\``);
+    expect(container.textContent).toContain('Cx légère ~20 %');
+    expect(container.textContent).not.toContain('par le modèle');
+  });
+
+  it('keeps a card whose text ends in an open quote', () => {
+    const card =
+      '{"type":"dictation","sections":[{"label":"A","body":"mot avec la mention « signalée par le modèle, à vérifier"}]}';
+    const { container } = renderAssistantMessage(`\`\`\`cardio-card\n${card}\n\`\`\``);
+    expect(container.querySelector('[data-cy="chat-dictation-card"]')?.textContent).toContain(
+      'mot avec la mention « signalée'
+    );
+  });
+
   it('falls back to Markdown when a card block cannot be read', () => {
     const { container } = renderAssistantMessage(
       '**Summary**\n- a\n\n```cardio-card\n{not json\n```'

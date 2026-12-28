@@ -1,4 +1,4 @@
-import { withoutModelFlag } from '../utils/modelFlag';
+import { withoutModelFlag, withoutRuleFlag } from '../utils/modelFlag';
 import type {
   ElementWords,
   FilledReport,
@@ -10,9 +10,26 @@ import type {
 export const otherLanguage = (language: ReportLanguage): ReportLanguage =>
   language === 'fr' ? 'en' : 'fr';
 
-/** The text in a language, or in the other one when it was not written; never with the model's flag. */
+/** The text in a language, or in the other one when it was not written, as written. */
 export const inLanguage = (text: ReportText | null | undefined, language: ReportLanguage): string =>
-  withoutModelFlag(text?.[language] || text?.[otherLanguage(language)] || '');
+  text?.[language] || text?.[otherLanguage(language)] || '';
+
+/** The same for the words of a model or a rule, which are shown without the flag of the model. */
+export const modelWords = (text: ReportText | null | undefined, language: ReportLanguage): string =>
+  withoutModelFlag(inLanguage(text, language));
+
+/**
+ * The words of a line. Those of the user stay as written: an answer, and the text of a template,
+ * which can stand beside a value in a line that has no label.
+ */
+function sentenceWords(sentence: ReportSentence, language: ReportLanguage): string {
+  const { source, sources, label, text } = sentence;
+  const kinds = (sources?.length ? [source, ...sources] : [source]).map(item => item?.kind);
+  if (kinds.some(kind => kind === 'question' || kind === 'text')) {
+    return inLanguage(text, language);
+  }
+  return label ? modelWords(text, language) : withoutRuleFlag(inLanguage(text, language));
+}
 
 export const labelSeparator = (language: ReportLanguage): string =>
   language === 'fr' ? ' : ' : ': ';
@@ -111,7 +128,7 @@ export function reportBlocks(
             // That of the service has the line breaks that a field, a count and a copy have.
             text: edited
               ? edits[key]
-              : withoutLabel(label, sameBreaks(inLanguage(sentence.text, language))),
+              : withoutLabel(label, sameBreaks(sentenceWords(sentence, language))),
             sentence,
             edited,
           };
@@ -169,12 +186,12 @@ export function labelled(
   language: ReportLanguage
 ): { label: string; text: string } {
   const split = splitLabel(sentence);
-  const label = inLanguage(split.label, language);
+  const label = modelWords(split.label, language);
   return {
     label,
     text:
       label && shortText?.fr && shortText.en
-        ? inLanguage(shortText, language)
-        : withoutLabel(label, inLanguage(split.text, language)),
+        ? modelWords(shortText, language)
+        : withoutLabel(label, modelWords(split.text, language)),
   };
 }

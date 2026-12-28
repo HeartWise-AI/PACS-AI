@@ -91,8 +91,9 @@ export function mapDerivedUpstreamInputs(body: unknown): DerivedUpstreamInputs {
       const display: { en?: string; fr?: string } = {};
       for (const language of ['en', 'fr'] as const) {
         const text = texts[language];
-        if (typeof text === 'string' && text.trim()) {
-          display[language] = withoutModelFlag(text);
+        const shown = typeof text === 'string' ? withoutModelFlag(text) : '';
+        if (shown.trim()) {
+          display[language] = shown;
         }
       }
       if (Object.keys(display).length) {
