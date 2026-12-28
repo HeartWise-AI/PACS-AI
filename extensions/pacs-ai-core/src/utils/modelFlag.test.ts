@@ -308,6 +308,39 @@ describe('text stored with the flag of the model', () => {
     expect(Date.now() - started).toBeLessThan(2000);
   });
 
+  const long = (part: string) => part.repeat(Math.ceil(200_000 / part.length));
+
+  it.each([
+    ['texts of JSON that never end', () => withoutModelFlagIn(long('"\\a')), null],
+    ['the same in brackets', () => withoutModelFlagIn(`["\\a${long('\\"\\a')}`), null],
+    [
+      'a JSON text full of escapes',
+      () => withoutModelFlagIn(`{"a":"${long('\\"\\\\a')}; D1 ~20% (${EN})"}`),
+      `{"a":"${long('\\"\\\\a')}; D1 ~20%"}`,
+    ],
+    [
+      'spaces after a JSON text',
+      () => withoutModelFlagIn(`["a"${long(' ')},"b"${long(' ')}]`),
+      null,
+    ],
+    ['cards that never end', () => withoutModelFlagInAnswer(long('```cardio-card\n')), null],
+    ['cards with no line', () => withoutModelFlagInAnswer(long('```cardio-card \t')), null],
+    [
+      'line breaks in a card',
+      () => withoutModelFlagInAnswer(`\`\`\`cardio-card\n${long('\r\n')}`),
+      null,
+    ],
+    ['cards that end', () => withoutModelFlagInAnswer(long('```cardio-card\n{}\n```\n')), null],
+    ['names in a text', () => withoutModelFlag(`by the model ${long('then mid LAD ')}`), null],
+  ])('takes less than 200 ms for 200,000 characters: %s', (_name, clean, expected) => {
+    const started = performance.now();
+    const shown = clean();
+    expect(performance.now() - started).toBeLessThan(200);
+    if (expected !== null) {
+      expect(shown === expected).toBe(true);
+    }
+  });
+
   it('is cleaned anywhere in a stored result, and any other result is the same object', () => {
     const other = { a: [1, null, { b: 'x' }] };
     expect(withoutModelFlagIn(other)).toBe(other);

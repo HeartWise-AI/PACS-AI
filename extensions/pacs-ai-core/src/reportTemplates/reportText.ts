@@ -1,3 +1,4 @@
+import { escapeRegExp } from '../utils/escapeRegExp';
 import { withoutModelFlag } from '../utils/modelFlag';
 import type {
   ElementWords,
@@ -57,8 +58,6 @@ export interface ReportBlock {
 /** The service, a word processor or a PDF can write line breaks other than "\n". */
 export const sameBreaks = (text: string): string => text.replace(/\r\n?|[\v\f\u2028\u2029]/g, '\n');
 
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 /**
  * "IVA | IVA proximale..., puis IVA moyenne..." without the name that the label already
  * says. Only when the text starts with it; after that, only where a new segment starts.
@@ -66,9 +65,9 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * with its label and is left as it is.
  */
 export function withoutLabel(label: string, text: string): string {
-  const name = label && `${escaped(label)} (?=\\S)`;
+  const name = label && `${escapeRegExp(label)} (?=\\S)`;
   // "tronc commun : sténose signalée": the line has one colon, that of its label.
-  const start = new RegExp(`^${escaped(label)}(?:\\s*:\\s*| )(?=\\S)`, 'i');
+  const start = new RegExp(`^${escapeRegExp(label)}(?:\\s*:\\s*| )(?=\\S)`, 'i');
   if (!name || !start.test(text)) {
     return text;
   }

@@ -15,6 +15,8 @@
 // without brackets ("ramus F"), "Mild (F)" and the legend of the page, the sentences of
 // DeepCORO-SYNTAX and of the rule that counts the vessels, "(moderate, flagged by the model)".
 
+import { escapeRegExp } from './escapeRegExp';
+
 const FLAG = 'flagged by the model, to verify';
 const FLAG_FR = 'signal(?:ée?s?) par le modèle, à vérifier';
 const BRACKET = `\\((?:${FLAG}|${FLAG_FR})\\)`;
@@ -65,7 +67,7 @@ const WORD = `(?:${MILD}|moderate to severe|moderate|intermediate|severe|critica
 const oneOf = (names: readonly string[]) =>
   `(?:${[...names]
     .sort((a, b) => b.length - a.length)
-    .map(name => name.replace(/[()]/g, '\\$&'))
+    .map(escapeRegExp)
     .join('|')})`;
 const NAMED = oneOf([...SEGMENT_NAMES, ...VESSELS, ...POSITIONS]);
 
@@ -98,8 +100,15 @@ export const withoutModelFlag = (text: string): string =>
 
 // Deeper than any result that is shown.
 const MAX_DEPTH = 64;
-// A text of a JSON document; the name of a field has a colon after it.
-const JSON_TEXT = /"[^"\\]*(?:\\.[^"\\]*)*"(\s*:)?/g;
+
+/** Where the text of a JSON document that opens at `start` ends, after its closing quote. */
+function endOfJSONText(json: string, start: number): number {
+  let at = start + 1;
+  while (at < json.length && json[at] !== '"') {
+    at += json[at] === '\\' ? 2 : 1;
+  }
+  return at + 1;
+}
 
 /** A text that is a JSON document: each of its texts is read and cleaned, the rest stays as written. */
 function withoutModelFlagInJSON(text: string, depth: number): string | null {
@@ -111,28 +120,69 @@ function withoutModelFlagInJSON(text: string, depth: number): string | null {
   } catch {
     return null;
   }
-  return text.replace(JSON_TEXT, (written: string, colon?: string) => {
-    if (colon) {
-      return written;
+  const kept: string[] = [];
+  let done = 0;
+  // The document is valid: a quote outside of a text opens one.
+  for (let start = text.indexOf('"'); start >= 0; start = text.indexOf('"', done)) {
+    const end = endOfJSONText(text, start);
+    const written = text.slice(start, end);
+    kept.push(text.slice(done, start));
+    done = end;
+    let next = end;
+    while (' \t\r\n'.includes(text[next] ?? '-')) {
+      next += 1;
+    }
+    // The name of a field has a colon after it.
+    if (text[next] === ':') {
+      kept.push(written);
+      continue;
     }
     const value: string = JSON.parse(written);
     const cleaned = withoutModelFlagIn(value, depth + 1);
-    return cleaned === value ? written : JSON.stringify(cleaned);
-  });
+    kept.push(cleaned === value ? written : JSON.stringify(cleaned));
+  }
+  return kept.join('') + text.slice(done);
 }
 
-const CARD = /(```cardio-card[ \t]*\r?\n)([\s\S]*?)(\r?\n```)/g;
+const FENCE = '```';
+const CARD_FENCE = `${FENCE}cardio-card`;
+
+/** Where the next card and its body are, without the line breaks of the body; null when none is left. */
+function nextCard(
+  answer: string,
+  from: number
+): { fence: number; start: number; end: number } | null {
+  let fence = answer.indexOf(CARD_FENCE, from);
+  while (fence >= 0) {
+    let start = fence + CARD_FENCE.length;
+    while (answer[start] === ' ' || answer[start] === '\t') {
+      start += 1;
+    }
+    start += answer[start] === '\r' ? 1 : 0;
+    if (answer[start] === '\n') {
+      start += 1;
+      const end = answer.indexOf(`\n${FENCE}`, start);
+      // Without a closing fence here, no later card has one.
+      return end < 0
+        ? null
+        : { fence, start, end: end > start && answer[end - 1] === '\r' ? end - 1 : end };
+    }
+    fence = answer.indexOf(CARD_FENCE, start);
+  }
+  return null;
+}
 
 /** An answer of the chat: its Markdown, and the texts of its cards, which are JSON. */
 export function withoutModelFlagInAnswer(answer: string): string {
   const kept: string[] = [];
   let done = 0;
-  for (const match of answer.matchAll(CARD)) {
-    const [card, open, body, close] = match;
-    const start = match.index as number;
-    kept.push(withoutModelFlag(answer.slice(done, start)));
-    kept.push(open, withoutModelFlagInJSON(body, 0) ?? withoutModelFlag(body), close);
-    done = start + card.length;
+  for (let card = nextCard(answer, 0); card; card = nextCard(answer, done)) {
+    const { fence, start, end } = card;
+    const body = answer.slice(start, end);
+    kept.push(withoutModelFlag(answer.slice(done, fence)), answer.slice(fence, start));
+    kept.push(withoutModelFlagInJSON(body, 0) ?? withoutModelFlag(body));
+    done = answer.indexOf(FENCE, end) + FENCE.length;
+    kept.push(answer.slice(end, done));
   }
   return kept.join('') + withoutModelFlag(answer.slice(done));
 }
