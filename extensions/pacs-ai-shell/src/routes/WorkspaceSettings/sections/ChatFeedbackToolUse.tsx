@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { withoutModelFlagIn } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import { useTranslation } from 'react-i18next';
 import orchestratorRepository from '@pacs-ai/extension-core/src/api/orchestratorRepository';
 import type {
@@ -110,7 +111,7 @@ function CallRow({ call }: { call: ChatFeedbackToolCall }) {
               style={call.error ? { color: FEEDBACK_COLORS.down } : undefined}
             >
               <span className={call.error ? '' : 'text-white/70'}>
-                {call.error || call.result_summary}
+                {call.error || withoutModelFlagIn(call.result_summary)}
               </span>
             </dd>
           </>
@@ -239,7 +240,15 @@ export function ToolUseSection({
                   className="ohif-scrollbar mt-2 max-h-[360px] overflow-auto rounded-md bg-black/40 p-3 text-xs text-white/80"
                   data-cy="chat-feedback-tool-raw"
                 >
-                  {JSON.stringify(calls, null, 2)}
+                  {JSON.stringify(
+                    // Only what the tool gave: the input can hold words of the user.
+                    calls.map(call => ({
+                      ...call,
+                      result_summary: withoutModelFlagIn(call.result_summary),
+                    })),
+                    null,
+                    2
+                  )}
                 </pre>
               )}
             </div>

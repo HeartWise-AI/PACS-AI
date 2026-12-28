@@ -4,7 +4,12 @@ import { chatLanguageFor } from '@pacs-ai/extension-core/src/service/appLanguage
 import { formatViewerDate, formatViewerDay } from '@pacs-ai/extension-core/src/utils/viewerDate';
 import { StoreFileButton } from '@pacs-ai/ui';
 import { useWriteToStudy } from '../writeToStudy/useWriteToStudy';
-import { decodeReportBytes, pdfBlob, HTML_REPORT_IFRAME_SANDBOX } from '../htmlReport';
+import {
+  decodeReportBytes,
+  decodeReportHTML,
+  pdfBlob,
+  HTML_REPORT_IFRAME_SANDBOX,
+} from '../htmlReport';
 import { ModelResultRenderer } from '../studyProcessing/modelResults/ModelResultRenderer';
 import {
   initialModelExecutionResultQueryState,
@@ -393,12 +398,11 @@ export function ViewerModelResultDrawer({
         // The report API labels both formats as HTML. Only a registered PDF
         // can be sent by the gateway to the study's PACS.
         const bytes = decodeReportBytes(loaded.htmlBase64);
-        const decoder = new TextDecoder();
-        if (decoder.decode(bytes.subarray(0, 5)) === '%PDF-') {
+        if (new TextDecoder().decode(bytes.subarray(0, 5)) === '%PDF-') {
           pdfUrl = URL.createObjectURL(pdfBlob(bytes));
           setReport({ status: 'pdf', url: pdfUrl, key: resultKey });
         } else {
-          setReport({ status: 'ready', html: decoder.decode(bytes) });
+          setReport({ status: 'ready', html: decodeReportHTML(bytes) });
         }
       })
       .catch(() => {

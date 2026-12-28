@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { withoutModelFlagInAnswer } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import type { ChatActivity, ChatCitation, Message } from '../types';
 import {
   CITATION_INDEX_ATTRIBUTE,
@@ -176,12 +177,17 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   // A stopped answer is only said to be stopped, whatever was written of it.
   const isAnswer = isAssistant && !message.isThinking && !message.stopped;
   const hasReferences = isAnswer && citations.length > 0;
+  // What the user wrote stays as written.
+  const written = useMemo(
+    () => (isAssistant ? withoutModelFlagInAnswer(message.text || '') : message.text || ''),
+    [isAssistant, message.text]
+  );
   // One list of sources: the references take the place of the one written in the answer.
   const merged = useMemo(
-    () => (hasReferences ? mergeSources(message.text || '', citations) : null),
-    [hasReferences, message.text, citations]
+    () => (hasReferences ? mergeSources(written, citations) : null),
+    [hasReferences, written, citations]
   );
-  const text = merged ? merged.text : message.text || '';
+  const text = merged ? merged.text : written;
   const markdown = useMarkdownRendering(citations, text);
   const clinical = useMemo(() => (isAnswer ? splitClinicalCards(text) : null), [isAnswer, text]);
   const structured = useMemo(
@@ -189,8 +195,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
     [isAnswer, text, clinical]
   );
   const question = useMemo(
-    () => (isAnswer ? readQuestionCard(message.text) : null),
-    [isAnswer, message.text]
+    () => (isAnswer ? readQuestionCard(written) : null),
+    [isAnswer, written]
   );
   const wide = !!(structured || clinical || question);
   return (

@@ -57,6 +57,11 @@ describe('toCitations', () => {
     expect(toCitations([MODEL, SOURCE])).toEqual([MODEL, { ...SOURCE }]);
   });
 
+  it('gives the summary of a result without the flag of the model', () => {
+    const summary = 'D1 ~20% (flagged by the model, to verify)';
+    expect(toCitations([{ ...MODEL, summary }])).toEqual([{ ...MODEL, summary: 'D1 ~20%' }]);
+  });
+
   it('returns nothing for a response without citations', () => {
     expect(toCitations(undefined)).toBeUndefined();
     expect(toCitations(null)).toBeUndefined();

@@ -17,14 +17,14 @@ test('a key result already loaded follows the language of the interface', async 
   await waitFor(() =>
     expect(result.current.keyResult(execution)).toEqual({
       status: 'ready',
-      text: 'SYNTAX 23 or more (flagged by the model, to verify) · estimated score 23.0',
+      text: 'SYNTAX 23 or more · estimated score 23.0',
     })
   );
 
   rerender({ t: translateFrench });
   expect(result.current.keyResult(execution)).toEqual({
     status: 'ready',
-    text: 'SYNTAX de 23 ou plus (signalé par le modèle, à vérifier) · score estimé 23,0',
+    text: 'SYNTAX de 23 ou plus · score estimé 23,0',
   });
   expect(loadExecutionResult).toHaveBeenCalledTimes(1);
 });

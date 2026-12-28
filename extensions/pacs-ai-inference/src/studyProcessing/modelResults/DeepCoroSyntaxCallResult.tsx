@@ -55,11 +55,11 @@ export function DeepCoroSyntaxCallResult({ reading, result }: DeepCoroSyntaxCall
         return t('ProcessingDeepCoroSyntaxCallUnder23', { defaultValue: 'SYNTAX score under 23' });
       case 'high':
         return t('ProcessingDeepCoroSyntaxCallAtLeast33', {
-          defaultValue: 'SYNTAX score 33 or more (flagged by the model, to verify)',
+          defaultValue: 'SYNTAX score 33 or more',
         });
       default:
         return t('ProcessingDeepCoroSyntaxCallAtLeast23', {
-          defaultValue: 'SYNTAX score 23 or more (flagged by the model, to verify)',
+          defaultValue: 'SYNTAX score 23 or more',
         });
     }
   };

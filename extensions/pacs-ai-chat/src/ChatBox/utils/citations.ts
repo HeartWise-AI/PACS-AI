@@ -1,3 +1,4 @@
+import { withoutModelFlagIn } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import type { ChatCitation, ChatModelResultCitation, ChatWebSourceCitation } from '../types';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -65,7 +66,7 @@ export function toCitations(value: unknown): ChatCitation[] | undefined {
         studyInstanceUID: optionalText(raw.studyInstanceUID),
         studyServiceJobId: optionalText(raw.studyServiceJobId),
         title: optionalText(raw.title),
-        summary: optionalText(raw.summary),
+        summary: optionalText(withoutModelFlagIn(raw.summary)),
         outputMode: optionalText(raw.outputMode),
         outputId: optionalText(raw.outputId),
         ...presentTexts(raw, ['studyDate']),

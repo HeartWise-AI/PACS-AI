@@ -1,6 +1,7 @@
 // "Compare with latest": a two-column diff when both results are flat
 // key -> value objects, otherwise the two raw JSON documents side by side.
 
+import { withoutModelFlagIn } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import { parseEmbeddedJSON } from '@pacs-ai/extension-inference/src/studyProcessing/readableResult';
 
 type Primitive = string | number | boolean | null;
@@ -69,7 +70,10 @@ function prettyJSON(value: unknown): string {
   }
 }
 
-export function compareResults(latest: unknown, earlier: unknown): ResultComparison {
+export function compareResults(latestStored: unknown, earlierStored: unknown): ResultComparison {
+  // The flag that earlier versions wrote right after a percentage is not shown, so it is no
+  // difference; elsewhere the text is compared as stored.
+  const [latest, earlier] = [latestStored, earlierStored].map(item => withoutModelFlagIn(item));
   const latestFlat = flatResult(latest);
   const earlierFlat = flatResult(earlier);
   if (!latestFlat || !earlierFlat) {

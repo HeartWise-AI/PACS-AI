@@ -1,6 +1,17 @@
 import { compareResults, flatResult } from './compareResults';
 
 describe('compare with latest', () => {
+  test('the flag that an earlier version wrote is neither shown nor a difference', () => {
+    const earlier = 'D1 mild ~20% (flagged by the model, to verify)';
+    expect(compareResults({ D1: 'D1 mild ~20%' }, { D1: earlier })).toEqual({
+      kind: 'flat',
+      changedCount: 0,
+      rows: [{ key: 'D1', latest: 'D1 mild ~20%', earlier: 'D1 mild ~20%', changed: false }],
+    });
+    const raw = compareResults({ a: [earlier] }, { a: [earlier] });
+    expect(JSON.stringify(raw)).not.toContain('by the model');
+  });
+
   test('flat results give a two-column diff that marks changed values', () => {
     const comparison = compareResults(
       { diagnosis: 'abnormal', probability: 0.71, note: null },
