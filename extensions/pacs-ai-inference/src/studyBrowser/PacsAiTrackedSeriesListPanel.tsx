@@ -115,6 +115,11 @@ export default function PacsAiTrackedSeriesListPanel() {
           seriesDate: formatDate(ds.SeriesDate),
           ...seriesFacts(ds), // PACS-AI
           numInstances: ds.numImageFrames ?? ds.instances?.length,
+          // PACS-AI: which series a model is offered, as in PacsAiPanelStudyBrowser.
+          numImageFrames: ds.numImageFrames,
+          isMultiFrame: ds.isMultiFrame,
+          SOPClassUID: ds.SOPClassUID,
+          sopClassUids: ds.sopClassUids,
           loadingProgress,
           countIcon: ds.countIcon,
           messages: ds.messages,

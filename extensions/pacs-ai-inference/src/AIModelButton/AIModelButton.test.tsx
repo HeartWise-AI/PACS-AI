@@ -370,6 +370,10 @@ describe('AIModelButton runs', () => {
     mount(provider);
     chooseSeries();
     expect(seriesModal().props.automaticSelection).toBe(true);
+    // The menu entry that opened it is gone: the focus goes back to the toolbar button.
+    expect((seriesModal().props.returnFocusTo as React.RefObject<HTMLElement>).current).toBe(
+      all('[data-tour-id="ai-model-button"]')[0]
+    );
 
     await confirmSeries([]);
 
@@ -484,6 +488,10 @@ describe('AIModelButton runs', () => {
     await confirmSeries();
 
     expectDirectPredict();
+    // The next pop-up does not offer what this server cannot do.
+    openMenu();
+    chooseSeries();
+    expect(seriesModal().props.automaticSelection).toBe(false);
   });
 
   test('keeps the direct predict call for models that need additional metadata', async () => {
@@ -774,6 +782,28 @@ describe('AIModelButton runs', () => {
       );
     });
 
+    test('the chip of an exam being retrieved says so', () => {
+      mockStudyContext.selectedModalities = {
+        ...twoExams,
+        US: {
+          modality: 'US',
+          studies: [
+            { studyInstanceUID: 'tte', date: '2026-10-09', description: 'TTE', onPacs: true },
+          ],
+        },
+      };
+      const before = mockPacs.retrievals;
+      mockPacs.retrievals = new Map([['tte', { phase: 'retrieving' }]]) as typeof before;
+      try {
+        mountWith(viewerResults(), [model, echoModel], servicesWithActive('cath'));
+        const chip = all('[data-testid="ai-menu-exam-chip"]')[1];
+        expect(chip.getAttribute('aria-label')).toContain('PacsOnlyRetrieving');
+        expect(chip.getAttribute('aria-label')).not.toContain('AIMenuOnPacs');
+      } finally {
+        mockPacs.retrievals = before;
+      }
+    });
+
     test('an exam only on the PACS is marked, can be retrieved, and is retrieved before its run', async () => {
       mockPacs.retrievePacsStudy.mockClear();
       mockStudyContext.selectedModalities = {
@@ -871,6 +901,8 @@ describe('AIModelButton runs', () => {
         fireEvent.click(all('[data-testid="ai-menu-run-selected"]')[0]);
       });
       expect(seriesModals()).toHaveLength(1);
+      // By hand at once: this server cannot select the series.
+      expect(seriesModal().props.automaticSelection).toBe(false);
     });
 
     test('runs in progress get their own section, a chip spinner and a toolbar count', () => {
@@ -908,6 +940,8 @@ describe('AIModelButton runs', () => {
       expect(all('[data-testid="ai-menu-exam-chip"]')).toHaveLength(5);
       const more = all('[data-testid="ai-menu-exam-more"]')[0];
       expect(more.textContent).toBe('AIMenuMoreExams');
+      // A list of tabs holds tabs only.
+      expect(all('[role="tablist"] button:not([role="tab"])')).toHaveLength(0);
       // One size for every chip, "+n" included, selected or not.
       const sizes = [...all('[data-testid="ai-menu-exam-chip"]'), more].map(chip =>
         chip.className

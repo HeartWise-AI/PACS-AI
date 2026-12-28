@@ -48,6 +48,11 @@ describe('SelectSeriesModal series count selection', () => {
   const rows = () => renderer.getAllByRole('checkbox');
   const row = (name: string) => renderer.getByRole('checkbox', { name: new RegExp(name) });
   const ticked = () => rows().map(item => item.getAttribute('aria-checked') === 'true');
+  const described = (element: Element) =>
+    (element.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map(id => document.getElementById(id)?.textContent ?? '')
+      .join(' ');
   const press = (key: string, options = {}) =>
     fireEvent.keyDown(document.activeElement!, { key, ...options });
   const exam = (...displaySets: Record<string, unknown>[]) =>
@@ -336,6 +341,30 @@ describe('SelectSeriesModal series count selection', () => {
       expect(button('Run').disabled).toBe(true);
     });
 
+    test.each([
+      [0, 1, 'No series found'],
+      [1, 2, 'This exam has fewer than 2 eligible series.'],
+    ])('is not announced when Run cannot start: %i series, %i needed', (found, min, reason) => {
+      exam(...['s1'].slice(0, found).map(uid => series(uid)));
+      mount({
+        automaticSelection: true,
+        selectedInferenceModel: { ...model, dicomUploadMin: min },
+      });
+      expect(renderer.container.textContent).not.toContain('Automatic selection');
+      expect(status()).toBe(`Your selection: 0 of 2 · ${found} available`);
+      const run = button('Run');
+      expect(run.disabled).toBe(true);
+      expect(described(run)).toContain(reason);
+    });
+
+    test('the dialog says the exam and the automatic selection when it opens', () => {
+      mount({ automaticSelection: true });
+      const text = described(renderer.getByRole('dialog'));
+      expect(text).toContain('This model uses up to 2 series.');
+      expect(text).toContain('Exam 1');
+      expect(text).toContain('Automatic selection (recommended)');
+    });
+
     test('is not offered for a model that asks for details', () => {
       mount({
         automaticSelection: true,
@@ -401,6 +430,145 @@ describe('SelectSeriesModal series count selection', () => {
     expect(ticked()).toEqual([false, false, true, true, true]);
     fireEvent.click(button('Run'));
     expect(predict.mock.calls[0][1]).toEqual(['s5', 's4', 's3']);
+  });
+
+  test.each([
+    ['Clear', () => fireEvent.click(button('Clear selection'))],
+    ['unticking', () => fireEvent.click(row('s1'))],
+  ])('after %s, Shift+click ticks the clicked series, not the cleared ones', (_, clear) => {
+    five();
+    mount({ automaticSelection: true });
+    fireEvent.click(row('s1'));
+    clear();
+    fireEvent.click(row('s5'), { shiftKey: true });
+    fireEvent.click(button('Run'));
+    expect(predict.mock.calls[0][1]).toEqual(['s5']);
+  });
+
+  test('neither a blocked row nor an unticked one starts a range', () => {
+    five();
+    mount();
+    fireEvent.click(row('s1'));
+    fireEvent.click(row('s2'));
+    fireEvent.click(row('s5'));
+    fireEvent.click(row('s1'));
+    fireEvent.click(row('s4'), { shiftKey: true });
+    expect(ticked()).toEqual([false, true, false, true, false]);
+  });
+
+  test('buttons shown as having nothing to do do nothing', () => {
+    mount();
+    fireEvent.click(row('second'));
+    fireEvent.click(row('third'));
+    fireEvent.click(button('Select maximum'));
+    fireEvent.click(button('Run'));
+    // The order of the user, not the order of the list.
+    expect(predict.mock.calls[0][1]).toEqual(['second', 'third']);
+  });
+
+  test('an exam that loads later does not take the place of the one shown', () => {
+    const props = {
+      isOpen: true,
+      onClose: jest.fn(),
+      applyPredictInferenceModel: predict,
+      loading: false,
+      title: 'JEPA',
+      selectedInferenceModel: model,
+      automaticSelection: true,
+      initialSeriesSelection: { studyInstanceUID: '' },
+    };
+    exam(series('one'));
+    renderer = render(<SelectSeriesModal {...props} />);
+    exam({ ...series('prior'), StudyInstanceUID: 'study-0' }, series('one'));
+    renderer.rerender(<SelectSeriesModal {...props} />);
+    fireEvent.click(button('Run'));
+    expect(predict.mock.calls[0].slice(1, 3)).toEqual([[], 'study-1']);
+  });
+
+  describe('focus', () => {
+    const props = {
+      isOpen: true,
+      onClose: jest.fn(),
+      applyPredictInferenceModel: predict,
+      loading: false,
+      title: 'JEPA',
+      selectedInferenceModel: model,
+    };
+
+    test('Continue and Back move it to what they show, away from Run and Cancel', () => {
+      mount({
+        selectedInferenceModel: {
+          ...model,
+          supportedAdditionalMetadata: [{ id: 'note', name: 'Note', type: 'string' }],
+        },
+      });
+      fireEvent.click(row('third'));
+      button('Continue').focus();
+      fireEvent.click(button('Continue'));
+      expect(button('Run').disabled).toBe(false);
+      expect(document.activeElement).toBe(
+        renderer.getByRole('group', { name: 'Additional details' })
+      );
+      press('Tab', { shiftKey: true });
+      expect(document.activeElement).toBe(button('Run'));
+      button('Back').focus();
+      fireEvent.click(button('Back'));
+      expect(document.activeElement).toBe(row('third'));
+    });
+
+    test('stays in the dialog when its row disappears or Run becomes disabled', () => {
+      five();
+      renderer = render(<SelectSeriesModal {...props} />);
+      fireEvent.click(row('s2'));
+      row('s2').focus();
+      exam(series('s1'), series('s3'));
+      renderer.rerender(<SelectSeriesModal {...props} />);
+      expect(document.activeElement).toBe(row('s1'));
+
+      fireEvent.click(button('Clear selection'));
+      fireEvent.click(row('s3'));
+      button('Run').focus();
+      exam(series('s1'));
+      renderer.rerender(<SelectSeriesModal {...props} />);
+      expect(button('Run').disabled).toBe(true);
+      expect(document.activeElement).toBe(row('s1'));
+    });
+
+    test('is not taken from the exam field when an exam has no series', () => {
+      exam(series('one'));
+      renderer = render(<SelectSeriesModal {...props} />);
+      renderer.getByRole('combobox').focus();
+      exam();
+      renderer.rerender(<SelectSeriesModal {...props} />);
+      expect(document.activeElement).toBe(renderer.getByRole('combobox'));
+    });
+
+    test('goes to returnFocusTo when what opened the dialog is gone', () => {
+      const toolbar = document.body.appendChild(document.createElement('button'));
+      const menuEntry = document.body.appendChild(document.createElement('button'));
+      menuEntry.focus();
+      menuEntry.remove();
+      mount({ returnFocusTo: { current: toolbar } });
+      renderer.unmount();
+      expect(document.activeElement).toBe(toolbar);
+      toolbar.remove();
+    });
+  });
+
+  test('a series with a still image and a cine is counted once under the list', () => {
+    exam(
+      series('one'),
+      { ...series('both', 'CT'), numImageFrames: 1 },
+      { ...series('both', 'CT'), numImageFrames: 40 }
+    );
+    mount();
+    expect(renderer.getByTestId('select-series-not-offered').children).toHaveLength(1);
+  });
+
+  test('the name of a row keeps its words apart', () => {
+    exam({ ...series('5'), description: 'Fluoro' });
+    mount();
+    expect(rows()[0].textContent).toMatch(/^XA Fluoro Fluoroscopy Series 5/);
   });
 
   test('Tab stays in the dialog, Escape closes it and gives the focus back', () => {

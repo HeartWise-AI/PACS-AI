@@ -171,7 +171,11 @@ for (const tag of studiesWithRuns) {
         }
         const n = Math.min(info.maximum, info.available);
         const dialog = page.locator(SERIES_DIALOG);
-        await dialog.getByRole('button', { name: /^Select (all|maximum)$/ }).click();
+        // With one series to choose among several there is no such button: the first row.
+        await (n === 1 && info.available > 1
+          ? dialog.getByRole('checkbox').first()
+          : dialog.getByRole('button', { name: /^Select (all|maximum)$/ })
+        ).click();
         await expect(dialog.locator(SERIES_STATUS)).toHaveAttribute('data-selected', String(n));
 
         const runUrls: string[] = [];

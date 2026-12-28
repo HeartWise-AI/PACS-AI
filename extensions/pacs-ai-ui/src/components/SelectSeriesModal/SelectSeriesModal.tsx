@@ -47,6 +47,8 @@ type SelectSeriesModalProps = {
   loadingMessage?: string;
   onDismissLoading?: () => void;
   dismissLoadingLabel?: string;
+  // Takes the focus on close when what opened the dialog is gone, such as a menu entry.
+  returnFocusTo?: React.RefObject<HTMLElement>;
 } & (
   | {
       title: string;
@@ -98,6 +100,10 @@ function SeriesPicker(props: SelectSeriesModalProps) {
   const initial = props.initialSeriesSelection;
   const [study, setStudy] = useState(initial?.studyInstanceUID || '');
   const activeStudy = study || rows[0]?.StudyInstanceUID || '';
+  // The exam first shown stays: another one that loads later cannot take its place.
+  if (!study && activeStudy) {
+    setStudy(activeStudy);
+  }
   const series = new Map<string, (typeof rows)[number]>();
   for (const row of rows) {
     if (row.StudyInstanceUID === activeStudy && !series.has(row.SeriesInstanceUID)) {
@@ -114,6 +120,8 @@ function SeriesPicker(props: SelectSeriesModalProps) {
       );
     }
   }
+  // A series can hold both a still image and a cine: counted once.
+  notOffered.modality.forEach(uid => notOffered.documents.delete(uid));
 
   const maximum =
     'maxSeries' in props ? props.maxSeries : props.selectedInferenceModel.dicomUploadMax;
@@ -127,12 +135,14 @@ function SeriesPicker(props: SelectSeriesModalProps) {
   const [chosen, setChosen] = useState(() => Array.from(new Set(initial?.selectedSeries)));
   const selected = chosen.filter(uid => series.has(uid));
   const count = selected.length;
-  // A managed run cannot carry the details some models ask for.
+  // A managed run cannot carry the details some models ask for. With too few series (or none) there
+  // is no run at all, automatic or not.
+  const enough = limit >= min;
   const canBeAutomatic =
-    'automaticSelection' in props && !!props.automaticSelection && !fields.length;
+    'automaticSelection' in props && !!props.automaticSelection && !fields.length && enough;
   // chosen, not selected: series the user ticked and that disappeared are not "no choice".
   const automatic = canBeAutomatic && !chosen.length;
-  const canSubmit = !!activeStudy && (automatic ? limit >= min : count >= min && count <= limit);
+  const canSubmit = !!activeStudy && (automatic || (count >= min && count <= limit));
   const allChecked = count === limit && firstSeries.every(uid => selected.includes(uid));
   // With one series to choose, another row takes its place: no need to untick first.
   const single = limit === 1;
@@ -176,25 +186,30 @@ function SeriesPicker(props: SelectSeriesModalProps) {
     setChosen(uids);
     setShowDetails(false);
   };
-  // The row the keys are on (the list is one stop for Tab), and where Shift+click starts from.
+  // The row the keys are on (the list is one stop for Tab), and the row ticked last, where
+  // Shift+click starts from. Unticking forgets it: a range never brings back a cleared series.
   const [current, setCurrent] = useState('');
   const currentRow = series.has(current) ? current : uids[0];
   const anchor = useRef('');
   const rowElements = useRef(new Map<string, HTMLDivElement>());
   const toggle = (uid: string) => {
     if (selected.includes(uid)) {
+      anchor.current = '';
       select(selected.filter(item => item !== uid));
-    } else if (single) {
-      select([uid]);
-    } else if (count < limit) {
-      select([...selected, uid]);
+    } else if (single || count < limit) {
+      anchor.current = uid;
+      select(single ? [uid] : [...selected, uid]);
     }
   };
   const tickRange = (from: number, to: number) => {
     const range = uids.slice(Math.min(from, to), Math.max(from, to) + 1);
     // From the start of the range: what the limit leaves out is at its far end.
     const added = (from > to ? range.reverse() : range).filter(uid => !selected.includes(uid));
-    select([...selected, ...added.slice(0, Math.max(0, limit - count))]);
+    const next = [...selected, ...added.slice(0, Math.max(0, limit - count))];
+    if (next.includes(uids[to])) {
+      anchor.current = uids[to];
+    }
+    select(next);
   };
   const clickRow = (event: React.MouseEvent, uid: string) => {
     const from = uids.indexOf(anchor.current);
@@ -203,7 +218,6 @@ function SeriesPicker(props: SelectSeriesModalProps) {
     } else {
       toggle(uid);
     }
-    anchor.current = uid;
   };
   const pressOnRow = (event: React.KeyboardEvent, uid: string) => {
     if (event.ctrlKey || event.metaKey || event.altKey) {
@@ -221,13 +235,11 @@ function SeriesPicker(props: SelectSeriesModalProps) {
       if (event.shiftKey && !single) {
         tickRange(index, target);
       }
-      anchor.current = uids[target];
       rowElements.current.get(uids[target])?.focus();
     } else if (event.key === ' ' || event.key === 'Enter') {
       event.preventDefault();
       if (!event.repeat) {
         toggle(uid);
-        anchor.current = uid;
       }
     }
   };
@@ -379,7 +391,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
           : t('SeriesModalUpTo', { max: maximum });
   const hint = !series.size
     ? ''
-    : limit < min
+    : !enough
       ? t('SeriesModalInsufficient', { min })
       : !automatic && count < min
         ? min > 1
@@ -394,10 +406,17 @@ function SeriesPicker(props: SelectSeriesModalProps) {
       : fields.length && !inDetails
         ? 'SeriesModalContinue'
         : 'SeriesModalApply';
-  const dialog = useDialogFocus(
-    props.loading ? 'loading' : inDetails ? 'details' : series.size ? 'series' : 'empty',
-    props.loading ? undefined : inDetails ? () => setShowDetails(false) : props.onClose
-  );
+  const dialog = useDialogFocus({
+    step: props.loading ? 'loading' : inDetails ? 'details' : 'series',
+    onEscape: props.loading ? undefined : inDetails ? () => setShowDetails(false) : props.onClose,
+    returnFocusTo: props.returnFocusTo,
+  });
+  // The focus starts on a series: what is above it is read with the dialog's name.
+  const description = props.loading
+    ? undefined
+    : inDetails
+      ? 'select-series-requirement'
+      : 'select-series-requirement select-series-exam select-series-mode';
   const keepKey = (event: React.KeyboardEvent) => event.stopPropagation();
 
   return (
@@ -407,6 +426,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-title"
+      aria-describedby={description}
       tabIndex={-1}
       onKeyDown={dialog.onKeyDown}
       onKeyUp={keepKey}
@@ -423,6 +443,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
           </h1>
           {!props.loading && (
             <p
+              id="select-series-requirement"
               className="text-[12px] text-[#A9B0A8]"
               data-testid="select-series-requirement"
             >
@@ -446,7 +467,13 @@ function SeriesPicker(props: SelectSeriesModalProps) {
         ) : (
           <>
             {inDetails ? (
-              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto border-t border-[#2E3434] px-4 py-3">
+              <div
+                role="group"
+                aria-labelledby="select-series-details"
+                tabIndex={-1}
+                data-dialog-focus
+                className="min-h-0 flex-1 space-y-3 overflow-y-auto border-t border-[#2E3434] px-4 py-3 outline-none"
+              >
                 {upstreamRoles.length > 0 && (
                   <section
                     className="space-y-2 rounded-lg border border-[#3a403a] bg-[#1f231f] p-3"
@@ -520,7 +547,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                     ))}
                   </section>
                 )}
-                <h2>{t('SeriesModalDetails')}</h2>
+                <h2 id="select-series-details">{t('SeriesModalDetails')}</h2>
                 {groups.map(({ group, label, members }) =>
                   group ? (
                     <details
@@ -544,6 +571,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                 data-testid="select-series-scroll"
               >
                 <label
+                  id="select-series-exam"
                   htmlFor="ai-exam-selection"
                   className="flex items-center gap-3 pt-3"
                 >
@@ -580,8 +608,9 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                     ))}
                   </select>
                 </label>
-                {canBeAutomatic && series.size > 0 && (
+                {canBeAutomatic && (
                   <div
+                    id="select-series-mode"
                     className={`mt-3 rounded-lg border px-3 py-2 ${
                       automatic ? 'border-[#C8F03C] bg-[#2A3226]' : 'border-[#383F3E] bg-[#262C2E]'
                     }`}
@@ -617,7 +646,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                           type="button"
                           className={TEXT_BUTTON}
                           aria-disabled={allChecked || undefined}
-                          onClick={() => select(firstSeries)}
+                          onClick={() => !allChecked && select(firstSeries)}
                         >
                           {limit < series.size
                             ? t('SeriesModalSelectMaximum')
@@ -628,7 +657,12 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                         type="button"
                         className={TEXT_BUTTON}
                         aria-disabled={!chosen.length || undefined}
-                        onClick={() => select([])}
+                        onClick={() => {
+                          anchor.current = '';
+                          if (chosen.length) {
+                            select([]);
+                          }
+                        }}
                       >
                         {t('SeriesModalClear')}
                       </button>
@@ -642,7 +676,12 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                   </>
                 )}
                 {!series.size && (
-                  <p className="py-5 text-center text-[#A9B0A8]">{t('SeriesModalNoData')}</p>
+                  <p
+                    id="select-series-empty"
+                    className="py-5 text-center text-[#A9B0A8]"
+                  >
+                    {t('SeriesModalNoData')}
+                  </p>
                 )}
                 <div
                   role="group"
@@ -740,7 +779,15 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                     type="button"
                     className={`${FOOTER_BUTTON} border-[#C8F03C] bg-[#C8F03C] font-bold text-[#0B0D0C] hover:bg-[#D9FF66] disabled:cursor-not-allowed disabled:border-[#2E3434] disabled:bg-[#2E3434] disabled:text-[#A9B0A8]`}
                     data-testid="select-series-apply"
-                    aria-describedby={!inDetails && hint ? 'select-series-reason' : undefined}
+                    aria-describedby={
+                      inDetails
+                        ? undefined
+                        : hint
+                          ? 'select-series-reason'
+                          : !series.size
+                            ? 'select-series-empty'
+                            : undefined
+                    }
                     onClick={submit}
                     disabled={!canSubmit || (inDetails && missing)}
                   >

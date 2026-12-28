@@ -84,7 +84,7 @@ export const SeriesRow = React.forwardRef<HTMLDivElement, SeriesRowProps>(functi
         ) : (
           <span className="text-[12px] text-[#A9B0A8]">{row.modality}</span>
         )}
-      </span>
+      </span>{' '}
       <span className="min-w-0">
         <span
           className={`overflow-hidden break-words text-[14px] font-semibold leading-5 [-webkit-box-orient:vertical] [-webkit-line-clamp:2] [display:-webkit-box] ${
@@ -101,7 +101,7 @@ export const SeriesRow = React.forwardRef<HTMLDivElement, SeriesRowProps>(functi
             >
               {t('SeriesModalFluoroscopy')}
             </span>
-          )}
+          )}{' '}
           <span>{facts.join(' · ')}</span>
         </span>{' '}
         {reserveReason && (
