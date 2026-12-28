@@ -499,6 +499,27 @@ describe('the report card', () => {
     expect(line('LCx').textContent).toContain('mid severe');
   });
 
+  it('shows the text of a server that still sends the flag of the model without it', async () => {
+    const report = clone(coro.filled);
+    report.sections[2].sentences[0].text = {
+      fr: 'Atteinte de 2 vaisseaux.',
+      en: 'Two-vessel disease.',
+    };
+    const vessel = report.sections[1].sentences[2];
+    expect(vessel.label.en).toBe('LCx');
+    vessel.text = {
+      fr: 'légère ~20 % (signalée par le modèle, à vérifier)',
+      en: 'mild ~20% (flagged by the model, to verify)',
+    };
+    templates.Render.mockResolvedValue(report);
+    await start();
+    expect(line('Cx').textContent?.replace(/\u00a0/g, ' ')).toContain('légère ~20 %');
+    expect(card().textContent).not.toMatch(/par le modèle/);
+    fireEvent.click(button('English'));
+    expect(line('LCx').textContent).toContain('mild ~20%');
+    expect(card().textContent).not.toMatch(/by the model|par le modèle/);
+  });
+
   describe('with a conclusion of several lines', () => {
     const NOTE = {
       fr: 'Fonction VG normale.\nNote : fraction inventée, à vérifier',

@@ -7,9 +7,10 @@ import {
 } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/deepCoroSyntaxFixtures';
 import { storedJepa } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/coronaryReadingFixtures';
 import { AiPredictionsPage, type AiPredictionsDependencies } from './AiPredictions';
+import { RawDataDialog } from './PredictionDialogs';
 import type { PredictionsRepository } from './predictionsRepository';
 import { exam, model, NOW } from './testSupport';
-import type { PredictionsPage } from './types';
+import type { PredictionExecution, PredictionsPage } from './types';
 import type { PredictionStudyResolver } from './studyLabels';
 import { createExamRetriever, ExamRetrievalError, type ExamRetriever } from './examRetrieval';
 import {
@@ -334,6 +335,18 @@ describe('AI Predictions page', () => {
     fireEvent.click(within(cathEF).getByRole('button', { name: 'Cancel' }));
     fireEvent.click(within(cathEF).getByRole('button', { name: 'Cancel these models' }));
     expect((await within(cathEF).findByRole('alert')).textContent).toBe(message);
+  });
+
+  test('the raw data of an earlier result has no flag of the model', async () => {
+    const loadResult = async () => ({ line: 'D1 ~20% (flagged by the model, to verify)' });
+    render(
+      <RawDataDialog
+        execution={{ modelName: 'DeepCORO-JEPA' } as PredictionExecution}
+        loadResult={loadResult}
+        onClose={jest.fn()}
+      />
+    );
+    expect(await screen.findByText(/"line": "D1 ~20%"/)).toBeTruthy();
   });
 
   test('earlier runs fold out and compare with the latest', async () => {

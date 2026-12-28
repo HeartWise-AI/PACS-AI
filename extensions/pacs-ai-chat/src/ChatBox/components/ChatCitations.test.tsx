@@ -678,7 +678,11 @@ describe('citation popover', () => {
   });
 
   it('shows the stored raw result on request, and hides it again', async () => {
-    const loadRawResult = jest.fn().mockResolvedValue({ syntax_score: 8, vessels: ['LAD'] });
+    const loadRawResult = jest.fn().mockResolvedValue({
+      syntax_score: 8,
+      vessels: ['LAD'],
+      line: 'D1 ~20% (flagged by the model, to verify)',
+    });
     const viewer = host({ loadRawResult });
     const { container } = renderMessage('LAD 80% [1]', CITATIONS, viewer.host);
     fireEvent.click(chips(container)[0]);
@@ -693,7 +697,12 @@ describe('citation popover', () => {
     expect(loadRawResult).toHaveBeenCalledTimes(1);
     expect(raw.getAttribute('aria-expanded')).toBe('true');
     const data = popover()!.querySelector('[data-cy="chat-citation-raw-data"]')!;
-    expect(JSON.parse(data.textContent!)).toEqual({ syntax_score: 8, vessels: ['LAD'] });
+    expect(data.textContent).toContain('"line": "D1 ~20%"');
+    expect(JSON.parse(data.textContent!)).toEqual({
+      syntax_score: 8,
+      vessels: ['LAD'],
+      line: 'D1 ~20%',
+    });
 
     fireEvent.click(raw);
     expect(popover()!.querySelector('[data-cy="chat-citation-raw-data"]')).toBeNull();

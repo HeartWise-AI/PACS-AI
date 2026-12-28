@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { withoutModelFlagIn } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import { compareResults, type ResultComparison } from './compareResults';
 import type { PredictionExecution } from './types';
 import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
@@ -152,7 +153,9 @@ export function RawDataDialog({
     >
       {state.status === 'loading' && <p role="status">{t('Loading the result…')}</p>}
       {state.status === 'error' && <p role="alert">{t('The result could not be loaded.')}</p>}
-      {state.status === 'ready' && <pre className={PRE_CLASS}>{pretty(state.value)}</pre>}
+      {state.status === 'ready' && (
+        <pre className={PRE_CLASS}>{pretty(withoutModelFlagIn(state.value))}</pre>
+      )}
     </DialogShell>
   );
 }

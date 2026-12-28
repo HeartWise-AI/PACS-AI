@@ -67,6 +67,12 @@ window.config = {
   // REPORT_TEMPLATES_ENABLED in api-pacs and REPORT_ELEMENTS_ENABLED in
   // study-service. Change it in the deployed app-config.js, no rebuild needed.
   reportTemplates: { enabled: false },
+  // PACS-AI: procedure phases of an angiogram. On: the viewer asks for the result
+  // of every phase (latest-results?phases=all) and shows one line and one tab
+  // per phase (Diagnostic, Post-PCI). Off: the diagnostic result only, as before.
+  // Needs an api-pacs that answers phases=all; an older one is shown as before.
+  // Change it in the deployed app-config.js, no rebuild needed.
+  phases: { enabled: false },
   // PACS-AI: PanEcho before 1.3.1 and EchoAlign before 0.1.11 say "(measured + AI)"
   // even when no measurement was read. On: the viewer shows the sources they
   // really had, e.g. "(AI only)". Off until the clinical owner approves it.

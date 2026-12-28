@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import i18n from 'i18next';
 import {
   inLanguage,
+  modelWords,
   labelSeparator,
   otherLanguage,
   plainReport,
@@ -149,14 +150,14 @@ function origin(source: SentenceSource, language: ReportLanguage, words: Words) 
     model: [source.modelName, source.modelVersion].filter(Boolean).join(' '),
     measured: words('MeasuredEcho'),
     // The rule is a sentence of its own; here the date follows it.
-    rule: [words('SourceRule'), inLanguage(source.rule, language).replace(/\.$/, '')]
+    rule: [words('SourceRule'), modelWords(source.rule, language).replace(/\.$/, '')]
       .filter(Boolean)
       .join(labelSeparator(language)),
     question: words('SourceAnswer'),
     text: words('SourceText'),
   }[source.kind];
   const date = resultDate(source.completedAt, language);
-  return [name, inLanguage(source.provenance, language), date && words('ResultDate', { date })]
+  return [name, modelWords(source.provenance, language), date && words('ResultDate', { date })]
     .filter(Boolean)
     .join(', ');
 }
@@ -218,7 +219,7 @@ function sourceLine({ edited, sentence }: ReportLine, language: ReportLanguage, 
   const origins = (sources?.length ? sources : [source]).map(item => origin(item, language, words));
   return joinSourceParts([
     ...new Set(origins),
-    ...cautions.map(caution => inLanguage(caution, language)),
+    ...cautions.map(caution => modelWords(caution, language)),
   ]);
 }
 
@@ -310,7 +311,7 @@ function ReportCardContent({
           questions: report.pending.map(question => ({
             id: question.id,
             header: '',
-            question: [inLanguage(question.label, language), inLanguage(question.reason, language)]
+            question: [inLanguage(question.label, language), modelWords(question.reason, language)]
               .filter(Boolean)
               .join(labelSeparator(language)),
             multiSelect: false,
@@ -340,7 +341,7 @@ function ReportCardContent({
     .filter(({ section, sentence }) => edits[`${section.id}/${sentence.id}`] === '');
   const leftOut = [
     ...report.omitted.map(
-      item => `${inLanguage(item.label, language)} (${inLanguage(item.reason, language)})`
+      item => `${inLanguage(item.label, language)} (${modelWords(item.reason, language)})`
     ),
     ...removed.map(
       // Never the words that were removed.

@@ -6,9 +6,11 @@ import type {
   UpstreamInputsDeclaration,
   UpstreamInputsSource,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
+import { withoutModelFlag } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import type { ViewerModelResult } from '../viewerResults/types';
 import { resultDicomModalities } from '../viewerResults/viewerResultsModel';
 import { createViewerResultsRepository } from '../viewerResults/viewerResultsRepository';
+import { isDiagnosticResult } from '../viewerResults/procedurePhases';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -49,6 +51,9 @@ export function upstreamRunsByRole(
       .filter(run => {
         const jobId = run.studyServiceJobId;
         if (!jobId || seen.has(jobId) || !run.completedAt) return false;
+        // Only the diagnostic run of an exam is an upstream input: a run of another procedure
+        // phase (post-PCI) is never offered, nor chosen by default. api-pacs refuses it too.
+        if (!isDiagnosticResult(run)) return false;
         if (!run.artifactModelId || !role.modelIds.includes(run.artifactModelId)) return false;
         // A run names its modality as the result does ("angiogram"), the
         // declaration as DICOM does ("XA"); an unknown name is not excluded.
@@ -90,8 +95,9 @@ export function mapDerivedUpstreamInputs(body: unknown): DerivedUpstreamInputs {
       const display: { en?: string; fr?: string } = {};
       for (const language of ['en', 'fr'] as const) {
         const text = texts[language];
-        if (typeof text === 'string' && text.trim()) {
-          display[language] = text;
+        const shown = typeof text === 'string' ? withoutModelFlag(text) : '';
+        if (shown.trim()) {
+          display[language] = shown;
         }
       }
       if (Object.keys(display).length) {

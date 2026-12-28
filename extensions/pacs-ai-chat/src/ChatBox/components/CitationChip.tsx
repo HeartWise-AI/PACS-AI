@@ -1,3 +1,4 @@
+import { withoutModelFlagIn } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -367,7 +368,8 @@ type RawResultState =
   | { status: 'ready'; text: string }
   | { status: 'error' };
 
-function rawResultText(value: unknown): string {
+function rawResultText(stored: unknown): string {
+  const value = withoutModelFlagIn(stored);
   if (typeof value === 'string') {
     return value;
   }

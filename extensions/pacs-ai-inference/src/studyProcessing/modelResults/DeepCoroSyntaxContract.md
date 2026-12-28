@@ -9,7 +9,7 @@ decides, for the result card, the drawer, the list of AI Predictions and its CSV
 |---|---|
 | 6.2.x | The class, then the scaled score and its two sides. `syntax.modelSum` is named in the closed "Method" only, with two decimals; the model's cut-offs are never shown beside the score. In the result drawer the model's own page, which prints that sum and the cut-offs, is under the card in a closed "Model's page". |
 | 6.2.x without a call, or with one that is not known | "call not given", and no page. |
-| 5.x to 6.0.7, `intermediateToHigh.positive` with a category under 23 | "SYNTAX score 23 or more (flagged by the model, to verify)", then "at least 23 (model's estimate 22.9)". In the result drawer this card replaces the model's own page, which says "22.9 (Low)", and keeps its limits, in its words, and its two sides. |
+| 5.x to 6.0.7, `intermediateToHigh.positive` with a category under 23 | "SYNTAX score 23 or more", then "at least 23 (model's estimate 22.9)". In the result drawer this card replaces the model's own page, which says "22.9 (Low)", and keeps its limits, in its words, and its two sides. |
 | Any other result of 5.x to 6.0.7 that agrees with itself | As before (below), with the model's own page in the drawer. |
 | Any of these with a field missing, out of range or contradicted (for 6.2.x also a call that the score, category, screen, sum or sides contradict) | "could not be read", and no page. |
 | Any other version, or none; 6.1.0 was never deployed | "version not supported by this viewer". The drawer does not show the model's page either: this viewer must know a new version before it is deployed. |
