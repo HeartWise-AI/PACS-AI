@@ -54,8 +54,7 @@ import {
 } from '@pacs-ai/extension-core/src/runStatus';
 import AIModelMenuRow, { Spinner, type ModelRowActions } from './AIModelMenuRow';
 import { describeModelRow, type ModelRow } from './modelRow';
-import { chatLanguageFor } from '@pacs-ai/extension-core/src/service/appLanguage';
-import { menuPhaseLines, phaseLabel, resultPhase } from '../viewerResults/procedurePhases';
+import { menuPhaseLines, phaseName, resultPhase } from '../viewerResults/procedurePhases';
 
 const baseClasses = 'relative overflow-hidden rounded-lg p-1 ml-2';
 const MENU_WIDTH = 488;
@@ -985,6 +984,7 @@ const AIModelButton = ({
   ) =>
     items.map(({ model, result }) => {
       const phase = resultPhase(result);
+      const name = phaseName(phase, result.phasePlan, language, t);
       return (
         <li
           key={`phase-only-${viewerModelKey(model)}-${phase}`}
@@ -1005,8 +1005,7 @@ const AIModelButton = ({
               className="shrink-0 rounded border border-white/25 px-1.5 py-0.5 text-[11px] font-semibold text-[#D5DAD4]"
               data-testid="ai-model-phase-tag"
             >
-              {phaseLabel(phase, result.phasePlan, chatLanguageFor(language)) ??
-                t('ViewerPhaseOther')}
+              {name}
             </span>
             <button
               type="button"
@@ -1015,11 +1014,20 @@ const AIModelButton = ({
                 setIsOpen(false);
                 viewerResults?.openResult(result);
               }}
+              aria-label={[
+                t('ViewerViewResult', { date: formatResultDate(result.completedAt) }),
+                t(model.modelName),
+                name,
+                t('ViewerPhaseLessReliable'),
+              ].join(' · ')}
+              data-testid="ai-model-phase-view"
             >
               {t('ViewerViewResult', { date: formatResultDate(result.completedAt) })}
             </button>
             <span
               className="text-[11px] font-semibold text-[#F5B942]"
+              // Said in the name of the button beside it.
+              aria-hidden="true"
               data-testid="ai-model-phase-less-reliable"
             >
               {t('ViewerPhaseLessReliable')}

@@ -191,5 +191,8 @@
   "ViewerPhaseMissingUnreadable": "Kein Bericht {{phase}}: Einige Videos konnten nicht klassifiziert werden.",
   "ViewerPhaseMissingTreatedSide": "Kein Bericht {{phase}}: kein Video der behandelten Seite nach der PCI.",
   "ViewerPhaseMissingNoVideo": "Kein Bericht {{phase}}: kein Video zum Befunden.",
-  "ViewerPhaseMissingOther": "Kein Bericht {{phase}} für diese Untersuchung."
+  "ViewerPhaseMissingOther": "Kein Bericht {{phase}} für diese Untersuchung.",
+  "ViewerPhaseDiagnostic": "Diagnostik",
+  "ViewerPhasePostPci": "Nach PCI",
+  "ViewerPhaseSideLineUnknown": "{{side}}: {{videos}}"
 }

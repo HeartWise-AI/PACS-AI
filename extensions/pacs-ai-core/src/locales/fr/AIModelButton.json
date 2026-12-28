@@ -287,5 +287,8 @@
   "ViewerPhaseMissingUnreadable": "Pas de rapport {{phase}} : certaines vidéos n'ont pas pu être classées.",
   "ViewerPhaseMissingTreatedSide": "Pas de rapport {{phase}} : aucune vidéo du côté traité après l'ICP.",
   "ViewerPhaseMissingNoVideo": "Pas de rapport {{phase}} : aucune vidéo à lire.",
-  "ViewerPhaseMissingOther": "Pas de rapport {{phase}} pour cet examen."
+  "ViewerPhaseMissingOther": "Pas de rapport {{phase}} pour cet examen.",
+  "ViewerPhaseDiagnostic": "Diagnostic",
+  "ViewerPhasePostPci": "Post-ICP",
+  "ViewerPhaseSideLineUnknown": "{{side}} : {{videos}}"
 }

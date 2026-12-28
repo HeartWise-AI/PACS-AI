@@ -55,6 +55,7 @@ import type {
   ViewerResultModelIdentity,
 } from './types';
 import {
+  findPhaseOnlyEntry,
   findPhaseOwner,
   isDiagnosticResult,
   resultPhaseTabs,
@@ -1012,14 +1013,19 @@ export function ViewerModelResultsProvider({
     // The result of another procedure phase: the runs of that phase, never the diagnostic ones.
     const phase = findPhaseOwner(opened, latestResults);
     if (phase || !isDiagnosticResult(opened)) {
-      const runs = listResultRuns(phase?.phaseResult ?? opened);
+      // Without a diagnostic result, the listed result of the phase holds its runs: the run
+      // opened from the list is one of them, and the others stay offered.
+      const listed =
+        phase?.phaseResult ??
+        findPhaseOnlyEntry(opened, resultsByExam.get(opened.studyInstanceUID)?.phaseOnly ?? []);
+      const runs = listResultRuns(listed ?? opened);
       return runs.some(run => isSameResultRun(run, opened)) ? runs : [opened, ...runs];
     }
     const group = findResultGroup(opened, latestResults);
     const known = [...listResultRuns(group), ...unlistedRuns];
     const runs = mergeResultRuns(group, [...unlistedRuns, ...withoutKnownRuns(historyRuns, known)]);
     return runs.some(run => isSameResultRun(run, opened)) ? runs : [opened, ...runs];
-  }, [openedResult, latestResults, unlistedRuns, historyRuns]);
+  }, [openedResult, latestResults, resultsByExam, unlistedRuns, historyRuns]);
 
   // Offered when the backend lists as many runs as it can: there may be more. Whether there are is
   // read only on request: the backend has no count of the runs of a model, only the whole history.

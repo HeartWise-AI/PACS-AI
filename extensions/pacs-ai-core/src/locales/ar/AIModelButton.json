@@ -191,5 +191,8 @@
   "ViewerPhaseMissingUnreadable": "لا يوجد تقرير {{phase}}: تعذّر تصنيف بعض الفيديوهات.",
   "ViewerPhaseMissingTreatedSide": "لا يوجد تقرير {{phase}}: لا يوجد فيديو للجهة المعالَجة بعد PCI.",
   "ViewerPhaseMissingNoVideo": "لا يوجد تقرير {{phase}}: لا يوجد فيديو للقراءة.",
-  "ViewerPhaseMissingOther": "لا يوجد تقرير {{phase}} لهذا الفحص."
+  "ViewerPhaseMissingOther": "لا يوجد تقرير {{phase}} لهذا الفحص.",
+  "ViewerPhaseDiagnostic": "تشخيصي",
+  "ViewerPhasePostPci": "بعد PCI",
+  "ViewerPhaseSideLineUnknown": "{{side}}: {{videos}}"
 }

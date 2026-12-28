@@ -51,10 +51,15 @@ import {
   type InputCheck,
   type InputSelection,
 } from './inputSelection';
-import { DIAGNOSTIC_PHASE, resultPhase, type ResultPhaseTab } from './procedurePhases';
+import {
+  DIAGNOSTIC_PHASE,
+  isDiagnosticResult,
+  resultPhase,
+  type ResultPhaseTab,
+} from './procedurePhases';
 import {
   MissingPhaseLine,
-  PHASE_PANEL_ID,
+  PhasePanel,
   PhaseReportNotice,
   phaseTabId,
   ResultPhaseTabs,
@@ -227,8 +232,10 @@ export function ViewerModelResultDrawer({
   const reportLanguage = chatLanguageFor(i18n.language);
   // The run and execution identify what is shown: a result first opened from
   // its run ids and then replaced by the listed one is not loaded twice.
+  // A result of another procedure phase is its own: never keyed by an execution, which a
+  // diagnostic result could share.
   const resultKey =
-    result.runId && result.executionId
+    result.runId && result.executionId && isDiagnosticResult(result)
       ? JSON.stringify([result.studyInstanceUID, result.runId, result.executionId])
       : viewerResultKey(result);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -241,7 +248,10 @@ export function ViewerModelResultDrawer({
   // Incremented by the Retry button to request the report again.
   const [reportAttempt, setReportAttempt] = useState(0);
   const structured = useModelExecutionResultViewer(resultKey);
-  const hasExecution = !!(result.runId && result.executionId);
+  // The report of another procedure phase is read from its job, not from an execution.
+  const hasExecution =
+    !!(result.runId && result.executionId) &&
+    (isDiagnosticResult(result) || !result.studyServiceJobId);
   // Right after a switch of run the state is still the previous run's: as for the report and the
   // job result, it then reads as loading.
   const { selection: storedSelection } = structured.state;
@@ -441,7 +451,12 @@ export function ViewerModelResultDrawer({
   }, [loadsStructured, resultKey, openStructured, storedResultReload]);
 
   // A null trigger means study-service ran the model without an api-pacs run.
-  const trigger = result.trigger ? TRIGGER_LABELS[result.trigger] : LEGACY_TRIGGER_LABEL;
+  // The job of another procedure phase has none either: it ran automatically, and is not old.
+  const trigger = result.trigger
+    ? TRIGGER_LABELS[result.trigger]
+    : isDiagnosticResult(result)
+      ? LEGACY_TRIGGER_LABEL
+      : TRIGGER_LABELS.AUTO;
   const selectedViews = useMemo(() => result.selectedViews, [result.selectedViews]);
   // Series number of each input series the viewer can describe, so a selected-view chip reads
   // "Series 12 · Right Coronary" like the model report, not only its position in the list.
@@ -965,446 +980,444 @@ export function ViewerModelResultDrawer({
         plan={(phases[0]?.result ?? result).phasePlan}
         shownPhases={phases.length ? phases.map(tab => tab.phase) : [phase]}
       />
-      <PhaseReportNotice result={result} />
+      <PhasePanel phase={hasPhaseTabs ? phase : null}>
+        <PhaseReportNotice result={result} />
 
-      {runs.length > 1 && (
-        <section
-          className="border-b border-white/10 px-5 py-3"
-          data-testid="viewer-model-result-runs"
-        >
-          <h3
-            id="viewer-model-result-runs-title"
-            className="text-sm font-semibold"
+        {runs.length > 1 && (
+          <section
+            className="border-b border-white/10 px-5 py-3"
+            data-testid="viewer-model-result-runs"
           >
-            {t('ViewerRunsTitle', {
-              count: runs.length,
-              defaultValue: `Runs of this model (${runs.length})`,
-            })}
-          </h3>
-          {runLabels.length > 0 && (
-            <div
-              role="group"
-              aria-label={t('ViewerRunLabelFilter', { defaultValue: 'Show runs with label' })}
-              className="mt-2 flex flex-wrap items-center gap-1.5 text-xs"
-              data-testid="viewer-run-label-filter"
+            <h3
+              id="viewer-model-result-runs-title"
+              className="text-sm font-semibold"
             >
-              <span className="text-[#c5cbc5]">
-                {t('ViewerRunLabelFilter', { defaultValue: 'Show runs with label' })}
-              </span>
-              {[null, ...runLabels].map(label => {
-                const active =
-                  label === null
-                    ? activeLabelFilter === null
-                    : !!activeLabelFilter && sameRunLabel(label, activeLabelFilter);
-                return (
-                  <button
-                    key={label ?? ''}
-                    type="button"
-                    aria-pressed={active}
-                    className={`rounded-full border px-2 py-0.5 font-semibold ${
-                      active
-                        ? 'border-[#3ef1d1] bg-[#3ef1d1]/20 text-white'
-                        : 'border-white/20 text-[#c5cbc5] hover:bg-white/10'
-                    }`}
-                    onClick={() => selectLabel(label)}
-                    data-testid="viewer-run-label-filter-option"
-                    data-label={label ?? ''}
-                  >
-                    {label ?? t('ViewerRunLabelFilterAll', { defaultValue: 'All' })}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          {activeLabelFilter && runs.some(run => run.labels === undefined) && (
-            <p
-              className="mt-2 text-xs text-[#c5cbc5]"
-              role="status"
-              data-testid="viewer-run-label-filter-unknown"
-            >
-              {t('ViewerRunLabelFilterUnknown', {
-                defaultValue: 'Some runs are hidden: their labels are not known here.',
-              })}
-            </p>
-          )}
-          <ul
-            role="radiogroup"
-            aria-labelledby="viewer-model-result-runs-title"
-            className="ohif-scrollbar mt-2 flex max-h-40 flex-col gap-1 overflow-y-auto"
-          >
-            {visibleRuns.map(run => {
-              const label = runLabel(run);
-              const selected = isSameResultRun(run, result);
-              return (
-                <li key={viewerResultKey(run)}>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    className={`flex w-full items-center gap-2 rounded-md border px-2 py-1 text-left text-xs ${
-                      selected
-                        ? 'border-[#3ef1d1] bg-[#3ef1d1]/10 text-white'
-                        : 'border-white/15 text-[#c5cbc5] hover:bg-white/10'
-                    }`}
-                    onClick={() => {
-                      if (!selected) {
-                        onSelectRun?.(run);
-                      }
-                    }}
-                    data-testid="viewer-model-result-run"
-                    data-run-selected={selected}
-                    data-run-best={label.best}
-                    data-run-trigger={run.trigger ?? ''}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`h-2 w-2 shrink-0 rounded-full ${
-                        selected ? 'bg-[#3ef1d1]' : 'border border-white/40'
-                      }`}
-                    />
-                    <span className="min-w-0 grow truncate">{label.text}</span>
-                    {(run.labels ?? []).map(runLabelText => (
-                      <span
-                        key={runLabelText}
-                        className="shrink-0 rounded-full border border-white/25 px-1.5 py-0.5 text-[11px] text-white/80"
-                        data-testid="viewer-model-result-run-label"
-                      >
-                        {runLabelText}
-                      </span>
-                    ))}
-                    {label.best && (
-                      <span
-                        className="shrink-0 rounded border border-[#3ef1d1]/60 px-1.5 py-0.5 font-semibold text-[#3ef1d1]"
-                        title={t('ViewerRunBestHint', {
-                          defaultValue:
-                            'Shown by default: the run that used the most eligible videos (the newest on a tie).',
-                        })}
-                        data-testid="viewer-model-result-run-best"
-                      >
-                        {t('ViewerRunBest', { defaultValue: 'Best run' })}
-                      </span>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {olderRuns && olderRuns.status !== 'loaded' && olderRuns.status !== 'none' && (
-            <div
-              className="mt-2 flex flex-wrap items-center gap-3 text-xs text-[#c5cbc5]"
-              data-testid="viewer-model-result-older-runs"
-            >
-              {olderRuns.status !== 'available' && (
-                <span role={olderRuns.status === 'error' ? 'alert' : 'status'}>
-                  {olderRuns.status === 'loading'
-                    ? t('ViewerRunsOlderLoading', { defaultValue: 'Loading older runs…' })
-                    : olderRuns.status === 'partial'
-                      ? t('ViewerRunsOlderPartial', {
-                          defaultValue: 'More runs exist: not all of them are shown.',
-                        })
-                      : t('ViewerRunsOlderError', {
-                          defaultValue: 'The older runs could not be loaded.',
-                        })}
-                </span>
-              )}
-              {(olderRuns.status === 'available' || olderRuns.status === 'error') && (
-                <button
-                  type="button"
-                  className="border-white/15 rounded-md border px-2 py-1 font-semibold hover:bg-white/10"
-                  onClick={() => {
-                    // The button leaves while the runs are loaded.
-                    closeButtonRef.current?.focus();
-                    // The older runs come without labels: a filter would hide them all.
-                    setLabelFilter(null);
-                    olderRuns.onLoad();
-                  }}
-                  data-testid="viewer-model-result-older-runs-load"
-                >
-                  {t('ViewerRunsOlder', { defaultValue: 'Show older runs' })}
-                </button>
-              )}
-            </div>
-          )}
-        </section>
-      )}
-
-      <section
-        className="border-b border-white/10 px-5 py-3"
-        data-testid="viewer-model-result-selected-views"
-      >
-        {usedInput ? (
-          <>
-            <h3 className="text-sm font-semibold">
-              {t('ViewerInputUsedSeries', {
-                count: usedInput.series.length,
-                defaultValue: `Series used (${usedInput.series.length})`,
+              {t('ViewerRunsTitle', {
+                count: runs.length,
+                defaultValue: `Runs of this model (${runs.length})`,
               })}
             </h3>
-            <ol className="mt-2 flex flex-wrap gap-2">
-              {usedInput.series.map((series, index) => {
-                const label =
-                  [
-                    series.seriesNumber
-                      ? t('ViewerResultInputSeriesOne', {
-                          number: series.seriesNumber,
-                          defaultValue: `Series ${series.seriesNumber}`,
-                        })
-                      : null,
-                    series.viewLabel,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ') || t('ViewerUnknownView', { defaultValue: 'Unknown view' });
-                const { seriesInstanceUID } = series;
+            {runLabels.length > 0 && (
+              <div
+                role="group"
+                aria-label={t('ViewerRunLabelFilter', { defaultValue: 'Show runs with label' })}
+                className="mt-2 flex flex-wrap items-center gap-1.5 text-xs"
+                data-testid="viewer-run-label-filter"
+              >
+                <span className="text-[#c5cbc5]">
+                  {t('ViewerRunLabelFilter', { defaultValue: 'Show runs with label' })}
+                </span>
+                {[null, ...runLabels].map(label => {
+                  const active =
+                    label === null
+                      ? activeLabelFilter === null
+                      : !!activeLabelFilter && sameRunLabel(label, activeLabelFilter);
+                  return (
+                    <button
+                      key={label ?? ''}
+                      type="button"
+                      aria-pressed={active}
+                      className={`rounded-full border px-2 py-0.5 font-semibold ${
+                        active
+                          ? 'border-[#3ef1d1] bg-[#3ef1d1]/20 text-white'
+                          : 'border-white/20 text-[#c5cbc5] hover:bg-white/10'
+                      }`}
+                      onClick={() => selectLabel(label)}
+                      data-testid="viewer-run-label-filter-option"
+                      data-label={label ?? ''}
+                    >
+                      {label ?? t('ViewerRunLabelFilterAll', { defaultValue: 'All' })}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {activeLabelFilter && runs.some(run => run.labels === undefined) && (
+              <p
+                className="mt-2 text-xs text-[#c5cbc5]"
+                role="status"
+                data-testid="viewer-run-label-filter-unknown"
+              >
+                {t('ViewerRunLabelFilterUnknown', {
+                  defaultValue: 'Some runs are hidden: their labels are not known here.',
+                })}
+              </p>
+            )}
+            <ul
+              role="radiogroup"
+              aria-labelledby="viewer-model-result-runs-title"
+              className="ohif-scrollbar mt-2 flex max-h-40 flex-col gap-1 overflow-y-auto"
+            >
+              {visibleRuns.map(run => {
+                const label = runLabel(run);
+                const selected = isSameResultRun(run, result);
                 return (
-                  <li key={seriesInstanceUID ?? `position-${index}`}>
-                    {seriesInstanceUID &&
-                    input?.series.some(item => item.seriesInstanceUID === seriesInstanceUID) ? (
-                      <button
-                        type="button"
-                        className="rounded-md bg-white/10 px-2 py-1 text-xs hover:bg-white/20"
-                        onClick={() =>
-                          onSelectView({
-                            sopInstanceUID: null,
-                            seriesInstanceUID,
-                            viewLabel: series.viewLabel,
-                            order: index,
-                            role: null,
-                            extra: null,
-                          })
+                  <li key={viewerResultKey(run)}>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      className={`flex w-full items-center gap-2 rounded-md border px-2 py-1 text-left text-xs ${
+                        selected
+                          ? 'border-[#3ef1d1] bg-[#3ef1d1]/10 text-white'
+                          : 'border-white/15 text-[#c5cbc5] hover:bg-white/10'
+                      }`}
+                      onClick={() => {
+                        if (!selected) {
+                          onSelectRun?.(run);
                         }
-                        title={t('ViewerSelectedViewLoad', {
-                          defaultValue: 'Load this clip in the active viewport',
-                        })}
-                        data-testid="viewer-model-result-used-series"
-                      >
-                        {label}
-                      </button>
-                    ) : (
+                      }}
+                      data-testid="viewer-model-result-run"
+                      data-run-selected={selected}
+                      data-run-best={label.best}
+                      data-run-trigger={run.trigger ?? ''}
+                    >
                       <span
-                        className="inline-block rounded-md bg-white/10 px-2 py-1 text-xs"
-                        data-testid="viewer-model-result-used-series"
-                      >
-                        {label}
-                      </span>
-                    )}
+                        aria-hidden="true"
+                        className={`h-2 w-2 shrink-0 rounded-full ${
+                          selected ? 'bg-[#3ef1d1]' : 'border border-white/40'
+                        }`}
+                      />
+                      <span className="min-w-0 grow truncate">{label.text}</span>
+                      {(run.labels ?? []).map(runLabelText => (
+                        <span
+                          key={runLabelText}
+                          className="shrink-0 rounded-full border border-white/25 px-1.5 py-0.5 text-[11px] text-white/80"
+                          data-testid="viewer-model-result-run-label"
+                        >
+                          {runLabelText}
+                        </span>
+                      ))}
+                      {label.best && (
+                        <span
+                          className="shrink-0 rounded border border-[#3ef1d1]/60 px-1.5 py-0.5 font-semibold text-[#3ef1d1]"
+                          title={t('ViewerRunBestHint', {
+                            defaultValue:
+                              'Shown by default: the run that used the most eligible videos (the newest on a tie).',
+                          })}
+                          data-testid="viewer-model-result-run-best"
+                        >
+                          {t('ViewerRunBest', { defaultValue: 'Best run' })}
+                        </span>
+                      )}
+                    </button>
                   </li>
                 );
               })}
-            </ol>
-          </>
-        ) : selectedViews === null ? (
-          <p className="text-sm text-[#c5cbc5]">
-            {t('ViewerViewsNotRecorded', { defaultValue: 'Views not recorded for this run' })}
-          </p>
-        ) : (
-          <>
-            <h3 className="text-sm font-semibold">
-              {t('ViewerSelectedViews', {
-                count: selectedViews.length,
-                defaultValue: `Selected views (${selectedViews.length})`,
-              })}
-            </h3>
-            <ol className="mt-2 flex flex-wrap gap-2">
-              {selectedViews.map((view, index) => (
-                <li key={`${view.sopInstanceUID ?? view.seriesInstanceUID}-${index}`}>
+            </ul>
+            {olderRuns && olderRuns.status !== 'loaded' && olderRuns.status !== 'none' && (
+              <div
+                className="mt-2 flex flex-wrap items-center gap-3 text-xs text-[#c5cbc5]"
+                data-testid="viewer-model-result-older-runs"
+              >
+                {olderRuns.status !== 'available' && (
+                  <span role={olderRuns.status === 'error' ? 'alert' : 'status'}>
+                    {olderRuns.status === 'loading'
+                      ? t('ViewerRunsOlderLoading', { defaultValue: 'Loading older runs…' })
+                      : olderRuns.status === 'partial'
+                        ? t('ViewerRunsOlderPartial', {
+                            defaultValue: 'More runs exist: not all of them are shown.',
+                          })
+                        : t('ViewerRunsOlderError', {
+                            defaultValue: 'The older runs could not be loaded.',
+                          })}
+                  </span>
+                )}
+                {(olderRuns.status === 'available' || olderRuns.status === 'error') && (
                   <button
                     type="button"
-                    className="flex items-center gap-2 rounded-md bg-white/10 px-2 py-1 text-xs hover:bg-white/20"
-                    onClick={() => onSelectView(view)}
-                    title={t('ViewerSelectedViewLoad', {
-                      defaultValue: 'Load this clip in the active viewport',
-                    })}
-                    data-testid="viewer-model-result-selected-view"
+                    className="border-white/15 rounded-md border px-2 py-1 font-semibold hover:bg-white/10"
+                    onClick={() => {
+                      // The button leaves while the runs are loaded.
+                      closeButtonRef.current?.focus();
+                      // The older runs come without labels: a filter would hide them all.
+                      setLabelFilter(null);
+                      olderRuns.onLoad();
+                    }}
+                    data-testid="viewer-model-result-older-runs-load"
                   >
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#3ef1d1] font-bold text-black">
-                      {index + 1}
-                    </span>
-                    <span data-testid="viewer-model-result-selected-view-label">
-                      {[
-                        view.seriesInstanceUID && seriesNumbers.get(view.seriesInstanceUID)
-                          ? t('ViewerResultInputSeriesOne', {
-                              number: seriesNumbers.get(view.seriesInstanceUID),
-                              defaultValue: `Series ${seriesNumbers.get(view.seriesInstanceUID)}`,
-                            })
-                          : null,
-                        view.viewLabel ?? t('ViewerUnknownView', { defaultValue: 'Unknown view' }),
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
+                    {t('ViewerRunsOlder', { defaultValue: 'Show older runs' })}
                   </button>
-                </li>
-              ))}
-            </ol>
-          </>
-        )}
-      </section>
-
-      <div
-        className="ohif-scrollbar min-h-0 grow overflow-y-auto"
-        {...(hasPhaseTabs
-          ? { role: 'tabpanel', id: PHASE_PANEL_ID, 'aria-labelledby': phaseTabId(phase) }
-          : {})}
-      >
-        {measuredPayload && !STRUCTURED_REPORT_MODELS.has(result.modelName) && (
-          <div className="px-5 pt-4">
-            <EchoSrCompactSummary payload={measuredPayload} />
-          </div>
-        )}
-        {(report.status === 'loading' ||
-          (showStructured &&
-            (structuredState.status === 'loading' ||
-              (structuredState.status === 'ready' && awaitsMeasured)))) && (
-          <p
-            role="status"
-            className="px-5 py-5 text-sm text-[#c5cbc5]"
-            data-testid="viewer-model-result-loading"
-          >
-            {report.status === 'loading'
-              ? t('ViewerReportLoading', { defaultValue: 'Loading report…' })
-              : t('ViewerResultLoading', { defaultValue: 'Loading result…' })}
-          </p>
-        )}
-        {report.status === 'pdf' && report.key === resultKey && (
-          <div className="flex h-full flex-col">
-            {hasExecution && (
-              <div className="flex justify-end px-4 py-2">
-                <RegisteredPdfWrite
-                  key={resultKey}
-                  result={result}
-                />
+                )}
               </div>
             )}
-            <iframe
-              src={`${report.url}#navpanes=0&view=Fit`}
-              className="min-h-0 w-full grow bg-white"
-              title={result.modelName}
-              data-testid="viewer-model-result-report"
-            />
-          </div>
+          </section>
         )}
-        {report.status === 'ready' && (
-          <iframe
-            srcDoc={report.html}
-            className="h-full w-full bg-white"
-            title={result.modelName}
-            sandbox={HTML_REPORT_IFRAME_SANDBOX}
-            data-testid="viewer-model-result-report"
-          />
-        )}
-        {report.status === 'error' && !hasExecution && !jobResultShown && (
-          <p
-            role="alert"
-            className="px-5 py-5 text-sm text-[#ffb0b0]"
-          >
-            {t('ViewerReportUnavailable', { defaultValue: 'The report could not be loaded.' })}
-            <button
-              type="button"
-              className="ml-3 rounded-md border border-current px-3 py-1 text-xs font-bold hover:bg-white/10"
-              onClick={retryReport}
-              data-testid="viewer-model-result-report-retry"
-            >
-              {t('ViewerReportRetry', { defaultValue: 'Retry' })}
-            </button>
-          </p>
-        )}
-        {showsJobResult &&
-          (jobResult.status === 'loading' || (jobResultShown && awaitsMeasured)) && (
+
+        <section
+          className="border-b border-white/10 px-5 py-3"
+          data-testid="viewer-model-result-selected-views"
+        >
+          {usedInput ? (
+            <>
+              <h3 className="text-sm font-semibold">
+                {t('ViewerInputUsedSeries', {
+                  count: usedInput.series.length,
+                  defaultValue: `Series used (${usedInput.series.length})`,
+                })}
+              </h3>
+              <ol className="mt-2 flex flex-wrap gap-2">
+                {usedInput.series.map((series, index) => {
+                  const label =
+                    [
+                      series.seriesNumber
+                        ? t('ViewerResultInputSeriesOne', {
+                            number: series.seriesNumber,
+                            defaultValue: `Series ${series.seriesNumber}`,
+                          })
+                        : null,
+                      series.viewLabel,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || t('ViewerUnknownView', { defaultValue: 'Unknown view' });
+                  const { seriesInstanceUID } = series;
+                  return (
+                    <li key={seriesInstanceUID ?? `position-${index}`}>
+                      {seriesInstanceUID &&
+                      input?.series.some(item => item.seriesInstanceUID === seriesInstanceUID) ? (
+                        <button
+                          type="button"
+                          className="rounded-md bg-white/10 px-2 py-1 text-xs hover:bg-white/20"
+                          onClick={() =>
+                            onSelectView({
+                              sopInstanceUID: null,
+                              seriesInstanceUID,
+                              viewLabel: series.viewLabel,
+                              order: index,
+                              role: null,
+                              extra: null,
+                            })
+                          }
+                          title={t('ViewerSelectedViewLoad', {
+                            defaultValue: 'Load this clip in the active viewport',
+                          })}
+                          data-testid="viewer-model-result-used-series"
+                        >
+                          {label}
+                        </button>
+                      ) : (
+                        <span
+                          className="inline-block rounded-md bg-white/10 px-2 py-1 text-xs"
+                          data-testid="viewer-model-result-used-series"
+                        >
+                          {label}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </>
+          ) : selectedViews === null ? (
+            <p className="text-sm text-[#c5cbc5]">
+              {t('ViewerViewsNotRecorded', { defaultValue: 'Views not recorded for this run' })}
+            </p>
+          ) : (
+            <>
+              <h3 className="text-sm font-semibold">
+                {t('ViewerSelectedViews', {
+                  count: selectedViews.length,
+                  defaultValue: `Selected views (${selectedViews.length})`,
+                })}
+              </h3>
+              <ol className="mt-2 flex flex-wrap gap-2">
+                {selectedViews.map((view, index) => (
+                  <li key={`${view.sopInstanceUID ?? view.seriesInstanceUID}-${index}`}>
+                    <button
+                      type="button"
+                      className="flex items-center gap-2 rounded-md bg-white/10 px-2 py-1 text-xs hover:bg-white/20"
+                      onClick={() => onSelectView(view)}
+                      title={t('ViewerSelectedViewLoad', {
+                        defaultValue: 'Load this clip in the active viewport',
+                      })}
+                      data-testid="viewer-model-result-selected-view"
+                    >
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#3ef1d1] font-bold text-black">
+                        {index + 1}
+                      </span>
+                      <span data-testid="viewer-model-result-selected-view-label">
+                        {[
+                          view.seriesInstanceUID && seriesNumbers.get(view.seriesInstanceUID)
+                            ? t('ViewerResultInputSeriesOne', {
+                                number: seriesNumbers.get(view.seriesInstanceUID),
+                                defaultValue: `Series ${seriesNumbers.get(view.seriesInstanceUID)}`,
+                              })
+                            : null,
+                          view.viewLabel ??
+                            t('ViewerUnknownView', { defaultValue: 'Unknown view' }),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+        </section>
+
+        <div className="ohif-scrollbar min-h-0 grow overflow-y-auto">
+          {measuredPayload && !STRUCTURED_REPORT_MODELS.has(result.modelName) && (
+            <div className="px-5 pt-4">
+              <EchoSrCompactSummary payload={measuredPayload} />
+            </div>
+          )}
+          {(report.status === 'loading' ||
+            (showStructured &&
+              (structuredState.status === 'loading' ||
+                (structuredState.status === 'ready' && awaitsMeasured)))) && (
             <p
               role="status"
               className="px-5 py-5 text-sm text-[#c5cbc5]"
               data-testid="viewer-model-result-loading"
             >
-              {t('ViewerResultLoading', { defaultValue: 'Loading result…' })}
+              {report.status === 'loading'
+                ? t('ViewerReportLoading', { defaultValue: 'Loading report…' })
+                : t('ViewerResultLoading', { defaultValue: 'Loading result…' })}
             </p>
           )}
-        {showsJobResult && jobResultShown && !awaitsMeasured && jobResult.status === 'ready' && (
-          <div
-            className="px-5 py-5"
-            data-testid="viewer-model-result-job-result"
-          >
-            <ModelResultRenderer
-              result={jobResult.result}
-              measured={reportMeasured}
-              patientSex={patientSex}
+          {report.status === 'pdf' && report.key === resultKey && (
+            <div className="flex h-full flex-col">
+              {hasExecution && (
+                <div className="flex justify-end px-4 py-2">
+                  <RegisteredPdfWrite
+                    key={resultKey}
+                    result={result}
+                  />
+                </div>
+              )}
+              <iframe
+                src={`${report.url}#navpanes=0&view=Fit`}
+                className="min-h-0 w-full grow bg-white"
+                title={result.modelName}
+                data-testid="viewer-model-result-report"
+              />
+            </div>
+          )}
+          {report.status === 'ready' && (
+            <iframe
+              srcDoc={report.html}
+              className="h-full w-full bg-white"
+              title={result.modelName}
+              sandbox={HTML_REPORT_IFRAME_SANDBOX}
+              data-testid="viewer-model-result-report"
             />
-            {modelPage}
-          </div>
-        )}
-        {showStructured &&
-          !hasExecution &&
-          report.status === 'none' &&
-          jobResult.status !== 'loading' &&
-          !jobResultShown && (
+          )}
+          {report.status === 'error' && !hasExecution && !jobResultShown && (
             <p
-              className="px-5 py-5 text-sm text-[#c5cbc5]"
-              data-testid="viewer-model-result-no-details"
+              role="alert"
+              className="px-5 py-5 text-sm text-[#ffb0b0]"
             >
-              {t('ViewerResultDetailsUnavailable', {
-                defaultValue: 'Result details are not available for this run.',
-              })}
+              {t('ViewerReportUnavailable', { defaultValue: 'The report could not be loaded.' })}
+              <button
+                type="button"
+                className="ml-3 rounded-md border border-current px-3 py-1 text-xs font-bold hover:bg-white/10"
+                onClick={retryReport}
+                data-testid="viewer-model-result-report-retry"
+              >
+                {t('ViewerReportRetry', { defaultValue: 'Retry' })}
+              </button>
             </p>
           )}
-        {showStructured && hasExecution && (
-          <div className="px-5 py-5">
-            {report.status === 'error' && (
+          {showsJobResult &&
+            (jobResult.status === 'loading' || (jobResultShown && awaitsMeasured)) && (
               <p
-                className="mb-4 flex flex-wrap items-center gap-3 text-xs text-[#c5cbc5]"
-                data-testid="viewer-model-result-report-fallback"
+                role="status"
+                className="px-5 py-5 text-sm text-[#c5cbc5]"
+                data-testid="viewer-model-result-loading"
               >
-                <span>
-                  {t('ViewerReportFallbackNote', {
-                    defaultValue: 'The report could not be rendered; showing the stored result.',
-                  })}
-                </span>
-                <button
-                  type="button"
-                  className="rounded-md border border-current px-3 py-1 font-bold hover:bg-white/10"
-                  onClick={retryReport}
-                  data-testid="viewer-model-result-report-retry"
-                >
-                  {t('ViewerReportRetry', { defaultValue: 'Retry' })}
-                </button>
+                {t('ViewerResultLoading', { defaultValue: 'Loading result…' })}
               </p>
             )}
-            {structuredState.status === 'ready' &&
-              !awaitsMeasured &&
-              structuredState.result &&
-              hasDetails(structuredState.result.result) && (
-                <ModelResultRenderer
-                  result={structuredState.result}
-                  measured={reportMeasured}
-                  patientSex={patientSex}
-                />
-              )}
-            {modelPage}
-            {structuredState.status === 'error' && (
-              <div
-                role="alert"
-                className="text-sm text-[#ffb0b0]"
+          {showsJobResult && jobResultShown && !awaitsMeasured && jobResult.status === 'ready' && (
+            <div
+              className="px-5 py-5"
+              data-testid="viewer-model-result-job-result"
+            >
+              <ModelResultRenderer
+                result={jobResult.result}
+                measured={reportMeasured}
+                patientSex={patientSex}
+              />
+              {modelPage}
+            </div>
+          )}
+          {showStructured &&
+            !hasExecution &&
+            report.status === 'none' &&
+            jobResult.status !== 'loading' &&
+            !jobResultShown && (
+              <p
+                className="px-5 py-5 text-sm text-[#c5cbc5]"
+                data-testid="viewer-model-result-no-details"
               >
-                <p>
-                  {t(`StudyList:${failurePresentation.key}`, {
-                    defaultValue: failurePresentation.defaultValue,
-                  })}
-                </p>
-                {structuredState.failure?.retryable && (
+                {t('ViewerResultDetailsUnavailable', {
+                  defaultValue: 'Result details are not available for this run.',
+                })}
+              </p>
+            )}
+          {showStructured && hasExecution && (
+            <div className="px-5 py-5">
+              {report.status === 'error' && (
+                <p
+                  className="mb-4 flex flex-wrap items-center gap-3 text-xs text-[#c5cbc5]"
+                  data-testid="viewer-model-result-report-fallback"
+                >
+                  <span>
+                    {t('ViewerReportFallbackNote', {
+                      defaultValue: 'The report could not be rendered; showing the stored result.',
+                    })}
+                  </span>
                   <button
                     type="button"
-                    className="mt-3 rounded-md border border-current px-3 py-1 text-xs font-bold hover:bg-white/10"
-                    onClick={() => {
-                      closeButtonRef.current?.focus();
-                      structured.retry();
-                    }}
+                    className="rounded-md border border-current px-3 py-1 font-bold hover:bg-white/10"
+                    onClick={retryReport}
+                    data-testid="viewer-model-result-report-retry"
                   >
-                    {t('ViewerResultRetry', { defaultValue: 'Try again' })}
+                    {t('ViewerReportRetry', { defaultValue: 'Retry' })}
                   </button>
+                </p>
+              )}
+              {structuredState.status === 'ready' &&
+                !awaitsMeasured &&
+                structuredState.result &&
+                hasDetails(structuredState.result.result) && (
+                  <ModelResultRenderer
+                    result={structuredState.result}
+                    measured={reportMeasured}
+                    patientSex={patientSex}
+                  />
                 )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+              {modelPage}
+              {structuredState.status === 'error' && (
+                <div
+                  role="alert"
+                  className="text-sm text-[#ffb0b0]"
+                >
+                  <p>
+                    {t(`StudyList:${failurePresentation.key}`, {
+                      defaultValue: failurePresentation.defaultValue,
+                    })}
+                  </p>
+                  {structuredState.failure?.retryable && (
+                    <button
+                      type="button"
+                      className="mt-3 rounded-md border border-current px-3 py-1 text-xs font-bold hover:bg-white/10"
+                      onClick={() => {
+                        closeButtonRef.current?.focus();
+                        structured.retry();
+                      }}
+                    >
+                      {t('ViewerResultRetry', { defaultValue: 'Try again' })}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </PhasePanel>
     </aside>
   );
 }

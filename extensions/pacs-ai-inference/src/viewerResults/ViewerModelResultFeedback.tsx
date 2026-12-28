@@ -18,8 +18,10 @@ export default function ViewerModelResultFeedback({ result }: ViewerModelResultF
   const { inferenceAvailableModels } = useAvailableModels();
   const model = resolveFeedbackModel(result, inferenceAvailableModels);
   const { runId, executionId, studyServiceJobId } = result;
-  // Without an execution the feedback API would read or delete a model-wide vote. The report of
-  // another procedure phase (post-PCI) takes no vote: api-pacs refuses it, so none is asked for.
+  // Without an execution the feedback API would read or delete a model-wide vote.
+  // Contract with api-pacs: feedback is kept for diagnostic reports only. A vote on the job of
+  // another procedure phase (post-PCI) is refused with 422 FEEDBACK_PHASE_NOT_SUPPORTED. So the
+  // thumbs are not shown on such a report, and no feedback request (read, vote, delete) is sent.
   if (!model || !executionId?.trim() || !isDiagnosticResult(result)) {
     return null;
   }

@@ -66,8 +66,8 @@ export interface ViewerModelResult {
 // One coronary side of a phase plan: the videos the run was given of it.
 export interface PhaseSide {
   videos: number;
-  // The side had a PCI.
-  treated: boolean;
+  // The side had a PCI; null when the plan does not say.
+  treated: boolean | null;
   // "few_videos" or "no_video" when the side gives fewer than two videos.
   reason: string | null;
 }

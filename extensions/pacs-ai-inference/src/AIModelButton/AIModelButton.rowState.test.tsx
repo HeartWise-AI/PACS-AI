@@ -367,6 +367,10 @@ describe('AI menu rows', () => {
     expect(new Set(counts)).toEqual(new Set([2]));
     expect(all('[data-testid="ai-model-previous-result"]')).toHaveLength(2);
 
+    expect(lines.map(line => line.querySelector('button')?.getAttribute('aria-label'))).toEqual([
+      'ViewerViewResult · ViewerPhaseDiagnostic',
+      'ViewerViewResult · ViewerPhasePostPci · ViewerPhaseLessReliable',
+    ]);
     const opened = () => mockDrawer.mock.calls.at(-1)?.[0].result.studyServiceJobId;
     await click(lines[1].querySelector('button')!);
     expect(opened()).toBe('job-post-pci');
@@ -415,7 +419,11 @@ describe('AI menu rows', () => {
         line.querySelector('[data-testid="ai-model-phase-line"]')?.getAttribute('data-phase')
       ).toBe('post_pci');
       expect(line.querySelector('[data-testid="ai-model-phase-tag"]')?.textContent).toBe(
-        'Post-ICP'
+        'ViewerPhasePostPci'
+      );
+      // Read aloud: the model, the phase, and that it is less reliable.
+      expect(line.querySelector('button')?.getAttribute('aria-label')).toBe(
+        'ViewerViewResult · Reads · ViewerPhasePostPci · ViewerPhaseLessReliable'
       );
       expect(line.querySelectorAll('[data-testid="ai-model-phase-less-reliable"]')).toHaveLength(1);
 

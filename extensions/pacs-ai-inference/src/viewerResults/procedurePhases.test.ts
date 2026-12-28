@@ -8,13 +8,17 @@ import {
   menuPhaseLines,
   missingPhase,
   phaseLabel,
+  phaseName,
   phaseOnlyResults,
   planWarningText,
   resultPhase,
 } from './procedurePhases';
 import {
+  describeResultRun,
   findLatestResultForModel,
   findRunResult,
+  isSameResultRun,
+  viewerResultKey,
   listResultRuns,
   withRunLabels,
 } from './viewerResultsModel';
@@ -51,12 +55,107 @@ describe('latest results and the procedure phases switch', () => {
     expect(http.get.mock.calls.map(([asked]) => asked)).toEqual([url]);
   });
 
-  test('switch off: phase fields a backend would send are not read', async () => {
+  test('switch off: a result of another phase that a backend sends is dropped, not read as diagnostic', async () => {
     const http = phaseHttp();
     http.get.mockResolvedValue({ data: twoPhasePayload });
     const off = await load(http);
 
     expect(JSON.stringify(off)).not.toMatch(/runPhase|phasePlan|phaseResults/);
+    expect(off.map(result => result.studyServiceJobId)).toEqual(['job-diag']);
+    expect(off[0].runs?.map(run => run.studyServiceJobId)).toEqual(['job-diag']);
+    expect(JSON.stringify(off)).not.toContain('job-post');
+    // The answer of an api-pacs that knows no phase is read the same.
+    expect(off).toEqual(await load(phaseHttp(diagnosticOnlyPayload)));
+  });
+
+  test('switch off: the phase is read from the plan too, and from the listed runs', async () => {
+    const [postPci, diagnostic] = twoPhasePayload.results;
+    const { runPhase: _runPhase, ...planOnly } = postPci;
+    const http = phaseHttp();
+    http.get.mockResolvedValue({
+      data: {
+        results: [
+          planOnly,
+          { ...diagnostic, runs: [...diagnostic.runs, { ...postPci.runs[0], bestRun: false }] },
+        ],
+      },
+    });
+    const off = await load(http);
+
+    expect(off.map(result => result.studyServiceJobId)).toEqual(['job-diag']);
+    expect(off[0].runs?.map(run => run.studyServiceJobId)).toEqual(['job-diag']);
+  });
+
+  test('switch off, a post-PCI result alone: the exam has no result', async () => {
+    const http = phaseHttp();
+    http.get.mockResolvedValue({ data: phasePayload({ diagnostic: null }) });
+
+    expect(await load(http)).toEqual([]);
+  });
+
+  test('a post-PCI result is its job, also when a backend gives it the diagnostic execution', async () => {
+    setPhasesSwitch(true);
+    const [postPci, diagnostic] = twoPhasePayload.results;
+    const shared = { runId: 'run-diag', executionId: 'execution-diag' };
+    const http = phaseHttp({
+      results: [
+        { ...postPci, ...shared, runs: postPci.runs.map(run => ({ ...run, ...shared })) },
+        diagnostic,
+      ],
+    });
+    const [result] = await load(http);
+    const [other] = result.phaseResults!;
+
+    expect([other.runId, other.executionId, other.studyServiceJobId]).toEqual([
+      null,
+      null,
+      'job-post',
+    ]);
+    expect(other.runs?.map(run => [run.runId, run.executionId])).toEqual([[null, null]]);
+    expect(isSameResultRun(result, other)).toBe(false);
+    expect(viewerResultKey(result)).not.toBe(viewerResultKey(other));
+    // Even unmapped ids never make the two phases one run, nor one report.
+    const sameIds = { ...other, ...shared };
+    expect(isSameResultRun(result, sameIds)).toBe(false);
+    expect(viewerResultKey({ ...result, studyServiceJobId: null, completedAt: null })).not.toBe(
+      viewerResultKey({ ...sameIds, studyServiceJobId: null, completedAt: null })
+    );
+    await createViewerResultsRepository(http).loadReport(sameIds, 'en');
+    expect(http.get.mock.calls.at(-1)?.[0]).toBe(
+      `/v1/inference/worklist/studies/${PHASE_STUDY}/jobs/job-post/report?language=en`
+    );
+  });
+
+  test('one model named "XA" and "angiogram": its post-PCI result is not taken for another model', () => {
+    const [postPci, diagnostic] = twoPhasePayload.results.map(
+      entry => mapViewerModelResult(entry, PHASE_STUDY, false, true)!
+    );
+    const results = [
+      { ...postPci, modality: 'XA' },
+      { ...diagnostic, modelName: 'DeepCORO-JEPA' },
+    ];
+
+    expect(phaseOnlyResults(results)).toEqual([]);
+    expect(
+      groupPhaseResults(results)[0].phaseResults?.map(result => result.studyServiceJobId)
+    ).toEqual(['job-post']);
+    // Another modality is another model.
+    expect(
+      phaseOnlyResults([{ ...postPci, modality: 'US' }, diagnostic]).map(
+        result => result.studyServiceJobId
+      )
+    ).toEqual(['job-post']);
+  });
+
+  test('a post-PCI job has no trigger: an automatic run, not an old one', async () => {
+    setPhasesSwitch(true);
+    const [result] = await load();
+    const [other] = result.phaseResults!;
+
+    expect(other.trigger).toBeNull();
+    expect(describeResultRun(other, [other]).trigger).toBe('auto');
+    // A diagnostic job without a trigger is still one of before the runs.
+    expect(describeResultRun({ ...result, trigger: null }, [result]).trigger).toBe('legacy');
   });
 
   test('switch on, payload without phase fields: the results of the switch off', async () => {
@@ -235,6 +334,48 @@ describe('phase plan', () => {
     expect(phaseLabel('diagnostic', null, 'fr')).toBe('Diagnostic');
     expect(phaseLabel('diagnostic', null, 'en')).toBe('Diagnostic');
     expect(phaseLabel('staged', null, 'en')).toBeNull();
+  });
+
+  test('a side that does not say whether it was treated says nothing of it', () => {
+    const plan = mapPhasePlan({
+      sides: { left: { videos: 4 }, right: { videos: 1, treated: false } },
+    })!;
+
+    expect(plan.sides.left?.treated).toBeNull();
+    expect(plan.sides.right?.treated).toBe(false);
+  });
+
+  test('in another language than French or English, the viewer names the phase', () => {
+    const plan = mapPhasePlan({ label: { fr: 'Post-ICP', en: 'Post-PCI' } });
+    const t = (key: string) => `<${key}>`;
+
+    expect(phaseName('post_pci', plan, 'fr', t)).toBe('Post-ICP');
+    expect(phaseName('post_pci', plan, 'en-US', t)).toBe('Post-PCI');
+    expect(phaseName('post_pci', plan, 'es', t)).toBe('<ViewerPhasePostPci>');
+    expect(phaseName('diagnostic', plan, 'zh', t)).toBe('<ViewerPhaseDiagnostic>');
+    expect(phaseName('staged', null, 'es', t)).toBe('<ViewerPhaseOther>');
+  });
+
+  test('every language of the viewer has the words of the phases', () => {
+    const locales = path.resolve(__dirname, '../../../pacs-ai-core/src/locales');
+    const keys = (language: string) =>
+      Object.keys(
+        JSON.parse(fs.readFileSync(path.join(locales, language, 'AIModelButton.json'), 'utf-8'))
+      )
+        .filter(key => key.startsWith('ViewerPhase'))
+        .sort();
+
+    expect(keys('en-US')).toContain('ViewerPhasePostPci');
+    for (const language of ['fr', 'de', 'es', 'ar', 'zh']) {
+      expect(keys(language)).toEqual(keys('en-US'));
+    }
+  });
+
+  test('a sentence without its language is English: not shown in French', () => {
+    const plan = mapPhasePlan({ warning: 'Read after stenting.' });
+
+    expect(planWarningText(plan, 'en')).toBe('Read after stenting.');
+    expect(planWarningText(plan, 'fr')).toBeNull();
   });
 
   test('a warning code is never shown; a sentence is', () => {

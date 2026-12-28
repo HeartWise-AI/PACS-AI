@@ -261,10 +261,17 @@ describe('procedure phases switch off: the viewer of before', () => {
       expect(lines[0].text).toContain('View result · ');
       expect(lines[0].text).not.toContain('less reliable');
       expect(lines[1].text).toMatch(/^Post-PCIView result · .+less reliable$/);
-      expect(menuHTML.match(/less reliable/g)).toHaveLength(1);
+      // Shown once; said once more in the name of the post-PCI button, for a screen reader.
+      expect(menuHTML.match(/>less reliable</g)).toHaveLength(1);
       // Each line shows the time of its own result.
       expect(lines[0].view!.textContent).not.toBe(lines[1].view!.textContent);
       expect(viewPhase).toHaveBeenCalledWith(row.key, 'post_pci');
+      // Read aloud, each "View result" says its phase, and the post-PCI one that it is less
+      // reliable.
+      expect(lines[0].view!.getAttribute('aria-label')).toMatch(/^View result · .+ · Diagnostic$/);
+      expect(lines[1].view!.getAttribute('aria-label')).toMatch(
+        /^View result · .+ · Post-PCI · less reliable$/
+      );
       // One model with a result, whatever its phases.
       expect(menuHTML.match(/data-testid="ai-model-previous-result"/g)).toHaveLength(1);
     });
@@ -309,6 +316,19 @@ describe('procedure phases switch off: the viewer of before', () => {
       const panel = drawer().querySelector('[role="tabpanel"]')!;
       expect(panel.getAttribute('aria-labelledby')).toBe(tabs()[1].id);
       expect(tabs()[1].getAttribute('aria-controls')).toBe(panel.id);
+      // The panel holds what the tab shows, the warning first; it can be reached with Tab.
+      const [warning] = all('viewer-model-result-phase-warning');
+      expect(panel.getAttribute('tabindex')).toBe('0');
+      expect(panel.firstElementChild?.contains(warning)).toBe(true);
+      expect(panel.contains(all('viewer-model-result-phase-images')[0])).toBe(true);
+      expect(panel.contains(all('viewer-model-result-report')[0])).toBe(true);
+      expect(panel.contains(tabs()[1])).toBe(false);
+      // The warning is announced, and read with the name of its tab.
+      expect(warning.getAttribute('role')).toBe('status');
+      expect(tabs()[1].getAttribute('aria-describedby')).toBe(warning.id);
+      expect(tabs()[0].getAttribute('aria-describedby')).toBeNull();
+      // The job has no trigger: it is not said to be an old run.
+      expect(drawer().textContent).not.toMatch(/legacy/i);
       // The plan's warning is a code of study-service: the viewer's sentence is shown, once.
       expect(texts('viewer-model-result-phase-warning')).toEqual([
         'Reading after PCI: less reliable. The model was trained on diagnostic angiograms without stents. This report does not replace the diagnostic report.',
@@ -588,6 +608,85 @@ describe('procedure phases switch off: the viewer of before', () => {
           { canViewResults: true, results, openResult: jest.fn() }
         ).open
       ).toBeNull();
+    });
+  });
+  describe('review of the phases, the switch on', () => {
+    beforeEach(() => setPhasesSwitch(true));
+
+    test('a post-PCI entry with the ids of the diagnostic execution still opens its own report', async () => {
+      const [postPci, diagnostic] = twoPhasePayload.results;
+      const shared = { runId: 'run-diag', executionId: 'execution-diag' };
+      const http = phaseHttp({
+        results: [
+          { ...postPci, ...shared, runs: postPci.runs.map(run => ({ ...run, ...shared })) },
+          diagnostic,
+        ],
+      });
+      await menuRowAndDrawer(http);
+      expect(reportRoute()).toContain('/processing/runs/run-diag/executions/execution-diag/report');
+      const before = urlsOf(http).length;
+
+      await openTab(1);
+
+      expect(reportRoute()).toContain(`/worklist/studies/${PHASE_STUDY}/jobs/job-post/report`);
+      expect(reportRoute()).not.toContain('/processing/runs/');
+      // The switch of tab asks for the report of the other phase.
+      expect(urlsOf(http).slice(before)).toContain(
+        `/v1/inference/worklist/studies/${PHASE_STUDY}/jobs/job-post/report?language=en`
+      );
+      expect(all('viewer-model-result-phase-warning')).toHaveLength(1);
+    });
+
+    test('a side whose treatment the plan does not say is shown without it', async () => {
+      const plan = {
+        ...postPciPlan,
+        sides: { left: { videos: 4 }, right: { videos: 1, treated: false } },
+      };
+      await menuRowAndDrawer(phaseHttp(phasePayload({ postPci: plan })));
+      await openTab(1);
+
+      expect(texts('viewer-model-result-phase-side')).toEqual([
+        'Left coronary: 4 videos',
+        'Right coronary (not treated): 1 video only',
+      ]);
+    });
+
+    test('a French sentence is never replaced by a warning the plan gives without its language', async () => {
+      mockLanguage.current = 'fr';
+      await menuRowAndDrawer(
+        phaseHttp(phasePayload({ postPci: { ...postPciPlan, warning: 'Read after stenting.' } }))
+      );
+      await openTab(1);
+
+      expect(texts('viewer-model-result-phase-warning')).toEqual([
+        'Lecture après ICP : moins fiable. Le modèle a été entraîné sur des coronarographies diagnostiques sans stent. Ce rapport ne remplace pas le rapport diagnostique.',
+      ]);
+    });
+
+    test('without a diagnostic result, the runs of the phase stay offered after one is chosen', async () => {
+      const [postPci] = twoPhasePayload.results;
+      const earlier = {
+        ...postPci.runs[0],
+        bestRun: false,
+        studyServiceJobId: 'job-post-earlier',
+        completedAt: '2026-12-28T15:11:00Z',
+      };
+      await mount(phaseHttp({ results: [{ ...postPci, runs: [postPci.runs[0], earlier] }] }));
+      const [listed] = context!.getPhaseOnlyResults!(phaseModel, PHASE_STUDY);
+      await act(async () => {
+        context!.openResult(listed);
+      });
+      await flush();
+      expect(all('viewer-model-result-run')).toHaveLength(2);
+
+      await act(async () => {
+        context!.openResult(listed.runs![1]);
+      });
+      await flush();
+
+      expect(reportRoute()).toContain('/jobs/job-post-earlier/report');
+      expect(all('viewer-model-result-run')).toHaveLength(2);
+      expect(tabs().map(tab => tab.textContent)).toEqual(['Post-PCI']);
     });
   });
 });

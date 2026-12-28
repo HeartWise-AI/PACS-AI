@@ -4,6 +4,7 @@ import type { ModelExecutionResult } from '@pacs-ai/extension-core/src/studyProc
 import { procedurePhasesEnabled } from '@pacs-ai/extension-core/src/procedurePhases/flag';
 import { isEchoAlignModelName } from '../studyProcessing/modelResults/echoAlignContract';
 import { groupPhaseResults, mapPhasePlan, phaseOnlyResults } from './procedurePhases';
+import { DIAGNOSTIC_PHASE, isDiagnosticResult, rawStatedPhase } from './resultPhase';
 import { isSameModality } from './viewerResultsModel';
 import type {
   SelectedView,
@@ -186,6 +187,12 @@ function unwrap(body: unknown): unknown {
   return body;
 }
 
+// Whether a raw latest-results entry names another procedure phase than the diagnostic one.
+function isOtherPhase(value: unknown): boolean {
+  const phase = rawStatedPhase(value);
+  return phase !== null && phase !== DIAGNOSTIC_PHASE;
+}
+
 export function mapSelectedViews(value: unknown): SelectedView[] | null {
   if (!Array.isArray(value)) {
     return null;
@@ -275,9 +282,14 @@ export function mapViewerModelResult(
   const eligibleVideoCount = mapCount(value.eligibleVideoCount);
   const runPhase = phases ? optionalString(value.runPhase)?.trim() : null;
   const phasePlan = phases ? mapPhasePlan(value.phasePlan) : null;
+  // A run of another procedure phase is addressed by its study-service job alone: an execution
+  // is the diagnostic run's, and would open the diagnostic report under the other phase.
+  const byJobOnly = phases && isOtherPhase(value) && !!optionalString(value.studyServiceJobId);
   const runs =
     !listedRun && Array.isArray(value.runs)
       ? value.runs
+          // Without the phases, a run of another phase is not a run of the model.
+          .filter(run => phases || !isOtherPhase(run))
           .map(run => mapViewerModelResult(run, studyInstanceUID, true, phases))
           .filter((run): run is ViewerModelResult => run !== null)
       : [];
@@ -290,8 +302,8 @@ export function mapViewerModelResult(
     modelId: optionalString(value.modelId),
     artifactModelId: optionalString(value.artifactModelId),
     containerId: optionalString(value.containerId),
-    runId: optionalString(value.runId),
-    executionId: optionalString(value.executionId),
+    runId: byJobOnly ? null : optionalString(value.runId),
+    executionId: byJobOnly ? null : optionalString(value.executionId),
     studyServiceJobId: optionalString(value.studyServiceJobId),
     completedAt: optionalString(value.completedAt),
     trigger: optionalString(value.trigger),
@@ -363,7 +375,11 @@ export function createViewerResultsRepository(
     if (!isRecord(body) || !Array.isArray(body.results)) {
       throw invalid();
     }
-    const results = body.results.map(value => {
+    // Not asked for (the switch off): a result of another procedure phase that a backend sends
+    // all the same is dropped. Kept without its phase, it would be read as the diagnostic
+    // result of its model.
+    const entries = phases ? body.results : body.results.filter(value => !isOtherPhase(value));
+    const results = entries.map(value => {
       const result = mapViewerModelResult(value, studyInstanceUID.trim(), false, phases);
       if (!result) {
         throw invalid();
@@ -389,7 +405,9 @@ export function createViewerResultsRepository(
       language: ChatLanguage
     ): Promise<ViewerModelReport> {
       const path =
-        result.runId && result.executionId
+        result.runId &&
+        result.executionId &&
+        (isDiagnosticResult(result) || !result.studyServiceJobId)
           ? `/v1/inference/processing/runs/${encodedIdentifier(
               result.runId,
               'Processing run ID'

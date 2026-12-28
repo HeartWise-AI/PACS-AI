@@ -1,11 +1,11 @@
 import React, { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { chatLanguageFor } from '@pacs-ai/extension-core/src/service/appLanguage';
 import {
   DIAGNOSTIC_PHASE,
   MISSING_PHASE_REASONS,
   missingPhase,
-  phaseLabel,
+  phaseName,
+  planLanguageFor,
   planWarningText,
   resultPhase,
   type ResultPhaseTab,
@@ -13,6 +13,7 @@ import {
 import type { PhasePlan, PhaseSide, ViewerModelResult } from './types';
 
 export const PHASE_PANEL_ID = 'viewer-model-result-phase-panel';
+export const PHASE_WARNING_ID = 'viewer-model-result-phase-warning';
 export const phaseTabId = (phase: string) => `viewer-model-result-phase-tab-${phase}`;
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -20,9 +21,36 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
 /** "Post-PCI" / « Post-ICP »: the name the plan gives the phase, else the viewer's. */
 export function usePhaseLabel(): (phase: string, plan?: PhasePlan | null) => string {
   const { t, i18n } = useTranslation('AIModelButton');
-  const language = chatLanguageFor(i18n?.language);
-  return (phase, plan) =>
-    phaseLabel(phase, plan, language) ?? t('ViewerPhaseOther', { defaultValue: 'Other phase' });
+  return (phase, plan) => phaseName(phase, plan, i18n?.language, t);
+}
+
+/**
+ * What a phase tab shows: the warning of the report, the runs, the images and the report. The
+ * warning comes first, so a screen reader that enters the panel reads it before the report.
+ * Without tabs the content is given as it is: the drawer of a model with one phase is unchanged.
+ */
+export function PhasePanel({
+  phase,
+  children,
+}: {
+  phase: string | null;
+  children: React.ReactNode;
+}) {
+  if (phase === null) {
+    return <>{children}</>;
+  }
+  return (
+    <div
+      role="tabpanel"
+      id={PHASE_PANEL_ID}
+      aria-labelledby={phaseTabId(phase)}
+      tabIndex={0}
+      className="flex min-h-0 grow flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#3ef1d1]"
+      data-testid="viewer-model-result-phase-panel"
+    >
+      {children}
+    </div>
+  );
 }
 
 interface ResultPhaseTabsProps {
@@ -87,6 +115,10 @@ export function ResultPhaseTabs({ tabs, selected, onSelect }: ResultPhaseTabsPro
             id={phaseTabId(tab.phase)}
             aria-selected={active}
             aria-controls={PHASE_PANEL_ID}
+            // The warning of the report is read with the name of its tab.
+            aria-describedby={
+              active && tab.phase !== DIAGNOSTIC_PHASE ? PHASE_WARNING_ID : undefined
+            }
             tabIndex={active ? 0 : -1}
             className={`rounded-t-md border-b-2 px-3 py-1.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#3ef1d1] ${
               active
@@ -167,9 +199,6 @@ export function MissingPhaseLine({
 }
 
 function sideText(t: Translate, name: string, side: PhaseSide): string {
-  const treated = side.treated
-    ? t('ViewerPhaseSideTreated', { defaultValue: 'treated' })
-    : t('ViewerPhaseSideNotTreated', { defaultValue: 'not treated' });
   const videos =
     side.videos === 0
       ? t('ViewerPhaseVideosNone', { defaultValue: 'no video' })
@@ -179,6 +208,17 @@ function sideText(t: Translate, name: string, side: PhaseSide): string {
             videos: side.videos,
             defaultValue: `${side.videos} videos`,
           });
+  // The plan does not say whether the side had a PCI: nothing is said of it.
+  if (side.treated === null) {
+    return t('ViewerPhaseSideLineUnknown', {
+      side: name,
+      videos,
+      defaultValue: `${name}: ${videos}`,
+    });
+  }
+  const treated = side.treated
+    ? t('ViewerPhaseSideTreated', { defaultValue: 'treated' })
+    : t('ViewerPhaseSideNotTreated', { defaultValue: 'not treated' });
   return t('ViewerPhaseSideLine', {
     side: name,
     treated,
@@ -197,8 +237,10 @@ export function PhaseReportNotice({ result }: { result: ViewerModelResult }) {
     return null;
   }
   const plan = result.phasePlan ?? null;
+  // The plan's own sentence in French or in English; in another language, the viewer's.
+  const planLanguage = planLanguageFor(i18n?.language);
   const warning =
-    planWarningText(plan, chatLanguageFor(i18n?.language)) ??
+    (planLanguage ? planWarningText(plan, planLanguage) : null) ??
     t('ViewerPhaseWarning', {
       defaultValue:
         'Reading after PCI: less reliable. The model was trained on diagnostic angiograms without stents. This report does not replace the diagnostic report.',
@@ -214,7 +256,8 @@ export function PhaseReportNotice({ result }: { result: ViewerModelResult }) {
       data-testid="viewer-model-result-phase-notice"
     >
       <p
-        role="note"
+        role="status"
+        id={PHASE_WARNING_ID}
         className="rounded-md border border-[#f5b942]/60 bg-[#f5b942]/10 px-3 py-2 text-sm text-[#ffd98a]"
         data-testid="viewer-model-result-phase-warning"
       >

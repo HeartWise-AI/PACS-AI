@@ -191,5 +191,8 @@
   "ViewerPhaseMissingUnreadable": "Sin informe {{phase}}: algunos vídeos no se pudieron clasificar.",
   "ViewerPhaseMissingTreatedSide": "Sin informe {{phase}}: ningún vídeo del lado tratado después de la ICP.",
   "ViewerPhaseMissingNoVideo": "Sin informe {{phase}}: ningún vídeo que leer.",
-  "ViewerPhaseMissingOther": "Sin informe {{phase}} para este examen."
+  "ViewerPhaseMissingOther": "Sin informe {{phase}} para este examen.",
+  "ViewerPhaseDiagnostic": "Diagnóstico",
+  "ViewerPhasePostPci": "Post-ICP",
+  "ViewerPhaseSideLineUnknown": "{{side}}: {{videos}}"
 }

@@ -2,9 +2,16 @@
 // Everything that reads "the" result of a model reads the diagnostic one: the results of the other
 // phases are kept beside it (ViewerModelResult.phaseResults) and are only shown as such.
 import type { PhasePlan, PhaseSide, ViewerModelResult } from './types';
+import {
+  DIAGNOSTIC_PHASE,
+  isDiagnosticResult,
+  POST_PCI_PHASE,
+  resultPhase,
+  statedPhase,
+} from './resultPhase';
+import { isSameModality } from './viewerResultsModel';
 
-export const DIAGNOSTIC_PHASE = 'diagnostic';
-export const POST_PCI_PHASE = 'post_pci';
+export { DIAGNOSTIC_PHASE, isDiagnosticResult, POST_PCI_PHASE, resultPhase };
 
 type Language = 'en' | 'fr';
 
@@ -26,7 +33,12 @@ function mapSide(value: unknown): PhaseSide | null {
       : null;
   return videos === null
     ? null
-    : { videos, treated: value.treated === true, reason: text(value.reason) };
+    : {
+        videos,
+        // Not said: the side is then shown without "treated" or "not treated".
+        treated: typeof value.treated === 'boolean' ? value.treated : null,
+        reason: text(value.reason),
+      };
 }
 
 /** The plan a run was made with, reduced to what the viewer reads; null when it is not an object. */
@@ -66,22 +78,13 @@ export function mapPhasePlan(value: unknown): PhasePlan | null {
   };
 }
 
-/** The phase of a result: the diagnostic one when it names none (every result of before). */
-export function resultPhase(result: Pick<ViewerModelResult, 'runPhase' | 'phasePlan'>): string {
-  return result.runPhase?.trim() || result.phasePlan?.phase || DIAGNOSTIC_PHASE;
-}
-
-export function isDiagnosticResult(
-  result: Pick<ViewerModelResult, 'runPhase' | 'phasePlan'>
-): boolean {
-  return resultPhase(result) === DIAGNOSTIC_PHASE;
-}
-
-function sameModel(left: ViewerModelResult, right: ViewerModelResult): boolean {
+// One model on one exam. The modality is compared as the results name it ("XA" and "angiogram"
+// are one), so the phases of a model are never told apart by it.
+export function sameModel(left: ViewerModelResult, right: ViewerModelResult): boolean {
   return (
     left.studyInstanceUID === right.studyInstanceUID &&
-    left.modelName === right.modelName &&
-    (!left.modality || !right.modality || left.modality === right.modality)
+    left.modelName.trim() === right.modelName.trim() &&
+    isSameModality(left.modality, right.modality)
   );
 }
 
@@ -95,8 +98,12 @@ function phaseOrder(phase: string): string {
   return phase === POST_PCI_PHASE ? '' : phase;
 }
 
+// The result with the runs of its own phase only. A run that names no phase is of the phase of
+// the result it is listed with.
 const ofPhase = (result: ViewerModelResult, phase: string): ViewerModelResult =>
-  result.runs ? { ...result, runs: result.runs.filter(run => resultPhase(run) === phase) } : result;
+  result.runs
+    ? { ...result, runs: result.runs.filter(run => (statedPhase(run) ?? phase) === phase) }
+    : result;
 
 /**
  * The results of another phase whose model has no diagnostic result for the exam (the diagnostic
@@ -155,14 +162,16 @@ export function groupPhaseResults(results: ViewerModelResult[]): ViewerModelResu
   });
 }
 
+// A run of another phase is its study-service job: never an execution, which is the diagnostic
+// run's.
 function isSameJobOrRun(left: ViewerModelResult, right: ViewerModelResult): boolean {
-  if (left.studyInstanceUID !== right.studyInstanceUID || left.modelName !== right.modelName) {
-    return false;
-  }
-  if (left.executionId && right.executionId) {
-    return left.executionId === right.executionId;
-  }
-  return !!left.studyServiceJobId && left.studyServiceJobId === right.studyServiceJobId;
+  return (
+    left.studyInstanceUID === right.studyInstanceUID &&
+    left.modelName === right.modelName &&
+    resultPhase(left) === resultPhase(right) &&
+    !!left.studyServiceJobId &&
+    left.studyServiceJobId === right.studyServiceJobId
+  );
 }
 
 const runsOf = (result: ViewerModelResult) => (result.runs?.length ? result.runs : [result]);
@@ -175,6 +184,9 @@ export function findPhaseOwner(
   opened: ViewerModelResult,
   results: ViewerModelResult[]
 ): { owner: ViewerModelResult; phaseResult: ViewerModelResult } | null {
+  if (isDiagnosticResult(opened)) {
+    return null;
+  }
   for (const owner of results) {
     const phaseResult = owner.phaseResults?.find(
       other => sameModel(other, opened) && runsOf(other).some(run => isSameJobOrRun(run, opened))
@@ -226,6 +238,54 @@ export function phaseLabel(
   return plan?.label[language] ?? PHASE_LABELS[phase]?.[language] ?? null;
 }
 
+/** The language of the plan's own words for an interface language: French, English, or none. */
+export function planLanguageFor(uiLanguage: string | null | undefined): Language | null {
+  const language = (uiLanguage || 'en').toLowerCase();
+  return language.startsWith('fr') ? 'fr' : language.startsWith('en') ? 'en' : null;
+}
+
+const PHASE_LABEL_KEYS: Record<string, string> = {
+  [DIAGNOSTIC_PHASE]: 'ViewerPhaseDiagnostic',
+  [POST_PCI_PHASE]: 'ViewerPhasePostPci',
+};
+
+/**
+ * The name of a phase in the language of the interface. The plan names its phase in French and
+ * in English only: in another language the viewer's own word is used, so one sentence is never
+ * in two languages. `uiLanguage` is i18n.language; unknown reads as English, as the reports do.
+ */
+export function phaseName(
+  phase: string,
+  plan: Pick<PhasePlan, 'label'> | null | undefined,
+  uiLanguage: string | null | undefined,
+  t: (key: string, options?: Record<string, unknown>) => string
+): string {
+  const planLanguage = planLanguageFor(uiLanguage);
+  const own = planLanguage ? plan?.label[planLanguage] : null;
+  if (own) {
+    return own;
+  }
+  const key = PHASE_LABEL_KEYS[phase];
+  return key
+    ? t(key, { defaultValue: PHASE_LABELS[phase][planLanguage ?? 'en'] })
+    : t('ViewerPhaseOther', { defaultValue: 'Other phase' });
+}
+
+/**
+ * The listed result of `opened`'s model and phase among the results without a diagnostic one
+ * (`phaseOnly`); null for a diagnostic result.
+ */
+export function findPhaseOnlyEntry(
+  opened: ViewerModelResult,
+  phaseOnly: ViewerModelResult[]
+): ViewerModelResult | null {
+  if (isDiagnosticResult(opened)) {
+    return null;
+  }
+  const phase = resultPhase(opened);
+  return phaseOnly.find(entry => sameModel(entry, opened) && resultPhase(entry) === phase) ?? null;
+}
+
 /**
  * The warning sentence the plan carries, when it is one: study-service may send a code
  * ("model_not_validated_after_stenting"), which is never shown. Null: the viewer's own sentence.
@@ -235,7 +295,14 @@ export function planWarningText(
   language: Language
 ): string | null {
   const warning = plan?.warning;
-  const sentence = typeof warning === 'string' ? warning : (warning?.[language] ?? null);
+  // A sentence without its language is taken for English: never shown in a French interface,
+  // which then has the viewer's own sentence.
+  const sentence =
+    typeof warning === 'string'
+      ? language === 'en'
+        ? warning
+        : null
+      : (warning?.[language] ?? null);
   return sentence && /\s/.test(sentence) ? sentence : null;
 }
 

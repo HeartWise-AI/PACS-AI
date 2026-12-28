@@ -287,5 +287,8 @@
   "ViewerPhaseMissingUnreadable": "No {{phase}} report: some videos could not be classified.",
   "ViewerPhaseMissingTreatedSide": "No {{phase}} report: no video of the treated side after the PCI.",
   "ViewerPhaseMissingNoVideo": "No {{phase}} report: no video to read.",
-  "ViewerPhaseMissingOther": "No {{phase}} report for this exam."
+  "ViewerPhaseMissingOther": "No {{phase}} report for this exam.",
+  "ViewerPhaseDiagnostic": "Diagnostic",
+  "ViewerPhasePostPci": "Post-PCI",
+  "ViewerPhaseSideLineUnknown": "{{side}}: {{videos}}"
 }

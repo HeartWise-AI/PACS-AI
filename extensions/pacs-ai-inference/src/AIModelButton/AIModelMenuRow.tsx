@@ -8,8 +8,7 @@ import {
 } from '@pacs-ai/extension-core/src/runStatus';
 import playerPlayIcon from '../assets/icons/player-play-gradient.png';
 import { formatRunDateTime } from '../viewerResults/viewerResultsModel';
-import { DIAGNOSTIC_PHASE, phaseLabel, type MenuPhaseLine } from '../viewerResults/procedurePhases';
-import { chatLanguageFor } from '@pacs-ai/extension-core/src/service/appLanguage';
+import { DIAGNOSTIC_PHASE, phaseName, type MenuPhaseLine } from '../viewerResults/procedurePhases';
 
 export const Spinner = ({ size = 10 }: { size?: number }) => (
   <span
@@ -109,13 +108,22 @@ function AIModelMenuRow({
     (): MenuPhaseLine[] => (phaseLines ? JSON.parse(phaseLines) : []),
     [phaseLines]
   );
+  const phaseText = (line: MenuPhaseLine) =>
+    phaseName(line.phase, { label: line.label }, i18n?.language, t);
+  // "View result" is on each phase line: its name says which phase it opens, and that the
+  // reading after PCI is less reliable.
+  const phaseViewName = (line: MenuPhaseLine) =>
+    [
+      t('ViewerViewResult', { date: formatRunDateTime(line.completedAt) }),
+      phaseText(line),
+      ...(line.phase !== DIAGNOSTIC_PHASE ? [t('ViewerPhaseLessReliable')] : []),
+    ].join(' · ');
   const phaseTag = (line: MenuPhaseLine) => (
     <span
       className="shrink-0 rounded border border-white/25 px-1.5 py-0.5 text-[11px] font-semibold text-[#D5DAD4]"
       data-testid="ai-model-phase-tag"
     >
-      {phaseLabel(line.phase, { label: line.label }, chatLanguageFor(i18n?.language)) ??
-        t('ViewerPhaseOther')}
+      {phaseText(line)}
     </span>
   );
   const label = `${modelName} (${version}-${outputMode})`;
@@ -242,6 +250,16 @@ function AIModelMenuRow({
                 type="button"
                 className="whitespace-nowrap rounded-md bg-[#C8F03C] px-2.5 py-1 text-xs font-bold text-[#0B0D0C] hover:bg-[#D9FF66]"
                 onClick={() => actions.viewResult(rowKey)}
+                {...(phases.length > 1
+                  ? {
+                      'aria-label': [
+                        phaseViewName(phases[0]),
+                        ...(latestSubset !== null
+                          ? [t('ViewerResultSeriesCount', { used: latestSubset })]
+                          : []),
+                      ].join(' · '),
+                    }
+                  : {})}
               >
                 {t('ViewerViewResult', { date: formatRunDateTime(latestCompletedAt) })}
                 {latestSubset !== null && (
@@ -305,6 +323,7 @@ function AIModelMenuRow({
                 type="button"
                 className="whitespace-nowrap rounded-md bg-[#C8F03C] px-2.5 py-1 text-xs font-bold text-[#0B0D0C] hover:bg-[#D9FF66]"
                 onClick={() => actions.viewPhase?.(rowKey, line.phase)}
+                aria-label={phaseViewName(line)}
                 data-testid="ai-model-phase-view"
               >
                 {t('ViewerViewResult', { date: formatRunDateTime(line.completedAt) })}
@@ -312,6 +331,8 @@ function AIModelMenuRow({
               {line.phase !== DIAGNOSTIC_PHASE && (
                 <span
                   className="text-[11px] font-semibold text-[#F5B942]"
+                  // Said in the name of the button beside it.
+                  aria-hidden="true"
                   data-testid="ai-model-phase-less-reliable"
                 >
                   {t('ViewerPhaseLessReliable')}
