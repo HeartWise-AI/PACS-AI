@@ -1,7 +1,9 @@
 import Api from '@pacs-ai/extension-core/src/pacsAPIAxios';
 import type { ChatLanguage } from '@pacs-ai/extension-core/src/service/appLanguage';
 import type { ModelExecutionResult } from '@pacs-ai/extension-core/src/studyProcessing/types';
+import { procedurePhasesEnabled } from '@pacs-ai/extension-core/src/procedurePhases/flag';
 import { isEchoAlignModelName } from '../studyProcessing/modelResults/echoAlignContract';
+import { groupPhaseResults, mapPhasePlan } from './procedurePhases';
 import { isSameModality } from './viewerResultsModel';
 import type {
   SelectedView,
@@ -245,7 +247,9 @@ export function mapViewerModelResult(
   value: unknown,
   studyInstanceUID: string,
   // Set when mapping one of a result's listed runs, which have no runs.
-  listedRun = false
+  listedRun = false,
+  // Set to read the procedure phase and its plan (latest-results?phases=all).
+  phases = false
 ): ViewerModelResult | null {
   if (!isRecord(value)) {
     return null;
@@ -259,10 +263,12 @@ export function mapViewerModelResult(
   const inputVideoCount = mapCount(value.inputVideoCount);
   const labels = mapRunLabels(value.labels);
   const eligibleVideoCount = mapCount(value.eligibleVideoCount);
+  const runPhase = phases ? optionalString(value.runPhase)?.trim() : null;
+  const phasePlan = phases ? mapPhasePlan(value.phasePlan) : null;
   const runs =
     !listedRun && Array.isArray(value.runs)
       ? value.runs
-          .map(run => mapViewerModelResult(run, studyInstanceUID, true))
+          .map(run => mapViewerModelResult(run, studyInstanceUID, true, phases))
           .filter((run): run is ViewerModelResult => run !== null)
       : [];
 
@@ -287,6 +293,8 @@ export function mapViewerModelResult(
     ...(runs.length ? { runs } : {}),
     ...(listedRun && typeof value.bestRun === 'boolean' ? { bestRun: value.bestRun } : {}),
     ...(labels !== undefined ? { labels } : {}),
+    ...(runPhase ? { runPhase } : {}),
+    ...(phasePlan ? { phasePlan } : {}),
   };
 }
 
@@ -323,10 +331,15 @@ export function createViewerResultsRepository(
   return {
     async loadLatestResults(studyInstanceUID: string): Promise<ViewerModelResult[]> {
       const encodedStudyInstanceUID = encodedIdentifier(studyInstanceUID, 'Study Instance UID');
+      // The result of every procedure phase is asked for only with the switch on. An api-pacs
+      // of before the phases ignores the parameter and answers as it always did.
+      const phases = procedurePhasesEnabled();
       let body: unknown;
       try {
         const response = await client.get<unknown>(
-          `/v1/inference/worklist/studies/${encodedStudyInstanceUID}/latest-results`,
+          `/v1/inference/worklist/studies/${encodedStudyInstanceUID}/latest-results${
+            phases ? '?phases=all' : ''
+          }`,
           pollOptions
         );
         body = unwrap(response.data);
@@ -341,13 +354,16 @@ export function createViewerResultsRepository(
       if (!isRecord(body) || !Array.isArray(body.results)) {
         throw invalid();
       }
-      return body.results.map(value => {
-        const result = mapViewerModelResult(value, studyInstanceUID.trim());
+      const results = body.results.map(value => {
+        const result = mapViewerModelResult(value, studyInstanceUID.trim(), false, phases);
         if (!result) {
           throw invalid();
         }
         return result;
       });
+      // The diagnostic results only: the result of another phase stays on the diagnostic
+      // result of its model, so no reader takes it for the reading of the exam.
+      return phases ? groupPhaseResults(results) : results;
     },
 
     async loadReport(

@@ -51,6 +51,15 @@ import {
   type InputCheck,
   type InputSelection,
 } from './inputSelection';
+import { DIAGNOSTIC_PHASE, resultPhase, type ResultPhaseTab } from './procedurePhases';
+import {
+  MissingPhaseLine,
+  PHASE_PANEL_ID,
+  PhaseReportNotice,
+  phaseTabId,
+  ResultPhaseTabs,
+  usePhaseLabel,
+} from './ViewerResultPhases';
 import type {
   OlderRuns,
   ResultInput,
@@ -72,6 +81,10 @@ export interface ViewerModelResultDrawerProps {
   // Set when `runs` may leave out runs of the model; null when they are all there.
   olderRuns?: OlderRuns | null;
   onSelectRun?: (run: ViewerModelResult) => void;
+  // One tab per procedure phase of the model (diagnostic, post-PCI), `result` being the one of
+  // its own phase. Absent or empty when the model has one phase: the drawer is then as before.
+  phases?: ResultPhaseTab[];
+  onSelectPhase?: (result: ViewerModelResult) => void;
   // Whether the user may add and remove run labels (models.use); the backend
   // also checks access to the run's model.
   canEditLabels?: boolean;
@@ -184,6 +197,12 @@ function RegisteredPdfWrite({ result }: { result: ViewerModelResult }) {
   );
 }
 
+// One quiet line under the tabs, or the title: why the exam has no post-PCI report.
+function PhaseMissingNote(props: React.ComponentProps<typeof MissingPhaseLine>) {
+  const line = MissingPhaseLine(props);
+  return line && <div className="border-b border-white/10 px-5 py-2">{line}</div>;
+}
+
 export function ViewerModelResultDrawer({
   result,
   seriesScope = null,
@@ -191,6 +210,8 @@ export function ViewerModelResultDrawer({
   runs = [],
   olderRuns = null,
   onSelectRun,
+  phases = [],
+  onSelectPhase,
   canEditLabels = false,
   onRunLabelsChanged,
   repository,
@@ -315,8 +336,25 @@ export function ViewerModelResultDrawer({
     isSyntax || usesMeasured || !isEmptyModelExecutionResult(stored);
   const jobResultShown = jobResult.status === 'ready' && hasDetails(jobResult.result.result);
 
+  // Procedure phases: tabs when the model has several, and the phase in the title.
+  const phase = resultPhase(result);
+  const phaseName = usePhaseLabel();
+  const hasPhaseTabs = phases.length > 1;
+  // Set when a tab opens another phase: the focus then stays on the tabs.
+  const phaseSwitchRef = useRef(false);
+  const selectPhase = (tab: ResultPhaseTab) => {
+    phaseSwitchRef.current = true;
+    onSelectPhase?.(tab.result);
+  };
+
   useEffect(() => {
+    if (phaseSwitchRef.current) {
+      phaseSwitchRef.current = false;
+      document.getElementById(phaseTabId(phase))?.focus();
+      return;
+    }
     closeButtonRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resultKey]);
 
   useEffect(() => {
@@ -806,6 +844,11 @@ export function ViewerModelResultDrawer({
             className="text-lg font-bold"
           >
             {viewerResultTitle(result.modelName, t)}
+            {(hasPhaseTabs || phase !== DIAGNOSTIC_PHASE) && (
+              <span data-testid="viewer-model-result-title-phase">
+                {` · ${phaseName(phase, result.phasePlan)}`}
+              </span>
+            )}
             {result.modelVersion && (
               <span className="ml-2 text-sm font-normal text-[#c5cbc5]">
                 v{result.modelVersion}
@@ -907,6 +950,21 @@ export function ViewerModelResultDrawer({
           </button>
         </div>
       </header>
+
+      {hasPhaseTabs && (
+        <div className="border-b border-white/10 px-5 pt-2">
+          <ResultPhaseTabs
+            tabs={phases}
+            selected={phase}
+            onSelect={selectPhase}
+          />
+        </div>
+      )}
+      <PhaseMissingNote
+        plan={(phases[0]?.result ?? result).phasePlan}
+        shownPhases={phases.length ? phases.map(tab => tab.phase) : [phase]}
+      />
+      <PhaseReportNotice result={result} />
 
       {runs.length > 1 && (
         <section
@@ -1181,7 +1239,12 @@ export function ViewerModelResultDrawer({
         )}
       </section>
 
-      <div className="ohif-scrollbar min-h-0 grow overflow-y-auto">
+      <div
+        className="ohif-scrollbar min-h-0 grow overflow-y-auto"
+        {...(hasPhaseTabs
+          ? { role: 'tabpanel', id: PHASE_PANEL_ID, 'aria-labelledby': phaseTabId(phase) }
+          : {})}
+      >
         {measuredPayload && !STRUCTURED_REPORT_MODELS.has(result.modelName) && (
           <div className="px-5 pt-4">
             <EchoSrCompactSummary payload={measuredPayload} />

@@ -961,7 +961,14 @@ export function withRunLabels(
     isSameResultRun(item, run) ? { ...item, labels } : item;
   return results.map(result => {
     const updated = relabel(result);
-    return result.runs ? { ...updated, runs: result.runs.map(relabel) } : updated;
+    return {
+      ...updated,
+      ...(result.runs ? { runs: result.runs.map(relabel) } : {}),
+      // The results of the model's other procedure phases, and their runs.
+      ...(result.phaseResults
+        ? { phaseResults: withRunLabels(result.phaseResults, run, labels) }
+        : {}),
+    };
   });
 }
 

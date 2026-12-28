@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   modelRowAllows,
@@ -8,6 +8,8 @@ import {
 } from '@pacs-ai/extension-core/src/runStatus';
 import playerPlayIcon from '../assets/icons/player-play-gradient.png';
 import { formatRunDateTime } from '../viewerResults/viewerResultsModel';
+import { DIAGNOSTIC_PHASE, phaseLabel, type MenuPhaseLine } from '../viewerResults/procedurePhases';
+import { chatLanguageFor } from '@pacs-ai/extension-core/src/service/appLanguage';
 
 export const Spinner = ({ size = 10 }: { size?: number }) => (
   <span
@@ -35,6 +37,8 @@ const MoonIcon = () => (
 export interface ModelRowActions {
   viewResult: (rowKey: string) => void;
   viewNewestRun: (rowKey: string) => void;
+  // Opens the model's result of another procedure phase (post-PCI).
+  viewPhase?: (rowKey: string, phase: string) => void;
   askRerun: (rowKey: string | null) => void;
   confirmRerun: (rowKey: string) => void;
   openSeriesPicker: (rowKey: string) => void;
@@ -66,6 +70,9 @@ export interface AIModelMenuRowProps {
   latestSubset: number | null;
   hasNewer: boolean;
   newerCompletedAt: string | null;
+  // The model has a result for several procedure phases: one line per phase, the diagnostic
+  // one first (menuPhaseLines). Absent or null: one result, shown as before.
+  phaseLines?: string | null;
   actions: ModelRowActions;
 }
 
@@ -94,9 +101,23 @@ function AIModelMenuRow({
   latestSubset,
   hasNewer,
   newerCompletedAt,
+  phaseLines = null,
   actions,
 }: AIModelMenuRowProps) {
-  const { t } = useTranslation('AIModelButton');
+  const { t, i18n } = useTranslation('AIModelButton');
+  const phases = useMemo(
+    (): MenuPhaseLine[] => (phaseLines ? JSON.parse(phaseLines) : []),
+    [phaseLines]
+  );
+  const phaseTag = (line: MenuPhaseLine) => (
+    <span
+      className="shrink-0 rounded border border-white/25 px-1.5 py-0.5 text-[11px] font-semibold text-[#D5DAD4]"
+      data-testid="ai-model-phase-tag"
+    >
+      {phaseLabel(line.phase, { label: line.label }, chatLanguageFor(i18n?.language)) ??
+        t('ViewerPhaseOther')}
+    </span>
+  );
   const label = `${modelName} (${version}-${outputMode})`;
   const canRun = modelRowAllows(state, 'run');
   const stateText = STATE_TEXT[state];
@@ -209,7 +230,13 @@ function AIModelMenuRow({
             </div>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-2 pl-6">
+          <div
+            className="flex flex-wrap items-center gap-2 pl-6"
+            {...(hasLatest && phases.length > 1
+              ? { 'data-testid': 'ai-model-phase-line', 'data-phase': phases[0].phase }
+              : {})}
+          >
+            {hasLatest && phases.length > 1 && phaseTag(phases[0])}
             {hasLatest && (
               <button
                 type="button"
@@ -264,6 +291,34 @@ function AIModelMenuRow({
             )}
           </div>
         )}
+        {!(confirming && canRun) &&
+          hasLatest &&
+          phases.slice(1).map(line => (
+            <div
+              key={line.phase}
+              className="flex flex-wrap items-center gap-2 pl-6"
+              data-testid="ai-model-phase-line"
+              data-phase={line.phase}
+            >
+              {phaseTag(line)}
+              <button
+                type="button"
+                className="whitespace-nowrap rounded-md bg-[#C8F03C] px-2.5 py-1 text-xs font-bold text-[#0B0D0C] hover:bg-[#D9FF66]"
+                onClick={() => actions.viewPhase?.(rowKey, line.phase)}
+                data-testid="ai-model-phase-view"
+              >
+                {t('ViewerViewResult', { date: formatRunDateTime(line.completedAt) })}
+              </button>
+              {line.phase !== DIAGNOSTIC_PHASE && (
+                <span
+                  className="text-[11px] font-semibold text-[#F5B942]"
+                  data-testid="ai-model-phase-less-reliable"
+                >
+                  {t('ViewerPhaseLessReliable')}
+                </span>
+              )}
+            </div>
+          ))}
       </li>
     );
   }

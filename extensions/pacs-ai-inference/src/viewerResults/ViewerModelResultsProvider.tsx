@@ -54,6 +54,12 @@ import type {
   ViewerModelRunStatus,
   ViewerResultModelIdentity,
 } from './types';
+import {
+  findPhaseOwner,
+  isDiagnosticResult,
+  resultPhaseTabs,
+  type ResultPhaseTab,
+} from './procedurePhases';
 import { ChatCitationHostContext, type ChatCitationHost } from '@pacs-ai/extension-chat/citations';
 import {
   createModelExecutionResultClient,
@@ -977,6 +983,12 @@ export function ViewerModelResultsProvider({
     if (!opened) {
       return [];
     }
+    // The result of another procedure phase: the runs of that phase, never the diagnostic ones.
+    const phase = findPhaseOwner(opened, latestResults);
+    if (phase || !isDiagnosticResult(opened)) {
+      const runs = listResultRuns(phase?.phaseResult ?? opened);
+      return runs.some(run => isSameResultRun(run, opened)) ? runs : [opened, ...runs];
+    }
     const group = findResultGroup(opened, latestResults);
     const known = [...listResultRuns(group), ...unlistedRuns];
     const runs = mergeResultRuns(group, [...unlistedRuns, ...withoutKnownRuns(historyRuns, known)]);
@@ -987,7 +999,11 @@ export function ViewerModelResultsProvider({
   // read only on request: the backend has no count of the runs of a model, only the whole history.
   const olderRuns = useMemo((): OlderRuns | null => {
     const opened = openedResult?.result;
-    const group = opened ? findResultGroup(opened, latestResults) : null;
+    // The run history of api-pacs has the diagnostic runs only.
+    const group =
+      opened && isDiagnosticResult(opened) && !findPhaseOwner(opened, latestResults)
+        ? findResultGroup(opened, latestResults)
+        : null;
     if (!group || !repository.loadModelRuns || (group.runs?.length ?? 0) < LISTED_RUNS_LIMIT) {
       return null;
     }
@@ -1023,6 +1039,18 @@ export function ViewerModelResultsProvider({
       },
     };
   }, [openedResult, latestResults, historyLoads, repository]);
+
+  // One tab per procedure phase of the opened result's model; none when it has one phase.
+  const openedPhases = useMemo((): ResultPhaseTab[] => {
+    const opened = openedResult?.result;
+    if (!opened) {
+      return [];
+    }
+    const owner =
+      findPhaseOwner(opened, latestResults)?.owner ??
+      (isDiagnosticResult(opened) ? findResultGroup(opened, latestResults) : null);
+    return resultPhaseTabs(opened, owner);
+  }, [openedResult, latestResults]);
 
   const setResultMinimized = useCallback(
     (minimized: boolean) =>
@@ -1217,6 +1245,7 @@ export function ViewerModelResultsProvider({
             getActiveDisplaySets(servicesManager.services.displaySetService)
           )}
           runs={openedRuns}
+          {...(openedPhases.length ? { phases: openedPhases, onSelectPhase: openResult } : {})}
           olderRuns={olderRuns}
           onSelectRun={openResult}
           canEditLabels={canEditLabels}

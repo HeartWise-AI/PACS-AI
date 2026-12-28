@@ -54,6 +54,7 @@ import {
 } from '@pacs-ai/extension-core/src/runStatus';
 import AIModelMenuRow, { Spinner, type ModelRowActions } from './AIModelMenuRow';
 import { describeModelRow, type ModelRow } from './modelRow';
+import { menuPhaseLines, resultPhase } from '../viewerResults/procedurePhases';
 
 const baseClasses = 'relative overflow-hidden rounded-lg p-1 ml-2';
 const MENU_WIDTH = 488;
@@ -698,6 +699,12 @@ const AIModelButton = ({
   rowHandlersRef.current = {
     viewResult: onRow(row => openRowResult(row.latest)),
     viewNewestRun: onRow(row => openRowResult(row.newer)),
+    viewPhase: (rowKey, phase) =>
+      onRow(row =>
+        openRowResult(
+          row.latest?.phaseResults?.find(result => resultPhase(result) === phase) ?? null
+        )
+      )(rowKey),
     askRerun: rowKey => setConfirmRunModelKey(rowKey),
     confirmRerun: onRow(({ model, studyUID }) => {
       if (needsWake(model)) {
@@ -727,6 +734,7 @@ const AIModelButton = ({
     () => ({
       viewResult: rowKey => rowHandlersRef.current?.viewResult(rowKey),
       viewNewestRun: rowKey => rowHandlersRef.current?.viewNewestRun(rowKey),
+      viewPhase: (rowKey, phase) => rowHandlersRef.current?.viewPhase?.(rowKey, phase),
       askRerun: rowKey => rowHandlersRef.current?.askRerun(rowKey),
       confirmRerun: rowKey => rowHandlersRef.current?.confirmRerun(rowKey),
       openSeriesPicker: rowKey => rowHandlersRef.current?.openSeriesPicker(rowKey),
@@ -758,6 +766,7 @@ const AIModelButton = ({
         latestSubset={scope?.kind === 'subset' ? scope.used : null}
         hasNewer={!!newer}
         newerCompletedAt={newer?.completedAt ?? null}
+        phaseLines={menuPhaseLines(latest)}
         actions={rowActions}
       />
     );

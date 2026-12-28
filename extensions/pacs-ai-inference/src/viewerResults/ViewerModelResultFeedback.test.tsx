@@ -104,6 +104,59 @@ describe('ViewerModelResultFeedback', () => {
     });
   });
 
+  test('thumbs on a post-PCI tab read, record and remove the vote of that job', async () => {
+    // A post-PCI job has no run and no execution.
+    const postPci = result({
+      runId: null,
+      executionId: null,
+      studyServiceJobId: 'job-post',
+      runPhase: 'post_pci',
+    });
+    await mount(postPci);
+
+    const scope = {
+      modelId: 'deepcoro-info-1.3.0',
+      executionId: 'ss:job-post',
+      studyServiceJobId: 'job-post',
+    };
+    expect(inferenceRepository.GetModelFeedbackByModelID).toHaveBeenCalledWith(scope);
+
+    inferenceRepository.GetModelFeedbackByModelID.mockResolvedValue({
+      data: { id: 'vote-1', feedbackType: 'APPROVE' },
+    });
+    await act(async () => {
+      fireEvent.click(renderer!.getByAltText('Thumbs up icon').closest('button')!);
+    });
+    expect(inferenceRepository.UpdateModelFeedback).toHaveBeenCalledWith({
+      id: null,
+      inferenceModelId: 'deepcoro-info',
+      modelId: 'deepcoro-info-1.3.0',
+      feedbackType: 'APPROVE',
+      modelFeedbackAnswers: null,
+      runId: null,
+      executionId: 'ss:job-post',
+      studyServiceJobId: 'job-post',
+    });
+
+    await act(async () => {
+      fireEvent.click(renderer!.getByAltText('Thumbs up icon').closest('button')!);
+    });
+    expect(inferenceRepository.RemoveModelFeedback).toHaveBeenCalledWith(scope);
+    // Never the vote on the diagnostic report, nor a vote without a report.
+    const scopes = [
+      ...inferenceRepository.GetModelFeedbackByModelID.mock.calls,
+      ...inferenceRepository.RemoveModelFeedback.mock.calls,
+    ].map(([asked]) => asked.executionId);
+    expect(new Set(scopes)).toEqual(new Set(['ss:job-post']));
+  });
+
+  test('a diagnostic job without an execution has no thumbs, as before', async () => {
+    await mount(result({ runId: null, executionId: null }));
+
+    expect(renderer!.queryByTestId('viewer-model-result-feedback')).toBeNull();
+    expect(inferenceRepository.GetModelFeedbackByModelID).not.toHaveBeenCalled();
+  });
+
   test('uses the matching available model when the result has no artifact model id', async () => {
     mockAvailableModels.inferenceAvailableModels = [
       {

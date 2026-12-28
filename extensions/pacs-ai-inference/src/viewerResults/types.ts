@@ -52,6 +52,37 @@ export interface ViewerModelResult {
   // True for a result built from a run that has just completed, before the
   // backend lists it: enough to open its report, replaced once it is listed.
   provisional?: boolean;
+  // Procedure phase of the run ("diagnostic", "post_pci"). Absent with the phases switch off and
+  // from a backend of before the phases: the result is then the diagnostic one.
+  runPhase?: string;
+  // The plan the run was made with, when the backend sends one.
+  phasePlan?: PhasePlan;
+  // On a diagnostic result reported by latest-results: the model's results of the other phases
+  // of the exam (post-PCI). Never listed among the results themselves: a reader of "the" result
+  // of a model gets the diagnostic one.
+  phaseResults?: ViewerModelResult[];
+}
+
+// One coronary side of a phase plan: the videos the run was given of it.
+export interface PhaseSide {
+  videos: number;
+  // The side had a PCI.
+  treated: boolean;
+  // "few_videos" or "no_video" when the side gives fewer than two videos.
+  reason: string | null;
+}
+
+// study-service's plan of a phase (phase_planner.phase_record), reduced to what the viewer reads.
+export interface PhasePlan {
+  phase: string | null;
+  label: { fr: string | null; en: string | null };
+  // A sentence, one per language, or a code of study-service.
+  warning: string | { fr: string | null; en: string | null } | null;
+  // False: the phase was skipped, `reason` says why.
+  planned: boolean | null;
+  reason: string | null;
+  sides: { left: PhaseSide | null; right: PhaseSide | null };
+  otherPhases: Array<{ phase: string; planned: boolean | null; reason: string | null }>;
 }
 
 // The runs of a model that the backend does not list with its result, read on request.
