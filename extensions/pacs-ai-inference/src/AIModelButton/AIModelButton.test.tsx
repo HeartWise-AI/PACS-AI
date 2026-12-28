@@ -4,6 +4,12 @@ import AIModelButton from './AIModelButton';
 import inferenceRepository from '@pacs-ai/extension-core/src/api/inferenceRepository';
 import { AlertContext } from '@pacs-ai/extension-core/src/providers/AlertProvider';
 import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvider';
+import { pacsRetrieveFailureText } from '../studyRefresh/pacsRetrieveFailure';
+import {
+  expectNoIdentifiers,
+  MESSAGE_CASES,
+  UNKNOWN,
+} from '../studyRefresh/pacsRetrieveFailure.testSupport';
 
 jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }));
 jest.mock('react-i18next', () => ({
@@ -40,6 +46,7 @@ const mockPacs = {
 jest.mock('../studyBrowser/pacsStudies', () => ({
   retrievePacsStudy: (uid: string) => mockPacs.retrievePacsStudy(uid),
   usePacsRetrievals: () => mockPacs.retrievals,
+  getPacsRetrievalState: (uid: string) => mockPacs.retrievals.get(uid),
 }));
 jest.mock('../viewerResults/ViewerModelResultsProvider', () => ({
   useViewerModelResults: jest.fn(),
@@ -803,6 +810,108 @@ describe('AIModelButton runs', () => {
         mockPacs.retrievals = before;
       }
     });
+
+    test.each(MESSAGE_CASES)(
+      'a failed retrieval says why in the exam card, with the retry: %s',
+      (_name, failure) => {
+        mockPacs.retrievePacsStudy.mockClear();
+        mockStudyContext.selectedModalities = {
+          ...twoExams,
+          US: {
+            modality: 'US',
+            studies: [
+              { studyInstanceUID: 'tte', date: '2026-10-09', description: 'TTE', onPacs: true },
+            ],
+          },
+        };
+        const before = mockPacs.retrievals;
+        mockPacs.retrievals = new Map([
+          ['tte', { phase: 'failed', ...(failure ? { failure } : {}) }],
+        ]) as typeof before;
+        try {
+          mountWith(viewerResults(), [model, echoModel], servicesWithActive('cath'));
+          act(() => {
+            fireEvent.click(all('[data-testid="ai-menu-exam-chip"]')[1]);
+          });
+          // This file's t gives the keys back: the shared helper is asked with them.
+          const expected = pacsRetrieveFailureText(failure ?? UNKNOWN, key => key);
+          const alerts = all('[data-testid="ai-menu-exam-pacs-failure"]');
+          expect(alerts).toHaveLength(1);
+          expect(alerts[0].getAttribute('role')).toBe('alert');
+          expect(alerts[0].textContent).toBe(expected.message);
+          expect(alerts[0].getAttribute('title')).toBe(expected.title);
+          expect(expected.message).toContain(
+            {
+              pacsRefused: 'Common:PacsRetrieveRefused Common:PacsRetrieveNotStored',
+              pacsUnreachable: 'Common:PacsRetrieveUnreachable Common:PacsRetrieveNotStored',
+              partial: 'Common:PacsRetrievePartial',
+              timedOut: 'Common:PacsRetrieveTimedOut',
+              unknown: 'Common:PacsRetrieveUnknown',
+            }[(failure ?? UNKNOWN).reason]
+          );
+          expectNoIdentifiers(all('[data-testid="ai-menu-exam-pacs"]')[0]);
+          const retry = all('[data-testid="ai-menu-exam-pacs-retrieve"]');
+          expect(retry).toHaveLength(1);
+          expect(retry[0].textContent).toBe('PacsOnlyRetry');
+          act(() => {
+            fireEvent.click(retry[0]);
+          });
+          expect(mockPacs.retrievePacsStudy).toHaveBeenCalledWith('tte');
+        } finally {
+          mockPacs.retrievals = before;
+        }
+      }
+    );
+
+    test.each(MESSAGE_CASES)(
+      'a run or Series… on an exam whose retrieval fails says why, not a generic failure: %s',
+      async (_name, failure) => {
+        mockStudyContext.selectedModalities = {
+          ...twoExams,
+          US: {
+            modality: 'US',
+            studies: [
+              { studyInstanceUID: 'tte', date: '2026-10-09', description: 'TTE', onPacs: true },
+            ],
+          },
+        };
+        const before = mockPacs.retrievals;
+        // The state is read after the retrieval ended, not from the render before it.
+        mockPacs.retrievePacsStudy.mockImplementation(async () => {
+          mockPacs.retrievals = new Map([
+            ['tte', { phase: 'failed', ...(failure ? { failure } : {}) }],
+          ]) as typeof before;
+          return false;
+        });
+        try {
+          const provider = viewerResults({ startManagedRun: jest.fn(async () => 'queued') });
+          mountWith(provider, [model, echoModel], servicesWithActive('cath'));
+          act(() => {
+            fireEvent.click(all('[data-testid="ai-menu-exam-chip"]')[1]);
+          });
+          const expected = pacsRetrieveFailureText(failure ?? UNKNOWN, key => key).message;
+          act(() => {
+            fireEvent.click(checkbox('PanEcho'));
+          });
+          await act(async () => {
+            fireEvent.click(all('[data-testid="ai-menu-run-selected"]')[0]);
+          });
+          expect(showAlert.mock.calls).toEqual([[expected, 'error']]);
+          expect(provider.startManagedRun).not.toHaveBeenCalled();
+
+          showAlert.mockClear();
+          await act(async () => {
+            chooseSeries();
+          });
+          expect(showAlert.mock.calls).toEqual([[expected, 'error']]);
+          expect(JSON.stringify(showAlert.mock.calls)).not.toContain('AIMenuPacsFailed');
+          expectNoIdentifiers(JSON.stringify(showAlert.mock.calls));
+        } finally {
+          mockPacs.retrievals = before;
+          mockPacs.retrievePacsStudy.mockImplementation(async () => true);
+        }
+      }
+    );
 
     test('an exam only on the PACS is marked, can be retrieved, and is retrieved before its run', async () => {
       mockPacs.retrievePacsStudy.mockClear();

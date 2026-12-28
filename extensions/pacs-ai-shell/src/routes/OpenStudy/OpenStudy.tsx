@@ -7,6 +7,12 @@ import {
   type OpenStudyFailure,
   type OpenStudyRepository,
 } from '@pacs-ai/extension-inference/src/studyRefresh/openStudyRetrieve';
+import {
+  pacsRetrieveFailureOf,
+  pacsRetrieveFailureText,
+  type PacsRetrieveFailure,
+  type PacsRetrieveTranslate,
+} from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure';
 import uploadsRepository from '@pacs-ai/extension-core/src/api/uploadsRepository';
 import { rememberPendingRetrieve } from '@pacs-ai/extension-inference/src/studyRefresh/progressiveRetrieve';
 import {
@@ -21,7 +27,7 @@ type LinkFailure = 'missing' | 'tooMany';
 
 type Phase =
   | { status: 'working'; percent: number | null }
-  | { status: 'failed'; reason: OpenStudyFailure | LinkFailure };
+  | { status: 'failed'; reason: OpenStudyFailure | LinkFailure; failure?: PacsRetrieveFailure };
 
 export interface OpenStudyProps {
   // Tests inject the api-pacs calls.
@@ -43,13 +49,15 @@ export function openViewerWithPageLoad(path: string, win: Window = window): void
   win.location.replace(`${routerBasename(win)}${path}`);
 }
 
-const FAILURE_KEYS: Record<OpenStudyFailure | LinkFailure, string> = {
+// The other two reasons get the shared message of a failed PACS retrieval.
+const FAILURE_KEYS: Record<
+  Exclude<OpenStudyFailure, 'retrieveFailed' | 'timedOut'> | LinkFailure,
+  string
+> = {
   missing: 'OpenStudyMissing',
   tooMany: 'OpenStudyTooMany',
   noSource: 'OpenStudyNoSource',
-  retrieveFailed: 'OpenStudyRetrieveFailed',
   unavailable: 'OpenStudyUnavailable',
-  timedOut: 'OpenStudyTimedOut',
 };
 
 /**
@@ -103,8 +111,7 @@ export default function OpenStudy({
             !cancelled &&
             setPhase({
               status: 'working',
-              percent:
-                percent === null ? null : Math.floor((index * 100 + percent) / uids.length),
+              percent: percent === null ? null : Math.floor((index * 100 + percent) / uids.length),
             }),
           isCancelled: () => cancelled,
           // The viewer follows the series still arriving for the first study
@@ -116,7 +123,11 @@ export default function OpenStudy({
           return;
         }
         if (outcome.status === 'failed') {
-          setPhase({ status: 'failed', reason: outcome.reason });
+          setPhase({
+            status: 'failed',
+            reason: outcome.reason,
+            ...(outcome.failure ? { failure: outcome.failure } : {}),
+          });
           return;
         }
         handovers.push([uids[index], outcome.remainingJobIds]);
@@ -131,6 +142,14 @@ export default function OpenStudy({
       cancelled = true;
     };
   }, [studiesKey, linkFailure, viewerSearch, attempt, openViewer, loadUploadedStudyUIDs]);
+
+  const retrieveFailure =
+    phase.status === 'failed' && (phase.reason === 'retrieveFailed' || phase.reason === 'timedOut')
+      ? pacsRetrieveFailureText(
+          pacsRetrieveFailureOf(phase.failure, phase.reason === 'timedOut'),
+          t as PacsRetrieveTranslate
+        )
+      : null;
 
   return (
     <div
@@ -154,7 +173,9 @@ export default function OpenStudy({
           >
             <div
               className={`h-full rounded bg-[#C8F469] ${phase.percent === null ? 'w-1/4 animate-pulse' : ''}`}
-              style={phase.percent !== null ? { width: `${Math.max(4, phase.percent)}%` } : undefined}
+              style={
+                phase.percent !== null ? { width: `${Math.max(4, phase.percent)}%` } : undefined
+              }
             />
           </div>
           {phase.percent !== null && (
@@ -171,7 +192,19 @@ export default function OpenStudy({
           className="flex max-w-xl flex-col items-center gap-4 text-center"
           role="alert"
         >
-          <h4>{t(FAILURE_KEYS[phase.reason])}</h4>
+          <h4>
+            {retrieveFailure
+              ? retrieveFailure.message
+              : t(FAILURE_KEYS[phase.reason as keyof typeof FAILURE_KEYS])}
+          </h4>
+          {retrieveFailure?.detail && (
+            <p
+              className="text-xs text-white/60"
+              data-cy="open-study-failure-detail"
+            >
+              {retrieveFailure.detail}
+            </p>
+          )}
           <div className="flex gap-4">
             {phase.reason !== 'missing' && phase.reason !== 'tooMany' && (
               <button

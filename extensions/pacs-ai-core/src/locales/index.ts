@@ -115,6 +115,7 @@ import fr_TopNavigation from './fr/TopNavigation.json';
 import fr_TutorialProgressOverlay from './fr/TutorialProgressOverlay.json';
 import fr_UserPreferencesModal from './fr/UserPreferencesModal.json';
 import fr_ViewportDownloadForm from './fr/ViewportDownloadForm.json';
+import test_LNG_Common from './test-LNG/Common.json';
 import test_LNG_RunStatus from './test-LNG/RunStatus.json';
 import test_LNG_StudyList from './test-LNG/StudyList.json';
 import zh_AIModelButton from './zh/AIModelButton.json';
@@ -237,6 +238,7 @@ const locales: Record<string, Record<string, Record<string, unknown>>> = {
     ViewportDownloadForm: fr_ViewportDownloadForm,
   },
   'test-LNG': {
+    Common: test_LNG_Common,
     RunStatus: test_LNG_RunStatus,
     StudyList: test_LNG_StudyList,
   },

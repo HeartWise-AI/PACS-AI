@@ -1,4 +1,5 @@
 export * from './retrieveJobs';
+export * from './pacsRetrieveFailure';
 export * from './sourceModality';
 export * from './studyGrowingStore';
 export * from './reloadStudySeries';

@@ -78,5 +78,17 @@
   "Previous": "Previous",
   "Next": "Next",
   "StartDate": "Start Date",
-  "EndDate": "End Date"
+  "EndDate": "End Date",
+  "PacsRetrieveRefused": "The PACS refused the transfer.",
+  "PacsRetrieveUnreachable": "The PACS is not responding.",
+  "PacsRetrievePartial": "Only {{arrived}} of {{total}} series were retrieved from the PACS.",
+  "PacsRetrieveTimedOut": "The transfer from the PACS is taking too long.",
+  "PacsRetrieveUnknown": "The exam could not be retrieved from the PACS.",
+  "PacsRetrieveNotStored": "This exam's images are not on the local server; AI results already computed remain available.",
+  "PacsRetrieveResultsKept": "AI results already computed remain available.",
+  "PacsRetrieveViewerUnchanged": "The exam on screen was not updated.",
+  "PacsRetrieveAdvice": "Try again later. If it persists, contact the PACS team.",
+  "PacsRetrieveDetailStatus": "Technical detail: the PACS answered with DICOM status {{status}}.",
+  "PacsRetrieveDetailAssociation": "Technical detail: the PACS rejected the DICOM association.",
+  "PacsRetrieveDetailConnection": "Technical detail: no network connection to the PACS."
 }

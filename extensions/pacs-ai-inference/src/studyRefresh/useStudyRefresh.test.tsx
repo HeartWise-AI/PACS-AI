@@ -10,6 +10,15 @@ import {
   type StudyRefreshState,
   type UseStudyRefreshOptions,
 } from './useStudyRefresh';
+import {
+  arrivedJob,
+  expectNoIdentifiers,
+  PARTIAL,
+  REFUSED,
+  refusedJob,
+  UNREACHABLE,
+  unreachableJob,
+} from './pacsRetrieveFailure.testSupport';
 
 const STUDY_UID = '1.2.3';
 
@@ -209,7 +218,29 @@ describe('useStudyRefresh', () => {
       progress: null,
       result: { newSeries: 1, newImages: 1, retrievedFromPACS: false },
       error: 'retrieveFailed',
+      failure: { reason: 'unknown', arrived: 0, total: 1, detail: null, status: null },
     });
+  });
+
+  it.each<[string, unknown[], unknown]>([
+    ['every job is Failure: refused', [refusedJob('a'), refusedJob('b'), refusedJob('c')], REFUSED],
+    [
+      'the PACS refuses the connection: unreachable',
+      [unreachableJob('a'), unreachableJob('b'), unreachableJob('c')],
+      UNREACHABLE,
+    ],
+    [
+      'mixed: partial, with the counts',
+      [arrivedJob('a'), refusedJob('b'), arrivedJob('c'), refusedJob('d'), refusedJob('e')],
+      PARTIAL,
+    ],
+  ])('says why the retrieval failed: %s', async (_name, jobs, failure) => {
+    mount({ repository: repository({ loadJobs: jest.fn().mockResolvedValue(jobs) }) });
+    await refresh();
+    expect(controller.state.phase).toBe('error');
+    expect(controller.state.error).toBe('retrieveFailed');
+    expect(controller.state.failure).toEqual(failure);
+    expectNoIdentifiers(JSON.stringify(controller.state));
   });
 
   it('reports a retrieval that cannot be started and one that takes too long', async () => {

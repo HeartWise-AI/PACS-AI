@@ -2,15 +2,19 @@ import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@pacs-ai/ui';
 import type { OpenStudyFailure } from '@pacs-ai/extension-inference/src/studyRefresh/openStudyRetrieve';
+import {
+  pacsRetrieveFailureOf,
+  pacsRetrieveFailureText,
+  type PacsRetrieveTranslate,
+} from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure';
 import Modal from '../../components/Modal';
 import circularLoading from '../../assets/pacs/icons/circular-loading.png';
 import type { RetrievePhase } from './retrievePhase';
 
-const FAILURE_KEYS: Record<OpenStudyFailure, string> = {
+// The other two reasons get the shared message of a failed PACS retrieval.
+const FAILURE_KEYS: Record<Exclude<OpenStudyFailure, 'retrieveFailed' | 'timedOut'>, string> = {
   noSource: 'OpenStudyNoSource',
-  retrieveFailed: 'OpenStudyRetrieveFailed',
   unavailable: 'OpenStudyUnavailable',
-  timedOut: 'OpenStudyTimedOut',
 };
 
 interface StudyRetrieveModalProps {
@@ -28,6 +32,14 @@ export default function StudyRetrieveModal({ phase, onCancel, onClose }: StudyRe
   useEffect(() => {
     contentRef.current?.focus();
   }, [phase.status]);
+
+  const retrieveFailure =
+    phase.status === 'failed' && (phase.reason === 'retrieveFailed' || phase.reason === 'timedOut')
+      ? pacsRetrieveFailureText(
+          pacsRetrieveFailureOf(phase.failure, phase.reason === 'timedOut'),
+          t as PacsRetrieveTranslate
+        )
+      : null;
 
   return (
     <Modal
@@ -96,8 +108,18 @@ export default function StudyRetrieveModal({ phase, onCancel, onClose }: StudyRe
               role="alert"
               className="text-base text-white"
             >
-              {t(FAILURE_KEYS[phase.reason])}
+              {retrieveFailure
+                ? retrieveFailure.message
+                : t(FAILURE_KEYS[phase.reason as keyof typeof FAILURE_KEYS])}
             </p>
+            {retrieveFailure?.detail && (
+              <p
+                className="mt-2 text-xs text-white/60"
+                data-cy="study-retrieve-failure-detail"
+              >
+                {retrieveFailure.detail}
+              </p>
+            )}
             <div className="mt-6 flex justify-end">
               <Button
                 dataCY="study-retrieve-close"

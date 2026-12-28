@@ -1,17 +1,22 @@
 // Test helpers for the AI Predictions page. Synthetic values only.
 import english from '@pacs-ai/extension-core/src/locales/en-US/AiPredictions.json';
 import french from '@pacs-ai/extension-core/src/locales/fr/AiPredictions.json';
+import englishCommon from '@pacs-ai/extension-core/src/locales/en-US/Common.json';
+import frenchCommon from '@pacs-ai/extension-core/src/locales/fr/Common.json';
 import type { PredictionExam, PredictionModel } from './types';
 
-function translator(strings: Record<string, string>) {
+// common: the shared strings, asked as "Common:Key" (the failed PACS retrieval).
+function translator(strings: Record<string, string>, common: Record<string, string>) {
   return (key: string, options?: Record<string, unknown>): string =>
-    (strings[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
+    (
+      (key.startsWith('Common:') ? common[key.slice('Common:'.length)] : strings[key]) ?? key
+    ).replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
       options && name in options ? String(options[name]) : `{{${name}}}`
     );
 }
 
-export const translate = translator(english);
-export const translateFrench = translator(french);
+export const translate = translator(english, englishCommon);
+export const translateFrench = translator(french, frenchCommon);
 
 export const NOW = new Date('2026-11-16T10:00:00Z');
 
