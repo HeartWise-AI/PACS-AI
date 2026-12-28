@@ -734,8 +734,20 @@ export const chatBoxStyles = `
     border-top: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 0 0 0.5rem 0.5rem;
   }
-  .chat-report-sticky .chat-report-button {
-    padding: 0.3rem 0.6rem;
+  /* Equal buttons, whatever the language or the state: a button is wider than the others only when
+     its label needs it. A label is never cut: without room, a button goes to the next row. */
+  .chat-report-buttons {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: 0.375rem;
+  }
+  .chat-report-buttons .chat-report-button {
+    flex: 1 0 5rem;
+    min-width: max-content;
+    max-width: 9.5rem;
+    padding: 0 0.5rem;
     font-size: 0.8125rem;
   }
   .chat-report-open {
@@ -758,7 +770,9 @@ export const chatBoxStyles = `
   .chat-report-button {
     border: 1px solid rgba(255, 255, 255, 0.25);
     border-radius: 0.375rem;
-    padding: 0.35rem 0.9rem;
+    height: 2rem;
+    padding: 0 0.9rem;
+    white-space: nowrap;
   }
   .chat-report-button:hover {
     border-color: rgba(255, 255, 255, 0.6);

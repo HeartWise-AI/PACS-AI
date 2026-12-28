@@ -60,6 +60,9 @@ const MENU_WIDTH = 488;
 const MENU_MIN_HEIGHT = 240;
 // More open exams than this: the last chip becomes "+n" and lists the others.
 const MAX_EXAM_CHIPS = 6;
+// Every exam chip, "+n" included.
+const EXAM_CHIP =
+  'flex h-[72px] w-full min-w-0 flex-col overflow-hidden rounded-lg border px-2 py-1.5';
 const MODALITY_BADGE: Record<string, string> = {
   XA: 'bg-[#1C2A40] text-[#9CC3FF]',
   US: 'bg-[#15312E] text-[#7FE3D5]',
@@ -142,6 +145,8 @@ const AIModelButton = ({
     model: GetInferenceAvailableModelsResponse;
   } | null>(null);
   const selectedInferenceModel = seriesPicker?.model;
+  // An api-pacs without managed runs cannot select the series itself.
+  const [manualSeriesOnly, setManualSeriesOnly] = useState(false);
   const [prediction, setPrediction] = useState<{
     mode: string;
     model: GetInferenceAvailableModelsResponse;
@@ -185,6 +190,7 @@ const AIModelButton = ({
     waitingFor && waitingFor === seriesPicker ? t(waitingFor.model.modelName) : null;
 
   const dropdownRef = useRef<HTMLDivElement | null>(null);
+  const toolbarButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -355,7 +361,10 @@ const AIModelButton = ({
       ...(origin ? { origin } : {}),
       ...(origin === 'upload-autorun' ? { openWhenReady: true } : {}),
     });
-    if (outcome === 'fallback') openRunFlow(model, studyInstanceUID);
+    if (outcome === 'fallback') {
+      setManualSeriesOnly(true);
+      openRunFlow(model, studyInstanceUID);
+    }
     return outcome;
   };
 
@@ -464,7 +473,8 @@ const AIModelButton = ({
   };
 
   // Confirmed series selection: a managed run the pop-up waits on when the
-  // model supports it, the direct predict call otherwise.
+  // model supports it, the direct predict call otherwise. No series: the
+  // server selects them, which only a managed run can do.
   const applySelectedSeries = async (
     containerId: string,
     seriesInstanceUIDs: string[],
@@ -473,14 +483,20 @@ const AIModelButton = ({
     outputMode: string
   ) => {
     const model = selectedInferenceModel;
-    const applyPredict = () =>
-      applyPredictInferenceModel(
+    const automatic = !seriesInstanceUIDs.length;
+    const applyPredict = () => {
+      if (automatic) {
+        showAlert(t('SeriesModalAutomaticUnavailable'), 'error');
+        return;
+      }
+      return applyPredictInferenceModel(
         containerId,
         seriesInstanceUIDs,
         studyInstanceUID,
         additionalMetadata,
         outputMode
       );
+    };
     if (!model || !canQueueModel(model)) {
       return applyPredict();
     }
@@ -495,11 +511,12 @@ const AIModelButton = ({
           menuSections.find(section => section.studyInstanceUID === studyInstanceUID)?.modality ??
             ''
         ),
-        seriesInstanceUIDs,
+        ...(automatic ? {} : { seriesInstanceUIDs }),
         studyInstanceUID,
       });
       if (outcome.status === 'fallback') {
         // Older api-pacs without managed runs: direct predict.
+        setManualSeriesOnly(true);
         return applyPredict();
       }
       if (outcome.status === 'completed') {
@@ -990,87 +1007,105 @@ const AIModelButton = ({
       visible = [...visible.slice(0, -1), selectedInfo];
     }
     const hidden = sectionInfo.filter(info => !visible.includes(info));
-    const columns = visible.length + (hidden.length ? 1 : 0);
     return (
       <div className="relative">
         <div
-          role="tablist"
-          aria-label={t('AIMenuExamsLabel')}
-          className="grid gap-1.5"
-          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+          // Six in a row, fewer in a narrow window: a chip has one size, however many there are.
+          className="grid grid-cols-[repeat(auto-fill,minmax(68px,1fr))] gap-1.5"
         >
-          {visible.map(info => {
-            const selected = info === selectedInfo;
-            const modality = mainModality(info.section.modality);
-            const done =
-              info.withResult.filter(row => row.latest).length + info.studyService.length;
-            return (
-              <button
-                key={info.key}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                data-testid="ai-menu-exam-chip"
-                title={examShortName(info.section)}
-                onClick={() => {
-                  setSelectedExamKey(info.key);
-                  setModelFilter('');
-                  setShowMoreExams(false);
-                }}
-                className={`flex min-w-0 flex-col gap-1 rounded-lg border p-2 text-left ${
-                  selected
-                    ? 'border-[#C8F03C] bg-[#2E3530] shadow-[0_0_0_3px_rgba(200,240,60,0.12)]'
-                    : 'border-[#343B3A] bg-[#181C1D] hover:border-[#4A5251]'
-                }`}
-              >
-                <span className="flex items-center justify-between gap-1">
-                  <span className={modalityBadgeClass(modality)}>{modality}</span>
-                  {info.section.onPacs ? (
-                    <span
-                      className="flex items-center text-[#B8CCEA]"
-                      title={t('AIMenuOnPacs')}
-                      data-testid="ai-menu-exam-chip-pacs"
-                    >
-                      {pacsRetrievals.get(info.section.studyInstanceUID ?? '')?.phase ===
-                      'retrieving' ? (
+          {/* "+n" is not a tab: it stays out of the list of tabs, in the same grid. */}
+          <div
+            role="tablist"
+            aria-label={t('AIMenuExamsLabel')}
+            className="contents"
+          >
+            {visible.map(info => {
+              const selected = info === selectedInfo;
+              const modality = mainModality(info.section.modality);
+              const done =
+                info.withResult.filter(row => row.latest).length + info.studyService.length;
+              // In full for assistive technology: the chip itself cuts its text.
+              const retrieving =
+                pacsRetrievals.get(info.section.studyInstanceUID ?? '')?.phase === 'retrieving';
+              const onPacs = t(retrieving ? 'PacsOnlyRetrieving' : 'AIMenuOnPacs');
+              const state = info.section.onPacs
+                ? onPacs
+                : info.active.length
+                  ? t('ViewerRunInProgress')
+                  : done
+                    ? t('AIMenuResultsCount', { count: done })
+                    : '';
+              const name = [
+                modality,
+                formatExamDate(info.section.date, language, true),
+                info.section.description,
+                state,
+              ];
+              return (
+                <button
+                  key={info.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-label={name.filter(Boolean).join(' · ')}
+                  data-testid="ai-menu-exam-chip"
+                  title={examShortName(info.section)}
+                  onClick={() => {
+                    setSelectedExamKey(info.key);
+                    setModelFilter('');
+                    setShowMoreExams(false);
+                  }}
+                  className={`${EXAM_CHIP} justify-between text-left ${
+                    selected
+                      ? 'border-[#C8F03C] bg-[#2E3530] shadow-[0_0_0_3px_rgba(200,240,60,0.12)]'
+                      : 'border-[#343B3A] bg-[#181C1D] hover:border-[#4A5251]'
+                  }`}
+                >
+                  <span className="flex h-[18px] items-center justify-between gap-1">
+                    <span className={modalityBadgeClass(modality)}>{modality}</span>
+                    {info.section.onPacs ? (
+                      <span
+                        className="flex items-center text-[#B8CCEA]"
+                        title={onPacs}
+                        data-testid="ai-menu-exam-chip-pacs"
+                      >
+                        {retrieving ? <Spinner size={9} /> : <CloudIcon />}
+                      </span>
+                    ) : info.active.length ? (
+                      <span
+                        className="flex items-center"
+                        title={t('ViewerRunInProgress')}
+                        data-testid="ai-menu-exam-chip-running"
+                      >
                         <Spinner size={9} />
-                      ) : (
-                        <CloudIcon />
-                      )}
-                    </span>
-                  ) : info.active.length ? (
-                    <span
-                      className="flex items-center"
-                      title={t('ViewerRunInProgress')}
-                      data-testid="ai-menu-exam-chip-running"
-                    >
-                      <Spinner size={9} />
-                    </span>
-                  ) : done ? (
-                    <span
-                      className="text-[10px] font-bold text-[#7FD48B]"
-                      data-testid="ai-menu-exam-chip-results"
-                    >
-                      {`✓${done}`}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="whitespace-nowrap text-xs font-semibold">
-                  {formatExamDate(info.section.date, language, false) || modality}
-                </span>
-                <span className="truncate text-[10px] text-[#A9B0A8]">
-                  {info.section.description || '—'}
-                </span>
-              </button>
-            );
-          })}
+                      </span>
+                    ) : done ? (
+                      <span
+                        className="text-[10px] font-bold text-[#7FD48B]"
+                        data-testid="ai-menu-exam-chip-results"
+                      >
+                        {`✓${done}`}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="truncate text-xs font-semibold leading-4">
+                    {formatExamDate(info.section.date, language, false) || modality}
+                  </span>
+                  <span className="truncate text-[10px] leading-[14px] text-[#A9B0A8]">
+                    {info.section.description || '—'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
           {hidden.length > 0 && (
             <button
               type="button"
               aria-expanded={showMoreExams}
+              aria-label={`${t('AIMenuExamsLabel')} · ${t('AIMenuMoreExams', { count: hidden.length })}`}
               data-testid="ai-menu-exam-more"
               onClick={() => setShowMoreExams(open => !open)}
-              className="flex min-w-0 flex-col items-center justify-center rounded-lg border border-[#343B3A] bg-[#181C1D] p-2 text-sm font-bold hover:border-[#4A5251]"
+              className={`${EXAM_CHIP} items-center justify-center border-[#343B3A] bg-[#181C1D] text-sm font-bold hover:border-[#4A5251]`}
             >
               {t('AIMenuMoreExams', { count: hidden.length })}
             </button>
@@ -1270,6 +1305,7 @@ const AIModelButton = ({
   return (
     <div className="relative flex w-full">
       <button
+        ref={toolbarButtonRef}
         data-tour-id="ai-model-button"
         className={`flex items-center gap-1 ${baseClasses} ${className} ${textColor} ${
           isShowBG ? backgroundClass : 'bg-transparent'
@@ -1457,9 +1493,11 @@ const AIModelButton = ({
         <SelectSeriesModal
           isOpen
           initialSeriesSelection={seriesPicker}
+          returnFocusTo={toolbarButtonRef}
           onClose={() => {
             setSeriesPicker(null);
           }}
+          automaticSelection={!manualSeriesOnly && canQueueModel(selectedInferenceModel)}
           applyPredictInferenceModel={applySelectedSeries}
           title={outputModeTitle}
           loading={isLoading || !!foregroundRunModelName}

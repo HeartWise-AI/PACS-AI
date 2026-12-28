@@ -571,59 +571,61 @@ function ReportCardContent({
             {words('LinesTooLong')}
           </p>
         )}
-        {editing ? (
-          // aria-disabled, not disabled: the button keeps the focus, and says why.
-          <button
-            type="button"
-            className="chat-report-button chat-report-primary"
-            aria-disabled={blocked || undefined}
-            aria-describedby={blocked ? `${state.id}-too-long` : undefined}
-            onClick={finishEditing}
-          >
-            {words('DoneEditing')}
-          </button>
-        ) : (
-          <>
-            {confirmed ? (
-              // Writing to the exam is not part of this version. aria-disabled keeps the tooltip.
+        <div className="chat-report-buttons">
+          {editing ? (
+            // aria-disabled, not disabled: the button keeps the focus, and says why.
+            <button
+              type="button"
+              className="chat-report-button chat-report-primary"
+              aria-disabled={blocked || undefined}
+              aria-describedby={blocked ? `${state.id}-too-long` : undefined}
+              onClick={finishEditing}
+            >
+              {words('DoneEditing')}
+            </button>
+          ) : (
+            <>
+              {confirmed ? (
+                // Writing to the exam is not part of this version. aria-disabled keeps the tooltip.
+                <button
+                  type="button"
+                  className="chat-report-button"
+                  aria-disabled="true"
+                  title={words('ComingSoon')}
+                >
+                  {words('WriteToExam')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="chat-report-button chat-report-primary"
+                  disabled={incomplete}
+                  aria-describedby={incomplete ? `${state.id}-open` : undefined}
+                  onClick={() => {
+                    onButtonLeaves();
+                    onChange({ confirmed: true });
+                  }}
+                >
+                  {words('ConfirmAll')}
+                </button>
+              )}
               <button
                 type="button"
                 className="chat-report-button"
-                aria-disabled="true"
-                title={words('ComingSoon')}
+                onClick={() => onChange({ editing: true })}
               >
-                {words('WriteToExam')}
+                {words('Edit')}
               </button>
-            ) : (
               <button
                 type="button"
-                className="chat-report-button chat-report-primary"
-                disabled={incomplete}
-                aria-describedby={incomplete ? `${state.id}-open` : undefined}
-                onClick={() => {
-                  onButtonLeaves();
-                  onChange({ confirmed: true });
-                }}
+                className="chat-report-button"
+                onClick={copy}
               >
-                {words('ConfirmAll')}
+                {words(copied === 'Copied' ? 'Copied' : 'Copy')}
               </button>
-            )}
-            <button
-              type="button"
-              className="chat-report-button"
-              onClick={() => onChange({ editing: true })}
-            >
-              {words('Edit')}
-            </button>
-            <button
-              type="button"
-              className="chat-report-button"
-              onClick={copy}
-            >
-              {words(copied === 'Copied' ? 'Copied' : 'Copy')}
-            </button>
-          </>
-        )}
+            </>
+          )}
+        </div>
       </div>
       {copied === 'CopyFailed' && <p role="alert">{words('CopyFailed')}</p>}
     </section>

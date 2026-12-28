@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
@@ -10,6 +10,8 @@ import type {
   UpstreamInputsSource,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import { isInferenceSeriesEligible } from './isInferenceSeriesEligible';
+import { SeriesRow } from './SeriesRow';
+import { useDialogFocus } from './useDialogFocus';
 import { useUpstreamInputs } from './useUpstreamInputs';
 
 type Details = Record<string, string | null>;
@@ -31,6 +33,12 @@ const optionValue = (
   return option ? String(option.value) : '';
 };
 
+const FOCUS_RING =
+  'outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
+const FOOTER_BUTTON = `h-10 min-w-[104px] whitespace-nowrap rounded-lg border px-4 text-[13px] ${FOCUS_RING}`;
+// aria-disabled, not disabled: a button that has done its work keeps the focus.
+const TEXT_BUTTON = `h-8 rounded text-[13px] font-semibold text-[#C8F03C] hover:underline aria-disabled:cursor-default aria-disabled:text-[#A9B0A8] aria-disabled:no-underline ${FOCUS_RING}`;
+
 type SelectSeriesModalProps = {
   isOpen: boolean;
   onClose: () => void;
@@ -39,10 +47,15 @@ type SelectSeriesModalProps = {
   loadingMessage?: string;
   onDismissLoading?: () => void;
   dismissLoadingLabel?: string;
+  // Takes the focus on close when what opened the dialog is gone, such as a menu entry.
+  returnFocusTo?: React.RefObject<HTMLElement>;
 } & (
   | {
       title: string;
       selectedInferenceModel: GetInferenceAvailableModelsResponse;
+      // The model can be run without a list of series: the server then selects them. No series is
+      // passed to applyPredictInferenceModel in that case.
+      automaticSelection?: boolean;
       applyPredictInferenceModel: (
         containerId: string,
         series: string[],
@@ -73,22 +86,24 @@ function SeriesPicker(props: SelectSeriesModalProps) {
 
   // One row per eligible series, in browser order. Keep the requested exam
   // even while its images are loading, so a prior cannot take its place.
-  const rows = Object.values(selectedModalities)
-    .filter(group => accepts(group.modality))
-    .flatMap(group => group.displaySets ?? [])
-    .filter(
-      row =>
-        row.StudyInstanceUID &&
-        row.SeriesInstanceUID &&
-        accepts(row.modality) &&
-        isInferenceSeriesEligible(row)
-    );
+  const listed = Object.values(selectedModalities).flatMap(group =>
+    (group.displaySets ?? [])
+      .filter(row => row.StudyInstanceUID && row.SeriesInstanceUID)
+      .map(row => ({ row, readable: accepts(group.modality) && accepts(row.modality) }))
+  );
+  const rows = listed
+    .filter(({ row, readable }) => readable && isInferenceSeriesEligible(row))
+    .map(({ row }) => row);
   const exams = new Map<string, (typeof rows)[number]>(
     rows.map(row => [row.StudyInstanceUID, row])
   );
   const initial = props.initialSeriesSelection;
   const [study, setStudy] = useState(initial?.studyInstanceUID || '');
   const activeStudy = study || rows[0]?.StudyInstanceUID || '';
+  // The exam first shown stays: another one that loads later cannot take its place.
+  if (!study && activeStudy) {
+    setStudy(activeStudy);
+  }
   const series = new Map<string, (typeof rows)[number]>();
   for (const row of rows) {
     if (row.StudyInstanceUID === activeStudy && !series.has(row.SeriesInstanceUID)) {
@@ -96,20 +111,42 @@ function SeriesPicker(props: SelectSeriesModalProps) {
     }
   }
 
+  // The other series of the exam are not rows; how many, and why, is said under the list.
+  const notOffered = { documents: new Set<string>(), modality: new Set<string>() };
+  for (const { row } of listed) {
+    if (row.StudyInstanceUID === activeStudy && !series.has(row.SeriesInstanceUID)) {
+      notOffered[isInferenceSeriesEligible(row) ? 'modality' : 'documents'].add(
+        row.SeriesInstanceUID
+      );
+    }
+  }
+  // A series can hold both a still image and a cine: counted once.
+  notOffered.modality.forEach(uid => notOffered.documents.delete(uid));
+
   const maximum =
     'maxSeries' in props ? props.maxSeries : props.selectedInferenceModel.dicomUploadMax;
   const limited = Number.isInteger(maximum) && maximum >= 0;
   const limit = limited ? Math.min(maximum, series.size) : series.size;
   const min = Math.max(1, model?.dicomUploadMin || 1);
+  const uids = Array.from(series.keys());
+  const firstSeries = uids.slice(0, limit);
+  // Never ticked for the user: the server takes a list of series as the user's own choice and skips
+  // checks of its automatic selection (DeepCORO-JEPA: fluoroscopy and device runs).
   const [chosen, setChosen] = useState(() => Array.from(new Set(initial?.selectedSeries)));
   const selected = chosen.filter(uid => series.has(uid));
   const count = selected.length;
-  const canSubmit = count >= min && count <= limit && !!activeStudy;
-  const [first, setFirst] = useState<string>();
-  const requested = Number(first ?? limit);
-  const firstSeries = (n: number) => Array.from(series.keys()).slice(0, Math.min(n, limit));
-  const allChecked =
-    count > 0 && count === limit && firstSeries(limit).every(uid => selected.includes(uid));
+  // A managed run cannot carry the details some models ask for. With too few series (or none) there
+  // is no run at all, automatic or not.
+  const enough = limit >= min;
+  const canBeAutomatic =
+    'automaticSelection' in props && !!props.automaticSelection && !fields.length && enough;
+  // chosen, not selected: series the user ticked and that disappeared are not "no choice".
+  const automatic = canBeAutomatic && !chosen.length;
+  const canSubmit = !!activeStudy && (automatic || (count >= min && count <= limit));
+  const allChecked = count === limit && firstSeries.every(uid => selected.includes(uid));
+  // With one series to choose, another row takes its place: no need to untick first.
+  const single = limit === 1;
+  const canBlock = limit < series.size && !single;
 
   const [showDetails, setShowDetails] = useState(false);
   // Re-confirm the selection if a series disappears during metadata entry.
@@ -148,6 +185,63 @@ function SeriesPicker(props: SelectSeriesModalProps) {
     setStudy(activeStudy);
     setChosen(uids);
     setShowDetails(false);
+  };
+  // The row the keys are on (the list is one stop for Tab), and the row ticked last, where
+  // Shift+click starts from. Unticking forgets it: a range never brings back a cleared series.
+  const [current, setCurrent] = useState('');
+  const currentRow = series.has(current) ? current : uids[0];
+  const anchor = useRef('');
+  const rowElements = useRef(new Map<string, HTMLDivElement>());
+  const toggle = (uid: string) => {
+    if (selected.includes(uid)) {
+      anchor.current = '';
+      select(selected.filter(item => item !== uid));
+    } else if (single || count < limit) {
+      anchor.current = uid;
+      select(single ? [uid] : [...selected, uid]);
+    }
+  };
+  const tickRange = (from: number, to: number) => {
+    const range = uids.slice(Math.min(from, to), Math.max(from, to) + 1);
+    // From the start of the range: what the limit leaves out is at its far end.
+    const added = (from > to ? range.reverse() : range).filter(uid => !selected.includes(uid));
+    const next = [...selected, ...added.slice(0, Math.max(0, limit - count))];
+    if (next.includes(uids[to])) {
+      anchor.current = uids[to];
+    }
+    select(next);
+  };
+  const clickRow = (event: React.MouseEvent, uid: string) => {
+    const from = uids.indexOf(anchor.current);
+    if (event.shiftKey && from >= 0 && !single) {
+      tickRange(from, uids.indexOf(uid));
+    } else {
+      toggle(uid);
+    }
+  };
+  const pressOnRow = (event: React.KeyboardEvent, uid: string) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    const index = uids.indexOf(uid);
+    const target = {
+      ArrowDown: Math.min(index + 1, uids.length - 1),
+      ArrowUp: Math.max(index - 1, 0),
+      Home: 0,
+      End: uids.length - 1,
+    }[event.key];
+    if (target !== undefined) {
+      event.preventDefault();
+      if (event.shiftKey && !single) {
+        tickRange(index, target);
+      }
+      rowElements.current.get(uids[target])?.focus();
+    } else if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault();
+      if (!event.repeat) {
+        toggle(uid);
+      }
+    }
   };
   const submit = () => {
     if (!canSubmit || props.loading) return;
@@ -295,38 +389,62 @@ function SeriesPicker(props: SelectSeriesModalProps) {
         : min > 1
           ? t('SeriesModalRange', { min, max: maximum })
           : t('SeriesModalUpTo', { max: maximum });
-  const hint =
-    limit < min && series.size > 0
+  const hint = !series.size
+    ? ''
+    : !enough
       ? t('SeriesModalInsufficient', { min })
-      : count >= limit && limit < series.size
-        ? t('SeriesModalMaximumReached', { max: limit })
-        : count > 0 && count < min && t('SeriesModalNeedMore', { min });
+      : !automatic && count < min
+        ? min > 1
+          ? t('SeriesModalNeedMore', { min })
+          : t('SeriesModalNoneSelected')
+        : (canBlock && count >= limit) || count > limit
+          ? t('SeriesModalMaximumReached', { max: limit })
+          : '';
   const action =
     'onSelect' in props
       ? 'SeriesModalAdd'
       : fields.length && !inDetails
         ? 'SeriesModalContinue'
         : 'SeriesModalApply';
+  const dialog = useDialogFocus({
+    step: props.loading ? 'loading' : inDetails ? 'details' : 'series',
+    onEscape: props.loading ? undefined : inDetails ? () => setShowDetails(false) : props.onClose,
+    returnFocusTo: props.returnFocusTo,
+  });
+  // The focus starts on a series: what is above it is read with the dialog's name.
+  const description = props.loading
+    ? undefined
+    : inDetails
+      ? 'select-series-requirement'
+      : 'select-series-requirement select-series-exam select-series-mode';
+  const keepKey = (event: React.KeyboardEvent) => event.stopPropagation();
 
   return (
     <div
       id="modal"
+      ref={dialog.ref}
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-title"
-      className="fixed inset-0 z-[99999] flex overflow-y-auto bg-black/60 p-3 text-sm text-white"
+      aria-describedby={description}
+      tabIndex={-1}
+      onKeyDown={dialog.onKeyDown}
+      onKeyUp={keepKey}
+      onKeyPress={keepKey}
+      className="fixed inset-0 z-[99999] flex bg-black/60 p-3 text-[13px] text-[#F2F4F1] outline-none"
     >
-      <div className="m-auto flex max-h-[95vh] w-full max-w-[640px] flex-col gap-3 rounded-xl bg-[#151815] p-5 shadow-xl">
-        <div>
+      <div className="m-auto flex max-h-full w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-[#383F3E] bg-[#1E2224] shadow-[0_24px_60px_rgba(0,0,0,0.65)]">
+        <div className="shrink-0 px-4 pb-3 pt-3.5">
           <h1
             id="modal-title"
-            className="text-lg font-bold"
+            className="break-words text-[15px] font-bold"
           >
             {'title' in props ? props.title : t('SeriesModalChatTitle')}
           </h1>
           {!props.loading && (
             <p
-              className="text-[#C8F469]"
+              id="select-series-requirement"
+              className="text-[12px] text-[#A9B0A8]"
               data-testid="select-series-requirement"
             >
               {requirement}
@@ -334,7 +452,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
           )}
         </div>
         {props.loading ? (
-          <div className="flex min-h-[200px] flex-col items-center justify-center gap-4">
+          <div className="flex min-h-[200px] flex-col items-center justify-center gap-4 px-4 pb-4">
             <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white" />
             <p role="status">{props.loadingMessage || t('SeriesModalLoading')}</p>
             {props.onDismissLoading && (
@@ -349,7 +467,13 @@ function SeriesPicker(props: SelectSeriesModalProps) {
         ) : (
           <>
             {inDetails ? (
-              <div className="space-y-3 overflow-y-auto">
+              <div
+                role="group"
+                aria-labelledby="select-series-details"
+                tabIndex={-1}
+                data-dialog-focus
+                className="min-h-0 flex-1 space-y-3 overflow-y-auto border-t border-[#2E3434] px-4 py-3 outline-none"
+              >
                 {upstreamRoles.length > 0 && (
                   <section
                     className="space-y-2 rounded-lg border border-[#3a403a] bg-[#1f231f] p-3"
@@ -423,7 +547,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                     ))}
                   </section>
                 )}
-                <h2>{t('SeriesModalDetails')}</h2>
+                <h2 id="select-series-details">{t('SeriesModalDetails')}</h2>
                 {groups.map(({ group, label, members }) =>
                   group ? (
                     <details
@@ -442,20 +566,25 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                 )}
               </div>
             ) : (
-              <>
+              <div
+                className="min-h-0 flex-1 overflow-y-auto border-t border-[#2E3434] px-4 pb-3 [scrollbar-gutter:stable]"
+                data-testid="select-series-scroll"
+              >
                 <label
+                  id="select-series-exam"
                   htmlFor="ai-exam-selection"
-                  className="flex items-center gap-3"
+                  className="flex items-center gap-3 pt-3"
                 >
                   {t('SeriesModalExam')}
                   <select
                     id="ai-exam-selection"
                     value={activeStudy}
-                    className="min-w-0 flex-1 rounded-lg bg-[#323631] p-2"
+                    className="h-9 min-w-0 flex-1 rounded-md border border-[#8E968D] bg-[#161A1B] px-2 text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C8F03C]"
                     onChange={event => {
                       setStudy(event.target.value);
                       setChosen([]);
-                      setFirst(undefined);
+                      setCurrent('');
+                      anchor.current = '';
                       setDetails(defaults());
                       setShowDetails(false);
                     }}
@@ -479,131 +608,193 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                     ))}
                   </select>
                 </label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label htmlFor="first-series-count">{t('SeriesModalSelectFirst')}</label>
-                  <input
-                    id="first-series-count"
-                    type="number"
-                    min={1}
-                    max={limit}
-                    step={1}
-                    value={first ?? limit}
-                    disabled={!limit}
-                    onChange={event => setFirst(event.target.value)}
-                    className="w-16 rounded-lg bg-[#323631] px-2 py-2"
-                  />
-                  <span>{t('SeriesModalSeriesUnit')}</span>
-                  <button
-                    disabled={!limit || !Number.isInteger(requested) || requested < 1}
-                    onClick={() => {
-                      const next = firstSeries(requested);
-                      setFirst(String(next.length));
-                      select(next);
-                    }}
-                    className="rounded-lg bg-white/10 px-3 py-2 disabled:opacity-50"
+                {canBeAutomatic && (
+                  <div
+                    id="select-series-mode"
+                    className={`mt-3 rounded-lg border px-3 py-2 ${
+                      automatic ? 'border-[#C8F03C] bg-[#2A3226]' : 'border-[#383F3E] bg-[#262C2E]'
+                    }`}
+                    data-testid="select-series-mode"
+                    data-mode={automatic ? 'automatic' : 'manual'}
                   >
-                    {t('SeriesModalSelect')}
-                  </button>
-                  <button
-                    className="ml-auto text-[#C8F469] disabled:opacity-50"
-                    disabled={!limit}
-                    onClick={() => {
-                      setFirst(undefined);
-                      select(allChecked ? [] : firstSeries(limit));
-                    }}
+                    {/* Both texts take their place, one is seen: the list never moves. */}
+                    <div className="grid">
+                      {[true, false].map(mode => (
+                        <div
+                          key={String(mode)}
+                          aria-hidden={mode !== automatic || undefined}
+                          className={`col-start-1 row-start-1 ${mode === automatic ? '' : 'invisible'}`}
+                        >
+                          <p className="font-semibold">
+                            {t(mode ? 'SeriesModalAutomatic' : 'SeriesModalManual')}
+                          </p>
+                          <p className="text-[12px] leading-4 text-[#A9B0A8]">
+                            {t(mode ? 'SeriesModalAutomaticHelp' : 'SeriesModalManualHelp', {
+                              clear: t('SeriesModalClear'),
+                            })}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {series.size > 0 && (
+                  <>
+                    <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-4 bg-[#1E2224] py-1.5">
+                      {(!single || series.size === 1) && (
+                        <button
+                          type="button"
+                          className={TEXT_BUTTON}
+                          aria-disabled={allChecked || undefined}
+                          onClick={() => !allChecked && select(firstSeries)}
+                        >
+                          {limit < series.size
+                            ? t('SeriesModalSelectMaximum')
+                            : t('SeriesModalSelectAll')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className={TEXT_BUTTON}
+                        aria-disabled={!chosen.length || undefined}
+                        onClick={() => {
+                          anchor.current = '';
+                          if (chosen.length) {
+                            select([]);
+                          }
+                        }}
+                      >
+                        {t('SeriesModalClear')}
+                      </button>
+                    </div>
+                    <p
+                      id="select-series-keys"
+                      className="pb-2 text-[11px] text-[#A9B0A8]"
+                    >
+                      {t(single ? 'SeriesModalKeysSingle' : 'SeriesModalKeys')}
+                    </p>
+                  </>
+                )}
+                {!series.size && (
+                  <p
+                    id="select-series-empty"
+                    className="py-5 text-center text-[#A9B0A8]"
                   >
-                    {allChecked
-                      ? t('SeriesModalClear')
-                      : limit < series.size
-                        ? t('SeriesModalSelectMaximum')
-                        : t('SeriesModalSelectAll')}
-                  </button>
+                    {t('SeriesModalNoData')}
+                  </p>
+                )}
+                <div
+                  role="group"
+                  aria-label={t('SeriesModalSeries')}
+                  aria-describedby={series.size ? 'select-series-keys' : undefined}
+                  className="flex flex-col gap-2"
+                >
+                  {Array.from(series, ([uid, row]) => {
+                    const checked = selected.includes(uid);
+                    return (
+                      <SeriesRow
+                        key={uid}
+                        ref={element => {
+                          if (element) {
+                            rowElements.current.set(uid, element);
+                          } else {
+                            rowElements.current.delete(uid);
+                          }
+                        }}
+                        row={row}
+                        checked={checked}
+                        blocked={canBlock && !checked && count >= limit}
+                        reserveReason={canBlock}
+                        tabIndex={uid === currentRow ? 0 : -1}
+                        onFocus={() => setCurrent(uid)}
+                        onClick={event => clickRow(event, uid)}
+                        onKeyDown={event => pressOnRow(event, uid)}
+                      />
+                    );
+                  })}
                 </div>
-                <div>
+                {(notOffered.documents.size > 0 || notOffered.modality.size > 0) && (
+                  <div
+                    className="pt-3 text-[12px] text-[#A9B0A8]"
+                    data-testid="select-series-not-offered"
+                  >
+                    {notOffered.documents.size > 0 && (
+                      <p>{t('SeriesModalHiddenDocuments', { count: notOffered.documents.size })}</p>
+                    )}
+                    {notOffered.modality.size > 0 && (
+                      <p>
+                        {t('SeriesModalHiddenModality', {
+                          count: notOffered.modality.size,
+                          modalities: supported?.join(', '),
+                        })}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+            <div
+              className="shrink-0 border-t border-[#2E3434] bg-[#1A1E1F] px-4 py-3"
+              data-testid="select-series-footer"
+            >
+              {!inDetails && (
+                // Two lines in a narrow window, one in a wide one, with or without a reason: the
+                // buttons and the list stay where they are.
+                <p
+                  id="select-series-reason"
+                  aria-live="polite"
+                  className="min-h-[32px] text-[12px] leading-4 text-[#F5C451] sm:min-h-[16px]"
+                >
+                  {hint}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
+                {!inDetails && (
                   <p
                     role="status"
+                    className="grow text-[13px] font-semibold"
                     data-testid="select-series-status"
                     data-selected={count}
                     data-maximum={limited ? maximum : ''}
                     data-available={series.size}
                   >
-                    {t(limited ? 'SeriesModalStatus' : 'SeriesModalStatusNoLimit', {
-                      selected: count,
-                      max: maximum,
-                      available: series.size,
-                    })}
+                    {automatic
+                      ? t('SeriesModalAutomatic')
+                      : t(limited ? 'SeriesModalStatus' : 'SeriesModalStatusNoLimit', {
+                          selected: count,
+                          max: maximum,
+                          available: series.size,
+                        })}
                   </p>
-                  {hint && <p className="text-[#F5C451]">{hint}</p>}
+                )}
+                <div className="ml-auto flex gap-2">
+                  <button
+                    type="button"
+                    className={`${FOOTER_BUTTON} border-[#8E968D] hover:bg-white/10`}
+                    onClick={inDetails ? () => setShowDetails(false) : props.onClose}
+                  >
+                    {t(inDetails ? 'SeriesModalBack' : 'SeriesModalCancel')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`${FOOTER_BUTTON} border-[#C8F03C] bg-[#C8F03C] font-bold text-[#0B0D0C] hover:bg-[#D9FF66] disabled:cursor-not-allowed disabled:border-[#2E3434] disabled:bg-[#2E3434] disabled:text-[#A9B0A8]`}
+                    data-testid="select-series-apply"
+                    aria-describedby={
+                      inDetails
+                        ? undefined
+                        : hint
+                          ? 'select-series-reason'
+                          : !series.size
+                            ? 'select-series-empty'
+                            : undefined
+                    }
+                    onClick={submit}
+                    disabled={!canSubmit || (inDetails && missing)}
+                  >
+                    {t(action)}
+                  </button>
                 </div>
-                <div className="space-y-2 overflow-y-auto">
-                  {!series.size && (
-                    <p className="py-5 text-center text-white/70">{t('SeriesModalNoData')}</p>
-                  )}
-                  {Array.from(series, ([uid, row]) => {
-                    const checked = selected.includes(uid);
-                    const blocked = !checked && count >= limit;
-                    return (
-                      <button
-                        key={uid}
-                        type="button"
-                        role="checkbox"
-                        aria-checked={checked}
-                        disabled={blocked}
-                        data-testid="select-series-row"
-                        title={uid}
-                        className={`flex w-full items-center gap-3 rounded-lg border p-2 text-left disabled:opacity-40 ${
-                          checked
-                            ? 'border-[#C8F469] bg-[#253020]'
-                            : 'border-transparent bg-white/5'
-                        }`}
-                        onClick={() =>
-                          select(
-                            checked ? selected.filter(item => item !== uid) : [...selected, uid]
-                          )
-                        }
-                      >
-                        {row.imageSrc && (
-                          <img
-                            src={row.imageSrc}
-                            alt=""
-                            className="h-12 w-16 rounded object-cover"
-                          />
-                        )}
-                        <span className="flex-1">
-                          <span className="font-semibold">
-                            {t('SeriesModalSeries')} {row.seriesNumber}
-                          </span>
-                          <span className="block break-all text-white/70">
-                            {row.description || uid}
-                          </span>
-                        </span>
-                        <span
-                          aria-hidden="true"
-                          className="flex h-5 w-5 items-center justify-center rounded border border-[#C8F469] text-[#C8F469]"
-                        >
-                          {checked ? '✓' : ''}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-            <div className="flex justify-end gap-3">
-              <button
-                className="rounded-lg bg-white/10 px-4 py-2"
-                onClick={inDetails ? () => setShowDetails(false) : props.onClose}
-              >
-                {t(inDetails ? 'SeriesModalBack' : 'SeriesModalCancel')}
-              </button>
-              <button
-                className="min-w-[100px] rounded-lg bg-[#C8F469] px-4 py-2 text-black disabled:opacity-50"
-                data-testid="select-series-apply"
-                onClick={submit}
-                disabled={!canSubmit || (inDetails && missing)}
-              >
-                {t(action)}
-              </button>
+              </div>
             </div>
           </>
         )}

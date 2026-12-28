@@ -134,6 +134,9 @@ function displaySet(n: number) {
     SeriesNumber: n,
     Modality: 'XA',
     numImageFrames: 30,
+    isMultiFrame: true,
+    SOPClassUID: '1.2.840.10008.5.1.4.1.1.12.1',
+    sopClassUids: ['1.2.840.10008.5.1.4.1.1.12.1'],
     thumbnailSrc: `data:image/png;base64,${n}`,
   };
 }
@@ -265,5 +268,12 @@ describe('PacsAiTrackedSeriesListPanel (smoke)', () => {
         ])
       )
     );
+    // And what decides which series a model is offered.
+    expect(pacsAiStudyContextService.getState().displaySets[0]).toMatchObject({
+      numImageFrames: 30,
+      isMultiFrame: true,
+      SOPClassUID: '1.2.840.10008.5.1.4.1.1.12.1',
+      sopClassUids: ['1.2.840.10008.5.1.4.1.1.12.1'],
+    });
   });
 });

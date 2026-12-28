@@ -973,6 +973,15 @@ describe('the report card', () => {
     });
   });
 
+  it('keeps its buttons in one group of equal buttons, in both languages', async () => {
+    await toCard();
+    const labels = () =>
+      [...card().querySelectorAll('.chat-report-buttons > button')].map(item => item.textContent);
+    expect(labels()).toEqual(['Tout confirmer', 'Modifier', 'Copier']);
+    fireEvent.click(button('English'));
+    expect(labels()).toEqual(['Confirm all', 'Edit', 'Copy']);
+  });
+
   it('changes language without asking the server', async () => {
     await toCard();
     const calls = templates.Render.mock.calls.length;
