@@ -221,8 +221,6 @@ export interface GetModelFeedbackByModelIDRequest {
   modelId: string;
   // Scopes the vote to one report; omitted for the model-wide (legacy) vote.
   executionId?: string | null;
-  // A report without an execution (the job of a procedure phase): the vote of that job.
-  studyServiceJobId?: string | null;
 }
 
 export interface GetModelFeedbackByModelIDResponse {
@@ -420,8 +418,6 @@ export interface RemoveModelFeedbackRequest {
   modelId: string;
   // Scopes the removal to the vote on one report.
   executionId?: string | null;
-  // A report without an execution (the job of a procedure phase): the vote of that job.
-  studyServiceJobId?: string | null;
 }
 
 export interface StartInferenceModelContainerRequest {

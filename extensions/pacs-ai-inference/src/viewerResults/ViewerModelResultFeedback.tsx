@@ -1,7 +1,7 @@
 import React from 'react';
 import useAvailableModels from '@pacs-ai/extension-core/src/hooks/useAvailableModels';
 import AddModelFeedback from '../AddModelFeedback';
-import { feedbackReportRef } from './procedurePhases';
+import { isDiagnosticResult } from './procedurePhases';
 import { resolveFeedbackModel } from './viewerResultsModel';
 import type { ViewerModelResult } from './types';
 
@@ -17,10 +17,10 @@ interface ViewerModelResultFeedbackProps {
 export default function ViewerModelResultFeedback({ result }: ViewerModelResultFeedbackProps) {
   const { inferenceAvailableModels } = useAvailableModels();
   const model = resolveFeedbackModel(result, inferenceAvailableModels);
-  // Without an execution the feedback API would read or delete a model-wide vote. The job of
-  // another procedure phase has none: its vote is kept under that job.
-  const reportRef = feedbackReportRef(result);
-  if (!model || !reportRef) {
+  const { runId, executionId, studyServiceJobId } = result;
+  // Without an execution the feedback API would read or delete a model-wide vote. The report of
+  // another procedure phase (post-PCI) takes no vote: api-pacs refuses it, so none is asked for.
+  if (!model || !executionId?.trim() || !isDiagnosticResult(result)) {
     return null;
   }
 
@@ -32,7 +32,7 @@ export default function ViewerModelResultFeedback({ result }: ViewerModelResultF
       <AddModelFeedback
         title={result.modelName}
         selectedInferenceModel={model}
-        reportRef={reportRef}
+        reportRef={{ runId, executionId, studyServiceJobId }}
       />
     </div>
   );

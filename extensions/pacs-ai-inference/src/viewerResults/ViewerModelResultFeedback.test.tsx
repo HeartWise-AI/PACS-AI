@@ -104,50 +104,58 @@ describe('ViewerModelResultFeedback', () => {
     });
   });
 
-  test('thumbs on a post-PCI tab read, record and remove the vote of that job', async () => {
-    // A post-PCI job has no run and no execution.
+  test.each([
+    ['a job without an execution', { runId: null, executionId: null }],
+    // Even if a backend gave it one: the report of another phase takes no vote.
+    ['an execution', {}],
+  ])('a post-PCI tab has no thumbs and sends no feedback request (%s)', async (_name, ids) => {
+    await mount(result({ studyServiceJobId: 'job-post', runPhase: 'post_pci', ...ids }));
+
+    expect(renderer!.queryByTestId('viewer-model-result-feedback')).toBeNull();
+    expect(renderer!.container.querySelector('button')).toBeNull();
+    expect(inferenceRepository.GetModelFeedbackByModelID).not.toHaveBeenCalled();
+    expect(inferenceRepository.UpdateModelFeedback).not.toHaveBeenCalled();
+    expect(inferenceRepository.RemoveModelFeedback).not.toHaveBeenCalled();
+  });
+
+  test('the diagnostic tab of a model with two phases votes as before the phases', async () => {
     const postPci = result({
       runId: null,
       executionId: null,
       studyServiceJobId: 'job-post',
       runPhase: 'post_pci',
     });
-    await mount(postPci);
+    await mount(result({ runPhase: 'diagnostic', phaseResults: [postPci] }));
 
-    const scope = {
-      modelId: 'deepcoro-info-1.3.0',
-      executionId: 'ss:job-post',
-      studyServiceJobId: 'job-post',
-    };
-    expect(inferenceRepository.GetModelFeedbackByModelID).toHaveBeenCalledWith(scope);
-
+    expect(inferenceRepository.GetModelFeedbackByModelID.mock.calls).toEqual([
+      [{ modelId: 'deepcoro-info-1.3.0', executionId: 'execution-1' }],
+    ]);
     inferenceRepository.GetModelFeedbackByModelID.mockResolvedValue({
       data: { id: 'vote-1', feedbackType: 'APPROVE' },
     });
     await act(async () => {
       fireEvent.click(renderer!.getByAltText('Thumbs up icon').closest('button')!);
     });
-    expect(inferenceRepository.UpdateModelFeedback).toHaveBeenCalledWith({
-      id: null,
-      inferenceModelId: 'deepcoro-info',
-      modelId: 'deepcoro-info-1.3.0',
-      feedbackType: 'APPROVE',
-      modelFeedbackAnswers: null,
-      runId: null,
-      executionId: 'ss:job-post',
-      studyServiceJobId: 'job-post',
-    });
-
+    expect(inferenceRepository.UpdateModelFeedback.mock.calls).toEqual([
+      [
+        {
+          id: null,
+          inferenceModelId: 'deepcoro-info',
+          modelId: 'deepcoro-info-1.3.0',
+          feedbackType: 'APPROVE',
+          modelFeedbackAnswers: null,
+          runId: 'run-1',
+          executionId: 'execution-1',
+          studyServiceJobId: 'job-1',
+        },
+      ],
+    ]);
     await act(async () => {
       fireEvent.click(renderer!.getByAltText('Thumbs up icon').closest('button')!);
     });
-    expect(inferenceRepository.RemoveModelFeedback).toHaveBeenCalledWith(scope);
-    // Never the vote on the diagnostic report, nor a vote without a report.
-    const scopes = [
-      ...inferenceRepository.GetModelFeedbackByModelID.mock.calls,
-      ...inferenceRepository.RemoveModelFeedback.mock.calls,
-    ].map(([asked]) => asked.executionId);
-    expect(new Set(scopes)).toEqual(new Set(['ss:job-post']));
+    expect(inferenceRepository.RemoveModelFeedback.mock.calls).toEqual([
+      [{ modelId: 'deepcoro-info-1.3.0', executionId: 'execution-1' }],
+    ]);
   });
 
   test('a diagnostic job without an execution has no thumbs, as before', async () => {

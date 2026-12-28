@@ -6,10 +6,6 @@ import type { PhasePlan, PhaseSide, ViewerModelResult } from './types';
 export const DIAGNOSTIC_PHASE = 'diagnostic';
 export const POST_PCI_PHASE = 'post_pci';
 
-// Starts the execution id of a report without an execution in api-pacs, before its
-// study-service job id (StudyServiceJobReportPrefix of api-pacs).
-const STUDY_SERVICE_JOB_REPORT_PREFIX = 'ss:';
-
 type Language = 'en' | 'fr';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -277,32 +273,6 @@ export function missingPhase(
     return { phase: POST_PCI_PHASE, reason: plan.reason };
   }
   return noDiagnostic;
-}
-
-/**
- * What a vote on the report of `result` is kept under. A result with an execution: that
- * execution, as before. The job of another phase has none: its vote is the one of its job
- * ("ss:<job>"), never the vote on the diagnostic report. Null: no vote can be given.
- */
-export function feedbackReportRef(result: ViewerModelResult): {
-  runId: string | null;
-  executionId: string;
-  studyServiceJobId: string | null;
-} | null {
-  const { runId, studyServiceJobId } = result;
-  const executionId = result.executionId?.trim();
-  if (executionId) {
-    return { runId, executionId, studyServiceJobId };
-  }
-  const jobId = studyServiceJobId?.trim();
-  if (isDiagnosticResult(result) || !jobId) {
-    return null;
-  }
-  return {
-    runId: null,
-    executionId: `${STUDY_SERVICE_JOB_REPORT_PREFIX}${jobId}`,
-    studyServiceJobId: jobId,
-  };
 }
 
 // One line of the AI menu under a model that has a result for several phases.

@@ -42,21 +42,6 @@ import {
   UpdateModelFeedbackRequest,
 } from './inferenceDTO';
 
-// The report a vote is read or removed for. A report without an execution is named by its
-// study-service job as well: api-pacs then looks under that job's vote.
-function feedbackReportParams(request: {
-  executionId?: string | null;
-  studyServiceJobId?: string | null;
-}): { executionId?: string; studyServiceJobId?: string } | undefined {
-  if (!request.executionId && !request.studyServiceJobId) {
-    return undefined;
-  }
-  return {
-    ...(request.executionId ? { executionId: request.executionId } : {}),
-    ...(request.studyServiceJobId ? { studyServiceJobId: request.studyServiceJobId } : {}),
-  };
-}
-
 const inferenceRepository = {
   /**
    * Add inference model
@@ -329,11 +314,9 @@ const inferenceRepository = {
   ): Promise<APIResponse<GetModelFeedbackByModelIDResponse | null>> {
     return Api()
       .get(`/v1/inference/model/${request.modelId}/feedback`, {
-        params: feedbackReportParams(request),
+        params: request.executionId ? { executionId: request.executionId } : undefined,
       })
-      .then(
-        (response: AxiosResponse<APIResponse<GetModelFeedbackByModelIDResponse>>) => response.data
-      )
+      .then((response: AxiosResponse<APIResponse<GetModelFeedbackByModelIDResponse>>) => response.data)
       .catch((error: AxiosError<ErrorAPIResponse>) => {
         const { response } = error;
         if (response?.status === 404 && response.data?.errorCode === 'MISSING_RECORD') {
@@ -506,7 +489,7 @@ const inferenceRepository = {
   async RemoveModelFeedback(request: RemoveModelFeedbackRequest): Promise<APIResponse<void>> {
     return Api()
       .delete(`/v1/inference/model/${request.modelId}/feedback/remove`, {
-        params: feedbackReportParams(request),
+        params: request.executionId ? { executionId: request.executionId } : undefined,
       })
       .then((response: AxiosResponse<APIResponse<void>>) => {
         const { data } = response;

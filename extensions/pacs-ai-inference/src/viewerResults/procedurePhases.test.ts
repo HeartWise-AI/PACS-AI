@@ -3,7 +3,6 @@ import path from 'path';
 import type { UpstreamInputsDeclaration } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import { upstreamRunsByRole } from '../upstreamInputs/upstreamInputs';
 import {
-  feedbackReportRef,
   groupPhaseResults,
   mapPhasePlan,
   menuPhaseLines,
@@ -276,27 +275,6 @@ describe('phase plan', () => {
       reason: 'no_video',
     });
     expect(missingPhase(null, ['post_pci'])).toEqual({ phase: 'diagnostic', reason: null });
-  });
-});
-
-describe('feedback on a phase report', () => {
-  test('a post-PCI job is voted on under its own job; a diagnostic result as before', async () => {
-    setPhasesSwitch(true);
-    const [diagnostic] = await load();
-    const [postPci] = diagnostic.phaseResults!;
-
-    expect(feedbackReportRef(diagnostic)).toEqual({
-      runId: 'run-diag',
-      executionId: 'execution-diag',
-      studyServiceJobId: 'job-diag',
-    });
-    expect(feedbackReportRef(postPci)).toEqual({
-      runId: null,
-      executionId: 'ss:job-post',
-      studyServiceJobId: 'job-post',
-    });
-    // A diagnostic job without an execution has no thumbs, as before.
-    expect(feedbackReportRef({ ...diagnostic, runId: null, executionId: null })).toBeNull();
   });
 });
 

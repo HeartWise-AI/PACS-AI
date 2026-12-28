@@ -23,10 +23,6 @@ import {
 
 // The report a vote is given on: the run and execution it belongs to. A direct
 // prediction's execution is the MedLog run api-pacs returned (medlogRunId).
-// Starts the execution id of a report that has no execution in api-pacs, followed by its
-// study-service job id (StudyServiceJobReportPrefix of api-pacs).
-export const STUDY_SERVICE_JOB_REPORT_PREFIX = 'ss:';
-
 export interface FeedbackReportRef {
   runId?: string | null;
   executionId?: string | null;
@@ -107,16 +103,7 @@ function Feedback({
   const [busy, setBusy] = useState(true);
   const [readFailed, setReadFailed] = useState(false);
   const executionId = reportRef?.executionId;
-  // A report without an execution is voted on under its study-service job ("ss:<job>"): the
-  // job is then named when the vote is read or removed.
-  const jobId = executionId?.startsWith(STUDY_SERVICE_JOB_REPORT_PREFIX)
-    ? reportRef?.studyServiceJobId
-    : null;
-  const scope = {
-    modelId,
-    ...(executionId ? { executionId } : {}),
-    ...(jobId ? { studyServiceJobId: jobId } : {}),
-  };
+  const scope = { modelId, ...(executionId ? { executionId } : {}) };
   const french = i18n.language?.toLowerCase().startsWith('fr');
   const questionsFor = (type: Vote) =>
     (type === 'APPROVE'
