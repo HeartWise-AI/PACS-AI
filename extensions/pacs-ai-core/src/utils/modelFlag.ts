@@ -4,14 +4,14 @@
 // old words that stay are better than a changed meaning.
 //
 // Shapes written, F being the flag (pacs-ai-backend 1f16ae64, cardio-agent origin/main):
-//   A  DeepCORO-JEPA 2.2.11 to 2.2.13 (fr7, fr8) and DeepCoro_CLIP generic 1.2.3 (fr8),
-//      final_reading.py `_item`, also in the diagnosis, the page and the report elements of
-//      study-service: "mid LCx mild to moderate ~40% (F)", "OM1, OM2 légères ~20 % (F)", and
-//      "mid mild to moderate ~40% (F)" beside the name of the vessel.
-//   A  The chat, stenosis_scale.py `said_beside`: "Left main stenosis 27 % (mild, F)",
-//      "stenosis (27 %, mild, F)", "stenosis, 35%, F", where F ends in "to check".
-//   B  A segment alone: "ramus (F)" becomes "ramus: stenosis flagged".
-// Left as written: brackets with more in them ("(calcified; F)", "(mild to moderate; F)"), a flag
+//   - DeepCORO-JEPA 2.2.11 to 2.2.13 (fr7, fr8) and DeepCoro_CLIP generic 1.2.3 (fr8),
+//     final_reading.py `_item`, also in the diagnosis, the page and the report elements of
+//     study-service: "mid LCx mild to moderate ~40% (F)", "OM1, OM2 légères ~20 % (F)", and
+//     "mid mild to moderate ~40% (F)" beside the name of the vessel.
+//   - The chat, stenosis_scale.py `said_beside`: "Left main stenosis 27 % (mild, F)",
+//     "stenosis (27 %, mild, F)", "stenosis, 35%, F", where F ends in "to check".
+// Left as written: a segment without a percentage ("ramus (F)"), whose finding may not be a
+// stenosis, brackets with more in them ("(calcified; F)", "(mild to moderate; F)"), a flag
 // without brackets ("ramus F"), "Mild (F)" and the legend of the page, the sentences of
 // DeepCORO-SYNTAX and of the rule that counts the vessels, "(moderate, flagged by the model)".
 
@@ -67,8 +67,6 @@ const oneOf = (names: readonly string[]) =>
     .sort((a, b) => b.length - a.length)
     .map(name => name.replace(/[()]/g, '\\$&'))
     .join('|')})`;
-const SEGMENT = oneOf(SEGMENT_NAMES);
-const LABEL = oneOf([...VESSELS, 'Left main', 'Tronc commun']);
 const NAMED = oneOf([...SEGMENT_NAMES, ...VESSELS, ...POSITIONS]);
 
 // "~40%", "40 %": an integer from 1 to 100.
@@ -81,100 +79,22 @@ const AFTER_PERCENTAGE = new RegExp(
 );
 const CHAT_FLAG = '(?:flagged by the model, to check|signalée? par le modèle, à vérifier)';
 const IN_CHAT = new RegExp(
-  `((?<!\\p{L})(?:(?:${NAMED}|stenosis) ${PERCENTAGE} \\((?:${MILD})|stenosis \\(${PERCENTAGE}, (?:${MILD})|stenosis, ${PERCENTAGE})), ${CHAT_FLAG}(?=\\)|$|[\\n;.]| [|;])`,
+  `((?<!\\p{L})(?:${NAMED}|stenosis) ${PERCENTAGE} \\((?:${MILD})|(?<!\\p{L})stenosis \\(${PERCENTAGE}, (?:${MILD})), ${CHAT_FLAG}(?=\\))`,
+  'gu'
+);
+const IN_CHAT_TABLE = new RegExp(
+  `((?<!\\p{L})stenosis, ${PERCENTAGE}), ${CHAT_FLAG}(?=$|[\\r\\n;.]| [|;])`,
   'gu'
 );
 
-const ALONE = new RegExp(`^(${SEGMENT}) \\((?:flagged|(signalée?)(s?)) [^()]*\\)$`, 'u');
-const BARE = new RegExp(`^(?:${SEGMENT}|${LABEL})$`, 'u');
-// The other items of a vessel line.
-const ITEM = new RegExp(
-  `^(?:${oneOf([...SEGMENT_NAMES, ...VESSELS])}(?: (?:${WORD}|normale?|occluded|occlus(?:es?)?))?(?: ${PERCENTAGE})?(?: \\([^()]*\\))?` +
-    '|normale?|no significant disease|pas de maladie significative|mild disease elsewhere|atteinte légère ailleurs)$',
-  'u'
-);
-const SENTENCE_START = new RegExp(`^(?:(?:[-*]|\\d{1,2}\\)) )?(?:${LABEL} ?: )?`, 'u');
-const JOINT = /^ ?(?:then |puis )?/;
-
-/** The items of a sentence, each with the separator after it; null when its brackets do not close. */
-function itemsOf(sentence: string): { item: string; joint: string }[] | null {
-  const items = [{ item: '', joint: '' }];
-  for (const [token] of sentence.matchAll(/[^();,]+|\([^()]*\)|[;,()]/g)) {
-    if (token === '(' || token === ')') {
-      return null;
-    }
-    const last = items[items.length - 1];
-    if (token === ';' || token === ',') {
-      last.joint = token;
-      items.push({ item: '', joint: '' });
-    } else {
-      last.item += token;
-    }
-  }
-  return items;
-}
-
-/** Shape B in a sentence; null when the sentence is not a line of the models. */
-function withStenosisFlagged(sentence: string): string | null {
-  // "1. Left main": the number is a sentence.
-  if (/^\d{0,2}$/.test(sentence)) {
-    return sentence;
-  }
-  const start = (SENTENCE_START.exec(sentence) as RegExpExecArray)[0];
-  const items = itemsOf(sentence.slice(start.length));
-  if (!items) {
-    return null;
-  }
-  let shown = start;
-  let isAfterName = false;
-  for (const { item, joint } of items) {
-    const lead = (JOINT.exec(item) as RegExpExecArray)[0];
-    // " ; " of French.
-    const space = joint === ';' && item.endsWith(' ') ? ' ' : '';
-    const words = item.slice(lead.length, item.length - space.length);
-    const alone = ALONE.exec(words);
-    if (alone && new RegExp(`${BRACKET}$`, 'u').test(words)) {
-      const [, name, french, plural] = alone;
-      // "D1, D2 (F)": only the plural says that it is of both.
-      if (isAfterName !== !!plural) {
-        return null;
-      }
-      shown += `${lead}${name}${french ? ` : sténose${plural} signalée${plural}` : ': stenosis flagged'}`;
-      isAfterName = false;
-    } else if (ITEM.test(words)) {
-      shown += lead + words;
-      isAfterName = BARE.test(words) && joint === ',';
-    } else {
-      return null;
-    }
-    shown += space + joint;
-  }
-  return shown;
-}
-
 /**
- * A text without the flag of the model, in the shapes listed above: the bracket goes after the
- * percentage that the model gives, and a segment alone reads "ramus: stenosis flagged", as the
- * models write it now. Everything else is the same text.
+ * A text without the flag of the model beside the percentage that the model gives, in the shapes
+ * listed above. Everything else is the same text.
  */
-export function withoutModelFlag(text: string): string {
-  if (!/ (?:by the|par le) mod/.test(text)) {
-    return text;
-  }
-  const shown = text.replace(AFTER_PERCENTAGE, '$1').replace(IN_CHAT, '$1');
-  // B is read only in a text that has nothing but lines of the models: "Aneurysm: mid LAD (F)" is
-  // not a stenosis.
-  const sentences: string[] = [];
-  for (const part of shown.split(/(\.(?:\s+|$)|\n+)/)) {
-    const isSeparator = sentences.length % 2 === 1;
-    const sentence = isSeparator ? part : withStenosisFlagged(part);
-    if (sentence === null) {
-      return shown;
-    }
-    sentences.push(sentence);
-  }
-  return sentences.join('');
-}
+export const withoutModelFlag = (text: string): string =>
+  / (?:by the|par le) mod/.test(text)
+    ? text.replace(AFTER_PERCENTAGE, '$1').replace(IN_CHAT, '$1').replace(IN_CHAT_TABLE, '$1')
+    : text;
 
 // Deeper than any result that is shown.
 const MAX_DEPTH = 64;

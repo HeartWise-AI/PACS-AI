@@ -70,7 +70,7 @@ export function ModelResultRenderer({
   measured = null,
   patientSex = null,
 }: ModelResultRendererProps) {
-  // The raw data too: nothing that is shown says the flag of an earlier version.
+  // The raw data too, in the shapes that withoutModelFlag knows; any other text is as stored.
   const result = useMemo(
     () => ({ ...stored, result: withoutModelFlagIn(stored.result) }),
     [stored]

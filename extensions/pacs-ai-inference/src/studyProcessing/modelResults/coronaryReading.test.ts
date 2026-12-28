@@ -52,6 +52,23 @@ describe('DeepCORO-JEPA', () => {
     expect(withFlag).toBeGreaterThan(5);
   });
 
+  test('the filter of stored texts leaves the words of the reading, or the stored line', () => {
+    let cleaned = 0;
+    for (const { name } of jepaCases) {
+      for (const { en, fr } of storedJepa(name).predictions.final_reading?.lines ?? []) {
+        for (const line of [en, fr]) {
+          // A bracket with a tag in it too is left as stored.
+          const isMixed = /; (?:flagged|signal)/.test(line);
+          if (!isMixed) {
+            expect(withoutModelFlag(line)).toBe(withoutFlag(line));
+            cleaned += Number(withoutFlag(line) !== line);
+          }
+        }
+      }
+    }
+    expect(cleaned).toBeGreaterThan(10);
+  });
+
   test('a stored line that is not that of its segments is still not read', () => {
     const stored = storedJepa('severe and flagged');
     const line = stored.predictions.final_reading.lines.find(

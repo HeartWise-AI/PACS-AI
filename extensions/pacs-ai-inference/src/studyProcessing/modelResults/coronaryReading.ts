@@ -669,8 +669,6 @@ function physiologyStatement({ indices, region }: Physiology): CoronaryWords | n
 
 const STORED_FLAG =
   /(?: \(|( ?; ))(?:flagged by the model, to verify|signalée?s? par le modèle, à vérifier)\)/g;
-const STORED_FLAG_ALONE =
-  / (?:flagged by the model, to verify|signalée?(s?) par le modèle, à vérifier)/g;
 
 /**
  * Whether the stored line of fr7 or fr8 is this one, written from the fields, but for the flag. The
@@ -678,11 +676,7 @@ const STORED_FLAG_ALONE =
  */
 const reads = (stored: unknown, text: string) =>
   typeof stored === 'string' &&
-  stored
-    .replace(STORED_FLAG, (_flag, tags?: string) => (tags ? ')' : ''))
-    .replace(STORED_FLAG_ALONE, (flag, s) =>
-      s === undefined ? ': stenosis flagged' : ` : sténose${s} signalée${s}`
-    ) === text.replace(/: stenoses flagged/g, ': stenosis flagged');
+  stored.replace(STORED_FLAG, (_flag, tags?: string) => (tags ? ')' : '')) === text;
 
 /** Whether the stored lines are exactly those of the segments, one for each vessel. */
 function hasLines(stored: unknown, lines: CoronaryLine[]): boolean {

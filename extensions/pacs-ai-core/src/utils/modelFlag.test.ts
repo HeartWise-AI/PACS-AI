@@ -86,23 +86,9 @@ describe('text stored with the flag of the model', () => {
       'Left main stenosis (27 %, mild), Proximal LAD',
     ],
     [`Mild to moderate stenosis, 35%, ${CHECK}`, 'Mild to moderate stenosis, 35%'],
-    // B: a segment alone.
-    [`ramus (${EN})`, 'ramus: stenosis flagged'],
-    [`Left main: left main (${EN}).`, 'Left main: left main: stenosis flagged.'],
-    [`tronc commun (${MASC})`, 'tronc commun : sténose signalée'],
-    [`1. Left main (${EN})`, '1. Left main: stenosis flagged'],
-    [`2) Tronc commun (${MASC})`, '2) Tronc commun : sténose signalée'],
-    [`D1, D2 (${PLURAL})`, 'D1, D2 : sténoses signalées'],
-    [`OM1, ramus (${MASC_PLURAL}) ; D1`, 'OM1, ramus : sténoses signalées ; D1'],
-    [
-      `Mid LAD severe ~80%. Left main (${EN}).`,
-      'Mid LAD severe ~80%. Left main: stenosis flagged.',
-    ],
-    [`IVA moyenne sévère ~80 %. OM1 (${FR}).`, 'IVA moyenne sévère ~80 %. OM1 : sténose signalée.'],
-    [`OM1 severe ~80%, ramus (${EN})`, 'OM1 severe ~80%, ramus: stenosis flagged'],
-    [`Cx moyenne sévère ~80 %, OM1 (${FR})`, 'Cx moyenne sévère ~80 %, OM1 : sténose signalée'],
-    [`Ramus (bisector) (${EN}); LAD normal`, 'Ramus (bisector): stenosis flagged; LAD normal'],
-    [`D1 mild ~20% (${EN})\nramus (${EN})`, 'D1 mild ~20%\nramus: stenosis flagged'],
+    // Only beside a percentage.
+    [`D1 mild ~20% (${EN})\r\nramus (${EN})`, `D1 mild ~20%\r\nramus (${EN})`],
+    [`Mild stenosis, 35%, ${CHECK}\r\nx`, 'Mild stenosis, 35%\r\nx'],
   ])('is cleaned in the shapes of the writers: %s', (stored, shown) => {
     expect(withoutModelFlag(stored)).toBe(shown);
     expect(withoutModelFlag(shown)).toBe(shown);
@@ -154,7 +140,30 @@ describe('text stored with the flag of the model', () => {
     `Ramus probability 65% (${EN})`,
     `D1 0 % (normal, ${CHECK})`,
     `D1 < 42 % (mild, ${CHECK})`,
-    // Not a segment alone.
+    `Left main stenosis 27 % (mild, ${CHECK}; low quality)`,
+    `Left main stenosis 27 % (mild, ${CHECK}`,
+    `Left main stenosis (27 %, mild, ${CHECK}; low quality)`,
+    // A segment without a percentage: its finding may not be a stenosis.
+    `ramus (${EN})`,
+    `Left main: left main (${EN}).`,
+    `tronc commun (${MASC})`,
+    `1. Left main (${EN})`,
+    `2) Tronc commun (${MASC})`,
+    `D1, D2 (${PLURAL})`,
+    `OM1, ramus (${MASC_PLURAL}) ; D1`,
+    `Mid LAD severe ~80%. Left main (${EN}).`,
+    `IVA moyenne sévère ~80 %. OM1 (${FR}).`,
+    `OM1 severe ~80%, ramus (${EN})`,
+    `Cx moyenne sévère ~80 %, OM1 (${FR})`,
+    `Ramus (bisector) (${EN}); LAD normal`,
+    `Proximal LAD (aneurysm); mid LAD (${EN})`,
+    `1. LAD (aneurysm)\n2. Left main (${EN})`,
+    `LAD (thrombus)\nmid LAD (${EN})`,
+    `D1 (possible stent); D2 (${EN})`,
+    `LAD (FFR 0.76 abnormal). Mid LAD (${EN}).`,
+    `D1 (moderate calcification; ${EN}); D2 (${EN})`,
+    `IVA proximale (anévrisme) ; IVA moyenne (${FR})`,
+    `D1 (calcification modérée ; ${FR}) ; D2 (${FR})`,
     `D1, (${EN}) D2 severe ~80%`,
     `Left main: (${EN}) mid LAD severe ~80%`,
     `Tronc commun : (${MASC}) IVA moyenne sévère ~80 %`,
@@ -227,14 +236,13 @@ describe('text stored with the flag of the model', () => {
     expect(withoutModelFlag(text)).toBe(text);
   });
 
-  // The only differences: the bracket goes after a percentage, or a segment alone is rewritten.
+  // The only difference: the bracket goes after a percentage.
   it.each([
-    [EN, 'flagged', ['Left main', 'mid LAD', 'OM1', 'LAD', 'Aneurysm', 'not', 'Ramus (bisector)']],
-    [FR, 'signalée', ['Tronc commun', 'IVA moyenne', 'OM1', 'Cx', 'Anévrisme', 'pas de', 'ramus']],
-  ])('changes nothing else in any order of findings: %s', (flag, _word, names) => {
+    [EN, ['Left main', 'mid LAD', 'OM1', 'LAD', 'Aneurysm', 'not', 'Ramus (bisector)']],
+    [FR, ['Tronc commun', 'IVA moyenne', 'OM1', 'Cx', 'Anévrisme', 'pas de', 'ramus']],
+  ])('changes nothing else in any order of findings: %s', (flag, names) => {
     const isFrench = flag === FR;
     const bracket = ` (${flag})`;
-    const alone = isFrench ? ' : sténose signalée' : ': stenosis flagged';
     const values = isFrench
       ? ['', ' sévère ~80 %', ' légère', ' <45 %', ' 42,5 %', ' 40 %', ' (calcifiée)', ' ~20 % x']
       : ['', ' severe ~80%', ' mild', ' <45%', ' 42.5%', ' 40%', ' (calcified)', ' ~20% x'];
@@ -251,9 +259,6 @@ describe('text stored with the flag of the model', () => {
         const options = [bracket];
         if (/(?:^|[ ~])[1-9]\d? ?%$/.test(before) && !/[<>≤≥,.]\s?\d+ ?%$/.test(before)) {
           options.push('');
-        }
-        if (SEGMENT_NAMES.some(name => before.endsWith(name))) {
-          options.push(alone);
         }
         ends = ends.flatMap(end =>
           options
