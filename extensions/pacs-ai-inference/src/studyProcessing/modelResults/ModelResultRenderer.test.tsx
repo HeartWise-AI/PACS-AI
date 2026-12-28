@@ -49,6 +49,27 @@ describe('ModelResultRenderer', () => {
     jest.restoreAllMocks();
   });
 
+  test('shows no text of a stored result with the flag of the model, also in its raw data', () => {
+    const { container } = render(
+      <ModelResultRenderer
+        result={{
+          ...modelExecutionResultFixtures.available,
+          modelName: 'DeepCORO-JEPA',
+          modelVersion: '2.2.12',
+          result: {
+            diagnosis: 'dist LAD mild ~20% (flagged by the model, to verify)',
+            predictions: {
+              lines: [{ fr: 'Cx légère ~20 % (calcifiée ; signalée par le modèle, à vérifier)' }],
+            },
+          },
+        }}
+      />
+    );
+    expect(container.textContent).toContain('dist LAD mild ~20%');
+    expect(container.textContent).toContain('Cx légère ~20 % (calcifiée)');
+    expect(renderedContent(container)).not.toMatch(/by the model|par le modèle/);
+  });
+
   test('renders a valid CardioSyntax payload with the custom component', () => {
     const { container } = render(
       <ModelResultRenderer

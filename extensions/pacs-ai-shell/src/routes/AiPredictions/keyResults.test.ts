@@ -52,8 +52,8 @@ describe('key results', () => {
     ],
     [
       'severe and flagged',
-      'LAD: mid LAD severe ~80%, then dist LAD mild ~25% (flagged by the model, to verify); D2 moderate ~65% (flagged by the model, to verify) · LCx: OM1 moderate ~65%',
-      'IVA : IVA moyenne sévère ~80 %, puis IVA distale légère ~25 % (signalée par le modèle, à vérifier) ; D2 modérée ~65 % (signalée par le modèle, à vérifier) · Cx : OM1 modérée ~65 %',
+      'LAD: mid LAD severe ~80%, then dist LAD mild ~25%; D2 moderate ~65% · LCx: OM1 moderate ~65%',
+      'IVA : IVA moyenne sévère ~80 %, puis IVA distale légère ~25 % ; D2 modérée ~65 % · Cx : OM1 modérée ~65 %',
     ],
     [
       'left main 47%, not flagged',
@@ -327,8 +327,8 @@ describe('key results', () => {
         'Branch Vessel': [1, 's'],
       })
     ).toEqual([
-      'Left main: left main flagged by the model, to verify · RCA: mid RCA severe ~70% · LAD: prox LAD mild ~10% (flagged by the model, to verify) · LCx: ramus flagged by the model, to verify',
-      'Tronc commun : tronc commun signalé par le modèle, à vérifier · CD : CD moyenne sévère ~70 % · IVA : IVA proximale légère ~10 % (signalée par le modèle, à vérifier) · Cx : ramus signalé par le modèle, à vérifier',
+      'Left main: left main flagged · RCA: mid RCA severe ~70% · LAD: prox LAD mild ~10% · LCx: ramus flagged',
+      'Tronc commun : tronc commun signalé · CD : CD moyenne sévère ~70 % · IVA : IVA proximale légère ~10 % · Cx : ramus signalé',
     ]);
     expect(keyResultModel('DeepCORO-CLIP')).toBe('clip-generic');
   });
@@ -476,9 +476,6 @@ describe('key results', () => {
     expect(panEcho('58.4 %')[1]).toBe('FEVG 58,4 %');
   });
 
-  const flagged = '(flagged by the model, to verify)';
-  const signale = '(signalé par le modèle, à vérifier)';
-
   test.each([
     [samples['0'], 'SYNTAX under 23 · estimated score 0', 'SYNTAX inférieur à 23 · score estimé 0'],
     [nearZero, 'SYNTAX under 23 · estimated score 0.4', 'SYNTAX inférieur à 23 · score estimé 0,4'],
@@ -494,23 +491,23 @@ describe('key results', () => {
     ],
     [
       samples['16.18'],
-      `SYNTAX 23 or more ${flagged} · estimated score 23.0`,
-      `SYNTAX de 23 ou plus ${signale} · score estimé 23,0`,
+      `SYNTAX 23 or more · estimated score 23.0`,
+      `SYNTAX de 23 ou plus · score estimé 23,0`,
     ],
     [
       samples['20.0'],
-      `SYNTAX 23 or more ${flagged} · estimated score 26.7`,
-      `SYNTAX de 23 ou plus ${signale} · score estimé 26,7`,
+      `SYNTAX 23 or more · estimated score 26.7`,
+      `SYNTAX de 23 ou plus · score estimé 26,7`,
     ],
     [
       samples['26.38'],
-      `SYNTAX 33 or more ${flagged} · estimated score 33.0`,
-      `SYNTAX de 33 ou plus ${signale} · score estimé 33,0`,
+      `SYNTAX 33 or more · estimated score 33.0`,
+      `SYNTAX de 33 ou plus · score estimé 33,0`,
     ],
     [
       samples['31.0'],
-      `SYNTAX 33 or more ${flagged} · estimated score 37.6`,
-      `SYNTAX de 33 ou plus ${signale} · score estimé 37,6`,
+      `SYNTAX 33 or more · estimated score 37.6`,
+      `SYNTAX de 33 ou plus · score estimé 37,6`,
     ],
   ])('DeepCORO-SYNTAX 6.2.0 gives its class, then the score %#', (result, english, french) => {
     expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t, '6.2.0')).toBe(english);
@@ -568,10 +565,10 @@ describe('key results', () => {
   test('an earlier DeepCORO-SYNTAX result flagged under 23 is 23 or more, with its estimate', () => {
     const result = storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1);
     expect(summarizeKeyResult('DeepCORO-SYNTAX', result, t, '6.0.6')).toBe(
-      "SYNTAX ≥ 23 (flagged by the model, to verify; model's estimate 22.9)"
+      "SYNTAX ≥ 23 (model's estimate 22.9)"
     );
     expect(summarizeKeyResult('DeepCORO-SYNTAX', result, tFrench, '6.0.6')).toBe(
-      'SYNTAX ≥ 23 (signalé par le modèle, à vérifier ; estimation du modèle 22,9)'
+      'SYNTAX ≥ 23 (estimation du modèle 22,9)'
     );
   });
 

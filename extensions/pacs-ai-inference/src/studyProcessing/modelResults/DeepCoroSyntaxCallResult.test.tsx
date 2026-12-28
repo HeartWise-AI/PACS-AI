@@ -2,6 +2,7 @@ import React from 'react';
 import { render } from '@testing-library/react';
 import mockEnglish from '@pacs-ai/extension-core/src/locales/en-US/StudyList.json';
 import mockFrench from '@pacs-ai/extension-core/src/locales/fr/StudyList.json';
+import { withoutModelFlag } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import { DeepCoroSyntaxCallResult } from './DeepCoroSyntaxCallResult';
 import { readDeepCoroSyntaxCall } from './deepCoroSyntaxContract';
 import {
@@ -41,17 +42,18 @@ function shown(result: unknown, language: string, version = '6.2.0') {
   };
 }
 
-// The sentence of the model, so the card and the model's own page say the same.
+// The sentence of the model without its flag, so the card and the model's page as shown say the same.
 const sentence = (text: string) => /<strong>(.*)<\/strong>/.exec(text)?.[1];
 
 describe('DeepCoroSyntaxCallResult', () => {
   test.each(Object.entries(storedDeepCoroSyntaxV620))(
-    'gives the class first, then the score, as the model writes them (sum %s)',
+    'gives the class first, then the score, as the page of the model (sum %s)',
     (sum, stored) => {
-      for (const [language, text] of [
+      for (const [language, written] of [
         ['fr', stored.modelRecommendations.fr],
         ['en-US', stored.modelRecommendations.en],
       ]) {
+        const text = withoutModelFlag(written);
         const { call, details, unmount } = shown(stored, language);
         const lines = Array.from(call.querySelectorAll('p')).map(item => item.textContent);
         const advice = lines.pop();
@@ -132,16 +134,8 @@ describe('DeepCoroSyntaxCallResult', () => {
   });
 
   test.each([
-    [
-      'fr',
-      'Score SYNTAX de 23 ou plus (signalé par le modèle, à vérifier)',
-      'Score estimé : au moins 23 (estimation du modèle 22,9)',
-    ],
-    [
-      'en-US',
-      'SYNTAX score 23 or more (flagged by the model, to verify)',
-      "Estimated score: at least 23 (model's estimate 22.9)",
-    ],
+    ['fr', 'Score SYNTAX de 23 ou plus', 'Score estimé : au moins 23 (estimation du modèle 22,9)'],
+    ['en-US', 'SYNTAX score 23 or more', "Estimated score: at least 23 (model's estimate 22.9)"],
   ])('an earlier result flagged under 23 leads with the class (%s)', (language, lead, estimate) => {
     const stored = storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1);
     const { call, raw } = shown(stored, language, '6.0.6');

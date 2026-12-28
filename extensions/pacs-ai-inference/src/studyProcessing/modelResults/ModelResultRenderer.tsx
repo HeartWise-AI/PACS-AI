@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { ModelExecutionResult } from '@pacs-ai/extension-core/src/studyProcessing/types';
+import { withoutModelFlagIn } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import { ReadableOrGenericModelResult } from '../ReadableModelResult';
 import { CardioSyntaxResult } from './CardioSyntaxResult';
 import { CathEfClipResult } from './CathEfClipResult';
@@ -65,10 +66,15 @@ export interface ModelResultRendererProps {
 }
 
 export function ModelResultRenderer({
-  result,
+  result: stored,
   measured = null,
   patientSex = null,
 }: ModelResultRendererProps) {
+  // The raw data too: nothing that is shown says the flag of an earlier version.
+  const result = useMemo(
+    () => ({ ...stored, result: withoutModelFlagIn(stored.result) }),
+    [stored]
+  );
   const resolved = resolveModelResultRenderer(result);
   // Flat data is shown as readable tables; the generic tree stays available.
   const genericFallback = (

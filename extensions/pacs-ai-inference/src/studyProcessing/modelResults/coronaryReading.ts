@@ -5,7 +5,11 @@
 // both containers, and of `segments_of` in the report_html.py of DeepCoro CLIP generic, which stores
 // only the name of its rules. DeepCORO-JEPA also stores its lines: as in its own report_input.py, a
 // result whose lines are not exactly those of its segments is not read. The tests compare both with
-// what the containers write: change this file with them.
+// what the containers write: change this file with them. The one difference: the containers up to
+// 2026-12 also note on a lesion that the model flagged it, which the viewer does not say. The stored
+// lines are compared without that note, so results with and without it are read.
+
+import { withoutModelFlag } from '@pacs-ai/extension-core/src/utils/modelFlag';
 
 export interface CoronaryWords {
   en: string;
@@ -213,12 +217,8 @@ const WORDS = {
   critical: ['critical', 'critique', 'critiques', 'critique'],
   occluded: ['occluded', 'occluse', 'occluses', 'occlus'],
 } satisfies Record<string, Word>;
-const FLAGGED: Word = [
-  'flagged by the model, to verify',
-  'signalée par le modèle, à vérifier',
-  'signalées par le modèle, à vérifier',
-  'signalé par le modèle, à vérifier',
-];
+// All that is said of a flagged lesion without a usable %.
+const FLAGGED: Word = ['flagged', 'signalée', 'signalées', 'signalé'];
 const TAGS: [Call, Word][] = [
   ['calcif', ['calcified', 'calcifiée', 'calcifiées', 'calcifié']],
   ['thrombus', ['thrombus', 'thrombus', 'thrombus', 'thrombus']],
@@ -273,7 +273,7 @@ function roundedPercent(name: string, percent: number, rules: string): number {
 }
 
 /**
- * "mid LAD moderate ~60% (flagged by the model, to verify)", or several branches that read the same.
+ * "mid LAD moderate ~60% (calcified)", or several branches that read the same.
  * `tagged`: with its calcification and thrombus calls.
  */
 function writeItem(
@@ -289,7 +289,6 @@ function writeItem(
     names.map(name => NAMES[name].fr).join(', '),
   ];
   const { percent, state, occluded, occlusionTag, calls } = segment;
-  const isPossible = GRADED_RULES.has(rules) && state === 'possible';
   let said: string[];
   if (percent === null) {
     said = both(FLAGGED);
@@ -305,11 +304,7 @@ function writeItem(
     ...(tagged ? TAGS.filter(([call]) => calls.includes(call)).map(([, word]) => both(word)) : []),
   ];
   const [en, fr] = [0, 1].map(language => {
-    const notes = [
-      ...(tags.length ? [tags.map(tag => tag[language]).join(', ')] : []),
-      ...(isPossible && percent !== null ? [both(FLAGGED)[language]] : []),
-    ];
-    const bracket = notes.length ? ` (${notes.join(language ? ' ; ' : '; ')})` : '';
+    const bracket = tags.length ? ` (${tags.map(tag => tag[language]).join(', ')})` : '';
     return `${subject[language]} ${said[language]}${bracket}`;
   });
   return { en, fr };
@@ -341,10 +336,12 @@ function writeLine(
   const mains = present(main, segments)
     .filter(isNamed)
     .map(([name, segment]) => writeItem([name], segment, rules, tagged));
-  // Branches that read the same are named together.
+  // Branches that read the same are named together; a flagged one only with other flagged ones, as the
+  // containers do.
   const groups: { names: string[]; segment: Segment; same: string }[] = [];
   for (const [name, segment] of present(branches, segments).filter(isNamed)) {
-    const same = writeItem([], segment, rules, tagged).en;
+    const isPossible = GRADED_RULES.has(rules) && segment.state === 'possible';
+    const same = `${isPossible} ${writeItem([], segment, rules, tagged).en}`;
     const group = groups.find(item => item.same === same);
     if (group) {
       group.names.push(name);
@@ -650,6 +647,10 @@ function physiologyStatement({ indices, region }: Physiology): CoronaryWords | n
   };
 }
 
+/** Whether the stored text is this one, once the flag of the model is left out of it. */
+const reads = (stored: unknown, text: string) =>
+  typeof stored === 'string' && withoutModelFlag(stored) === text;
+
 /** Whether the stored lines are exactly those of the segments, one for each vessel. */
 function hasLines(stored: unknown, lines: CoronaryLine[]): boolean {
   const vessels = Array.isArray(stored)
@@ -664,8 +665,8 @@ function hasLines(stored: unknown, lines: CoronaryLine[]): boolean {
           line.vessel === vessel &&
           line.label_en === label.en &&
           line.label_fr === label.fr &&
-          line.en === text.en &&
-          line.fr === text.fr &&
+          reads(line.en, text.en) &&
+          reads(line.fr, text.fr) &&
           line.band === band
       )
     )

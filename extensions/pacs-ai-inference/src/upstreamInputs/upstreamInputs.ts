@@ -6,6 +6,7 @@ import type {
   UpstreamInputsDeclaration,
   UpstreamInputsSource,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
+import { withoutModelFlag } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import type { ViewerModelResult } from '../viewerResults/types';
 import { resultDicomModalities } from '../viewerResults/viewerResultsModel';
 import { createViewerResultsRepository } from '../viewerResults/viewerResultsRepository';
@@ -91,7 +92,7 @@ export function mapDerivedUpstreamInputs(body: unknown): DerivedUpstreamInputs {
       for (const language of ['en', 'fr'] as const) {
         const text = texts[language];
         if (typeof text === 'string' && text.trim()) {
-          display[language] = text;
+          display[language] = withoutModelFlag(text);
         }
       }
       if (Object.keys(display).length) {

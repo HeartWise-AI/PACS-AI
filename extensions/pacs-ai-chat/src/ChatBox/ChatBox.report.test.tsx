@@ -499,6 +499,20 @@ describe('the report card', () => {
     expect(line('LCx').textContent).toContain('mid severe');
   });
 
+  it('shows the text of a server that still sends the flag of the model without it', async () => {
+    const report = clone(coro.filled);
+    report.sections[2].sentences[0].text = {
+      fr: 'Atteinte de 2 vaisseaux. Lésion signalée par le modèle, à vérifier, non comptée : Cx légère ~20 % (signalée par le modèle, à vérifier).',
+      en: 'Two-vessel disease. Lesion flagged by the model, to verify, not counted: LCx mild ~20% (flagged by the model, to verify).',
+    };
+    templates.Render.mockResolvedValue(report);
+    await start();
+    expect(plain(card().textContent)).toContain('Lésion non comptée : Cx légère ~20 %.');
+    fireEvent.click(button('English'));
+    expect(plain(card().textContent)).toContain('Lesion not counted: LCx mild ~20%.');
+    expect(card().textContent).not.toMatch(/by the model|par le modèle, à/);
+  });
+
   describe('with a conclusion of several lines', () => {
     const NOTE = {
       fr: 'Fonction VG normale.\nNote : fraction inventée, à vérifier',

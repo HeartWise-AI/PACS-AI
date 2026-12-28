@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { withoutModelFlag } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import { studyOpenPath } from '@pacs-ai/extension-core/src/utils/viewerUrl';
 import { useTranslation } from 'react-i18next';
 import refreshIcon from '../../../assets/pacs/icons/refresh.png';
@@ -296,7 +297,7 @@ export function ChatFeedbackRow({
               </Field>
               <Field label={t('Answer')}>
                 <div className="ohif-scrollbar max-h-[420px] overflow-y-auto whitespace-pre-wrap rounded-md bg-black/20 p-3">
-                  {item.answer}
+                  {withoutModelFlag(item.answer ?? '')}
                 </div>
               </Field>
               {item.turn_error && (

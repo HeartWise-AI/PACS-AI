@@ -14,6 +14,28 @@ interface ClipCase {
   posteriorLv: [string, string] | null;
 }
 
+/** A line as the viewer says it: without the note that the containers of the cases add to a flagged lesion. */
+export const withoutFlag = (line: string): string =>
+  [
+    'flagged by the model, to verify',
+    'signalée par le modèle, à vérifier',
+    'signalées par le modèle, à vérifier',
+    'signalé par le modèle, à vérifier',
+  ].reduce(
+    (text, flag) =>
+      text
+        .split(` (${flag})`)
+        .join('')
+        .split(` ; ${flag})`)
+        .join(')')
+        .split(`; ${flag})`)
+        .join(')')
+        // A segment without a %.
+        .split(` ${flag}`)
+        .join(` ${flag.split(' ')[0]}`),
+    line
+  );
+
 export const jepaCases = cases.jepa as unknown as JepaCase[];
 export const clipCases = cases.clip as unknown as ClipCase[];
 

@@ -1,3 +1,4 @@
+import { withoutModelFlag } from '../utils/modelFlag';
 import type {
   ElementWords,
   FilledReport,
@@ -9,9 +10,9 @@ import type {
 export const otherLanguage = (language: ReportLanguage): ReportLanguage =>
   language === 'fr' ? 'en' : 'fr';
 
-/** The text in a language, or in the other one when it was not written. */
+/** The text in a language, or in the other one when it was not written; never with the model's flag. */
 export const inLanguage = (text: ReportText | null | undefined, language: ReportLanguage): string =>
-  text?.[language] || text?.[otherLanguage(language)] || '';
+  withoutModelFlag(text?.[language] || text?.[otherLanguage(language)] || '');
 
 export const labelSeparator = (language: ReportLanguage): string =>
   language === 'fr' ? ' : ' : ': ';
@@ -173,7 +174,7 @@ export function labelled(
     label,
     text:
       label && shortText?.fr && shortText.en
-        ? shortText[language]
+        ? inLanguage(shortText, language)
         : withoutLabel(label, inLanguage(split.text, language)),
   };
 }

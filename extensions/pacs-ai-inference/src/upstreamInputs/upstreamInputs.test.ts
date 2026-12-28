@@ -98,7 +98,11 @@ describe('upstream model inputs', () => {
           source: 'jepa',
           display: { en: 'Yes (probability 0.63)', fr: 'Oui (probabilité 0.63)', de: 'x' },
         },
-        ai_mi: { value: 0, source: 'jepa', display: { en: 'No', fr: '' } },
+        ai_mi: {
+          value: 0,
+          source: 'jepa',
+          display: { en: 'No (flagged by the model, to verify)', fr: '' },
+        },
         broken: 'x',
         nested: { value: { a: 1 }, display: 'text' },
       },

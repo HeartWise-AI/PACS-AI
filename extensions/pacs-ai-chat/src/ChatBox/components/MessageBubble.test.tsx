@@ -38,6 +38,19 @@ describe('MessageBubble Markdown rendering', () => {
     expect(container.textContent).not.toContain('$1');
   });
 
+  it('shows an answer, also an earlier one, without the flag of the model', () => {
+    const line = 'LCx 42 % (mild to moderate, flagged by the model, to check)';
+    const { container } = renderAssistantMessage(
+      `- ${line}\n- IVA légère ~20 % (signalée par le modèle, à vérifier) ; D1`
+    );
+    expect(Array.from(container.querySelectorAll('li'), item => item.textContent)).toEqual([
+      'LCx 42 % (mild to moderate)',
+      'IVA légère ~20 % ; D1',
+    ]);
+    const user: Message = { id: 'u', sender: 'user', text: line, timestamp: new Date() };
+    expect(render(<MessageBubble message={user} />).container.textContent).toContain(line);
+  });
+
   it('preserves existing Markdown formatting', () => {
     const { container } = renderAssistantMessage(
       '# Result\n\n**Important**\n\n- First\n- Second\n\n[Details](https://example.com)'

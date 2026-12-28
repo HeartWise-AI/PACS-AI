@@ -93,11 +93,12 @@ describe('JSON predict results that are outside the diagnosis table', () => {
 
   test('keeps the viewer up and shows an unexpected diagnosis string', () => {
     renderResult({
-      diagnosis: 'severe stenosis',
+      diagnosis: 'severe stenosis (flagged by the model, to verify)',
       predictions: {},
       modelRecommendations: recommendations,
     });
     expectViewerKeptResult('severe stenosis');
+    expect(screen.getByRole('dialog').textContent).not.toContain('flagged');
     expect(screen.getByRole('dialog').textContent).toContain('Refer');
   });
 
