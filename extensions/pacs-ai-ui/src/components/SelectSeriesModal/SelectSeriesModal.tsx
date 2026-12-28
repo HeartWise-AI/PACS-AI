@@ -448,7 +448,12 @@ function SeriesPicker(props: SelectSeriesModalProps) {
         : count > limit
           ? t('SeriesModalMaximumReached', { max: limit })
           : phasePending
-            ? t(runPhases.status === 'error' ? 'SeriesModalPhaseError' : 'SeriesModalPhaseLoading')
+            ? runPhases.status === 'error'
+              ? // The run on ticked series waits; the automatic selection does not need the phases.
+                t(canBeAutomatic ? 'SeriesModalPhaseErrorAutomatic' : 'SeriesModalPhaseError', {
+                  clear: t('SeriesModalClear'),
+                })
+              : t('SeriesModalPhaseLoading')
             : asksPhase && !runPhase
               ? t('SeriesModalPhaseNeeded')
               : canBlock && count >= limit

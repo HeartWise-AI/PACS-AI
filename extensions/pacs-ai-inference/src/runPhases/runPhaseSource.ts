@@ -41,6 +41,17 @@ export function mapRunPhaseAdvice(body: unknown): RunPhaseAdvice {
   };
 }
 
+// The phases of a model do not depend on the exam: the list last read is what the user is asked
+// when the request for an exam fails. Only the hint is lost.
+const lastPhases = new Map<string, RunPhaseChoice[]>();
+// A hint is not worth a long wait in front of a disabled button.
+export const RUN_PHASE_ADVICE_TIMEOUT_MS = 8000;
+
+/** For the tests: forget the phases read. */
+export function forgetRunPhases(): void {
+  lastPhases.clear();
+}
+
 /**
  * What the series pop-up needs to ask the procedure phase of a run on ticked series; null with
  * the procedure phases switch off. Whether the model has phases is the server's to say: a model
@@ -49,7 +60,7 @@ export function mapRunPhaseAdvice(body: unknown): RunPhaseAdvice {
 export function createRunPhaseSource(
   model: GetInferenceAvailableModelsResponse | null | undefined,
   modality: string | null | undefined,
-  dependencies: { client?: RunPhaseHTTPClient } = {}
+  dependencies: { client?: RunPhaseHTTPClient; timeoutMs?: number } = {}
 ): RunPhaseSource | null {
   const modelRef = model?.containerId?.trim() || model?.modelId?.trim();
   if (!procedurePhasesEnabled() || !modelRef) {
@@ -59,11 +70,34 @@ export function createRunPhaseSource(
   return {
     async advise(studyInstanceUID, seriesInstanceUIDs) {
       const client = dependencies.client ?? (Api() as RunPhaseHTTPClient);
-      const response = await client.post<unknown>(
-        `/v1/inference/worklist/studies/${encodeURIComponent(studyInstanceUID)}/models/${encodeURIComponent(modelRef)}/phase-advice`,
-        { seriesInstanceUIDs, ...(runModality ? { modality: runModality } : {}) }
-      );
-      return mapRunPhaseAdvice(response.data);
+      const memory = `${modelRef}\n${runModality ?? ''}`;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const response = await Promise.race([
+          client.post<unknown>(
+            `/v1/inference/worklist/studies/${encodeURIComponent(studyInstanceUID)}/models/${encodeURIComponent(modelRef)}/phase-advice`,
+            { seriesInstanceUIDs, ...(runModality ? { modality: runModality } : {}) }
+          ),
+          new Promise<never>((_resolve, reject) => {
+            timer = setTimeout(
+              () => reject(new Error('phase advice timed out')),
+              dependencies.timeoutMs ?? RUN_PHASE_ADVICE_TIMEOUT_MS
+            );
+          }),
+        ]);
+        const advice = mapRunPhaseAdvice(response.data);
+        lastPhases.set(memory, advice.phases);
+        return advice;
+      } catch (error) {
+        const phases = lastPhases.get(memory);
+        if (!phases) {
+          throw error;
+        }
+        // The question is asked without its hint.
+        return { phases, suggestedPhase: null, reason: null };
+      } finally {
+        clearTimeout(timer);
+      }
     },
   };
 }

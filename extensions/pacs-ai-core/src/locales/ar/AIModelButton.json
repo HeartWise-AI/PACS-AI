@@ -199,6 +199,7 @@
   "SeriesModalPhaseNeeded": "اختر مرحلة الفحص للتشغيل.",
   "SeriesModalPhaseLoading": "جارٍ قراءة مراحل هذا النموذج…",
   "SeriesModalPhaseError": "تعذّرت قراءة مراحل هذا النموذج.",
+  "SeriesModalPhaseErrorAutomatic": "تعذّرت قراءة مراحل هذا النموذج: لا يمكن التشغيل على السلاسل المحددة. «{{clear}}» يعيد الاختيار التلقائي.",
   "SeriesModalPhaseRetry": "إعادة المحاولة",
   "SeriesModalPhaseAfterPci": "يبدو أن هذه السلاسل التُقطت بعد PCI.",
   "SeriesModalPhaseBeforeAndAfterPci": "يبدو أن بعض هذه السلاسل التُقط بعد PCI.",

@@ -295,6 +295,7 @@
   "SeriesModalPhaseNeeded": "Choose the procedure phase to run.",
   "SeriesModalPhaseLoading": "Reading the phases of this model…",
   "SeriesModalPhaseError": "The phases of this model could not be read.",
+  "SeriesModalPhaseErrorAutomatic": "The procedure phases of this model could not be read: a run on ticked series cannot start. “{{clear}}” returns to automatic selection.",
   "SeriesModalPhaseRetry": "Try again",
   "SeriesModalPhaseAfterPci": "These series look acquired after the PCI.",
   "SeriesModalPhaseBeforeAndAfterPci": "Some of these series look acquired after the PCI.",

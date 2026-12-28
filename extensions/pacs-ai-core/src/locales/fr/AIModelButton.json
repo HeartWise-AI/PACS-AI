@@ -295,6 +295,7 @@
   "SeriesModalPhaseNeeded": "Indiquez la phase de l'examen pour lancer.",
   "SeriesModalPhaseLoading": "Lecture des phases de ce modèle…",
   "SeriesModalPhaseError": "Les phases de ce modèle n'ont pas pu être lues.",
+  "SeriesModalPhaseErrorAutomatic": "Les phases de ce modèle n'ont pas pu être lues : le lancement sur des séries cochées est impossible. « {{clear}} » revient à la sélection automatique.",
   "SeriesModalPhaseRetry": "Réessayer",
   "SeriesModalPhaseAfterPci": "Ces séries semblent acquises après l'ICP.",
   "SeriesModalPhaseBeforeAndAfterPci": "Certaines de ces séries semblent acquises après l'ICP.",

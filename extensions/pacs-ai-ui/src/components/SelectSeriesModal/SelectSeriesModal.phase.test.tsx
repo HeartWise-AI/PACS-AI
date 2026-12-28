@@ -320,13 +320,83 @@ describe('SelectSeriesModal procedure phase of a run on ticked series', () => {
     await settle();
 
     expect(run().disabled).toBe(true);
-    expect(reason()).toBe('The phases of this model could not be read.');
+    expect(reason()).toBe(
+      'The procedure phases of this model could not be read: a run on ticked series cannot start. “Clear selection” returns to automatic selection.'
+    );
     fireEvent.click(renderer.getByTestId('select-series-phase-retry'));
     await settle();
 
     expect(advise).toHaveBeenCalledTimes(2);
     expect(renderer.queryByTestId('select-series-phase-retry')).toBeNull();
     expect(reason()).toBe('Choose the procedure phase to run.');
+  });
+
+  test('phases that cannot be read leave the automatic selection usable', async () => {
+    advise.mockRejectedValue(new Error('unavailable'));
+    mount();
+    fireEvent.click(row('s1'));
+    await settle();
+    expect(run().disabled).toBe(true);
+
+    fireEvent.click(renderer.getByRole('button', { name: 'Clear selection' }));
+
+    expect(run().disabled).toBe(false);
+    expect(reason()).toBe('');
+    fireEvent.click(run());
+    expect(predict).toHaveBeenCalledWith('model-container', [], 'study-1', {}, 'HTML');
+  });
+
+  test('without automatic selection, the reason does not offer it', async () => {
+    advise.mockRejectedValue(new Error('unavailable'));
+    mount({ automaticSelection: false });
+    fireEvent.click(row('s1'));
+    await settle();
+
+    expect(reason()).toBe('The phases of this model could not be read.');
+  });
+
+  test('a hint that fails never blocks: the question stays, Run follows the choice', async () => {
+    advise.mockResolvedValueOnce(
+      advice({ suggestedPhase: 'post_pci', reason: 'after_pci_on_treated_side' })
+    );
+    mount();
+    fireEvent.click(row('s1'));
+    await settle();
+    expect(note().textContent).toBe('These series look acquired after the PCI.');
+
+    advise.mockRejectedValue(new Error('timeout'));
+    fireEvent.click(row('s2'));
+    await settle();
+
+    expect(options().map(item => item.textContent)).toEqual(['Diagnostic', 'Post-PCI']);
+    expect(note().textContent).toBe('');
+    expect(renderer.queryByTestId('select-series-phase-retry')).toBeNull();
+    expect(run().disabled).toBe(true);
+    expect(reason()).toBe('Choose the procedure phase to run.');
+    fireEvent.click(option('Post-PCI'));
+    expect(run().disabled).toBe(false);
+    fireEvent.click(run());
+    expect(predict).toHaveBeenCalledWith(
+      'model-container',
+      ['s1', 's2'],
+      'study-1',
+      {},
+      'HTML',
+      'post_pci'
+    );
+  });
+
+  test('phases without a hint (the server could not advise): asked all the same', async () => {
+    advise.mockResolvedValue(advice());
+    mount();
+    fireEvent.click(row('s1'));
+    await settle();
+
+    expect(question()).not.toBeNull();
+    expect(note().textContent).toBe('');
+    expect(run().disabled).toBe(true);
+    fireEvent.click(option('Diagnostic'));
+    expect(run().disabled).toBe(false);
   });
 
   test('a late answer for other series is ignored', async () => {

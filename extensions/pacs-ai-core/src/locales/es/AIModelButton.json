@@ -199,6 +199,7 @@
   "SeriesModalPhaseNeeded": "Indique la fase del examen para ejecutar.",
   "SeriesModalPhaseLoading": "Leyendo las fases de este modelo…",
   "SeriesModalPhaseError": "No se pudieron leer las fases de este modelo.",
+  "SeriesModalPhaseErrorAutomatic": "No se pudieron leer las fases de este modelo: no se puede ejecutar con series marcadas. «{{clear}}» vuelve a la selección automática.",
   "SeriesModalPhaseRetry": "Reintentar",
   "SeriesModalPhaseAfterPci": "Estas series parecen adquiridas después de la ICP.",
   "SeriesModalPhaseBeforeAndAfterPci": "Algunas de estas series parecen adquiridas después de la ICP.",

@@ -199,6 +199,7 @@
   "SeriesModalPhaseNeeded": "Wählen Sie die Phase der Untersuchung, um zu starten.",
   "SeriesModalPhaseLoading": "Die Phasen dieses Modells werden gelesen…",
   "SeriesModalPhaseError": "Die Phasen dieses Modells konnten nicht gelesen werden.",
+  "SeriesModalPhaseErrorAutomatic": "Die Phasen dieses Modells konnten nicht gelesen werden: Ein Start mit angekreuzten Serien ist nicht möglich. „{{clear}}“ kehrt zur automatischen Auswahl zurück.",
   "SeriesModalPhaseRetry": "Erneut versuchen",
   "SeriesModalPhaseAfterPci": "Diese Serien scheinen nach der PCI aufgenommen zu sein.",
   "SeriesModalPhaseBeforeAndAfterPci": "Einige dieser Serien scheinen nach der PCI aufgenommen zu sein.",

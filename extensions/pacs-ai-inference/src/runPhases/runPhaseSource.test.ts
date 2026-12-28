@@ -1,4 +1,4 @@
-import { createRunPhaseSource, mapRunPhaseAdvice } from './runPhaseSource';
+import { createRunPhaseSource, forgetRunPhases, mapRunPhaseAdvice } from './runPhaseSource';
 
 const setSwitch = (enabled: boolean | undefined) => {
   (window as unknown as { config?: Record<string, unknown> }).config =
@@ -18,7 +18,47 @@ const answer = {
 };
 
 describe('procedure phase of a run on picked series', () => {
-  afterEach(() => setSwitch(undefined));
+  afterEach(() => {
+    setSwitch(undefined);
+    forgetRunPhases();
+    jest.useRealTimers();
+  });
+
+  test('a failure after the phases were read once: the same phases, without a hint', async () => {
+    setSwitch(true);
+    const client = { post: jest.fn().mockResolvedValueOnce({ data: answer }) };
+    const source = createRunPhaseSource(model, 'XA', { client })!;
+    await source.advise('1.2.3', ['1.2.3.10']);
+
+    client.post.mockRejectedValue(new Error('503'));
+    // Another exam, and another pop-up of the same model.
+    const advice = await createRunPhaseSource(model, 'XA', { client })!.advise('1.2.4', [
+      '1.2.4.10',
+    ]);
+
+    expect(advice.phases.map(item => item.phase)).toEqual(['diagnostic', 'post_pci']);
+    expect(advice.suggestedPhase).toBeNull();
+    expect(advice.reason).toBeNull();
+    // Another model learns nothing from it.
+    await expect(
+      createRunPhaseSource({ containerId: 'container-2' } as never, 'XA', { client })!.advise(
+        '1.2.4',
+        ['1.2.4.10']
+      )
+    ).rejects.toThrow('503');
+  });
+
+  test('an answer that does not come is a failure after the time allowed', async () => {
+    jest.useFakeTimers();
+    setSwitch(true);
+    const client = { post: jest.fn().mockReturnValue(new Promise(() => undefined)) };
+    const source = createRunPhaseSource(model, 'XA', { client, timeoutMs: 500 })!;
+
+    const waiting = source.advise('1.2.3', ['1.2.3.10']).catch(error => error);
+    jest.advanceTimersByTime(500);
+
+    expect(await waiting).toEqual(new Error('phase advice timed out'));
+  });
 
   test('nothing is asked with the switch off, or without a model', () => {
     setSwitch(undefined);

@@ -115,6 +115,7 @@
   "SeriesModalPhaseNeeded": "请选择检查阶段后再运行。",
   "SeriesModalPhaseLoading": "正在读取该模型的阶段…",
   "SeriesModalPhaseError": "无法读取该模型的阶段。",
+  "SeriesModalPhaseErrorAutomatic": "无法读取该模型的阶段：不能在勾选的序列上运行。“{{clear}}”可返回自动选择。",
   "SeriesModalPhaseRetry": "重试",
   "SeriesModalPhaseAfterPci": "这些序列似乎是在 PCI 之后采集的。",
   "SeriesModalPhaseBeforeAndAfterPci": "其中部分序列似乎是在 PCI 之后采集的。",
