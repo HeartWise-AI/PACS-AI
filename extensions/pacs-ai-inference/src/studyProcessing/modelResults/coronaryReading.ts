@@ -5,7 +5,9 @@
 // both containers, and of `segments_of` in the report_html.py of DeepCoro CLIP generic, which stores
 // only the name of its rules. DeepCORO-JEPA also stores its lines: as in its own report_input.py, a
 // result whose lines are not exactly those of its segments is not read. The tests compare both with
-// what the containers write: change this file with them.
+// what the containers write: change this file with them. The one difference: up to fr8 the containers
+// also note on a lesion that the model flagged it, which the viewer does not say. The stored
+// lines are compared without that note.
 
 export interface CoronaryWords {
   en: string;
@@ -188,40 +190,56 @@ function findingsOf(segments: Segments, more: unknown[]): string {
 // ---- The lines of final_reading.py ----
 
 // fr4 to fr6 were never deployed.
-const KNOWN_RULES = new Set(['fr1', 'fr2', 'fr3', 'fr7', 'fr8']);
+const KNOWN_RULES = new Set(['fr1', 'fr2', 'fr3', 'fr7', 'fr8', 'fr9']);
 // Rules with one scale of words, where the left main is severe from 45% and not 50%, and where the
 // predicted FFR/iFR is a statement of its own instead of the opening of the LAD line.
-const GRADED_RULES = new Set(['fr7', 'fr8']);
+const GRADED_RULES = new Set(['fr7', 'fr8', 'fr9']);
+// Rules whose lines name a flagged branch apart from another that reads the same.
+const FLAG_APART_RULES = new Set(['fr7', 'fr8']);
+// Rules where "OM1, ramus" is a masculine plural in French, and not a feminine one.
+const MIXED_GENDER_RULES = new Set(['fr9']);
 const severeFrom = (name: string, rules: string) =>
   name !== 'left_main' ? 70 : GRADED_RULES.has(rules) ? 45 : 50;
 
-// English, then French feminine singular, feminine plural and masculine.
-type Word = [string, string, string, string];
+// English, then French feminine singular, feminine plural, masculine singular and masculine plural.
+type Word = [string, string, string, string, string];
 const WORDS = {
-  mild: ['mild', 'légère', 'légères', 'léger'],
-  mild_moderate: ['mild to moderate', 'légère à modérée', 'légères à modérées', 'léger à modéré'],
-  moderate: ['moderate', 'modérée', 'modérées', 'modéré'],
-  intermediate: ['intermediate', 'intermédiaire', 'intermédiaires', 'intermédiaire'],
+  mild: ['mild', 'légère', 'légères', 'léger', 'légers'],
+  mild_moderate: [
+    'mild to moderate',
+    'légère à modérée',
+    'légères à modérées',
+    'léger à modéré',
+    'légers à modérés',
+  ],
+  moderate: ['moderate', 'modérée', 'modérées', 'modéré', 'modérés'],
+  intermediate: [
+    'intermediate',
+    'intermédiaire',
+    'intermédiaires',
+    'intermédiaire',
+    'intermédiaires',
+  ],
   moderate_severe: [
     'moderate to severe',
     'modérée à sévère',
     'modérées à sévères',
     'modéré à sévère',
+    'modérés à sévères',
   ],
-  significant: ['significant', 'significative', 'significatives', 'significatif'],
-  severe: ['severe', 'sévère', 'sévères', 'sévère'],
-  critical: ['critical', 'critique', 'critiques', 'critique'],
-  occluded: ['occluded', 'occluse', 'occluses', 'occlus'],
+  significant: ['significant', 'significative', 'significatives', 'significatif', 'significatifs'],
+  severe: ['severe', 'sévère', 'sévères', 'sévère', 'sévères'],
+  critical: ['critical', 'critique', 'critiques', 'critique', 'critiques'],
+  occluded: ['occluded', 'occluse', 'occluses', 'occlus', 'occlus'],
 } satisfies Record<string, Word>;
-const FLAGGED: Word = [
-  'flagged by the model, to verify',
-  'signalée par le modèle, à vérifier',
-  'signalées par le modèle, à vérifier',
-  'signalé par le modèle, à vérifier',
+// What is said of flagged segments without a usable %, one and several: "ramus: stenosis flagged".
+const FLAGGED = [
+  [': stenosis flagged', ' : sténose signalée'],
+  [': stenoses flagged', ' : sténoses signalées'],
 ];
 const TAGS: [Call, Word][] = [
-  ['calcif', ['calcified', 'calcifiée', 'calcifiées', 'calcifié']],
-  ['thrombus', ['thrombus', 'thrombus', 'thrombus', 'thrombus']],
+  ['calcif', ['calcified', 'calcifiée', 'calcifiées', 'calcifié', 'calcifiés']],
+  ['thrombus', ['thrombus', 'thrombus', 'thrombus', 'thrombus', 'thrombus']],
 ];
 const MASCULINE = new Set(['left_main', 'bx']);
 
@@ -273,7 +291,7 @@ function roundedPercent(name: string, percent: number, rules: string): number {
 }
 
 /**
- * "mid LAD moderate ~60% (flagged by the model, to verify)", or several branches that read the same.
+ * "mid LAD moderate ~60% (calcified)", or several branches that read the same.
  * `tagged`: with its calcification and thrombus calls.
  */
 function writeItem(
@@ -282,35 +300,33 @@ function writeItem(
   rules: string,
   tagged: boolean
 ): CoronaryWords {
-  const form = names.length > 1 ? 2 : MASCULINE.has(names[0]) ? 3 : 1;
+  const isPlural = names.length > 1;
+  const isMasculine =
+    names.some(name => MASCULINE.has(name)) && (!isPlural || MIXED_GENDER_RULES.has(rules));
+  const form = (isMasculine ? 3 : 1) + (isPlural ? 1 : 0);
   const both = (word: Word) => [word[0], word[form]];
   const subject = [
     names.map(name => NAMES[name].en).join(', '),
     names.map(name => NAMES[name].fr).join(', '),
   ];
   const { percent, state, occluded, occlusionTag, calls } = segment;
-  const isPossible = GRADED_RULES.has(rules) && state === 'possible';
   let said: string[];
   if (percent === null) {
-    said = both(FLAGGED);
+    said = FLAGGED[isPlural ? 1 : 0];
   } else if (occluded) {
-    said = both(WORDS.occluded);
+    said = both(WORDS.occluded).map(word => ` ${word}`);
   } else {
     const [en, fr] = both(WORDS[wordOf(names[0], percent, state, rules)]);
     const shown = roundedPercent(names[0], percent, rules);
-    said = [`${en} ~${shown}%`, `${fr} ~${shown} %`];
+    said = [` ${en} ~${shown}%`, ` ${fr} ~${shown} %`];
   }
   const tags = [
     ...(occluded && occlusionTag === 'CTO' ? [['CTO', 'CTO']] : []),
     ...(tagged ? TAGS.filter(([call]) => calls.includes(call)).map(([, word]) => both(word)) : []),
   ];
   const [en, fr] = [0, 1].map(language => {
-    const notes = [
-      ...(tags.length ? [tags.map(tag => tag[language]).join(', ')] : []),
-      ...(isPossible && percent !== null ? [both(FLAGGED)[language]] : []),
-    ];
-    const bracket = notes.length ? ` (${notes.join(language ? ' ; ' : '; ')})` : '';
-    return `${subject[language]} ${said[language]}${bracket}`;
+    const bracket = tags.length ? ` (${tags.map(tag => tag[language]).join(', ')})` : '';
+    return `${subject[language]}${said[language]}${bracket}`;
   });
   return { en, fr };
 }
@@ -341,10 +357,11 @@ function writeLine(
   const mains = present(main, segments)
     .filter(isNamed)
     .map(([name, segment]) => writeItem([name], segment, rules, tagged));
-  // Branches that read the same are named together.
+  // Branches that read the same are named together, as the containers do.
   const groups: { names: string[]; segment: Segment; same: string }[] = [];
   for (const [name, segment] of present(branches, segments).filter(isNamed)) {
-    const same = writeItem([], segment, rules, tagged).en;
+    const isApart = FLAG_APART_RULES.has(rules) && segment.state === 'possible';
+    const same = `${isApart} ${writeItem([], segment, rules, tagged).en}`;
     const group = groups.find(item => item.same === same);
     if (group) {
       group.names.push(name);
@@ -650,6 +667,17 @@ function physiologyStatement({ indices, region }: Physiology): CoronaryWords | n
   };
 }
 
+const STORED_FLAG =
+  /(?: \(|( ?; ))(?:flagged by the model, to verify|signalée?s? par le modèle, à vérifier)\)/g;
+
+/**
+ * Whether the stored line of fr7 or fr8 is this one, written from the fields, but for the flag. The
+ * stored line itself is not shown.
+ */
+const reads = (stored: unknown, text: string) =>
+  typeof stored === 'string' &&
+  stored.replace(STORED_FLAG, (_flag, tags?: string) => (tags ? ')' : '')) === text;
+
 /** Whether the stored lines are exactly those of the segments, one for each vessel. */
 function hasLines(stored: unknown, lines: CoronaryLine[]): boolean {
   const vessels = Array.isArray(stored)
@@ -664,8 +692,8 @@ function hasLines(stored: unknown, lines: CoronaryLine[]): boolean {
           line.vessel === vessel &&
           line.label_en === label.en &&
           line.label_fr === label.fr &&
-          line.en === text.en &&
-          line.fr === text.fr &&
+          reads(line.en, text.en) &&
+          reads(line.fr, text.fr) &&
           line.band === band
       )
     )
@@ -781,7 +809,8 @@ export function readJepa(result: unknown): CoronaryResult {
 
 // ---- DeepCoro CLIP generic ----
 
-const CLIP_RULES = 'fr8';
+// 1.2.2 and 1.2.3, then 1.2.4. Their segments are the same.
+const CLIP_RULES = new Set(['fr8', 'fr9']);
 // Segment -> its name in the stored result (class_mapping.json).
 const CLIP_SEGMENTS: Record<string, string> = {
   left_main: 'Left Main Branch',
@@ -813,7 +842,7 @@ const CLIP_CALLS: [string, string][] = [
 const CLIP_PERCENT_SEGMENTS = new Set(['prox_rca', 'mid_rca', 'prox_lad', 'mid_lad', 'prox_lcx']);
 const CLIP_MIN_SHOWN_PERCENT = 5;
 
-function clipSegment(name: string, data: unknown): Segment | null {
+function clipSegment(name: string, data: unknown, rules: string): Segment | null {
   if (!isRecord(data)) {
     return null;
   }
@@ -836,9 +865,9 @@ function clipSegment(name: string, data: unknown): Segment | null {
       ? Math.trunc(printed)
       : null;
   if (percent !== null && !isFlagged) {
-    percent = Math.min(percent, severeFrom(name, CLIP_RULES) - 1);
+    percent = Math.min(percent, severeFrom(name, rules) - 1);
   }
-  const severe = isFlagged && percent !== null && percent >= severeFrom(name, CLIP_RULES);
+  const severe = isFlagged && percent !== null && percent >= severeFrom(name, rules);
   return {
     percent,
     state: severe ? 'severe' : isFlagged ? 'possible' : 'not_flagged',
@@ -872,12 +901,13 @@ export function readClipGeneric(result: unknown): CoronaryResult {
   if (!('final_reading' in result)) {
     return SEE_REPORT;
   }
-  if (!isRecord(result.final_reading) || result.final_reading.rules !== CLIP_RULES) {
+  const rules = isRecord(result.final_reading) ? result.final_reading.rules : null;
+  if (typeof rules !== 'string' || !CLIP_RULES.has(rules)) {
     return NOT_ASSESSED;
   }
   const segments: Record<string, Segment> = {};
   for (const [name, stored] of Object.entries(CLIP_SEGMENTS)) {
-    const segment = clipSegment(name, predictions[stored]);
+    const segment = clipSegment(name, predictions[stored], rules);
     if (!segment) {
       return NOT_ASSESSED;
     }
@@ -887,7 +917,7 @@ export function readClipGeneric(result: unknown): CoronaryResult {
   return {
     kind: 'reading',
     reading: {
-      lines: VESSELS.map(vessel => writeLine(vessel, segments, CLIP_RULES, false)),
+      lines: VESSELS.map(vessel => writeLine(vessel, segments, rules, false)),
       physiology: null,
       calls: posteriorLvCalls(segments.lvp),
       findings: findingsOf(segments, [state, calls]),

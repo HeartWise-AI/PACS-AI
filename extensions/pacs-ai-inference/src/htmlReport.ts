@@ -1,3 +1,5 @@
+import { withoutModelFlag } from '@pacs-ai/extension-core/src/utils/modelFlag';
+
 // Shared by every frame that shows model output (the predict HTML output modal,
 // the stored-result viewer and the WEB_APP output modal) so all of them decode
 // and sandbox model-generated content the same way.
@@ -26,6 +28,11 @@ export function pdfBlob(bytes: Uint8Array): Blob {
   return new Blob([bytes], { type: 'application/pdf' });
 }
 
+/** The page of a model as it is shown, also one stored by an earlier version. */
+export function decodeReportHTML(bytes: Uint8Array): string {
+  return withoutModelFlag(new TextDecoder().decode(bytes));
+}
+
 export function decodeBase64HTML(htmlBase64: string): string {
-  return new TextDecoder().decode(decodeReportBytes(htmlBase64));
+  return decodeReportHTML(decodeReportBytes(htmlBase64));
 }

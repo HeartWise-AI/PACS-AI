@@ -148,15 +148,21 @@ describe('the library', () => {
 });
 
 describe('the SYNTAX sentence of a sample case', () => {
+  const withoutFlag = (text: string) =>
+    text.replace(/ \((?:flagged by the model, to verify|signalé par le modèle, à vérifier)\)/, '');
+
   it.each([
     [0, '31.0'],
     [1, '12.0'],
-  ] as const)('is the one DeepCORO-SYNTAX 6.2.0 stores (case %s)', (index, sum) => {
-    const { fr, en } = storedDeepCoroSyntaxV620[sum].modelRecommendations;
-    const { sentence } = SAMPLE_CASES[index].words.syntax_band!;
-    expect(fr).toContain(`<strong>${sentence.fr}</strong>`);
-    expect(en).toContain(`<strong>${sentence.en}</strong>`);
-  });
+  ] as const)(
+    'is the one DeepCORO-SYNTAX 6.2.0 stores, without its flag (case %s)',
+    (index, sum) => {
+      const { fr, en } = storedDeepCoroSyntaxV620[sum].modelRecommendations;
+      const { sentence } = SAMPLE_CASES[index].words.syntax_band!;
+      expect(withoutFlag(fr)).toContain(`<strong>${sentence.fr}</strong>`);
+      expect(withoutFlag(en)).toContain(`<strong>${sentence.en}</strong>`);
+    }
+  );
 });
 
 describe('a pasted report', () => {

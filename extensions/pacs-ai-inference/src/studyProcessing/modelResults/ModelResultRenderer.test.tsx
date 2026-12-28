@@ -49,6 +49,50 @@ describe('ModelResultRenderer', () => {
     jest.restoreAllMocks();
   });
 
+  test('shows no text of a stored result with the flag of the model, also in its raw data', () => {
+    const { container } = render(
+      <ModelResultRenderer
+        result={{
+          ...modelExecutionResultFixtures.available,
+          modelName: 'DeepCORO-JEPA',
+          modelVersion: '2.2.12',
+          result: {
+            diagnosis: 'dist LAD mild ~20% (flagged by the model, to verify)',
+            predictions: {
+              lines: [{ fr: 'Cx moyenne légère ~20 % (signalée par le modèle, à vérifier)' }],
+            },
+          },
+        }}
+      />
+    );
+    expect(container.textContent).toContain('dist LAD mild ~20%');
+    expect(container.textContent).toContain('Cx moyenne légère ~20 %');
+    expect(renderedContent(container)).not.toMatch(/by the model|par le modèle/);
+  });
+
+  test.each(['16.18', '31.0'] as const)(
+    'shows the card of the stored DeepCORO-SYNTAX 6.2.0 result of %s without the flag',
+    score => {
+      const result = storedDeepCoroSyntaxV620[score];
+      expect(JSON.stringify(result)).toMatch(/by the model/);
+      const { container } = render(
+        <ModelResultRenderer
+          result={{
+            ...modelExecutionResultFixtures.available,
+            modelName: 'DeepCORO-SYNTAX',
+            modelVersion: '6.2.0',
+            result,
+          }}
+        />
+      );
+      const call = container.querySelector('[data-testid="deepcoro-syntax-call"]');
+      expect(call?.textContent).toContain('SYNTAX');
+      expect(call?.textContent).not.toMatch(/by the model|par le modèle/);
+      // The raw data is the stored text.
+      expect(renderedContent(container)).toContain(result.predictions.syntax.band);
+    }
+  );
+
   test('renders a valid CardioSyntax payload with the custom component', () => {
     const { container } = render(
       <ModelResultRenderer

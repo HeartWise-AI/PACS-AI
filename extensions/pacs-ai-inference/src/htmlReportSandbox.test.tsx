@@ -66,7 +66,7 @@ const SESSION_TOKEN_VALUE = 'PLACEHOLDER_SESSION_TOKEN';
 
 // Script a model report can carry. It reports the token when the iframe is same-origin,
 // and a security error when the sandbox gives it an opaque origin.
-const REPORT_HTML = `<!DOCTYPE html><html><body><script>
+const REPORT_HTML = `<!DOCTYPE html><html><body><p>Cx légère ~20 % (signalée par le modèle, à vérifier).</p><script>
 var outcome;
 try { outcome = 'READ:' + localStorage.getItem('${SESSION_TOKEN_KEY}'); }
 catch (error) { outcome = 'BLOCKED:' + (error && error.name); }
@@ -231,6 +231,8 @@ async function probeReportFrame(iframe: Element): Promise<string> {
 }
 
 async function expectReportCannotReadSession(iframe: Element) {
+  // Every page goes through the same decoder, which leaves out the flag of earlier versions.
+  expect(iframe.getAttribute('srcdoc')).toContain('<p>Cx légère ~20 %.</p>');
   // allow-scripts together with allow-same-origin gives the report the viewer's
   // origin; an unsandboxed frame is worse. Neither may ever be rendered.
   const sandbox = iframe.getAttribute('sandbox');

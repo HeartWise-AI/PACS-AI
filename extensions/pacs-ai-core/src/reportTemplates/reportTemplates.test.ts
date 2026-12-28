@@ -63,9 +63,15 @@ describe('report templates', () => {
       fr: 'moyenne modérée ~60 % (signalée par le modèle, à vérifier)',
       en: 'mid moderate ~60% (flagged by the model, to verify)',
     };
-    expect(labelled({ sentence, shortText }, 'en')).toEqual({ label: 'LAD', text: shortText.en });
+    expect(labelled({ sentence, shortText }, 'en')).toEqual({
+      label: 'LAD',
+      text: 'mid moderate ~60%',
+    });
     // An older registry has none.
-    expect(labelled({ sentence }, 'fr')).toEqual({ label: 'IVA', text: shortText.fr });
+    expect(labelled({ sentence }, 'fr')).toEqual({
+      label: 'IVA',
+      text: 'moyenne modérée ~60 %',
+    });
     expect(labelled({ sentence, shortText: null }, 'en').text).toContain('mid LAD moderate');
     // Without a label beside it, the short text would not say of which vessel.
     const unnamed = { fr: 'IVA moyenne modérée.', en: 'Mid LAD moderate.' };
@@ -98,6 +104,9 @@ describe('report templates', () => {
       ['LAD', 'prox LAD severe ~80%', 'prox LAD severe ~80%'],
       ['IVA', 'IVA', 'IVA'],
       ['', 'IVA', 'IVA'],
+      // One colon, that of the label.
+      ['Tronc commun', 'tronc commun : sténose signalée', 'sténose signalée'],
+      ['Left main', 'left main: stenosis flagged', 'stenosis flagged'],
     ]) {
       expect(withoutLabel(label, text)).toBe(expected);
     }

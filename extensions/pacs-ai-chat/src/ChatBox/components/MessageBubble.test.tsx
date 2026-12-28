@@ -3,7 +3,11 @@ import { render } from '@testing-library/react';
 import { MessageBubble } from './MessageBubble';
 import type { Message } from '../types';
 
-const renderAssistantMessage = (text: string, citations = undefined as Message['citations']) => {
+const renderAssistantMessage = (
+  text: string,
+  citations = undefined as Message['citations'],
+  openQuestionId?: string
+) => {
   const message: Message = {
     id: 'assistant-message',
     sender: 'assistant',
@@ -12,7 +16,12 @@ const renderAssistantMessage = (text: string, citations = undefined as Message['
     ...(citations ? { citations } : {}),
   };
 
-  return render(<MessageBubble message={message} />);
+  return render(
+    <MessageBubble
+      message={message}
+      openQuestionId={openQuestionId}
+    />
+  );
 };
 
 describe('MessageBubble Markdown rendering', () => {
@@ -36,6 +45,19 @@ describe('MessageBubble Markdown rendering', () => {
     expect(table?.querySelectorAll('td')).toHaveLength(6);
     expect(table?.textContent).toContain('Left Main Branch');
     expect(container.textContent).not.toContain('$1');
+  });
+
+  it('shows an answer, also an earlier one, without the flag of the model', () => {
+    const line = 'LCx 42 % (mild to moderate, flagged by the model, to check)';
+    const { container } = renderAssistantMessage(
+      `- ${line}\n- IVA légère ~20 % (signalée par le modèle, à vérifier) ; D1`
+    );
+    expect(Array.from(container.querySelectorAll('li'), item => item.textContent)).toEqual([
+      'LCx 42 % (mild to moderate)',
+      'IVA légère ~20 % ; D1',
+    ]);
+    const user: Message = { id: 'u', sender: 'user', text: line, timestamp: new Date() };
+    expect(render(<MessageBubble message={user} />).container.textContent).toContain(line);
   });
 
   it('preserves existing Markdown formatting', () => {
@@ -385,6 +407,48 @@ describe('MessageBubble clinical cards', () => {
     // The card blocks are never shown as code.
     expect(container.textContent).not.toContain('cardio-card');
     expect(container.textContent).not.toContain('"type"');
+  });
+
+  // As Python writes it: every accent is escaped.
+  const ascii = (value: unknown) =>
+    JSON.stringify(value).replace(
+      /[^\x20-\x7e]/g,
+      letter => `\\u${letter.charCodeAt(0).toString(16).padStart(4, '0')}`
+    );
+  const flagged = 'Cx légère ~20 % (signalée par le modèle, à vérifier)';
+
+  it.each([
+    ['dictation', { sections: [{ label: 'Cx', body: flagged }] }],
+    ['management', { summary: [flagged], checks: [flagged] }],
+    [
+      'question',
+      {
+        id: 'q',
+        questions: [{ question: flagged, options: [{ label: 'x', description: flagged }] }],
+      },
+    ],
+  ])('shows a %s card without the flag of the model', (type, fields) => {
+    const card = ascii({ type, ...fields });
+    expect(card).toContain('\\u00e9');
+    const { container } = renderAssistantMessage(
+      `Texte.\n\n\`\`\`cardio-card\n${card}\n\`\`\``,
+      undefined,
+      'q'
+    );
+    // In each of its places.
+    expect(container.textContent?.split('Cx légère ~20 %').length).toBe(
+      type === 'dictation' ? 2 : 3
+    );
+    expect(container.textContent).not.toContain('par le modèle');
+  });
+
+  it('keeps a card whose text ends in an open quote', () => {
+    const card =
+      '{"type":"dictation","sections":[{"label":"A","body":"mot avec la mention « signalée par le modèle, à vérifier"}]}';
+    const { container } = renderAssistantMessage(`\`\`\`cardio-card\n${card}\n\`\`\``);
+    expect(container.querySelector('[data-cy="chat-dictation-card"]')?.textContent).toContain(
+      'mot avec la mention « signalée par le modèle, à vérifier'
+    );
   });
 
   it('falls back to Markdown when a card block cannot be read', () => {

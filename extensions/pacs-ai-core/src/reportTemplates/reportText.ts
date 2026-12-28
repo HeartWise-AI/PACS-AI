@@ -1,3 +1,5 @@
+import { escapeRegExp } from '../utils/escapeRegExp';
+import { withoutModelFlag } from '../utils/modelFlag';
 import type {
   ElementWords,
   FilledReport,
@@ -9,9 +11,26 @@ import type {
 export const otherLanguage = (language: ReportLanguage): ReportLanguage =>
   language === 'fr' ? 'en' : 'fr';
 
-/** The text in a language, or in the other one when it was not written. */
+/** The text in a language, or in the other one when it was not written, as written. */
 export const inLanguage = (text: ReportText | null | undefined, language: ReportLanguage): string =>
   text?.[language] || text?.[otherLanguage(language)] || '';
+
+/** The same for the words of a model or a rule, which are shown without the flag of the model. */
+export const modelWords = (text: ReportText | null | undefined, language: ReportLanguage): string =>
+  withoutModelFlag(inLanguage(text, language));
+
+/**
+ * The words of a line. Those of the user stay as written: an answer, and the text of a template,
+ * which can stand beside a value in a line that has no label.
+ */
+function sentenceWords(sentence: ReportSentence, language: ReportLanguage): string {
+  const { source, sources, label, text } = sentence;
+  const kinds = (sources?.length ? [source, ...sources] : [source]).map(item => item?.kind);
+  if (kinds.some(kind => kind === 'question' || kind === 'text')) {
+    return inLanguage(text, language);
+  }
+  return inLanguage(label, language) ? modelWords(text, language) : inLanguage(text, language);
+}
 
 export const labelSeparator = (language: ReportLanguage): string =>
   language === 'fr' ? ' : ' : ': ';
@@ -39,8 +58,6 @@ export interface ReportBlock {
 /** The service, a word processor or a PDF can write line breaks other than "\n". */
 export const sameBreaks = (text: string): string => text.replace(/\r\n?|[\v\f\u2028\u2029]/g, '\n');
 
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 /**
  * "IVA | IVA proximale..., puis IVA moyenne..." without the name that the label already
  * says. Only when the text starts with it; after that, only where a new segment starts.
@@ -48,13 +65,13 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * with its label and is left as it is.
  */
 export function withoutLabel(label: string, text: string): string {
-  const name = label && `${escaped(label)} (?=\\S)`;
-  if (!name || !new RegExp(`^${name}`, 'i').test(text)) {
+  const name = label && `${escapeRegExp(label)} (?=\\S)`;
+  // "tronc commun : sténose signalée": the line has one colon, that of its label.
+  const start = new RegExp(`^${escapeRegExp(label)}(?:\\s*:\\s*| )(?=\\S)`, 'i');
+  if (!name || !start.test(text)) {
     return text;
   }
-  return text
-    .replace(new RegExp(`^${name}`, 'i'), '')
-    .replace(new RegExp(`((?:[;,]|puis|then) )${name}`, 'gi'), '$1');
+  return text.replace(start, '').replace(new RegExp(`((?:[;,]|puis|then) )${name}`, 'gi'), '$1');
 }
 
 /**
@@ -110,7 +127,7 @@ export function reportBlocks(
             // That of the service has the line breaks that a field, a count and a copy have.
             text: edited
               ? edits[key]
-              : withoutLabel(label, sameBreaks(inLanguage(sentence.text, language))),
+              : withoutLabel(label, sameBreaks(sentenceWords(sentence, language))),
             sentence,
             edited,
           };
@@ -168,12 +185,12 @@ export function labelled(
   language: ReportLanguage
 ): { label: string; text: string } {
   const split = splitLabel(sentence);
-  const label = inLanguage(split.label, language);
+  const label = modelWords(split.label, language);
   return {
     label,
     text:
       label && shortText?.fr && shortText.en
-        ? shortText[language]
-        : withoutLabel(label, inLanguage(split.text, language)),
+        ? modelWords(shortText, language)
+        : withoutLabel(label, modelWords(split.text, language)),
   };
 }

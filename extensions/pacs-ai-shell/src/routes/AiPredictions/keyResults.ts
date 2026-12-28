@@ -27,6 +27,7 @@ import {
   readClipGeneric,
   readJepa,
 } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/coronaryReading';
+import { withoutModelFlag } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import { viewerLocale } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 export type Translate = (key: string, options?: Record<string, unknown>) => string;
@@ -155,9 +156,8 @@ function summarizeCoronaryResult(result: CoronaryResult, t: Translate, language:
 // that each language writes its own separator.
 const SYNTAX_CALLS: Record<DeepCoroSyntaxCall, string> = {
   negative: 'SYNTAX under 23 · estimated score {{units}}.{{tenths}}',
-  intermediate_or_higher:
-    'SYNTAX 23 or more (flagged by the model, to verify) · estimated score {{units}}.{{tenths}}',
-  high: 'SYNTAX 33 or more (flagged by the model, to verify) · estimated score {{units}}.{{tenths}}',
+  intermediate_or_higher: 'SYNTAX 23 or more · estimated score {{units}}.{{tenths}}',
+  high: 'SYNTAX 33 or more · estimated score {{units}}.{{tenths}}',
 };
 
 function oneDecimal(score: number): { units: string; tenths: string } {
@@ -181,10 +181,7 @@ function summarizeSyntax(
     case 'not-shown':
       return t(SYNTAX_NOT_SHOWN[reading.reason]);
     case 'earlier':
-      return t(
-        "SYNTAX ≥ 23 (flagged by the model, to verify; model's estimate {{units}}.{{tenths}})",
-        oneDecimal(reading.estimate)
-      );
+      return t("SYNTAX ≥ 23 (model's estimate {{units}}.{{tenths}})", oneDecimal(reading.estimate));
     case 'scaled':
       return reading.score === 0
         ? t('SYNTAX under 23 · estimated score 0')
@@ -348,7 +345,7 @@ export function summarizeKeyResult(
   }
   try {
     const summary = SUMMARIZERS[model](result, t, modelVersion, language);
-    return summary && summary.trim() ? summary.trim() : null;
+    return withoutModelFlag(summary ?? '').trim() || null;
   } catch (error: unknown) {
     return null;
   }
