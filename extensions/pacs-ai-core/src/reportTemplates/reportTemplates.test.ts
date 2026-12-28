@@ -104,6 +104,9 @@ describe('report templates', () => {
       ['LAD', 'prox LAD severe ~80%', 'prox LAD severe ~80%'],
       ['IVA', 'IVA', 'IVA'],
       ['', 'IVA', 'IVA'],
+      // One colon, that of the label.
+      ['Tronc commun', 'tronc commun : sténose signalée', 'sténose signalée'],
+      ['Left main', 'left main: stenosis flagged', 'stenosis flagged'],
     ]) {
       expect(withoutLabel(label, text)).toBe(expected);
     }

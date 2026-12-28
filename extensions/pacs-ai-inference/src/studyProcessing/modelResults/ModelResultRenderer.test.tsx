@@ -59,19 +59,19 @@ describe('ModelResultRenderer', () => {
           result: {
             diagnosis: 'dist LAD mild ~20% (flagged by the model, to verify)',
             predictions: {
-              lines: [{ fr: 'Cx légère ~20 % (calcifiée ; signalée par le modèle, à vérifier)' }],
+              lines: [{ fr: 'Cx moyenne légère ~20 % (signalée par le modèle, à vérifier)' }],
             },
           },
         }}
       />
     );
     expect(container.textContent).toContain('dist LAD mild ~20%');
-    expect(container.textContent).toContain('Cx légère ~20 % (calcifiée)');
+    expect(container.textContent).toContain('Cx moyenne légère ~20 %');
     expect(renderedContent(container)).not.toMatch(/by the model|par le modèle/);
   });
 
   test.each(['16.18', '31.0'] as const)(
-    'shows the stored DeepCORO-SYNTAX 6.2.0 result of %s without the flag, also in its raw data',
+    'shows the card of the stored DeepCORO-SYNTAX 6.2.0 result of %s without the flag',
     score => {
       const result = storedDeepCoroSyntaxV620[score];
       expect(JSON.stringify(result)).toMatch(/by the model/);
@@ -85,12 +85,11 @@ describe('ModelResultRenderer', () => {
           }}
         />
       );
-      const { band } = result.predictions.syntax;
-      expect(band).toContain(', flagged by the model, to verify');
-      const shown = renderedContent(container);
-      expect(shown).toContain(band.split(',')[0]);
-      expect(shown).not.toContain(`${band.split(',')[0]}, flagged`);
-      expect(shown).not.toMatch(/by the model|par le modèle/);
+      const call = container.querySelector('[data-testid="deepcoro-syntax-call"]');
+      expect(call?.textContent).toContain('SYNTAX');
+      expect(call?.textContent).not.toMatch(/by the model|par le modèle/);
+      // The raw data is the stored text.
+      expect(renderedContent(container)).toContain(result.predictions.syntax.band);
     }
   );
 

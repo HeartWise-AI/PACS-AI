@@ -447,7 +447,7 @@ describe('MessageBubble clinical cards', () => {
       '{"type":"dictation","sections":[{"label":"A","body":"mot avec la mention « signalée par le modèle, à vérifier"}]}';
     const { container } = renderAssistantMessage(`\`\`\`cardio-card\n${card}\n\`\`\``);
     expect(container.querySelector('[data-cy="chat-dictation-card"]')?.textContent).toContain(
-      'mot avec la mention « signalée'
+      'mot avec la mention « signalée par le modèle, à vérifier'
     );
   });
 

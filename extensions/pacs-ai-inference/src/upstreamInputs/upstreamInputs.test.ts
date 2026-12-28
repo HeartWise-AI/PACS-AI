@@ -101,7 +101,7 @@ describe('upstream model inputs', () => {
         ai_mi: {
           value: 0,
           source: 'jepa',
-          display: { en: 'No (flagged by the model, to verify)', fr: '' },
+          display: { en: 'D1 mild ~20% (flagged by the model, to verify)', fr: '' },
         },
         ai_flag_only: {
           value: 1,
@@ -115,13 +115,13 @@ describe('upstream model inputs', () => {
     };
     const expected = {
       fields: {
-        // The flag is all that it says: one word of it stays.
+        // Not a line of the models: as it is stored.
         ai_flag_only: {
           value: 1,
           source: 'jepa',
           sameForAllModels: true,
           columns: {},
-          display: { en: '(flagged)' },
+          display: { en: '(flagged by the model, to verify)' },
         },
         ai_lvef_pct: { value: 54.2, source: 'cathef', sameForAllModels: true, columns: {} },
         ai_calcif_burden: {
@@ -142,7 +142,7 @@ describe('upstream model inputs', () => {
           source: 'jepa',
           sameForAllModels: true,
           columns: {},
-          display: { en: 'No' },
+          display: { en: 'D1 mild ~20%' },
         },
         nested: { value: null, source: null, sameForAllModels: true, columns: {} },
       },

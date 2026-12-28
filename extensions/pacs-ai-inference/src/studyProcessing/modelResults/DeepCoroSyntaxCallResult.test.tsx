@@ -2,7 +2,6 @@ import React from 'react';
 import { render } from '@testing-library/react';
 import mockEnglish from '@pacs-ai/extension-core/src/locales/en-US/StudyList.json';
 import mockFrench from '@pacs-ai/extension-core/src/locales/fr/StudyList.json';
-import { withoutModelFlag } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import { DeepCoroSyntaxCallResult } from './DeepCoroSyntaxCallResult';
 import { readDeepCoroSyntaxCall } from './deepCoroSyntaxContract';
 import {
@@ -42,7 +41,7 @@ function shown(result: unknown, language: string, version = '6.2.0') {
   };
 }
 
-// The sentence of the model without its flag, so the card and the model's page as shown say the same.
+// The sentence of the model without its flag, which the card does not say.
 const sentence = (text: string) => /<strong>(.*)<\/strong>/.exec(text)?.[1];
 
 describe('DeepCoroSyntaxCallResult', () => {
@@ -53,7 +52,10 @@ describe('DeepCoroSyntaxCallResult', () => {
         ['fr', stored.modelRecommendations.fr],
         ['en-US', stored.modelRecommendations.en],
       ]) {
-        const text = withoutModelFlag(written);
+        const text = written.replace(
+          / \((?:flagged by the model, to verify|signalé par le modèle, à vérifier)\)/,
+          ''
+        );
         const { call, details, unmount } = shown(stored, language);
         const lines = Array.from(call.querySelectorAll('p')).map(item => item.textContent);
         const advice = lines.pop();

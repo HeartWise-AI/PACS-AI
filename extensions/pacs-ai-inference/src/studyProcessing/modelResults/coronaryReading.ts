@@ -9,8 +9,6 @@
 // also note on a lesion that the model flagged it, which the viewer does not say. The stored
 // lines are compared without that note.
 
-import { withoutModelFlag } from '@pacs-ai/extension-core/src/utils/modelFlag';
-
 export interface CoronaryWords {
   en: string;
   fr: string;
@@ -669,9 +667,22 @@ function physiologyStatement({ indices, region }: Physiology): CoronaryWords | n
   };
 }
 
-/** Whether the stored text is this one, once the flag of the model is left out of it. */
+const STORED_FLAG =
+  /(?: \(|( ?; ))(?:flagged by the model, to verify|signalée?s? par le modèle, à vérifier)\)/g;
+const STORED_FLAG_ALONE =
+  / (?:flagged by the model, to verify|signalée?(s?) par le modèle, à vérifier)/g;
+
+/**
+ * Whether the stored line of fr7 or fr8 is this one, written from the fields, but for the flag. The
+ * stored line itself is not shown.
+ */
 const reads = (stored: unknown, text: string) =>
-  typeof stored === 'string' && withoutModelFlag(stored) === text;
+  typeof stored === 'string' &&
+  stored
+    .replace(STORED_FLAG, (_flag, tags?: string) => (tags ? ')' : ''))
+    .replace(STORED_FLAG_ALONE, (flag, s) =>
+      s === undefined ? ': stenosis flagged' : ` : sténose${s} signalée${s}`
+    ) === text.replace(/: stenoses flagged/g, ': stenosis flagged');
 
 /** Whether the stored lines are exactly those of the segments, one for each vessel. */
 function hasLines(stored: unknown, lines: CoronaryLine[]): boolean {

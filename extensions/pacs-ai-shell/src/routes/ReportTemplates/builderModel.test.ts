@@ -1,5 +1,4 @@
 import coro from '@pacs-ai/extension-core/src/reportTemplates/testUtils/coro.json';
-import { withoutModelFlag } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import library from '@pacs-ai/extension-core/src/reportTemplates/testUtils/library.json';
 import type {
   ElementLibrary,
@@ -149,6 +148,9 @@ describe('the library', () => {
 });
 
 describe('the SYNTAX sentence of a sample case', () => {
+  const withoutFlag = (text: string) =>
+    text.replace(/ \((?:flagged by the model, to verify|signalé par le modèle, à vérifier)\)/, '');
+
   it.each([
     [0, '31.0'],
     [1, '12.0'],
@@ -157,8 +159,8 @@ describe('the SYNTAX sentence of a sample case', () => {
     (index, sum) => {
       const { fr, en } = storedDeepCoroSyntaxV620[sum].modelRecommendations;
       const { sentence } = SAMPLE_CASES[index].words.syntax_band!;
-      expect(withoutModelFlag(fr)).toContain(`<strong>${sentence.fr}</strong>`);
-      expect(withoutModelFlag(en)).toContain(`<strong>${sentence.en}</strong>`);
+      expect(withoutFlag(fr)).toContain(`<strong>${sentence.fr}</strong>`);
+      expect(withoutFlag(en)).toContain(`<strong>${sentence.en}</strong>`);
     }
   );
 });

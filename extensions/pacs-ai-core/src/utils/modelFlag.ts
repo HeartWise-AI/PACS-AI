@@ -1,318 +1,180 @@
-// The viewer does not say that a lesion or a score is "flagged by the model, to verify" (clinical
-// lead, 2026-12-28): it reads with its own word and percentage. Results stored by earlier versions
-// of the models, and the texts of servers that still write these words, are cleaned when shown.
+// The viewer does not say that a lesion is "flagged by the model, to verify" (clinical lead,
+// 2026-12-28). Results stored by earlier versions of the models are cleaned when shown, by a strict
+// list of the shapes that they wrote. Any other text comes back as it is, also with the words in it:
+// old words that stay are better than a changed meaning.
+//
+// Shapes written, F being the flag (pacs-ai-backend 1f16ae64, cardio-agent origin/main):
+//   A  DeepCORO-JEPA 2.2.11 to 2.2.13 (fr7, fr8) and DeepCoro_CLIP generic 1.2.3 (fr8),
+//      final_reading.py `_item`, also in the diagnosis, the page and the report elements of
+//      study-service: "mid LCx mild to moderate ~40% (F)", "OM1, OM2 légères ~20 % (F)", and
+//      "mid mild to moderate ~40% (F)" beside the name of the vessel.
+//   A  The chat, stenosis_scale.py `said_beside`: "Left main stenosis 27 % (mild, F)",
+//      "stenosis (27 %, mild, F)", "stenosis, 35%, F", where F ends in "to check".
+//   B  A segment alone: "ramus (F)" becomes "ramus: stenosis flagged".
+// Left as written: brackets with more in them ("(calcified; F)", "(mild to moderate; F)"), a flag
+// without brackets ("ramus F"), "Mild (F)" and the legend of the page, the sentences of
+// DeepCORO-SYNTAX and of the rule that counts the vessels, "(moderate, flagged by the model)".
 
-const SPACE = '(?:\\s|&nbsp;|&#160;|&#xa0;)';
-// A letter, the same as two characters, or as an entity of a report page.
-const E_ACUTE = '(?:é|e\\u0301|&eacute;|&#233;|&#xe9;)';
-const E_GRAVE = '(?:è|e\\u0300|&egrave;|&#232;|&#xe8;)';
-const A_GRAVE = '(?:à|a\\u0300|&agrave;|&#224;|&#xe0;)';
-const PHRASE = new RegExp(
-  `(flagged|signal${E_ACUTE}e?s?)${SPACE}+(?:by${SPACE}+the${SPACE}+model|par${SPACE}+le${SPACE}+mod${E_GRAVE}le)(?!\\p{L})`,
-  'giu'
-);
-const VERIFY = `(?:to${SPACE}+(?:verify|check)|${A_GRAVE}${SPACE}+v${E_ACUTE}rifier)`;
-// ", to verify" or " (to verify)".
-const SUFFIX = new RegExp(`${SPACE}*(?:,${SPACE}*${VERIFY}(?!\\p{L})|\\(${VERIFY}\\))`, 'iuy');
-const NOT_COUNTED = new RegExp(
-  `${SPACE}*,${SPACE}*(?=(?:not${SPACE}+counted|non${SPACE}+compt${E_ACUTE}e?s?)(?!\\p{L}))`,
-  'iuy'
-);
-// What the method of a report says of the words in quotes, up to the opening quote and its bracket,
-// then the closing quote of the same kind.
-const QUOTED = [
-  ['(?:“|&ldquo;)', '(?:”|&rdquo;)'],
-  ['(?:"|&quot;)', '(?:"|&quot;)'],
-  ['(?:«|&laquo;)', '(?:»|&raquo;)'],
-].map(([open, close]) => ({
-  before: new RegExp(
-    `(?:,${SPACE}+followed${SPACE}+by|${SPACE}+and${SPACE}+reads|,${SPACE}+suivie?s?${SPACE}+de|${SPACE}+avec${SPACE}+la${SPACE}+mention)${SPACE}+${open}${SPACE}*(\\(?)${SPACE}*$`,
-    'iu'
-  ),
-  after: new RegExp(`${SPACE}*${close}`, 'iuy'),
-  afterBracket: new RegExp(`${SPACE}*\\)${SPACE}*${close}`, 'iuy'),
-}));
-const ENTITY_END = /&#?[a-z0-9]{1,8};$/i;
-const LETTER = /[\p{L}\p{N}]/u;
+const FLAG = 'flagged by the model, to verify';
+const FLAG_FR = 'signal(?:ée?s?) par le modèle, à vérifier';
+const BRACKET = `\\((?:${FLAG}|${FLAG_FR})\\)`;
 
-// All of six characters.
-const SPACE_ENTITIES = ['&nbsp;', '&#160;', '&#xa0;'];
-const isSpaceEntity = (text: string) => SPACE_ENTITIES.includes(text.toLowerCase());
+/** The names of the segments in final_reading.py (NAME_*) and coronary_report.py (SEGMENT_NAMES*, SHORT*). */
+export const SEGMENT_NAMES: readonly string[] = [
+  ...[
+    'left main',
+    'prox LAD',
+    'mid LAD',
+    'dist LAD',
+    'D1',
+    'D2',
+    'prox LCx',
+    'mid LCx',
+    'dist LCx',
+  ],
+  ...['OM1', 'OM2', 'ramus', 'prox RCA', 'mid RCA', 'dist RCA', 'PDA', 'PL'],
+  ...['tronc commun', 'IVA proximale', 'IVA moyenne', 'IVA distale', 'Cx proximale', 'Cx moyenne'],
+  ...['Cx distale', 'CD proximale', 'CD moyenne', 'CD distale', 'IVP', 'RVG'],
+  ...['Proximal RCA', 'Mid RCA', 'Distal RCA', 'Posterolateral', 'Left main', 'Proximal LAD'],
+  ...['Mid LAD', 'Distal LAD', 'First diagonal', 'Second diagonal', 'Proximal LCx', 'Mid LCx'],
+  ...['Distal LCx', 'First obtuse marginal', 'Second obtuse marginal', 'Ramus (bisector)'],
+  ...['Posterior left ventricular', 'RVG (postérolatérale)', 'Tronc commun', 'Première diagonale'],
+  ...['Deuxième diagonale', 'Première marginale', 'Deuxième marginale', 'Ramus (bissectrice)'],
+  ...['Ventriculaire gauche postérieure', 'Prox RCA', 'Dist RCA', 'Prox LAD', 'Dist LAD'],
+  ...[
+    'Prox LCx',
+    'Dist LCx',
+    'Ramus',
+    'PLV',
+    'CD prox',
+    'CD moy',
+    'CD dist',
+    'IVA prox',
+    'IVA moy',
+  ],
+  ...['IVA dist', 'Cx prox', 'Cx moy', 'Cx dist', 'VGP'],
+];
+const VESSELS = ['LAD', 'LCx', 'RCA', 'IVA', 'Cx', 'CD'];
+// Beside the name of the vessel.
+const POSITIONS = ['prox', 'mid', 'dist', 'proximale', 'moyenne', 'distale'];
 
-// How far back the words before a flag are read.
-const REACH = 120;
-const isWord = (words: string) => `(?<![\\p{L}\\p{N}])(?:${words})(?![\\p{L}\\p{N}])`;
-// Where an item ends: "OM1 severe ~80%, ramus", "LAD severe and left main". Not in a number.
-const BOUNDARY = new RegExp(
-  `[;:\\n·&+/]|[.,](?!\\d)|\\s[–—-]\\s|${isWord('and|then|but|with|et|puis|mais|avec')}`,
-  'iu'
-);
-const VESSEL = isWord(
-  'left main|LM|LMCA|LAD|LCX?|CX|RCA|PDA|PLV?B?|D ?\\d|OM ?\\d?|DIAG ?\\d?|MARG ?\\d?|ramus|diagonals?|marginals?|septals?|circumflex|anterior descending|right coronary|posterolateral' +
-    '|tronc commun|TC|TCG|IVA|CD|IVP|RVG|diagonales?|marginales?|septales?|circonflexe|interventriculaire|coronaire droite|bissectrice|postérolatérale' +
-    '|prox|mid|dist|proximal|distal|proximale|moyenne|distale'
-);
-const VESSELS = new RegExp(VESSEL, 'giu');
-const ONLY_VESSELS = new RegExp(`^(?:[\\s*_]*${VESSEL})+[\\s*_]*$`, 'iu');
-const ENDS_WITH_VESSEL = new RegExp(`${VESSEL}[\\s*_]*(?:\\([^()]*\\)[\\s*_]*)*$`, 'iu');
-const AFTER_VESSEL = new RegExp(`${VESSEL}[\\s*_]*:[\\s*_]*$`, 'iu');
-// How severe a lesion or a score is. A number alone is that of a list, a segment or a count.
-const VALUE = new RegExp(
-  `[1-9]\\d*(?:[.,]\\d+)?\\s*%|[≥≤<>]\\s*\\d|\\d+\\s*(?:or more|ou plus)|^[\\s*_]*(?:yes|no|oui|non)[\\s*_]*$|${isWord(
-    'mild|moderate|intermediate|severe|critical|significant|occluded|high|low|positive|negative' +
-      '|légère?s?|modérée?s?|intermédiaires?|sévères?|critiques?|significatifs?|significatives?|occlus|occluses?|élevée?s?|faibles?|positifs?|positives?|négatifs?|négatives?'
-  )}`,
-  'iu'
-);
-// "not severe", "pas de sténose sévère".
-const NEGATED = new RegExp(
-  `${isWord('not|no|without|never|pas|sans|aucune?')}(?:\\s+\\p{L}+){1,3}`,
-  'giu'
-);
-const GOES_ON = new RegExp(`^${isWord('and|then|but|et|puis|mais')}`, 'iu');
-// What is flagged is not a stenosis.
-const OTHER_FINDING = /thromb|calcif|CTO|chroni|occlusion|stent|syntax|score|dissection/iu;
+// The words of a percentage in final_reading.py (WORDS); the chat gives its flag to the first two.
+const MILD = 'mild to moderate|mild|légères? à modérées?|légères?|légers? à modérés?|légers?';
+const WORD = `(?:${MILD}|moderate to severe|moderate|intermediate|severe|critical|significant|modérée?s?(?: à sévères?)?|intermédiaires?|sévères?|critiques?|significati(?:fs?|ves?))`;
 
-/** A text without the marks of a page. */
-const wordsOf = (text: string): string =>
-  text
-    .normalize('NFC')
-    .replace(/<\/?(?:td|th|tr|li|p|dd|dt|div|h\d|br)(?![a-z])[^<>]*>/gi, '\n')
-    .replace(/<\/?[a-z][^<>]*>/gi, ' ')
-    .replace(/&(?:#x?)?[a-z0-9]{1,8};/gi, ' ');
-const itemsOf = (words: string): string[] => words.split(BOUNDARY);
-const lastItem = (words: string): string => itemsOf(words).pop() as string;
+const oneOf = (names: readonly string[]) =>
+  `(?:${[...names]
+    .sort((a, b) => b.length - a.length)
+    .map(name => name.replace(/[()]/g, '\\$&'))
+    .join('|')})`;
+const SEGMENT = oneOf(SEGMENT_NAMES);
+const LABEL = oneOf([...VESSELS, 'Left main', 'Tronc commun']);
+const NAMED = oneOf([...SEGMENT_NAMES, ...VESSELS, ...POSITIONS]);
 
-/** Whether an item says how severe its last vessel is. */
-function saysValue(item: string): boolean {
-  const last = [...item.matchAll(VESSELS)].pop();
-  const said = last ? item.slice((last.index as number) + last[0].length) : item;
-  return VALUE.test(said.replace(NEGATED, ' '));
-}
+// "~40%", "40 %": an integer from 1 to 100.
+const PERCENTAGE = '~?(?:100|[1-9]\\d?)[ \\u00a0]?%';
+// Where an item starts: "not severe ~80%", "under 45%" and "probability 65%" are not items.
+const START = '(?:^|[\\n(>"“]|[:;,.*|–-] |(?<!\\p{L})(?:then|puis) )';
+const AFTER_PERCENTAGE = new RegExp(
+  `(${START}(?:${NAMED}(?: ${WORD})?|${WORD}) ${PERCENTAGE}) ${BRACKET}`,
+  'gu'
+);
+const CHAT_FLAG = '(?:flagged by the model, to check|signalée? par le modèle, à vérifier)';
+const IN_CHAT = new RegExp(
+  `((?<!\\p{L})(?:(?:${NAMED}|stenosis) ${PERCENTAGE} \\((?:${MILD})|stenosis \\(${PERCENTAGE}, (?:${MILD})|stenosis, ${PERCENTAGE})), ${CHAT_FLAG}(?=\\)|$|[\\n;.]| [|;])`,
+  'gu'
+);
 
-/** Where the bracket that is open at `at` starts, not before `from`; -1 when none is. */
-function openBracket(text: string, at: number, from: number): number {
-  let closed = 0;
-  for (let i = at - 1; i >= from; i--) {
-    if (text[i] === ')') {
-      closed += 1;
-    } else if (text[i] === '(' && closed-- === 0) {
-      return i;
+const ALONE = new RegExp(`^(${SEGMENT}) \\((?:flagged|(signalée?)(s?)) [^()]*\\)$`, 'u');
+const BARE = new RegExp(`^(?:${SEGMENT}|${LABEL})$`, 'u');
+// The other items of a vessel line.
+const ITEM = new RegExp(
+  `^(?:${oneOf([...SEGMENT_NAMES, ...VESSELS])}(?: (?:${WORD}|normale?|occluded|occlus(?:es?)?))?(?: ${PERCENTAGE})?(?: \\([^()]*\\))?` +
+    '|normale?|no significant disease|pas de maladie significative|mild disease elsewhere|atteinte légère ailleurs)$',
+  'u'
+);
+const SENTENCE_START = new RegExp(`^(?:(?:[-*]|\\d{1,2}\\)) )?(?:${LABEL} ?: )?`, 'u');
+const JOINT = /^ ?(?:then |puis )?/;
+
+/** The items of a sentence, each with the separator after it; null when its brackets do not close. */
+function itemsOf(sentence: string): { item: string; joint: string }[] | null {
+  const items = [{ item: '', joint: '' }];
+  for (const [token] of sentence.matchAll(/[^();,]+|\([^()]*\)|[;,()]/g)) {
+    if (token === '(' || token === ')') {
+      return null;
     }
-  }
-  return -1;
-}
-
-/** Where the spaces before `at` start, not before `from`. */
-function spacesBefore(text: string, at: number, from: number, pattern = /\s/): number {
-  let start = at;
-  while (start > from) {
-    if (pattern.test(text[start - 1])) {
-      start -= 1;
-    } else if (isSpaceEntity(text.slice(Math.max(from, start - 6), start))) {
-      start -= 6;
+    const last = items[items.length - 1];
+    if (token === ';' || token === ',') {
+      last.joint = token;
+      items.push({ item: '', joint: '' });
     } else {
-      break;
+      last.item += token;
     }
   }
-  return start;
+  return items;
 }
 
-/** Where the spaces after `at` end. */
-function spacesAfter(text: string, at: number, pattern = /\s/): number {
-  let end = at;
-  while (end < text.length) {
-    if (pattern.test(text[end])) {
-      end += 1;
-    } else if (isSpaceEntity(text.slice(end, end + 6))) {
-      end += 6;
+/** Shape B in a sentence; null when the sentence is not a line of the models. */
+function withStenosisFlagged(sentence: string): string | null {
+  // "1. Left main": the number is a sentence.
+  if (/^\d{0,2}$/.test(sentence)) {
+    return sentence;
+  }
+  const start = (SENTENCE_START.exec(sentence) as RegExpExecArray)[0];
+  const items = itemsOf(sentence.slice(start.length));
+  if (!items) {
+    return null;
+  }
+  let shown = start;
+  let isAfterName = false;
+  for (const { item, joint } of items) {
+    const lead = (JOINT.exec(item) as RegExpExecArray)[0];
+    // " ; " of French.
+    const space = joint === ';' && item.endsWith(' ') ? ' ' : '';
+    const words = item.slice(lead.length, item.length - space.length);
+    const alone = ALONE.exec(words);
+    if (alone && new RegExp(`${BRACKET}$`, 'u').test(words)) {
+      const [, name, french, plural] = alone;
+      // "D1, D2 (F)": only the plural says that it is of both.
+      if (isAfterName !== !!plural) {
+        return null;
+      }
+      shown += `${lead}${name}${french ? ` : sténose${plural} signalée${plural}` : ': stenosis flagged'}`;
+      isAfterName = false;
+    } else if (ITEM.test(words)) {
+      shown += lead + words;
+      isAfterName = BARE.test(words) && joint === ',';
     } else {
-      break;
+      return null;
     }
+    shown += space + joint;
   }
-  return end;
-}
-
-/** Where `pattern` (sticky) ends when it is found at `at`, or null. */
-function endOf(pattern: RegExp, text: string, at: number): number | null {
-  pattern.lastIndex = at;
-  return pattern.test(text) ? pattern.lastIndex : null;
-}
-
-/** With the same Markdown emphasis on both sides. */
-function withEmphasis(text: string, from: number, start: number, end: number): [number, number] {
-  let [first, last] = [start, end];
-  while (first > from && '*_'.includes(text[first - 1]) && text[last] === text[first - 1]) {
-    first -= 1;
-    last += 1;
-  }
-  return [first, last];
-}
-
-const ON_LINE = /[^\S\r\n]/;
-
-/**
- * What the flag becomes after `words`, in the words of the models: "ramus: stenosis flagged". Of
- * another finding, or of what has no name here, only that it is flagged.
- */
-function shortForm(words: string, flag: string): string {
-  const item = lastItem(words).replace(/\([^()]*\)/g, ' ');
-  const isFrench = /^signal/i.test(flag);
-  if (!item.match(VESSELS) || OTHER_FINDING.test(item)) {
-    return `${isFrench ? ' :' : ':'} ${flag.toLowerCase()}`;
-  }
-  // "D1, D2".
-  const names = itemsOf(words.split(/[;:\n]|\.(?!\d)/).pop() as string);
-  const isPlural = isFrench
-    ? /s$/i.test(flag)
-    : names.length > 1 && names.slice(-2).every(name => ONLY_VESSELS.test(name));
-  return isFrench
-    ? ` : ${isPlural ? 'sténoses signalées' : 'sténose signalée'}`
-    : `: ${isPlural ? 'stenoses' : 'stenosis'} flagged`;
+  return shown;
 }
 
 /**
- * A text without the flag of the model, in English and French. The flag is only deleted, with its
- * bracket or its separator, where the same item says how severe the lesion is: "mild ~20%
- * (calcified)". Everywhere else it is all that is said of the lesion, and it is written as the
- * models write it now: "ramus: stenosis flagged". A name never stays alone.
+ * A text without the flag of the model, in the shapes listed above: the bracket goes after the
+ * percentage that the model gives, and a segment alone reads "ramus: stenosis flagged", as the
+ * models write it now. Everything else is the same text.
  */
 export function withoutModelFlag(text: string): string {
-  const kept: string[] = [];
-  // Everything before it is kept or cut.
-  let done = 0;
-  const cut = (from: number, to: number, instead = '') => {
-    kept.push(text.slice(done, Math.max(done, from)), instead);
-    done = Math.max(done, to);
-  };
-
-  for (const match of text.matchAll(PHRASE)) {
-    const start = match.index as number;
-    const phraseEnd = start + match[0].length;
-    const wordEnd = start + match[1].length;
-    if (start < done || (start > 0 && LETTER.test(text[start - 1]))) {
-      continue;
-    }
-    const suffixEnd = endOf(SUFFIX, text, phraseEnd);
-    const [first, last] = withEmphasis(text, done, start, suffixEnd ?? phraseEnd);
-    const before = spacesBefore(text, first, done);
-    const after = spacesAfter(text, last);
-    const previous = before > done ? text[before - 1] : '';
-    const next = text[after] ?? '';
-    const isOpened = previous === '(';
-    const isSeparated =
-      previous === ',' ||
-      (previous === ';' && !ENTITY_END.test(text.slice(Math.max(done, before - 11), before)));
-
-    if (suffixEnd === null) {
-      // Without "to verify" only as a note of its own: other sentences are left as they are.
-      if (!(isOpened || isSeparated) || (next !== ')' && next !== ';')) {
-        continue;
-      }
-    } else if (
-      LETTER.test(text[spacesAfter(text, last, ON_LINE)] ?? '') &&
-      !GOES_ON.test(text.slice(spacesAfter(text, last, ON_LINE), after + 8))
-    ) {
-      // "..., to verify on the images": the sentence goes on.
-      cut(wordEnd, phraseEnd);
-      continue;
-    }
-
-    const from = Math.max(done, first - REACH);
-    const isQuoted = QUOTED.some(({ before: opening, after: closing, afterBracket }) => {
-      const quoted = opening.exec(text.slice(from, first));
-      const end = quoted && endOf(quoted[1] ? afterBracket : closing, text, last);
-      if (!quoted || end === null) {
-        return false;
-      }
-      cut(from + quoted.index, end);
-      return true;
-    });
-    if (isQuoted) {
-      continue;
-    }
-
-    const flagWord = match[1];
-    const end = suffixEnd ?? phraseEnd;
-    const reach = Math.max(0, first - REACH);
-    const lineFrom = reach + text.slice(reach, before).lastIndexOf('\n') + 1;
-    // The words before the flag, its bracket or its separator.
-    const wordsEnd = isOpened || isSeparated ? before - 1 : first;
-    const bracket = isOpened ? before - 1 : openBracket(text, wordsEnd, lineFrom);
-    const inner = wordsOf(text.slice(bracket < 0 ? lineFrom : bracket + 1, wordsEnd));
-    const owner = bracket < 0 ? inner : wordsOf(text.slice(lineFrom, bracket));
-    const isOfInner = bracket < 0 || !!lastItem(inner).match(VESSELS);
-    const words = isOfInner ? inner : owner;
-    const item = lastItem(words);
-
-    if (!isOpened && !isSeparated) {
-      const notCounted = endOf(NOT_COUNTED, text, last);
-      if (notCounted !== null && /(?:^|\s)l[eé]sions?\s*$/i.test(item)) {
-        cut(first, notCounted);
-      } else if (
-        ENDS_WITH_VESSEL.test(item) &&
-        !OTHER_FINDING.test(item.replace(/\([^()]*\)/g, ' '))
-      ) {
-        cut(before, last, shortForm(words, flagWord));
-      } else if (!item.trim() && AFTER_VESSEL.test(words)) {
-        // "Left main: flagged by the model, to verify".
-        const name = words.replace(/[\s*_]*:[\s*_]*$/, '');
-        cut(start, end, shortForm(name, flagWord).replace(/^ ?: /, ''));
-      } else {
-        cut(wordEnd, end);
-      }
-      continue;
-    }
-
-    const isSaid = item.trim()
-      ? saysValue(item) || (!isOfInner && itemsOf(inner).some(saysValue))
-      : // "(flagged by the model, to verify) mild".
-        isOpened &&
-        next === ')' &&
-        saysValue(itemsOf(wordsOf(text.slice(after + 1, after + REACH)))[0]);
-    // Before the bracket: "D1: stenosis flagged (calcified)".
-    const at = isOfInner
-      ? spacesBefore(text, wordsEnd, done)
-      : spacesBefore(text, withEmphasis(text, done, bracket, after + 1)[0], done, ON_LINE);
-    if (!isSaid) {
-      if (!item.trim() || (!isOfInner && bracket < done)) {
-        // No name to say it of.
-        cut(wordEnd, end);
-        continue;
-      }
-      cut(at, at, shortForm(words, flagWord));
-    }
-    if (isOpened && next === ')') {
-      const [open, close] = withEmphasis(text, done, before - 1, after + 1);
-      const gap = spacesBefore(text, open, done, ON_LINE);
-      const isLineStart = gap === open && (gap === 0 || '\n>'.includes(text[gap - 1]));
-      cut(gap, isLineStart ? spacesAfter(text, close, ON_LINE) : close);
-    } else if (isOpened) {
-      cut(first, next === ';' || next === ',' ? spacesAfter(text, after + 1) : last);
-    } else {
-      cut(spacesBefore(text, wordsEnd, done), last);
-    }
+  if (!/ (?:by the|par le) mod/.test(text)) {
+    return text;
   }
-  return done ? kept.join('') + text.slice(done) : text;
+  const shown = text.replace(AFTER_PERCENTAGE, '$1').replace(IN_CHAT, '$1');
+  // B is read only in a text that has nothing but lines of the models: "Aneurysm: mid LAD (F)" is
+  // not a stenosis.
+  const sentences: string[] = [];
+  for (const part of shown.split(/(\.(?:\s+|$)|\n+)/)) {
+    const isSeparator = sentences.length % 2 === 1;
+    const sentence = isSeparator ? part : withStenosisFlagged(part);
+    if (sentence === null) {
+      return shown;
+    }
+    sentences.push(sentence);
+  }
+  return sentences.join('');
 }
-
-// What the rule that counts the diseased vessels and DeepCORO-SYNTAX 6.2.0 write in a line that has
-// no label.
-const NOT_COUNTED_LESIONS = new RegExp(
-  `(?:Lesions?${SPACE}+flagged|L${E_ACUTE}sions?${SPACE}+signal${E_ACUTE}es?)${SPACE}[^.,;:()]{1,40},${SPACE}+${VERIFY},${SPACE}+(?:not${SPACE}+counted|non${SPACE}+compt${E_ACUTE}e)`,
-  'giu'
-);
-const SYNTAX_SCORE = new RegExp(
-  `(?:SYNTAX${SPACE}+score|score${SPACE}+SYNTAX${SPACE}+de)${SPACE}+\\d+${SPACE}+(?:or${SPACE}+more|ou${SPACE}+plus)${SPACE}+\\([^()]{1,80}\\)`,
-  'giu'
-);
-
-/** Only these sentences, in a line that can hold words of the user. */
-export const withoutRuleFlag = (text: string): string =>
-  [NOT_COUNTED_LESIONS, SYNTAX_SCORE].reduce(
-    (shown, pattern) => shown.replace(pattern, sentence => withoutModelFlag(sentence)),
-    text
-  );
 
 // Deeper than any result that is shown.
 const MAX_DEPTH = 64;

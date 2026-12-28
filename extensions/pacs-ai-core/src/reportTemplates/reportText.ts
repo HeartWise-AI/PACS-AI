@@ -1,4 +1,4 @@
-import { withoutModelFlag, withoutRuleFlag } from '../utils/modelFlag';
+import { withoutModelFlag } from '../utils/modelFlag';
 import type {
   ElementWords,
   FilledReport,
@@ -28,9 +28,7 @@ function sentenceWords(sentence: ReportSentence, language: ReportLanguage): stri
   if (kinds.some(kind => kind === 'question' || kind === 'text')) {
     return inLanguage(text, language);
   }
-  return inLanguage(label, language)
-    ? modelWords(text, language)
-    : withoutRuleFlag(inLanguage(text, language));
+  return inLanguage(label, language) ? modelWords(text, language) : inLanguage(text, language);
 }
 
 export const labelSeparator = (language: ReportLanguage): string =>
@@ -69,12 +67,12 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  */
 export function withoutLabel(label: string, text: string): string {
   const name = label && `${escaped(label)} (?=\\S)`;
-  if (!name || !new RegExp(`^${name}`, 'i').test(text)) {
+  // "tronc commun : sténose signalée": the line has one colon, that of its label.
+  const start = new RegExp(`^${escaped(label)}(?:\\s*:\\s*| )(?=\\S)`, 'i');
+  if (!name || !start.test(text)) {
     return text;
   }
-  return text
-    .replace(new RegExp(`^${name}`, 'i'), '')
-    .replace(new RegExp(`((?:[;,]|puis|then) )${name}`, 'gi'), '$1');
+  return text.replace(start, '').replace(new RegExp(`((?:[;,]|puis|then) )${name}`, 'gi'), '$1');
 }
 
 /**
