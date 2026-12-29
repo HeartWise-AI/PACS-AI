@@ -52,6 +52,7 @@
   "ViewerStudyStillBeingUploaded": "L'étude est encore en cours de téléversement. Réessayez dans un instant.",
   "ViewerStudyNotCompleteLocally": "L'étude ou les séries sélectionnées ne sont pas entièrement enregistrées sur ce serveur PACS-AI. Réessayez dans un instant.",
   "ViewerStudyCannotBeVerified": "L'étude n'a pas pu être comparée au PACS. Réessayez dans un instant.",
+  "ViewerNotEnoughSeriesStored": "L'examen n'est pas encore entièrement reçu. Séries complètes reçues : {{stored}} ; nécessaires à ce modèle : {{needed}}. Réessayez dans un instant.",
   "ViewerRunQuotaExceeded": "Quota d'inférence épuisé ou trop d'exécutions actives. Réessayez plus tard.",
   "ViewerResultTriggerAutoLegacy": "Automatique (ancien)",
   "ViewerReportFallbackNote": "Le rapport n'a pas pu être généré ; affichage du résultat enregistré.",

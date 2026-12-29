@@ -17,6 +17,7 @@
   "searchStudyListInfo": "لم يتم العثور على بيانات. يُرجى البحث باستخدام اسم المريض، رقم السجل الطبي، نطاق التاريخ، الوصف، نوع الفحص، أو رقم الوصول.",
   "Tools": "الأدوات",
   "ProcessingViewerRun": "يدوي · تم التشغيل من العارض",
+  "ProcessingPartialExam": "استنادًا إلى فحص جزئي: {{stored}} من {{total}} سلاسل",
   "ProcessingBulkClearSelection": "مسح التحديد",
   "ProcessingBulkNotQueuedShort": "لم يُضف للطابور",
   "ProcessingBulkQueuedShort": "أُضيف للطابور",

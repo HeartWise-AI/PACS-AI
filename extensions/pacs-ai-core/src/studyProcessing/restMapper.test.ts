@@ -346,6 +346,88 @@ describe('study processing REST mapper', () => {
     expect(history.runs[0].modelExecutions[1]).not.toHaveProperty('runPhase');
   });
 
+  test('says which results of a run are based on a partial exam, with counts only', () => {
+    const run = legacyRun();
+    run.partialExam = [
+      {
+        modelName: ' DeepCORO-JEPA ',
+        stage: 'early',
+        completeSeries: 4,
+        announcedSeries: 6,
+        minimumSeries: 4,
+      },
+      { modelName: '', stage: 'early', completeSeries: 4, announcedSeries: 6, minimumSeries: 4 },
+      {
+        modelName: 'Other',
+        stage: 'early',
+        completeSeries: 1.5,
+        announcedSeries: 6,
+        minimumSeries: 1,
+      },
+    ];
+    const { history } = mapStudyProcessingRunHistory('legacy-study', {
+      runs: [run, legacyRun()],
+      limit: 25,
+      offset: 0,
+      hasMore: false,
+    });
+
+    expect(history.runs[0].partialExam).toEqual([
+      { modelName: 'DeepCORO-JEPA', storedSeries: 4, totalSeries: 6 },
+    ]);
+    expect(history.runs[1]).not.toHaveProperty('partialExam');
+  });
+
+  test.each([
+    ['the run on the whole exam', { stage: 'final', completeSeries: 4, announcedSeries: 6 }],
+    ['the run on the whole exam, written otherwise', { stage: ' Final ' }],
+    ['every series stored', { completeSeries: 6, announcedSeries: 6 }],
+    ['more series stored than there are', { completeSeries: 7, announcedSeries: 6 }],
+    ['an exam without series', { completeSeries: 0, announcedSeries: 0 }],
+    ['a count no exam has', { completeSeries: 4, announcedSeries: 1e25 }],
+  ])('does not mark %s as based on a partial exam', (_name, change) => {
+    const run = legacyRun();
+    run.partialExam = [
+      {
+        modelName: 'DeepCORO-JEPA',
+        stage: 'early',
+        completeSeries: 4,
+        announcedSeries: 6,
+        minimumSeries: 4,
+        ...change,
+      },
+    ];
+    const { history } = mapStudyProcessingRunHistory('legacy-study', {
+      runs: [run],
+      limit: 25,
+      offset: 0,
+      hasMore: false,
+    });
+
+    expect(history.runs[0]).not.toHaveProperty('partialExam');
+  });
+
+  test('keeps the mark of a stage it does not know: a new kind of partial run still says so', () => {
+    const run = legacyRun();
+    run.partialExam = [
+      {
+        modelName: 'DeepCORO-JEPA',
+        stage: 'viewer',
+        completeSeries: 4,
+        announcedSeries: 6,
+        minimumSeries: 4,
+      },
+    ];
+    const { history } = mapStudyProcessingRunHistory('legacy-study', {
+      runs: [run],
+      limit: 25,
+      offset: 0,
+      hasMore: false,
+    });
+
+    expect(history.runs[0].partialExam).toHaveLength(1);
+  });
+
   test('preserves an unknown future structured skip reason', () => {
     const run = legacyRun();
     run.executions[1].skipReason = {

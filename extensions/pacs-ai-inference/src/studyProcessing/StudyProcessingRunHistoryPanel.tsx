@@ -129,6 +129,18 @@ function formatDuration(startedAt: string | null, completedAt: string | null): s
   return `${minutes} m ${durationSeconds % 60} s`;
 }
 
+/**
+ * The counts of a model whose result in this run is based on a partial exam; null
+ * otherwise, and for an execution that gave no result (failed, skipped, cancelled).
+ */
+function partialExamOf(run: ProcessingRun, execution: { modelName: string; status: string }) {
+  if (['failed', 'skipped', 'cancelled'].includes(execution.status)) {
+    return null;
+  }
+  const modelName = execution.modelName.trim();
+  return run.partialExam?.find(entry => entry.modelName.trim() === modelName) ?? null;
+}
+
 function runLabel(run: ProcessingRun): { key: string; label: string } {
   if (run.trigger === 'LEGACY_IMPORT') {
     return { key: 'ProcessingRunLegacy', label: 'Legacy import' };
@@ -505,6 +517,8 @@ export function StudyProcessingRunHistoryPanel({
                               const isSkipped =
                                 execution.status === 'skipped' || !!execution.skipReason;
 
+                              const partialExam = partialExamOf(run, execution);
+
                               return (
                                 <tr
                                   key={execution.id}
@@ -513,6 +527,19 @@ export function StudyProcessingRunHistoryPanel({
                                 >
                                   <td className="py-2.5 font-semibold text-white">
                                     {execution.modelName}
+                                    {partialExam ? (
+                                      <div
+                                        className="text-[11px] font-normal text-[#e0b25c]"
+                                        data-testid={`study-processing-partial-exam-${execution.id}`}
+                                      >
+                                        {t('ProcessingPartialExam', {
+                                          defaultValue:
+                                            'Based on a partial exam: {{stored}} of {{total}} series',
+                                          stored: partialExam.storedSeries,
+                                          total: partialExam.totalSeries,
+                                        })}
+                                      </div>
+                                    ) : null}
                                   </td>
                                   <td className="font-mono text-[#b8c0b8]">
                                     {execution.modelVersion ? `v${execution.modelVersion}` : '—'}

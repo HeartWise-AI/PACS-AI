@@ -551,6 +551,67 @@ describe('StudyProcessingRunHistoryPanel', () => {
     expect(renderer?.container.querySelectorAll('article')).toHaveLength(1);
   });
 
+  test('says under a model that its result is based on a partial exam, until the whole exam ran', async () => {
+    const [newest, ...others] = studyProcessingRunHistoryFixture.runs;
+    const model = newest.modelExecutions[0];
+    const marked = {
+      ...newest,
+      partialExam: [{ modelName: model.modelName, storedSeries: 4, totalSeries: 6 }],
+    };
+    const loadRunHistory = jest
+      .fn()
+      .mockResolvedValueOnce({
+        history: { ...studyProcessingRunHistoryFixture, runs: [marked, ...others] },
+        partial: false,
+      })
+      .mockResolvedValue({ history: studyProcessingRunHistoryFixture, partial: false });
+
+    await act(async () => {
+      renderPanel({ loadRunHistory }, studyProcessingRunHistoryFixture.studyInstanceUID);
+    });
+
+    expect(screen.getByTestId(`study-processing-partial-exam-${model.id}`).textContent).toBe(
+      'Based on a partial exam: 4 of 6 series'
+    );
+    expect(screen.queryAllByTestId(/^study-processing-partial-exam-/)).toHaveLength(1);
+
+    // The whole exam ran: the history read again carries no mark, and none is shown.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('study-processing-run-history-refresh'));
+    });
+
+    expect(loadRunHistory).toHaveBeenCalledTimes(2);
+    expect(screen.queryAllByTestId(/^study-processing-partial-exam-/)).toHaveLength(0);
+  });
+
+  test('marks a result whatever the spaces around the model name, and no execution without a result', async () => {
+    const [newest, ...others] = studyProcessingRunHistoryFixture.runs;
+    const [first, second, ...rest] = newest.modelExecutions;
+    const marked = {
+      ...newest,
+      modelExecutions: [
+        { ...first, modelName: ` ${first.modelName} ` },
+        { ...second, status: 'failed' as const },
+        ...rest,
+      ],
+      partialExam: [
+        { modelName: `${first.modelName}  `, storedSeries: 4, totalSeries: 6 },
+        { modelName: second.modelName, storedSeries: 4, totalSeries: 6 },
+      ],
+    };
+    const loadRunHistory = jest.fn(async () => ({
+      history: { ...studyProcessingRunHistoryFixture, runs: [marked, ...others] },
+      partial: false,
+    }));
+
+    await act(async () => {
+      renderPanel({ loadRunHistory }, studyProcessingRunHistoryFixture.studyInstanceUID);
+    });
+
+    expect(screen.getByTestId(`study-processing-partial-exam-${first.id}`)).toBeTruthy();
+    expect(screen.queryByTestId(`study-processing-partial-exam-${second.id}`)).toBeNull();
+  });
+
   test('opens the newest run by default and toggles runs independently', async () => {
     const loadRunHistory = jest.fn(async () => ({
       history: studyProcessingRunHistoryFixture,

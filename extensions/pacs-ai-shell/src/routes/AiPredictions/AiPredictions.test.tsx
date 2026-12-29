@@ -340,6 +340,33 @@ describe('AI Predictions page', () => {
     expect(alert.textContent).toBe(shown);
   });
 
+  test.each([
+    // The sentences of the namespace AIModelButton, with the numbers of the refusal.
+    [
+      { needed: 4, stored: 3 },
+      'The exam is not fully stored yet. Complete series stored: 3; needed by this model: 4. Try again in a moment.',
+    ],
+    [{ needed: 4, stored: 4 }, 'not completely stored on this PACS-AI server'],
+    [undefined, 'not completely stored on this PACS-AI server'],
+  ])('Run again refused for want of stored series (%p) says so', async (details, shown) => {
+    const { dependencies } = setup();
+    (dependencies.runModel as jest.Mock).mockRejectedValue(
+      Object.assign(new Error('The exam is not complete.'), {
+        status: 409,
+        errorCode: 'NOT_ENOUGH_SERIES_STORED',
+        details,
+      })
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' })
+    );
+    const deepRV = screen.getByTestId('ai-predictions-model-DeepRV-CLIP');
+    fireEvent.click(within(deepRV).getByRole('button', { name: 'Run again' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(shown);
+  });
+
   test('a long model name wraps in its column and is complete in the tooltip', async () => {
     const modelName = 'DeepCoro_CLIP_generic';
     setup({

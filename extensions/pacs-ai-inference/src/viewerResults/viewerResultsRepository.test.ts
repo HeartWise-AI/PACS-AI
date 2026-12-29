@@ -373,6 +373,31 @@ describe('viewer results repository', () => {
     );
   });
 
+  test('keeps the two numbers of a run refused for want of stored series', async () => {
+    const http = client();
+    http.post.mockRejectedValue({
+      response: {
+        status: 409,
+        data: {
+          success: false,
+          errorCode: 'NOT_ENOUGH_SERIES_STORED',
+          message: 'The exam is not complete.',
+          data: { needed: 4, stored: 3 },
+        },
+      },
+    });
+
+    const error = await createViewerResultsRepository(http)
+      .runModel({ studyInstanceUID: '1.2.3', modelRef: 'model-1' })
+      .catch(caught => caught);
+
+    expect(error).toMatchObject({
+      status: 409,
+      errorCode: 'NOT_ENOUGH_SERIES_STORED',
+      details: { needed: 4, stored: 3 },
+    });
+  });
+
   test('sends the selected series in the run request and omits an empty list', async () => {
     const http = client();
     http.post.mockResolvedValue({

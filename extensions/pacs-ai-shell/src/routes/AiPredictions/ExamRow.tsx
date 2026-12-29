@@ -2,7 +2,7 @@ import React, { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { studyOpenPath } from '@pacs-ai/extension-core/src/utils/viewerUrl';
-import { runRefusalKey } from '@pacs-ai/extension-inference/src/AIModelButton/predictErrorMessage';
+import { runRefusalWording } from '@pacs-ai/extension-inference/src/AIModelButton/predictErrorMessage';
 import type { ExecutionResults, KeyResultState } from './useExecutionResults';
 import {
   pacsRetrieveFailureOfError,
@@ -201,7 +201,7 @@ type ActionPhase =
   | { status: 'confirm' }
   | { status: 'submitting' }
   | { status: 'done' }
-  | { status: 'error'; httpStatus?: unknown; errorCode?: unknown };
+  | { status: 'error'; httpStatus?: unknown; errorCode?: unknown; details?: unknown };
 
 export function ModelRunRow({
   exam,
@@ -270,8 +270,8 @@ export function ModelRunRow({
     );
   };
 
-  // The sentence (namespace AIModelButton) of a run refused because of its exam.
-  const refusalKey = runPhase.status === 'error' ? runRefusalKey(runPhase.errorCode) : null;
+  const refusal =
+    runPhase.status === 'error' ? runRefusalWording(runPhase.errorCode, runPhase.details) : null;
 
   const runAgain = () => {
     setRunPhase({ status: 'submitting' });
@@ -283,6 +283,8 @@ export function ModelRunRow({
         setRunPhase({
           status: 'error',
           errorCode: (error as { errorCode?: unknown } | null | undefined)?.errorCode,
+          // The numbers of a refusal for want of stored series.
+          details: (error as { details?: unknown } | null | undefined)?.details,
         })
     );
   };
@@ -456,8 +458,8 @@ export function ModelRunRow({
         >
           {runPhase.status === 'done'
             ? t('A new run was started.')
-            : refusalKey
-              ? tRefusal(refusalKey)
+            : refusal
+              ? tRefusal(refusal.key, refusal.options)
               : t('The model could not be started.')}
         </p>
       )}

@@ -216,6 +216,14 @@ export interface ProcessingRun extends ProcessingModelCounts {
   waitingReason?: ProcessingRunWaitingReason;
   // With `study_growing`: when the study is stable if no more images arrive.
   stableAfter?: string;
+  // The models whose result in this run is based on a partial exam (counts only).
+  partialExam?: ProcessingRunPartialExam[];
+}
+
+export interface ProcessingRunPartialExam {
+  modelName: string;
+  storedSeries: number;
+  totalSeries: number;
 }
 
 export interface StudyProcessingRunHistory {

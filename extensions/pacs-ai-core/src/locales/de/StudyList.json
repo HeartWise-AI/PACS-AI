@@ -25,6 +25,7 @@
   "searchStudyListInfo": "Keine Daten gefunden. Bitte suchen Sie nach Patientenname, MRN, Datumsbereich, Beschreibung, Modalität oder Zugangsnr.",
   "Tools": "Werkzeuge",
   "ProcessingViewerRun": "Manuell · aus dem Viewer gestartet",
+  "ProcessingPartialExam": "Auf Grundlage einer unvollständigen Untersuchung: {{stored}} von {{total}} Serien",
   "ProcessingBulkClearSelection": "Auswahl aufheben",
   "ProcessingBulkNotQueuedShort": "Nicht eingereiht",
   "ProcessingBulkQueuedShort": "Eingereiht",

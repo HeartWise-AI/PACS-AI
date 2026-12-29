@@ -52,6 +52,7 @@
   "ViewerStudyStillBeingUploaded": "ما زالت الدراسة قيد الرفع. أعد المحاولة بعد قليل.",
   "ViewerStudyNotCompleteLocally": "الدراسة أو السلاسل المحددة غير مخزنة بالكامل على خادم PACS-AI هذا. أعد المحاولة بعد قليل.",
   "ViewerStudyCannotBeVerified": "تعذرت مقارنة الدراسة مع نظام PACS. أعد المحاولة بعد قليل.",
+  "ViewerNotEnoughSeriesStored": "لم يكتمل تخزين الفحص بعد. السلاسل المكتملة المخزَّنة: {{stored}}؛ المطلوبة لهذا النموذج: {{needed}}. أعد المحاولة بعد قليل.",
   "ViewerRunQuotaExceeded": "تم استنفاد حصة الاستدلال أو هناك عدد كبير من عمليات التشغيل النشطة. حاول لاحقًا.",
   "ViewerResultTriggerAutoLegacy": "تلقائي (قديم)",
   "ViewerReportFallbackNote": "تعذر إنشاء التقرير؛ يتم عرض النتيجة المخزنة.",

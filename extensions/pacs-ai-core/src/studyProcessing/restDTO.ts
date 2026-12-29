@@ -125,8 +125,20 @@ export interface ProcessingRunExecutionDTO {
   runPhase?: string;
 }
 
+// A model whose result in this run is based on an exam that was not wholly stored: how
+// many of the exam's series were. Gone once the run on the whole exam is made.
+export interface ProcessingRunPartialExamDTO {
+  modelName: string;
+  stage: string;
+  completeSeries: number;
+  announcedSeries: number;
+  minimumSeries: number;
+}
+
 export interface ProcessingRunDetailDTO extends ProcessingRunSummaryDTO {
   executions: ProcessingRunExecutionDTO[];
+  // Absent from a backend without the rule, and from a run on the whole exam.
+  partialExam?: ProcessingRunPartialExamDTO[];
   // Added with run cancellation; an older backend omits them.
   cancellable?: boolean;
   cancelledAt?: string | null;

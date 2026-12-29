@@ -16,6 +16,7 @@
   "searchStudyListInfo": "No se encontraron datos. Por favor, busque por nombre del paciente, MRN, rango de fechas, descripción, modalidad o número de acceso.",
   "Tools": "Herramientas",
   "ProcessingViewerRun": "Manual · ejecutado desde el visor",
+  "ProcessingPartialExam": "Basado en un examen parcial: {{stored}} de {{total}} series",
   "ProcessingBulkClearSelection": "Borrar selección",
   "ProcessingBulkNotQueuedShort": "No en cola",
   "ProcessingBulkQueuedShort": "En cola",

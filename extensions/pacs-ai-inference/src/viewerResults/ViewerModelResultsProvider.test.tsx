@@ -41,7 +41,11 @@ jest.mock('./ViewerModelResultDrawer', () => ({
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, options: Record<string, unknown> = {}) =>
-      options.modelName ? `${key}:${options.modelName}` : key,
+      options.modelName
+        ? `${key}:${options.modelName}`
+        : options.needed !== undefined
+          ? `${key}:${options.needed}/${options.stored}`
+          : key,
   }),
 }));
 
@@ -553,6 +557,29 @@ describe('ViewerModelResultsProvider', () => {
     [
       new ViewerResultsRequestError('x', 409, 'STUDY_CANNOT_BE_VERIFIED', 'Server text.'),
       'ViewerStudyCannotBeVerified',
+    ],
+    // A model that runs on a partial exam: the refusal says how many complete series
+    // it needs and how many are stored, in the viewer's words.
+    [
+      new ViewerResultsRequestError(
+        'x',
+        409,
+        'NOT_ENOUGH_SERIES_STORED',
+        'The exam is not complete: the model needs 4 stored series and 3 are stored.',
+        false,
+        { needed: 4, stored: 3 }
+      ),
+      'ViewerNotEnoughSeriesStored:4/3',
+    ],
+    // Without the two numbers, it is an exam that is not completely stored.
+    [
+      new ViewerResultsRequestError(
+        'x',
+        409,
+        'NOT_ENOUGH_SERIES_STORED',
+        'The exam is not complete.'
+      ),
+      'ViewerStudyNotCompleteLocally',
     ],
     [new ViewerResultsRequestError('x', 429, 'INFERENCE_QUOTA_EXCEEDED'), 'ViewerRunQuotaExceeded'],
     [new ViewerResultsRequestError('x', 404, 'MISSING_RECORD', 'Not found.'), 'Not found.'],
