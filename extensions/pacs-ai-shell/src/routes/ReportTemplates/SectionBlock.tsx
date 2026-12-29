@@ -76,6 +76,11 @@ export interface SectionBlockProps {
   questions: TemplateQuestion[];
   /** Elements the template reads, for the condition. */
   elements: { id: string; label: string }[];
+  /**
+   * The name of an element of the registry, placed in the template or not: an AI field may read
+   * results the template does not write. Empty for an element the registry does not know.
+   */
+  elementLabel?: (id: string) => string;
   preview: (item: TemplateItem) => Preview;
   /** AI fields are on: the title and the request of one can be changed in place. */
   aiFieldsEditable?: boolean;
@@ -99,6 +104,7 @@ export function SectionBlock({
   words,
   questions,
   elements,
+  elementLabel,
   preview,
   aiFieldsEditable = false,
   autoFocusTitle,
@@ -127,9 +133,13 @@ export function SectionBlock({
   const caret = useRef<Caret | null>(null);
   const blockRef = useRef<HTMLDivElement>(null);
   const name = inLanguage(section.title, language);
-  // With the switch off, the line of an AI field is not shown.
+  // With the switch off, a line that holds AI fields only is not shown. An empty line is a
+  // line of the template like any other: it stays, as it does without this feature.
   const lines = sectionLines(section).filter(
-    line => aiFieldsEditable || !line.items.every(({ item }) => item.type === 'ai')
+    line =>
+      aiFieldsEditable ||
+      line.items.length === 0 ||
+      !line.items.every(({ item }) => item.type === 'ai')
   );
 
   const setContent = (content: TemplateItem[]) => onChange({ ...section, content });
@@ -199,6 +209,8 @@ export function SectionBlock({
           aria-label={words('AiFieldLabel')}
           maxLength={200}
           autoFocus
+          // The title of the other language is shown, not copied: it is written only when typed.
+          placeholder={item.ai.label?.[language === 'fr' ? 'en' : 'fr'] ?? ''}
           value={draft.label}
           onChange={event => setAiDraft({ ...draft, label: event.target.value })}
         />
@@ -228,7 +240,13 @@ export function SectionBlock({
           {words('AiFieldInputsList', {
             inputs: inputs.length
               ? inputs
-                  .map(id => elements.find(element => element.id === id)?.label || id)
+                  .map(
+                    id =>
+                      elementLabel?.(id) ||
+                      elements.find(element => element.id === id)?.label ||
+                      // Never the id of the registry: it is not a word of the report.
+                      words('AiFieldInputUnknown')
+                  )
                   .join(', ')
               : words('AiFieldAllResults'),
           })}{' '}
@@ -316,7 +334,8 @@ export function SectionBlock({
             onClick={() =>
               setAiDraft({
                 id: item.ai.id,
-                label: inLanguage(item.ai.label, language),
+                // The title of this language only: the other one is never typed into this one.
+                label: item.ai.label?.[language] ?? '',
                 prompt: item.ai.prompt,
                 readAll: false,
               })

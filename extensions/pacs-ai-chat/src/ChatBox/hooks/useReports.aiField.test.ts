@@ -60,7 +60,8 @@ it('sends the template, the field, the exam and the language, and nothing else',
   await act(async () => {
     await hook.result.current.generate(state(), 'conclusion');
   });
-  expect(api.GenerateAiField.mock.calls).toEqual([['t1', 'conclusion', STUDY, 'fr']]);
+  // The report has no line for the field: no basis. The answers of the report travel with it.
+  expect(api.GenerateAiField.mock.calls).toEqual([['t1', 'conclusion', STUDY, 'fr', '', {}]]);
   expect(state().ai.conclusion.fr).toMatchObject({
     status: 'written',
     text: 'Maladie coronarienne de 3 vaisseaux.',
@@ -194,7 +195,7 @@ it('asking in the other language keeps the text of the first, accepted or not', 
   await act(async () => {
     await hook.result.current.generate(state(), 'conclusion');
   });
-  expect(api.GenerateAiField.mock.calls[1]).toEqual(['t1', 'conclusion', STUDY, 'en']);
+  expect(api.GenerateAiField.mock.calls[1]).toEqual(['t1', 'conclusion', STUDY, 'en', '', {}]);
   expect(state().ai.conclusion.en).toMatchObject({ status: 'written', accepted: false });
   expect(state().ai.conclusion.fr).toMatchObject({
     text: 'Maladie coronarienne de 3 vaisseaux.',
@@ -210,4 +211,91 @@ it('a limit of the service is a state with its reason, not a text', async () => 
     await hook.result.current.generate(state(), 'conclusion');
   });
   expect(state().ai.conclusion.fr).toMatchObject({ status: 'limited', text: '', reason });
+});
+
+// The second review: a text was shown beside results it was not written from.
+const withField = (basis: string): FilledReport => ({
+  ...report,
+  sections: [
+    {
+      id: 'c',
+      title: { fr: 'Conclusion', en: 'Conclusion' },
+      sentences: [
+        {
+          id: 'c.1',
+          text: { fr: '', en: '' },
+          state: 'ai_field',
+          aiField: 'conclusion',
+          aiBasis: basis,
+          source: { kind: 'ai' },
+          sources: [{ kind: 'ai' }],
+        },
+      ],
+    },
+  ],
+});
+
+it('asks for the report on screen: the basis of the line and the answers of the report', async () => {
+  api.Render.mockResolvedValue(withField('b1'));
+  api.GenerateAiField.mockResolvedValue({ ...written, basis: 'b1' });
+  const hook = renderHook(() => useReports(() => STUDY));
+  let id = '';
+  await act(async () => {
+    id = hook.result.current.start(template);
+  });
+  await waitFor(() => expect(hook.result.current.reports[id].status).toBe('ready'));
+  const state = () => hook.result.current.reports[id];
+  await act(async () => {
+    await hook.result.current.generate(
+      { ...state(), answers: { access: { option: 'radial' } } },
+      'conclusion'
+    );
+  });
+  expect(api.GenerateAiField.mock.calls[0]).toEqual([
+    't1',
+    'conclusion',
+    STUDY,
+    'fr',
+    'b1',
+    { access: { option: 'radial' } },
+  ]);
+  expect(state().ai.conclusion.fr).toMatchObject({ status: 'written', basis: 'b1' });
+});
+
+it.each([
+  ['a text written from another basis', { ...written, basis: 'b0' }, 'out_of_date'],
+  ['a text that names no basis', { ...written }, 'out_of_date'],
+  [
+    'the service says the report is old',
+    { ...written, state: 'out_of_date', text: '' },
+    'out_of_date',
+  ],
+  ['a state this viewer does not know', { ...written, state: 'approved' }, 'unavailable'],
+])('%s is never the text of the field', async (_name, answer, status) => {
+  api.Render.mockResolvedValue(withField('b1'));
+  api.GenerateAiField.mockResolvedValue(answer as AiFieldResult);
+  const hook = renderHook(() => useReports(() => STUDY));
+  let id = '';
+  await act(async () => {
+    id = hook.result.current.start(template);
+  });
+  await waitFor(() => expect(hook.result.current.reports[id].status).toBe('ready'));
+  await act(async () => {
+    await hook.result.current.generate(hook.result.current.reports[id], 'conclusion');
+  });
+  expect(hook.result.current.reports[id].ai.conclusion.fr).toMatchObject({ status, text: '' });
+});
+
+it('too many requests is a state of its own, any other failure is unavailable', async () => {
+  const { hook, state } = await opened();
+  api.GenerateAiField.mockRejectedValueOnce({ status: 429 });
+  await act(async () => {
+    await hook.result.current.generate(state(), 'conclusion');
+  });
+  expect(state().ai.conclusion.fr).toMatchObject({ status: 'limited', text: '' });
+  api.GenerateAiField.mockRejectedValueOnce({ status: 500 });
+  await act(async () => {
+    await hook.result.current.generate(state(), 'conclusion');
+  });
+  expect(state().ai.conclusion.fr).toMatchObject({ status: 'unavailable', text: '' });
 });

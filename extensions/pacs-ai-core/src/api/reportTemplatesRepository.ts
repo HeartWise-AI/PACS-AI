@@ -53,11 +53,21 @@ const reportTemplatesRepository = {
    * Asks the chat model for the text of one AI field. The request and the results it reads are
    * those of the template and of the exam, on the server: nothing of them is sent from here.
    */
-  GenerateAiField: (id: string, fieldId: string, studyInstanceUID: string, language: 'fr' | 'en') =>
+  GenerateAiField: (
+    id: string,
+    fieldId: string,
+    studyInstanceUID: string,
+    language: 'fr' | 'en',
+    /** The report on screen: the basis of the field's line in it, and its answers. */
+    basis: string,
+    answers: Record<string, ReportAnswer>
+  ) =>
     call<AiFieldResult>(
       Api().post(path(id, `ai-fields/${encodeURIComponent(fieldId)}/generate`), {
         studyInstanceUID,
         language,
+        basis,
+        answers,
       })
     ),
   Library: () => call<ElementLibrary>(Api().get('/v1/report-elements')),

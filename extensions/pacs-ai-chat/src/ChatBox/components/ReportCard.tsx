@@ -292,7 +292,18 @@ const NO_TEXT = {
   unavailable: 'AiUnavailable',
   limited: 'AiLimited',
   missing_inputs: 'AiNoText',
+  out_of_date: 'AiReportOutOfDate',
 };
+
+/** "Lu, absent du texte : Score SYNTAX estimé": what the model read and left out. */
+function notIncluded(state: AiFieldState | undefined, language: ReportLanguage, words: Words) {
+  const left = [
+    ...new Set((state?.notIncluded ?? []).map(item => inLanguage(item.label, language))),
+  ].filter(Boolean);
+  return left.length
+    ? `${words('AiNotIncluded')}${labelSeparator(language)}${left.join(', ')}`
+    : '';
+}
 
 /**
  * What an AI field says of itself under its text, and its buttons. The text is the model's, and
@@ -305,6 +316,7 @@ function AiFieldTools({
   language,
   otherLanguageHasText,
   onGenerate,
+  onRefresh,
   onAccept,
   onButtonLeaves,
 }: {
@@ -313,6 +325,8 @@ function AiFieldTools({
   /** The field has a text in the other language: here it is asked for by the user only. */
   otherLanguageHasText: boolean;
   onGenerate?: () => void;
+  /** Fills the report again: what the service asks for before it writes a field of an old report. */
+  onRefresh: () => void;
   onAccept: () => void;
   onButtonLeaves: () => void;
 }) {
@@ -325,11 +339,18 @@ function AiFieldTools({
   const busy = !line.edited && state?.status === 'generating';
   const written = !line.edited && state?.status === 'written';
   const failed = !line.edited && !!state && !busy && !written;
-  const why = failed
-    ? modelWords(state.reason, language) ||
-      words(NO_TEXT[state.status as keyof typeof NO_TEXT] ?? 'AiUnavailable')
-    : '';
+  // The text was written from an earlier report: it is not shown, and says why.
+  const stale = !line.edited && !!line.ai?.stale;
+  // The service found the report on screen older than the exam: it is filled again first.
+  const refresh = failed && !stale && state.status === 'out_of_date';
+  const why = stale
+    ? words('AiOutOfDate')
+    : failed
+      ? modelWords(state.reason, language) ||
+        words(NO_TEXT[state.status as keyof typeof NO_TEXT] ?? 'AiUnavailable')
+      : '';
   const missing = line.edited ? '' : missingResults(state, language, words);
+  const left = written ? notIncluded(state, language, words) : '';
   const review = toReview(state, line.edited);
   const name = line.label || words('AiField');
   // The question is about one text in one language: it does not outlive either.
@@ -371,6 +392,7 @@ function AiFieldTools({
         </span>
       )}
       {missing && <span data-cy="chat-report-ai-missing">{unbroken(missing)}</span>}
+      {left && <span data-cy="chat-report-ai-not-included">{unbroken(left)}</span>}
       {review && (
         <span
           className="chat-report-ai-mark"
@@ -381,8 +403,12 @@ function AiFieldTools({
       )}
       {written &&
         [
-          ...(state?.predicted ? [words('AiPredicted')] : []),
-          ...(state?.cautions ?? []).map(caution => modelWords(caution, language)),
+          ...new Set(
+            [
+              ...(state?.predicted ? [words('AiPredicted')] : []),
+              ...(state?.cautions ?? []).map(caution => modelWords(caution, language)),
+            ].filter(Boolean)
+          ),
         ].map(caution => (
           <span
             key={caution}
@@ -444,7 +470,19 @@ function AiFieldTools({
               {words('AiAccept')}
             </button>
           )}
-          {onGenerate && !busy && (
+          {refresh && (
+            <button
+              type="button"
+              className="chat-report-link"
+              onClick={() => {
+                onButtonLeaves();
+                onRefresh();
+              }}
+            >
+              {words('AiRefreshReport')}
+            </button>
+          )}
+          {onGenerate && !busy && !refresh && (
             <button
               ref={again}
               type="button"
@@ -502,9 +540,10 @@ function ReportCardContent({
   // With the changes that are not rendered yet.
   const latestEdits = useRef(edits);
   latestEdits.current = edits;
-  // The lines typed in since Edit. An edit that was not touched stays as it is: a line the
-  // user removed stays removed, whatever its AI field says in the language on screen.
-  const touched = useRef(new Set<string>());
+  // The lines of AI fields typed in since Edit, kept with the report: the card is unmounted
+  // when the chat closes, also while editing.
+  const typedAi = useRef(state.typedAi ?? []);
+  typedAi.current = state.typedAi ?? [];
 
   // An AI field is asked for by itself once, when the report is first on screen, in the language
   // it opened in, and never over a line the user wrote. After that, and in the other language,
@@ -598,6 +637,11 @@ function ReportCardContent({
   const blocks = reportBlocks(report, editing ? {} : edits, language, ai);
   const aiLines = blocks.flatMap(block => block.lines).filter(line => !!line.ai);
   const aiBusy = aiLines.some(line => !line.edited && line.ai?.state?.status === 'generating');
+  // A text written from an earlier report, or refused because the report on screen is one: the
+  // field is written again, or by the user, before the report is confirmed.
+  const aiOutOfDate = aiLines
+    .filter(line => !line.edited && line.ai?.state?.status === 'out_of_date')
+    .map(line => line.label || words('AiField'));
   // The fields whose text is still the model's, for the copy.
   const aiWritten = aiLines
     .filter(line => !line.edited && line.ai?.state?.status === 'written')
@@ -661,10 +705,14 @@ function ReportCardContent({
   // As typed until Done: tidied at each key, a space or a line break could not be typed.
   const edit = (line: ReportLine, text: string) => {
     setRefusals(0);
-    touched.current.add(line.key);
     // A changed report is a draft again.
     latestEdits.current = { ...latestEdits.current, [line.key]: text };
-    onChange({ edits: latestEdits.current, confirmed: false });
+    if (line.ai && !typedAi.current.includes(line.key)) {
+      typedAi.current = [...typedAi.current, line.key];
+      onChange({ edits: latestEdits.current, confirmed: false, typedAi: typedAi.current });
+    } else {
+      onChange({ edits: latestEdits.current, confirmed: false });
+    }
   };
   const finishEditing = (event: React.MouseEvent<HTMLButtonElement>) => {
     // A screen reader can use the button without leaving the field: what is being composed there
@@ -679,15 +727,25 @@ function ReportCardContent({
     const originals = new Map(
       blocks.flatMap(block => block.lines).map(line => [line.key, tidyLines(line.text)])
     );
+    // The empty line of an AI field that the user removed before, and did not type in since,
+    // stays removed: it reads like the field without a text, and is not one.
+    const removedAi = new Set(
+      blocks
+        .flatMap(block => block.lines)
+        .filter(line => line.ai && !typedAi.current.includes(line.key))
+        .map(line => line.key)
+    );
     onChange({
       editing: false,
+      typedAi: [],
       edits: Object.fromEntries(
         Object.entries(latestEdits.current)
-          .map(([key, value]) => [key, touched.current.has(key) ? tidyLines(value) : value])
-          .filter(([key, value]) => !touched.current.has(key) || value !== originals.get(key))
+          .map(([key, value]) => [key, tidyLines(value)])
+          .filter(
+            ([key, value]) => value !== originals.get(key) || (value === '' && removedAi.has(key))
+          )
       ),
     });
-    touched.current = new Set();
     onButtonLeaves();
   };
   const copy = async () => {
@@ -821,6 +879,7 @@ function ReportCardContent({
                         aiStateIn(ai, line.ai.field, otherLanguage(language))?.status === 'written'
                       }
                       onButtonLeaves={onButtonLeaves}
+                      onRefresh={onRetry}
                       onGenerate={
                         onGenerate &&
                         (() => {
@@ -884,6 +943,17 @@ function ReportCardContent({
             {words('AiPending')}
           </p>
         )}
+        {aiOutOfDate.length > 0 && !editing && !incomplete && !aiBusy && !confirmed && (
+          <p
+            id={`${state.id}-ai-out-of-date`}
+            className="chat-report-open"
+            data-cy="chat-report-ai-out-of-date"
+          >
+            {words('AiOutOfDateToConfirm')}
+            {labelSeparator(language)}
+            {aiOutOfDate.join(', ')}
+          </p>
+        )}
         {aiToReview.length > 0 && !editing && !incomplete && !aiBusy && !confirmed && (
           <p
             id={`${state.id}-ai-review`}
@@ -942,15 +1012,17 @@ function ReportCardContent({
                 <button
                   type="button"
                   className="chat-report-button chat-report-primary"
-                  disabled={incomplete || aiBusy || aiToReview.length > 0}
+                  disabled={incomplete || aiBusy || aiOutOfDate.length > 0 || aiToReview.length > 0}
                   aria-describedby={
                     incomplete
                       ? `${state.id}-open`
                       : aiBusy
                         ? `${state.id}-ai`
-                        : aiToReview.length > 0
-                          ? `${state.id}-ai-review`
-                          : undefined
+                        : aiOutOfDate.length > 0
+                          ? `${state.id}-ai-out-of-date`
+                          : aiToReview.length > 0
+                            ? `${state.id}-ai-review`
+                            : undefined
                   }
                   onClick={() => {
                     onButtonLeaves();
@@ -964,10 +1036,7 @@ function ReportCardContent({
               <button
                 type="button"
                 className="chat-report-button"
-                onClick={() => {
-                  touched.current = new Set();
-                  onChange({ editing: true });
-                }}
+                onClick={() => onChange({ editing: true, typedAi: [] })}
               >
                 {words('Edit')}
               </button>

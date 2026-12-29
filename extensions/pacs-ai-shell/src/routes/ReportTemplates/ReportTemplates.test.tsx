@@ -719,6 +719,76 @@ describe('an AI field in the builder', () => {
     expect(storedField()).not.toHaveProperty('inputs');
   });
 
+  it('shows the title of this language only, and writes nothing into the other', async () => {
+    setFlags(true);
+    await addSummary();
+    await click(screen.getByText('FR'));
+    // The chip still names the field by the title it has; the form is of French alone.
+    await click(button('Edit the AI field Summary'));
+    const form = document.querySelector<HTMLElement>('[data-cy="ai-field-edit"]')!;
+    const title = within(form).getByLabelText('Field title');
+    expect(title).toHaveProperty('value', '');
+    expect(title).toHaveProperty('placeholder', 'Summary');
+    fireEvent.change(within(form).getByLabelText('What the field must say'), {
+      target: { value: 'Deux phrases' },
+    });
+    await click(within(form).getByRole('button', { name: 'Done' }));
+    await click(button('Save'));
+    expect(storedField()).toEqual({
+      id: 'summary',
+      label: { fr: '', en: 'Summary' },
+      prompt: 'Deux phrases',
+    });
+  });
+
+  it('names the results a field reads by their name in the registry, never by their id', async () => {
+    setFlags(true);
+    api.Get.mockImplementation(async id => {
+      const copy = clone(all[id]) as any;
+      copy.content.sections[0].content.push(
+        { type: 'break' },
+        {
+          type: 'ai',
+          ai: {
+            id: 'summary',
+            label: { fr: '', en: 'Summary' },
+            prompt: 'One sentence',
+            // Neither is written by the template; the second is no longer in the registry.
+            inputs: ['syntax_band', 'retired.element'],
+          },
+        }
+      );
+      return copy;
+    });
+    await openPage('/report-templates/m1');
+    await click(button('Edit the AI field Summary'));
+    const read = document.querySelector('[data-cy="ai-field-inputs"]')?.textContent ?? '';
+    expect(read).toContain('a result that no longer exists');
+    expect(read).not.toContain('syntax_band');
+    expect(read).not.toContain('retired.element');
+    expect(read).toMatch(/^Results read: [^,]*SYNTAX[^,]*, a result that no longer exists/);
+  });
+
+  it('with the switch off, every line of a template without an AI field is where it was', async () => {
+    const lines = () =>
+      sections().map(section => section.querySelectorAll('[data-cy="template-line"]').length);
+    const blank = (template: any) => {
+      const copy = clone(template);
+      // An empty line between two lines, and one at the end: lines of the template like any other.
+      copy.content.sections[0].content.push({ type: 'break' }, { type: 'break' });
+      return copy;
+    };
+    api.Get.mockImplementation(async id => blank(all[id]));
+    setFlags(true);
+    await openPage('/report-templates/m1');
+    const on = lines();
+    cleanup();
+    setFlags(false);
+    await openPage('/report-templates/m1');
+    expect(lines()).toEqual(on);
+    expect(on[0]).toBeGreaterThanOrEqual(3);
+  });
+
   it('keeps the field as it was when the change is cancelled', async () => {
     setFlags(true);
     await addSummary();

@@ -145,7 +145,6 @@
   "AiFieldPrompt": "Ce que le champ doit dire",
   "AiFieldPromptHelp": "L'IA choisit, parmi les lignes que le rapport écrit pour cet examen, celles qui répondent à votre demande, et les met en ordre. Elle n'écrit aucune valeur, aucun degré de sévérité, aucune structure ni aucune négation : le texte est fait de ces lignes, mot pour mot. Les recommandations et la conduite à tenir ne font pas partie de ce qu'un champ IA peut dire. Pour une coronarographie, seuls les résultats de la phase diagnostique sont lus, pas ceux d'après l'angioplastie.",
   "AiFieldPromptLength": "{{used}} / {{max}} caractères",
-  "AiFieldInputs": "Résultats lus",
   "AiFieldAllResults": "Tous les résultats du modèle de rapport",
   "AiFieldAdd": "Ajouter le champ",
   "AiFieldExamples": "Exemples",
@@ -183,5 +182,11 @@
   "AiToReview": "À accepter ou à modifier avant de confirmer",
   "AiPredicted": "Contient une valeur prédite, non mesurée",
   "AiNotAcceptedMark": "rédigé par IA, non accepté",
-  "AiFieldInputsList": "Résultats lus : {{inputs}}"
+  "AiFieldInputsList": "Résultats lus : {{inputs}}",
+  "AiOutOfDate": "Les résultats de cet examen ont changé après la rédaction de ce texte. Générez-le de nouveau, ou écrivez le champ.",
+  "AiReportOutOfDate": "Le rapport affiché n'est plus à jour. Actualisez-le, puis générez ce champ.",
+  "AiRefreshReport": "Actualiser le rapport",
+  "AiOutOfDateToConfirm": "À générer de nouveau ou à écrire avant de confirmer",
+  "AiNotIncluded": "Lu, absent du texte",
+  "AiFieldInputUnknown": "un résultat qui n'existe plus"
 }

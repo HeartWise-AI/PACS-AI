@@ -4,7 +4,9 @@ import type { AiFieldResult, ReportLanguage, ReportText, SentenceSource } from '
  * AI fields of a report: lines assembled by the chat model from lines of the report, when the
  * report first opens or on "Generate". They live with the report in this browser. A text is
  * the model's until the user accepts it or edits it, and it is marked so until then: the report
- * cannot be confirmed before.
+ * cannot be confirmed before. A text belongs to the report it was written from (its basis): when
+ * the report is filled again from other results, another run or other answers, the text is out
+ * of date; it is not shown, and the report cannot be confirmed until it is written again.
  */
 export interface AiFieldState {
   status: 'generating' | AiFieldResult['state'];
@@ -22,6 +24,48 @@ export interface AiFieldState {
   accepted: boolean;
   /** Which request this state is of: a late answer of an earlier one is dropped. */
   request: number;
+  /** The basis of the line the text was asked for (ReportSentence.aiBasis). */
+  basis: string;
+  /** The results the model read and left out of the text. */
+  notIncluded: NonNullable<AiFieldResult['notIncluded']>;
+}
+
+const STATES: ReadonlySet<string> = new Set([
+  'written',
+  'refused',
+  'missing_inputs',
+  'unavailable',
+  'limited',
+  'out_of_date',
+]);
+
+/**
+ * The state as the line with this basis may show it. A state of another basis is out of date:
+ * no text, no source, nothing accepted. `stale` says that it is the report that moved on, not
+ * the service that refused.
+ */
+export function aiStateFor(
+  state: AiFieldState | undefined,
+  basis: string | undefined
+): { state?: AiFieldState; stale: boolean } {
+  if (!state || (state.basis ?? '') === (basis ?? '')) {
+    return { state, stale: false };
+  }
+  return {
+    stale: true,
+    state: {
+      ...state,
+      status: 'out_of_date',
+      text: '',
+      reason: null,
+      missing: [],
+      sources: [],
+      cautions: [],
+      predicted: false,
+      accepted: false,
+      notIncluded: [],
+    },
+  };
 }
 
 /**
@@ -68,8 +112,10 @@ export const replacesUserText = (
 export const toReview = (state: AiFieldState | undefined, edited: boolean): boolean =>
   !edited && state?.status === 'written' && !state.accepted;
 
-export const generating = (request: number): AiFieldState => ({
+export const generating = (request: number, basis = ''): AiFieldState => ({
   status: 'generating',
+  basis,
+  notIncluded: [],
   text: '',
   missing: [],
   sources: [],
@@ -91,16 +137,23 @@ export function withAiResult(
   if (!current || current.request !== request) {
     return current;
   }
-  const written = result?.state === 'written' && !!result.text?.trim();
+  // A text written from another basis than the one asked for is not the text of this line.
+  const sameBasis = (result?.basis ?? '') === (current.basis ?? '');
+  const written = result?.state === 'written' && !!result.text?.trim() && sameBasis;
+  const known = !!result && STATES.has(result.state);
   return {
     ...current,
-    status: !result
-      ? 'unavailable'
-      : result.state === 'written' && !written
-        ? 'refused'
-        : result.state,
+    status:
+      !result || !known
+        ? 'unavailable'
+        : result.state === 'written' && !sameBasis
+          ? 'out_of_date'
+          : result.state === 'written' && !written
+            ? 'refused'
+            : result.state,
     text: written && result ? result.text.trim() : '',
-    reason: result?.reason ?? null,
+    reason: known ? (result?.reason ?? null) : null,
+    notIncluded: written && result ? (result.notIncluded ?? []) : [],
     missing: result?.missing ?? [],
     sources: written && result ? (result.sources ?? []) : [],
     cautions: written && result ? (result.cautions ?? []) : [],

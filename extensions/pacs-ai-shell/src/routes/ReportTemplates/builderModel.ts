@@ -204,7 +204,10 @@ export const aiFields = (content: TemplateContent): TemplateAiField[] =>
 /** One line, without the characters a request may not hold. */
 export const tidyPrompt = (prompt: string): string =>
   prompt
-    .replace(/\p{Cc}+/gu, ' ')
+    // What is not printed (zero-width, direction marks, soft hyphen) is removed, not spaced:
+    // the server refuses it, and a space would split a word in two.
+    .replace(/[\p{Cf}\p{Co}]+/gu, '')
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -232,9 +235,11 @@ export function aiFieldItem(
 
 /**
  * An AI field with another title or request. Its id stays; the title is that of the language
- * being written, the other one stays as it is. `readAll` drops the results it was set to read:
- * it then reads every result the template writes. Null when the title or the request would be
- * empty.
+ * being written, the other one stays as it is, letter for letter. A title left empty in this
+ * language stays empty when the other language has one: the report then shows that one, and
+ * nothing is copied from one language into the other. `readAll` drops the results it was set
+ * to read: it then reads every result the template writes. Null when the field would have no
+ * title at all, or no request.
  */
 export function editedAiField(
   field: TemplateAiField,
@@ -245,7 +250,8 @@ export function editedAiField(
 ): TemplateAiField | null {
   const title = label.trim().slice(0, MAX_AI_LABEL_CHARS);
   const request = tidyPrompt(prompt.slice(0, MAX_AI_PROMPT_CHARS));
-  if (!title || !request) {
+  const other = language === 'fr' ? 'en' : 'fr';
+  if ((!title && !(field.label?.[other] ?? '').trim()) || !request) {
     return null;
   }
   const { inputs, ...rest } = field;

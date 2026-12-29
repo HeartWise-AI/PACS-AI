@@ -119,6 +119,11 @@ export interface ReportSentence {
   state: 'written' | 'not_assessed' | 'to_complete' | 'not_specified' | 'ai_field';
   /** The id of the AI field of an `ai_field` line. */
   aiField?: string;
+  /**
+   * What a text of that field is written from in this report: the version of the template, the
+   * results the field reads and their runs. A text written from another basis is out of date.
+   */
+  aiBasis?: string;
   /** Physiology predicted by a model: always its own line. */
   predicted?: boolean;
   source: SentenceSource;
@@ -143,9 +148,16 @@ export interface FilledReport {
 export interface AiFieldResult {
   field: string;
   language: ReportLanguage;
-  /** limited: too many requests of this user or of this workspace. */
-  state: 'written' | 'refused' | 'missing_inputs' | 'unavailable' | 'limited';
+  /**
+   * limited: too many requests of this user or of this workspace. out_of_date: the report on
+   * screen is no longer that of the exam; it is filled again before the field is asked for.
+   */
+  state: 'written' | 'refused' | 'missing_inputs' | 'unavailable' | 'limited' | 'out_of_date';
   text: string;
+  /** What the text is written from: that of the line it is shown in, or it is not shown. */
+  basis?: string;
+  /** The results the model read and left out of the text. */
+  notIncluded?: { element: string; label: ReportText; reason: ReportText }[];
   reason?: ReportText | null;
   missing: { element: string; label: ReportText; reason: ReportText }[];
   sources: SentenceSource[];

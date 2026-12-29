@@ -145,7 +145,6 @@
   "AiFieldPrompt": "What the field must say",
   "AiFieldPromptHelp": "The AI chooses, among the lines the report writes for this exam, those that answer your request, and puts them in order. It writes no value, no severity, no structure and no negation: the text is made of these lines, word for word. Recommendations and management are outside what an AI field can say. For a coronary angiogram, only the results of the diagnostic phase are read, not those after the angioplasty.",
   "AiFieldPromptLength": "{{used}} / {{max}} characters",
-  "AiFieldInputs": "Results read",
   "AiFieldAllResults": "Every result of the template",
   "AiFieldAdd": "Add the field",
   "AiFieldExamples": "Examples",
@@ -183,5 +182,11 @@
   "AiToReview": "To accept or edit before confirming",
   "AiPredicted": "Holds a predicted value, not a measured one",
   "AiNotAcceptedMark": "written by AI, not accepted",
-  "AiFieldInputsList": "Results read: {{inputs}}"
+  "AiFieldInputsList": "Results read: {{inputs}}",
+  "AiOutOfDate": "The results of this exam changed after this text was written. Generate it again, or write the field.",
+  "AiReportOutOfDate": "The report on screen is no longer up to date. Refresh it, then generate this field.",
+  "AiRefreshReport": "Refresh the report",
+  "AiOutOfDateToConfirm": "To generate again or to write before confirming",
+  "AiNotIncluded": "Read, not in the text",
+  "AiFieldInputUnknown": "a result that no longer exists"
 }

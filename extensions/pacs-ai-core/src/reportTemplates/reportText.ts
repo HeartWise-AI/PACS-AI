@@ -1,6 +1,6 @@
 import { escapeRegExp } from '../utils/escapeRegExp';
 import { withoutModelFlag, withoutSyntaxFlag } from '../utils/modelFlag';
-import { aiStateIn, toReview, type AiFields, type AiFieldState } from './aiFields';
+import { aiStateFor, aiStateIn, toReview, type AiFields, type AiFieldState } from './aiFields';
 import { reportTemplateAiFieldsEnabled } from './flag';
 import type {
   ElementWords,
@@ -69,8 +69,11 @@ export interface ReportLine {
   text: string;
   sentence: ReportSentence;
   edited: boolean;
-  /** Of an AI field: its id, and what the model answered for the language on screen. */
-  ai?: { field: string; state?: AiFieldState };
+  /**
+   * Of an AI field: its id, and what the model answered for the language on screen. `stale`: the
+   * answer is of an earlier report (other results, another run, other answers): it is not shown.
+   */
+  ai?: { field: string; state?: AiFieldState; stale: boolean };
 }
 
 export interface ReportBlock {
@@ -107,10 +110,11 @@ export function carryEdits(
   after: FilledReport,
   edits: ReportEdits
 ): ReportEdits {
-  // The lines of AI fields all have an empty text: such a line is itself by its field.
+  // The lines of AI fields all have an empty text: such a line is itself by its field and by
+  // what its text is written from.
   const same = (a: ReportSentence, b: ReportSentence) =>
-    JSON.stringify([a.label, a.text, a.state, a.aiField ?? '']) ===
-    JSON.stringify([b.label, b.text, b.state, b.aiField ?? '']);
+    JSON.stringify([a.label, a.text, a.state, a.aiField ?? '', a.aiBasis ?? '']) ===
+    JSON.stringify([b.label, b.text, b.state, b.aiField ?? '', b.aiBasis ?? '']);
   const kept: ReportEdits = {};
   // Two lines may read the same: each one is matched once.
   const taken = new Set<ReportSentence>();
@@ -159,14 +163,23 @@ export function reportBlocks(
           const edited = Object.prototype.hasOwnProperty.call(edits, key);
           const label = inLanguage(sentence.label, language);
           if (isAiLine(sentence)) {
-            const state = aiStateIn(ai, sentence.aiField, language);
+            // Only the text written from the results of this report is its text.
+            const { state, stale } = aiStateFor(
+              aiStateIn(ai, sentence.aiField, language),
+              sentence.aiBasis
+            );
             return {
               key,
               label,
-              text: edited ? edits[key] : state?.status === 'written' ? sameBreaks(state.text) : '',
+              // The lines it is made of are a model's: shown as every line of a model is.
+              text: edited
+                ? edits[key]
+                : state?.status === 'written'
+                  ? withoutModelFlag(sameBreaks(state.text))
+                  : '',
               sentence,
               edited,
-              ai: { field: sentence.aiField as string, state },
+              ai: { field: sentence.aiField as string, state, stale },
             };
           }
           return {

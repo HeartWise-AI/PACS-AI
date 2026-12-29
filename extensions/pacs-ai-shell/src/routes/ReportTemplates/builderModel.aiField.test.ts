@@ -47,6 +47,11 @@ it('makes an AI field of a title, a request and the results it reads', () => {
     ai: { id: 'conclusion-2', label, prompt: 'Résumé' },
   });
   expect(tidyPrompt('a\u0000b\u0085c')).toBe('a b c');
+  // What is not printed is removed, not spaced: the server refuses it, and a record number
+  // split by a zero-width space is still one number.
+  expect(tidyPrompt('Con\u200bclu\u00adsion\u202e 4021\u200b3377\u2028fin')).toBe(
+    'Conclusion 40213377 fin'
+  );
 });
 
 it('is a line of its own in a section, kept when the template is saved', () => {
@@ -141,4 +146,26 @@ it('keeps the results a field reads when it is edited, unless the author reads e
   ]);
   expect(editedAiField(reads, 'Synthèse', 'Deux phrases', 'fr', true)).not.toHaveProperty('inputs');
   expect(editedAiField(field, 'Synthèse', 'Deux phrases', 'fr')).not.toHaveProperty('inputs');
+});
+
+// The second review: the title of one language was shown in the form of the other, and written
+// into it on Done.
+it('never copies the title of one language into the other', () => {
+  const english = { id: 'summary', label: { fr: '', en: 'Summary' }, prompt: 'One sentence' };
+  // Only the request changes, while the template is written in French: no French title appears.
+  expect(editedAiField(english, '', 'Two sentences', 'fr')).toEqual({
+    id: 'summary',
+    label: { fr: '', en: 'Summary' },
+    prompt: 'Two sentences',
+  });
+  // A French title is written beside the English one, which stays letter for letter.
+  expect(editedAiField(english, 'Synthèse', 'One sentence', 'fr')?.label).toEqual({
+    fr: 'Synthèse',
+    en: 'Summary',
+  });
+  // A field has a title in one language at least.
+  expect(editedAiField(english, '', 'Two sentences', 'en')).toBeNull();
+  expect(
+    editedAiField({ ...english, label: { fr: ' ', en: '' } }, '', 'Two sentences', 'fr')
+  ).toBeNull();
 });

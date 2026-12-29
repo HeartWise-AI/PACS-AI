@@ -445,6 +445,7 @@ export default function BuilderPage() {
                   words={words}
                   questions={content.questions}
                   elements={elements}
+                  elementLabel={id => inLanguage(byId.get(id)?.label, language)}
                   preview={preview}
                   aiFieldsEditable={reportTemplateAiFieldsEnabled()}
                   autoFocusTitle={newSection === section.id}

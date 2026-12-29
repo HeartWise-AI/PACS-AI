@@ -1,4 +1,5 @@
 import {
+  aiStateFor,
   aiStateIn,
   generatesByItself,
   generating,
@@ -276,5 +277,107 @@ describe('a line of the service that is not what it says', () => {
     expect(carryEdits(before, after, { 'conclusion/conclusion.2': 'Texte du second.' })).toEqual({
       'conclusion/conclusion.1': 'Texte du second.',
     });
+  });
+});
+
+// The second review: a text is the text of the report it was written from, and of no other.
+describe('a text and the report it was written from', () => {
+  const state: AiFieldState = {
+    ...generating(1, 'b1'),
+    status: 'written',
+    text: 'Maladie coronarienne de 3 vaisseaux.',
+    sources: [{ kind: 'model', modelName: 'DeepCORO-JEPA' }],
+    cautions: [{ fr: 'Somme non évaluée.', en: 'Sum not evaluated.' }],
+    predicted: true,
+    accepted: true,
+  };
+  const sentence = (basis?: string) => ({
+    ...report.sections[0].sentences[0],
+    aiBasis: basis,
+  });
+  const filled = (basis?: string): FilledReport => ({
+    ...report,
+    sections: [{ ...report.sections[0], sentences: [sentence(basis)] }],
+  });
+  const line = (basis?: string, edits = {}) =>
+    reportBlocks(filled(basis), edits, 'fr', { conclusion: { fr: state } })[0].lines[0];
+
+  beforeEach(() => {
+    (window as any).config = { reportTemplates: { enabled: true, aiFields: true } };
+  });
+  afterEach(() => {
+    (window as any).config = undefined;
+  });
+
+  it('is shown beside the line with the same basis', () => {
+    expect(aiStateFor(state, 'b1')).toEqual({ state, stale: false });
+    expect(line('b1')).toMatchObject({ text: state.text, ai: { stale: false, state } });
+  });
+
+  it.each([['b2'], [''], [undefined]])('is out of date beside a line of basis %s', basis => {
+    const shown = aiStateFor(state, basis);
+    expect(shown.stale).toBe(true);
+    expect(shown.state).toMatchObject({
+      status: 'out_of_date',
+      text: '',
+      sources: [],
+      cautions: [],
+      predicted: false,
+      accepted: false,
+    });
+    const stale = line(basis);
+    expect(stale.text).toBe('');
+    expect(stale.ai?.stale).toBe(true);
+    // Neither to review nor accepted: it is not a text of this report at all.
+    expect(toReview(stale.ai?.state, stale.edited)).toBe(false);
+    // And it is in no copy of the report.
+    expect(
+      plainReport(filled(basis), {}, 'fr', { ai: { conclusion: { fr: state } }, aiMark: 'IA' })
+    ).not.toContain('Maladie');
+  });
+
+  it('an edit of the line of a field goes when what the field reads changed', () => {
+    const edits = { 'conclusion/conclusion.1': 'Atteinte de 3 vaisseaux.' };
+    expect(carryEdits(filled('b1'), filled('b1'), edits)).toEqual(edits);
+    expect(carryEdits(filled('b1'), filled('b2'), edits)).toEqual({});
+  });
+
+  it('an answer is the text of the request only when it names the basis that was asked for', () => {
+    const asked = generating(4, 'b1');
+    const answer: AiFieldResult = {
+      field: 'conclusion',
+      language: 'fr',
+      state: 'written',
+      text: 'Texte.',
+      basis: 'b1',
+      missing: [],
+      sources: [],
+    };
+    expect(withAiResult(asked, 4, answer)).toMatchObject({ status: 'written', text: 'Texte.' });
+    expect(withAiResult(asked, 4, { ...answer, basis: 'b2' })).toMatchObject({
+      status: 'out_of_date',
+      text: '',
+    });
+    expect(withAiResult(asked, 4, { ...answer, basis: undefined })).toMatchObject({
+      status: 'out_of_date',
+      text: '',
+    });
+    // A state this viewer does not know is not shown as one it knows, and its words are not shown.
+    expect(
+      withAiResult(asked, 4, {
+        ...answer,
+        state: 'approved' as AiFieldResult['state'],
+        reason: { fr: 'Validé', en: 'Approved' },
+      })
+    ).toMatchObject({ status: 'unavailable', text: '', reason: null });
+  });
+
+  it('a text of the model is shown as every line of a model is: without its flag', () => {
+    const flagged = {
+      ...state,
+      text: 'Cx : mid LCx mild to moderate ~40% (flagged by the model, to verify).',
+    };
+    const shown = reportBlocks(filled('b1'), {}, 'fr', { conclusion: { fr: flagged } })[0].lines[0];
+    expect(shown.text).toBe('Cx : mid LCx mild to moderate ~40%.');
   });
 });
