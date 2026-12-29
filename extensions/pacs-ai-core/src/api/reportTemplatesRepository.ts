@@ -1,5 +1,6 @@
 import Api from '../pacsAPIAxios';
 import type {
+  AiFieldResult,
   ElementLibrary,
   FilledReport,
   ReportAnswer,
@@ -48,6 +49,17 @@ const reportTemplatesRepository = {
   /** Fills a template from the stored results. Runs no model and stores nothing. */
   Render: (id: string, studyInstanceUID: string, answers: Record<string, ReportAnswer>) =>
     call<FilledReport>(Api().post(path(id, 'render'), { studyInstanceUID, answers })),
+  /**
+   * Asks the chat model for the text of one AI field. The request and the results it reads are
+   * those of the template and of the exam, on the server: nothing of them is sent from here.
+   */
+  GenerateAiField: (id: string, fieldId: string, studyInstanceUID: string, language: 'fr' | 'en') =>
+    call<AiFieldResult>(
+      Api().post(path(id, `ai-fields/${encodeURIComponent(fieldId)}/generate`), {
+        studyInstanceUID,
+        language,
+      })
+    ),
   Library: () => call<ElementLibrary>(Api().get('/v1/report-elements')),
 };
 

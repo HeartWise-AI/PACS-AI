@@ -1,0 +1,115 @@
+import library from '@pacs-ai/extension-core/src/reportTemplates/testUtils/library.json';
+import type {
+  ElementLibrary,
+  TemplateContent,
+  TemplateSection,
+} from '@pacs-ai/extension-core/src/reportTemplates/types';
+import {
+  AI_FIELD_EXAMPLES,
+  aiFieldItem,
+  aiFields,
+  insertItem,
+  libraryEntries,
+  offeredAiExamples,
+  previewAiField,
+  sectionLines,
+  tidyPrompt,
+  toSave,
+} from './builderModel';
+
+const entries = libraryEntries(library as unknown as ElementLibrary, 'angiogram');
+const known = new Set(entries.map(entry => entry.id));
+const label = { fr: 'Conclusion', en: '' };
+const section = (...content: TemplateSection['content']): TemplateSection => ({
+  id: 's',
+  title: { fr: 'Conclusion', en: '' },
+  hidden: false,
+  content,
+  ifNoResult: 'not_assessed',
+});
+
+it('makes an AI field of a title, a request and the results it reads', () => {
+  expect(
+    aiFieldItem(label, '  Conclusion\n en une\tphrase ', ['lvef', 'lvef', 'syntax_band'], [])
+  ).toEqual({
+    type: 'ai',
+    ai: {
+      id: 'conclusion',
+      label,
+      prompt: 'Conclusion en une phrase',
+      inputs: ['lvef', 'syntax_band'],
+    },
+  });
+  // Without inputs it reads what the template writes; a second field has another id.
+  expect(aiFieldItem(label, 'Résumé', [], ['conclusion'])).toEqual({
+    type: 'ai',
+    ai: { id: 'conclusion-2', label, prompt: 'Résumé' },
+  });
+  expect(tidyPrompt('a\u0000b\u0085c')).toBe('a b c');
+});
+
+it('is a line of its own in a section, kept when the template is saved', () => {
+  const field = aiFieldItem(label, 'Conclusion en une phrase', [], []);
+  const filled = insertItem(section({ type: 'element', element: 'lvef' }), field, null, 'fr');
+  expect(sectionLines(filled).map(line => line.items.map(({ item }) => item.type))).toEqual([
+    ['element'],
+    ['ai'],
+  ]);
+  const content: TemplateContent = { sections: [filled], questions: [] };
+  expect(toSave(content).sections[0].content).toEqual(filled.content);
+  expect(aiFields(content)).toEqual([field.type === 'ai' && field.ai]);
+});
+
+it('is shown in the builder by its title and its request, never by a sample text', () => {
+  const field = aiFieldItem(label, 'Conclusion en une phrase', [], []);
+  const shown =
+    field.type === 'ai' && previewAiField(field.ai, 'fr', prompt => `Champ IA : ${prompt}`);
+  expect(shown).toEqual({
+    label: 'Conclusion',
+    text: 'Champ IA : Conclusion en une phrase',
+    kind: 'ai',
+    missing: true,
+  });
+});
+
+describe('the ready-made examples', () => {
+  it('cover several kinds of exam, in French and English, within the limits of a request', () => {
+    expect(AI_FIELD_EXAMPLES.map(example => example.examType)).toEqual([
+      'angiogram',
+      'echocardiogram',
+      'ecg',
+    ]);
+    for (const example of AI_FIELD_EXAMPLES) {
+      for (const language of ['fr', 'en'] as const) {
+        expect(example.prompt[language].length).toBeGreaterThan(20);
+        expect(example.prompt[language].length).toBeLessThanOrEqual(500);
+        expect(example.label[language]).toBeTruthy();
+        // A request holds no number: nothing in it can pass for a result.
+        expect(example.prompt[language]).not.toMatch(/\d/);
+      }
+      expect(new Set(example.inputs).size).toBe(example.inputs.length);
+      expect(example.inputs.length).toBeLessThanOrEqual(40);
+    }
+  });
+
+  it('are offered only with the results the registry has, the exam type of the template first', () => {
+    const angiogram = offeredAiExamples(known, 'angiogram');
+    expect(angiogram.map(example => example.id)).toEqual([
+      'coronary-conclusion',
+      'echo-conclusion',
+    ]);
+    expect(angiogram[0].inputs).toEqual([
+      'diseased_vessel_count',
+      'deepcoro-jepa.vessel.left-main',
+      'deepcoro-jepa.vessel.lad',
+      'deepcoro-jepa.vessel.lcx',
+      'deepcoro-jepa.vessel.rca',
+      'syntax_band',
+      'deepcoro-syntax.score',
+    ]);
+    // This registry has no aortic stenosis subject and no ECG model.
+    expect(angiogram[1].inputs).toEqual(['lvef']);
+    expect(offeredAiExamples(known, 'echocardiogram')[0].id).toBe('echo-conclusion');
+    expect(offeredAiExamples(new Set(), 'angiogram')).toEqual([]);
+  });
+});

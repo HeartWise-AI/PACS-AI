@@ -666,6 +666,25 @@ export const chatBoxStyles = `
   .chat-report-line:not([data-state='written']) {
     color: rgba(255, 255, 255, 0.65);
   }
+  /* A line written by the chat model: marked until the user edits or accepts it. */
+  .chat-report-line[data-kind='ai'] .chat-report-dot {
+    background-color: #C4A7FF;
+  }
+  .chat-report-ai {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.8);
+  }
+  .chat-report-ai-mark {
+    border: 1px solid #C4A7FF;
+    border-radius: 0.25rem;
+    padding: 0 0.3rem;
+    color: #C4A7FF;
+  }
   /* Read by a screen reader at any time, seen on the line pointed at. */
   .chat-report-source {
     grid-column: 2;

@@ -1,5 +1,7 @@
 import { escapeRegExp } from '../utils/escapeRegExp';
 import { withoutModelFlag, withoutSyntaxFlag } from '../utils/modelFlag';
+import { aiStateIn, type AiFields, type AiFieldState } from './aiFields';
+import { reportTemplateAiFieldsEnabled } from './flag';
 import type {
   ElementWords,
   FilledReport,
@@ -67,6 +69,8 @@ export interface ReportLine {
   text: string;
   sentence: ReportSentence;
   edited: boolean;
+  /** Of an AI field: its id, and what the model answered for the language on screen. */
+  ai?: { field: string; state?: AiFieldState };
 }
 
 export interface ReportBlock {
@@ -125,21 +129,43 @@ export function carryEdits(
   return kept;
 }
 
-/** The lines to show or copy. A section with no line left is not shown. */
+/** Whether a line is the place of an AI field. */
+export const isAiLine = (sentence: ReportSentence): boolean =>
+  sentence.state === 'ai_field' && !!sentence.aiField;
+
+/**
+ * The lines to show or copy. A section with no line left is not shown. The line of an AI field
+ * stays while it is empty, to say why or to ask for its text; with the switch off it is not a
+ * line at all. Its text is the model's, in the language it was asked in, or the user's edit.
+ */
 export function reportBlocks(
   report: FilledReport,
   edits: ReportEdits,
-  language: ReportLanguage
+  language: ReportLanguage,
+  ai: AiFields = {}
 ): ReportBlock[] {
+  const withAi = reportTemplateAiFieldsEnabled();
   return report.sections
     .map(section => ({
       id: section.id,
       title: inLanguage(section.title, language),
       lines: section.sentences
+        .filter(sentence => withAi || sentence.state !== 'ai_field')
         .map(sentence => {
           const key = sentenceKey(section.id, sentence);
           const edited = Object.prototype.hasOwnProperty.call(edits, key);
           const label = inLanguage(sentence.label, language);
+          if (isAiLine(sentence)) {
+            const state = aiStateIn(ai, sentence.aiField, language);
+            return {
+              key,
+              label,
+              text: edited ? edits[key] : state?.status === 'written' ? sameBreaks(state.text) : '',
+              sentence,
+              edited,
+              ai: { field: sentence.aiField as string, state },
+            };
+          }
           return {
             key,
             label,
@@ -152,7 +178,8 @@ export function reportBlocks(
             edited,
           };
         })
-        .filter(line => line.text !== ''),
+        // A line the user emptied is removed, also that of an AI field.
+        .filter(line => line.text !== '' || (!!line.ai && !line.edited)),
     }))
     .filter(block => block.lines.length > 0);
 }
@@ -166,16 +193,20 @@ export function plainReport(
   report: FilledReport,
   edits: ReportEdits,
   language: ReportLanguage,
-  { before = '', after = '' } = {}
+  { before = '', after = '', ai = {} as AiFields } = {}
 ): string {
-  const blocks = reportBlocks(report, edits, language).map(block =>
-    [
-      block.title,
-      ...block.lines.map(line =>
-        line.label ? `${line.label}${labelSeparator(language)}${line.text}` : line.text
-      ),
-    ].join('\n')
-  );
+  const blocks = reportBlocks(report, edits, language, ai)
+    // An AI field without a text is not part of the text.
+    .map(block => ({ ...block, lines: block.lines.filter(line => line.text !== '') }))
+    .filter(block => block.lines.length > 0)
+    .map(block =>
+      [
+        block.title,
+        ...block.lines.map(line =>
+          line.label ? `${line.label}${labelSeparator(language)}${line.text}` : line.text
+        ),
+      ].join('\n')
+    );
   return [before, inLanguage(report.template.name, language), ...blocks, after]
     .filter(Boolean)
     .join('\n\n');

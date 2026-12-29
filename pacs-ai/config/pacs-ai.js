@@ -66,7 +66,10 @@ window.config = {
   // PACS-AI: report templates and dot phrases in the chat. Off: needs
   // REPORT_TEMPLATES_ENABLED in api-pacs and REPORT_ELEMENTS_ENABLED in
   // study-service. Change it in the deployed app-config.js, no rebuild needed.
-  reportTemplates: { enabled: false },
+  // aiFields: a template line written by the chat model from the exam's results
+  // (needs REPORT_TEMPLATE_AI_FIELDS_ENABLED in api-pacs and TEMPLATE_AI_FIELDS in
+  // the chat backend). Off: such a line is neither offered nor shown.
+  reportTemplates: { enabled: false, aiFields: false },
   // PACS-AI: procedure phases of an angiogram. On: the viewer asks for the result
   // of every phase (latest-results?phases=all) and shows one line and one tab
   // per phase (Diagnostic, Post-PCI). Off: the diagnostic result only, as before.

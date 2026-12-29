@@ -13,6 +13,7 @@ import {
 import repository, {
   type ReportTemplateError,
 } from '@pacs-ai/extension-core/src/api/reportTemplatesRepository';
+import { reportTemplateAiFieldsEnabled } from '@pacs-ai/extension-core/src/reportTemplates/flag';
 import { inLanguage } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
 import type {
   ReportLanguage,
@@ -26,6 +27,8 @@ import {
   insertItem,
   libraryEntries,
   moveSection,
+  aiFields,
+  previewAiField,
   previewElement,
   previewQuestion,
   removeItem,
@@ -190,15 +193,17 @@ export default function BuilderPage() {
   const sampleCase = SAMPLE_CASES.find(item => item.id === sampleId) ?? SAMPLE_CASES[0];
   const byId = useMemo(() => new Map(entries.map(entry => [entry.id, entry])), [entries]);
   const preview = (item: TemplateItem) =>
-    item.type === 'question'
-      ? previewQuestion(item.question, content.questions, sampleCase, language)
-      : previewElement(
-          item.type === 'element' ? item.element : '',
-          byId.get(item.type === 'element' ? item.element : ''),
-          sampleCase,
-          language,
-          language === 'fr' ? 'non évalué' : 'not assessed'
-        );
+    item.type === 'ai'
+      ? previewAiField(item.ai, language, prompt => words('AiFieldChip', { prompt }))
+      : item.type === 'question'
+        ? previewQuestion(item.question, content.questions, sampleCase, language)
+        : previewElement(
+            item.type === 'element' ? item.element : '',
+            byId.get(item.type === 'element' ? item.element : ''),
+            sampleCase,
+            language,
+            language === 'fr' ? 'non évalué' : 'not assessed'
+          );
   const elements = [
     ...new Set(
       content.sections.flatMap(section =>
@@ -230,7 +235,8 @@ export default function BuilderPage() {
   const insertInto = (sectionId: string, insertion: Insertion, caret: Caret | null) =>
     change(
       updateSection(withQuestion(content, insertion.question), sectionId, section =>
-        insertItem(section, insertion.item, caret, language)
+        // An AI field is a line of its own.
+        insertItem(section, insertion.item, insertion.item.type === 'ai' ? null : caret, language)
       )
     );
 
@@ -284,6 +290,10 @@ export default function BuilderPage() {
       words={words}
       onInsert={onInsert}
       onBlank={onBlank}
+      examType={template?.examType ?? ''}
+      aiFields={
+        reportTemplateAiFieldsEnabled() ? aiFields(content).map(field => field.id) : undefined
+      }
     />
   );
   const inserter = (place: string, index: number, trigger: React.ReactElement) => (

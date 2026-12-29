@@ -7,6 +7,12 @@ import {
   carryEdits,
   type ReportEdits,
 } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
+import {
+  generating,
+  withAiResult,
+  type AiFields,
+} from '@pacs-ai/extension-core/src/reportTemplates/aiFields';
+import { reportTemplateAiFieldsEnabled } from '@pacs-ai/extension-core/src/reportTemplates/flag';
 import type {
   FilledReport,
   ReportAnswer,
@@ -37,6 +43,8 @@ export interface ReportState {
   editing: boolean;
   edits: ReportEdits;
   confirmed: boolean;
+  /** The AI fields of the report, by field id. */
+  ai: AiFields;
 }
 
 export const renderErrorKey = (error: ReportTemplateError): string => {
@@ -145,6 +153,7 @@ export function useReports(getStudyInstanceUID: () => string | null) {
         editing: false,
         edits: {},
         confirmed: false,
+        ai: {},
       };
       setReports(all => ({ ...all, [state.id]: state }));
       void fill(state);
@@ -166,5 +175,34 @@ export function useReports(getStudyInstanceUID: () => string | null) {
     [fill, update]
   );
 
-  return { reports, start, answer, retry: fill, update };
+  const requests = useRef(0);
+  /**
+   * Asks for the text of one AI field, in the language of the report. The caller decides
+   * whether a text of the user may be replaced; a new text makes the report a draft again.
+   */
+  const generate = useCallback(async (state: ReportState, fieldId: string) => {
+    if (!reportTemplateAiFieldsEnabled() || !state.studyInstanceUID || !mounted.current) {
+      return;
+    }
+    const request = ++requests.current;
+    const { language, studyInstanceUID, templateId, id } = state;
+    const set = (change: (ai: AiFields) => AiFields) =>
+      mounted.current &&
+      setReports(all =>
+        all[id] ? { ...all, [id]: { ...all[id], ai: change(all[id].ai), confirmed: false } } : all
+      );
+    set(ai => ({ ...ai, [fieldId]: generating(language, request) }));
+    const result = await reportTemplatesRepository
+      .GenerateAiField(templateId, fieldId, studyInstanceUID, language)
+      .then(
+        answer => (answer?.field === fieldId && answer.language === language ? answer : null),
+        () => null
+      );
+    set(ai => {
+      const next = withAiResult(ai[fieldId], request, result);
+      return next ? { ...ai, [fieldId]: next } : ai;
+    });
+  }, []);
+
+  return { reports, start, answer, retry: fill, update, generate };
 }

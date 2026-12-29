@@ -18,6 +18,7 @@ const DOT: Record<Preview['kind'], string> = {
   predicted: 'bg-[#FBBF24]',
   rule: 'border-[1.5px] border-white/75',
   question: 'bg-white',
+  ai: 'bg-[#C4A7FF]',
 };
 const TOOL = `rounded p-1.5 text-white/75 hover:bg-white/10 hover:text-white ${FOCUS}`;
 
@@ -312,7 +313,8 @@ export function SectionBlock({
       </div>
       <div className="min-w-0">
         {lines.map((line, place) => {
-          const only = line.items.length === 1 && line.items[0].item.type === 'element';
+          const only =
+            line.items.length === 1 && ['element', 'ai'].includes(line.items[0].item.type);
           const label = only ? preview(line.items[0].item).label : '';
           return (
             <div

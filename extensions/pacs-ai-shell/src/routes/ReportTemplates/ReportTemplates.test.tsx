@@ -492,3 +492,90 @@ describe('the builder', () => {
     expect(heard).not.toHaveBeenCalled();
   });
 });
+
+describe('an AI field in the builder', () => {
+  const setFlags = (aiFields: boolean) => {
+    (window as any).config = { reportTemplates: { enabled: true, aiFields } };
+  };
+  afterEach(() => {
+    (window as any).config = undefined;
+  });
+  const openInsert = async () => {
+    await openPage('/report-templates/m1');
+    fireEvent.mouseDown(sections()[2]);
+    await click(button('Insert'));
+  };
+
+  it('is not offered while the switch is off', async () => {
+    setFlags(false);
+    await openInsert();
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual([
+      'Model results',
+      'Questions',
+      'Rules',
+    ]);
+  });
+
+  it('is added with a title and a request, reads every result by default, and is saved', async () => {
+    setFlags(true);
+    await openInsert();
+    await click(screen.getByRole('tab', { name: 'AI field' }));
+    expect(button('Add the field')).toHaveProperty('disabled', true);
+    type('Field title', 'Summary');
+    expect(button('Add the field')).toHaveProperty('disabled', true);
+    type('What the field must say', 'One sentence on the coronary findings');
+    expect(screen.getByLabelText('What the field must say')).toHaveProperty('maxLength', 500);
+    expect(document.querySelector('[data-cy="ai-field-inputs"]')?.textContent).toContain(
+      'Results read: Every result of the template'
+    );
+    await click(button('Add the field'));
+    const conclusion = sections().find(item => item.getAttribute('aria-label') === 'Conclusion')!;
+    expect(chips(conclusion).at(-1)).toBe('AI field: One sentence on the coronary findings×');
+    expect(conclusion.querySelector('[data-cy="template-chip"][data-kind="ai"]')).not.toBeNull();
+    await click(button('Save'));
+    const stored = saved().content.sections.find((item: any) => item.id === 'conclusion').content;
+    expect(stored.at(-1)).toEqual({
+      type: 'ai',
+      ai: {
+        id: 'summary',
+        label: { fr: '', en: 'Summary' },
+        prompt: 'One sentence on the coronary findings',
+      },
+    });
+    expect(stored.at(-2)).toEqual({ type: 'break' });
+  });
+
+  it('offers ready-made examples that fill the title, the request and the results read', async () => {
+    setFlags(true);
+    await openInsert();
+    await click(screen.getByRole('tab', { name: 'AI field' }));
+    await click(button('Coronary angiogram conclusion'));
+    expect(screen.getByLabelText('Field title')).toHaveProperty('value', 'Conclusion');
+    expect((screen.getByLabelText('What the field must say') as HTMLTextAreaElement).value).toMatch(
+      /^Conclusion in one or two sentences: number of diseased vessels/
+    );
+    expect(document.querySelector('[data-cy="ai-field-inputs"]')?.textContent).toContain(
+      'Number of diseased vessels'
+    );
+    await click(button('Add the field'));
+    await click(button('Save'));
+    const field = saved()
+      .content.sections.flatMap((item: any) => item.content)
+      .find((item: any) => item.type === 'ai').ai;
+    expect(field.inputs).toContain('diseased_vessel_count');
+    expect(field.inputs).toContain('syntax_band');
+    expect(field.label).toEqual({ fr: '', en: 'Conclusion' });
+  });
+
+  it('can be removed like any other chip', async () => {
+    setFlags(true);
+    await openInsert();
+    await click(screen.getByRole('tab', { name: 'AI field' }));
+    type('Field title', 'Summary');
+    type('What the field must say', 'One sentence');
+    await click(button('Add the field'));
+    await click(button('Remove Summary'));
+    const conclusion = sections().find(item => item.getAttribute('aria-label') === 'Conclusion')!;
+    expect(conclusion.querySelector('[data-kind="ai"]')).toBeNull();
+  });
+});
