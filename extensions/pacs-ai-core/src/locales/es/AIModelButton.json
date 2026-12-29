@@ -48,6 +48,7 @@
   "ViewerRunConfirm": "Pone este modelo en cola para el estudio. Consume cuota.",
   "ViewerRunConfirmAction": "Ejecutar",
   "ViewerStudyNotAvailableLocally": "El estudio no está disponible en este servidor PACS-AI.",
+  "ViewerStudyStillBeingRetrieved": "El estudio aún se está recuperando del PACS. Inténtelo de nuevo en un momento.",
   "ViewerRunQuotaExceeded": "Cuota de inferencia agotada o demasiadas ejecuciones activas. Inténtelo más tarde.",
   "ViewerResultTriggerAutoLegacy": "Automático (heredado)",
   "ViewerReportFallbackNote": "No se pudo generar el informe; se muestra el resultado almacenado.",

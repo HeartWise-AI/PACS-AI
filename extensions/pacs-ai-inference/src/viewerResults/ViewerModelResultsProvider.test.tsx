@@ -531,6 +531,16 @@ describe('ViewerModelResultsProvider', () => {
       new ViewerResultsRequestError('x', 409, 'STUDY_NOT_AVAILABLE_LOCALLY'),
       'ViewerStudyNotAvailableLocally',
     ],
+    // The server's own sentence is English: the viewer words the refusal itself.
+    [
+      new ViewerResultsRequestError(
+        'x',
+        409,
+        'STUDY_STILL_BEING_RETRIEVED',
+        'The exam is still being retrieved. Try again in a moment.'
+      ),
+      'ViewerStudyStillBeingRetrieved',
+    ],
     [new ViewerResultsRequestError('x', 429, 'INFERENCE_QUOTA_EXCEEDED'), 'ViewerRunQuotaExceeded'],
     [new ViewerResultsRequestError('x', 404, 'MISSING_RECORD', 'Not found.'), 'Not found.'],
     [new ViewerResultsRequestError('x', 503, null), 'ViewerRunFailed'],

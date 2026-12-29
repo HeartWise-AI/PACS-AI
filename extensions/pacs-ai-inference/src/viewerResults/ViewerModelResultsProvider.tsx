@@ -691,6 +691,13 @@ export function ViewerModelResultsProvider({
             errorCode
           );
         }
+        if (errorCode === VIEWER_RESULTS_ERROR_CODES.studyStillBeingRetrieved) {
+          throw new ViewerResultsRequestError(
+            t('ViewerStudyStillBeingRetrieved'),
+            status,
+            errorCode
+          );
+        }
         if (status === 429) {
           throw new ViewerResultsRequestError(t('ViewerRunQuotaExceeded'), status, errorCode);
         }

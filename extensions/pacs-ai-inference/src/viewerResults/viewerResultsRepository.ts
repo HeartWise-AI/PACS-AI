@@ -136,6 +136,8 @@ export const VIEWER_RESULTS_ERROR_CODES = {
   // The model has phases, but the server cannot list them: nothing to choose from.
   phasesUnavailable: 'PHASES_UNAVAILABLE',
   studyNotAvailableLocally: 'STUDY_NOT_AVAILABLE_LOCALLY',
+  // The exam, or the series picked, are not all stored yet: nothing was started.
+  studyStillBeingRetrieved: 'STUDY_STILL_BEING_RETRIEVED',
 } as const;
 
 // An api-pacs that predates the contract has no route: 404/405/501 without a

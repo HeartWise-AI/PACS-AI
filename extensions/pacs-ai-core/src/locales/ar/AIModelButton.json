@@ -48,6 +48,7 @@
   "ViewerRunConfirm": "يضع هذا النموذج في قائمة الانتظار للدراسة. يستهلك الحصة.",
   "ViewerRunConfirmAction": "تشغيل",
   "ViewerStudyNotAvailableLocally": "الدراسة غير متاحة على خادم PACS-AI هذا.",
+  "ViewerStudyStillBeingRetrieved": "ما زالت الدراسة قيد الاسترجاع من نظام PACS. أعد المحاولة بعد قليل.",
   "ViewerRunQuotaExceeded": "تم استنفاد حصة الاستدلال أو هناك عدد كبير من عمليات التشغيل النشطة. حاول لاحقًا.",
   "ViewerResultTriggerAutoLegacy": "تلقائي (قديم)",
   "ViewerReportFallbackNote": "تعذر إنشاء التقرير؛ يتم عرض النتيجة المخزنة.",

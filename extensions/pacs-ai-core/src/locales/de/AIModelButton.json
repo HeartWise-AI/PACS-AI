@@ -48,6 +48,7 @@
   "ViewerRunConfirm": "Stellt dieses Modell für die Studie in die Warteschlange. Verbraucht Kontingent.",
   "ViewerRunConfirmAction": "Ausführen",
   "ViewerStudyNotAvailableLocally": "Die Studie ist auf diesem PACS-AI-Server nicht verfügbar.",
+  "ViewerStudyStillBeingRetrieved": "Die Studie wird noch vom PACS abgerufen. Versuchen Sie es gleich noch einmal.",
   "ViewerRunQuotaExceeded": "Inferenzkontingent erschöpft oder zu viele aktive Ausführungen. Bitte später erneut versuchen.",
   "ViewerResultTriggerAutoLegacy": "Automatisch (Altbestand)",
   "ViewerReportFallbackNote": "Der Bericht konnte nicht erstellt werden; das gespeicherte Ergebnis wird angezeigt.",
