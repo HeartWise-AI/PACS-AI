@@ -71,8 +71,8 @@ function prettyJSON(value: unknown): string {
 }
 
 export function compareResults(latestStored: unknown, earlierStored: unknown): ResultComparison {
-  // The flag that earlier versions wrote right after a percentage is not shown, so it is no
-  // difference; elsewhere the text is compared as stored.
+  // The flag that earlier versions wrote beside a lesion or after a positive SYNTAX screen is not
+  // shown (modelFlag.ts), so it is no difference; elsewhere the text is compared as stored.
   const [latest, earlier] = [latestStored, earlierStored].map(item => withoutModelFlagIn(item));
   const latestFlat = flatResult(latest);
   const earlierFlat = flatResult(earlier);

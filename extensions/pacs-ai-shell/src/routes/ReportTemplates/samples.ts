@@ -63,8 +63,8 @@ export const SAMPLE_CASES: SampleCase[] = [
         'Three-vessel coronary artery disease with left main involvement.'
       ),
       syntax_band: text(
-        'Signalé pour SYNTAX ≥ 33, à vérifier. Score estimé : 37,6 (gauche 26,7 + droite 10,9).',
-        'Flagged for SYNTAX ≥ 33, to verify. Estimated score: 37.6 (left 26.7 + right 10.9).'
+        'Score SYNTAX de 33 ou plus. Score estimé : 37,6 (gauche 26,7 + droite 10,9).',
+        'SYNTAX score 33 or more. Estimated score: 37.6 (left 26.7 + right 10.9).'
       ),
     },
     answers: { treatment: 'cabg' },

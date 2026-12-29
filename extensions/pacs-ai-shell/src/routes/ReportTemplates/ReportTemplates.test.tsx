@@ -320,7 +320,7 @@ describe('the builder', () => {
     type('Conclusion: Write text', 'S');
     const written = within(conclusion()).getByDisplayValue('S');
     fireEvent.change(written, { target: { value: 'See images' } });
-    await click(button(/^Remove Flagged for SYNTAX ≥ 33, to verify/));
+    await click(button(/^Remove SYNTAX score/));
     await click(button('Insert'));
     await click(screen.getByRole('tab', { name: 'Questions' }));
     expect(offered()[0].textContent).toContain('In this template');

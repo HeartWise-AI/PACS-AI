@@ -10,20 +10,23 @@
 //     "mid mild to moderate ~40% (F)" beside the name of the vessel.
 //   - The chat, stenosis_scale.py `said_beside`: "Left main stenosis 27 % (mild, F)",
 //     "stenosis (27 %, mild, F)", "stenosis, 35%, F", where F ends in "to check".
-// Left as written: a segment without a percentage ("ramus (F)"), whose finding may not be a
-// stenosis, brackets with more in them ("(calcified; F)", "(mild to moderate; F)"), a flag
-// without brackets ("ramus F"), "Mild (F)" and the legend of the page, the sentence of the rule
-// that counts the vessels, "(moderate, flagged by the model)".
+//   - The same writers, for a lesion with another finding: "dist LCx mild ~10% (calcified; F)" reads
+//     "(calcified)"; and for a flagged segment without a percentage, which keeps the first word
+//     of the flag, as in the chat (cardio-agent, lesion_flag.py): "ramus F" reads "ramus flagged",
+//     « ramus signalé », and "ramus (F)" reads "ramus (flagged)".
+// Left as written: brackets with other words ("(mild to moderate; F)"), a flag after a comma or a
+// name that is not a segment, "Mild (F)" and the legend of the page, the sentence of the rule that
+// counts the vessels, "(moderate, flagged by the model)".
 //
-// A positive screen of DeepCORO-SYNTAX reads "Flagged for SYNTAX ≥ 23, to verify" (the owner,
-// 2026-12-24 and 2026-12-29), also in what was stored with "flagged by the model" (SYNTAX_SHAPES):
-//   - DeepCORO-SYNTAX 6.2.0, logic.py `_class_sentence`, in its diagnosis, its recommendation and
-//     its page: "SYNTAX score 23 or more (F). Estimated score: 26.7 (left 19.5 + right 7.2)."; the
-//     same sentence in a report filled by study-service before 2026-12-29.
-//   - Its category: "Intermediate (23–32), F", "High (33 or more), F", read without "by the
-//     model"; its facts: "from 16.18: 23 or more, F".
-//   - study-service before 2026-12-29: "screening: 23 or more, F" beside a score, and
-//     "at least 23 (model's estimate 18.9); F".
+// DeepCORO-SYNTAX (the owner, 2026-12-29): the class of a positive screen stays as the result card
+// says it, "SYNTAX score 23 or more" / « Score SYNTAX de 23 ou plus »; only the flag after it
+// goes. Every shape names SYNTAX or its category (SYNTAX_SHAPES):
+//   - 6.2.0, logic.py `_class_sentence`, in its diagnosis, its recommendation, its page and the
+//     report line of study-service: "SYNTAX score 23 or more (F). Estimated score: 26.7 ...".
+//   - Its category, CLASS_EN and CLASS_FR: "Intermediate (23–32), F", « Élevé (33 ou plus), F ».
+//   - Its facts and the report lines of study-service before 2026-12-29, after a SYNTAX score in
+//     the same line: "screening: 23 or more, F", "at least 23 (model's estimate 18.9); F".
+//   - "SYNTAX ≥ 23 (F; model's estimate 22.9)".
 
 import { escapeRegExp } from './escapeRegExp';
 
@@ -99,47 +102,79 @@ const IN_CHAT_TABLE = new RegExp(
   'gu'
 );
 
-// What was stored for a positive screen of DeepCORO-SYNTAX, and how it reads.
-const SYNTAX_SHAPES: readonly (readonly [RegExp, string])[] = [
-  [
-    /SYNTAX score (23|33) or more \(flagged by the model, to verify\)/g,
-    'Flagged for SYNTAX ≥ $1, to verify',
-  ],
-  [
-    /Score SYNTAX de (23|33) ou plus \(signalé par le modèle, à vérifier\)/g,
-    'Signalé pour SYNTAX ≥ $1, à vérifier',
-  ],
-  [/(: )(23|33) or more, flagged by the model, to verify/g, '$1flagged for SYNTAX ≥ $2, to verify'],
-  [
-    /( : )(23|33) ou plus, signalé par le modèle, à vérifier/g,
-    '$1signalé pour SYNTAX ≥ $2, à vérifier',
-  ],
-  [
-    /(at least 23 \([^()\n]{1,80}\)); flagged by the model, to verify/g,
-    '$1; flagged for SYNTAX ≥ 23, to verify',
-  ],
-  [
-    /(au moins 23 \([^()\n]{1,80}\)) ; signalé par le modèle, à vérifier/g,
-    '$1 ; signalé pour SYNTAX ≥ 23, à vérifier',
-  ],
-  // The category already says which limit was reached.
-  [/(Intermediate \(23[–-]32\)|High \(33 or more\)), flagged by the model(?=, to verify)/g, '$1'],
-  [
-    /(Intermédiaire \(23 à 32\)|Élevé \(33 ou plus\)), signalé par le modèle(?=, à vérifier)/g,
-    '$1',
-  ],
-];
+// "(calcified; F)" after a percentage: the other finding stays (final_reading.py, TAGS).
+const TAGS = '(?:calcified, thrombus|calcified|calcifiée?s?, thrombus|calcifiée?s?|thrombus)';
+const WITH_FINDING = new RegExp(
+  `(${START}(?:${NAMED}(?: ${WORD})?|${WORD}) ${PERCENTAGE} \\(${TAGS}) ?; (?:${FLAG}|${FLAG_FR})\\)`,
+  'gu'
+);
+// A flagged segment without a percentage: "ramus F", "OM1, ramus F", "ramus (F)".
+const SEGMENTS = `${oneOf(SEGMENT_NAMES)}(?:, ${oneOf(SEGMENT_NAMES)}){0,5}`;
+const FIRST_WORD = '(flagged|signal(?:ée?s?))';
+const REST = '(?: by the model, to verify| par le modèle, à vérifier)';
+const ALONE = new RegExp(`(${START}${SEGMENTS}) ${FIRST_WORD}${REST}(?=$|[\\s;,.)<])`, 'gu');
+const ALONE_IN_BRACKETS = new RegExp(`(${START}${SEGMENTS}) \\(${FIRST_WORD}${REST}\\)`, 'gu');
+
+// A space as a text or a page writes it, and the letters that a page can write as entities.
+const SP = '(?:[ \\u00a0\\u202f]|&nbsp;|&#160;)';
+const E_ACUTE = '(?:é|&eacute;)';
+const E_GRAVE = '(?:è|&egrave;)';
+const A_GRAVE = '(?:à|&agrave;)';
+const words = (text: string) => text.split(' ').join(SP);
+const ANY_FLAG = `(?:${words('flagged by the model,')}${SP}?${words('to verify')}|signal${E_ACUTE}e?s?${SP}par${SP}le${SP}mod${E_GRAVE}le,${SP}?${A_GRAVE}${SP}v${E_ACUTE}rifier)`;
+const LIMIT = '(?:23|33)';
+const OR_MORE = `${LIMIT}${SP}(?:${words('or more')}|${words('ou plus')})`;
+const DASH = '(?:[–-]|&ndash;|&#8211;|&#x2013;)';
+// SYNTAX earlier in the same line.
+const AFTER_SYNTAX = '(?<=SYNTAX[^\\n]{0,400})';
+/** What was stored for a positive screen of DeepCORO-SYNTAX: `$1` is shown, the flag is not. */
+const SYNTAX_SHAPES: readonly RegExp[] = [
+  `((?<![\\p{L}\\p{N}])(?:${words('SYNTAX score')}|${words('score SYNTAX de')})${SP}${OR_MORE})${SP}?\\(${ANY_FLAG}\\)`,
+  `((?<![\\p{L}\\p{N}])(?:Intermediate${SP}\\(23${DASH}32\\)|High${SP}\\(${words('33 or more')}\\)|Interm${E_ACUTE}diaire${SP}\\(23(?:${SP}${A_GRAVE}${SP}|${DASH})32\\)|(?:é|&eacute;)lev${E_ACUTE}e?${SP}\\(${words('33 ou plus')}\\))),${SP}?${ANY_FLAG}`,
+  `(${SP}?:${SP}?${OR_MORE}),${SP}?${ANY_FLAG}${AFTER_SYNTAX}`,
+  `((?:${words('at least')}|${words('au moins')})${SP}23${SP}\\((?:model's${SP}(?:estimate|sum)|(?:estimation|somme)${SP}du${SP}mod${E_GRAVE}le)[^()\\n]{1,80}\\))${SP}?;${SP}?${ANY_FLAG}${AFTER_SYNTAX}`,
+  `(SYNTAX${SP}(?:≥|&ge;|>=)${SP}?${LIMIT}${SP}\\()${ANY_FLAG};${SP}?`,
+].map(shape => new RegExp(shape, 'giu'));
+
+const HAS_FLAG = /(?:by|par)(?:\s|&nbsp;|&#160;)(?:the|le)(?:\s|&nbsp;|&#160;)mod/i;
+// Before a text whose label, or whose model, is the SYNTAX score: "23 or more, F" beside it.
+const SYNTAX_LABEL = 'SYNTAX: ';
 
 /**
- * A text without the flag of the model beside the percentage that the model gives, and with a
- * positive screen of DeepCORO-SYNTAX in the words of the owner, in the shapes listed above.
- * Everything else is the same text.
+ * A text without the flag after a positive screen of DeepCORO-SYNTAX, in the shapes listed above,
+ * each of which names SYNTAX. `ofSyntax`: the text is the value of a SYNTAX label. Everything else
+ * is the same text, also the words of a user.
  */
-export const withoutModelFlag = (text: string): string =>
-  / (?:by the|par le) mod/.test(text)
-    ? SYNTAX_SHAPES.reduce(
-        (shown, [stored, words]) => shown.replace(stored, words),
-        text.replace(AFTER_PERCENTAGE, '$1').replace(IN_CHAT, '$1').replace(IN_CHAT_TABLE, '$1')
+export function withoutSyntaxFlag(text: string, ofSyntax = false): string {
+  if (!HAS_FLAG.test(text)) {
+    return text;
+  }
+  const clean = (stored: string) =>
+    SYNTAX_SHAPES.reduce((shown, shape) => shown.replace(shape, '$1'), stored);
+  const shown = clean(text);
+  if (!ofSyntax || shown !== text) {
+    return shown;
+  }
+  const labelled = clean(SYNTAX_LABEL + text);
+  return labelled.startsWith(SYNTAX_LABEL) ? labelled.slice(SYNTAX_LABEL.length) : text;
+}
+
+/**
+ * A text without the flag of the model beside the percentage that the model gives, a flagged
+ * segment, or a positive SYNTAX screen, in the shapes listed above. Everything else is the same
+ * text.
+ */
+export const withoutModelFlag = (text: string, ofSyntax = false): string =>
+  HAS_FLAG.test(text)
+    ? withoutSyntaxFlag(
+        text
+          .replace(AFTER_PERCENTAGE, '$1')
+          .replace(WITH_FINDING, '$1)')
+          .replace(IN_CHAT, '$1')
+          .replace(IN_CHAT_TABLE, '$1')
+          .replace(ALONE_IN_BRACKETS, '$1 ($2)')
+          .replace(ALONE, '$1 $2'),
+        ofSyntax
       )
     : text;
 

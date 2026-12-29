@@ -85,18 +85,21 @@ describe('ModelResultRenderer', () => {
           }}
         />
       );
-      const call = container.querySelector('[data-testid="deepcoro-syntax-call"]');
-      expect(call?.textContent).toContain('SYNTAX');
-      expect(call?.textContent).not.toMatch(/by the model|par le modèle/);
-      // The raw data too: a positive screen reads in the words of the owner.
-      const shown = renderedContent(container);
-      expect(shown).not.toMatch(/by the model|par le modèle/);
-      expect(shown).toContain(
-        result.predictions.syntax.band.replace(', flagged by the model, to verify', ', to verify')
-      );
       const limit = result.predictions.screening.call === 'high' ? 33 : 23;
-      expect(shown).toContain(`Flagged for SYNTAX ≥ ${limit}, to verify. Estimated score: `);
-      expect(shown).toContain(`Signalé pour SYNTAX ≥ ${limit}, à vérifier. Score estimé : `);
+      const call = container.querySelector('[data-testid="deepcoro-syntax-call"]');
+      // The card: the class, as before.
+      expect(call?.querySelector('p')?.textContent).toBe(`SYNTAX score ${limit} or more`);
+      expect(call?.textContent).not.toMatch(/by the model|par le modèle|to verify/);
+      // The raw data: what was stored, without the flag after the class and the category.
+      const raw = container.querySelector('[data-testid="deepcoro-syntax-call-raw"]');
+      expect(raw?.textContent).toContain(`SYNTAX score ${limit} or more. Estimated score: `);
+      expect(raw?.textContent).toContain(`Score SYNTAX de ${limit} ou plus. Score estimé : `);
+      expect(raw?.textContent).toContain(
+        result.predictions.syntax.band.replace(', flagged by the model, to verify', '')
+      );
+      expect(renderedContent(container)).not.toMatch(
+        /by the model|par le modèle|to verify|à vérifier/
+      );
     }
   );
 
