@@ -101,6 +101,8 @@ const WorkspaceSettingsPage = () => {
                 ingestion={ingestion}
                 dicomModalities={dicom.modalities}
                 availableModels={inference.availableModels}
+                canManageProcessing={can(Permission.PROCESSING_MANAGE)}
+                active={activeTab === 'ingestion'}
               />
             </div>
           )}
