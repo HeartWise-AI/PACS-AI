@@ -7,7 +7,16 @@ import {
   carryEdits,
   type ReportEdits,
 } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
+import {
+  aiStateIn,
+  generating,
+  withAiResult,
+  withAiState,
+  type AiFields,
+} from '@pacs-ai/extension-core/src/reportTemplates/aiFields';
+import { reportTemplateAiFieldsEnabled } from '@pacs-ai/extension-core/src/reportTemplates/flag';
 import type {
+  AiFieldResult,
   FilledReport,
   ReportAnswer,
   ReportLanguage,
@@ -37,7 +46,20 @@ export interface ReportState {
   editing: boolean;
   edits: ReportEdits;
   confirmed: boolean;
+  /** The AI fields of the report, by field id and by language. */
+  ai: AiFields;
+  /**
+   * The lines of AI fields typed in since Edit. Kept here, not in the card: closing the chat
+   * while editing unmounts the card, and Done must still know them.
+   */
+  typedAi?: string[];
 }
+
+/** The basis of the line of an AI field in the report on screen. */
+export const aiBasisOf = (report: FilledReport | undefined, fieldId: string): string =>
+  report?.sections
+    .flatMap(section => section.sentences)
+    .find(sentence => sentence.state === 'ai_field' && sentence.aiField === fieldId)?.aiBasis ?? '';
 
 export const renderErrorKey = (error: ReportTemplateError): string => {
   switch (error?.status) {
@@ -145,6 +167,7 @@ export function useReports(getStudyInstanceUID: () => string | null) {
         editing: false,
         edits: {},
         confirmed: false,
+        ai: {},
       };
       setReports(all => ({ ...all, [state.id]: state }));
       void fill(state);
@@ -166,5 +189,54 @@ export function useReports(getStudyInstanceUID: () => string | null) {
     [fill, update]
   );
 
-  return { reports, start, answer, retry: fill, update };
+  const requests = useRef(0);
+  /**
+   * Asks for the text of one AI field, in the language of the report. The caller decides
+   * whether a text of the user may be replaced. Asking makes the report a draft again; the
+   * answer does not: a late answer, or one under words the user wrote meanwhile, changes
+   * nothing of what was confirmed.
+   */
+  const generate = useCallback(async (state: ReportState, fieldId: string) => {
+    if (!reportTemplateAiFieldsEnabled() || !state.studyInstanceUID || !mounted.current) {
+      return;
+    }
+    const request = ++requests.current;
+    const { language, studyInstanceUID, templateId, id } = state;
+    // The text is asked for the report on screen, and belongs to it.
+    const basis = aiBasisOf(state.report, fieldId);
+    setReports(all =>
+      all[id]
+        ? {
+            ...all,
+            [id]: {
+              ...all[id],
+              ai: withAiState(all[id].ai, fieldId, language, generating(request, basis)),
+              confirmed: false,
+            },
+          }
+        : all
+    );
+    const result = await reportTemplatesRepository
+      .GenerateAiField(templateId, fieldId, studyInstanceUID, language, basis, state.answers)
+      .then(
+        answer => (answer?.field === fieldId && answer.language === language ? answer : null),
+        // Too many requests is a state the user can wait out; any other failure is not.
+        (error: ReportTemplateError): AiFieldResult | null =>
+          error?.status === 429
+            ? { field: fieldId, language, state: 'limited', text: '', missing: [], sources: [] }
+            : null
+      );
+    if (!mounted.current) {
+      return;
+    }
+    setReports(all => {
+      const current = all[id] && aiStateIn(all[id].ai, fieldId, language);
+      const next = withAiResult(current, request, result);
+      return !next || next === current
+        ? all
+        : { ...all, [id]: { ...all[id], ai: withAiState(all[id].ai, fieldId, language, next) } };
+    });
+  }, []);
+
+  return { reports, start, answer, retry: fill, update, generate };
 }

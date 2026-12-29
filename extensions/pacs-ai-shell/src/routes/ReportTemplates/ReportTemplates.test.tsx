@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import repository from '@pacs-ai/extension-core/src/api/reportTemplatesRepository';
 import i18n from 'i18next';
@@ -490,5 +490,364 @@ describe('the builder', () => {
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Search' }), { key: 'i' });
     document.removeEventListener('keydown', heard);
     expect(heard).not.toHaveBeenCalled();
+  });
+});
+
+describe('an AI field in the builder', () => {
+  const setFlags = (aiFields: boolean) => {
+    (window as any).config = { reportTemplates: { enabled: true, aiFields } };
+  };
+  afterEach(() => {
+    (window as any).config = undefined;
+  });
+  const openInsert = async () => {
+    await openPage('/report-templates/m1');
+    fireEvent.mouseDown(sections()[2]);
+    await click(button('Insert'));
+  };
+
+  const storedField = () =>
+    saved()
+      .content.sections.flatMap((item: any) => item.content)
+      .find((item: any) => item.type === 'ai').ai;
+
+  it('is not offered while the switch is off', async () => {
+    setFlags(false);
+    await openInsert();
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual([
+      'Model results',
+      'Questions',
+      'Rules',
+    ]);
+  });
+
+  it('is added with a title and a request, reads every result by default, and is saved', async () => {
+    setFlags(true);
+    await openInsert();
+    await click(screen.getByRole('tab', { name: 'AI field' }));
+    expect(button('Add the field')).toHaveProperty('disabled', true);
+    type('Field title', 'Summary');
+    expect(button('Add the field')).toHaveProperty('disabled', true);
+    type('What the field must say', 'One sentence on the coronary findings');
+    expect(screen.getByLabelText('What the field must say')).toHaveProperty('maxLength', 500);
+    expect(document.querySelector('[data-cy="ai-field-inputs"]')?.textContent).toContain(
+      'Results read: Every result of the template'
+    );
+    await click(button('Add the field'));
+    const conclusion = sections().find(item => item.getAttribute('aria-label') === 'Conclusion')!;
+    expect(chips(conclusion).at(-1)).toBe('AI field: One sentence on the coronary findingsEdit×');
+    expect(conclusion.querySelector('[data-cy="template-chip"][data-kind="ai"]')).not.toBeNull();
+    await click(button('Save'));
+    const stored = saved().content.sections.find((item: any) => item.id === 'conclusion').content;
+    expect(stored.at(-1)).toEqual({
+      type: 'ai',
+      ai: {
+        id: 'summary',
+        label: { fr: '', en: 'Summary' },
+        prompt: 'One sentence on the coronary findings',
+      },
+    });
+    expect(stored.at(-2)).toEqual({ type: 'break' });
+  });
+
+  it('offers ready-made examples that fill the title, the request and the results read', async () => {
+    setFlags(true);
+    await openInsert();
+    await click(screen.getByRole('tab', { name: 'AI field' }));
+    await click(button('Coronary angiogram conclusion'));
+    expect(screen.getByLabelText('Field title')).toHaveProperty('value', 'Conclusion');
+    expect((screen.getByLabelText('What the field must say') as HTMLTextAreaElement).value).toMatch(
+      /^Conclusion in one or two sentences: number of diseased vessels/
+    );
+    expect(document.querySelector('[data-cy="ai-field-inputs"]')?.textContent).toContain(
+      'Number of diseased vessels'
+    );
+    await click(button('Add the field'));
+    await click(button('Save'));
+    const field = saved()
+      .content.sections.flatMap((item: any) => item.content)
+      .find((item: any) => item.type === 'ai').ai;
+    expect(field.inputs).toContain('diseased_vessel_count');
+    expect(field.inputs).toContain('syntax_band');
+    // The title of an example is kept in both languages: a French report has its French title.
+    expect(field.label).toEqual({ fr: 'Conclusion', en: 'Conclusion' });
+  });
+
+  it('a title the author wrote over the example is of the language being written only', async () => {
+    setFlags(true);
+    await openInsert();
+    await click(screen.getByRole('tab', { name: 'AI field' }));
+    await click(button('Coronary angiogram conclusion'));
+    type('Field title', 'Impression');
+    await click(button('Add the field'));
+    await click(button('Save'));
+    expect(storedField().label).toEqual({ fr: '', en: 'Impression' });
+  });
+
+  it('its tab has neither the search nor the list of results', async () => {
+    setFlags(true);
+    await openInsert();
+    type('Search', 'no such result anywhere');
+    expect(screen.getByText('Nothing matches this search.')).toBeTruthy();
+    await click(screen.getByRole('tab', { name: 'AI field' }));
+    expect(screen.queryByText('Nothing matches this search.')).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Search' })).toBeNull();
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByLabelText('What the field must say').getAttribute('aria-describedby')).toBe(
+      document.querySelector('[data-cy="ai-field-form"] p')?.id
+    );
+  });
+
+  it('a template has at most five: the sixth is refused before it is written', async () => {
+    setFlags(true);
+    await openPage('/report-templates/m1');
+    for (let count = 1; count <= 5; count++) {
+      fireEvent.mouseDown(sections()[2]);
+      await click(button('Insert'));
+      await click(screen.getByRole('tab', { name: 'AI field' }));
+      expect(screen.queryByRole('alert')).toBeNull();
+      type('Field title', `Field ${count}`);
+      type('What the field must say', 'One sentence');
+      await click(button('Add the field'));
+    }
+    expect(document.querySelectorAll('[data-cy="template-chip"][data-kind="ai"]')).toHaveLength(5);
+    fireEvent.mouseDown(sections()[2]);
+    await click(button('Insert'));
+    await click(screen.getByRole('tab', { name: 'AI field' }));
+    expect(screen.getByRole('alert').textContent).toBe('A template has at most 5 AI fields.');
+    type('Field title', 'Field 6');
+    type('What the field must say', 'One sentence');
+    expect(button('Add the field')).toHaveProperty('disabled', true);
+  });
+
+  const addSummary = async () => {
+    await openInsert();
+    await click(screen.getByRole('tab', { name: 'AI field' }));
+    type('Field title', 'Summary');
+    type('What the field must say', 'One sentence');
+    await click(button('Add the field'));
+  };
+
+  it('has its title and its request changed in place, within the same limits', async () => {
+    setFlags(true);
+    await addSummary();
+    await click(button('Edit the AI field Summary'));
+    const form = document.querySelector<HTMLElement>('[data-cy="ai-field-edit"]')!;
+    const title = within(form).getByLabelText('Field title');
+    const request = within(form).getByLabelText('What the field must say');
+    expect(title).toHaveProperty('value', 'Summary');
+    expect(request).toHaveProperty('value', 'One sentence');
+    expect(request).toHaveProperty('maxLength', 500);
+    expect(form.textContent).toContain('only the results of the diagnostic phase are read');
+    expect(form.textContent).toContain(
+      'Recommendations and management are outside what an AI field can say.'
+    );
+    expect(request.getAttribute('aria-describedby')).toBe(form.querySelector('p')?.id);
+    expect(form.querySelector('[data-cy="ai-field-inputs"]')?.textContent).toContain(
+      'Results read: Every result of the template'
+    );
+    // Neither may be empty.
+    fireEvent.change(request, { target: { value: '   ' } });
+    expect(within(form).getByRole('button', { name: 'Done' })).toHaveProperty('disabled', true);
+    fireEvent.change(request, {
+      target: { value: `Two sentences\non the left ventricle ${'x'.repeat(600)}` },
+    });
+    fireEvent.change(title, { target: { value: ' Left ventricle ' } });
+    await click(within(form).getByRole('button', { name: 'Done' }));
+    expect(document.querySelector('[data-cy="ai-field-edit"]')).toBeNull();
+    await click(button('Save'));
+    const field = storedField();
+    expect(field.id).toBe('summary');
+    expect(field.label).toEqual({ fr: '', en: 'Left ventricle' });
+    expect(field.prompt).toHaveLength(500);
+    expect(field.prompt.startsWith('Two sentences on the left ventricle x')).toBe(true);
+  });
+
+  it('the change belongs to its field, whatever moves above it', async () => {
+    setFlags(true);
+    await addSummary();
+    fireEvent.mouseDown(sections()[2]);
+    await click(button('Insert'));
+    await click(screen.getByRole('tab', { name: 'AI field' }));
+    type('Field title', 'Second');
+    type('What the field must say', 'Another sentence');
+    await click(button('Add the field'));
+    await click(button('Edit the AI field Second'));
+    const form = () => document.querySelector<HTMLElement>('[data-cy="ai-field-edit"]')!;
+    fireEvent.change(within(form()).getByLabelText('What the field must say'), {
+      target: { value: 'Changed request of the second' },
+    });
+    // The field above it goes: every place after it shifts.
+    await click(button('Remove Summary'));
+    expect(within(form()).getByLabelText('Field title')).toHaveProperty('value', 'Second');
+    await click(within(form()).getByRole('button', { name: 'Done' }));
+    await click(button('Save'));
+    const fields = saved()
+      .content.sections.flatMap((item: any) => item.content)
+      .filter((item: any) => item.type === 'ai');
+    expect(fields.map((item: any) => [item.ai.id, item.ai.prompt])).toEqual([
+      ['second', 'Changed request of the second'],
+    ]);
+  });
+
+  it('a change is of one language: changing the language of the template ends it', async () => {
+    setFlags(true);
+    await addSummary();
+    await click(button('Edit the AI field Summary'));
+    type('Field title', 'Summary, changed');
+    await click(screen.getByText('FR'));
+    expect(document.querySelector('[data-cy="ai-field-edit"]')).toBeNull();
+    await click(button('Save'));
+    // The English title was never written into the French one.
+    expect(storedField().label).toEqual({ fr: '', en: 'Summary' });
+  });
+
+  it('shows the results an example reads, and lets the author read every result instead', async () => {
+    setFlags(true);
+    await openInsert();
+    await click(screen.getByRole('tab', { name: 'AI field' }));
+    await click(button('Coronary angiogram conclusion'));
+    await click(button('Add the field'));
+    await click(button('Edit the AI field Conclusion'));
+    const form = document.querySelector<HTMLElement>('[data-cy="ai-field-edit"]')!;
+    const inputs = () => form.querySelector('[data-cy="ai-field-inputs"]')?.textContent;
+    expect(inputs()).toContain('Results read: Number of diseased vessels');
+    await click(within(form).getByRole('button', { name: 'Read every result of the template' }));
+    expect(inputs()).toContain('Results read: Every result of the template');
+    await click(within(form).getByRole('button', { name: 'Done' }));
+    await click(button('Save'));
+    expect(storedField()).not.toHaveProperty('inputs');
+  });
+
+  it('shows the title of this language only, and writes nothing into the other', async () => {
+    setFlags(true);
+    await addSummary();
+    await click(screen.getByText('FR'));
+    // The chip still names the field by the title it has; the form is of French alone.
+    await click(button('Edit the AI field Summary'));
+    const form = document.querySelector<HTMLElement>('[data-cy="ai-field-edit"]')!;
+    const title = within(form).getByLabelText('Field title');
+    expect(title).toHaveProperty('value', '');
+    expect(title).toHaveProperty('placeholder', 'Summary');
+    fireEvent.change(within(form).getByLabelText('What the field must say'), {
+      target: { value: 'Deux phrases' },
+    });
+    await click(within(form).getByRole('button', { name: 'Done' }));
+    await click(button('Save'));
+    expect(storedField()).toEqual({
+      id: 'summary',
+      label: { fr: '', en: 'Summary' },
+      prompt: 'Deux phrases',
+    });
+  });
+
+  it('names the results a field reads by their name in the registry, never by their id', async () => {
+    setFlags(true);
+    api.Get.mockImplementation(async id => {
+      const copy = clone(all[id]) as any;
+      copy.content.sections[0].content.push(
+        { type: 'break' },
+        {
+          type: 'ai',
+          ai: {
+            id: 'summary',
+            label: { fr: '', en: 'Summary' },
+            prompt: 'One sentence',
+            // Neither is written by the template; the second is no longer in the registry.
+            inputs: ['syntax_band', 'retired.element'],
+          },
+        }
+      );
+      return copy;
+    });
+    await openPage('/report-templates/m1');
+    await click(button('Edit the AI field Summary'));
+    const read = document.querySelector('[data-cy="ai-field-inputs"]')?.textContent ?? '';
+    expect(read).toContain('a result that no longer exists');
+    expect(read).not.toContain('syntax_band');
+    expect(read).not.toContain('retired.element');
+    expect(read).toMatch(/^Results read: [^,]*SYNTAX[^,]*, a result that no longer exists/);
+  });
+
+  it('with the switch off, every line of a template without an AI field is where it was', async () => {
+    const lines = () =>
+      sections().map(section => section.querySelectorAll('[data-cy="template-line"]').length);
+    const blank = (template: any) => {
+      const copy = clone(template);
+      // An empty line between two lines, and one at the end: lines of the template like any other.
+      copy.content.sections[0].content.push({ type: 'break' }, { type: 'break' });
+      return copy;
+    };
+    api.Get.mockImplementation(async id => blank(all[id]));
+    setFlags(true);
+    await openPage('/report-templates/m1');
+    const on = lines();
+    cleanup();
+    setFlags(false);
+    await openPage('/report-templates/m1');
+    expect(lines()).toEqual(on);
+    expect(on[0]).toBeGreaterThanOrEqual(3);
+  });
+
+  it('keeps the field as it was when the change is cancelled', async () => {
+    setFlags(true);
+    await addSummary();
+    await click(button('Edit the AI field Summary'));
+    type('What the field must say', 'Something else');
+    await click(button('Cancel'));
+    await click(button('Save'));
+    expect(storedField().prompt).toBe('One sentence');
+  });
+
+  it('cannot be changed by someone who cannot edit the template, or while the switch is off', async () => {
+    const withField = (template: any) => {
+      const copy = clone(template);
+      copy.content.sections[0].content.push(
+        { type: 'break' },
+        {
+          type: 'ai',
+          ai: { id: 'summary', label: { fr: '', en: 'Summary' }, prompt: 'One sentence' },
+        }
+      );
+      return copy;
+    };
+    const edit = () => screen.queryByRole('button', { name: /^Edit the AI field/ });
+    // A template of a colleague: read-only.
+    setFlags(true);
+    api.Get.mockImplementation(async id => withField(all[id]));
+    await openPage('/report-templates/w1');
+    expect(document.querySelector('[data-cy="template-chip"][data-kind="ai"]')).not.toBeNull();
+    expect(edit()).toBeNull();
+    cleanup();
+    // Mine, with the switch on, then off: the field stays in the template, untouched.
+    await openPage('/report-templates/m1');
+    expect(edit()).not.toBeNull();
+    cleanup();
+    setFlags(false);
+    await openPage('/report-templates/m1');
+    expect(edit()).toBeNull();
+    // Neither shown nor removable: it cannot be deleted by someone who cannot see it.
+    expect(document.querySelector('[data-kind="ai"]')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove Summary' })).toBeNull();
+    expect(document.body.textContent).not.toContain('One sentence');
+    type('Name', 'Renamed');
+    await click(button('Save'));
+    expect(storedField()).toEqual({
+      id: 'summary',
+      label: { fr: '', en: 'Summary' },
+      prompt: 'One sentence',
+    });
+  });
+
+  it('can be removed like any other chip', async () => {
+    setFlags(true);
+    await openInsert();
+    await click(screen.getByRole('tab', { name: 'AI field' }));
+    type('Field title', 'Summary');
+    type('What the field must say', 'One sentence');
+    await click(button('Add the field'));
+    await click(button('Remove Summary'));
+    const conclusion = sections().find(item => item.getAttribute('aria-label') === 'Conclusion')!;
+    expect(conclusion.querySelector('[data-kind="ai"]')).toBeNull();
   });
 });

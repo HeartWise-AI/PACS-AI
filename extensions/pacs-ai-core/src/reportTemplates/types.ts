@@ -11,7 +11,19 @@ export type TemplateItem =
   | { type: 'text'; text: ReportText }
   | { type: 'element'; element: string }
   | { type: 'question'; question: string }
+  | { type: 'ai'; ai: TemplateAiField }
   | { type: 'break' };
+
+/**
+ * A line written by the chat model from results of the exam. `prompt` is the author's request;
+ * `inputs` are the elements the model reads, or every element the template writes.
+ */
+export interface TemplateAiField {
+  id: string;
+  label: ReportText;
+  prompt: string;
+  inputs?: string[];
+}
 
 export type TemplateCondition =
   | { question: string; in: string[] }
@@ -73,7 +85,7 @@ export interface TemplateDraft {
   version?: number;
 }
 
-export type SourceKind = 'model' | 'measured' | 'rule' | 'question' | 'text';
+export type SourceKind = 'model' | 'measured' | 'rule' | 'question' | 'text' | 'ai';
 
 export interface SentenceSource {
   kind: SourceKind;
@@ -100,8 +112,18 @@ export interface ReportSentence {
   id: string;
   label?: ReportText;
   text: ReportText;
-  /** to_complete: a question without an answer. not_specified: only questions the user skipped. */
-  state: 'written' | 'not_assessed' | 'to_complete' | 'not_specified';
+  /**
+   * to_complete: a question without an answer. not_specified: only questions the user skipped.
+   * ai_field: the place of an AI field, empty; its text is asked for apart.
+   */
+  state: 'written' | 'not_assessed' | 'to_complete' | 'not_specified' | 'ai_field';
+  /** The id of the AI field of an `ai_field` line. */
+  aiField?: string;
+  /**
+   * What a text of that field is written from in this report: the version of the template, the
+   * results the field reads and their runs. A text written from another basis is out of date.
+   */
+  aiBasis?: string;
   /** Physiology predicted by a model: always its own line. */
   predicted?: boolean;
   source: SentenceSource;
@@ -117,6 +139,32 @@ export interface FilledReport {
   pending: (TemplateQuestion & { reason?: ReportText | null })[];
   /** Left out for lack of a value or of a decision; element: of an element, a question or a section. */
   omitted: { element: string; label: ReportText; reason: ReportText }[];
+}
+
+/**
+ * What api-pacs answers for one AI field. `text` is empty unless `state` is written; it is made
+ * of lines of the report, chosen and put in order by the model.
+ */
+export interface AiFieldResult {
+  field: string;
+  language: ReportLanguage;
+  /**
+   * limited: too many requests of this user or of this workspace. out_of_date: the report on
+   * screen is no longer that of the exam; it is filled again before the field is asked for.
+   */
+  state: 'written' | 'refused' | 'missing_inputs' | 'unavailable' | 'limited' | 'out_of_date';
+  text: string;
+  /** What the text is written from: that of the line it is shown in, or it is not shown. */
+  basis?: string;
+  /** The results the model read and left out of the text. */
+  notIncluded?: { element: string; label: ReportText; reason: ReportText }[];
+  reason?: ReportText | null;
+  missing: { element: string; label: ReportText; reason: ReportText }[];
+  sources: SentenceSource[];
+  /** Of the results in the text: shown with it. */
+  cautions?: ReportText[];
+  /** One of the results in the text is a prediction of a measurement. */
+  predicted?: boolean;
 }
 
 export type ReportAnswer = { option: string } | { text: string } | { skipped: true };

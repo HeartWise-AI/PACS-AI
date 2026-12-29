@@ -1,9 +1,11 @@
 import { inLanguage, labelled } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
+import { MAX_AI_PROMPT_CHARS } from '@pacs-ai/extension-core/src/reportTemplates/aiFields';
 import type {
   ElementLibrary,
   ElementWords,
   ReportLanguage,
   ReportText,
+  TemplateAiField,
   TemplateCondition,
   TemplateContent,
   TemplateItem,
@@ -184,12 +186,167 @@ export function toSave(content: TemplateContent): TemplateContent {
   return { sections, questions: content.questions.filter(question => used.has(question.id)) };
 }
 
+const MAX_AI_LABEL_CHARS = 200;
+
 export interface Preview {
   label: string;
   text: string;
-  kind: 'model' | 'predicted' | 'rule' | 'question';
+  kind: 'model' | 'predicted' | 'rule' | 'question' | 'ai';
   missing: boolean;
 }
+
+/** The AI fields of a template, in order. */
+export const aiFields = (content: TemplateContent): TemplateAiField[] =>
+  content.sections.flatMap(section =>
+    section.content.flatMap(item => (item.type === 'ai' ? [item.ai] : []))
+  );
+
+/** One line, without the characters a request may not hold. */
+export const tidyPrompt = (prompt: string): string =>
+  prompt
+    // What is not printed (zero-width, direction marks, soft hyphen) is removed, not spaced:
+    // the server refuses it, and a space would split a word in two.
+    .replace(/[\p{Cf}\p{Co}]+/gu, '')
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/**
+ * An AI field to insert: a title, the author's request and the results the model reads. Without
+ * inputs it reads every result the template writes.
+ */
+export function aiFieldItem(
+  label: ReportText,
+  prompt: string,
+  inputs: string[],
+  taken: string[]
+): TemplateItem {
+  const chosen = [...new Set(inputs)];
+  return {
+    type: 'ai',
+    ai: {
+      id: newId(label.fr || label.en || 'ai', taken),
+      label,
+      prompt: tidyPrompt(prompt),
+      ...(chosen.length ? { inputs: chosen } : {}),
+    },
+  };
+}
+
+/**
+ * An AI field with another title or request. Its id stays; the title is that of the language
+ * being written, the other one stays as it is, letter for letter. A title left empty in this
+ * language stays empty when the other language has one: the report then shows that one, and
+ * nothing is copied from one language into the other. `readAll` drops the results it was set
+ * to read: it then reads every result the template writes. Null when the field would have no
+ * title at all, or no request.
+ */
+export function editedAiField(
+  field: TemplateAiField,
+  label: string,
+  prompt: string,
+  language: ReportLanguage,
+  readAll = false
+): TemplateAiField | null {
+  const title = label.trim().slice(0, MAX_AI_LABEL_CHARS);
+  const request = tidyPrompt(prompt.slice(0, MAX_AI_PROMPT_CHARS));
+  const other = language === 'fr' ? 'en' : 'fr';
+  if ((!title && !(field.label?.[other] ?? '').trim()) || !request) {
+    return null;
+  }
+  const { inputs, ...rest } = field;
+  return {
+    ...rest,
+    label: { ...field.label, [language]: title },
+    prompt: request,
+    ...(inputs?.length && !readAll ? { inputs } : {}),
+  };
+}
+
+/** A ready-made AI field. Its request is general: the results it names are only where it reads. */
+export interface AiFieldExample {
+  id: string;
+  /** The exam type it is offered first for. */
+  examType: string;
+  name: ReportText;
+  label: ReportText;
+  prompt: ReportText;
+  inputs: string[];
+}
+
+export const AI_FIELD_EXAMPLES: AiFieldExample[] = [
+  {
+    id: 'coronary-conclusion',
+    examType: 'angiogram',
+    name: { fr: 'Conclusion de coronarographie', en: 'Coronary angiogram conclusion' },
+    label: { fr: 'Conclusion', en: 'Conclusion' },
+    prompt: {
+      fr: "Conclusion en une ou deux phrases : nombre de vaisseaux atteints, sévérité de l'atteinte, catégorie et valeur du score SYNTAX.",
+      en: 'Conclusion in one or two sentences: number of diseased vessels, severity of the disease, SYNTAX score band and value.',
+    },
+    inputs: [
+      'diseased_vessel_count',
+      'deepcoro-jepa.vessel.left-main',
+      'deepcoro-jepa.vessel.lad',
+      'deepcoro-jepa.vessel.lcx',
+      'deepcoro-jepa.vessel.rca',
+      'syntax_band',
+      'deepcoro-syntax.score',
+    ],
+  },
+  {
+    id: 'echo-conclusion',
+    examType: 'echocardiogram',
+    name: { fr: "Conclusion d'échocardiographie", en: 'Echocardiogram conclusion' },
+    label: { fr: 'Conclusion', en: 'Conclusion' },
+    prompt: {
+      fr: 'Conclusion en une ou deux phrases : fonction systolique du ventricule gauche, puis valve aortique.',
+      en: 'Conclusion in one or two sentences: left ventricular systolic function, then the aortic valve.',
+    },
+    inputs: ['lvef', 'aortic_stenosis', 'av_vmax', 'av_mean_gradient', 'tapse'],
+  },
+  {
+    id: 'ecg-summary',
+    examType: 'ecg',
+    name: { fr: "Synthèse des dépistages de l'ECG", en: 'ECG screening summary' },
+    label: { fr: 'Synthèse', en: 'Summary' },
+    prompt: {
+      fr: "Une phrase qui résume les dépistages de l'ECG, les résultats anormaux d'abord.",
+      en: 'One sentence that sums up the ECG screenings, abnormal results first.',
+    },
+    inputs: [
+      'deepecg-clip.acute-occlusion',
+      'deepecg-clip.structural-disease',
+      'deepecg-clip.lvef-40-or-less',
+      'deepecg-clip.af-5-years',
+    ],
+  },
+];
+
+/**
+ * The examples whose results the registry has, those of the template's exam type first; each
+ * reads only the results that exist.
+ */
+export function offeredAiExamples(known: Set<string>, examType: string): AiFieldExample[] {
+  return AI_FIELD_EXAMPLES.map(example => ({
+    ...example,
+    inputs: example.inputs.filter(id => known.has(id)),
+  }))
+    .filter(example => example.inputs.length > 0)
+    .sort((a, b) => Number(b.examType === examType) - Number(a.examType === examType));
+}
+
+/** What the builder shows for an AI field: its title and its request, never a sample text. */
+export const previewAiField = (
+  field: TemplateAiField,
+  language: ReportLanguage,
+  chip: (prompt: string) => string
+): Preview => ({
+  label: inLanguage(field.label, language),
+  text: chip(field.prompt),
+  kind: 'ai',
+  missing: true,
+});
 
 export interface LibraryEntry {
   id: string;

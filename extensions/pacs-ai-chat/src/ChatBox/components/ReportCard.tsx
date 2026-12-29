@@ -1,6 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import i18n from 'i18next';
 import {
+  aiStateIn,
+  generatesByItself,
+  replacesUserText,
+  toReview,
+  withAiState,
+  type AiFieldState,
+} from '@pacs-ai/extension-core/src/reportTemplates/aiFields';
+import {
   inLanguage,
   modelWords,
   labelSeparator,
@@ -126,6 +134,8 @@ interface ReportCardProps {
   onAnswer: (responses: Record<string, QuestionResponse>, skipRest: boolean) => void;
   onChange: (change: Partial<ReportState>) => void;
   onRetry: () => void;
+  /** Asks the chat model for the text of an AI field. Absent: such fields stay empty. */
+  onGenerate?: (fieldId: string) => void;
   /** The button that was clicked is about to leave the screen. */
   onButtonLeaves: () => void;
 }
@@ -155,6 +165,7 @@ function origin(source: SentenceSource, language: ReportLanguage, words: Words) 
       .join(labelSeparator(language)),
     question: words('SourceAnswer'),
     text: words('SourceText'),
+    ai: words('AiWritten'),
   }[source.kind];
   const date = resultDate(source.completedAt, language);
   return [name, modelWords(source.provenance, language), date && words('ResultDate', { date })]
@@ -169,7 +180,16 @@ const modelSources = (blocks: ReportBlock[], keep: (line: ReportLine) => boolean
   blocks
     .flatMap(block => block.lines)
     .filter(keep)
-    .flatMap(({ sentence }) => (sentence.sources?.length ? sentence.sources : [sentence.source]))
+    .flatMap(({ sentence, ai, edited }) =>
+      // An AI field names the runs its text was written from.
+      ai
+        ? !edited && ai.state?.status === 'written'
+          ? ai.state.sources
+          : []
+        : sentence.sources?.length
+          ? sentence.sources
+          : [sentence.source]
+    )
     .filter(({ kind, modelName }) => modelName && (kind === 'model' || kind === 'rule'));
 
 /**
@@ -211,9 +231,34 @@ function proposedByAI(blocks: ReportBlock[], language: ReportLanguage, words: Wo
 }
 
 /** Where a line comes from, and of which day its results are, in one short line. */
-function sourceLine({ edited, sentence }: ReportLine, language: ReportLanguage, words: Words) {
+function sourceLine(line: ReportLine, language: ReportLanguage, words: Words) {
+  const { edited, sentence } = line;
   if (edited) {
     return words('SourceYou');
+  }
+  if (line.ai) {
+    const state = line.ai.state;
+    if (state?.status !== 'written') {
+      return '';
+    }
+    // The runs the text was written from, by model: a rule is named by the model it reads,
+    // a measurement by where it was made.
+    const from = [
+      ...new Set(
+        state.sources.map(item =>
+          item.kind === 'measured'
+            ? words('MeasuredEcho')
+            : [item.modelName, item.modelVersion].filter(Boolean).join(' ') ||
+              origin(item, language, words)
+        )
+      ),
+    ].join(language === 'fr' ? ' ; ' : '; ');
+    return joinSourceParts([
+      from ? words('AiWrittenFrom', { sources: from }) : state.accepted ? '' : words('AiWritten'),
+      state.accepted ? words('AiAccepted') : '',
+      state.predicted ? words('AiPredicted') : '',
+      ...state.cautions.map(caution => modelWords(caution, language)),
+    ]);
   }
   const { source, sources, cautions = [] } = sentence;
   const origins = (sources?.length ? sources : [source]).map(item => origin(item, language, words));
@@ -229,6 +274,231 @@ export function joinSourceParts(parts: Array<string | null | undefined>) {
   return kept
     .map((part, index) => (index < kept.length - 1 ? part.replace(/[.\s]+$/, '') : part))
     .join('. ');
+}
+
+/** "Sans résultat : Score SYNTAX (aucun résultat de DeepCORO-SYNTAX pour cet examen)". */
+function missingResults(state: AiFieldState | undefined, language: ReportLanguage, words: Words) {
+  const missing = (state?.missing ?? []).map(
+    item => `${inLanguage(item.label, language)} (${modelWords(item.reason, language)})`
+  );
+  return missing.length
+    ? `${words('AiMissing')}${labelSeparator(language)}${missing.join(', ')}`
+    : '';
+}
+
+/** Why a field has no text, when the service gave no reason. */
+const NO_TEXT = {
+  refused: 'AiRefused',
+  unavailable: 'AiUnavailable',
+  limited: 'AiLimited',
+  missing_inputs: 'AiNoText',
+  out_of_date: 'AiReportOutOfDate',
+};
+
+/** "Lu, absent du texte : Score SYNTAX estimé": what the model read and left out. */
+function notIncluded(state: AiFieldState | undefined, language: ReportLanguage, words: Words) {
+  const left = [
+    ...new Set((state?.notIncluded ?? []).map(item => inLanguage(item.label, language))),
+  ].filter(Boolean);
+  return left.length
+    ? `${words('AiNotIncluded')}${labelSeparator(language)}${left.join(', ')}`
+    : '';
+}
+
+/**
+ * What an AI field says of itself under its text, and its buttons. The text is the model's, and
+ * marked so, until the user accepts it with its own button or edits it: confirming the report
+ * does neither. Generating again asks first when it would replace words of the user. A button
+ * that leaves the screen hands the focus to one that stays, or to the chat.
+ */
+function AiFieldTools({
+  line,
+  language,
+  otherLanguageHasText,
+  onGenerate,
+  onRefresh,
+  onAccept,
+  onButtonLeaves,
+}: {
+  line: ReportLine;
+  language: ReportLanguage;
+  /** The field has a text in the other language: here it is asked for by the user only. */
+  otherLanguageHasText: boolean;
+  onGenerate?: () => void;
+  /** Fills the report again: what the service asks for before it writes a field of an old report. */
+  onRefresh: () => void;
+  onAccept: () => void;
+  onButtonLeaves: () => void;
+}) {
+  const words = reportWords(language);
+  const [asking, setAsking] = useState(false);
+  const again = useRef<HTMLButtonElement>(null);
+  const backToAgain = useRef(false);
+  const state = line.ai?.state;
+  // Under words of the user nothing is being written: a request still under way is not theirs.
+  const busy = !line.edited && state?.status === 'generating';
+  const written = !line.edited && state?.status === 'written';
+  const failed = !line.edited && !!state && !busy && !written;
+  // The text was written from an earlier report: it is not shown, and says why.
+  const stale = !line.edited && !!line.ai?.stale;
+  // The service found the report on screen older than the exam: it is filled again first.
+  const refresh = failed && !stale && state.status === 'out_of_date';
+  const why = stale
+    ? words('AiOutOfDate')
+    : failed
+      ? modelWords(state.reason, language) ||
+        words(NO_TEXT[state.status as keyof typeof NO_TEXT] ?? 'AiUnavailable')
+      : '';
+  const missing = line.edited ? '' : missingResults(state, language, words);
+  const left = written ? notIncluded(state, language, words) : '';
+  const review = toReview(state, line.edited);
+  const name = line.label || words('AiField');
+  // The question is about one text in one language: it does not outlive either.
+  useEffect(() => setAsking(false), [language, busy, line.edited]);
+  useEffect(() => {
+    if (backToAgain.current) {
+      backToAgain.current = false;
+      again.current?.focus();
+    }
+  });
+  const keep = () => {
+    backToAgain.current = true;
+    setAsking(false);
+  };
+  const generate = () => {
+    if (replacesUserText(state, line.edited, line.text)) {
+      setAsking(true);
+    } else {
+      onButtonLeaves();
+      onGenerate?.();
+    }
+  };
+  return (
+    <div
+      className="chat-report-ai"
+      data-cy="chat-report-ai"
+      data-status={line.edited ? 'edited' : (state?.status ?? 'empty')}
+    >
+      {busy && <span role="status">{words('AiGenerating')}</span>}
+      {!line.edited && !state && (
+        <span>{words(otherLanguageHasText ? 'AiOtherLanguage' : 'AiEmpty')}</span>
+      )}
+      {why && (
+        <span
+          role="alert"
+          data-cy="chat-report-ai-reason"
+        >
+          {why}
+        </span>
+      )}
+      {missing && <span data-cy="chat-report-ai-missing">{unbroken(missing)}</span>}
+      {left && <span data-cy="chat-report-ai-not-included">{unbroken(left)}</span>}
+      {review && (
+        <span
+          className="chat-report-ai-mark"
+          data-cy="chat-report-ai-mark"
+        >
+          {words('AiWritten')}
+        </span>
+      )}
+      {written &&
+        [
+          ...new Set(
+            [
+              ...(state?.predicted ? [words('AiPredicted')] : []),
+              ...(state?.cautions ?? []).map(caution => modelWords(caution, language)),
+            ].filter(Boolean)
+          ),
+        ].map(caution => (
+          <span
+            key={caution}
+            className="chat-report-ai-caution"
+            data-cy="chat-report-ai-caution"
+          >
+            {unbroken(caution)}
+          </span>
+        ))}
+      {asking ? (
+        <span
+          role="alertdialog"
+          aria-label={words('AiReplaceAsk')}
+          onKeyDown={event => {
+            if (event.key === 'Escape') {
+              event.stopPropagation();
+              keep();
+            }
+          }}
+        >
+          {words('AiReplaceAsk')}{' '}
+          <button
+            type="button"
+            className="chat-report-link"
+            onClick={() => {
+              setAsking(false);
+              onButtonLeaves();
+              onGenerate?.();
+            }}
+          >
+            {words('AiReplace')}
+          </button>{' '}
+          <button
+            type="button"
+            className="chat-report-link"
+            autoFocus
+            onClick={keep}
+          >
+            {words('AiKeep')}
+          </button>
+        </span>
+      ) : (
+        <>
+          {review && (
+            <button
+              type="button"
+              className="chat-report-link"
+              aria-label={words('AiAcceptName', { name })}
+              onClick={() => {
+                // The button leaves; the one beside it stays.
+                if (again.current) {
+                  again.current.focus();
+                } else {
+                  onButtonLeaves();
+                }
+                onAccept();
+              }}
+            >
+              {words('AiAccept')}
+            </button>
+          )}
+          {refresh && (
+            <button
+              type="button"
+              className="chat-report-link"
+              onClick={() => {
+                onButtonLeaves();
+                onRefresh();
+              }}
+            >
+              {words('AiRefreshReport')}
+            </button>
+          )}
+          {onGenerate && !busy && !refresh && (
+            <button
+              ref={again}
+              type="button"
+              className="chat-report-link"
+              aria-label={words(written || line.edited ? 'AiRegenerateName' : 'AiGenerateName', {
+                name,
+              })}
+              onClick={generate}
+            >
+              {words(written || line.edited ? 'AiRegenerate' : 'AiGenerate')}
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
 }
 
 /** Keys used on a report never reach the viewer: a line or a button of it can have the focus. */
@@ -258,9 +528,11 @@ function ReportCardContent({
   onAnswer,
   onChange,
   onRetry,
+  onGenerate,
   onButtonLeaves,
 }: ReportCardProps) {
   const { language, report, edits, confirmed, status, editing } = state;
+  const ai = state.ai ?? {};
   const words = reportWords(language);
   const [copied, setCopied] = useState<'Copied' | 'CopyFailed' | null>(null);
   // How many times Done was refused since the last change.
@@ -268,6 +540,33 @@ function ReportCardContent({
   // With the changes that are not rendered yet.
   const latestEdits = useRef(edits);
   latestEdits.current = edits;
+  // The lines of AI fields typed in since Edit, kept with the report: the card is unmounted
+  // when the chat closes, also while editing.
+  const typedAi = useRef(state.typedAi ?? []);
+  typedAi.current = state.typedAi ?? [];
+
+  // An AI field is asked for by itself once, when the report is first on screen, in the language
+  // it opened in, and never over a line the user wrote. After that, and in the other language,
+  // only the user asks.
+  const asked = useRef(new Set<string>());
+  const shown =
+    status === 'ready' &&
+    !!report &&
+    !report.pending.some(question => !state.left.includes(question.id));
+  useEffect(() => {
+    if (!shown || !report || !onGenerate) {
+      return;
+    }
+    reportBlocks(report, edits, language, ai)
+      .flatMap(block => block.lines)
+      .forEach(line => {
+        const field = line.ai?.field;
+        if (field && !asked.current.has(field) && generatesByItself(ai, field, line.edited)) {
+          asked.current.add(field);
+          onGenerate(field);
+        }
+      });
+  });
 
   if (status !== 'ready' || !report) {
     return (
@@ -335,7 +634,37 @@ function ReportCardContent({
     );
   }
 
-  const blocks = reportBlocks(report, editing ? {} : edits, language);
+  const blocks = reportBlocks(report, editing ? {} : edits, language, ai);
+  const aiLines = blocks.flatMap(block => block.lines).filter(line => !!line.ai);
+  const aiBusy = aiLines.some(line => !line.edited && line.ai?.state?.status === 'generating');
+  // A text written from an earlier report, or refused because the report on screen is one: the
+  // field is written again, or by the user, before the report is confirmed.
+  const aiOutOfDate = aiLines
+    .filter(line => !line.edited && line.ai?.state?.status === 'out_of_date')
+    .map(line => line.label || words('AiField'));
+  // The fields whose text is still the model's, for the copy.
+  const aiWritten = aiLines
+    .filter(line => !line.edited && line.ai?.state?.status === 'written')
+    .map(
+      line =>
+        (line.label || words('AiField')) +
+        (line.ai?.state?.accepted ? '' : ` (${words('AiNotAccepted')})`)
+    );
+  const aiNote = aiWritten.length
+    ? `${words('AiWrittenCopy')}${labelSeparator(language)}${aiWritten.join(', ')}.`
+    : '';
+  // A text of the model holds the confirmation until the user accepts it or edits it, each
+  // with its own button: confirming the report never accepts one.
+  const aiToReview = aiLines
+    .filter(line => toReview(line.ai?.state, line.edited))
+    .map(line => line.label || words('AiField'));
+  /** Accepting a text keeps it as it is; it is no longer marked. */
+  const accept = (field: string) => {
+    const current = aiStateIn(ai, field, language);
+    return current?.status === 'written'
+      ? withAiState(ai, field, language, { ...current, accepted: true })
+      : ai;
+  };
   const removed = report.sections
     .flatMap(section => section.sentences.map(sentence => ({ section, sentence })))
     .filter(({ section, sentence }) => edits[`${section.id}/${sentence.id}`] === '');
@@ -378,7 +707,12 @@ function ReportCardContent({
     setRefusals(0);
     // A changed report is a draft again.
     latestEdits.current = { ...latestEdits.current, [line.key]: text };
-    onChange({ edits: latestEdits.current, confirmed: false });
+    if (line.ai && !typedAi.current.includes(line.key)) {
+      typedAi.current = [...typedAi.current, line.key];
+      onChange({ edits: latestEdits.current, confirmed: false, typedAi: typedAi.current });
+    } else {
+      onChange({ edits: latestEdits.current, confirmed: false });
+    }
   };
   const finishEditing = (event: React.MouseEvent<HTMLButtonElement>) => {
     // A screen reader can use the button without leaving the field: what is being composed there
@@ -393,12 +727,23 @@ function ReportCardContent({
     const originals = new Map(
       blocks.flatMap(block => block.lines).map(line => [line.key, tidyLines(line.text)])
     );
+    // The empty line of an AI field that the user removed before, and did not type in since,
+    // stays removed: it reads like the field without a text, and is not one.
+    const removedAi = new Set(
+      blocks
+        .flatMap(block => block.lines)
+        .filter(line => line.ai && !typedAi.current.includes(line.key))
+        .map(line => line.key)
+    );
     onChange({
       editing: false,
+      typedAi: [],
       edits: Object.fromEntries(
         Object.entries(latestEdits.current)
           .map(([key, value]) => [key, tidyLines(value)])
-          .filter(([key, value]) => value !== originals.get(key))
+          .filter(
+            ([key, value]) => value !== originals.get(key) || (value === '' && removedAi.has(key))
+          )
       ),
     });
     onButtonLeaves();
@@ -408,7 +753,14 @@ function ReportCardContent({
       await navigator.clipboard.writeText(
         plainReport(report, edits, language, {
           before: confirmed ? '' : words('DraftCopy'),
-          after: [leftOutNote, newerRunNotes.join('\n'), proposedByAI(blocks, language, words)]
+          ai,
+          aiMark: words('AiNotAcceptedMark'),
+          after: [
+            leftOutNote,
+            newerRunNotes.join('\n'),
+            aiNote,
+            proposedByAI(blocks, language, words),
+          ]
             .filter(Boolean)
             .join('\n\n'),
         })
@@ -459,8 +811,12 @@ function ReportCardContent({
           <h4>{block.title}</h4>
           <ul>
             {block.lines.map((line, index) => {
-              const amber = !!line.sentence.predicted && !line.edited;
+              const amber =
+                !line.edited &&
+                (!!line.sentence.predicted ||
+                  (line.ai?.state?.status === 'written' && line.ai.state.predicted));
               const kind = line.edited ? 'you' : line.sentence.source.kind;
+              const aiStatus = line.ai?.state?.status;
               const value = edits[line.key] ?? line.text;
               const max = maxLength(line);
               const used = lineLength(value);
@@ -471,7 +827,9 @@ function ReportCardContent({
                   className="chat-report-line"
                   data-cy="chat-report-line"
                   data-kind={amber ? 'predicted' : kind}
-                  data-state={line.edited ? 'written' : line.sentence.state}
+                  data-state={
+                    line.edited || aiStatus === 'written' ? 'written' : line.sentence.state
+                  }
                   tabIndex={editing ? undefined : 0}
                 >
                   <span
@@ -513,6 +871,30 @@ function ReportCardContent({
                       language={language}
                     />
                   )}
+                  {!editing && line.ai && (
+                    <AiFieldTools
+                      line={line}
+                      language={language}
+                      otherLanguageHasText={
+                        aiStateIn(ai, line.ai.field, otherLanguage(language))?.status === 'written'
+                      }
+                      onButtonLeaves={onButtonLeaves}
+                      onRefresh={onRetry}
+                      onGenerate={
+                        onGenerate &&
+                        (() => {
+                          if (line.edited) {
+                            // The user agreed: their words leave the line for the new text.
+                            const { [line.key]: _replaced, ...kept } = latestEdits.current;
+                            latestEdits.current = kept;
+                            onChange({ edits: kept, confirmed: false });
+                          }
+                          onGenerate(line.ai!.field);
+                        })
+                      }
+                      onAccept={() => onChange({ ai: accept(line.ai!.field) })}
+                    />
+                  )}
                   {!editing && (
                     <small className="chat-report-source">
                       {sourceLine(line, language, words)}
@@ -551,6 +933,36 @@ function ReportCardContent({
                 {words('AnswerQuestions')}
               </button>
             )}
+          </p>
+        )}
+        {aiBusy && !editing && !incomplete && (
+          <p
+            id={`${state.id}-ai`}
+            className="chat-report-open"
+          >
+            {words('AiPending')}
+          </p>
+        )}
+        {aiOutOfDate.length > 0 && !editing && !incomplete && !aiBusy && !confirmed && (
+          <p
+            id={`${state.id}-ai-out-of-date`}
+            className="chat-report-open"
+            data-cy="chat-report-ai-out-of-date"
+          >
+            {words('AiOutOfDateToConfirm')}
+            {labelSeparator(language)}
+            {aiOutOfDate.join(', ')}
+          </p>
+        )}
+        {aiToReview.length > 0 && !editing && !incomplete && !aiBusy && !confirmed && (
+          <p
+            id={`${state.id}-ai-review`}
+            className="chat-report-open"
+            data-cy="chat-report-ai-review"
+          >
+            {words('AiToReview')}
+            {labelSeparator(language)}
+            {aiToReview.join(', ')}
           </p>
         )}
         {editing && (
@@ -600,10 +1012,21 @@ function ReportCardContent({
                 <button
                   type="button"
                   className="chat-report-button chat-report-primary"
-                  disabled={incomplete}
-                  aria-describedby={incomplete ? `${state.id}-open` : undefined}
+                  disabled={incomplete || aiBusy || aiOutOfDate.length > 0 || aiToReview.length > 0}
+                  aria-describedby={
+                    incomplete
+                      ? `${state.id}-open`
+                      : aiBusy
+                        ? `${state.id}-ai`
+                        : aiOutOfDate.length > 0
+                          ? `${state.id}-ai-out-of-date`
+                          : aiToReview.length > 0
+                            ? `${state.id}-ai-review`
+                            : undefined
+                  }
                   onClick={() => {
                     onButtonLeaves();
+                    // Every AI text on screen was accepted or edited, one by one.
                     onChange({ confirmed: true });
                   }}
                 >
@@ -613,7 +1036,7 @@ function ReportCardContent({
               <button
                 type="button"
                 className="chat-report-button"
-                onClick={() => onChange({ editing: true })}
+                onClick={() => onChange({ editing: true, typedAi: [] })}
               >
                 {words('Edit')}
               </button>

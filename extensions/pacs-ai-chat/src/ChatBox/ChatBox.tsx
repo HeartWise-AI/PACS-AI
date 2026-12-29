@@ -570,6 +570,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           onAnswer={(responses, skipRest) => reports.answer(state, responses, skipRest)}
           onChange={change => reports.update(reportId, change)}
           onRetry={() => reports.retry(state)}
+          onGenerate={fieldId => reports.generate(state, fieldId)}
           onButtonLeaves={focusInput}
         />
       )
