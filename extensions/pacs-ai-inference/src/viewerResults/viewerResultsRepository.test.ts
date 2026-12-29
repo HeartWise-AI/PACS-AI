@@ -817,6 +817,24 @@ describe('viewer results repository', () => {
         phaseExecutionId: 'execution-9',
         phasePlan: { declared: true },
       });
+
+      // api-pacs names the run of a declared post-PCI result and no execution (its execution
+      // report is refused): the result is still its job, and its report the job's.
+      const [row] = http.get.mock.calls[0] ? [http.get.mock.results[0]] : [];
+      const listed = (await row.value).data.data.results[0];
+      delete listed.executionId;
+      const again = await createViewerResultsRepository(http).loadLatestResultsByPhase!('1.2.3');
+      const [declared] = [
+        ...again.results.flatMap(item => item.phaseResults ?? []),
+        ...again.phaseOnly,
+      ];
+      expect(declared).toMatchObject({ runId: null, executionId: null, phaseRunId: 'run-9' });
+      expect(declared).not.toHaveProperty('phaseExecutionId');
+      http.get.mockResolvedValue({ data: { success: true, data: { htmlBase64: 'PGI+PC9iPg==' } } });
+      await createViewerResultsRepository(http).loadReport(declared, 'fr');
+      expect(http.get).toHaveBeenLastCalledWith(
+        '/v1/inference/worklist/studies/1.2.3/jobs/job-post/report?language=fr'
+      );
     } finally {
       (window as unknown as { config?: Record<string, unknown> }).config = {};
     }

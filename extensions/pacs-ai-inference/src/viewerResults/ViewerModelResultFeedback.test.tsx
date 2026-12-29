@@ -106,6 +106,10 @@ describe('ViewerModelResultFeedback', () => {
 
   test.each([
     ['a job without an execution', { runId: null, executionId: null }],
+    [
+      'a job that names its run and no execution',
+      { runId: null, executionId: null, phaseRunId: 'run-9' },
+    ],
     // Even if a backend gave it one: the report of another phase takes no vote.
     ['an execution', {}],
   ])('a post-PCI tab has no thumbs and sends no feedback request (%s)', async (_name, ids) => {

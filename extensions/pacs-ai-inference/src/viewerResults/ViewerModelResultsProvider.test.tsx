@@ -1480,7 +1480,14 @@ describe('ViewerModelResultsProvider', () => {
       expect(context!.openedResult?.result.provisional).toBeUndefined();
     });
 
-    test('ends on the result api-pacs names with its execution, whatever the times', async () => {
+    // api-pacs names the run of a post-PCI result, and no execution: its report is the job's.
+    test.each([
+      [
+        'its execution',
+        (id: string) => ({ phaseExecutionId: `execution-${id}`, phaseRunId: `run-${id}` }),
+      ],
+      ['its run alone', (id: string) => ({ phaseRunId: `run-${id}` })],
+    ])('ends on the result api-pacs names with %s, whatever the times', async (_name, ids) => {
       jest.useFakeTimers();
       const repo = repository({ runModel: jest.fn().mockResolvedValue(started) });
       await render(repo);
@@ -1496,8 +1503,7 @@ describe('ViewerModelResultsProvider', () => {
       const theirs = postPci({
         studyServiceJobId: 'job-theirs',
         completedAt: '2099-01-01T00:00:00Z',
-        phaseExecutionId: 'execution-theirs',
-        phaseRunId: 'run-theirs',
+        ...ids('theirs'),
       });
       repo.loadLatestResults.mockResolvedValue([result({ phaseResults: [theirs] })]);
       await act(async () => {
@@ -1509,8 +1515,7 @@ describe('ViewerModelResultsProvider', () => {
       // This request's, with a completion time of long ago (another clock).
       const mine = postPci({
         completedAt: '2001-01-01T00:00:00Z',
-        phaseExecutionId: 'execution-9',
-        phaseRunId: 'run-9',
+        ...ids('9'),
       });
       repo.loadLatestResults.mockResolvedValue([
         result({ phaseResults: [{ ...theirs, runs: [theirs, mine] }] }),

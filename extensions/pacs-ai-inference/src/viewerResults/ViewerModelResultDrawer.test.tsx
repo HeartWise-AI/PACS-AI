@@ -178,6 +178,30 @@ describe('ViewerModelResultDrawer', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:report');
   });
 
+  // The result of another phase is its job, with or without the run api-pacs names for it.
+  test.each([[{}], [{ phaseRunId: 'run-9' }]])(
+    'a post-PCI PDF is viewable through its job and cannot be sent to PACS (%#)',
+    async ids => {
+      URL.createObjectURL = jest.fn(() => 'blob:post');
+      URL.revokeObjectURL = jest.fn();
+      const load = jest.fn().mockResolvedValue({ htmlBase64: btoa('%PDF-1.7 synthetic') });
+      const postPci = result({
+        runId: null,
+        executionId: null,
+        studyServiceJobId: 'job-post',
+        runPhase: 'post_pci',
+        ...ids,
+      });
+      await render(postPci, repository(load));
+
+      expect(load.mock.calls[0][0]).toMatchObject({ studyServiceJobId: 'job-post', runId: null });
+      expect(oneByTestId(renderer!, 'viewer-model-result-report').getAttribute('src')).toBe(
+        'blob:post#navpanes=0&view=Fit'
+      );
+      expect(byTestId(renderer!, 'test-store')).toHaveLength(0);
+    }
+  );
+
   test('a job-only PDF is viewable but cannot be sent to PACS', async () => {
     URL.createObjectURL = jest.fn(() => 'blob:job');
     URL.revokeObjectURL = jest.fn();
