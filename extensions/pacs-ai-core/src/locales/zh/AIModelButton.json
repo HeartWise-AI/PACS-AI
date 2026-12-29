@@ -97,6 +97,7 @@
   "ViewerRunTriggerPlanned": "自动 · 计划阶段",
   "ViewerPhaseDeclared": "用户声明的阶段：{{phase}}",
   "ViewerPhaseDeclaredDiffers": "序列提示为另一阶段",
+  "ViewerRunPhasesUnavailable": "所选序列需要注明检查阶段，但此处无法选择。请使用自动选择运行模型，或稍后重试。",
   "ViewerRunPhaseRequired": "请为所选序列选择检查阶段，然后重新运行。",
   "ViewerPhaseDiagnostic": "诊断",
   "ViewerPhasePostPci": "PCI 术后",

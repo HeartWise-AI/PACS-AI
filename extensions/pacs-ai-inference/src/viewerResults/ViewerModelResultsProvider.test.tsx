@@ -542,23 +542,60 @@ describe('ViewerModelResultsProvider', () => {
     expect(context!.getPendingRun(model)).toBeNull();
   });
 
-  test('a run refused for want of its phase says so and carries the phases to ask', async () => {
+  describe('a run refused for want of its procedure phase', () => {
+    const setPhases = (enabled: boolean) => {
+      (window as unknown as { config?: Record<string, unknown> }).config = { phases: { enabled } };
+    };
+    afterEach(() => setPhases(false));
     const phases = [{ phase: 'diagnostic' }, { phase: 'post_pci' }];
-    const refusal = new ViewerResultsRequestError('x', 400, 'PHASE_REQUIRED', 'm', false, {
-      phases,
-    });
-    const repo = repository({ runModel: jest.fn().mockRejectedValue(refusal) });
-    await render(repo);
+    const refused = async (error: ViewerResultsRequestError) => {
+      await render(repository({ runModel: jest.fn().mockRejectedValue(error) }));
+      const thrown = await context!
+        .startManagedRun({ model, seriesInstanceUIDs: ['series-1'] })
+        .catch(caught => caught);
+      // Nothing is followed: no run was created.
+      expect(context!.getPendingRun(model)).toBeNull();
+      return thrown;
+    };
+    const SERVER = 'The procedure phase of the selected series is required.';
 
-    await expect(
-      context!.startManagedRun({ model, seriesInstanceUIDs: ['series-1'] })
-    ).rejects.toMatchObject({
-      message: 'ViewerRunPhaseRequired',
-      errorCode: 'PHASE_REQUIRED',
-      details: { phases },
+    test('says so in the viewer’s words and carries the phases to ask', async () => {
+      setPhases(true);
+      const thrown = await refused(
+        new ViewerResultsRequestError('x', 400, 'PHASE_REQUIRED', SERVER, false, { phases })
+      );
+
+      expect(thrown).toMatchObject({
+        message: 'ViewerRunPhaseRequired',
+        errorCode: 'PHASE_REQUIRED',
+        details: { phases },
+      });
     });
-    // Nothing is followed: no run was created.
-    expect(context!.getPendingRun(model)).toBeNull();
+
+    test.each([
+      ['a viewer that does not ask the phase (switch off)', false, 'PHASE_REQUIRED', { phases }],
+      ['no phase to choose from', true, 'PHASE_REQUIRED', { phases: [] }],
+      ['phases the server cannot read', true, 'PHASES_UNAVAILABLE', null],
+      ['phases the server cannot read, switch off', false, 'PHASES_UNAVAILABLE', null],
+    ])(
+      '%s: says what can be done instead, never the server’s sentence',
+      async (_n, on, code, details) => {
+        setPhases(on);
+        const thrown = await refused(
+          new ViewerResultsRequestError(
+            'x',
+            code === 'PHASE_REQUIRED' ? 400 : 503,
+            code,
+            SERVER,
+            false,
+            details
+          )
+        );
+
+        expect(thrown.message).toBe('ViewerRunPhasesUnavailable');
+        expect(thrown.errorCode).toBe(code);
+      }
+    );
   });
 
   test('queues a managed run and offers the newer result once it completes', async () => {

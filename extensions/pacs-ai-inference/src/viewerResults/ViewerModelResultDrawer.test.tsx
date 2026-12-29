@@ -428,6 +428,10 @@ describe('ViewerModelResultDrawer', () => {
         expect(oneByTestId(renderer!, 'viewer-model-result-phase-warning').textContent).toContain(
           'Reading after PCI: less reliable.'
         );
+        // The title names the phase the result says, never "Diagnostic" above that warning.
+        expect(oneByTestId(renderer!, 'viewer-model-result-title-phase').textContent).toBe(
+          ' · Post-PCI'
+        );
         // The vote and the write to the study are the diagnostic report's alone.
         expect(
           oneByTestId(renderer!, 'viewer-model-result-feedback').getAttribute('data-run-phase')

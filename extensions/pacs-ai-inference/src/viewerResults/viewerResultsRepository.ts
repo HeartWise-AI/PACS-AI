@@ -133,6 +133,8 @@ export const VIEWER_RESULTS_ERROR_CODES = {
   runAlreadyActive: 'RUN_ALREADY_ACTIVE',
   // A run on ticked series of a model with procedure phases must declare its phase.
   phaseRequired: 'PHASE_REQUIRED',
+  // The model has phases, but the server cannot list them: nothing to choose from.
+  phasesUnavailable: 'PHASES_UNAVAILABLE',
   studyNotAvailableLocally: 'STUDY_NOT_AVAILABLE_LOCALLY',
 } as const;
 

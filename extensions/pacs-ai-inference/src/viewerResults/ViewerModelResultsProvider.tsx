@@ -21,6 +21,8 @@ import {
   ViewerResultsRequestError,
   type ViewerResultsRepository,
 } from './viewerResultsRepository';
+import { procedurePhasesEnabled } from '@pacs-ai/extension-core/src/procedurePhases/flag';
+import { phasesOfRefusal } from '../runPhases/runPhaseSource';
 import {
   findDisplaySetsForSelectedView,
   findLatestResultForModel,
@@ -662,10 +664,19 @@ export function ViewerModelResultsProvider({
           }
           throw new ViewerResultsRequestError(t('ViewerRunAlreadyActive'), status, errorCode);
         }
+        if (errorCode === VIEWER_RESULTS_ERROR_CODES.phasesUnavailable) {
+          throw new ViewerResultsRequestError(t('ViewerRunPhasesUnavailable'), status, errorCode);
+        }
         if (errorCode === VIEWER_RESULTS_ERROR_CODES.phaseRequired) {
           // The caller asks the phase (the refusal lists them) and sends the request again.
+          // Said in the viewer's words, never the server's. A viewer that does not ask the
+          // phase (switch off) cannot choose one: it says what can be done instead.
           throw new ViewerResultsRequestError(
-            t('ViewerRunPhaseRequired'),
+            t(
+              procedurePhasesEnabled() && phasesOfRefusal(requestError?.details).length > 1
+                ? 'ViewerRunPhaseRequired'
+                : 'ViewerRunPhasesUnavailable'
+            ),
             status,
             errorCode,
             null,

@@ -557,6 +557,41 @@ describe('AIModelButton runs', () => {
       });
     });
 
+    test.each([
+      [
+        'the viewer does not ask the phase (switch off)',
+        false,
+        [{ phase: 'diagnostic' }, { phase: 'post_pci' }],
+      ],
+      ['the refusal lists nothing to choose from', true, []],
+    ])(
+      'a refusal when %s: the message is shown and no phase is asked',
+      async (_name, on, phases) => {
+        setSwitch(on);
+        const provider = viewerResults();
+        provider.startForegroundRun.mockRejectedValue(
+          Object.assign(new Error('ViewerRunPhasesUnavailable'), {
+            errorCode: 'PHASE_REQUIRED',
+            details: { phases },
+          })
+        );
+        mount(provider);
+        chooseSeries();
+        const before = seriesModal().props.runPhases;
+
+        await confirmSeries(['series-1']);
+
+        expect(showAlert).toHaveBeenCalledWith('ViewerRunPhasesUnavailable', 'error');
+        expect(seriesModals()).toHaveLength(1);
+        expect(seriesModal().props.loading).toBe(false);
+        // The pop-up is as before: no question appears that Run could loop on.
+        expect(seriesModal().props.runPhases).toBe(before);
+        if (!on) {
+          expect(before).toBeNull();
+        }
+      }
+    );
+
     const declaredResult = {
       ...storedResult,
       runPhase: undefined,

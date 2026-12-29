@@ -18,6 +18,7 @@
   "ViewerRunForegroundDismiss": "المتابعة في الخلفية",
   "ViewerRunEndedFailed": "فشل تشغيل {{modelName}}. لم تُحفظ أي نتيجة.",
   "ViewerRunEndedSkipped": "تم تخطي {{modelName}} لهذا التحديد. لم تُحفظ أي نتيجة.",
+  "ViewerRunPhasesUnavailable": "مرحلة الإجراء مطلوبة للسلاسل المحددة ولا يمكن اختيارها هنا. شغّل النموذج بالاختيار التلقائي أو حاول لاحقًا.",
   "ViewerRunPhaseRequired": "اختر مرحلة الإجراء للسلاسل المحددة ثم أعد التشغيل.",
   "ViewerRunAlreadyActive": "هناك تشغيل لهذا النموذج قيد التنفيذ بالفعل لهذه الدراسة.",
   "ViewerRunFailed": "تعذر بدء تشغيل النموذج.",

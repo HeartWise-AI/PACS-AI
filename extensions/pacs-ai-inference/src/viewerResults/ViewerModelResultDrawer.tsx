@@ -887,9 +887,10 @@ export function ViewerModelResultDrawer({
             className="text-lg font-bold"
           >
             {viewerResultTitle(result.modelName, t)}
-            {(hasPhaseTabs || phase !== DIAGNOSTIC_PHASE) && (
+            {(hasPhaseTabs || (revealedPhase ?? phase) !== DIAGNOSTIC_PHASE) && (
               <span data-testid="viewer-model-result-title-phase">
-                {` · ${phaseName(phase, result.phasePlan)}`}
+                {/* The phase the stored result says, not the one the run was listed with. */}
+                {` · ${revealedPhase ? phaseName(revealedPhase, null) : phaseName(phase, result.phasePlan)}`}
               </span>
             )}
             {result.modelVersion && (

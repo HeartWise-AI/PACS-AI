@@ -67,20 +67,26 @@ describe('procedure phase of a run on picked series', () => {
   });
 
   test.each([[{ phases: [] }], [{}], [null], [{ phases: [{ name: 'x' }] }]])(
-    'a refusal that lists no phases (%j): the failure is shown, the run waits',
-    async details => {
-      setSwitch(true);
-      const client = { post: jest.fn().mockRejectedValue(new Error('503')) };
-      const required = phasesOfRefusal(details);
-
-      expect(required).toEqual([]);
-      await expect(
-        createRunPhaseSource(model, 'XA', { client, required })!.advise('1.2.3', ['s'])
-      ).rejects.toThrow('503');
+    'a refusal that lists no phases (%j) has none to ask',
+    details => {
+      expect(phasesOfRefusal(details)).toEqual([]);
     }
   );
 
-  test('an answer that does not come is a failure after the time allowed', async () => {
+  test('the modality sent is the one of the exam asked about', async () => {
+    setSwitch(true);
+    const client = { post: jest.fn().mockResolvedValue({ data: answer }) };
+    const source = createRunPhaseSource(model, study => (study === '1.2.3' ? 'XA' : 'US'), {
+      client,
+    })!;
+
+    await source.advise('1.2.3', ['s']);
+    await source.advise('1.2.4', ['s']);
+
+    expect(client.post.mock.calls.map(call => call[1].modality)).toEqual(['XA', 'US']);
+  });
+
+  test('an answer that does not come is a failed request after the time allowed', async () => {
     jest.useFakeTimers();
     setSwitch(true);
     const client = { post: jest.fn().mockReturnValue(new Promise(() => undefined)) };
@@ -90,10 +96,6 @@ describe('procedure phase of a run on picked series', () => {
     jest.advanceTimersByTime(500);
 
     expect(await waiting).toEqual({ phases: [], suggestedPhase: null, reason: null });
-    const required = createRunPhaseSource(model, 'XA', { client, timeoutMs: 500, required: [] })!;
-    const failing = required.advise('1.2.3', ['1.2.3.10']).catch(error => error);
-    jest.advanceTimersByTime(500);
-    expect(await failing).toEqual(new Error('phase advice timed out'));
   });
 
   test('nothing is asked with the switch off, or without a model', () => {
@@ -175,9 +177,9 @@ describe('procedure phase of a run on picked series', () => {
         .mockResolvedValue({ data: { success: true, data: { phases: [{ name: 'x' }] } } }),
     };
 
-    await expect(
-      createRunPhaseSource(model, null, { client, required: [] })!.advise('1.2.3', ['1.2.3.10'])
-    ).rejects.toThrow();
+    expect(
+      await createRunPhaseSource(model, null, { client })!.advise('1.2.3', ['1.2.3.10'])
+    ).toEqual({ phases: [], suggestedPhase: null, reason: null });
   });
 
   test('study-service’s own field name and the warning of a phase are read', () => {

@@ -80,11 +80,12 @@ export function phasesOfRefusal(details: unknown): RunPhaseChoice[] {
  *
  * The viewer does not guess when the advice fails: nothing is asked, and api-pacs refuses the
  * run of a model with phases (PHASE_REQUIRED). `required` is then the list of that refusal:
- * the phases asked when the advice still fails, and a failure when the list is empty.
+ * the phases asked when the advice still fails.
  */
 export function createRunPhaseSource(
   model: GetInferenceAvailableModelsResponse | null | undefined,
-  modality: string | null | undefined,
+  // Of the exam asked about, when the pop-up can change exam.
+  modality: string | null | undefined | ((studyInstanceUID: string) => string | null | undefined),
   dependencies: {
     client?: RunPhaseHTTPClient;
     timeoutMs?: number;
@@ -95,9 +96,11 @@ export function createRunPhaseSource(
   if (!procedurePhasesEnabled() || !modelRef) {
     return null;
   }
-  const runModality = modality?.trim();
   return {
     async advise(studyInstanceUID, seriesInstanceUIDs) {
+      const runModality = (
+        typeof modality === 'function' ? modality(studyInstanceUID) : modality
+      )?.trim();
       const client = dependencies.client ?? (Api() as RunPhaseHTTPClient);
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
@@ -116,16 +119,9 @@ export function createRunPhaseSource(
           }),
         ]);
         return mapRunPhaseAdvice(response.data);
-      } catch (error) {
-        const { required } = dependencies;
-        if (!required) {
-          return { phases: [], suggestedPhase: null, reason: null };
-        }
-        if (required.length < 2) {
-          throw error;
-        }
+      } catch (_failed) {
         // Only the hint is lost.
-        return { phases: required, suggestedPhase: null, reason: null };
+        return { phases: dependencies.required ?? [], suggestedPhase: null, reason: null };
       } finally {
         clearTimeout(timer);
       }

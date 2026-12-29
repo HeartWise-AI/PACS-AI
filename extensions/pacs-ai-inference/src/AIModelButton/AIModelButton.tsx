@@ -51,6 +51,7 @@ import { addSegmentationFromLabelmap } from '../utils/addSegmentation';
 import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvider';
 import { createUpstreamInputsSource } from '../upstreamInputs/upstreamInputs';
 import { createRunPhaseSource, phasesOfRefusal } from '../runPhases/runPhaseSource';
+import { procedurePhasesEnabled } from '@pacs-ai/extension-core/src/procedurePhases/flag';
 import { declaredRunOf } from '../runPhases/declaredRun';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
 import type { ViewerModelResult } from '../viewerResults/types';
@@ -553,9 +554,13 @@ const AIModelButton = ({
       // Failed or timed out: the provider has reported it and the pop-up
       // stays usable. Dismissed: the pop-up is already closed.
     } catch (error) {
-      if (error?.errorCode === VIEWER_RESULTS_ERROR_CODES.phaseRequired) {
+      const phases =
+        error?.errorCode === VIEWER_RESULTS_ERROR_CODES.phaseRequired
+          ? phasesOfRefusal(error.details)
+          : [];
+      if (phases.length > 1 && procedurePhasesEnabled()) {
         // The pop-up stays open with its series and asks the phase: Run sends it again.
-        setPhaseRequired({ picker: seriesPicker, phases: phasesOfRefusal(error.details) });
+        setPhaseRequired({ picker: seriesPicker, phases });
       }
       showAlert(error.message, 'error');
     } finally {
@@ -614,14 +619,9 @@ const AIModelButton = ({
   );
 
   // Only a managed run is stored as the exam's result, and so has a procedure phase to declare.
-  const runPhaseModality =
-    selectedInferenceModel && seriesPicker
-      ? sectionRunModality(
-          selectedInferenceModel,
-          menuSections.find(section => section.studyInstanceUID === seriesPicker.studyInstanceUID)
-            ?.modality ?? ''
-        )
-      : null;
+  // The modality of the exam the pop-up asks about: it can change exam.
+  const menuSectionsRef = useRef(menuSections);
+  menuSectionsRef.current = menuSections;
   const asksRunPhase =
     !!selectedInferenceModel && !manualSeriesOnly && canQueueModel(selectedInferenceModel);
   const requiredPhases =
@@ -629,11 +629,18 @@ const AIModelButton = ({
   const runPhaseSource = useMemo(
     () =>
       asksRunPhase
-        ? createRunPhaseSource(selectedInferenceModel, runPhaseModality, {
-            required: requiredPhases,
-          })
+        ? createRunPhaseSource(
+            selectedInferenceModel,
+            study =>
+              sectionRunModality(
+                selectedInferenceModel,
+                menuSectionsRef.current.find(section => section.studyInstanceUID === study)
+                  ?.modality ?? ''
+              ),
+            { required: requiredPhases }
+          )
         : null,
-    [asksRunPhase, selectedInferenceModel, runPhaseModality, requiredPhases]
+    [asksRunPhase, selectedInferenceModel, requiredPhases]
   );
 
   // What each exam has, one row per model; each row's state decides its section

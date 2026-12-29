@@ -18,6 +18,7 @@
   "ViewerRunForegroundDismiss": "Continuar en segundo plano",
   "ViewerRunEndedFailed": "{{modelName}} ha fallado. No se guardó ningún resultado.",
   "ViewerRunEndedSkipped": "{{modelName}} se omitió para esta selección. No se guardó ningún resultado.",
+  "ViewerRunPhasesUnavailable": "Se requiere la fase del procedimiento de las series seleccionadas y no puede elegirse aquí. Ejecute el modelo con la selección automática o inténtelo más tarde.",
   "ViewerRunPhaseRequired": "Elija la fase del procedimiento de las series seleccionadas y vuelva a ejecutar.",
   "ViewerRunAlreadyActive": "Ya hay una ejecución de este modelo en curso para este estudio.",
   "ViewerRunFailed": "No se pudo iniciar la ejecución del modelo.",

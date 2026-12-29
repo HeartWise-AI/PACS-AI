@@ -18,6 +18,7 @@
   "ViewerRunForegroundDismiss": "Im Hintergrund fortsetzen",
   "ViewerRunEndedFailed": "{{modelName}} ist fehlgeschlagen. Es wurde kein Ergebnis gespeichert.",
   "ViewerRunEndedSkipped": "{{modelName}} wurde für diese Auswahl übersprungen. Es wurde kein Ergebnis gespeichert.",
+  "ViewerRunPhasesUnavailable": "Die Phase der Untersuchung ist für die ausgewählten Serien erforderlich und kann hier nicht gewählt werden. Starten Sie das Modell mit der automatischen Auswahl oder versuchen Sie es später erneut.",
   "ViewerRunPhaseRequired": "Wählen Sie die Phase der Untersuchung für die ausgewählten Serien und starten Sie erneut.",
   "ViewerRunAlreadyActive": "Für diese Studie läuft bereits eine Ausführung dieses Modells.",
   "ViewerRunFailed": "Die Modellausführung konnte nicht gestartet werden.",
