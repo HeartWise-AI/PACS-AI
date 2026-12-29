@@ -149,6 +149,8 @@ export interface ModelExecution {
   startedAt: string | null;
   completedAt: string | null;
   updatedAt: string;
+  // The procedure phase of an execution of another phase than the diagnostic one.
+  runPhase?: string;
 }
 
 // ModelExecutionResult is the model-agnostic public result envelope. The
@@ -162,6 +164,8 @@ export interface ModelExecutionResult {
   status: 'completed';
   completedAt: string;
   result: unknown;
+  // The procedure phase of an execution of another phase than the diagnostic one.
+  runPhase?: string;
 }
 
 export type ModelExecutionResultFailureKind =

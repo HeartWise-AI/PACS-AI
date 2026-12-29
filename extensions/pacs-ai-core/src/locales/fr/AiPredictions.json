@@ -230,5 +230,6 @@
   "The model was not available": "Le modèle n’était pas disponible",
   "It took too long": "Elle a pris trop de temps",
   "The image quality is not sufficient for this model": "La qualité des images est insuffisante pour ce modèle",
-  "No diagnostic left or right coronary contrast video was identified": "Aucune vidéo diagnostique avec contraste de la coronaire gauche ou droite n’a été identifiée"
+  "No diagnostic left or right coronary contrast video was identified": "Aucune vidéo diagnostique avec contraste de la coronaire gauche ou droite n’a été identifiée",
+  "Post-PCI, less reliable": "Post-ICP, moins fiable"
 }

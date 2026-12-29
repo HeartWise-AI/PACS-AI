@@ -33,6 +33,7 @@ import {
   PredictInferenceModelJSONResponse,
   PredictInferenceModelPDFResponse,
   PredictInferenceModelWebappResponse,
+  type RunPhaseChoice,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import JSONOutputModeModal from '../JSONOutputModeModal';
 import UploadExamType, { useUploadedStudyUIDs } from './UploadExamType';
@@ -49,6 +50,9 @@ import { pacsAiModelsService } from '@pacs-ai/extension-core/src/services/PacsAi
 import { addSegmentationFromLabelmap } from '../utils/addSegmentation';
 import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvider';
 import { createUpstreamInputsSource } from '../upstreamInputs/upstreamInputs';
+import { createRunPhaseSource, phasesOfRefusal } from '../runPhases/runPhaseSource';
+import { procedurePhasesEnabled } from '@pacs-ai/extension-core/src/procedurePhases/flag';
+import { declaredRunOf } from '../runPhases/declaredRun';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
 import type { ViewerModelResult } from '../viewerResults/types';
 import { isSameModel, useWakingModels, wakeModelOnce } from '../runningJobs/wakingModelsStore';
@@ -157,6 +161,12 @@ const AIModelButton = ({
   const selectedInferenceModel = seriesPicker?.model;
   // An api-pacs without managed runs cannot select the series itself.
   const [manualSeriesOnly, setManualSeriesOnly] = useState(false);
+  // api-pacs refused the run of this pop-up for want of its procedure phase (PHASE_REQUIRED):
+  // the phases it listed, which the pop-up then asks.
+  const [phaseRequired, setPhaseRequired] = useState<{
+    picker: typeof seriesPicker;
+    phases: RunPhaseChoice[];
+  } | null>(null);
   const [prediction, setPrediction] = useState<{
     mode: string;
     model: GetInferenceAvailableModelsResponse;
@@ -362,12 +372,15 @@ const AIModelButton = ({
     model: GetInferenceAvailableModelsResponse,
     studyInstanceUID: string | null,
     sectionModality: string,
-    origin?: 'upload-autorun' | 'wake-run'
+    origin?: 'upload-autorun' | 'wake-run',
+    // A declared run started again: its series and its phase.
+    declared?: { seriesInstanceUIDs: string[]; runPhase: string }
   ) => {
     const outcome = await viewerResults.startManagedRun({
       model,
       studyInstanceUID,
       modality: sectionRunModality(model, sectionModality),
+      ...(declared ?? {}),
       ...(origin ? { origin } : {}),
       ...(origin === 'upload-autorun' ? { openWhenReady: true } : {}),
     });
@@ -400,7 +413,9 @@ const AIModelButton = ({
     studyUID: string | null,
     sectionModality: string,
     run: boolean,
-    openWhenReady = false
+    openWhenReady = false,
+    // A declared run started again: its series and its phase go with the run once awake.
+    declared?: { seriesInstanceUIDs: string[]; runPhase: string }
   ) => {
     const readModel = async () =>
       (await pacsAiModelsService.refreshListedModels()).find(item => isSameModel(item, model));
@@ -458,7 +473,8 @@ const AIModelButton = ({
         running,
         studyUID,
         sectionModality,
-        openWhenReady ? 'upload-autorun' : 'wake-run'
+        openWhenReady ? 'upload-autorun' : 'wake-run',
+        declared
       );
       if (outcome.kind === 'refused') {
         showAlert(outcome.message, 'error');
@@ -490,7 +506,9 @@ const AIModelButton = ({
     seriesInstanceUIDs: string[],
     studyInstanceUID: string,
     additionalMetadata: InferenceAdditionalMetadata,
-    outputMode: string
+    outputMode: string,
+    // The procedure phase the user declared in the pop-up for the ticked series.
+    runPhase?: string
   ) => {
     const model = selectedInferenceModel;
     const automatic = !seriesInstanceUIDs.length;
@@ -521,7 +539,7 @@ const AIModelButton = ({
           menuSections.find(section => section.studyInstanceUID === studyInstanceUID)?.modality ??
             ''
         ),
-        ...(automatic ? {} : { seriesInstanceUIDs }),
+        ...(automatic ? {} : { seriesInstanceUIDs, ...(runPhase ? { runPhase } : {}) }),
         studyInstanceUID,
       });
       if (outcome.status === 'fallback') {
@@ -536,6 +554,14 @@ const AIModelButton = ({
       // Failed or timed out: the provider has reported it and the pop-up
       // stays usable. Dismissed: the pop-up is already closed.
     } catch (error) {
+      const phases =
+        error?.errorCode === VIEWER_RESULTS_ERROR_CODES.phaseRequired
+          ? phasesOfRefusal(error.details)
+          : [];
+      if (phases.length > 1 && procedurePhasesEnabled()) {
+        // The pop-up stays open with its series and asks the phase: Run sends it again.
+        setPhaseRequired({ picker: seriesPicker, phases });
+      }
       showAlert(error.message, 'error');
     } finally {
       setWaitingFor(current => (current === seriesPicker ? null : current));
@@ -551,12 +577,19 @@ const AIModelButton = ({
 
   const rerunManaged = async (
     model: GetInferenceAvailableModelsResponse,
-    studyUID: string | null
+    studyUID: string | null,
+    declared?: { seriesInstanceUIDs: string[]; runPhase: string }
   ) => {
     setConfirmRunModelKey(null);
     setIsOpen(false);
     try {
-      await queueOrChoose(model, studyUID, selectedInfo?.section.modality ?? '');
+      await queueOrChoose(
+        model,
+        studyUID,
+        selectedInfo?.section.modality ?? '',
+        undefined,
+        declared
+      );
     } catch (error) {
       showAlert((error as { message?: string })?.message, 'error');
     }
@@ -583,6 +616,31 @@ const AIModelButton = ({
     selectedModalities as Parameters<typeof buildAIModelMenuSections>[0],
     [...knownModels.filter(isUp), ...knownModels.filter(model => !isUp(model))],
     uploads
+  );
+
+  // Only a managed run is stored as the exam's result, and so has a procedure phase to declare.
+  // The modality of the exam the pop-up asks about: it can change exam.
+  const menuSectionsRef = useRef(menuSections);
+  menuSectionsRef.current = menuSections;
+  const asksRunPhase =
+    !!selectedInferenceModel && !manualSeriesOnly && canQueueModel(selectedInferenceModel);
+  const requiredPhases =
+    phaseRequired && phaseRequired.picker === seriesPicker ? phaseRequired.phases : null;
+  const runPhaseSource = useMemo(
+    () =>
+      asksRunPhase
+        ? createRunPhaseSource(
+            selectedInferenceModel,
+            study =>
+              sectionRunModality(
+                selectedInferenceModel,
+                menuSectionsRef.current.find(section => section.studyInstanceUID === study)
+                  ?.modality ?? ''
+              ),
+            { required: requiredPhases }
+          )
+        : null,
+    [asksRunPhase, selectedInferenceModel, requiredPhases]
   );
 
   // What each exam has, one row per model; each row's state decides its section
@@ -733,11 +791,25 @@ const AIModelButton = ({
         )
       )(rowKey),
     askRerun: rowKey => setConfirmRunModelKey(rowKey),
-    confirmRerun: onRow(({ model, studyUID }) => {
+    confirmRerun: onRow(({ model, studyUID, latest }) => {
+      // A run on series the user chose, of the phase they declared, is started again as it
+      // was: a run on the whole exam would drop both (study-service refuses it, 409).
+      const again = declaredRunOf(latest);
       if (needsWake(model)) {
         setConfirmRunModelKey(null);
         setIsOpen(false);
-        void wakeModel(model, studyUID, selectedInfo?.section.modality ?? '', true);
+        void wakeModel(
+          model,
+          studyUID,
+          selectedInfo?.section.modality ?? '',
+          true,
+          false,
+          again ?? undefined
+        );
+        return;
+      }
+      if (again && canQueueModel(model)) {
+        void rerunManaged(model, studyUID, again);
         return;
       }
       // Rerun like the first run: study-service picks the series, so the
@@ -794,6 +866,7 @@ const AIModelButton = ({
         hasNewer={!!newer}
         newerCompletedAt={newer?.completedAt ?? null}
         phaseLines={menuPhaseLines(latest)}
+        rerunsDeclared={!!declaredRunOf(latest)}
         actions={rowActions}
       />
     );
@@ -1623,6 +1696,7 @@ const AIModelButton = ({
           dismissLoadingLabel={t('ViewerRunForegroundDismiss')}
           selectedInferenceModel={selectedInferenceModel}
           upstreamInputs={upstreamInputsSource}
+          runPhases={runPhaseSource}
         />
       )}
     </div>

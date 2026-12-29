@@ -36,6 +36,11 @@ jest.mock('@pacs-ai/extension-core/src/hooks/useStudyContext', () => ({
   __esModule: true,
   default: () => mockStudyContext,
 }));
+const mockApi = { post: jest.fn() };
+jest.mock('@pacs-ai/extension-core/src/pacsAPIAxios', () => ({
+  __esModule: true,
+  default: () => mockApi,
+}));
 jest.mock('../utils/addSegmentation', () => ({
   addSegmentationFromLabelmap: jest.fn(),
 }));
@@ -442,6 +447,231 @@ describe('AIModelButton runs', () => {
       nextRun.resolve({ status: 'failed' });
     });
     expect(seriesModal().props.loading).toBe(false);
+  });
+
+  describe('procedure phase declared in the series pop-up', () => {
+    const setSwitch = (enabled: boolean) => {
+      (window as unknown as { config?: Record<string, unknown> }).config = {
+        phases: { enabled },
+      };
+    };
+    afterEach(() => setSwitch(false));
+
+    test('with the switch on, the pop-up gets what it needs to ask the phase', () => {
+      setSwitch(true);
+      mount(viewerResults());
+      chooseSeries();
+
+      expect(seriesModal().props.runPhases).toEqual({ advise: expect.any(Function) });
+    });
+
+    test('with the switch off, the pop-up asks nothing', () => {
+      setSwitch(false);
+      mount(viewerResults());
+      chooseSeries();
+
+      expect(seriesModal().props.runPhases).toBeNull();
+    });
+
+    test('a run that is not managed has no phase to declare', () => {
+      setSwitch(true);
+      mount(viewerResults({ canRunManaged: false }));
+      chooseSeries();
+
+      expect(seriesModal().props.runPhases).toBeNull();
+    });
+
+    test('the declared phase goes with the picked series', async () => {
+      setSwitch(true);
+      const provider = viewerResults();
+      mount(provider);
+      chooseSeries();
+
+      await act(async () => {
+        void seriesModal().props.applyPredictInferenceModel(
+          model.containerId,
+          ['series-1'],
+          '1.2.3',
+          {},
+          model.outputMode,
+          'post_pci'
+        );
+      });
+
+      expect(provider.startForegroundRun).toHaveBeenCalledWith({
+        model,
+        modality: null,
+        seriesInstanceUIDs: ['series-1'],
+        runPhase: 'post_pci',
+        studyInstanceUID: '1.2.3',
+      });
+    });
+
+    test('a run refused for want of its phase: the pop-up stays and asks the phases of the refusal', async () => {
+      setSwitch(true);
+      const provider = viewerResults();
+      const refusal = Object.assign(new Error('ViewerRunPhaseRequired'), {
+        errorCode: 'PHASE_REQUIRED',
+        details: { phases: [{ phase: 'diagnostic' }, { phase: 'post_pci', warning: 'w' }] },
+      });
+      provider.startForegroundRun.mockRejectedValue(refusal);
+      mount(provider);
+      chooseSeries();
+      const before = seriesModal().props.runPhases;
+
+      await confirmSeries(['series-1']);
+
+      expect(seriesModals()).toHaveLength(1);
+      expect(seriesModal().props.loading).toBe(false);
+      expect(showAlert).toHaveBeenCalledWith('ViewerRunPhaseRequired', 'error');
+      // A new source: the pop-up asks again, and gets the phases of the refusal when the
+      // advice itself cannot be read.
+      const source = seriesModal().props.runPhases;
+      expect(source).not.toBe(before);
+      mockApi.post.mockRejectedValue(new Error('503'));
+      expect(await before.advise('1.2.3', ['series-1'])).toEqual({
+        phases: [],
+        suggestedPhase: null,
+        reason: null,
+      });
+      expect((await source.advise('1.2.3', ['series-1'])).phases).toEqual([
+        { phase: 'diagnostic', label: { fr: null, en: null } },
+        { phase: 'post_pci', label: { fr: null, en: null }, warning: 'w' },
+      ]);
+
+      // Run again with the phase chosen: sent with it.
+      provider.startForegroundRun.mockResolvedValue({ status: 'dismissed' });
+      await act(async () => {
+        void seriesModal().props.applyPredictInferenceModel(
+          model.containerId,
+          ['series-1'],
+          '1.2.3',
+          {},
+          model.outputMode,
+          'post_pci'
+        );
+      });
+      expect(provider.startForegroundRun.mock.calls.at(-1)[0]).toMatchObject({
+        seriesInstanceUIDs: ['series-1'],
+        runPhase: 'post_pci',
+      });
+    });
+
+    test.each([
+      [
+        'the viewer does not ask the phase (switch off)',
+        false,
+        [{ phase: 'diagnostic' }, { phase: 'post_pci' }],
+      ],
+      ['the refusal lists nothing to choose from', true, []],
+    ])(
+      'a refusal when %s: the message is shown and no phase is asked',
+      async (_name, on, phases) => {
+        setSwitch(on);
+        const provider = viewerResults();
+        provider.startForegroundRun.mockRejectedValue(
+          Object.assign(new Error('ViewerRunPhasesUnavailable'), {
+            errorCode: 'PHASE_REQUIRED',
+            details: { phases },
+          })
+        );
+        mount(provider);
+        chooseSeries();
+        const before = seriesModal().props.runPhases;
+
+        await confirmSeries(['series-1']);
+
+        expect(showAlert).toHaveBeenCalledWith('ViewerRunPhasesUnavailable', 'error');
+        expect(seriesModals()).toHaveLength(1);
+        expect(seriesModal().props.loading).toBe(false);
+        // The pop-up is as before: no question appears that Run could loop on.
+        expect(seriesModal().props.runPhases).toBe(before);
+        if (!on) {
+          expect(before).toBeNull();
+        }
+      }
+    );
+
+    const declaredResult = {
+      ...storedResult,
+      runPhase: undefined,
+      dispatchSeriesInstanceUIDs: ['series-4', 'series-7'],
+      phasePlan: { phase: 'diagnostic', declared: true },
+    };
+
+    test('Rerun of a declared run starts it again with its series and its phase', async () => {
+      setSwitch(true);
+      const provider = viewerResults({
+        getLatestResult: jest.fn().mockReturnValue(declaredResult),
+      });
+      mount(provider);
+
+      clickText('ViewerRerun');
+      expect(document.body.textContent).toContain('ViewerRerunSameSeries');
+      expect(document.body.textContent).not.toContain('ViewerRerunAutoSeries');
+      clickText('ViewerRerunConfirmAction');
+      await act(async () => {});
+
+      expect(provider.startManagedRun).toHaveBeenCalledWith(
+        expect.objectContaining({
+          model,
+          seriesInstanceUIDs: ['series-4', 'series-7'],
+          runPhase: 'diagnostic',
+        })
+      );
+    });
+
+    test.each([
+      ['an automatic run', { ...declaredResult, phasePlan: { phase: 'diagnostic' } }],
+      ['a run whose series are not known', { ...declaredResult, dispatchSeriesInstanceUIDs: null }],
+    ])('Rerun of %s is a run on the whole exam', async (_name, latest) => {
+      setSwitch(true);
+      const provider = viewerResults({ getLatestResult: jest.fn().mockReturnValue(latest) });
+      mount(provider);
+
+      clickText('ViewerRerun');
+      expect(document.body.textContent).toContain('ViewerRerunAutoSeries');
+      clickText('ViewerRerunConfirmAction');
+      await act(async () => {});
+
+      expect(provider.startManagedRun.mock.calls[0][0]).not.toHaveProperty('seriesInstanceUIDs');
+      expect(provider.startManagedRun.mock.calls[0][0]).not.toHaveProperty('runPhase');
+    });
+
+    test('with the switch off, Rerun is as before', async () => {
+      setSwitch(false);
+      const provider = viewerResults({
+        getLatestResult: jest.fn().mockReturnValue(declaredResult),
+      });
+      mount(provider);
+
+      clickText('ViewerRerun');
+      clickText('ViewerRerunConfirmAction');
+      await act(async () => {});
+
+      expect(provider.startManagedRun.mock.calls[0][0]).not.toHaveProperty('seriesInstanceUIDs');
+    });
+
+    test('automatic selection never carries a phase', async () => {
+      setSwitch(true);
+      const provider = viewerResults();
+      mount(provider);
+      chooseSeries();
+
+      await act(async () => {
+        void seriesModal().props.applyPredictInferenceModel(
+          model.containerId,
+          [],
+          '1.2.3',
+          {},
+          model.outputMode,
+          'post_pci'
+        );
+      });
+
+      expect(provider.startForegroundRun.mock.calls[0][0]).not.toHaveProperty('runPhase');
+      expect(provider.startForegroundRun.mock.calls[0][0]).not.toHaveProperty('seriesInstanceUIDs');
+    });
   });
 
   test('a start error is shown and keeps the pop-up usable', async () => {

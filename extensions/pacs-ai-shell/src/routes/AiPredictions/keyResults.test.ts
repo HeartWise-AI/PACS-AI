@@ -22,6 +22,17 @@ describe('key results', () => {
   const NOT_ASSESSED = ['Not assessed', 'Non évalué'];
   const SEE_REPORT = ['Not assessed, see the report', 'Non évalué, voir le rapport'];
 
+  test('a result of another procedure phase is never given as the reading of the exam', () => {
+    const stored = storedJepa('normal') as Record<string, unknown>;
+    const plain = jepa(stored);
+    expect(jepa({ ...stored, diagnosticSelection: { runPhase: 'post_pci' } })).toEqual([
+      `Post-PCI, less reliable · ${plain[0]}`,
+      `Post-ICP, moins fiable · ${plain[1]}`,
+    ]);
+    expect(jepa({ ...stored, runPhase: 'post_pci' })[0]).toContain('Post-PCI, less reliable');
+    expect(jepa({ ...stored, diagnosticSelection: { runPhase: 'diagnostic' } })).toEqual(plain);
+  });
+
   test.each([
     ['normal', 'No significant stenosis', 'Aucune sténose significative'],
     ['unflagged 50% mid LAD', 'LAD: mid LAD moderate ~50%', 'IVA : IVA moyenne modérée ~50 %'],

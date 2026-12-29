@@ -508,6 +508,33 @@ describe('viewer results repository', () => {
     );
   });
 
+  test('a run of another procedure phase is never the run that was already active', async () => {
+    const http = client();
+    http.get.mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          runs: [
+            {
+              runId: 'run-2',
+              runNumber: 2,
+              executions: [{ executionId: 'execution-2', modelName: 'JEPA', runPhase: 'post_pci' }],
+            },
+            {
+              runId: 'run-1',
+              runNumber: 1,
+              executions: [{ executionId: 'execution-1', modelName: 'JEPA' }],
+            },
+          ],
+        },
+      },
+    });
+
+    expect(await createViewerResultsRepository(http).findModelRuns!('1.2.3', ['JEPA'])).toEqual(
+      new Map([['JEPA', { runId: 'run-1', executionId: 'execution-1' }]])
+    );
+  });
+
   test('reads every completed run of a model from the run history, page after page', async () => {
     const http = client();
     const execution = (id: string, modelName: string, status = 'completed') => ({
@@ -616,6 +643,21 @@ describe('viewer results repository', () => {
       ...run,
     });
 
+    test('a run declared of another procedure phase is not an older diagnostic run', async () => {
+      const { ids } = await loadRuns([
+        {
+          runs: [
+            historyRun(1),
+            historyRun(2, {}, { runPhase: 'post_pci' }),
+            historyRun(3, {}, { runPhase: 'diagnostic' }),
+            historyRun(4, {}, { phasePlan: { phase: 'post_pci', declared: true } }),
+          ],
+          hasMore: false,
+        },
+      ]);
+      expect(ids).toEqual(['execution-1', 'execution-3']);
+    });
+
     test('a run of another exam is never one of this exam', async () => {
       const { ids, isComplete } = await loadRuns([
         {
@@ -693,5 +735,108 @@ describe('viewer results repository', () => {
       .catch(caught => caught);
 
     expect(error).toMatchObject({ status: 404, errorCode: 'MISSING_RECORD' });
+  });
+
+  test('declares the procedure phase of a run on picked series, and only then', async () => {
+    const http = client();
+    http.post.mockResolvedValue({ data: { success: true, data: { runId: 'run-2' } } });
+    const repository = createViewerResultsRepository(http);
+
+    await repository.runModel({
+      studyInstanceUID: '1.2.3',
+      modelRef: 'container-1',
+      seriesInstanceUIDs: ['1.2.3.10'],
+      runPhase: ' post_pci ',
+    });
+    expect(http.post).toHaveBeenLastCalledWith(
+      '/v1/inference/worklist/studies/1.2.3/models/container-1/run',
+      { seriesInstanceUIDs: ['1.2.3.10'], runPhase: 'post_pci' }
+    );
+
+    // Automatic selection: the server plans the phases; none is declared.
+    await repository.runModel({
+      studyInstanceUID: '1.2.3',
+      modelRef: 'container-1',
+      runPhase: 'post_pci',
+    });
+    expect(http.post).toHaveBeenLastCalledWith(
+      '/v1/inference/worklist/studies/1.2.3/models/container-1/run',
+      {}
+    );
+
+    await repository.runModel({
+      studyInstanceUID: '1.2.3',
+      modelRef: 'container-1',
+      seriesInstanceUIDs: ['1.2.3.10'],
+      runPhase: null,
+    });
+    expect(http.post).toHaveBeenLastCalledWith(
+      '/v1/inference/worklist/studies/1.2.3/models/container-1/run',
+      { seriesInstanceUIDs: ['1.2.3.10'] }
+    );
+  });
+
+  test('a result of another phase keeps the ids of its request apart, and says when declared', async () => {
+    const http = client();
+    (window as unknown as { config?: Record<string, unknown> }).config = {
+      phases: { enabled: true },
+    };
+    try {
+      http.get.mockResolvedValue({
+        data: {
+          success: true,
+          data: {
+            studyInstanceUID: '1.2.3',
+            results: [
+              {
+                modelName: 'DeepCORO-JEPA',
+                modelVersion: '2.2.14',
+                studyServiceJobId: 'job-post',
+                runId: 'run-9',
+                executionId: 'execution-9',
+                completedAt: '2026-11-13T10:00:00Z',
+                reportAvailable: true,
+                runPhase: 'post_pci',
+                dispatchSeriesInstanceUIDs: ['1.2.3.10'],
+                phasePlan: { phase: 'post_pci', planned: true, declared: true },
+              },
+            ],
+          },
+        },
+      });
+
+      const { results, phaseOnly } =
+        await createViewerResultsRepository(http).loadLatestResultsByPhase!('1.2.3');
+      const [entry] = [...results.flatMap(item => item.phaseResults ?? []), ...phaseOnly];
+
+      expect(entry).toMatchObject({
+        runPhase: 'post_pci',
+        runId: null,
+        executionId: null,
+        phaseRunId: 'run-9',
+        phaseExecutionId: 'execution-9',
+        phasePlan: { declared: true },
+      });
+
+      // api-pacs names the run of a declared post-PCI result and no execution (its execution
+      // report is refused): the result is still its job, and its report the job's.
+      const [row] = http.get.mock.calls[0] ? [http.get.mock.results[0]] : [];
+      const listed = (await row.value).data.data.results[0];
+      delete listed.executionId;
+      const again = await createViewerResultsRepository(http).loadLatestResultsByPhase!('1.2.3');
+      const [declared] = [
+        ...again.results.flatMap(item => item.phaseResults ?? []),
+        ...again.phaseOnly,
+      ];
+      expect(declared).toMatchObject({ runId: null, executionId: null, phaseRunId: 'run-9' });
+      expect(declared).not.toHaveProperty('phaseExecutionId');
+      http.get.mockResolvedValue({ data: { success: true, data: { htmlBase64: 'PGI+PC9iPg==' } } });
+      await createViewerResultsRepository(http).loadReport(declared, 'fr');
+      expect(http.get).toHaveBeenLastCalledWith(
+        '/v1/inference/worklist/studies/1.2.3/jobs/job-post/report?language=fr'
+      );
+    } finally {
+      (window as unknown as { config?: Record<string, unknown> }).config = {};
+    }
   });
 });

@@ -183,6 +183,29 @@ describe('selectRunningJobs', () => {
     expect(rows[0].id).not.toContain(STUDY_UID);
   });
 
+  test('a run of another procedure phase carries its phase, pending and ended', () => {
+    const postPci = pendingRun({ runId: 'run-2', runPhase: 'post_pci' });
+    const { rows } = selectRunningJobs({
+      studyInstanceUID: STUDY_UID,
+      pendingRuns: [pendingRun(), postPci, pendingRun({ runId: 'run-3', runPhase: 'diagnostic' })],
+      endedRuns: [
+        {
+          // Its request did not say it (a run that was adopted): its result does.
+          run: pendingRun({ key: 'container-9', runId: 'run-4' }),
+          outcome: 'completed',
+          result: viewerResult({ runPhase: 'post_pci' }),
+          endedAt: NOW,
+          foreground: false,
+        },
+      ],
+      now: NOW,
+    });
+
+    expect(rows.map(row => row.runPhase)).toEqual(['post_pci', undefined, 'post_pci', undefined]);
+    // Two runs of one model on one exam are two rows.
+    expect(new Set(rows.map(row => row.id)).size).toBe(4);
+  });
+
   test('hides the run the foreground pop-up is showing', () => {
     const foreground = pendingRun();
     const background = pendingRun({ key: 'container-2', modelName: 'EchoPrime', runId: 'run-2' });
@@ -264,6 +287,29 @@ describe('selectRunningJobs', () => {
 
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ state: 'queued', active: true });
+  });
+
+  test('a new run of another phase, or on another exam, leaves the finished row', () => {
+    const ended = {
+      run: pendingRun({ runPhase: 'post_pci' }),
+      outcome: 'completed' as const,
+      result: viewerResult({ runPhase: 'post_pci' }),
+      endedAt: NOW,
+      foreground: false,
+    };
+    const rowsWith = (run: ReturnType<typeof pendingRun>) =>
+      selectRunningJobs({
+        studyInstanceUID: STUDY_UID,
+        pendingRuns: [run],
+        endedRuns: [ended],
+        now: NOW + 1000,
+      }).rows;
+
+    expect(rowsWith(pendingRun({ runId: 'run-2', requestedAt: NOW }))).toHaveLength(2);
+    expect(
+      rowsWith(pendingRun({ runId: 'run-2', runPhase: 'post_pci', studyInstanceUID: '9.9.9' }))
+    ).toHaveLength(2);
+    expect(rowsWith(pendingRun({ runId: 'run-2', runPhase: 'post_pci' }))).toHaveLength(1);
   });
 
   test('shows a server processing run with its counts and running models', () => {

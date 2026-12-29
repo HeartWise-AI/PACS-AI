@@ -8,7 +8,10 @@ import type {
   ProcessingRunExecutionResultDTO,
   ProcessingRunExecutionResultResponseDTO,
 } from '@pacs-ai/extension-core/src/studyProcessing/restDTO';
-import type { ModelExecutionResult, ModelExecutionResultFailure } from '@pacs-ai/extension-core/src/studyProcessing/types';
+import type {
+  ModelExecutionResult,
+  ModelExecutionResultFailure,
+} from '@pacs-ai/extension-core/src/studyProcessing/types';
 
 interface HTTPResponse<T> {
   data: T;
@@ -194,6 +197,9 @@ function mapExecutionResult(
     status: dto.status,
     completedAt: dto.completedAt,
     result: dto.result,
+    ...(typeof dto.runPhase === 'string' && dto.runPhase.trim()
+      ? { runPhase: dto.runPhase.trim() }
+      : {}),
   };
 }
 

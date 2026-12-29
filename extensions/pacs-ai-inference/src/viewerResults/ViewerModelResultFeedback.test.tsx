@@ -106,6 +106,10 @@ describe('ViewerModelResultFeedback', () => {
 
   test.each([
     ['a job without an execution', { runId: null, executionId: null }],
+    [
+      'a job that names its run and no execution',
+      { runId: null, executionId: null, phaseRunId: 'run-9' },
+    ],
     // Even if a backend gave it one: the report of another phase takes no vote.
     ['an execution', {}],
   ])('a post-PCI tab has no thumbs and sends no feedback request (%s)', async (_name, ids) => {
@@ -116,6 +120,23 @@ describe('ViewerModelResultFeedback', () => {
     expect(inferenceRepository.GetModelFeedbackByModelID).not.toHaveBeenCalled();
     expect(inferenceRepository.UpdateModelFeedback).not.toHaveBeenCalled();
     expect(inferenceRepository.RemoveModelFeedback).not.toHaveBeenCalled();
+  });
+
+  // A vote is kept per execution. The diagnostic run study-service planned for a phase has
+  // none: no thumbs, no empty slot and no request, which would read a vote on the whole model.
+  test('a diagnostic run planned for a phase, without an execution, takes no vote', async () => {
+    await mount(
+      result({
+        runId: null,
+        executionId: null,
+        trigger: null,
+        studyServiceJobId: 'job-planned',
+        runPhase: 'diagnostic',
+      })
+    );
+
+    expect(renderer!.container.innerHTML).toBe('');
+    expect(inferenceRepository.GetModelFeedbackByModelID).not.toHaveBeenCalled();
   });
 
   test('the diagnostic tab of a model with two phases votes as before the phases', async () => {

@@ -51,6 +51,13 @@ export function mapPhasePlan(value: unknown): PhasePlan | null {
     label: { fr: text(label.fr), en: text(label.en) },
     warning,
     planned: typeof value.planned === 'boolean' ? value.planned : null,
+    // Said by the flag, or by the reason of the plan.
+    ...(value.declared === true || text(value.reason) === 'user_declared'
+      ? { declared: true }
+      : {}),
+    ...(value.declaredDisagreesWithEvidence === true
+      ? { declaredDisagreesWithEvidence: true }
+      : {}),
     reason: text(value.reason),
     sides: { left: mapSide(sides.left), right: mapSide(sides.right) },
     otherPhases: others.flatMap(other => {
@@ -236,6 +243,25 @@ export function phaseLabel(
 export function planLanguageFor(uiLanguage: string | null | undefined): Language | null {
   const language = (uiLanguage || 'en').toLowerCase();
   return language.startsWith('fr') ? 'fr' : language.startsWith('en') ? 'en' : null;
+}
+
+/**
+ * The listed results of one model for one procedure phase other than the diagnostic one: the
+ * result kept beside the model's diagnostic result, or the one of an exam without a diagnostic
+ * result.
+ */
+export function phaseEntries(
+  model: Pick<ViewerModelResult, 'studyInstanceUID' | 'modelName'>,
+  phase: string,
+  results: ViewerModelResult[],
+  phaseOnly: ViewerModelResult[]
+): ViewerModelResult[] {
+  return [...results.flatMap(result => result.phaseResults ?? []), ...phaseOnly].filter(
+    entry =>
+      entry.studyInstanceUID === model.studyInstanceUID &&
+      entry.modelName.trim() === model.modelName.trim() &&
+      resultPhase(entry) === phase
+  );
 }
 
 const PHASE_LABEL_KEYS: Record<string, string> = {

@@ -72,6 +72,9 @@ export interface AIModelMenuRowProps {
   // The model has a result for several procedure phases: one line per phase, the diagnostic
   // one first (menuPhaseLines). Absent or null: one result, shown as before.
   phaseLines?: string | null;
+  // The shown result is a run on series the user chose, with a declared phase: Rerun starts
+  // it again with the same series and phase.
+  rerunsDeclared?: boolean;
   actions: ModelRowActions;
 }
 
@@ -101,6 +104,7 @@ function AIModelMenuRow({
   hasNewer,
   newerCompletedAt,
   phaseLines = null,
+  rerunsDeclared = false,
   actions,
 }: AIModelMenuRowProps) {
   const { t, i18n } = useTranslation('AIModelButton');
@@ -206,7 +210,7 @@ function AIModelMenuRow({
                 className="text-[#B8C2B5]"
                 data-testid="ai-model-rerun-auto-series"
               >
-                {t('ViewerRerunAutoSeries')}
+                {t(rerunsDeclared ? 'ViewerRerunSameSeries' : 'ViewerRerunAutoSeries')}
               </p>
             )}
             <div className="flex flex-wrap justify-end gap-2">

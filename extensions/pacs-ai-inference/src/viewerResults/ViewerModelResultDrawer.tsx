@@ -22,6 +22,7 @@ import {
 } from '../studyProcessing/modelExecutionResultPresentation';
 import type { ViewerResultsRepository } from './viewerResultsRepository';
 import { loadReportWithRetry } from './reportRetry';
+import { otherRunPhaseOfExecutionResult } from '@pacs-ai/extension-core/src/procedurePhases/resultRunPhase';
 import ViewerModelResultFeedback from './ViewerModelResultFeedback';
 import ViewerRunLabels from './ViewerRunLabels';
 import { useStoredJobResult } from './useStoredJobResult';
@@ -44,6 +45,7 @@ import {
   collectRunLabels,
   describeResultRun,
   formatRunDateTime,
+  isPhasePlannedRun,
   isSameResultRun,
   runHasLabel,
   sameRunLabel,
@@ -153,6 +155,12 @@ const RUN_TRIGGER_LABELS: Record<ResultRunTrigger, { key: string; defaultValue: 
   manual: { key: 'ViewerRunTriggerManual', defaultValue: 'Reprocess' },
   imported: { key: 'ViewerRunTriggerImported', defaultValue: 'Imported' },
   legacy: { key: 'ViewerRunTriggerLegacy', defaultValue: 'Auto (legacy)' },
+  planned: { key: 'ViewerRunTriggerPlanned', defaultValue: 'Auto · planned phase' },
+};
+
+const PLANNED_TRIGGER_LABEL = {
+  key: 'ViewerResultTriggerPlanned',
+  defaultValue: 'Automatic · planned phase',
 };
 
 // Why the input check left series out, in the order the drawer lists them.
@@ -264,6 +272,17 @@ export function ViewerModelResultDrawer({
     storedSelection && storedSelection.executionId !== result.executionId
       ? { ...initialModelExecutionResultQueryState, status: hasExecution ? 'loading' : 'idle' }
       : structured.state;
+  // A run listed as diagnostic whose stored result says another phase (reclassified after it
+  // ran): shown with that phase's warning, and without what is the diagnostic report's alone
+  // (vote, write to the study).
+  const revealedPhase =
+    hasExecution && structuredState.status === 'ready'
+      ? otherRunPhaseOfExecutionResult(structuredState.result)
+      : null;
+  const phaseResult = useMemo(
+    () => (revealedPhase ? { ...result, runPhase: revealedPhase } : result),
+    [result, revealedPhase]
+  );
   // The series sent to the model are only recorded in the stored result, so it
   // is also loaded beside a report, unless the run recorded its views, be it none.
   const needsInputRecord = result.modelName !== ECHO_SR_MODEL_NAME && !result.selectedViews;
@@ -458,9 +477,13 @@ export function ViewerModelResultDrawer({
   // The job of another procedure phase has none either: it ran automatically, and is not old.
   const trigger = result.trigger
     ? TRIGGER_LABELS[result.trigger]
-    : isDiagnosticResult(result)
-      ? LEGACY_TRIGGER_LABEL
-      : TRIGGER_LABELS.AUTO;
+    : !isDiagnosticResult(result)
+      ? TRIGGER_LABELS.AUTO
+      : isPhasePlannedRun(result)
+        ? PLANNED_TRIGGER_LABEL
+        : LEGACY_TRIGGER_LABEL;
+  // The phase of a run the user declared, said with the run: it was not read from the images.
+  const declaredPlan = result.phasePlan?.declared ? result.phasePlan : null;
   const selectedViews = useMemo(() => result.selectedViews, [result.selectedViews]);
   // Series number of each input series the viewer can describe, so a selected-view chip reads
   // "Series 12 · Right Coronary" like the model report, not only its position in the list.
@@ -864,9 +887,10 @@ export function ViewerModelResultDrawer({
             className="text-lg font-bold"
           >
             {viewerResultTitle(result.modelName, t)}
-            {(hasPhaseTabs || phase !== DIAGNOSTIC_PHASE) && (
+            {(hasPhaseTabs || (revealedPhase ?? phase) !== DIAGNOSTIC_PHASE) && (
               <span data-testid="viewer-model-result-title-phase">
-                {` · ${phaseName(phase, result.phasePlan)}`}
+                {/* The phase the stored result says, not the one the run was listed with. */}
+                {` · ${revealedPhase ? phaseName(revealedPhase, null) : phaseName(phase, result.phasePlan)}`}
               </span>
             )}
             {result.modelVersion && (
@@ -884,6 +908,28 @@ export function ViewerModelResultDrawer({
                 {t('ViewerLabelColon', { label: inputLabel, defaultValue: `${inputLabel}:` })}
               </span>{' '}
               {inputText}
+            </p>
+          )}
+          {declaredPlan && (
+            <p
+              className="mt-1 text-sm text-[#c5cbc5]"
+              data-testid="viewer-model-result-declared-phase"
+            >
+              {(phase =>
+                t('ViewerPhaseDeclared', {
+                  phase,
+                  defaultValue: `Phase declared by the user: ${phase}`,
+                }))(phaseName(resultPhase(result), declaredPlan))}
+              {declaredPlan.declaredDisagreesWithEvidence && (
+                <span
+                  className="text-[#F5C451]"
+                  data-testid="viewer-model-result-declared-differs"
+                >
+                  {` · ${t('ViewerPhaseDeclaredDiffers', {
+                    defaultValue: 'the series suggested another phase',
+                  })}`}
+                </span>
+              )}
             </p>
           )}
           <p className="mt-1 text-sm text-[#c5cbc5]">
@@ -949,7 +995,7 @@ export function ViewerModelResultDrawer({
             />
           )}
         </div>
-        <ViewerModelResultFeedback result={result} />
+        <ViewerModelResultFeedback result={phaseResult} />
         <div className="ml-auto flex shrink-0 gap-2">
           <button
             type="button"
@@ -985,7 +1031,7 @@ export function ViewerModelResultDrawer({
         shownPhases={phases.length ? phases.map(tab => tab.phase) : [phase]}
       />
       <PhasePanel phase={hasPhaseTabs ? phase : null}>
-        <PhaseReportNotice result={result} />
+        <PhaseReportNotice result={phaseResult} />
 
         {runs.length > 1 && (
           <section
@@ -1283,7 +1329,7 @@ export function ViewerModelResultDrawer({
           )}
           {report.status === 'pdf' && report.key === resultKey && (
             <div className="flex h-full flex-col">
-              {hasExecution && (
+              {hasExecution && !revealedPhase && (
                 <div className="flex justify-end px-4 py-2">
                   <RegisteredPdfWrite
                     key={resultKey}

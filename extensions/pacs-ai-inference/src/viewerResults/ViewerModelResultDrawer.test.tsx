@@ -49,6 +49,7 @@ jest.mock('./ViewerModelResultFeedback', () => ({
     <div
       data-testid="viewer-model-result-feedback"
       data-run-id={result.runId ?? ''}
+      data-run-phase={(result as { runPhase?: string }).runPhase ?? ''}
     />
   ),
 }));
@@ -176,6 +177,30 @@ describe('ViewerModelResultDrawer', () => {
     renderer!.unmount();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:report');
   });
+
+  // The result of another phase is its job, with or without the run api-pacs names for it.
+  test.each([[{}], [{ phaseRunId: 'run-9' }]])(
+    'a post-PCI PDF is viewable through its job and cannot be sent to PACS (%#)',
+    async ids => {
+      URL.createObjectURL = jest.fn(() => 'blob:post');
+      URL.revokeObjectURL = jest.fn();
+      const load = jest.fn().mockResolvedValue({ htmlBase64: btoa('%PDF-1.7 synthetic') });
+      const postPci = result({
+        runId: null,
+        executionId: null,
+        studyServiceJobId: 'job-post',
+        runPhase: 'post_pci',
+        ...ids,
+      });
+      await render(postPci, repository(load));
+
+      expect(load.mock.calls[0][0]).toMatchObject({ studyServiceJobId: 'job-post', runId: null });
+      expect(oneByTestId(renderer!, 'viewer-model-result-report').getAttribute('src')).toBe(
+        'blob:post#navpanes=0&view=Fit'
+      );
+      expect(byTestId(renderer!, 'test-store')).toHaveLength(0);
+    }
+  );
 
   test('a job-only PDF is viewable but cannot be sent to PACS', async () => {
     URL.createObjectURL = jest.fn(() => 'blob:job');
@@ -404,6 +429,62 @@ describe('ViewerModelResultDrawer', () => {
     expect(oneByTestId(renderer!, 'viewer-model-result-report-fallback')).toBeTruthy();
   });
 
+  // A run listed as diagnostic that was reclassified after it ran: api-pacs refuses its report
+  // and names the phase on its stored result.
+  test.each([
+    [{ runPhase: 'post_pci', result: {} }],
+    [{ result: { diagnosticSelection: { runPhase: 'post_pci' } } }],
+  ])(
+    'a run whose stored result says another phase is shown with its warning (%#)',
+    async stored => {
+      const idle = { ...mockViewerState };
+      Object.assign(mockViewerState, {
+        status: 'ready',
+        selection: { executionId: 'execution-1' },
+        result: { runId: 'run-1', executionId: 'execution-1', ...stored },
+      });
+      try {
+        const loadReport = jest
+          .fn()
+          .mockRejectedValue(new ViewerResultsRequestError('x', 404, 'REPORT_NOT_AVAILABLE'));
+        await render(result(), repository(loadReport));
+
+        expect(oneByTestId(renderer!, 'viewer-model-result-phase-warning').textContent).toContain(
+          'Reading after PCI: less reliable.'
+        );
+        // The title names the phase the result says, never "Diagnostic" above that warning.
+        expect(oneByTestId(renderer!, 'viewer-model-result-title-phase').textContent).toBe(
+          ' · Post-PCI'
+        );
+        // The vote and the write to the study are the diagnostic report's alone.
+        expect(
+          oneByTestId(renderer!, 'viewer-model-result-feedback').getAttribute('data-run-phase')
+        ).toBe('post_pci');
+      } finally {
+        Object.assign(mockViewerState, idle);
+      }
+    }
+  );
+
+  test('a diagnostic stored result reveals no phase', async () => {
+    const idle = { ...mockViewerState };
+    Object.assign(mockViewerState, {
+      status: 'ready',
+      selection: { executionId: 'execution-1' },
+      result: { runId: 'run-1', executionId: 'execution-1', runPhase: 'diagnostic', result: {} },
+    });
+    try {
+      await render(result({ reportAvailable: false }), repository(jest.fn()));
+
+      expect(renderer!.queryByTestId('viewer-model-result-phase-warning')).toBeNull();
+      expect(
+        oneByTestId(renderer!, 'viewer-model-result-feedback').getAttribute('data-run-phase')
+      ).toBe('');
+    } finally {
+      Object.assign(mockViewerState, idle);
+    }
+  });
+
   describe('report retry', () => {
     const networkError = () => new ViewerResultsRequestError('x', null, null, null, true);
     const ok = { htmlBase64: btoa('<h1>Report</h1>'), contentType: 'text/html' };
@@ -519,6 +600,50 @@ describe('ViewerModelResultDrawer', () => {
     await render(result({ trigger: null, reportAvailable: false }), repository(jest.fn()));
 
     expect(text(renderer!)).toContain('Automatic (legacy)');
+  });
+
+  test('names a run planned for a phase by what it is, not as an old one', async () => {
+    const phasePlan = {
+      phase: 'diagnostic',
+      label: { fr: null, en: null },
+      warning: null,
+      planned: true,
+      reason: 'before_pci',
+      sides: { left: null, right: null },
+      otherPhases: [],
+    };
+    await render(
+      result({ trigger: null, runId: null, executionId: null, reportAvailable: false, phasePlan }),
+      repository(jest.fn())
+    );
+
+    expect(text(renderer!)).toContain('Automatic · planned phase');
+    expect(text(renderer!)).not.toMatch(/legacy/i);
+    expect(renderer!.queryByTestId('viewer-model-result-declared-phase')).toBeNull();
+  });
+
+  test.each([
+    [false, 'Phase declared by the user: Post-PCI'],
+    [true, 'Phase declared by the user: Post-PCI · the series suggested another phase'],
+  ])('says the phase the user declared (differs from the series: %s)', async (differs, line) => {
+    const phasePlan = {
+      phase: 'post_pci',
+      label: { fr: 'Post-ICP', en: 'Post-PCI' },
+      warning: null,
+      planned: true,
+      declared: true,
+      ...(differs ? { declaredDisagreesWithEvidence: true } : {}),
+      reason: 'user_declared',
+      sides: { left: null, right: null },
+      otherPhases: [],
+    };
+    await render(
+      result({ runPhase: 'post_pci', reportAvailable: false, phasePlan }),
+      repository(jest.fn())
+    );
+
+    expect(oneByTestId(renderer!, 'viewer-model-result-declared-phase').textContent).toBe(line);
+    expect(!!renderer!.queryByTestId('viewer-model-result-declared-differs')).toBe(differs);
   });
 
   test('explains when a legacy row has neither a report nor execution ids', async () => {

@@ -1,4 +1,5 @@
 import React from 'react';
+import { phaseName } from '../viewerResults/procedurePhases';
 import { useTranslation } from 'react-i18next';
 import { RUN_STATUS_LABELS } from '@pacs-ai/extension-core/src/runStatus';
 import {
@@ -198,7 +199,7 @@ export function RunningJobsIndicator({
   onConfirmCancel,
   onAbortCancel,
 }: RunningJobsIndicatorProps) {
-  const { t } = useTranslation('AIModelButton');
+  const { t, i18n } = useTranslation('AIModelButton');
 
   if (!rows.length) {
     return null;
@@ -342,6 +343,15 @@ export function RunningJobsIndicator({
                   </button>
                 )}
               </div>
+              {row.runPhase && (
+                // On its own line, wrapped: never cut off with the title.
+                <p
+                  className="mt-0.5 pl-[22px] text-[11px] font-semibold text-[#F5C451]"
+                  data-testid="running-jobs-phase"
+                >
+                  {`${phaseName(row.runPhase, row.result?.phasePlan, i18n?.language, t)} · ${t('ViewerPhaseLessReliable')}`}
+                </p>
+              )}
               <div className="mt-0.5 flex items-start justify-between gap-2 pl-[22px] text-[11px]">
                 <span
                   className={`min-w-0 ${waiting ? WAITING_TEXT_CLASSES[waiting] : STATE_TEXT_CLASSES[row.state]}`}

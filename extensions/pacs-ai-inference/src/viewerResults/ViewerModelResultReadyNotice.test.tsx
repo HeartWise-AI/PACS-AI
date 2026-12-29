@@ -38,6 +38,25 @@ describe('ViewerModelResultReadyNotice', () => {
     jest.useRealTimers();
   });
 
+  test('a result of another procedure phase is announced with its phase and its warning', () => {
+    const postPci = { ...(result as object), runPhase: 'post_pci', executionId: 'exec-2' } as never;
+    const view = render(
+      <ViewerModelResultReadyNotice
+        results={[result, postPci]}
+        onView={jest.fn()}
+        onDismiss={jest.fn()}
+        autoDismissMs={0}
+      />
+    );
+    const notices = view.getAllByTestId('viewer-model-result-ready');
+
+    expect(notices[0].querySelector('[data-testid="viewer-model-result-ready-phase"]')).toBeNull();
+    expect(
+      notices[1].querySelector('[data-testid="viewer-model-result-ready-phase"]')?.textContent
+    ).toBe('ViewerPhasePostPci · ViewerPhaseLessReliable');
+    view.unmount();
+  });
+
   test('autoDismissMs 0 keeps the notice', () => {
     jest.useFakeTimers();
     const onDismiss = jest.fn();

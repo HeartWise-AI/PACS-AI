@@ -35,6 +35,9 @@ export interface ViewerModelReport {
   contentType: string;
 }
 
+// The name of the declared procedure phase in the body of a run request to api-pacs.
+export const RUN_PHASE_FIELD = 'runPhase';
+
 export interface RunViewerModelRequest {
   studyInstanceUID: string;
   // Registration id, container id or model-info modelId; the viewer sends the
@@ -44,6 +47,8 @@ export interface RunViewerModelRequest {
   modality?: string | null;
   // Series chosen in the viewer; study-service selects them itself when absent.
   seriesInstanceUIDs?: string[];
+  // The procedure phase the user declared for the chosen series ("post_pci"); sent only with them.
+  runPhase?: string | null;
   // What started the run (AI usage log); omitted for a click.
   origin?: 'upload-autorun' | 'wake-run';
 }
@@ -100,13 +105,16 @@ export class ViewerResultsRequestError extends Error {
   readonly serverMessage: string | null;
   // The request got no HTTP response at all (network error, aborted request).
   readonly noResponse: boolean;
+  // api-pacs `data` of a coded error response (the phases of PHASE_REQUIRED).
+  readonly details: unknown;
 
   constructor(
     message: string,
     status: number | null,
     errorCode: string | null = null,
     serverMessage: string | null = null,
-    noResponse = false
+    noResponse = false,
+    details: unknown = null
   ) {
     super(message);
     this.name = 'ViewerResultsRequestError';
@@ -114,6 +122,7 @@ export class ViewerResultsRequestError extends Error {
     this.errorCode = errorCode;
     this.serverMessage = serverMessage;
     this.noResponse = noResponse;
+    this.details = details;
   }
 }
 
@@ -122,6 +131,10 @@ export const VIEWER_RESULTS_ERROR_CODES = {
   reportRenderRejected: 'REPORT_RENDER_REJECTED',
   reportRenderFailed: 'REPORT_RENDER_FAILED',
   runAlreadyActive: 'RUN_ALREADY_ACTIVE',
+  // A run on ticked series of a model with procedure phases must declare its phase.
+  phaseRequired: 'PHASE_REQUIRED',
+  // The model has phases, but the server cannot list them: nothing to choose from.
+  phasesUnavailable: 'PHASES_UNAVAILABLE',
   studyNotAvailableLocally: 'STUDY_NOT_AVAILABLE_LOCALLY',
 } as const;
 
@@ -166,7 +179,8 @@ function requestError(error: unknown, fallbackMessage: string): ViewerResultsReq
     status,
     errorCode,
     errorCode ? optionalString(body?.message) : null,
-    response === null
+    response === null,
+    errorCode ? (body?.data ?? null) : null
   );
 }
 
@@ -335,6 +349,12 @@ export function mapViewerModelResult(
     ...(labels !== undefined ? { labels } : {}),
     ...(runPhase ? { runPhase } : {}),
     ...(phasePlan ? { phasePlan } : {}),
+    ...(byJobOnly && optionalString(value.runId)
+      ? { phaseRunId: optionalString(value.runId) as string }
+      : {}),
+    ...(byJobOnly && optionalString(value.executionId)
+      ? { phaseExecutionId: optionalString(value.executionId) as string }
+      : {}),
   };
 }
 
@@ -488,9 +508,12 @@ export function createViewerResultsRepository(
       const seriesInstanceUIDs = (request.seriesInstanceUIDs ?? [])
         .map(uid => uid?.trim())
         .filter(Boolean);
+      const runPhase = request.runPhase?.trim();
       const body = {
         ...(modality ? { modality } : {}),
         ...(seriesInstanceUIDs.length ? { seriesInstanceUIDs } : {}),
+        // Declared for the chosen series only: without them the server plans the phases.
+        ...(runPhase && seriesInstanceUIDs.length ? { [RUN_PHASE_FIELD]: runPhase } : {}),
         ...(request.origin ? { origin: request.origin } : {}),
       };
 
@@ -557,7 +580,14 @@ export function createViewerResultsRepository(
           const executionId = optionalString(execution.executionId);
           const name = optionalString(execution.modelName)?.trim();
           const wanted = modelNames.find(modelName => modelName.trim() === name);
-          if (runId && executionId && wanted !== undefined && !found.has(wanted)) {
+          if (
+            runId &&
+            executionId &&
+            wanted !== undefined &&
+            !found.has(wanted) &&
+            // Never the run of another procedure phase.
+            !isOtherPhase(execution)
+          ) {
             found.set(wanted, { runId, executionId });
           }
         }
@@ -607,6 +637,8 @@ export function createViewerResultsRepository(
               !executionId ||
               found.has(executionId) ||
               execution.status !== 'completed' ||
+              // The run of another procedure phase is not one of the model's diagnostic runs.
+              isOtherPhase(execution) ||
               !isModel(optionalString(execution.modelName)?.trim()) ||
               !isSameModality(optionalString(execution.modality), reported.modality)
             ) {

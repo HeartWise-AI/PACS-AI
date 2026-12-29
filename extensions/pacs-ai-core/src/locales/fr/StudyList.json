@@ -542,5 +542,7 @@
   "WorklistStartDatePlaceholder": "{{format}}",
   "WorklistEndDatePlaceholder": "{{format}}",
   "WorklistDateInvalid": "Entrez des dates valides ({{format}}), la fin n'étant pas avant le début, ou effacez les deux.",
-  "WorklistClearDates": "Effacer les dates"
+  "WorklistClearDates": "Effacer les dates",
+  "ProcessingModelResultPostPci": "Lecture après ICP : moins fiable. Le modèle a été entraîné sur des coronarographies diagnostiques sans stent. Ce résultat ne remplace pas le résultat diagnostique.",
+  "ProcessingModelResultOtherPhase": "Résultat d’une autre phase de l’examen : moins fiable. Il ne remplace pas le résultat diagnostique."
 }

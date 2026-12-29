@@ -21,6 +21,8 @@ import {
   ViewerResultsRequestError,
   type ViewerResultsRepository,
 } from './viewerResultsRepository';
+import { procedurePhasesEnabled } from '@pacs-ai/extension-core/src/procedurePhases/flag';
+import { phasesOfRefusal } from '../runPhases/runPhaseSource';
 import {
   findDisplaySetsForSelectedView,
   findLatestResultForModel,
@@ -28,6 +30,7 @@ import {
   findResultForPendingRun,
   findResultGroup,
   findRunResult,
+  isResultForPendingRun,
   isSameResultRun,
   LISTED_RUNS_LIMIT,
   listResultRuns,
@@ -55,9 +58,11 @@ import type {
   ViewerResultModelIdentity,
 } from './types';
 import {
+  DIAGNOSTIC_PHASE,
   findPhaseOnlyEntry,
   findPhaseOwner,
   isDiagnosticResult,
+  phaseEntries,
   resultPhaseTabs,
   type ResultPhaseTab,
 } from './procedurePhases';
@@ -101,6 +106,8 @@ export interface StartManagedRunRequest {
   modality?: string | null;
   // Series chosen in the series pop-up; study-service selects when absent.
   seriesInstanceUIDs?: string[];
+  // The procedure phase the user declared for those series (series pop-up).
+  runPhase?: string | null;
   // Study chosen in the series pop-up; defaults to the viewer's study.
   studyInstanceUID?: string | null;
   // Open the result when it is ready if no other result is open (auto-run).
@@ -228,6 +235,13 @@ export interface ViewerModelResultsProviderProps {
   foregroundPollIntervalMs?: number;
   maxPendingMs?: number;
 }
+
+const pendingPhase = (run: PendingViewerModelRun) => run.runPhase?.trim() || DIAGNOSTIC_PHASE;
+const isOtherPhasePending = (run: PendingViewerModelRun) => pendingPhase(run) !== DIAGNOSTIC_PHASE;
+const isSamePendingSlot = (left: PendingViewerModelRun, right: PendingViewerModelRun) =>
+  left.key === right.key &&
+  left.studyInstanceUID === right.studyInstanceUID &&
+  pendingPhase(left) === pendingPhase(right);
 
 export function ViewerModelResultsProvider({
   children,
@@ -364,6 +378,9 @@ export function ViewerModelResultsProvider({
 
   // Polls and menu refreshes share the same ordering for each study. A slow
   // response cannot replace a newer read or bring back a closed exam.
+  // The phase-only results last read per exam, for the poll of the pending runs.
+  const phaseOnlyRef = useRef(new Map<string, ViewerModelResult[]>());
+  const phaseOnlyRequestRef = useRef(new Map<string, number>());
   const loadExam = useCallback(
     async (uid: string, source: 'menu' | 'poll') => {
       const request = ++nextRequest.current;
@@ -396,6 +413,11 @@ export function ViewerModelResultsProvider({
         const active = current.get(uid);
         return active && active.request <= request ? new Map(current).set(uid, exam) : current;
       });
+      // As the results: an earlier read that answers late does not replace a later one.
+      if (exam.status === 'ready' && request >= (phaseOnlyRequestRef.current.get(uid) ?? 0)) {
+        phaseOnlyRequestRef.current.set(uid, request);
+        phaseOnlyRef.current.set(uid, exam.phaseOnly ?? []);
+      }
       return exam.results;
     },
     [repository]
@@ -409,6 +431,8 @@ export function ViewerModelResultsProvider({
     // Different exams (or losing access) invalidate everything shown; load
     // the new exams' results right away instead of on the first menu open.
     setResultsByExam(new Map());
+    phaseOnlyRef.current = new Map();
+    phaseOnlyRequestRef.current = new Map();
     setOpenedResult(null);
     setReadyResults([]);
     setUnlistedRuns([]);
@@ -473,11 +497,11 @@ export function ViewerModelResultsProvider({
   const getPendingRun = useCallback(
     (model: ViewerResultModelIdentity, forStudyInstanceUID?: string | null) => {
       const study = forStudyInstanceUID?.trim() || studyInstanceUID?.trim();
-      return (
-        pendingRuns.find(
-          run => run.key === viewerModelKey(model) && run.studyInstanceUID === study
-        ) ?? null
+      const runs = pendingRuns.filter(
+        run => run.key === viewerModelKey(model) && run.studyInstanceUID === study
       );
+      // The model's (diagnostic) run first: a run of another phase may be pending beside it.
+      return runs.find(run => !isOtherPhasePending(run)) ?? runs[0] ?? null;
     },
     [pendingRuns, studyInstanceUID]
   );
@@ -497,7 +521,13 @@ export function ViewerModelResultsProvider({
       return (
         [...endedRuns]
           .reverse()
-          .find(ended => ended.run.key === key && ended.run.studyInstanceUID === study) ?? null
+          // The end of a run of another phase is not the end of the model's row.
+          .find(
+            ended =>
+              ended.run.key === key &&
+              ended.run.studyInstanceUID === study &&
+              !isOtherPhasePending(ended.run)
+          ) ?? null
       );
     },
     [endedRuns, studyInstanceUID]
@@ -532,6 +562,7 @@ export function ViewerModelResultsProvider({
       model,
       modality,
       seriesInstanceUIDs,
+      runPhase: requestedPhase,
       studyInstanceUID: requestedStudyInstanceUID,
       openWhenReady,
       origin,
@@ -542,6 +573,9 @@ export function ViewerModelResultsProvider({
         return null;
       }
 
+      // Declared with the picked series only.
+      const runPhase = (seriesInstanceUIDs?.length && requestedPhase?.trim()) || null;
+      const otherPhase = runPhase && runPhase !== DIAGNOSTIC_PHASE ? runPhase : null;
       const queue = (
         runId: string | null,
         executionId: string | null,
@@ -564,7 +598,21 @@ export function ViewerModelResultsProvider({
           requestedAt: Date.now(),
           // The newest of the model's runs, not the reported (best) one: the
           // run's result is recognized as the one completed after it.
-          baselineCompletedAt: newestCompletedAt(reported),
+          // A run declared of another phase is listed with that phase's runs.
+          // A run that was already active (409) is of the phase asked for: api-pacs refuses
+          // a second run per model and phase.
+          baselineCompletedAt: otherPhase
+            ? (phaseEntries(
+                { studyInstanceUID: runStudyInstanceUID, modelName: name ?? model.modelName },
+                otherPhase,
+                latestResultsRef.current,
+                phaseOnlyRef.current.get(runStudyInstanceUID) ?? []
+              )
+                .map(newestCompletedAt)
+                .filter((time): time is string => !!time)
+                .sort((left, right) => Date.parse(left) - Date.parse(right))
+                .at(-1) ?? null)
+            : newestCompletedAt(reported),
           // A 409 identifies someone else's active run, not our requested series.
           seriesInstanceUIDs: runId
             ? seriesInstanceUIDs?.length
@@ -572,13 +620,13 @@ export function ViewerModelResultsProvider({
               : null
             : undefined,
           ...(runId ? {} : { adopted: true }),
+          ...(runPhase ? { runPhase } : {}),
           ...(openWhenReady ? { openWhenReady: true } : {}),
         };
+        // One pending run per model, exam and phase: a diagnostic run and a post-PCI run of the
+        // same model are followed side by side.
         setPendingRuns(current => [
-          ...current.filter(
-            item =>
-              !(item.key === pending.key && item.studyInstanceUID === pending.studyInstanceUID)
-          ),
+          ...current.filter(item => !isSamePendingSlot(item, pending)),
           pending,
         ]);
         return pending;
@@ -590,6 +638,7 @@ export function ViewerModelResultsProvider({
           modelRef,
           modality,
           ...(seriesInstanceUIDs?.length ? { seriesInstanceUIDs } : {}),
+          ...(runPhase ? { runPhase } : {}),
           ...(origin && origin !== 'viewer-request' ? { origin } : {}),
         });
         return queue(run.runId, run.executionId, run.modelName, run.modelVersion);
@@ -606,12 +655,34 @@ export function ViewerModelResultsProvider({
           // replace the run that carries the ids with one that has none.
           const tracked = pendingRunsRef.current.some(
             item =>
-              item.key === viewerModelKey(model) && item.studyInstanceUID === runStudyInstanceUID
+              item.key === viewerModelKey(model) &&
+              item.studyInstanceUID === runStudyInstanceUID &&
+              pendingPhase(item) === (runPhase ?? DIAGNOSTIC_PHASE)
           );
           if (!tracked) {
             queue(null, null);
           }
           throw new ViewerResultsRequestError(t('ViewerRunAlreadyActive'), status, errorCode);
+        }
+        if (errorCode === VIEWER_RESULTS_ERROR_CODES.phasesUnavailable) {
+          throw new ViewerResultsRequestError(t('ViewerRunPhasesUnavailable'), status, errorCode);
+        }
+        if (errorCode === VIEWER_RESULTS_ERROR_CODES.phaseRequired) {
+          // The caller asks the phase (the refusal lists them) and sends the request again.
+          // Said in the viewer's words, never the server's. A viewer that does not ask the
+          // phase (switch off) cannot choose one: it says what can be done instead.
+          throw new ViewerResultsRequestError(
+            t(
+              procedurePhasesEnabled() && phasesOfRefusal(requestError?.details).length > 1
+                ? 'ViewerRunPhaseRequired'
+                : 'ViewerRunPhasesUnavailable'
+            ),
+            status,
+            errorCode,
+            null,
+            false,
+            requestError?.details
+          );
         }
         if (errorCode === VIEWER_RESULTS_ERROR_CODES.studyNotAvailableLocally) {
           throw new ViewerResultsRequestError(
@@ -679,7 +750,11 @@ export function ViewerModelResultsProvider({
   // out. Returns the pending runs as they now are.
   const identifyAdoptedRuns = useCallback(async () => {
     const identified = new Map<PendingViewerModelRun, PendingViewerModelRun>();
-    const unidentified = pendingRunsRef.current.filter(run => !run.runId);
+    // The run history lists diagnostic runs only: a run of another phase is not looked up
+    // there (it would be taken for an earlier diagnostic run); it ends on its phase's result.
+    const unidentified = pendingRunsRef.current.filter(
+      run => !run.runId && !isOtherPhasePending(run)
+    );
     // One request per study, however many of its models were adopted.
     await Promise.all(
       [...new Set(unidentified.map(run => run.studyInstanceUID))].map(async uid => {
@@ -763,8 +838,42 @@ export function ViewerModelResultsProvider({
           ),
       ]);
 
-      const storedResult = (run: PendingViewerModelRun) =>
-        findResultForPendingRun(run, resultsByStudy.get(run.studyInstanceUID) ?? []);
+      // A run declared of another phase than the diagnostic one is listed with the runs of that
+      // phase, never among the model's diagnostic runs. Its ids are not kept there (a result of
+      // another phase is its job): it is the run of the phase completed after the request.
+      const declaredPhase = (run: PendingViewerModelRun) =>
+        run.runPhase && run.runPhase !== DIAGNOSTIC_PHASE ? run.runPhase : null;
+      const storedResult = (run: PendingViewerModelRun) => {
+        const phase = declaredPhase(run);
+        const results = resultsByStudy.get(run.studyInstanceUID) ?? [];
+        if (!phase) {
+          return findResultForPendingRun(run, results);
+        }
+        const listed = phaseEntries(
+          run,
+          phase,
+          results,
+          phaseOnlyRef.current.get(run.studyInstanceUID) ?? []
+        ).flatMap(listResultRuns);
+        return (
+          // The result api-pacs names with this request's execution or run.
+          listed.find(item =>
+            run.executionId && item.phaseExecutionId
+              ? item.phaseExecutionId === run.executionId
+              : !!run.runId && item.phaseRunId === run.runId
+          ) ??
+          // A result that names neither (an api-pacs that keeps them for the diagnostic run):
+          // the one of the phase completed after the request.
+          listed.find(
+            item =>
+              // A run that was already active (409) has no ids to compare: the result of the
+              // phase completed after the request is its result, whatever ids it names.
+              ((!run.executionId && !run.runId) || (!item.phaseExecutionId && !item.phaseRunId)) &&
+              isResultForPendingRun(item, { ...run, runId: null, executionId: null })
+          ) ??
+          null
+        );
+      };
       // A run that completed after its study's results were read is listed
       // by a second read.
       const unlisted = studies.filter(uid =>
@@ -791,7 +900,7 @@ export function ViewerModelResultsProvider({
           completed.set(run, stored);
           return false;
         }
-        if (end?.kind === 'completed') {
+        if (end?.kind === 'completed' && !declaredPhase(run)) {
           // Completed, but not listed by this backend: open the run's own
           // report from its ids instead of waiting for the reported result
           // to change, which it never does when an earlier run stays best.
@@ -1018,7 +1127,10 @@ export function ViewerModelResultsProvider({
       const listed =
         phase?.phaseResult ??
         findPhaseOnlyEntry(opened, resultsByExam.get(opened.studyInstanceUID)?.phaseOnly ?? []);
-      const runs = listResultRuns(listed ?? opened);
+      // The run reported for the phase first, then the newest (the sort keeps the order).
+      const runs = [...listResultRuns(listed ?? opened)].sort(
+        (left, right) => Number(!!right.bestRun) - Number(!!left.bestRun)
+      );
       return runs.some(run => isSameResultRun(run, opened)) ? runs : [opened, ...runs];
     }
     const group = findResultGroup(opened, latestResults);
