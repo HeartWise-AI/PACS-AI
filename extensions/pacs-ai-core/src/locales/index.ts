@@ -55,6 +55,7 @@ import en_US_ChatFeedback from './en-US/ChatFeedback.json';
 import en_US_ModelFeedback from './en-US/ModelFeedback.json';
 import en_US_RunStatus from './en-US/RunStatus.json';
 import en_US_Roles from './en-US/Roles.json';
+import en_US_IngestionSettings from './en-US/IngestionSettings.json';
 import en_US_Onboarding from './en-US/Onboarding.json';
 import en_US_ResultModal from './en-US/ResultModal.json';
 import en_US_Settings from './en-US/Settings.json';
@@ -103,6 +104,7 @@ import fr_ChatFeedback from './fr/ChatFeedback.json';
 import fr_ModelFeedback from './fr/ModelFeedback.json';
 import fr_RunStatus from './fr/RunStatus.json';
 import fr_Roles from './fr/Roles.json';
+import fr_IngestionSettings from './fr/IngestionSettings.json';
 import fr_Onboarding from './fr/Onboarding.json';
 import fr_ResultModal from './fr/ResultModal.json';
 import fr_Settings from './fr/Settings.json';
@@ -172,6 +174,7 @@ const locales: Record<string, Record<string, Record<string, unknown>>> = {
     ModelFeedback: en_US_ModelFeedback,
     RunStatus: en_US_RunStatus,
     Roles: en_US_Roles,
+    IngestionSettings: en_US_IngestionSettings,
     Onboarding: en_US_Onboarding,
     ResultModal: en_US_ResultModal,
     Settings: en_US_Settings,
@@ -224,6 +227,7 @@ const locales: Record<string, Record<string, Record<string, unknown>>> = {
     ModelFeedback: fr_ModelFeedback,
     RunStatus: fr_RunStatus,
     Roles: fr_Roles,
+    IngestionSettings: fr_IngestionSettings,
     Onboarding: fr_Onboarding,
     ResultModal: fr_ResultModal,
     Settings: fr_Settings,

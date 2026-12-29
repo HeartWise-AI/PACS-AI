@@ -73,6 +73,12 @@ window.config = {
   // Needs an api-pacs that answers phases=all; an older one is shown as before.
   // Change it in the deployed app-config.js, no rebuild needed.
   phases: { enabled: false },
+  // PACS-AI: the "Ingestion performance" block of Workspace Settings > Ingestion
+  // Jobs: how many exams are retrieved at once and how many transfers run at
+  // once, for the whole server. Off: needs an api-pacs with
+  // /v1/admin/ingestion/settings and its site_settings table (migration 000034).
+  // Change it in the deployed app-config.js, no rebuild needed.
+  ingestionSettings: { enabled: false },
   // PACS-AI: PanEcho before 1.3.1 and EchoAlign before 0.1.11 say "(measured + AI)"
   // even when no measurement was read. On: the viewer shows the sources they
   // really had, e.g. "(AI only)". Off until the clinical owner approves it.

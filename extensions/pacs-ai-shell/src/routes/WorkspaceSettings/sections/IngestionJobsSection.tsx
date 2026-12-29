@@ -3,10 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@pacs-ai/ui';
 import refreshIcon from '../../../assets/pacs/icons/refresh.png';
 import { GetInferenceAvailableModelsResponse } from '@pacs-ai/extension-core/src/api/inferenceDTO';
+import { ingestionSettingsEnabled } from '@pacs-ai/extension-core/src/ingestionSettings/flag';
 import type { DICOMModalities } from '../types';
 import type { UseIngestionJobsResult } from '../hooks/useIngestionJobs';
 import AddEditIngestionJobModal from '../ingestion-jobs/components/AddEditIngestionJobModal';
 import IngestionJobsTable from '../ingestion-jobs/components/IngestionJobsTable';
+import IngestionPerformanceBlock from '../ingestion-jobs/components/IngestionPerformanceBlock';
 import RemoveIngestionJobModal from '../ingestion-jobs/components/RemoveIngestionJobModal';
 import UpgradeIngestionJobModal from '../ingestion-jobs/components/UpgradeIngestionJobModal';
 
@@ -14,12 +16,15 @@ type IngestionJobsSectionProps = {
   ingestion: UseIngestionJobsResult;
   dicomModalities: DICOMModalities[];
   availableModels: GetInferenceAvailableModelsResponse[];
+  /** The user holds processing.manage: the ingestion performance block may be shown. */
+  canManageProcessing?: boolean;
 };
 
 const IngestionJobsSection = ({
   ingestion,
   dicomModalities,
   availableModels,
+  canManageProcessing = false,
 }: IngestionJobsSectionProps) => {
   const { t } = useTranslation('Common');
 
@@ -86,6 +91,8 @@ const IngestionJobsSection = ({
           onUpgrade={ingestion.openUpgradeJobModal}
         />
       </div>
+
+      {ingestionSettingsEnabled() && <IngestionPerformanceBlock canManage={canManageProcessing} />}
 
       <AddEditIngestionJobModal
         isOpen={ingestion.isOpenAddEditIngestionJobModal}
