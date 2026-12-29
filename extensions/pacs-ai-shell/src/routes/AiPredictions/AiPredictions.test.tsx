@@ -302,6 +302,29 @@ describe('AI Predictions page', () => {
     await screen.findByText('A new run was started.');
   });
 
+  test.each([
+    ['STUDY_STILL_BEING_RETRIEVED', 'ViewerStudyStillBeingRetrieved'],
+    ['STUDY_NOT_AVAILABLE_LOCALLY', 'ViewerStudyNotAvailableLocally'],
+    ['toString', 'The model could not be started.'],
+    [undefined, 'The model could not be started.'],
+  ])('Run again refused with %p says why', async (errorCode, shown) => {
+    const { dependencies } = setup();
+    (dependencies.runModel as jest.Mock).mockRejectedValue(
+      Object.assign(new Error('The exam is still being retrieved. Try again in a moment.'), {
+        status: 409,
+        errorCode,
+      })
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' })
+    );
+    const deepRV = screen.getByTestId('ai-predictions-model-DeepRV-CLIP');
+    fireEvent.click(within(deepRV).getByRole('button', { name: 'Run again' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(shown);
+  });
+
   test('a long model name wraps in its column and is complete in the tooltip', async () => {
     const modelName = 'DeepCoro_CLIP_generic';
     setup({

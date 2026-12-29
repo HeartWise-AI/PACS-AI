@@ -2,6 +2,7 @@ import React, { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { studyOpenPath } from '@pacs-ai/extension-core/src/utils/viewerUrl';
+import { runRefusalKey } from '@pacs-ai/extension-inference/src/AIModelButton/predictErrorMessage';
 import type { ExecutionResults, KeyResultState } from './useExecutionResults';
 import {
   pacsRetrieveFailureOfError,
@@ -200,7 +201,7 @@ type ActionPhase =
   | { status: 'confirm' }
   | { status: 'submitting' }
   | { status: 'done' }
-  | { status: 'error'; httpStatus?: unknown };
+  | { status: 'error'; httpStatus?: unknown; errorCode?: unknown };
 
 export function ModelRunRow({
   exam,
@@ -212,6 +213,8 @@ export function ModelRunRow({
   actions: PredictionsActions;
 }) {
   const { t } = useTranslation('AiPredictions');
+  // The wording of a refused run is the one the viewer's run buttons use.
+  const { t: tRefusal } = useTranslation('AIModelButton');
   const [history, setHistory] = useState<HistoryState>({ status: 'closed' });
   const [cancelPhase, setCancelPhase] = useState<ActionPhase>({ status: 'idle' });
   const [runPhase, setRunPhase] = useState<ActionPhase>({ status: 'idle' });
@@ -271,7 +274,13 @@ export function ModelRunRow({
     setRunPhase({ status: 'submitting' });
     actions.runAgain(exam, model).then(
       () => setRunPhase({ status: 'done' }),
-      () => setRunPhase({ status: 'error' })
+      // The refusal's code, when it has one: an exam that is still being retrieved, or
+      // not stored here, is said as such and not as a model that could not be started.
+      (error: unknown) =>
+        setRunPhase({
+          status: 'error',
+          errorCode: (error as { errorCode?: unknown } | null | undefined)?.errorCode,
+        })
     );
   };
 
@@ -444,7 +453,9 @@ export function ModelRunRow({
         >
           {runPhase.status === 'done'
             ? t('A new run was started.')
-            : t('The model could not be started.')}
+            : runRefusalKey(runPhase.errorCode)
+              ? tRefusal(runRefusalKey(runPhase.errorCode))
+              : t('The model could not be started.')}
         </p>
       )}
 
