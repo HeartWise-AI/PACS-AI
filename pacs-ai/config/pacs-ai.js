@@ -76,7 +76,7 @@ window.config = {
   // PACS-AI: the "Ingestion performance" block of Workspace Settings > Ingestion
   // Jobs: how many exams are retrieved at once and how many transfers run at
   // once, for the whole server. Off: needs an api-pacs with
-  // /v1/admin/ingestion/settings and its site_settings table (migration 000034).
+  // /v1/inference/ingestion/settings and its site_settings table (migration 000034).
   // Change it in the deployed app-config.js, no rebuild needed.
   ingestionSettings: { enabled: false },
   // PACS-AI: PanEcho before 1.3.1 and EchoAlign before 0.1.11 say "(measured + AI)"

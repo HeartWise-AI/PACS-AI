@@ -20,6 +20,7 @@ type IngestionPerformanceBlockProps = {
 const numberInput =
   'h-9 w-full max-w-[220px] rounded border border-white border-opacity-20 bg-transparent px-2 text-sm text-white placeholder:text-white placeholder:text-opacity-40 focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50';
 
+/** Until the gateway names the range of a field. */
 const FALLBACK_RANGE = { min: 1, max: 8 };
 
 /** "" is no setting (the server's value); anything else must be a whole number in range. */
@@ -272,7 +273,8 @@ const IngestionPerformanceBlock = ({
     );
   };
 
-  const savedAt = formatSavedAt(settings?.updatedAt, i18n?.language);
+  const lastChange = settings?.lastChange;
+  const changedAt = formatSavedAt(lastChange?.changedAt, i18n?.language);
 
   return (
     <section
@@ -325,9 +327,7 @@ const IngestionPerformanceBlock = ({
             {field(
               'backgroundTransfers',
               t('Transfers from the PACS at once'),
-              t(
-                "Keep one of the image server's transfer slots free, so an exam opened in the viewer does not wait."
-              )
+              t("One of the image server's transfers is kept for an exam opened in the viewer.")
             )}
           </div>
           <div className="mt-4 flex items-center gap-3">
@@ -339,12 +339,20 @@ const IngestionPerformanceBlock = ({
             >
               {saving ? t('Saving…') : t('Save')}
             </Button>
-            {savedAt && (
-              <span className="text-xs text-white text-opacity-50">
-                {t('Last saved {{date}}', { date: savedAt })}
-              </span>
-            )}
           </div>
+          {changedAt && (
+            <p
+              className="mt-3 text-xs text-white text-opacity-50"
+              data-testid="ingestion-performance-last-change"
+            >
+              {lastChange?.changedBy
+                ? t('Last changed {{date}} by {{user}}', {
+                    date: changedAt,
+                    user: lastChange.changedBy,
+                  })
+                : t('Last changed {{date}}', { date: changedAt })}
+            </p>
+          )}
         </form>
       )}
     </section>

@@ -20,8 +20,8 @@ export interface IngestionSettings {
   backgroundTransfers: IngestionSettingField;
   /** Only in the answer of a save: values saved lower than asked. */
   clamped?: { retrievalWorkers?: { requested: number; saved: number } };
-  updatedAt?: string;
-  updatedBy?: string;
+  /** The latest save: the id of the user and when. Absent before the first. */
+  lastChange?: { changedBy: string; changedAt: string };
   /** False while the server's database cannot hold the settings yet. */
   storageReady: boolean;
   appliesWithinSeconds: number;
@@ -64,7 +64,7 @@ function call<T>(request: Promise<{ data?: { data?: T } }>): Promise<T> {
   );
 }
 
-const path = '/v1/admin/ingestion/settings';
+const path = '/v1/inference/ingestion/settings';
 
 /** Every method rejects with an IngestionSettingsError. */
 const ingestionSettingsRepository = {

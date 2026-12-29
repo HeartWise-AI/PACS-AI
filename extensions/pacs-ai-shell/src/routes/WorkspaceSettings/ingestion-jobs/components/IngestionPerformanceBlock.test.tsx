@@ -38,21 +38,25 @@ const field = (
   setting: number | null,
   effective: number,
   serverDefault: number,
-  limitedBy?: string
+  limitedBy?: string,
+  max = 8
 ) => ({
   setting,
   effective,
   source: setting === null ? 'serverDefault' : 'setting',
   serverDefault,
   min: 1,
-  max: 8,
+  max,
   ...(limitedBy ? { limitedBy } : {}),
 });
+/** Background transfers: at most 3, Orthanc's 4 jobs less the viewer's. */
+const transfers = (setting: number | null, effective: number, serverDefault = 3) =>
+  field(setting, effective, serverDefault, undefined, 3);
 
 const settings = (overrides: Partial<IngestionSettings> = {}): IngestionSettings =>
   ({
     retrievalWorkers: field(null, 2, 2),
-    backgroundTransfers: field(null, 3, 3),
+    backgroundTransfers: transfers(null, 3),
     storageReady: true,
     appliesWithinSeconds: 30,
     ...overrides,
@@ -149,34 +153,49 @@ describe('IngestionPerformanceBlock', () => {
     await render(makeRepository());
     expect(container.textContent).toContain('Ingestion performance');
     expect(container.textContent).toContain('Exams retrieved at once (1 to 8)');
-    expect(container.textContent).toContain('Transfers from the PACS at once (1 to 8)');
+    expect(container.textContent).toContain('Transfers from the PACS at once (1 to 3)');
+    expect(container.textContent).toContain('kept for an exam opened in the viewer');
     expect(container.textContent).toContain('within 30 seconds');
     expect(input('retrievalWorkers').value).toBe('');
     expect(input('retrievalWorkers').placeholder).toBe('Server default (2)');
     expect(input('backgroundTransfers').placeholder).toBe('Server default (3)');
     expect(inUse('retrievalWorkers')).toBe('In use 2 (server default)');
     expect(inUse('backgroundTransfers')).toBe('In use 3 (server default)');
-    expect(container.textContent).not.toContain('Last saved');
+    expect(document.querySelector('[data-testid="ingestion-performance-last-change"]')).toBeNull();
     expect(saveButton().disabled).toBe(true);
   });
 
-  it('shows a saved setting, what limits it and when it was saved', async () => {
+  it('shows a saved setting, what limits it, and who changed it last and when', async () => {
     await render(
       makeRepository(
         settings({
-          retrievalWorkers: field(6, 4, 2, 'backgroundTransfers') as never,
-          backgroundTransfers: field(4, 4, 3) as never,
-          updatedAt: '2026-12-29T15:04:00Z',
+          retrievalWorkers: field(6, 2, 2, 'backgroundTransfers') as never,
+          backgroundTransfers: transfers(2, 2) as never,
+          lastChange: { changedBy: 'user-0042', changedAt: '2026-12-29T15:04:00Z' },
         })
       )
     );
     expect(input('retrievalWorkers').value).toBe('6');
-    expect(input('backgroundTransfers').value).toBe('4');
+    expect(input('backgroundTransfers').value).toBe('2');
     expect(inUse('retrievalWorkers')).toBe(
-      'In use 4 (saved setting) Limited to the transfers at once.'
+      'In use 2 (saved setting) Limited to the transfers at once.'
     );
-    expect(inUse('backgroundTransfers')).toBe('In use 4 (saved setting)');
-    expect(container.textContent).toContain('Last saved');
+    expect(inUse('backgroundTransfers')).toBe('In use 2 (saved setting)');
+    const last = document.querySelector('[data-testid="ingestion-performance-last-change"]');
+    expect(last?.textContent).toMatch(/^Last changed .*2026.* by user-0042$/);
+    // Under the fields and the Save button.
+    expect(
+      saveButton().compareDocumentPosition(last!) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it('shows the date alone when the change names no user', async () => {
+    await render(
+      makeRepository(settings({ lastChange: { changedBy: '', changedAt: '2026-12-29T15:04:00Z' } }))
+    );
+    const last = document.querySelector('[data-testid="ingestion-performance-last-change"]');
+    expect(last?.textContent).toMatch(/^Last changed .*2026/);
+    expect(last?.textContent).not.toContain(' by ');
   });
 
   it('says exams are retrieved one at a time while the completeness check is off', async () => {
@@ -191,20 +210,21 @@ describe('IngestionPerformanceBlock', () => {
     const repository = makeRepository();
     repository.Save.mockResolvedValue(
       settings({
-        retrievalWorkers: field(4, 4, 2) as never,
-        backgroundTransfers: field(5, 5, 3) as never,
-        updatedAt: '2026-12-29T15:04:00Z',
+        retrievalWorkers: field(2, 2, 2) as never,
+        backgroundTransfers: transfers(2, 2) as never,
+        lastChange: { changedBy: 'user-0042', changedAt: '2026-12-29T15:04:00Z' },
       })
     );
     await render(repository);
-    await type('retrievalWorkers', '4');
-    await type('backgroundTransfers', ' 5 ');
+    await type('retrievalWorkers', '2');
+    await type('backgroundTransfers', ' 2 ');
     expect(saveButton().disabled).toBe(false);
     await submit();
-    expect(repository.Save).toHaveBeenCalledWith({ retrievalWorkers: 4, backgroundTransfers: 5 });
+    expect(repository.Save).toHaveBeenCalledWith({ retrievalWorkers: 2, backgroundTransfers: 2 });
     expect(showAlert).toHaveBeenCalledWith('Ingestion settings saved.', 'success');
-    expect(inUse('retrievalWorkers')).toBe('In use 4 (saved setting)');
-    expect(input('backgroundTransfers').value).toBe('5');
+    expect(inUse('retrievalWorkers')).toBe('In use 2 (saved setting)');
+    expect(input('backgroundTransfers').value).toBe('2');
+    expect(container.textContent).toContain('by user-0042');
     expect(saveButton().disabled).toBe(true);
   });
 
@@ -212,10 +232,10 @@ describe('IngestionPerformanceBlock', () => {
     const repository = makeRepository(
       settings({
         retrievalWorkers: field(4, 3, 2) as never,
-        backgroundTransfers: field(3, 3, 3) as never,
+        backgroundTransfers: transfers(3, 3) as never,
       })
     );
-    repository.Save.mockResolvedValue(settings({ backgroundTransfers: field(3, 3, 3) as never }));
+    repository.Save.mockResolvedValue(settings({ backgroundTransfers: transfers(3, 3) as never }));
     await render(repository);
     await type('retrievalWorkers', '');
     await submit();
@@ -244,18 +264,53 @@ describe('IngestionPerformanceBlock', () => {
     expect(input('retrievalWorkers').value).toBe('3');
   });
 
-  it.each(['0', '9', '2.5', '-1', 'abc', '1e1'])('does not send %s', async value => {
+  // 4 and above: Orthanc runs 4 jobs at once and one is the viewer's.
+  it.each(['0', '4', '8', '2.5', '-1', 'abc', '1e1'])(
+    'does not send %s background transfers',
+    async value => {
+      const repository = makeRepository();
+      await render(repository);
+      await type('backgroundTransfers', value);
+      expect(saveButton().disabled).toBe(true);
+      expect(
+        document.querySelector('[data-testid="ingestion-performance-backgroundTransfers-error"]')
+          ?.textContent
+      ).toBe('Enter a whole number from 1 to 3, or leave the field empty.');
+      expect(input('backgroundTransfers').getAttribute('aria-invalid')).toBe('true');
+      await submit();
+      expect(repository.Save).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ['8', true],
+    ['9', false],
+    ['0', false],
+  ])('exams at once: %s is accepted: %s', async (value, accepted) => {
     const repository = makeRepository();
     await render(repository);
-    await type('backgroundTransfers', value);
-    expect(saveButton().disabled).toBe(true);
+    await type('retrievalWorkers', value);
+    expect(saveButton().disabled).toBe(!accepted);
     expect(
-      document.querySelector('[data-testid="ingestion-performance-backgroundTransfers-error"]')
+      document.querySelector('[data-testid="ingestion-performance-retrievalWorkers-error"]')
         ?.textContent
-    ).toBe('Enter a whole number from 1 to 8, or leave the field empty.');
-    expect(input('backgroundTransfers').getAttribute('aria-invalid')).toBe('true');
+    ).toBe(accepted ? undefined : 'Enter a whole number from 1 to 8, or leave the field empty.');
+  });
+
+  it('names the range the gateway gave when it refuses a value', async () => {
+    const repository = makeRepository();
+    repository.Save.mockRejectedValue({
+      errorCode: 'INGESTION_SETTINGS_INVALID',
+      data: { field: 'backgroundTransfers', min: 1, max: 3 },
+    });
+    await render(repository);
+    await type('backgroundTransfers', '3');
     await submit();
-    expect(repository.Save).not.toHaveBeenCalled();
+    expect(showAlert).toHaveBeenCalledWith(
+      'Enter a whole number from 1 to 3, or leave the field empty.',
+      'error'
+    );
+    expect(input('backgroundTransfers').getAttribute('aria-invalid')).toBe('true');
   });
 
   it.each([
