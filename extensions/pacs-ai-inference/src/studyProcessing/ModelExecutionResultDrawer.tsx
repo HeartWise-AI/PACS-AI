@@ -1,4 +1,4 @@
-import { otherRunPhaseOfResult } from '@pacs-ai/extension-core/src/procedurePhases/resultRunPhase';
+import { otherRunPhaseOfExecutionResult } from '@pacs-ai/extension-core/src/procedurePhases/resultRunPhase';
 import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ModelExecutionResultQueryState } from './executionResultQuery';
@@ -225,14 +225,14 @@ export function ModelExecutionResultDrawer({
           )}
           {state.status === 'ready' && !isLoading && !emptyResult && state.result && (
             <>
-              {otherRunPhaseOfResult(state.result.result) && (
+              {otherRunPhaseOfExecutionResult(state.result) && (
                 // A result of another procedure phase is never shown as the model's reading.
                 <p
                   role="note"
                   className="mb-4 rounded-md border border-[#F5C451]/40 bg-[#F5C451]/10 px-3 py-2 text-sm text-[#F5C451]"
                   data-testid="model-execution-result-phase"
                 >
-                  {otherRunPhaseOfResult(state.result.result) === 'post_pci'
+                  {otherRunPhaseOfExecutionResult(state.result) === 'post_pci'
                     ? t('ProcessingModelResultPostPci', {
                         defaultValue:
                           'Reading after PCI: less reliable. The model was trained on diagnostic angiograms without stents. This result does not replace the diagnostic result.',

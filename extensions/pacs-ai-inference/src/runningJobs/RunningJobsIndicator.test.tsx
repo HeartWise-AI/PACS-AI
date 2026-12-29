@@ -75,14 +75,20 @@ describe('RunningJobsIndicator', () => {
     ]);
 
     expect(byTestId('running-jobs-phase').map(text)).toEqual([
-      '· Post-PCI · less reliable',
-      '· Post-PCI · less reliable',
+      'Post-PCI · less reliable',
+      'Post-PCI · less reliable',
     ]);
+    // On a line of its own: never inside the one-line title, which is cut off when long.
+    byTestId('running-jobs-phase').forEach(line => {
+      expect(line.tagName).toBe('P');
+      expect(line.closest('.truncate')).toBeNull();
+      expect(line.className).not.toMatch(/truncate|whitespace-nowrap/);
+    });
     renderer?.unmount();
 
     mockStrings = french;
     render([jobRow({ id: 'a', runPhase: 'post_pci' })]);
-    expect(text(oneByTestId('running-jobs-phase'))).toBe('· Post-ICP · moins fiable');
+    expect(text(oneByTestId('running-jobs-phase'))).toBe('Post-ICP · moins fiable');
   });
 
   test('renders nothing without rows', () => {

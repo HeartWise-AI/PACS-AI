@@ -175,6 +175,16 @@ describe('ModelExecutionResultDrawer', () => {
     expect(
       drawer(withPhase('diagnostic')).queryByTestId('model-execution-result-phase')
     ).toBeNull();
+    // The phase api-pacs names on the result itself, when the result does not say it.
+    const named = drawer({ ...modelExecutionResultFixtures.available, runPhase: 'post_pci' });
+    expect(named.getByTestId('model-execution-result-phase').textContent).toContain(
+      'Reading after PCI: less reliable.'
+    );
+    named.unmount();
+    const unknown = drawer({ ...modelExecutionResultFixtures.available, runPhase: 'unknown' });
+    expect(unknown.getByTestId('model-execution-result-phase').textContent).toContain(
+      'another procedure phase'
+    );
   });
 
   test('shows completion context and generic data only from the correlated loaded result', () => {

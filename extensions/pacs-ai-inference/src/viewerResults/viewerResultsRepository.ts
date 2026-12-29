@@ -105,13 +105,16 @@ export class ViewerResultsRequestError extends Error {
   readonly serverMessage: string | null;
   // The request got no HTTP response at all (network error, aborted request).
   readonly noResponse: boolean;
+  // api-pacs `data` of a coded error response (the phases of PHASE_REQUIRED).
+  readonly details: unknown;
 
   constructor(
     message: string,
     status: number | null,
     errorCode: string | null = null,
     serverMessage: string | null = null,
-    noResponse = false
+    noResponse = false,
+    details: unknown = null
   ) {
     super(message);
     this.name = 'ViewerResultsRequestError';
@@ -119,6 +122,7 @@ export class ViewerResultsRequestError extends Error {
     this.errorCode = errorCode;
     this.serverMessage = serverMessage;
     this.noResponse = noResponse;
+    this.details = details;
   }
 }
 
@@ -127,6 +131,8 @@ export const VIEWER_RESULTS_ERROR_CODES = {
   reportRenderRejected: 'REPORT_RENDER_REJECTED',
   reportRenderFailed: 'REPORT_RENDER_FAILED',
   runAlreadyActive: 'RUN_ALREADY_ACTIVE',
+  // A run on ticked series of a model with procedure phases must declare its phase.
+  phaseRequired: 'PHASE_REQUIRED',
   studyNotAvailableLocally: 'STUDY_NOT_AVAILABLE_LOCALLY',
 } as const;
 
@@ -171,7 +177,8 @@ function requestError(error: unknown, fallbackMessage: string): ViewerResultsReq
     status,
     errorCode,
     errorCode ? optionalString(body?.message) : null,
-    response === null
+    response === null,
+    errorCode ? (body?.data ?? null) : null
   );
 }
 

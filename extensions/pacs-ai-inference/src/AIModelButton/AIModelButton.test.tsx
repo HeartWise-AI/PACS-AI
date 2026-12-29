@@ -36,6 +36,11 @@ jest.mock('@pacs-ai/extension-core/src/hooks/useStudyContext', () => ({
   __esModule: true,
   default: () => mockStudyContext,
 }));
+const mockApi = { post: jest.fn() };
+jest.mock('@pacs-ai/extension-core/src/pacsAPIAxios', () => ({
+  __esModule: true,
+  default: () => mockApi,
+}));
 jest.mock('../utils/addSegmentation', () => ({
   addSegmentationFromLabelmap: jest.fn(),
 }));
@@ -499,6 +504,56 @@ describe('AIModelButton runs', () => {
         seriesInstanceUIDs: ['series-1'],
         runPhase: 'post_pci',
         studyInstanceUID: '1.2.3',
+      });
+    });
+
+    test('a run refused for want of its phase: the pop-up stays and asks the phases of the refusal', async () => {
+      setSwitch(true);
+      const provider = viewerResults();
+      const refusal = Object.assign(new Error('ViewerRunPhaseRequired'), {
+        errorCode: 'PHASE_REQUIRED',
+        details: { phases: [{ phase: 'diagnostic' }, { phase: 'post_pci', warning: 'w' }] },
+      });
+      provider.startForegroundRun.mockRejectedValue(refusal);
+      mount(provider);
+      chooseSeries();
+      const before = seriesModal().props.runPhases;
+
+      await confirmSeries(['series-1']);
+
+      expect(seriesModals()).toHaveLength(1);
+      expect(seriesModal().props.loading).toBe(false);
+      expect(showAlert).toHaveBeenCalledWith('ViewerRunPhaseRequired', 'error');
+      // A new source: the pop-up asks again, and gets the phases of the refusal when the
+      // advice itself cannot be read.
+      const source = seriesModal().props.runPhases;
+      expect(source).not.toBe(before);
+      mockApi.post.mockRejectedValue(new Error('503'));
+      expect(await before.advise('1.2.3', ['series-1'])).toEqual({
+        phases: [],
+        suggestedPhase: null,
+        reason: null,
+      });
+      expect((await source.advise('1.2.3', ['series-1'])).phases).toEqual([
+        { phase: 'diagnostic', label: { fr: null, en: null } },
+        { phase: 'post_pci', label: { fr: null, en: null }, warning: 'w' },
+      ]);
+
+      // Run again with the phase chosen: sent with it.
+      provider.startForegroundRun.mockResolvedValue({ status: 'dismissed' });
+      await act(async () => {
+        void seriesModal().props.applyPredictInferenceModel(
+          model.containerId,
+          ['series-1'],
+          '1.2.3',
+          {},
+          model.outputMode,
+          'post_pci'
+        );
+      });
+      expect(provider.startForegroundRun.mock.calls.at(-1)[0]).toMatchObject({
+        seriesInstanceUIDs: ['series-1'],
+        runPhase: 'post_pci',
       });
     });
 

@@ -72,10 +72,7 @@ window.config = {
   // per phase (Diagnostic, Post-PCI). Off: the diagnostic result only, as before.
   // Needs an api-pacs that answers phases=all; an older one is shown as before.
   // Change it in the deployed app-config.js, no rebuild needed.
-  // `models`: the models known to have phases, used only when the server cannot
-  // say (phase-advice fails and was never answered for the model): a run on
-  // ticked series of one of them waits; any other model runs as before.
-  phases: { enabled: false, models: ['DeepCORO-JEPA'] },
+  phases: { enabled: false },
   // PACS-AI: PanEcho before 1.3.1 and EchoAlign before 0.1.11 say "(measured + AI)"
   // even when no measurement was read. On: the viewer shows the sources they
   // really had, e.g. "(AI only)". Off until the clinical owner approves it.

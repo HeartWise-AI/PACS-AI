@@ -145,6 +145,8 @@ export interface ProcessingRunExecutionResultDTO {
   status: 'completed';
   completedAt: string;
   result: unknown;
+  // The procedure phase of an execution of another phase than the diagnostic one.
+  runPhase?: string;
 }
 
 export interface ProcessingRunExecutionResultResponseDTO {

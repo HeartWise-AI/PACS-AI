@@ -18,6 +18,7 @@
   "ViewerRunForegroundDismiss": "Continue in background",
   "ViewerRunEndedFailed": "{{modelName}} failed. No result was saved.",
   "ViewerRunEndedSkipped": "{{modelName}} was skipped for this selection. No result was saved.",
+  "ViewerRunPhaseRequired": "Choose the procedure phase of the selected series, then run again.",
   "ViewerRunAlreadyActive": "A run for this model is already in progress for this study.",
   "ViewerRunFailed": "The model run could not be started.",
   "ViewerRunStillRunning": "{{modelName}} is still running. Check the run history later.",

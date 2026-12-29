@@ -49,6 +49,7 @@ jest.mock('./ViewerModelResultFeedback', () => ({
     <div
       data-testid="viewer-model-result-feedback"
       data-run-id={result.runId ?? ''}
+      data-run-phase={(result as { runPhase?: string }).runPhase ?? ''}
     />
   ),
 }));
@@ -402,6 +403,58 @@ describe('ViewerModelResultDrawer', () => {
     expect(loadReport).toHaveBeenCalled();
     expect(mockOpen).toHaveBeenCalled();
     expect(oneByTestId(renderer!, 'viewer-model-result-report-fallback')).toBeTruthy();
+  });
+
+  // A run listed as diagnostic that was reclassified after it ran: api-pacs refuses its report
+  // and names the phase on its stored result.
+  test.each([
+    [{ runPhase: 'post_pci', result: {} }],
+    [{ result: { diagnosticSelection: { runPhase: 'post_pci' } } }],
+  ])(
+    'a run whose stored result says another phase is shown with its warning (%#)',
+    async stored => {
+      const idle = { ...mockViewerState };
+      Object.assign(mockViewerState, {
+        status: 'ready',
+        selection: { executionId: 'execution-1' },
+        result: { runId: 'run-1', executionId: 'execution-1', ...stored },
+      });
+      try {
+        const loadReport = jest
+          .fn()
+          .mockRejectedValue(new ViewerResultsRequestError('x', 404, 'REPORT_NOT_AVAILABLE'));
+        await render(result(), repository(loadReport));
+
+        expect(oneByTestId(renderer!, 'viewer-model-result-phase-warning').textContent).toContain(
+          'Reading after PCI: less reliable.'
+        );
+        // The vote and the write to the study are the diagnostic report's alone.
+        expect(
+          oneByTestId(renderer!, 'viewer-model-result-feedback').getAttribute('data-run-phase')
+        ).toBe('post_pci');
+      } finally {
+        Object.assign(mockViewerState, idle);
+      }
+    }
+  );
+
+  test('a diagnostic stored result reveals no phase', async () => {
+    const idle = { ...mockViewerState };
+    Object.assign(mockViewerState, {
+      status: 'ready',
+      selection: { executionId: 'execution-1' },
+      result: { runId: 'run-1', executionId: 'execution-1', runPhase: 'diagnostic', result: {} },
+    });
+    try {
+      await render(result({ reportAvailable: false }), repository(jest.fn()));
+
+      expect(renderer!.queryByTestId('viewer-model-result-phase-warning')).toBeNull();
+      expect(
+        oneByTestId(renderer!, 'viewer-model-result-feedback').getAttribute('data-run-phase')
+      ).toBe('');
+    } finally {
+      Object.assign(mockViewerState, idle);
+    }
   });
 
   describe('report retry', () => {

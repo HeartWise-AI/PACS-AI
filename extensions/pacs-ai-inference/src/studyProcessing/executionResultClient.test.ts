@@ -40,6 +40,27 @@ describe('model execution result client', () => {
     expect(backend.get.mock.calls[0][0]).not.toContain('tenant');
   });
 
+  test.each([
+    ['post_pci', 'post_pci'],
+    [' unknown ', 'unknown'],
+    ['', undefined],
+    [3, undefined],
+  ])('keeps the procedure phase api-pacs names on the result (%j)', async (runPhase, kept) => {
+    const backend = backendWithResponse({
+      success: true,
+      message: 'ok',
+      data: { ...modelExecutionResultFixtures.available, runPhase },
+    });
+
+    const result = await createModelExecutionResultClient(backend.client).loadExecutionResult({
+      runId: 'run-result-1',
+      executionId: 'execution-result-1',
+    });
+
+    expect(result.runPhase).toBe(kept);
+    expect('runPhase' in result).toBe(kept !== undefined);
+  });
+
   test('encodes path segments and rejects missing IDs before transport', async () => {
     const backend = backendWithResponse({
       success: true,

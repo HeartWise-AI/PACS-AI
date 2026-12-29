@@ -256,8 +256,14 @@ export function selectRunningJobs({
         // The pop-up already showed how a run the user waited on ended.
         !ended.foreground &&
         now - ended.endedAt < lingerMs &&
-        // A newer run of the same model replaces the finished row.
-        !studyPendingRuns.some(run => run.key === ended.run.key)
+        // A newer run of the same model, exam and phase replaces the finished row.
+        !studyPendingRuns.some(
+          run =>
+            run.key === ended.run.key &&
+            run.studyInstanceUID === ended.run.studyInstanceUID &&
+            (run.runPhase?.trim() || DIAGNOSTIC_PHASE) ===
+              (ended.run.runPhase?.trim() || DIAGNOSTIC_PHASE)
+        )
     )
     .forEach(ended => {
       rows.push({

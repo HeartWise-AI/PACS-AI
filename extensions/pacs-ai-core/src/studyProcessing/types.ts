@@ -164,6 +164,8 @@ export interface ModelExecutionResult {
   status: 'completed';
   completedAt: string;
   result: unknown;
+  // The procedure phase of an execution of another phase than the diagnostic one.
+  runPhase?: string;
 }
 
 export type ModelExecutionResultFailureKind =

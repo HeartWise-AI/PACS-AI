@@ -33,6 +33,7 @@ import {
   PredictInferenceModelJSONResponse,
   PredictInferenceModelPDFResponse,
   PredictInferenceModelWebappResponse,
+  type RunPhaseChoice,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import JSONOutputModeModal from '../JSONOutputModeModal';
 import UploadExamType, { useUploadedStudyUIDs } from './UploadExamType';
@@ -49,7 +50,7 @@ import { pacsAiModelsService } from '@pacs-ai/extension-core/src/services/PacsAi
 import { addSegmentationFromLabelmap } from '../utils/addSegmentation';
 import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvider';
 import { createUpstreamInputsSource } from '../upstreamInputs/upstreamInputs';
-import { createRunPhaseSource } from '../runPhases/runPhaseSource';
+import { createRunPhaseSource, phasesOfRefusal } from '../runPhases/runPhaseSource';
 import { declaredRunOf } from '../runPhases/declaredRun';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
 import type { ViewerModelResult } from '../viewerResults/types';
@@ -159,6 +160,12 @@ const AIModelButton = ({
   const selectedInferenceModel = seriesPicker?.model;
   // An api-pacs without managed runs cannot select the series itself.
   const [manualSeriesOnly, setManualSeriesOnly] = useState(false);
+  // api-pacs refused the run of this pop-up for want of its procedure phase (PHASE_REQUIRED):
+  // the phases it listed, which the pop-up then asks.
+  const [phaseRequired, setPhaseRequired] = useState<{
+    picker: typeof seriesPicker;
+    phases: RunPhaseChoice[];
+  } | null>(null);
   const [prediction, setPrediction] = useState<{
     mode: string;
     model: GetInferenceAvailableModelsResponse;
@@ -546,6 +553,10 @@ const AIModelButton = ({
       // Failed or timed out: the provider has reported it and the pop-up
       // stays usable. Dismissed: the pop-up is already closed.
     } catch (error) {
+      if (error?.errorCode === VIEWER_RESULTS_ERROR_CODES.phaseRequired) {
+        // The pop-up stays open with its series and asks the phase: Run sends it again.
+        setPhaseRequired({ picker: seriesPicker, phases: phasesOfRefusal(error.details) });
+      }
       showAlert(error.message, 'error');
     } finally {
       setWaitingFor(current => (current === seriesPicker ? null : current));
@@ -613,9 +624,16 @@ const AIModelButton = ({
       : null;
   const asksRunPhase =
     !!selectedInferenceModel && !manualSeriesOnly && canQueueModel(selectedInferenceModel);
+  const requiredPhases =
+    phaseRequired && phaseRequired.picker === seriesPicker ? phaseRequired.phases : null;
   const runPhaseSource = useMemo(
-    () => (asksRunPhase ? createRunPhaseSource(selectedInferenceModel, runPhaseModality) : null),
-    [asksRunPhase, selectedInferenceModel, runPhaseModality]
+    () =>
+      asksRunPhase
+        ? createRunPhaseSource(selectedInferenceModel, runPhaseModality, {
+            required: requiredPhases,
+          })
+        : null,
+    [asksRunPhase, selectedInferenceModel, runPhaseModality, requiredPhases]
   );
 
   // What each exam has, one row per model; each row's state decides its section

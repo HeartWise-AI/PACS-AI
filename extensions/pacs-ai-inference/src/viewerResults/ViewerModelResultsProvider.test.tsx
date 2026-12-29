@@ -542,6 +542,25 @@ describe('ViewerModelResultsProvider', () => {
     expect(context!.getPendingRun(model)).toBeNull();
   });
 
+  test('a run refused for want of its phase says so and carries the phases to ask', async () => {
+    const phases = [{ phase: 'diagnostic' }, { phase: 'post_pci' }];
+    const refusal = new ViewerResultsRequestError('x', 400, 'PHASE_REQUIRED', 'm', false, {
+      phases,
+    });
+    const repo = repository({ runModel: jest.fn().mockRejectedValue(refusal) });
+    await render(repo);
+
+    await expect(
+      context!.startManagedRun({ model, seriesInstanceUIDs: ['series-1'] })
+    ).rejects.toMatchObject({
+      message: 'ViewerRunPhaseRequired',
+      errorCode: 'PHASE_REQUIRED',
+      details: { phases },
+    });
+    // Nothing is followed: no run was created.
+    expect(context!.getPendingRun(model)).toBeNull();
+  });
+
   test('queues a managed run and offers the newer result once it completes', async () => {
     jest.useFakeTimers();
     const repo = repository({
@@ -1514,7 +1533,14 @@ describe('ViewerModelResultsProvider', () => {
         result({
           completedAt: '2026-11-12T10:00:00Z',
           phaseResults: [
-            postPci({ studyServiceJobId: 'job-new', completedAt: '2099-01-01T00:00:00Z' }),
+            // As api-pacs lists a run it dispatched: with the run and execution of the other
+            // user's request, which this one never knew.
+            postPci({
+              studyServiceJobId: 'job-new',
+              completedAt: '2099-01-01T00:00:00Z',
+              phaseRunId: 'run-theirs',
+              phaseExecutionId: 'execution-theirs',
+            }),
           ],
         }),
       ]);

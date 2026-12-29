@@ -22,3 +22,15 @@ export function otherRunPhaseOfResult(result: unknown): string | null {
       .find(phase => phase && phase !== 'diagnostic') ?? null
   );
 }
+
+/**
+ * The same for the result of an execution as api-pacs gives it: api-pacs names the phase on
+ * the envelope (`runPhase`, "unknown" when the run and its job disagree), study-service in the
+ * result itself.
+ */
+export function otherRunPhaseOfExecutionResult(
+  execution: { runPhase?: string | null; result?: unknown } | null | undefined
+): string | null {
+  const named = execution?.runPhase?.trim();
+  return named && named !== 'diagnostic' ? named : otherRunPhaseOfResult(execution?.result ?? null);
+}

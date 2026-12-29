@@ -22,6 +22,7 @@ import {
 } from '../studyProcessing/modelExecutionResultPresentation';
 import type { ViewerResultsRepository } from './viewerResultsRepository';
 import { loadReportWithRetry } from './reportRetry';
+import { otherRunPhaseOfExecutionResult } from '@pacs-ai/extension-core/src/procedurePhases/resultRunPhase';
 import ViewerModelResultFeedback from './ViewerModelResultFeedback';
 import ViewerRunLabels from './ViewerRunLabels';
 import { useStoredJobResult } from './useStoredJobResult';
@@ -271,6 +272,17 @@ export function ViewerModelResultDrawer({
     storedSelection && storedSelection.executionId !== result.executionId
       ? { ...initialModelExecutionResultQueryState, status: hasExecution ? 'loading' : 'idle' }
       : structured.state;
+  // A run listed as diagnostic whose stored result says another phase (reclassified after it
+  // ran): shown with that phase's warning, and without what is the diagnostic report's alone
+  // (vote, write to the study).
+  const revealedPhase =
+    hasExecution && structuredState.status === 'ready'
+      ? otherRunPhaseOfExecutionResult(structuredState.result)
+      : null;
+  const phaseResult = useMemo(
+    () => (revealedPhase ? { ...result, runPhase: revealedPhase } : result),
+    [result, revealedPhase]
+  );
   // The series sent to the model are only recorded in the stored result, so it
   // is also loaded beside a report, unless the run recorded its views, be it none.
   const needsInputRecord = result.modelName !== ECHO_SR_MODEL_NAME && !result.selectedViews;
@@ -982,7 +994,7 @@ export function ViewerModelResultDrawer({
             />
           )}
         </div>
-        <ViewerModelResultFeedback result={result} />
+        <ViewerModelResultFeedback result={phaseResult} />
         <div className="ml-auto flex shrink-0 gap-2">
           <button
             type="button"
@@ -1018,7 +1030,7 @@ export function ViewerModelResultDrawer({
         shownPhases={phases.length ? phases.map(tab => tab.phase) : [phase]}
       />
       <PhasePanel phase={hasPhaseTabs ? phase : null}>
-        <PhaseReportNotice result={result} />
+        <PhaseReportNotice result={phaseResult} />
 
         {runs.length > 1 && (
           <section
@@ -1316,7 +1328,7 @@ export function ViewerModelResultDrawer({
           )}
           {report.status === 'pdf' && report.key === resultKey && (
             <div className="flex h-full flex-col">
-              {hasExecution && (
+              {hasExecution && !revealedPhase && (
                 <div className="flex justify-end px-4 py-2">
                   <RegisteredPdfWrite
                     key={resultKey}

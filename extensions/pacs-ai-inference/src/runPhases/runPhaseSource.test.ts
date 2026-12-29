@@ -1,8 +1,8 @@
-import { createRunPhaseSource, forgetRunPhases, mapRunPhaseAdvice } from './runPhaseSource';
+import { createRunPhaseSource, mapRunPhaseAdvice, phasesOfRefusal } from './runPhaseSource';
 
-const setSwitch = (enabled: boolean | undefined, models?: string[]) => {
+const setSwitch = (enabled: boolean | undefined) => {
   (window as unknown as { config?: Record<string, unknown> }).config =
-    enabled === undefined ? {} : { phases: { enabled, ...(models ? { models } : {}) } };
+    enabled === undefined ? {} : { phases: { enabled } };
 };
 const model = {
   containerId: 'container-1',
@@ -24,64 +24,22 @@ const answer = {
 describe('procedure phase of a run on picked series', () => {
   afterEach(() => {
     setSwitch(undefined);
-    forgetRunPhases();
     jest.useRealTimers();
   });
 
-  test('a failure after the phases were read once: the same phases, without a hint', async () => {
-    setSwitch(true);
-    const client = { post: jest.fn().mockResolvedValueOnce({ data: answer }) };
-    const source = createRunPhaseSource(model, 'XA', { client })!;
-    await source.advise('1.2.3', ['1.2.3.10']);
+  // The viewer does not guess: api-pacs refuses the run of a model with phases that declares
+  // none (PHASE_REQUIRED), whatever this request answered.
+  test.each([['DeepCORO-JEPA'], ['CathEF']])(
+    'a failed request asks nothing, whatever the model (%s), and nothing is remembered',
+    async name => {
+      setSwitch(true);
+      const client = { post: jest.fn().mockResolvedValueOnce({ data: answer }) };
+      const named = { containerId: 'container-1', modelName: name } as never;
+      const source = createRunPhaseSource(named, 'XA', { client })!;
+      expect((await source.advise('1.2.3', ['s'])).phases).toHaveLength(2);
 
-    client.post.mockRejectedValue(new Error('503'));
-    // Another exam, and another pop-up of the same model.
-    const advice = await createRunPhaseSource(model, 'XA', { client })!.advise('1.2.4', [
-      '1.2.4.10',
-    ]);
-
-    expect(advice.phases.map(item => item.phase)).toEqual(['diagnostic', 'post_pci']);
-    expect(advice.suggestedPhase).toBeNull();
-    expect(advice.reason).toBeNull();
-    // Another model learns nothing from it.
-    expect(
-      await createRunPhaseSource({ containerId: 'container-2' } as never, 'XA', { client })!.advise(
-        '1.2.4',
-        ['1.2.4.10']
-      )
-    ).toEqual({ phases: [], suggestedPhase: null, reason: null });
-  });
-
-  test('"no phases" is remembered too: a later failure asks nothing', async () => {
-    setSwitch(true);
-    const client = {
-      post: jest.fn().mockResolvedValueOnce({ data: { data: { phases: [], reason: 'x' } } }),
-    };
-    // Listed as having phases, but the server said it has none: the server comes first.
-    const source = createRunPhaseSource(model, 'XA', { client })!;
-    await source.advise('1.2.3', ['1.2.3.10']);
-    client.post.mockRejectedValue(new Error('503'));
-
-    expect(await source.advise('1.2.3', ['1.2.3.10'])).toEqual({
-      phases: [],
-      suggestedPhase: null,
-      reason: null,
-    });
-  });
-
-  test.each([
-    ['CathEF', undefined],
-    ['DeepCORO-SCAD', undefined],
-    ['DeepCORO-JEPA', ['Another-Model']],
-    ['DeepCORO-JEPA', []],
-  ])(
-    'never answered and not listed as having phases (%s): runs as before',
-    async (name, models) => {
-      setSwitch(true, models);
-      const client = { post: jest.fn().mockRejectedValue(new Error('503')) };
-      const other = { containerId: 'container-9', modelName: name } as never;
-
-      expect(await createRunPhaseSource(other, 'XA', { client })!.advise('1.2.3', ['s'])).toEqual({
+      client.post.mockRejectedValue(new Error('503'));
+      expect(await source.advise('1.2.3', ['s'])).toEqual({
         phases: [],
         suggestedPhase: null,
         reason: null,
@@ -89,19 +47,35 @@ describe('procedure phase of a run on picked series', () => {
     }
   );
 
-  test.each([
-    ['DeepCORO-JEPA', undefined],
-    [' deepcoro-jepa ', undefined],
-    ['Model-B', ['Model-A', 'Model-B']],
-  ])(
-    'never answered and listed as having phases (%s): the failure is shown',
-    async (name, models) => {
-      setSwitch(true, models);
-      const client = { post: jest.fn().mockRejectedValue(new Error('503')) };
-      const listed = { containerId: 'container-9', modelName: name } as never;
+  test('after a refusal, its phases are asked when the request still fails, without a hint', async () => {
+    setSwitch(true);
+    const client = { post: jest.fn().mockRejectedValue(new Error('503')) };
+    const required = phasesOfRefusal({ phases: answer.data.phases });
 
+    const advice = await createRunPhaseSource(model, 'XA', { client, required })!.advise('1.2.3', [
+      's',
+    ]);
+
+    expect(advice.phases.map(item => item.phase)).toEqual(['diagnostic', 'post_pci']);
+    expect(advice.suggestedPhase).toBeNull();
+    // The server's own answer still comes first.
+    client.post.mockResolvedValue({ data: answer });
+    expect(
+      (await createRunPhaseSource(model, 'XA', { client, required })!.advise('1.2.3', ['s']))
+        .suggestedPhase
+    ).toBe('post_pci');
+  });
+
+  test.each([[{ phases: [] }], [{}], [null], [{ phases: [{ name: 'x' }] }]])(
+    'a refusal that lists no phases (%j): the failure is shown, the run waits',
+    async details => {
+      setSwitch(true);
+      const client = { post: jest.fn().mockRejectedValue(new Error('503')) };
+      const required = phasesOfRefusal(details);
+
+      expect(required).toEqual([]);
       await expect(
-        createRunPhaseSource(listed, 'XA', { client })!.advise('1.2.3', ['s'])
+        createRunPhaseSource(model, 'XA', { client, required })!.advise('1.2.3', ['s'])
       ).rejects.toThrow('503');
     }
   );
@@ -112,10 +86,14 @@ describe('procedure phase of a run on picked series', () => {
     const client = { post: jest.fn().mockReturnValue(new Promise(() => undefined)) };
     const source = createRunPhaseSource(model, 'XA', { client, timeoutMs: 500 })!;
 
-    const waiting = source.advise('1.2.3', ['1.2.3.10']).catch(error => error);
+    const waiting = source.advise('1.2.3', ['1.2.3.10']);
     jest.advanceTimersByTime(500);
 
-    expect(await waiting).toEqual(new Error('phase advice timed out'));
+    expect(await waiting).toEqual({ phases: [], suggestedPhase: null, reason: null });
+    const required = createRunPhaseSource(model, 'XA', { client, timeoutMs: 500, required: [] })!;
+    const failing = required.advise('1.2.3', ['1.2.3.10']).catch(error => error);
+    jest.advanceTimersByTime(500);
+    expect(await failing).toEqual(new Error('phase advice timed out'));
   });
 
   test('nothing is asked with the switch off, or without a model', () => {
@@ -167,15 +145,6 @@ describe('procedure phase of a run on picked series', () => {
     );
   });
 
-  test('a failed request is the caller’s to show', async () => {
-    setSwitch(true);
-    const client = { post: jest.fn().mockRejectedValue(new Error('503')) };
-
-    await expect(
-      createRunPhaseSource(model, null, { client })!.advise('1.2.3', ['1.2.3.10'])
-    ).rejects.toThrow('503');
-  });
-
   test.each([[{ data: { phases: [], suggestedPhase: null } }], [{ phases: [] }]])(
     'only an empty list of phases reads as nothing to declare (%#)',
     body => {
@@ -198,19 +167,17 @@ describe('procedure phase of a run on picked series', () => {
     expect(() => mapRunPhaseAdvice(body)).toThrow();
   });
 
-  test('a malformed answer is not remembered as "no phases"', async () => {
+  test('a malformed answer is a failed request', async () => {
     setSwitch(true);
     const client = {
       post: jest
         .fn()
-        .mockResolvedValueOnce({ data: { success: true, data: { phases: [{ name: 'x' }] } } })
-        .mockRejectedValueOnce(new Error('503')),
+        .mockResolvedValue({ data: { success: true, data: { phases: [{ name: 'x' }] } } }),
     };
-    const source = createRunPhaseSource(model, null, { client })!;
 
-    await expect(source.advise('1.2.3', ['1.2.3.10'])).rejects.toThrow();
-    // Nothing was learnt: the next failure is still a failure, not a model without phases.
-    await expect(source.advise('1.2.3', ['1.2.3.10'])).rejects.toThrow();
+    await expect(
+      createRunPhaseSource(model, null, { client, required: [] })!.advise('1.2.3', ['1.2.3.10'])
+    ).rejects.toThrow();
   });
 
   test('study-service’s own field name and the warning of a phase are read', () => {

@@ -5,10 +5,7 @@ import type {
   RunPhaseChoice,
   RunPhaseSource,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
-import {
-  procedurePhaseModels,
-  procedurePhasesEnabled,
-} from '@pacs-ai/extension-core/src/procedurePhases/flag';
+import { procedurePhasesEnabled } from '@pacs-ai/extension-core/src/procedurePhases/flag';
 
 type RunPhaseHTTPClient = {
   post<T>(url: string, body: unknown, options?: { timeout?: number }): Promise<{ data: T }>;
@@ -61,26 +58,38 @@ export function mapRunPhaseAdvice(body: unknown): RunPhaseAdvice {
   };
 }
 
-// The phases of a model do not depend on the exam: the list last read is what the user is asked
-// when the request for an exam fails. Only the hint is lost.
-const lastPhases = new Map<string, RunPhaseChoice[]>();
 // A hint is not worth a long wait in front of a disabled button.
 export const RUN_PHASE_ADVICE_TIMEOUT_MS = 8000;
 
-/** For the tests: forget the phases read. */
-export function forgetRunPhases(): void {
-  lastPhases.clear();
+/**
+ * The phases api-pacs lists when it refuses a run on ticked series that declares none
+ * (400 PHASE_REQUIRED, `data.phases`); empty when it could not list them.
+ */
+export function phasesOfRefusal(details: unknown): RunPhaseChoice[] {
+  try {
+    return mapRunPhaseAdvice(details).phases;
+  } catch {
+    return [];
+  }
 }
 
 /**
  * What the series pop-up needs to ask the procedure phase of a run on ticked series; null with
  * the procedure phases switch off. Whether the model has phases is the server's to say: a model
  * without them answers no phase, and the pop-up asks nothing.
+ *
+ * The viewer does not guess when the advice fails: nothing is asked, and api-pacs refuses the
+ * run of a model with phases (PHASE_REQUIRED). `required` is then the list of that refusal:
+ * the phases asked when the advice still fails, and a failure when the list is empty.
  */
 export function createRunPhaseSource(
   model: GetInferenceAvailableModelsResponse | null | undefined,
   modality: string | null | undefined,
-  dependencies: { client?: RunPhaseHTTPClient; timeoutMs?: number } = {}
+  dependencies: {
+    client?: RunPhaseHTTPClient;
+    timeoutMs?: number;
+    required?: RunPhaseChoice[] | null;
+  } = {}
 ): RunPhaseSource | null {
   const modelRef = model?.containerId?.trim() || model?.modelId?.trim();
   if (!procedurePhasesEnabled() || !modelRef) {
@@ -90,7 +99,6 @@ export function createRunPhaseSource(
   return {
     async advise(studyInstanceUID, seriesInstanceUIDs) {
       const client = dependencies.client ?? (Api() as RunPhaseHTTPClient);
-      const memory = `${modelRef}\n${runModality ?? ''}`;
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const response = await Promise.race([
@@ -107,23 +115,17 @@ export function createRunPhaseSource(
             );
           }),
         ]);
-        const advice = mapRunPhaseAdvice(response.data);
-        lastPhases.set(memory, advice.phases);
-        return advice;
+        return mapRunPhaseAdvice(response.data);
       } catch (error) {
-        // The last answer for the model, "no phases" included: the question is asked without
-        // its hint, or not asked.
-        const phases = lastPhases.get(memory);
-        if (phases) {
-          return { phases, suggestedPhase: null, reason: null };
+        const { required } = dependencies;
+        if (!required) {
+          return { phases: [], suggestedPhase: null, reason: null };
         }
-        // Never answered: only a model listed as having phases waits for them. An outage of
-        // the advice must not stop the manual run of any other model.
-        const name = model?.modelName?.trim().toLowerCase();
-        if (name && procedurePhaseModels().some(known => known.trim().toLowerCase() === name)) {
+        if (required.length < 2) {
           throw error;
         }
-        return { phases: [], suggestedPhase: null, reason: null };
+        // Only the hint is lost.
+        return { phases: required, suggestedPhase: null, reason: null };
       } finally {
         clearTimeout(timer);
       }

@@ -519,7 +519,13 @@ export function ViewerModelResultsProvider({
       return (
         [...endedRuns]
           .reverse()
-          .find(ended => ended.run.key === key && ended.run.studyInstanceUID === study) ?? null
+          // The end of a run of another phase is not the end of the model's row.
+          .find(
+            ended =>
+              ended.run.key === key &&
+              ended.run.studyInstanceUID === study &&
+              !isOtherPhasePending(ended.run)
+          ) ?? null
       );
     },
     [endedRuns, studyInstanceUID]
@@ -655,6 +661,17 @@ export function ViewerModelResultsProvider({
             queue(null, null);
           }
           throw new ViewerResultsRequestError(t('ViewerRunAlreadyActive'), status, errorCode);
+        }
+        if (errorCode === VIEWER_RESULTS_ERROR_CODES.phaseRequired) {
+          // The caller asks the phase (the refusal lists them) and sends the request again.
+          throw new ViewerResultsRequestError(
+            t('ViewerRunPhaseRequired'),
+            status,
+            errorCode,
+            null,
+            false,
+            requestError?.details
+          );
         }
         if (errorCode === VIEWER_RESULTS_ERROR_CODES.studyNotAvailableLocally) {
           throw new ViewerResultsRequestError(
@@ -838,8 +855,9 @@ export function ViewerModelResultsProvider({
           // the one of the phase completed after the request.
           listed.find(
             item =>
-              !item.phaseExecutionId &&
-              !item.phaseRunId &&
+              // A run that was already active (409) has no ids to compare: the result of the
+              // phase completed after the request is its result, whatever ids it names.
+              ((!run.executionId && !run.runId) || (!item.phaseExecutionId && !item.phaseRunId)) &&
               isResultForPendingRun(item, { ...run, runId: null, executionId: null })
           ) ??
           null

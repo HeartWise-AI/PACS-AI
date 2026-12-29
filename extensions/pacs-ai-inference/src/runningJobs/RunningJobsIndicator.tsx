@@ -311,17 +311,7 @@ export function RunningJobsIndicator({
                 ) : (
                   <EndMark state={row.state} />
                 )}
-                <span className="min-w-0 grow truncate text-xs font-medium">
-                  {title}
-                  {row.runPhase && (
-                    <span
-                      className="ml-1 font-semibold text-[#F5C451]"
-                      data-testid="running-jobs-phase"
-                    >
-                      {`· ${phaseName(row.runPhase, row.result?.phasePlan, i18n?.language, t)} · ${t('ViewerPhaseLessReliable')}`}
-                    </span>
-                  )}
-                </span>
+                <span className="min-w-0 grow truncate text-xs font-medium">{title}</span>
                 {waiting ? (
                   // A wait is not a computation running late: no ticking timer.
                   <span
@@ -353,6 +343,15 @@ export function RunningJobsIndicator({
                   </button>
                 )}
               </div>
+              {row.runPhase && (
+                // On its own line, wrapped: never cut off with the title.
+                <p
+                  className="mt-0.5 pl-[22px] text-[11px] font-semibold text-[#F5C451]"
+                  data-testid="running-jobs-phase"
+                >
+                  {`${phaseName(row.runPhase, row.result?.phasePlan, i18n?.language, t)} · ${t('ViewerPhaseLessReliable')}`}
+                </p>
+              )}
               <div className="mt-0.5 flex items-start justify-between gap-2 pl-[22px] text-[11px]">
                 <span
                   className={`min-w-0 ${waiting ? WAITING_TEXT_CLASSES[waiting] : STATE_TEXT_CLASSES[row.state]}`}
