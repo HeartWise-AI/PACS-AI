@@ -8,6 +8,7 @@ import {
   withoutModelFlag,
   withoutModelFlagIn,
   withoutModelFlagInAnswer,
+  withoutSyntaxFlag,
 } from './modelFlag';
 
 const EN = 'flagged by the model, to verify';
@@ -87,9 +88,57 @@ describe('text stored with the flag of the model', () => {
     ],
     [`Mild to moderate stenosis, 35%, ${CHECK}`, 'Mild to moderate stenosis, 35%'],
     // Only beside a percentage.
-    [`D1 mild ~20% (${EN})\r\nramus (${EN})`, `D1 mild ~20%\r\nramus (${EN})`],
+    [`D1 mild ~20% (${EN})\r\nramus (${EN})`, 'D1 mild ~20%\r\nramus (flagged)'],
     [`Mild stenosis, 35%, ${CHECK}\r\nx`, 'Mild stenosis, 35%\r\nx'],
   ])('is cleaned in the shapes of the writers: %s', (stored, shown) => {
+    expect(withoutModelFlag(stored)).toBe(shown);
+    expect(withoutModelFlag(shown)).toBe(shown);
+  });
+
+  // What the earlier viewer left as written: the flag is read by its first word, and a finding
+  // of the reading stays without it. Brackets with other words keep the flag.
+  it.each([
+    [
+      `mid RCA mild ~40% (calcified; ${EN}), then dist RCA occluded`,
+      'mid RCA mild ~40% (calcified), then dist RCA occluded',
+    ],
+    [`légère ~10 % (calcifiée ; ${FR}) ; OM2`, 'légère ~10 % (calcifiée) ; OM2'],
+    [`ramus (${EN})`, 'ramus (flagged)'],
+    [`Left main: left main (${EN}).`, 'Left main: left main (flagged).'],
+    [`tronc commun (${MASC})`, 'tronc commun (signalé)'],
+    [`1. Left main (${EN})`, '1. Left main (flagged)'],
+    [`D1, D2 (${PLURAL})`, 'D1, D2 (signalées)'],
+    [`OM1, ramus (${MASC_PLURAL}) ; D1`, 'OM1, ramus (signalés) ; D1'],
+    [`Mid LAD severe ~80%. Left main (${EN}).`, 'Mid LAD severe ~80%. Left main (flagged).'],
+    [`IVA moyenne sévère ~80 %. OM1 (${FR}).`, 'IVA moyenne sévère ~80 %. OM1 (signalée).'],
+    [`OM1 severe ~80%, ramus (${EN})`, 'OM1 severe ~80%, ramus (flagged)'],
+    [`Cx moyenne sévère ~80 %, OM1 (${FR})`, 'Cx moyenne sévère ~80 %, OM1 (signalée)'],
+    [`Ramus (bisector) (${EN}); LAD normal`, 'Ramus (bisector) (flagged); LAD normal'],
+    [`Proximal LAD (aneurysm); mid LAD (${EN})`, 'Proximal LAD (aneurysm); mid LAD (flagged)'],
+    [`1. LAD (aneurysm)\n2. Left main (${EN})`, '1. LAD (aneurysm)\n2. Left main (flagged)'],
+    [`LAD (thrombus)\nmid LAD (${EN})`, 'LAD (thrombus)\nmid LAD (flagged)'],
+    [`D1 (possible stent); D2 (${EN})`, 'D1 (possible stent); D2 (flagged)'],
+    [`LAD (FFR 0.76 abnormal). Mid LAD (${EN}).`, 'LAD (FFR 0.76 abnormal). Mid LAD (flagged).'],
+    [
+      `D1 (moderate calcification; ${EN}); D2 (${EN})`,
+      'D1 (moderate calcification; flagged by the model, to verify); D2 (flagged)',
+    ],
+    [
+      `IVA proximale (anévrisme) ; IVA moyenne (${FR})`,
+      'IVA proximale (anévrisme) ; IVA moyenne (signalée)',
+    ],
+    [
+      `D1 (calcification modérée ; ${FR}) ; D2 (${FR})`,
+      'D1 (calcification modérée ; signalée par le modèle, à vérifier) ; D2 (signalée)',
+    ],
+    [`Aneurysm: mid LAD (${EN})`, 'Aneurysm: mid LAD (flagged)'],
+    [`Aneurysms:\nmid LAD (${EN})`, 'Aneurysms:\nmid LAD (flagged)'],
+    [`D1, D2 (${EN})`, 'D1, D2 (flagged)'],
+    [`D1, D2 (${FR})`, 'D1, D2 (signalée)'],
+    [`OM1 (${PLURAL})`, 'OM1 (signalées)'],
+    [`Left main: left main ${EN}`, 'Left main: left main flagged'],
+    [`Cx : ramus ${MASC}`, 'Cx : ramus signalé'],
+  ])('says a flagged segment by the first word of the flag: %s', (stored, shown) => {
     expect(withoutModelFlag(stored)).toBe(shown);
     expect(withoutModelFlag(shown)).toBe(shown);
   });
@@ -100,8 +149,6 @@ describe('text stored with the flag of the model', () => {
     'Stent possible : à vérifier',
     'thrombus signalé : IVA moyenne ; CTO signalée : CD distale',
     // Brackets with more in them.
-    `mid RCA mild ~40% (calcified; ${EN}), then dist RCA occluded`,
-    `légère ~10 % (calcifiée ; ${FR}) ; OM2`,
     `mid LCx ~40% (mild to moderate; ${EN}); D1`,
     `D1 (moderate calcification; ${EN})`,
     `D1 (calcification modérée ; ${FR})`,
@@ -144,32 +191,11 @@ describe('text stored with the flag of the model', () => {
     `Left main stenosis 27 % (mild, ${CHECK}`,
     `Left main stenosis (27 %, mild, ${CHECK}; low quality)`,
     // A segment without a percentage: its finding may not be a stenosis.
-    `ramus (${EN})`,
-    `Left main: left main (${EN}).`,
-    `tronc commun (${MASC})`,
-    `1. Left main (${EN})`,
     `2) Tronc commun (${MASC})`,
-    `D1, D2 (${PLURAL})`,
-    `OM1, ramus (${MASC_PLURAL}) ; D1`,
-    `Mid LAD severe ~80%. Left main (${EN}).`,
-    `IVA moyenne sévère ~80 %. OM1 (${FR}).`,
-    `OM1 severe ~80%, ramus (${EN})`,
-    `Cx moyenne sévère ~80 %, OM1 (${FR})`,
-    `Ramus (bisector) (${EN}); LAD normal`,
-    `Proximal LAD (aneurysm); mid LAD (${EN})`,
-    `1. LAD (aneurysm)\n2. Left main (${EN})`,
-    `LAD (thrombus)\nmid LAD (${EN})`,
-    `D1 (possible stent); D2 (${EN})`,
-    `LAD (FFR 0.76 abnormal). Mid LAD (${EN}).`,
-    `D1 (moderate calcification; ${EN}); D2 (${EN})`,
-    `IVA proximale (anévrisme) ; IVA moyenne (${FR})`,
-    `D1 (calcification modérée ; ${FR}) ; D2 (${FR})`,
     `D1, (${EN}) D2 severe ~80%`,
     `Left main: (${EN}) mid LAD severe ~80%`,
     `Tronc commun : (${MASC}) IVA moyenne sévère ~80 %`,
     `Mid LAD aneurysm (${EN})`,
-    `Aneurysm: mid LAD (${EN})`,
-    `Aneurysms:\nmid LAD (${EN})`,
     `Anévrisme de l'IVA moyenne (${MASC})`,
     `LAD predicted FFR 0.76 abnormal (${EN})`,
     `FFR prédite IVA anormale (${FR})`,
@@ -180,9 +206,6 @@ describe('text stored with the flag of the model', () => {
     `LAD thrombus (${EN})`,
     `x: left main (${EN}`,
     // Both, or only the second?
-    `D1, D2 (${EN})`,
-    `D1, D2 (${FR})`,
-    `OM1 (${PLURAL})`,
     // A segment or a word that the models do not write so.
     `LAD severe ~80% LVp (${EN})`,
     `| LAD severe ~80% | Posterior LV (${EN}) |`,
@@ -206,21 +229,32 @@ describe('text stored with the flag of the model', () => {
     `Left main, ${EN}; LAD normal`,
     `OM1, ${FR} ; Cx normale`,
     `D1 ~20%; ${EN}`,
-    `Left main: left main ${EN}`,
-    `Cx : ramus ${MASC}`,
     `17 segments: 3 severe, ${EN}`,
     '17 segments: 3 severe, 1 flagged by the model (to verify); sum 3.6',
     'LCx 55 % (moderate, flagged by the model); other',
     // Words of a user.
     `Confirm mid LAD lesion (${EN}) with FFR`,
     `Lésion Cx (${FR}) à confirmer`,
-    // DeepCORO-SYNTAX and the count of the vessels.
-    `SYNTAX ≥ 23 (${EN}; model's estimate 22.9)`,
-    `<dd>SYNTAX &ge; 23 (${EN}; model's estimate 22.9)</dd>`,
-    `Intermediate (23–32), ${EN}`,
-    `Élevé (33 ou plus), ${MASC}`,
-    `SYNTAX score 23 or more (${EN}). Estimated score: 23.0 (left 16.8 + right 6.2).`,
-    `Score SYNTAX de 23 ou plus (${MASC}). Score estimé : 23,0 (gauche 16,8 + droite 6,2).`,
+    // Not a class of DeepCORO-SYNTAX, nor a line of its score: other models, other limits, a user.
+    `PASP: 33 or more, ${EN}`,
+    `PAPs : 33 ou plus, ${MASC}`,
+    `Lesion length: at least 23 (visual estimate 25 mm); ${EN}.`,
+    `Longueur : au moins 23 (estimation 25 mm) ; ${MASC}.`,
+    `SYNTAX score 43 or more (${EN}).`,
+    `SYNTAX score 23 or more, ${EN}`,
+    `Low (under 23), ${EN}`,
+    `Intermediate (23–32) stenosis, ${EN}`,
+    `LVEF 23 or more (${EN})`,
+    `The SYNTAX score was discussed.\nPASP: 33 or more, ${EN}`,
+    `Jeu de données SYNTAX33 ou plus (${MASC})`,
+    // After a SYNTAX score in the same line, the flag of something else.
+    `SYNTAX under 23; PASP: 33 or more, ${EN}`,
+    `SYNTAX inférieur à 23 ; PAPs : 33 ou plus, ${MASC}`,
+    `The SYNTAX score was discussed. PASP: 33 or more, ${EN}`,
+    `SYNTAX score 23 or more. Screening: 33 or more, ${EN}`,
+    `Estimated SYNTAX score: ~12.0 points; PASP screening: 33 or more, ${EN}`,
+    `SYNTAX score 23 or more; D1 (possible stent, ${EN})`,
+    `Score SYNTAX de 23 ou plus. Longueur : au moins 23 (estimation du modèle 25 mm) ; ${MASC}.`,
     `Two-vessel coronary artery disease (LAD, RCA). Lesion ${EN}, not counted: LCx.`,
     `Lésion ${FR}, non\u00a0comptée : Cx.`,
     // The legend, and other ways to write the letters and the spaces.
@@ -236,7 +270,203 @@ describe('text stored with the flag of the model', () => {
     expect(withoutModelFlag(text)).toBe(text);
   });
 
-  // The only difference: the bracket goes after a percentage.
+  // The segments that a reading names without a percentage, and a finding beside the flag.
+  it.each([
+    [`Left main: left main ${EN}`, 'Left main: left main flagged'],
+    [`Cx : ramus ${MASC}`, 'Cx : ramus signalé'],
+    [
+      `LCx: OM1, ramus ${EN}; mild disease elsewhere`,
+      'LCx: OM1, ramus flagged; mild disease elsewhere',
+    ],
+    [
+      `Cx : OM1, OM2 ${PLURAL} ; atteinte légère ailleurs.`,
+      'Cx : OM1, OM2 signalées ; atteinte légère ailleurs.',
+    ],
+    [`ramus ${EN} (calcified)`, 'ramus flagged (calcified)'],
+    [`ramus (${EN})`, 'ramus (flagged)'],
+    [`RCA: PDA severe ~70%, PL (${EN}).`, 'RCA: PDA severe ~70%, PL (flagged).'],
+    [`D1, D2 (${FR})`, 'D1, D2 (signalée)'],
+    [`dist LCx mild ~10% (calcified; ${EN}); OM2`, 'dist LCx mild ~10% (calcified); OM2'],
+    [`Cx distale légère ~10 % (calcifiée ; ${FR})`, 'Cx distale légère ~10 % (calcifiée)'],
+    [`ramus léger ~10 % (calcifié ; ${MASC}) ; x`, 'ramus léger ~10 % (calcifié) ; x'],
+    [`mid LCx mild ~10% (thrombus; ${EN}), then dist`, 'mid LCx mild ~10% (thrombus), then dist'],
+  ])('keeps the finding and the first word of a flagged segment: %s', (stored, shown) => {
+    expect(withoutModelFlag(stored)).toBe(shown);
+    expect(withoutModelFlag(shown)).toBe(shown);
+    expect(shown).not.toMatch(FLAG_WORDS);
+    // Not a shape of DeepCORO-SYNTAX.
+    expect(withoutSyntaxFlag(stored)).toBe(stored);
+  });
+
+  // DeepCORO-SYNTAX 6.2.0 (logic.py `_class_sentence`, CLASS_EN, CLASS_FR, its facts), and the
+  // report lines of study-service before 2026-12-29. The class stays; only the flag goes.
+  const NB = '\u00a0';
+  const NN = '\u202f';
+  it.each([
+    [
+      `Score SYNTAX de 23 ou plus (${MASC}). Score estimé : 26,7 (gauche 19,5 + droite 7,2).`,
+      'Score SYNTAX de 23 ou plus. Score estimé : 26,7 (gauche 19,5 + droite 7,2).',
+    ],
+    [
+      `SYNTAX score 23 or more (${EN}). Estimated score: 26.7 (left 19.5 + right 7.2).`,
+      'SYNTAX score 23 or more. Estimated score: 26.7 (left 19.5 + right 7.2).',
+    ],
+    [
+      `<strong>Score SYNTAX de 33 ou plus (${MASC}). Score estimé : 33,0 (gauche 24,1 + droite 8,9).</strong> Dans le test`,
+      '<strong>Score SYNTAX de 33 ou plus. Score estimé : 33,0 (gauche 24,1 + droite 8,9).</strong> Dans le test',
+    ],
+    [
+      `DeepCORO-SYNTAX (modified SYNTAX score): SYNTAX score 33 or more (${EN}). Estimated score: 33.0`,
+      'DeepCORO-SYNTAX (modified SYNTAX score): SYNTAX score 33 or more. Estimated score: 33.0',
+    ],
+    // In a sentence, with the spaces of French typography, and as a page writes them.
+    [`Not a SYNTAX score 23 or more (${EN}).`, 'Not a SYNTAX score 23 or more.'],
+    [`un score SYNTAX de 23 ou plus (${MASC})`, 'un score SYNTAX de 23 ou plus'],
+    [
+      `Score${NB}SYNTAX de 33${NB}ou plus${NB}(signalé par le${NB}modèle,${NB}à${NN}vérifier).`,
+      `Score${NB}SYNTAX de 33${NB}ou plus.`,
+    ],
+    [
+      '<p>Score SYNTAX de 23 ou plus (signal&eacute; par le mod&egrave;le, &agrave;&nbsp;v&eacute;rifier).</p>',
+      '<p>Score SYNTAX de 23 ou plus.</p>',
+    ],
+    [`SYNTAX score 33 or more(${EN}).`, 'SYNTAX score 33 or more.'],
+    // The category.
+    [`Intermediate (23–32), ${EN}`, 'Intermediate (23–32)'],
+    [`High (33 or more), ${EN}`, 'High (33 or more)'],
+    [`high (33 or more),${EN}`, 'high (33 or more)'],
+    ['Intermediate (23&ndash;32), flagged by the model, to verify', 'Intermediate (23&ndash;32)'],
+    [`Intermédiaire (23 à 32), ${MASC}`, 'Intermédiaire (23 à 32)'],
+    [`Intermédiaire (23–32), ${MASC}`, 'Intermédiaire (23–32)'],
+    [`intermédiaire (23 à 32), ${FR}`, 'intermédiaire (23 à 32)'],
+    [`Élevé (33 ou plus), ${MASC}`, 'Élevé (33 ou plus)'],
+    [`élevée (33${NB}ou plus), ${PLURAL}`, `élevée (33${NB}ou plus)`],
+    // Beside a score.
+    [
+      `Estimated SYNTAX score: ~26.7 points; screening: 23 or more, ${EN}.`,
+      'Estimated SYNTAX score: ~26.7 points; screening: 23 or more.',
+    ],
+    [
+      `Catégorie SYNTAX, tête de sévérité${NB}: 1 à 22${NB}; dépistage${NB}: 33 ou plus, ${MASC}.`,
+      `Catégorie SYNTAX, tête de sévérité${NB}: 1 à 22${NB}; dépistage${NB}: 33 ou plus.`,
+    ],
+    [
+      'Score SYNTAX estim&eacute;&nbsp;: ~26,7 points&nbsp;; d&eacute;pistage&nbsp;: 23 ou plus, signal&eacute; par le mod&egrave;le, &agrave; v&eacute;rifier.',
+      'Score SYNTAX estim&eacute;&nbsp;: ~26,7 points&nbsp;; d&eacute;pistage&nbsp;: 23 ou plus.',
+    ],
+    [
+      `Below 16.18: SYNTAX score under 23; from 16.18: 23 or more, ${EN}; from 26.38: 33 or more, ${EN}. Both`,
+      'Below 16.18: SYNTAX score under 23; from 16.18: 23 or more; from 26.38: 33 or more. Both',
+    ],
+    [
+      `Estimated SYNTAX score: at least 23 (model's estimate 18.9); ${EN}.`,
+      "Estimated SYNTAX score: at least 23 (model's estimate 18.9).",
+    ],
+    [
+      `Score SYNTAX estimé${NB}: au moins 23 (somme du modèle 19,0)${NB}; ${MASC}.`,
+      `Score SYNTAX estimé${NB}: au moins 23 (somme du modèle 19,0).`,
+    ],
+    [`SYNTAX ≥ 23 (${EN}; model's estimate 22.9)`, "SYNTAX ≥ 23 (model's estimate 22.9)"],
+    [
+      `SYNTAX ≥ 23 (${MASC} ; estimation du modèle 22,9)`,
+      'SYNTAX ≥ 23 (estimation du modèle 22,9)',
+    ],
+    [
+      '<dd>SYNTAX &ge; 33 (signal&eacute; par le mod&egrave;le, &agrave; v&eacute;rifier&nbsp;; estimation du mod&egrave;le 22,9)</dd>',
+      '<dd>SYNTAX &ge; 33 (estimation du mod&egrave;le 22,9)</dd>',
+    ],
+    // The apostrophe of a page.
+    ...['&#x27;', '&#39;', '&apos;', '’'].map(apostrophe => [
+      `<p>Estimated SYNTAX score: at least 23 (model${apostrophe}s estimate 18.9); ${EN}.</p>`,
+      `<p>Estimated SYNTAX score: at least 23 (model${apostrophe}s estimate 18.9).</p>`,
+    ]),
+    // More than one in a text; the flag of another finding in the same line stays.
+    [
+      `SYNTAX score 23 or more (${EN}). Intermediate (23–32), ${EN}; SYNTAX score 33 or more (${EN}).`,
+      'SYNTAX score 23 or more. Intermediate (23–32); SYNTAX score 33 or more.',
+    ],
+    [
+      `Score SYNTAX de 23 ou plus (${MASC}) ; PAPs : 33 ou plus, ${MASC}`,
+      `Score SYNTAX de 23 ou plus ; PAPs : 33 ou plus, ${MASC}`,
+    ],
+    [
+      `<dd>SYNTAX &ge; 23 (${EN}; model's estimate 22.9)</dd>`,
+      "<dd>SYNTAX &ge; 23 (model's estimate 22.9)</dd>",
+    ],
+  ])('has no flag after a positive SYNTAX screen, whose class stays: %s', (stored, shown) => {
+    expect(withoutModelFlag(stored)).toBe(shown);
+    expect(withoutSyntaxFlag(stored)).toBe(shown);
+    expect(withoutModelFlag(shown)).toBe(shown);
+    if (!shown.includes('PAPs')) {
+      expect(withoutModelFlag(stored)).not.toMatch(
+        /(?:by|par)(?:\s|&nbsp;)+(?:the|le)(?:\s|&nbsp;)+mod|v(?:é|&eacute;)rifier|to verify/i
+      );
+    }
+    expect(withoutModelFlagIn({ predictions: { text: stored } })).toEqual({
+      predictions: { text: shown },
+    });
+  });
+
+  it('reads the value of a SYNTAX label only when it is told that it is one', () => {
+    for (const [stored, shown] of [
+      [`23 or more, ${EN}`, '23 or more'],
+      [`33 ou plus, ${MASC}`, '33 ou plus'],
+    ]) {
+      expect(withoutModelFlag(stored)).toBe(stored);
+      expect(withoutModelFlag(stored, true)).toBe(shown);
+      expect(withoutSyntaxFlag(stored, true)).toBe(shown);
+    }
+    const other = `D1, ${EN}`;
+    expect(withoutModelFlag(other, true)).toBe(other);
+    // Every flag of the value, also after one that names its category.
+    expect(
+      withoutSyntaxFlag(`Intermediate (23–32), ${EN}; screening: 23 or more, ${EN}`, true)
+    ).toBe('Intermediate (23–32); screening: 23 or more');
+    expect(
+      withoutSyntaxFlag(`Intermédiaire (23 à 32), ${MASC} ; dépistage : 23 ou plus, ${MASC}`, true)
+    ).toBe('Intermédiaire (23 à 32) ; dépistage : 23 ou plus');
+    expect(withoutSyntaxFlag(` 23 or more, ${EN}`, true)).toBe(' 23 or more');
+    expect(withoutSyntaxFlag(`at least 23 (model's sum 19.0); ${EN}.`, true)).toBe(
+      "at least 23 (model's sum 19.0)."
+    );
+    expect(withoutSyntaxFlag(`PASP 40; 33 or more, ${EN}; 23 or more, ${EN}`, true)).toBe(
+      `PASP 40; 33 or more, ${EN}; 23 or more, ${EN}`
+    );
+  });
+
+  it('takes out the flag and no other character', () => {
+    const before = `\u00a0 <b>Score${NB}SYNTAX de 23${NN}ou plus</b>`;
+    const after = `.&nbsp;&eacute;  \t&amp; ’ – ≥ D1 (${EN}) `;
+    const flag = ` (signal&eacute; par${NB}le mod&egrave;le,${NN}&agrave;&nbsp;v&eacute;rifier)`;
+    expect(withoutSyntaxFlag(`${before}${after}`)).toBe(`${before}${after}`);
+    const withTags = `Score SYNTAX de 23${NN}ou plus${flag}${after}`;
+    expect(withoutSyntaxFlag(withTags)).toBe(`Score SYNTAX de 23${NN}ou plus${after}`);
+  });
+
+  // The results that the 6.2.0 image wrote itself.
+  it('shows no stored DeepCORO-SYNTAX 6.2.0 result with the flag, and changes nothing else', () => {
+    const file =
+      '../../../pacs-ai-inference/src/studyProcessing/modelResults/deepCoroSyntaxV620Samples.json';
+    const stored: Record<string, unknown> = JSON.parse(
+      readFileSync(path.resolve(__dirname, file), 'utf8')
+    );
+    const written = JSON.stringify(stored);
+    expect(written.match(/flagged by the model, to verify/g)?.length).toBeGreaterThan(8);
+    expect(written.match(/signalé par le modèle, à vérifier/g)?.length).toBeGreaterThan(2);
+    const shown = JSON.stringify(withoutModelFlagIn(stored));
+    expect(shown).not.toMatch(FLAG_WORDS);
+    // The only difference: the two ways that the image wrote the flag.
+    expect(shown).toBe(
+      written.split(` (${EN})`).join('').split(` (${MASC})`).join('').split(`, ${EN}`).join('')
+    );
+    expect(shown).toContain('SYNTAX score 23 or more. Estimated score: ');
+    expect(shown).toContain('Score SYNTAX de 33 ou plus. Score estimé : ');
+    expect(shown).toContain('"band":"Intermediate (23–32)"');
+    expect(shown).toContain('"band":"High (33 or more)"');
+  });
+
+  // The only differences: the bracket goes after a percentage, a finding stays without the flag,
+  // and a flagged segment keeps the first word of the flag.
   it.each([
     [EN, ['Left main', 'mid LAD', 'OM1', 'LAD', 'Aneurysm', 'not', 'Ramus (bisector)']],
     [FR, ['Tronc commun', 'IVA moyenne', 'OM1', 'Cx', 'Anévrisme', 'pas de', 'ramus']],
@@ -250,23 +480,42 @@ describe('text stored with the flag of the model', () => {
     const findings = names.flatMap(name =>
       values.flatMap(value => flags.map(form => `${name}${value}${form}`))
     );
-    // Every way that the brackets of a text may be shown.
+    const first = isFrench ? 'signalée' : 'flagged';
+    const forms = [` (x; ${flag})`, bracket, `, ${flag}`, ` ${flag}`];
+    const afterPercentage = (before: string) =>
+      /(?:^|[ ~])[1-9]\d? ?%$/.test(before) && !/[<>≤≥,.]\s?\d+ ?%$/.test(before);
+    const afterSegment = (before: string) => SEGMENT_NAMES.some(name => before.endsWith(name));
+    // Every way that a text may be shown: each flag as written, or as its place allows.
     const isAllowed = (text: string, shown: string) => {
-      const parts = text.split(bracket);
-      let ends = shown.startsWith(parts[0]) ? [parts[0].length] : [];
-      parts.slice(1).forEach((part, index) => {
-        const before = parts[index];
-        const options = [bracket];
-        if (/(?:^|[ ~])[1-9]\d? ?%$/.test(before) && !/[<>≤≥,.]\s?\d+ ?%$/.test(before)) {
+      let shownAs = [''];
+      let before = '';
+      let rest = text;
+      while (rest) {
+        const form = forms.find(item => rest.startsWith(item));
+        if (!form) {
+          before += rest[0];
+          shownAs = shownAs.map(item => item + rest[0]);
+          rest = rest.slice(1);
+          continue;
+        }
+        const options = [form];
+        if (form === bracket && afterPercentage(before)) {
           options.push('');
         }
-        ends = ends.flatMap(end =>
-          options
-            .filter(option => shown.startsWith(option + part, end))
-            .map(option => end + option.length + part.length)
-        );
-      });
-      return ends.includes(shown.length);
+        if (form === forms[0] && afterPercentage(before)) {
+          options.push(' (x)');
+        }
+        if (form === bracket && afterSegment(before)) {
+          options.push(` (${first})`);
+        }
+        if (form === ` ${flag}` && afterSegment(before)) {
+          options.push(` ${first}`);
+        }
+        shownAs = shownAs.flatMap(item => options.map(option => item + option));
+        before += form;
+        rest = rest.slice(form.length);
+      }
+      return shownAs.includes(shown);
     };
     const wrong: string[] = [];
     let changed = 0;
@@ -450,13 +699,98 @@ describe('a report template filled by a server that still sends the flag', () =>
   });
 
   it.each([
-    ['model', `SYNTAX score 23 or more (${EN}). Estimated score: 23.0 (left 16.8 + right 6.2).`],
+    ['model', `Mid LAD lesion ~60% (${EN}), SYNTAX score not given.`],
     ['rule', `Two-vessel disease (LAD, RCA). Lesion ${EN}, not counted: LCx.`],
   ])('keeps a line without a label, which can hold words of the user: %s', (kind, text) => {
     const source = { kind };
     expect(
       shownAs({ label: { en: '', fr: '' }, source, sources: [source], text: { en: text } })
     ).toBe(text);
+  });
+
+  // The line of a report filled before 2026-12-29: study-service gave the sentence that
+  // DeepCORO-SYNTAX 6.2.0 stores, which has no label ("." comes before ": ").
+  it('shows and copies the SYNTAX line of a filled report without the flag', () => {
+    const source = { kind: 'model', element: 'deepcoro-syntax.band', modelName: 'DeepCORO-SYNTAX' };
+    const line = (id: string, en: string, fr: string, label = { en: '', fr: '' }) => ({
+      id,
+      label,
+      text: { en, fr },
+      state: 'written',
+      source,
+      sources: [source],
+    });
+    const report = {
+      template: { name: { en: '', fr: '' } },
+      sections: [
+        {
+          id: 's',
+          title: { en: '', fr: '' },
+          sentences: [
+            line(
+              'a',
+              `SYNTAX score 23 or more (${EN}). Estimated score: 26.7 (left 19.5 + right 7.2).`,
+              `Score SYNTAX de 23 ou plus (${MASC}). Score estimé : 26,7 (gauche 19,5 + droite 7,2).`
+            ),
+            line('b', `23 or more, ${EN}`, `23 ou plus, ${MASC}`, {
+              en: 'SYNTAX screening',
+              fr: 'Dépistage SYNTAX',
+            }),
+          ],
+        },
+      ],
+    } as unknown as FilledReport;
+    expect(plainReport(report, {}, 'en').trim()).toBe(
+      'SYNTAX score 23 or more. Estimated score: 26.7 (left 19.5 + right 7.2).\nSYNTAX screening: 23 or more'
+    );
+    expect(plainReport(report, {}, 'fr').trim()).toBe(
+      'Score SYNTAX de 23 ou plus. Score estimé : 26,7 (gauche 19,5 + droite 7,2).\nDépistage SYNTAX : 23 ou plus'
+    );
+    // What the user wrote in the line stays, also with these words.
+    const typed = `SYNTAX score 23 or more (${EN}), my note`;
+    expect(plainReport(report, { 's/a': typed }, 'en')).toContain(typed);
+    const answer = { ...line('c', typed, typed), source: { kind: 'question' }, sources: [] };
+    report.sections[0].sentences.push(answer as never);
+    expect(plainReport(report, {}, 'en')).toContain(typed);
+  });
+
+  // The server gives no source to the text of a template that stands beside a value.
+  it.each([
+    [
+      'of another model',
+      { kind: 'model', element: 'cathef-clip.lvef', modelName: 'CathEF-CLIP' },
+      [],
+    ],
+    ['of a rule', { kind: 'rule', element: 'diseased_vessel_count' }, []],
+    [
+      'of SYNTAX and another model',
+      { kind: 'model', element: 'deepcoro-syntax.band', modelName: 'DeepCORO-SYNTAX' },
+      [{ kind: 'model', element: 'cathef-clip.lvef', modelName: 'CathEF-CLIP' }],
+    ],
+  ])('keeps these words in a line without a label %s', (_name, source, others) => {
+    const typed = `Prior outside cath: SYNTAX score 23 or more (${EN}). LVEF ~55%.`;
+    const typedFr = `Ailleurs : score SYNTAX de 23 ou plus (${MASC}). FEVG ~55 %.`;
+    const report = {
+      template: { name: { en: '', fr: '' } },
+      sections: [
+        {
+          id: 's',
+          title: { en: '', fr: '' },
+          sentences: [
+            {
+              id: 'a',
+              label: { en: '', fr: '' },
+              text: { en: typed, fr: typedFr },
+              state: 'written',
+              source,
+              sources: [source, ...others],
+            },
+          ],
+        },
+      ],
+    } as unknown as FilledReport;
+    expect(plainReport(report, {}, 'en').trim()).toBe(typed);
+    expect(plainReport(report, {}, 'fr').trim()).toBe(typedFr);
   });
 
   it('keeps the names that a user gave', () => {

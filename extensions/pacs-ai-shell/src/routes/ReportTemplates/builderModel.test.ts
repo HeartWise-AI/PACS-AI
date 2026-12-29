@@ -1,3 +1,4 @@
+import { withoutModelFlag } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import coro from '@pacs-ai/extension-core/src/reportTemplates/testUtils/coro.json';
 import library from '@pacs-ai/extension-core/src/reportTemplates/testUtils/library.json';
 import type {
@@ -148,9 +149,6 @@ describe('the library', () => {
 });
 
 describe('the SYNTAX sentence of a sample case', () => {
-  const withoutFlag = (text: string) =>
-    text.replace(/ \((?:flagged by the model, to verify|signalé par le modèle, à vérifier)\)/, '');
-
   it.each([
     [0, '31.0'],
     [1, '12.0'],
@@ -159,8 +157,17 @@ describe('the SYNTAX sentence of a sample case', () => {
     (index, sum) => {
       const { fr, en } = storedDeepCoroSyntaxV620[sum].modelRecommendations;
       const { sentence } = SAMPLE_CASES[index].words.syntax_band!;
-      expect(withoutFlag(fr)).toContain(`<strong>${sentence.fr}</strong>`);
-      expect(withoutFlag(en)).toContain(`<strong>${sentence.en}</strong>`);
+      // As the viewer shows what was stored.
+      expect(withoutModelFlag(fr)).toContain(`<strong>${sentence.fr}</strong>`);
+      expect(withoutModelFlag(en)).toContain(`<strong>${sentence.en}</strong>`);
+      expect(`${sentence.fr} ${sentence.en}`).not.toMatch(
+        /par le modèle|by the model|vérifier|verify/
+      );
+      if (index === 0) {
+        expect(fr + en).toMatch(/par le modèle.*by the model/s);
+        expect(sentence.en).toMatch(/^SYNTAX score 33 or more\. Estimated score: 37\.6 /);
+        expect(sentence.fr).toMatch(/^Score SYNTAX de 33 ou plus\. Score estimé : 37,6 /);
+      }
     }
   );
 });

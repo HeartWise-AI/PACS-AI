@@ -1,5 +1,5 @@
 import { escapeRegExp } from '../utils/escapeRegExp';
-import { withoutModelFlag } from '../utils/modelFlag';
+import { withoutModelFlag, withoutSyntaxFlag } from '../utils/modelFlag';
 import type {
   ElementWords,
   FilledReport,
@@ -15,9 +15,20 @@ export const otherLanguage = (language: ReportLanguage): ReportLanguage =>
 export const inLanguage = (text: ReportText | null | undefined, language: ReportLanguage): string =>
   text?.[language] || text?.[otherLanguage(language)] || '';
 
-/** The same for the words of a model or a rule, which are shown without the flag of the model. */
-export const modelWords = (text: ReportText | null | undefined, language: ReportLanguage): string =>
-  withoutModelFlag(inLanguage(text, language));
+/**
+ * The same for the words of a model or a rule, which are shown without the flag of the model.
+ * `ofSyntax`: they are the value of a SYNTAX label.
+ */
+export const modelWords = (
+  text: ReportText | null | undefined,
+  language: ReportLanguage,
+  ofSyntax = false
+): string => withoutModelFlag(inLanguage(text, language), ofSyntax);
+
+/** Whether a source is DeepCORO-SYNTAX, or its line in a report. */
+const isSyntaxSource = (source: ReportSentence['source'] | undefined): boolean =>
+  source?.modelName === 'DeepCORO-SYNTAX' ||
+  /^(?:deepcoro-syntax\.|syntax_)/.test(source?.element ?? '');
 
 /**
  * The words of a line. Those of the user stay as written: an answer, and the text of a template,
@@ -25,11 +36,20 @@ export const modelWords = (text: ReportText | null | undefined, language: Report
  */
 function sentenceWords(sentence: ReportSentence, language: ReportLanguage): string {
   const { source, sources, label, text } = sentence;
-  const kinds = (sources?.length ? [source, ...sources] : [source]).map(item => item?.kind);
-  if (kinds.some(kind => kind === 'question' || kind === 'text')) {
+  const all = sources?.length ? [source, ...sources] : [source];
+  if (all.some(item => item?.kind === 'question' || item?.kind === 'text')) {
     return inLanguage(text, language);
   }
-  return inLanguage(label, language) ? modelWords(text, language) : inLanguage(text, language);
+  // Every source of the line is the SYNTAX score.
+  const ofSyntax = all.every(isSyntaxSource);
+  const said = inLanguage(label, language);
+  if (said) {
+    return modelWords(text, language, ofSyntax || /SYNTAX/i.test(said));
+  }
+  // A line without a label can hold words of the user beside those of a model, so it stays as
+  // written; in a line of the SYNTAX score alone, which a report filled before 2026-12-29 has
+  // with the flag, only the flag right after the score goes.
+  return ofSyntax ? withoutSyntaxFlag(inLanguage(text, language)) : inLanguage(text, language);
 }
 
 export const labelSeparator = (language: ReportLanguage): string =>
@@ -186,11 +206,12 @@ export function labelled(
 ): { label: string; text: string } {
   const split = splitLabel(sentence);
   const label = modelWords(split.label, language);
+  const ofSyntax = /SYNTAX/i.test(label);
   return {
     label,
     text:
       label && shortText?.fr && shortText.en
-        ? modelWords(shortText, language)
-        : withoutLabel(label, modelWords(split.text, language)),
+        ? modelWords(shortText, language, ofSyntax)
+        : withoutLabel(label, modelWords(split.text, language, ofSyntax)),
   };
 }
