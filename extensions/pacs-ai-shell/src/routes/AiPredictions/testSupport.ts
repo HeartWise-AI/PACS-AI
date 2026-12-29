@@ -3,6 +3,7 @@ import english from '@pacs-ai/extension-core/src/locales/en-US/AiPredictions.jso
 import french from '@pacs-ai/extension-core/src/locales/fr/AiPredictions.json';
 import englishCommon from '@pacs-ai/extension-core/src/locales/en-US/Common.json';
 import frenchCommon from '@pacs-ai/extension-core/src/locales/fr/Common.json';
+import englishModelButton from '@pacs-ai/extension-core/src/locales/en-US/AIModelButton.json';
 import type { PredictionExam, PredictionModel } from './types';
 
 // common: the shared strings, asked as "Common:Key" (the failed PACS retrieval).
@@ -16,6 +17,21 @@ function translator(strings: Record<string, string>, common: Record<string, stri
 }
 
 export const translate = translator(english, englishCommon);
+
+// The English of the namespace a component asks useTranslation for: the page's
+// own, or AIModelButton (a run refused because of its exam). A key that is not
+// in the namespace asked for comes back as it is, as i18next shows it.
+const namespaces: Record<string, ReturnType<typeof translator>> = {
+  AiPredictions: translate,
+  AIModelButton: translator(englishModelButton as Record<string, string>, englishCommon),
+};
+
+export function translateIn(namespace: unknown) {
+  return (key: string, options?: Record<string, unknown>): string => {
+    const known = typeof namespace === 'string' ? namespaces[namespace] : undefined;
+    return known ? known(key, options) : key;
+  };
+}
 export const translateFrench = translator(french, frenchCommon);
 
 export const NOW = new Date('2026-11-16T10:00:00Z');

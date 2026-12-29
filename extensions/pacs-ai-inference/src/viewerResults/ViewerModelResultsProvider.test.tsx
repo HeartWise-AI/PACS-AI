@@ -541,6 +541,19 @@ describe('ViewerModelResultsProvider', () => {
       ),
       'ViewerStudyStillBeingRetrieved',
     ],
+    // One sentence per cause of an exam that is not complete.
+    [
+      new ViewerResultsRequestError('x', 409, 'STUDY_STILL_BEING_UPLOADED', 'Server text.'),
+      'ViewerStudyStillBeingUploaded',
+    ],
+    [
+      new ViewerResultsRequestError('x', 409, 'STUDY_NOT_COMPLETE_LOCALLY', 'Server text.'),
+      'ViewerStudyNotCompleteLocally',
+    ],
+    [
+      new ViewerResultsRequestError('x', 409, 'STUDY_CANNOT_BE_VERIFIED', 'Server text.'),
+      'ViewerStudyCannotBeVerified',
+    ],
     [new ViewerResultsRequestError('x', 429, 'INFERENCE_QUOTA_EXCEEDED'), 'ViewerRunQuotaExceeded'],
     [new ViewerResultsRequestError('x', 404, 'MISSING_RECORD', 'Not found.'), 'Not found.'],
     [new ViewerResultsRequestError('x', 503, null), 'ViewerRunFailed'],

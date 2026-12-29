@@ -270,6 +270,9 @@ export function ModelRunRow({
     );
   };
 
+  // The sentence (namespace AIModelButton) of a run refused because of its exam.
+  const refusalKey = runPhase.status === 'error' ? runRefusalKey(runPhase.errorCode) : null;
+
   const runAgain = () => {
     setRunPhase({ status: 'submitting' });
     actions.runAgain(exam, model).then(
@@ -453,8 +456,8 @@ export function ModelRunRow({
         >
           {runPhase.status === 'done'
             ? t('A new run was started.')
-            : runRefusalKey(runPhase.errorCode)
-              ? tRefusal(runRefusalKey(runPhase.errorCode))
+            : refusalKey
+              ? tRefusal(refusalKey)
               : t('The model could not be started.')}
         </p>
       )}

@@ -322,7 +322,8 @@ const AIModelButton = ({
       }
       setSeriesPicker(current => (current === seriesPicker ? null : current));
     } catch (error) {
-      if (error.errorCode === Error.UNAUTHORIZED_ACCESS) {
+      // What is thrown may be anything: the body of the answer, or null.
+      if (error?.errorCode === Error.UNAUTHORIZED_ACCESS) {
         setTimeout(() => logoutUser(navigate, tenantId), 3000);
       }
       showAlert(predictErrorMessage(error, t), 'error');

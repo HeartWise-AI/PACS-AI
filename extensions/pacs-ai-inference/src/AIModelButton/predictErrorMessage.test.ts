@@ -1,4 +1,6 @@
-import { predictErrorMessage, runRefusalKey } from './predictErrorMessage';
+import { predictErrorMessage, runRefusalKey, RUN_REFUSAL_KEYS } from './predictErrorMessage';
+
+const LOCALES = ['en-US', 'fr', 'es', 'de', 'ar', 'zh'];
 
 const t = (key: string) => `translated:${key}`;
 
@@ -42,6 +44,42 @@ describe('predictErrorMessage', () => {
     expect(predictErrorMessage({ errorCode: 'OTHER', message: 'Server text' }, t)).toBe(
       'Server text'
     );
-    expect(predictErrorMessage(undefined, t)).toBe('');
+  });
+
+  // What the prediction call throws is not always the body of a refusal: no
+  // answer at all (a function is thrown), an error page (text), nothing, or a
+  // body whose message is not text. The alert shows text, and never nothing.
+  it.each([
+    ['nothing', undefined],
+    ['null', null],
+    ['no answer from the server', () => undefined],
+    ['an error page', '<html><body>502 Bad Gateway</body></html>'],
+    ['a message that is not text', { message: { detail: 'x' } }],
+    ['an empty message', { errorCode: 'OTHER', message: '  ' }],
+  ])('says a run that could not be started for %s', (_name, error) => {
+    expect(predictErrorMessage(error, t)).toBe('translated:ViewerRunFailed');
+  });
+
+  it.each(RUN_REFUSAL_KEYS.map(([code, key]) => [code, key]))(
+    'words the refusal %s with %s',
+    (code, key) => {
+      expect(runRefusalKey(code)).toBe(key);
+      expect(predictErrorMessage({ errorCode: code, message: 'Server text' }, t)).toBe(
+        `translated:${key}`
+      );
+    }
+  );
+
+  it.each(LOCALES)('has every refusal sentence in %s, each true for its cause', locale => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const words = require(`@pacs-ai/extension-core/src/locales/${locale}/AIModelButton.json`);
+    const sentences = RUN_REFUSAL_KEYS.map(([, key]) => words[key]);
+    for (const sentence of sentences) {
+      expect(sentence).toEqual(expect.stringMatching(/\S/));
+      expect(sentence).not.toMatch(/STUDY_|\{\{/);
+    }
+    expect(new Set(sentences).size).toBe(sentences.length);
+    // An upload has no PACS: its sentence names none.
+    expect(words.ViewerStudyStillBeingUploaded).not.toMatch(/PACS(?!-AI)/);
   });
 });
