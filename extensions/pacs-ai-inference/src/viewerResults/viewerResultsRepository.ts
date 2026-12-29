@@ -136,6 +136,14 @@ export const VIEWER_RESULTS_ERROR_CODES = {
   // The model has phases, but the server cannot list them: nothing to choose from.
   phasesUnavailable: 'PHASES_UNAVAILABLE',
   studyNotAvailableLocally: 'STUDY_NOT_AVAILABLE_LOCALLY',
+  // The exam, or the series picked, are not all stored: nothing was started.
+  // One code per cause, so that what is said is true: a retrieval from the
+  // PACS is still moving the exam; its upload is still under way; images
+  // are missing that nothing is moving; it cannot be compared with its PACS.
+  studyStillBeingRetrieved: 'STUDY_STILL_BEING_RETRIEVED',
+  studyStillBeingUploaded: 'STUDY_STILL_BEING_UPLOADED',
+  studyNotCompleteLocally: 'STUDY_NOT_COMPLETE_LOCALLY',
+  studyCannotBeVerified: 'STUDY_CANNOT_BE_VERIFIED',
 } as const;
 
 // An api-pacs that predates the contract has no route: 404/405/501 without a

@@ -83,6 +83,7 @@ import ViewerModelResultReadyNotice from './ViewerModelResultReadyNotice';
 import { ViewerRunningJobsIndicator } from '../runningJobs/ViewerRunningJobsIndicator';
 import { pendingRunStatus } from '../runningJobs/runningJobsModel';
 import type { ActiveRunStatus } from '@pacs-ai/extension-core/src/runStatus';
+import { runRefusalKey } from '../AIModelButton/predictErrorMessage';
 
 // Results study-service computes itself, listed apart from the models.
 export const STUDY_SERVICE_RESULT_MODELS = new Set([ECHO_SR_MODEL_NAME]);
@@ -684,12 +685,10 @@ export function ViewerModelResultsProvider({
             requestError?.details
           );
         }
-        if (errorCode === VIEWER_RESULTS_ERROR_CODES.studyNotAvailableLocally) {
-          throw new ViewerResultsRequestError(
-            t('ViewerStudyNotAvailableLocally'),
-            status,
-            errorCode
-          );
+        // Refused because of its exam: worded by the viewer, one sentence per cause.
+        const refusalKey = runRefusalKey(errorCode);
+        if (refusalKey) {
+          throw new ViewerResultsRequestError(t(refusalKey), status, errorCode);
         }
         if (status === 429) {
           throw new ViewerResultsRequestError(t('ViewerRunQuotaExceeded'), status, errorCode);

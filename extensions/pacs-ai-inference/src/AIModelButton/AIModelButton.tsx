@@ -42,6 +42,7 @@ import HTMLOutputModeModal from '../HTMLOutputModeModal';
 import PDFOutputModeModal from '../PDFOutputModeModal';
 import type { FeedbackReportRef } from '../AddModelFeedback';
 import { predictionReportRefOf } from './predictionReportRef';
+import { predictErrorMessage } from './predictErrorMessage';
 import SelectSeriesModal from '@pacs-ai/ui/src/components/SelectSeriesModal';
 import { AlertContext } from '@pacs-ai/extension-core/src/providers/AlertProvider';
 import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
@@ -321,10 +322,11 @@ const AIModelButton = ({
       }
       setSeriesPicker(current => (current === seriesPicker ? null : current));
     } catch (error) {
-      if (error.errorCode === Error.UNAUTHORIZED_ACCESS) {
+      // What is thrown may be anything: the body of the answer, or null.
+      if (error?.errorCode === Error.UNAUTHORIZED_ACCESS) {
         setTimeout(() => logoutUser(navigate, tenantId), 3000);
       }
-      showAlert(error.message, 'error');
+      showAlert(predictErrorMessage(error, t), 'error');
     } finally {
       setIsLoading(false);
     }

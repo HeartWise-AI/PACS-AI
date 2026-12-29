@@ -731,6 +731,33 @@ describe('AIModelButton runs', () => {
     expect(seriesModal().props.automaticSelection).toBe(false);
   });
 
+  // The direct prediction, refused or failed: what is thrown is the body of
+  // the answer, or anything else. The alert always gets a sentence.
+  test.each([
+    [
+      { errorCode: 'STUDY_STILL_BEING_UPLOADED', message: 'Server text.' },
+      'ViewerStudyStillBeingUploaded',
+    ],
+    [
+      { errorCode: 'STUDY_NOT_COMPLETE_LOCALLY', message: 'Server text.' },
+      'ViewerStudyNotCompleteLocally',
+    ],
+    [{ errorCode: 'OTHER', message: 'Server text.' }, 'Server text.'],
+    [{ message: { detail: 'not text' } }, 'ViewerRunFailed'],
+    ['<html>502 Bad Gateway</html>', 'ViewerRunFailed'],
+    [null, 'ViewerRunFailed'],
+  ])('a direct prediction that throws %p alerts %p', async (thrown, shown) => {
+    predict.mockRejectedValue(thrown);
+    mount(null);
+    chooseSeries();
+
+    await confirmSeries();
+
+    expect(predict).toHaveBeenCalled();
+    expect(showAlert).toHaveBeenCalledTimes(1);
+    expect(showAlert).toHaveBeenCalledWith(shown, 'error');
+  });
+
   test('keeps the direct predict call for models that need additional metadata', async () => {
     const provider = viewerResults();
     mount(provider, [{ ...model, supportedAdditionalMetadata: [{ id: 'age' }] } as never]);

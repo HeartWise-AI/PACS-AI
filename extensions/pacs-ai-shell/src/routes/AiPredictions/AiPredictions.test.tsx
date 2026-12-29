@@ -28,10 +28,11 @@ import {
   UNKNOWN_EN,
 } from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure.testSupport';
 
+// The namespace each component asks for is the one its keys are read from:
+// a key asked in the wrong namespace shows as the key, and a test fails.
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string, options?: Record<string, unknown>) =>
-      jest.requireActual('./testSupport').translate(key, options),
+  useTranslation: (namespace?: unknown) => ({
+    t: jest.requireActual('./testSupport').translateIn(namespace ?? 'AiPredictions'),
   }),
 }));
 
@@ -300,6 +301,43 @@ describe('AI Predictions page', () => {
     fireEvent.click(within(deepRV).getByRole('button', { name: 'Run again' }));
     await waitFor(() => expect(dependencies.runModel).toHaveBeenCalledWith(STUDY, 'container-rv'));
     await screen.findByText('A new run was started.');
+  });
+
+  test.each([
+    // The sentences of the namespace AIModelButton, as the user reads them:
+    // one per cause, and a retrieval from the PACS only when one is moving.
+    [
+      'STUDY_STILL_BEING_RETRIEVED',
+      'The study is still being retrieved from the PACS. Try again in a moment.',
+    ],
+    ['STUDY_NOT_AVAILABLE_LOCALLY', "Study isn't available on this PACS-AI server."],
+    ['STUDY_STILL_BEING_UPLOADED', 'The study is still being uploaded. Try again in a moment.'],
+    [
+      'STUDY_NOT_COMPLETE_LOCALLY',
+      'The study or the selected series are not completely stored on this PACS-AI server. Try again in a moment.',
+    ],
+    [
+      'STUDY_CANNOT_BE_VERIFIED',
+      'The study could not be checked against the PACS. Try again in a moment.',
+    ],
+    ['toString', 'The model could not be started.'],
+    [undefined, 'The model could not be started.'],
+  ])('Run again refused with %p says why', async (errorCode, shown) => {
+    const { dependencies } = setup();
+    (dependencies.runModel as jest.Mock).mockRejectedValue(
+      Object.assign(new Error('The exam is still being retrieved. Try again in a moment.'), {
+        status: 409,
+        errorCode,
+      })
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' })
+    );
+    const deepRV = screen.getByTestId('ai-predictions-model-DeepRV-CLIP');
+    fireEvent.click(within(deepRV).getByRole('button', { name: 'Run again' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(shown);
   });
 
   test('a long model name wraps in its column and is complete in the tooltip', async () => {
