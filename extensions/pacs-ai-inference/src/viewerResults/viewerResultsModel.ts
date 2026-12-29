@@ -1,3 +1,7 @@
+import {
+  isProvisional,
+  type ExamCoverage,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import type { FeedbackQuestionnaire } from '@pacs-ai/extension-core/src/feedback/defaultRejectQuestionnaire';
 import { isInferenceSeriesEligible } from '@pacs-ai/ui/src/components/SelectSeriesModal/isInferenceSeriesEligible';
 import {
@@ -391,7 +395,9 @@ export function findPendingRunFailure(
 export function resultFromPendingRun(
   pending: PendingViewerModelRun,
   completedAt: string | null,
-  reported: ViewerModelResult | null
+  reported: ViewerModelResult | null,
+  // What the run detail says of the execution's exam coverage, when it says it.
+  examCoverage?: ExamCoverage
 ): ViewerModelResult | null {
   if (!pending.runId || !pending.executionId) {
     return null;
@@ -418,6 +424,7 @@ export function resultFromPendingRun(
       ? { dispatchSeriesInstanceUIDs: pending.seriesInstanceUIDs }
       : {}),
     provisional: true,
+    ...(examCoverage ? { examCoverage } : {}),
   };
 }
 
@@ -485,7 +492,8 @@ export function describeResultRun(
     version: versions.size > 1 ? run.modelVersion : null,
     // Without a flag, the run reported by latest-results is the default one;
     // a provisional run is one the backend has not listed yet.
-    best: run.bestRun ?? !run.provisional,
+    // A run on an exam that was still arriving is never called the best run.
+    best: !isProvisional(run) && (run.bestRun ?? !run.provisional),
   };
 }
 
@@ -965,10 +973,13 @@ export function bestRunWithLabel(
   runs: ViewerModelResult[],
   label: string
 ): ViewerModelResult | null {
-  const labelled = runs.filter(run => runHasLabel(run, label));
-  if (!labelled.length) {
+  const withLabel = runs.filter(run => runHasLabel(run, label));
+  if (!withLabel.length) {
     return null;
   }
+  // A run on the whole exam always beats a provisional one, whatever their counts and dates.
+  const whole = withLabel.filter(run => !isProvisional(run));
+  const labelled = whole.length ? whole : withLabel;
   const counts = labelled.map(run => run.eligibleVideoCount);
   if (counts.some(count => typeof count !== 'number')) {
     return newest(labelled);
@@ -1010,4 +1021,66 @@ export function runLabelSuggestions(workspaceLabels: string[], current: string[]
     }
   });
   return suggestions;
+}
+
+/**
+ * The place of a result among the results of an exam: its study, model, modality and
+ * procedure phase. The result of the whole exam takes the place of a provisional one.
+ */
+export function isSameResultPlace(left: ViewerModelResult, right: ViewerModelResult): boolean {
+  return (
+    left.studyInstanceUID === right.studyInstanceUID &&
+    left.modelName === right.modelName &&
+    isSameModality(left.modality, right.modality) &&
+    resultPhase(left) === resultPhase(right)
+  );
+}
+
+/**
+ * The result of the whole exam that replaces a provisional one, among the results read for
+ * the exam: a result of the same place that is not provisional and was not made before the
+ * provisional one (a whole result of an earlier day does not chase away the run the user
+ * opened). The result reported for the place first, then the runs listed with it, newest
+ * first. Null while there is none, and for a result that is not provisional.
+ */
+export function findFinalResultFor(
+  shown: ViewerModelResult,
+  results: ViewerModelResult[],
+  phaseOnly: ViewerModelResult[] = []
+): ViewerModelResult | null {
+  if (!isProvisional(shown)) {
+    return null;
+  }
+  const since = completedTime(shown);
+  const replaces = (result: ViewerModelResult) =>
+    isSameResultPlace(result, shown) &&
+    !isProvisional(result) &&
+    !isSameResultRun(result, shown) &&
+    (!since || !completedTime(result) || completedTime(result) >= since);
+  const reported = [
+    ...results,
+    ...results.flatMap(result => result.phaseResults ?? []),
+    ...phaseOnly,
+  ].filter(result => isSameResultPlace(result, shown));
+  return (
+    reported.find(replaces) ??
+    reported.flatMap(result => listResultRuns(result)).find(replaces) ??
+    null
+  );
+}
+
+/** One notice per place once a provisional one is shown: what `incoming` leaves of `shown`. */
+export function withoutReplacedNotices(
+  shown: ViewerModelResult[],
+  incoming: ViewerModelResult[]
+): ViewerModelResult[] {
+  return shown.filter(
+    item =>
+      !incoming.some(
+        result =>
+          viewerResultKey(result) === viewerResultKey(item) ||
+          // The newer result of the place evicts the provisional notice, whatever it is.
+          (isProvisional(item) && isSameResultPlace(result, item))
+      )
+  );
 }

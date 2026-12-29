@@ -1,3 +1,8 @@
+import {
+  PROVISIONAL_NAMESPACE,
+  provisionalText,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
+import { isProvisionalExecution } from './presentation';
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { withoutModelFlagIn } from '@pacs-ai/extension-core/src/utils/modelFlag';
@@ -133,6 +138,30 @@ function pretty(value: unknown): string {
 const PRE_CLASS =
   'whitespace-pre-wrap break-words rounded-md border border-white/10 bg-[#101410] p-3 font-mono text-xs leading-5 text-[#E8ECE6]';
 
+// Above what a dialog shows of a provisional result: which run it is, when two are shown.
+function ProvisionalNote({
+  execution,
+  name = null,
+}: {
+  execution: PredictionExecution;
+  name?: string | null;
+}) {
+  const { t } = useTranslation(PROVISIONAL_NAMESPACE);
+  if (!isProvisionalExecution(execution)) {
+    return null;
+  }
+  return (
+    <p
+      role="status"
+      className="mb-3 rounded-md border border-[#f5b942]/60 bg-[#f5b942]/10 px-3 py-2 text-sm font-semibold text-[#ffd98a]"
+      data-testid="ai-predictions-provisional"
+    >
+      {name ? `${name}: ` : ''}
+      {provisionalText(t, execution)}
+    </p>
+  );
+}
+
 export function RawDataDialog({
   execution,
   loadResult,
@@ -151,6 +180,7 @@ export function RawDataDialog({
       onClose={onClose}
       testId="ai-predictions-raw"
     >
+      <ProvisionalNote execution={execution} />
       {state.status === 'loading' && <p role="status">{t('Loading the result…')}</p>}
       {state.status === 'error' && <p role="alert">{t('The result could not be loaded.')}</p>}
       {state.status === 'ready' && (
@@ -268,6 +298,14 @@ export function CompareDialog({
       onClose={onClose}
       testId="ai-predictions-compare"
     >
+      <ProvisionalNote
+        execution={latest}
+        name={t('Latest run')}
+      />
+      <ProvisionalNote
+        execution={earlier}
+        name={t('Earlier run')}
+      />
       {state.status === 'loading' && <p role="status">{t('Loading the results…')}</p>}
       {state.status === 'error' && <p role="alert">{t('The results could not be loaded.')}</p>}
       {state.status === 'ready' && <ComparisonView comparison={state.value} />}

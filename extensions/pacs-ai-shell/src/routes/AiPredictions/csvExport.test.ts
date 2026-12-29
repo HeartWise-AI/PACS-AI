@@ -100,6 +100,32 @@ describe('CSV export', () => {
     expect(rows[3][4]).toBe('');
   });
 
+  test('a completed row known to be provisional never has an empty key result', async () => {
+    const rows = [
+      HEADER,
+      line('1.1', 'EchoPrime', 'completed', 'ex-early'),
+      line('1.1', 'EchoPrime', 'completed', 'ex-whole'),
+      line('1.1', 'EchoPrime', 'failed', 'ex-failed'),
+      line('1.1', 'DeepCORO-SYNTAX', 'completed', 'ex-syntax'),
+    ];
+    await enrichPredictionsCSV(rows, {
+      patientName: async () => null,
+      // The key result of a provisional execution already says so.
+      keyResult: async () => 'Provisional — exam still arriving · SYNTAX 12',
+      hasKeyResult: name => name === 'DeepCORO-SYNTAX',
+      provisionalMark: executionId =>
+        ['ex-early', 'ex-failed', 'ex-syntax'].includes(executionId)
+          ? 'Provisional — exam still arriving'
+          : null,
+    });
+    expect(rows.slice(1).map(row => row[12])).toEqual([
+      'Provisional — exam still arriving',
+      '',
+      '',
+      'Provisional — exam still arriving · SYNTAX 12',
+    ]);
+  });
+
   test('bounds the result lookups and reports what was left out', async () => {
     const rows = [
       HEADER,

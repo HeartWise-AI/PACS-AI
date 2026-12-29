@@ -568,6 +568,30 @@ describe('menu lines', () => {
   });
 });
 
+describe('menu lines of provisional results', () => {
+  test('the line of a provisional result says so, the others do not', async () => {
+    setPhasesSwitch(true);
+    const [diagnostic] = await load();
+    const [postPci] = diagnostic.phaseResults ?? [];
+    const lines = JSON.parse(
+      menuPhaseLines({
+        ...diagnostic,
+        phaseResults: [
+          {
+            ...postPci,
+            examCoverage: { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' },
+          },
+        ],
+      })!
+    );
+
+    expect(lines.map((line: { provisional?: boolean }) => line.provisional)).toEqual([
+      undefined,
+      true,
+    ]);
+  });
+});
+
 describe('nothing else asks for every phase', () => {
   // Study list badges, AI Predictions, run comparison, the chat, report templates and feedback
   // summaries read other routes of api-pacs, which answer with the diagnostic result.

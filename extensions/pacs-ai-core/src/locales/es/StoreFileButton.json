@@ -2,5 +2,6 @@
   "Write to Study": "Escribir en la serie",
   "Are you sure you want to save the AI prediction as a new DICOM file to the study": "¿Está seguro de que desea guardar la predicción de IA como un nuevo archivo DICOM en la serie",
   "Cancel": "Cancelar",
-  "Confirm": "Confirmar"
+  "Confirm": "Confirmar",
+  "A provisional result cannot be written to the study while the exam is still arriving": "Este resultado es provisional: el examen aún se está recibiendo. Podrá escribirse en el estudio cuando esté listo el resultado del examen completo"
 }

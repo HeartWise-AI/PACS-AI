@@ -60,6 +60,37 @@ describe('RunningJobsIndicator', () => {
     renderer?.unmount();
     renderer = null;
   });
+  test('a finished row with a provisional result says so, and is not the green of a completed run', () => {
+    const examCoverage = { kind: 'partial', seriesRead: null, seriesAnnounced: null, reason: null };
+    render([
+      jobRow({
+        id: 'early',
+        state: 'done',
+        active: false,
+        endedAt: NOW,
+        result: viewerResult({ examCoverage }),
+        examCoverage,
+      }),
+      jobRow({ id: 'whole', state: 'done', active: false, endedAt: NOW, result: viewerResult() }),
+    ]);
+
+    const [early, whole] = byTestId('running-jobs-state');
+    expect(text(early)).toBe('Provisional — exam still arriving · View result');
+    expect(early.className).not.toContain(whole.className.replace('min-w-0 ', ''));
+    expect(early.getAttribute('data-provisional')).toBe('true');
+    expect(text(whole)).toBe('Completed · View result');
+    expect(whole.getAttribute('data-provisional')).toBeNull();
+    expect(byTestId('running-jobs-provisional-mark')).toHaveLength(1);
+    // The header is not the tick of runs that all completed.
+    expect(byTestId('running-jobs-provisional-header')).toHaveLength(1);
+  });
+
+  test('rows that are all final keep the header of completed runs', () => {
+    render([jobRow({ id: 'whole', state: 'done', active: false, endedAt: NOW })]);
+    expect(byTestId('running-jobs-provisional-header')).toHaveLength(0);
+    expect(byTestId('running-jobs-provisional-mark')).toHaveLength(0);
+  });
+
   test('a run of another procedure phase says its phase and its warning, running and done', () => {
     render([
       jobRow({ id: 'a', runPhase: 'post_pci' }),

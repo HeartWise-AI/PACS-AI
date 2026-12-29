@@ -1,7 +1,13 @@
 import {
   buildSelectedViewBadges,
   findDisplaySetsForSelectedView,
+  bestRunWithLabel,
+  describeResultRun,
+  findFinalResultFor,
   findLatestResultForModel,
+  isSameResultPlace,
+  resultFromPendingRun,
+  withoutReplacedNotices,
   findPendingRunFailure,
   findResultForPendingRun,
   isResultForPendingRun,
@@ -564,5 +570,123 @@ describe('model not configured on the server', () => {
     ).toBe(true);
     expect(isModelNotConfiguredReason('Inference runtime was not available')).toBe(false);
     expect(isModelNotConfiguredReason(null)).toBe(false);
+  });
+});
+
+describe('a provisional result and the result of the whole exam that replaces it', () => {
+  const PARTIAL = { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' };
+  const WHOLE = { kind: 'whole', seriesRead: 6, seriesAnnounced: 6, reason: 'complete_exam' };
+  const provisional = result({
+    runId: 'partial-exam-1',
+    executionId: 'execution-early',
+    completedAt: '2026-11-10T10:00:00Z',
+    examCoverage: PARTIAL,
+  });
+  const final = result({
+    runId: 'run-2',
+    executionId: 'execution-whole',
+    completedAt: '2026-11-10T10:06:00Z',
+    examCoverage: WHOLE,
+  });
+
+  test('the result of the whole exam of the same study, model, modality and phase replaces it', () => {
+    expect(findFinalResultFor(provisional, [final])).toBe(final);
+    // Listed among the runs of the reported result.
+    const reported = { ...final, runs: [final, provisional] };
+    expect(findFinalResultFor(provisional, [reported])).toBe(reported);
+    // A result without coverage (the switch was turned off meanwhile) is final too.
+    const plain = result({ executionId: 'execution-plain', completedAt: '2026-11-10T10:07:00Z' });
+    expect(findFinalResultFor(provisional, [plain])).toBe(plain);
+  });
+
+  test('nothing replaces it while the exam has no other result than provisional ones', () => {
+    const later = {
+      ...provisional,
+      executionId: 'execution-later',
+      completedAt: '2026-11-10T10:03:00Z',
+    };
+    expect(findFinalResultFor(provisional, [])).toBeNull();
+    expect(findFinalResultFor(provisional, [provisional])).toBeNull();
+    expect(findFinalResultFor(provisional, [later])).toBeNull();
+    expect(findFinalResultFor(provisional, [{ ...later, runs: [later, provisional] }])).toBeNull();
+  });
+
+  test.each([
+    ['another study', { studyInstanceUID: '9.9.9' }],
+    ['another model', { modelName: 'CathEF-CLIP' }],
+    ['another modality', { modality: 'echo' }],
+    ['another procedure phase', { runPhase: 'post_pci', studyServiceJobId: 'job-9' }],
+    ['an earlier day', { completedAt: '2026-11-09T10:00:00Z' }],
+  ])('a whole result of %s does not replace it', (_name, change) => {
+    const other = { ...final, ...change };
+    expect(findFinalResultFor(provisional, [other])).toBeNull();
+    if (!('completedAt' in change)) {
+      expect(isSameResultPlace(provisional, other)).toBe(false);
+    }
+  });
+
+  test('a final result is replaced by nothing', () => {
+    expect(findFinalResultFor(final, [{ ...final, executionId: 'execution-newer' }])).toBeNull();
+    expect(findFinalResultFor(result({}), [final])).toBeNull();
+  });
+
+  test('the provisional result of another phase is replaced by the whole result of that phase', () => {
+    const postPci = { runPhase: 'post_pci' };
+    const early = { ...provisional, ...postPci, studyServiceJobId: 'job-early' };
+    const whole = { ...final, ...postPci, studyServiceJobId: 'job-whole' };
+    expect(findFinalResultFor(early, [{ ...final, phaseResults: [whole] }])).toBe(whole);
+    expect(findFinalResultFor(early, [], [whole])).toBe(whole);
+  });
+
+  test('the notice of a newer result of the place evicts the provisional notice', () => {
+    const other = result({ modelName: 'CathEF-CLIP', executionId: 'execution-cathef' });
+    expect(withoutReplacedNotices([provisional, other], [final])).toEqual([other]);
+    // A later provisional result of the place evicts the earlier one too.
+    const later = { ...provisional, executionId: 'execution-later' };
+    expect(withoutReplacedNotices([provisional], [later])).toEqual([]);
+  });
+
+  test('the notices of two final results of one place are both kept, as before', () => {
+    const earlier = result({ executionId: 'execution-a' });
+    const newer = result({ executionId: 'execution-b', completedAt: '2026-11-10T11:00:00Z' });
+    expect(withoutReplacedNotices([earlier], [newer])).toEqual([earlier]);
+    expect(withoutReplacedNotices([earlier], [earlier])).toEqual([]);
+  });
+
+  test('a provisional run is never described as the best run', () => {
+    expect(describeResultRun({ ...provisional, bestRun: true }, [provisional]).best).toBe(false);
+    expect(describeResultRun(provisional, [provisional]).best).toBe(false);
+    expect(describeResultRun({ ...final, bestRun: true }, [final]).best).toBe(true);
+    expect(describeResultRun(result({}), []).best).toBe(true);
+  });
+
+  test('the default run of a label is a run on the whole exam, whatever the counts and dates', () => {
+    const early = {
+      ...provisional,
+      labels: ['DIAGNOSTIC'],
+      eligibleVideoCount: 9,
+      completedAt: '2026-11-10T12:00:00Z',
+    };
+    const whole = { ...final, labels: ['DIAGNOSTIC'], eligibleVideoCount: 4 };
+    expect(bestRunWithLabel([early, whole], 'DIAGNOSTIC')).toBe(whole);
+    // Only provisional runs carry the label: one of them is still its run.
+    expect(bestRunWithLabel([early], 'DIAGNOSTIC')).toBe(early);
+  });
+
+  test('a run that has just completed keeps the coverage its run detail gives', () => {
+    const pending = {
+      key: 'k',
+      studyInstanceUID: '1.2.3',
+      modelId: null,
+      containerId: null,
+      modelName: 'DeepCORO-JEPA',
+      modelVersion: '1.3.0',
+      runId: 'run-1',
+      executionId: 'execution-1',
+      requestedAt: 0,
+      baselineCompletedAt: null,
+    };
+    expect(resultFromPendingRun(pending, null, null, PARTIAL)?.examCoverage).toEqual(PARTIAL);
+    expect(resultFromPendingRun(pending, null, null)).not.toHaveProperty('examCoverage');
   });
 });

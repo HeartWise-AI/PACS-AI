@@ -1,4 +1,5 @@
 import React from 'react';
+import type { ExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react';
 import AIModelButton from './AIModelButton';
 import inferenceRepository from '@pacs-ai/extension-core/src/api/inferenceRepository';
@@ -321,6 +322,103 @@ describe('AI menu rows', () => {
     expect(row('Breaks').dataset.state).toBe('failed');
     expect(inRow('Breaks', '[data-testid="ai-menu-last-run-failed"]')).not.toBeNull();
     expect(inRow('Breaks', 'input[type="checkbox"]').disabled).toBe(false);
+  });
+
+  // Two exams are open: the menu shows one chip per exam, with the count of its results.
+  const twoExams = () => {
+    mockStudyContext.selectedModalities = {
+      XA: exam(STUDY_UID, 'CORO'),
+      XA2: exam('4.5.6', 'AUTRE'),
+    };
+    pacsAiStudyContextService.setSelectedModalities({
+      XA: { modality: 'XA', displaySets: [], ...exam(STUDY_UID, 'CORO') },
+      XA2: { modality: 'XA', displaySets: [], ...exam('4.5.6', 'AUTRE') },
+    } as never);
+  };
+
+  test('a provisional result is marked on its row and counted apart on the exam chip', async () => {
+    const latest = (name: string, examCoverage?: ExamCoverage) =>
+      viewerResult({
+        modelName: name,
+        containerId: `container-${name}`,
+        artifactModelId: null,
+        runId: `run-${name}`,
+        executionId: `execution-${name}`,
+        ...(examCoverage ? { examCoverage } : {}),
+      });
+    twoExams();
+    results.loadLatestResults.mockImplementation(async (uid: string) =>
+      uid === STUDY_UID
+        ? [
+            latest('Early', {
+              kind: 'partial',
+              seriesRead: 4,
+              seriesAnnounced: 6,
+              reason: 'early',
+            }),
+            latest('Whole', {
+              kind: 'whole',
+              seriesRead: 6,
+              seriesAnnounced: 6,
+              reason: 'complete_exam',
+            }),
+            latest('Before'),
+          ]
+        : []
+    );
+    await mount([menuModel('Early'), menuModel('Whole'), menuModel('Before')]);
+    await toggleMenu();
+
+    // Not the green tick of a final result, and the reason in words.
+    expect(inRow('Early', '[data-testid="ai-model-provisional-mark"]').getAttribute('stroke')).toBe(
+      '#F5B942'
+    );
+    expect(inRow('Early', '[data-testid="ai-model-provisional"]').textContent).toBe(
+      'ViewerProvisionalExamSeries'
+    );
+    for (const name of ['Whole', 'Before']) {
+      expect(inRow(name, '[data-testid="ai-model-provisional-mark"]')).toBeNull();
+      expect(inRow(name, 'svg[stroke="#7FD48B"]')).not.toBeNull();
+      expect(inRow(name, '[data-testid="ai-model-provisional"]')).toBeNull();
+    }
+    // The exam chip: two results, and one provisional result that is not one of them.
+    expect(all('[data-testid="ai-menu-exam-chip-results"]').map(node => node.textContent)).toEqual([
+      '✓2',
+    ]);
+    expect(
+      all('[data-testid="ai-menu-exam-chip-provisional"]').map(node => node.textContent)
+    ).toEqual(['~1']);
+  });
+
+  test('an exam whose results are all provisional has no green count on its chip', async () => {
+    twoExams();
+    results.loadLatestResults.mockImplementation(async (uid: string) =>
+      uid === STUDY_UID
+        ? [
+            viewerResult({
+              modelName: 'Early',
+              containerId: 'container-Early',
+              artifactModelId: null,
+              examCoverage: {
+                kind: 'partial',
+                seriesRead: null,
+                seriesAnnounced: null,
+                reason: 'unknown',
+              },
+            }),
+          ]
+        : []
+    );
+    await mount([menuModel('Early')]);
+    await toggleMenu();
+
+    expect(all('[data-testid="ai-menu-exam-chip-results"]')).toHaveLength(0);
+    expect(
+      all('[data-testid="ai-menu-exam-chip-provisional"]').map(node => node.textContent)
+    ).toEqual(['~1']);
+    expect(inRow('Early', '[data-testid="ai-model-provisional"]').textContent).toBe(
+      'ViewerProvisionalExam'
+    );
   });
 
   test('a model with a result per procedure phase has one line per phase and counts once', async () => {

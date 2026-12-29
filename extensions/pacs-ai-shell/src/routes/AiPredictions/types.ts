@@ -1,4 +1,5 @@
 // Types of the AI Predictions page (GET /v1/inference/predictions).
+import type { ExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 
 export type PredictionsView = 'mine' | 'automatic' | 'all';
 
@@ -46,6 +47,9 @@ export interface PredictionExecution {
   startedAt: string | null;
   completedAt: string | null;
   durationSeconds: number | null;
+  // Whether the result was made on the whole exam; absent when the backend does not say
+  // (read with isProvisionalExecution).
+  examCoverage?: ExamCoverage;
 }
 
 export interface PredictionModel extends PredictionExecution {

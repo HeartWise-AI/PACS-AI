@@ -80,6 +80,33 @@ describe('ViewerModelResultFeedback', () => {
     });
   }
 
+  test('takes no feedback on a provisional result, and asks for none', async () => {
+    await mount(
+      result({
+        examCoverage: { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' },
+      })
+    );
+    expect(renderer!.container.innerHTML).toBe('');
+    expect(inferenceRepository.GetModelFeedbackByModelID).not.toHaveBeenCalled();
+    renderer!.unmount();
+
+    // A coverage that is not "whole" is provisional, whatever else it says.
+    await mount(
+      result({
+        examCoverage: { kind: null, seriesRead: null, seriesAnnounced: null, reason: null },
+      })
+    );
+    expect(renderer!.container.innerHTML).toBe('');
+    renderer!.unmount();
+
+    await mount(
+      result({
+        examCoverage: { kind: 'whole', seriesRead: 6, seriesAnnounced: 6, reason: 'complete_exam' },
+      })
+    );
+    expect(renderer!.container.innerHTML).not.toBe('');
+  });
+
   test('a thumbs-up records the vote on the model version with the report run', async () => {
     await mount(result());
 

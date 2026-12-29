@@ -1,6 +1,7 @@
 // Procedure phases of an exam: a model can have one result per phase (diagnostic, post-PCI).
 // Everything that reads "the" result of a model reads the diagnostic one: the results of the other
 // phases are kept beside it (ViewerModelResult.phaseResults) and are only shown as such.
+import { isProvisional } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import type { PhasePlan, PhaseSide, ViewerModelResult } from './types';
 import { DIAGNOSTIC_PHASE, isDiagnosticResult, POST_PCI_PHASE, resultPhase } from './resultPhase';
 import { isSameModality } from './viewerResultsModel';
@@ -367,6 +368,8 @@ export interface MenuPhaseLine {
   phase: string;
   label: { fr: string | null; en: string | null };
   completedAt: string | null;
+  // Only on the line of a provisional result.
+  provisional?: true;
 }
 
 /**
@@ -381,6 +384,7 @@ export function menuPhaseLines(latest: ViewerModelResult | null): string | null 
     phase: resultPhase(result),
     label: result.phasePlan?.label ?? { fr: null, en: null },
     completedAt: result.completedAt,
+    ...(isProvisional(result) ? { provisional: true as const } : {}),
   }));
   return JSON.stringify(lines);
 }

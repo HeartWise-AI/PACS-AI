@@ -1,3 +1,4 @@
+import { mapExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import Api from '@pacs-ai/extension-core/src/pacsAPIAxios';
 import type { ChatLanguage } from '@pacs-ai/extension-core/src/service/appLanguage';
 import type { ModelExecutionResult } from '@pacs-ai/extension-core/src/studyProcessing/types';
@@ -219,7 +220,10 @@ function unwrap(body: unknown): unknown {
         optionalString(body.message) ?? 'The request failed.',
         null,
         optionalString(body.errorCode),
-        optionalString(body.message)
+        optionalString(body.message),
+        false,
+        // What a coded refusal carries (the numbers of NOT_ENOUGH_SERIES_STORED).
+        optionalString(body.errorCode) ? (body.data ?? null) : null
       );
     }
     return body.data;
@@ -381,6 +385,7 @@ export function mapViewerModelResult(
     ...(byJobOnly && optionalString(value.executionId)
       ? { phaseExecutionId: optionalString(value.executionId) as string }
       : {}),
+    ...mapExamCoverage(value.examCoverage),
   };
 }
 
@@ -521,6 +526,7 @@ export function createViewerResultsRepository(
         status: 'completed',
         completedAt: optionalString(body.completedAt) ?? result.completedAt ?? '',
         result: body.result,
+        ...mapExamCoverage(body.examCoverage),
       };
     },
 
@@ -688,6 +694,7 @@ export function createViewerResultsRepository(
               // shows the stored result.
               reportAvailable: reported.reportAvailable,
               bestRun: false,
+              ...mapExamCoverage(execution.examCoverage),
             });
           }
         }
@@ -725,6 +732,7 @@ export function createViewerResultsRepository(
             skipReasonCode: optionalString(skipReason?.code),
             skipReasonMessage: optionalString(skipReason?.message),
             completedAt: optionalString(execution.completedAt),
+            ...mapExamCoverage(execution.examCoverage),
           };
         }),
         ...(isRecord(body) && typeof body.cancelledAt === 'string'

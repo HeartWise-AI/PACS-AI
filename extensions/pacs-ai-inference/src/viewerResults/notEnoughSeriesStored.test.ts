@@ -1,8 +1,16 @@
+import locales from '@pacs-ai/extension-core/src/locales';
 import { seriesNeededAndStored } from './viewerResultsRepository';
 
-const LOCALES = ['en-US', 'fr', 'es', 'de', 'ar'];
+// Every registered locale that has the sentences: a new one is checked without a change here.
+const registered = locales as Record<string, Record<string, Record<string, string>>>;
+const LOCALES = Object.keys(registered).filter(locale => 'AIModelButton' in registered[locale]);
+const WITH_STUDY_LIST = LOCALES.filter(locale => 'StudyList' in registered[locale]);
 
 describe('a run refused for want of stored series', () => {
+  test('is checked in the six locales of the viewer', () => {
+    expect(LOCALES).toEqual(expect.arrayContaining(['en-US', 'fr', 'es', 'de', 'ar', 'zh']));
+  });
+
   test('reads the two numbers of the refusal, and nothing else', () => {
     expect(seriesNeededAndStored({ needed: 4, stored: 3 })).toEqual({ needed: 4, stored: 3 });
     expect(seriesNeededAndStored({ needed: 4, stored: 0 })).toEqual({ needed: 4, stored: 0 });
@@ -25,9 +33,7 @@ describe('a run refused for want of stored series', () => {
   });
 
   test.each(LOCALES)('is worded with both numbers in %s', locale => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const words = require(`@pacs-ai/extension-core/src/locales/${locale}/AIModelButton.json`);
-    const sentence: string = words.ViewerNotEnoughSeriesStored;
+    const sentence: string = registered[locale].AIModelButton.ViewerNotEnoughSeriesStored;
     expect(sentence).toContain('{{needed}}');
     expect(sentence).toContain('{{stored}}');
     expect(sentence).not.toMatch(/NOT_ENOUGH|STUDY_/);
@@ -36,15 +42,15 @@ describe('a run refused for want of stored series', () => {
     expect(sentence).toMatch(/[:：] ?\{\{stored\}\}/);
   });
 
-  test.each(LOCALES)('the other sentences of a partial exam exist in %s', locale => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const button = require(`@pacs-ai/extension-core/src/locales/${locale}/AIModelButton.json`);
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const list = require(`@pacs-ai/extension-core/src/locales/${locale}/StudyList.json`);
+  test.each(LOCALES)('the sentence without numbers exists in %s', locale => {
     // What is said when the refusal carries no usable numbers.
+    const button = registered[locale].AIModelButton;
     expect(button.ViewerStudyNotCompleteLocally).toEqual(expect.stringMatching(/\S/));
     expect(button.ViewerStudyNotCompleteLocally).not.toMatch(/STUDY_|\{\{/);
-    expect(list.ProcessingPartialExam).toContain('{{stored}}');
-    expect(list.ProcessingPartialExam).toContain('{{total}}');
+  });
+
+  test.each(WITH_STUDY_LIST)('the old mark of a partial exam is gone from %s', locale => {
+    // Replaced by the provisional wording, said from the exam coverage.
+    expect(registered[locale].StudyList).not.toHaveProperty('ProcessingPartialExam');
   });
 });

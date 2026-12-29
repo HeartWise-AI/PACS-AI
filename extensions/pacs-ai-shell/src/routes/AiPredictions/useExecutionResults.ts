@@ -11,6 +11,7 @@ import {
   type Translate,
 } from './keyResults';
 import type { PredictionExecution } from './types';
+import type { ModelExecutionResult } from '@pacs-ai/extension-core/src/studyProcessing/types';
 
 export type KeyResultState =
   | { status: 'none' }
@@ -24,6 +25,10 @@ type LoadedResult = { status: 'ready'; result: unknown } | { status: 'error' };
 export interface ExecutionResults {
   /** The result payload of a completed execution, loaded once per page. */
   loadResult(execution: Pick<PredictionExecution, 'runId' | 'executionId'>): Promise<unknown>;
+  /** The same, with what api-pacs says of the result (its exam coverage). */
+  loadExecution(
+    execution: Pick<PredictionExecution, 'runId' | 'executionId'>
+  ): Promise<ModelExecutionResult>;
   keyResult(execution: PredictionExecution): KeyResultState;
   /** What differs from a previous run of the model; null while either result is not loaded. */
   keyResultDifference(
@@ -42,18 +47,19 @@ export function useExecutionResults(
   if (!clientRef.current) {
     clientRef.current = client ?? createModelExecutionResultClient();
   }
-  const resultsRef = useRef(new Map<string, Promise<unknown>>());
+  const resultsRef = useRef(new Map<string, Promise<ModelExecutionResult>>());
   const [keyResults, setKeyResults] = useState<Record<string, LoadedResult>>({});
   const requestedRef = useRef(new Set<string>());
 
-  const loadResult = useCallback(
+  const loadExecution = useCallback(
     (execution: Pick<PredictionExecution, 'runId' | 'executionId'>) => {
       const key = `${execution.runId}/${execution.executionId}`;
       let pending = resultsRef.current.get(key);
       if (!pending) {
-        pending = (clientRef.current as ModelExecutionResultClient)
-          .loadExecutionResult({ runId: execution.runId, executionId: execution.executionId })
-          .then(result => result.result);
+        pending = (clientRef.current as ModelExecutionResultClient).loadExecutionResult({
+          runId: execution.runId,
+          executionId: execution.executionId,
+        });
         // A failure may be retried later.
         pending.catch(() => resultsRef.current.delete(key));
         resultsRef.current.set(key, pending);
@@ -61,6 +67,12 @@ export function useExecutionResults(
       return pending;
     },
     []
+  );
+
+  const loadResult = useCallback(
+    (execution: Pick<PredictionExecution, 'runId' | 'executionId'>) =>
+      loadExecution(execution).then(result => result.result),
+    [loadExecution]
   );
 
   const keyResult = useCallback(
@@ -124,5 +136,5 @@ export function useExecutionResults(
     [loadResult]
   );
 
-  return { loadResult, keyResult, keyResultDifference, requestKeyResult };
+  return { loadResult, loadExecution, keyResult, keyResultDifference, requestKeyResult };
 }

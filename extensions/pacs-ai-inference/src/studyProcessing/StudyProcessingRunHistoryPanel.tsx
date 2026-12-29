@@ -22,6 +22,12 @@ import type { ModelExecutionResultSelection } from './executionResultQuery';
 import { createModelExecutionResultSelection } from './executionResultSelection';
 import { skipReasonKey } from '@pacs-ai/extension-core/src/utils/runEndReason';
 import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
+import {
+  isProvisional,
+  PROVISIONAL_NAMESPACE,
+  provisionalText,
+  provisionalWord,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 
 // What a stored code looks like: a new one is shown as is, any other text is not.
 const CODE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/;
@@ -130,15 +136,13 @@ function formatDuration(startedAt: string | null, completedAt: string | null): s
 }
 
 /**
- * The counts of a model whose result in this run is based on a partial exam; null
- * otherwise, and for an execution that gave no result (failed, skipped, cancelled).
+ * True for an execution whose result was made while the exam was still arriving. Only an
+ * execution that has a result (completed) can be provisional: one that waits, runs, failed,
+ * was skipped or cancelled has nothing to qualify. Read on the execution itself, never by
+ * the name of its model.
  */
-function partialExamOf(run: ProcessingRun, execution: { modelName: string; status: string }) {
-  if (['failed', 'skipped', 'cancelled'].includes(execution.status)) {
-    return null;
-  }
-  const modelName = execution.modelName.trim();
-  return run.partialExam?.find(entry => entry.modelName.trim() === modelName) ?? null;
+export function isProvisionalExecution(execution: ModelExecution): boolean {
+  return execution.status === 'completed' && isProvisional(execution);
 }
 
 function runLabel(run: ProcessingRun): { key: string; label: string } {
@@ -186,6 +190,7 @@ export function StudyProcessingRunHistoryPanel({
   onSelectExecutionResult,
 }: StudyProcessingRunHistoryPanelProps) {
   const { t } = useTranslation('StudyList');
+  const { t: tProvisional } = useTranslation(PROVISIONAL_NAMESPACE);
   const { ensureRunHistory, getLatestStudySummary, getRunHistoryEntry, refreshRunHistory } =
     useStudyProcessing();
   const entry = getRunHistoryEntry(studyInstanceUID);
@@ -517,7 +522,10 @@ export function StudyProcessingRunHistoryPanel({
                               const isSkipped =
                                 execution.status === 'skipped' || !!execution.skipReason;
 
-                              const partialExam = partialExamOf(run, execution);
+                              const provisional = isProvisionalExecution(execution);
+                              const statusWord = provisional
+                                ? provisionalWord(tProvisional)
+                                : executionStatusLabel(execution.status);
 
                               return (
                                 <tr
@@ -527,17 +535,12 @@ export function StudyProcessingRunHistoryPanel({
                                 >
                                   <td className="py-2.5 font-semibold text-white">
                                     {execution.modelName}
-                                    {partialExam ? (
+                                    {provisional ? (
                                       <div
                                         className="text-[11px] font-normal text-[#e0b25c]"
-                                        data-testid={`study-processing-partial-exam-${execution.id}`}
+                                        data-testid={`study-processing-provisional-${execution.id}`}
                                       >
-                                        {t('ProcessingPartialExam', {
-                                          defaultValue:
-                                            'Based on a partial exam: {{stored}} of {{total}} series',
-                                          stored: partialExam.storedSeries,
-                                          total: partialExam.totalSeries,
-                                        })}
+                                        {provisionalText(tProvisional, execution)}
                                       </div>
                                     ) : null}
                                   </td>
@@ -545,9 +548,15 @@ export function StudyProcessingRunHistoryPanel({
                                     {execution.modelVersion ? `v${execution.modelVersion}` : '—'}
                                   </td>
                                   <td
-                                    className={`font-semibold ${executionToneClassNames[execution.status]}`}
+                                    // A provisional result is never the green of a final one.
+                                    className={`font-semibold ${
+                                      provisional
+                                        ? 'text-[#e0b25c]'
+                                        : executionToneClassNames[execution.status]
+                                    }`}
+                                    data-testid={`study-processing-execution-status-${execution.id}`}
                                   >
-                                    ● {executionStatusLabel(execution.status)}
+                                    ● {statusWord}
                                   </td>
                                   <td
                                     className="text-[#b8c0b8]"

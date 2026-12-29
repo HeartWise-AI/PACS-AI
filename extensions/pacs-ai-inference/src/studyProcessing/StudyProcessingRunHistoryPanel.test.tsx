@@ -551,12 +551,14 @@ describe('StudyProcessingRunHistoryPanel', () => {
     expect(renderer?.container.querySelectorAll('article')).toHaveLength(1);
   });
 
-  test('says under a model that its result is based on a partial exam, until the whole exam ran', async () => {
+  const PARTIAL = { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' };
+
+  test('says under a completed model that its result is provisional, until the whole exam ran', async () => {
     const [newest, ...others] = studyProcessingRunHistoryFixture.runs;
-    const model = newest.modelExecutions[0];
+    const [model, ...rest] = newest.modelExecutions;
     const marked = {
       ...newest,
-      partialExam: [{ modelName: model.modelName, storedSeries: 4, totalSeries: 6 }],
+      modelExecutions: [{ ...model, examCoverage: PARTIAL }, ...rest],
     };
     const loadRunHistory = jest
       .fn()
@@ -570,10 +572,18 @@ describe('StudyProcessingRunHistoryPanel', () => {
       renderPanel({ loadRunHistory }, studyProcessingRunHistoryFixture.studyInstanceUID);
     });
 
-    expect(screen.getByTestId(`study-processing-partial-exam-${model.id}`).textContent).toBe(
-      'Based on a partial exam: 4 of 6 series'
+    expect(screen.getByTestId(`study-processing-provisional-${model.id}`).textContent).toBe(
+      'Provisional — exam still arriving (4 of 6 series)'
     );
-    expect(screen.queryAllByTestId(/^study-processing-partial-exam-/)).toHaveLength(1);
+    expect(screen.queryAllByTestId(/^study-processing-provisional-/)).toHaveLength(1);
+    // Not the green "Completed" of a final result.
+    const status = screen.getByTestId(`study-processing-execution-status-${model.id}`);
+    expect(status.textContent).toBe('● Provisional');
+    expect(status.className).not.toContain('4ade80');
+    const [, other] = marked.modelExecutions;
+    expect(screen.getByTestId(`study-processing-execution-status-${other.id}`).textContent).toBe(
+      '● Completed'
+    );
 
     // The whole exam ran: the history read again carries no mark, and none is shown.
     await act(async () => {
@@ -581,26 +591,32 @@ describe('StudyProcessingRunHistoryPanel', () => {
     });
 
     expect(loadRunHistory).toHaveBeenCalledTimes(2);
-    expect(screen.queryAllByTestId(/^study-processing-partial-exam-/)).toHaveLength(0);
+    expect(screen.queryAllByTestId(/^study-processing-provisional-/)).toHaveLength(0);
+    expect(screen.getByTestId(`study-processing-execution-status-${model.id}`).textContent).toBe(
+      '● Completed'
+    );
   });
 
-  test('marks a result whatever the spaces around the model name, and no execution without a result', async () => {
+  test('marks an execution by itself: two executions of one model in a run are told apart', async () => {
     const [newest, ...others] = studyProcessingRunHistoryFixture.runs;
-    const [first, second, ...rest] = newest.modelExecutions;
-    const marked = {
-      ...newest,
-      modelExecutions: [
-        { ...first, modelName: ` ${first.modelName} ` },
-        { ...second, status: 'failed' as const },
-        ...rest,
-      ],
-      partialExam: [
-        { modelName: `${first.modelName}  `, storedSeries: 4, totalSeries: 6 },
-        { modelName: second.modelName, storedSeries: 4, totalSeries: 6 },
-      ],
+    const [model] = newest.modelExecutions;
+    const provisional = { ...model, id: 'execution-early', examCoverage: PARTIAL };
+    const whole = {
+      ...model,
+      id: 'execution-whole',
+      examCoverage: { kind: 'whole', seriesRead: 6, seriesAnnounced: 6, reason: null },
+    };
+    const before = { ...model, id: 'execution-before-the-rule' };
+    const unknown = {
+      ...model,
+      id: 'execution-unknown',
+      examCoverage: { kind: 'partial', seriesRead: null, seriesAnnounced: null, reason: 'unknown' },
     };
     const loadRunHistory = jest.fn(async () => ({
-      history: { ...studyProcessingRunHistoryFixture, runs: [marked, ...others] },
+      history: {
+        ...studyProcessingRunHistoryFixture,
+        runs: [{ ...newest, modelExecutions: [provisional, whole, before, unknown] }, ...others],
+      },
       partial: false,
     }));
 
@@ -608,9 +624,43 @@ describe('StudyProcessingRunHistoryPanel', () => {
       renderPanel({ loadRunHistory }, studyProcessingRunHistoryFixture.studyInstanceUID);
     });
 
-    expect(screen.getByTestId(`study-processing-partial-exam-${first.id}`)).toBeTruthy();
-    expect(screen.queryByTestId(`study-processing-partial-exam-${second.id}`)).toBeNull();
+    expect(screen.getByTestId('study-processing-provisional-execution-early')).toBeTruthy();
+    expect(screen.queryByTestId('study-processing-provisional-execution-whole')).toBeNull();
+    expect(
+      screen.queryByTestId('study-processing-provisional-execution-before-the-rule')
+    ).toBeNull();
+    // Without usable numbers the result is still said provisional, without them.
+    expect(screen.getByTestId('study-processing-provisional-execution-unknown').textContent).toBe(
+      'Provisional — exam still arriving'
+    );
   });
+
+  test.each(['pending', 'queued', 'running', 'failed', 'skipped', 'cancelled'] as const)(
+    'does not mark a %s execution: only an execution that has a result can be provisional',
+    async status => {
+      const [newest, ...others] = studyProcessingRunHistoryFixture.runs;
+      const [model, ...rest] = newest.modelExecutions;
+      const loadRunHistory = jest.fn(async () => ({
+        history: {
+          ...studyProcessingRunHistoryFixture,
+          runs: [
+            { ...newest, modelExecutions: [{ ...model, status, examCoverage: PARTIAL }, ...rest] },
+            ...others,
+          ],
+        },
+        partial: false,
+      }));
+
+      await act(async () => {
+        renderPanel({ loadRunHistory }, studyProcessingRunHistoryFixture.studyInstanceUID);
+      });
+
+      expect(screen.queryAllByTestId(/^study-processing-provisional-/)).toHaveLength(0);
+      expect(
+        screen.getByTestId(`study-processing-execution-status-${model.id}`).textContent
+      ).not.toContain('Provisional');
+    }
+  );
 
   test('opens the newest run by default and toggles runs independently', async () => {
     const loadRunHistory = jest.fn(async () => ({

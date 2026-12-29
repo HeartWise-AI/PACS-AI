@@ -1,3 +1,5 @@
+import { PROVISIONAL_NAMESPACE } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
+import { isProvisionalExecution, withProvisionalMark } from './presentation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -126,6 +128,7 @@ type ExportState =
 
 export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) {
   const { t } = useTranslation('AiPredictions');
+  const { t: tProvisional } = useTranslation(PROVISIONAL_NAMESPACE);
   const repositoryRef = useRef(dependencies.repository ?? createPredictionsRepository());
   const resolverRef = useRef(dependencies.resolver ?? createPredictionStudyResolver());
   const retrieverRef = useRef<ExamRetriever | null>(
@@ -276,6 +279,7 @@ export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) 
             modelName: execution.modelName,
             modelVersion: execution.modelVersion,
             status: 'completed',
+            ...(execution.examCoverage ? { examCoverage: execution.examCoverage } : {}),
           },
           trigger
         ),
@@ -315,6 +319,12 @@ export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) 
 
   const exportCSV = async () => {
     setExportState({ status: 'working' });
+    const provisionalOnPage = new Map(
+      (page?.exams ?? [])
+        .flatMap(exam => exam.models)
+        .filter(isProvisionalExecution)
+        .map(model => [model.executionId, model.examCoverage])
+    );
     try {
       const exported = await repositoryRef.current.exportCSV(
         buildPredictionsFilterParams(filters, nowRef.current())
@@ -326,13 +336,28 @@ export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) 
           return metadata?.patientName ? metadata.patientName.replace(/\^+/g, ' ').trim() : null;
         },
         hasKeyResult: modelName => keyResultModel(modelName) !== null,
-        keyResult: async ({ runId, executionId, modelName, modelVersion }) =>
-          summarizeKeyResult(
-            modelName,
-            await results.loadResult({ runId, executionId }),
-            t,
-            modelVersion
-          ),
+        keyResult: async ({ runId, executionId, modelName, modelVersion }) => {
+          // The stored result says itself whether it is provisional: the export marks it
+          // as the page does, also for an exam that is not on the page shown.
+          const stored = await results.loadExecution({ runId, executionId });
+          return withProvisionalMark(
+            {
+              state: 'completed',
+              examCoverage: stored.examCoverage ?? provisionalOnPage.get(executionId),
+            },
+            summarizeKeyResult(modelName, stored.result, t, modelVersion),
+            tProvisional
+          );
+        },
+        // A model without a key result: what the page lists says whether it is provisional.
+        provisionalMark: executionId =>
+          provisionalOnPage.has(executionId)
+            ? withProvisionalMark(
+                { state: 'completed', examCoverage: provisionalOnPage.get(executionId) },
+                null,
+                tProvisional
+              )
+            : null,
       });
       (depsRef.current.saveFile ?? defaultSaveFile)(exported.fileName, serializeCSV(rows));
       setExportState({

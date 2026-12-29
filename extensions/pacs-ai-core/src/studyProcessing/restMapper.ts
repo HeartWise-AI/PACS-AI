@@ -10,6 +10,7 @@ import type {
   StudyProcessingSummary,
 } from './types';
 import { PROCESSING_RUN_WAITING_REASONS } from './types';
+import { mapExamCoverage } from '../examCoverage/examCoverage';
 import type {
   BulkReprocessStudiesResponseDTO,
   BulkReprocessStudyResultDTO,
@@ -125,6 +126,7 @@ export function mapWorklistStudyStatus(status: WorklistStudyStatusDTO): StudyPro
     startedAt: status.startedAt,
     completedAt: status.completedAt,
     updatedAt: status.updatedAt,
+    ...mapExamCoverage(status.examCoverage),
   };
 }
 
@@ -186,6 +188,7 @@ function mapProcessingRunExecution(execution: ProcessingRunExecutionDTO): ModelE
     ...(typeof execution.runPhase === 'string' && execution.runPhase.trim()
       ? { runPhase: execution.runPhase.trim() }
       : {}),
+    ...mapExamCoverage(execution.examCoverage),
   };
 }
 
@@ -216,35 +219,7 @@ export function mapProcessingRun(run: ProcessingRunDetailDTO): ProcessingRun {
     updatedAt: run.updatedAt,
     modelExecutions: run.executions.map(mapProcessingRunExecution),
     ...mapProcessingRunWaiting(run),
-    ...mapProcessingRunPartialExam(run),
   };
-}
-
-// Only entries with a model and two whole counts that say "partial" (some series,
-// not all of them stored), of a run that is not the one on the whole exam; none:
-// the key is absent.
-function mapProcessingRunPartialExam(
-  run: ProcessingRunDetailDTO
-): Pick<ProcessingRun, 'partialExam'> {
-  const whole = (value: unknown): value is number =>
-    typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-  const partialExam = (Array.isArray(run.partialExam) ? run.partialExam : [])
-    .filter(
-      entry =>
-        typeof entry?.modelName === 'string' &&
-        entry.modelName.trim() !== '' &&
-        !(typeof entry.stage === 'string' && entry.stage.trim().toLowerCase() === 'final') &&
-        whole(entry.completeSeries) &&
-        whole(entry.announcedSeries) &&
-        entry.announcedSeries > 0 &&
-        entry.completeSeries < entry.announcedSeries
-    )
-    .map(entry => ({
-      modelName: entry.modelName.trim(),
-      storedSeries: entry.completeSeries,
-      totalSeries: entry.announcedSeries,
-    }));
-  return partialExam.length > 0 ? { partialExam } : {};
 }
 
 // Only what the backend reports, so a run from an older backend is unchanged.

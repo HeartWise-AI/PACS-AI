@@ -1,5 +1,9 @@
 import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+  isProvisional,
+  provisionalText,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import { phaseName } from './procedurePhases';
 import { isDiagnosticResult, resultPhase } from './resultPhase';
 import { viewerResultKey } from './viewerResultsModel';
@@ -56,6 +60,15 @@ export function ViewerModelResultReadyNotice({
           data-testid="viewer-model-result-ready"
         >
           <p>{t('ViewerRunReady', { modelName: result.modelName })}</p>
+          {isProvisional(result) && (
+            // Never announced as the model's result: it is replaced by the one of the whole exam.
+            <p
+              className="mt-1 text-xs font-semibold text-[#F5C451]"
+              data-testid="viewer-model-result-ready-provisional"
+            >
+              {provisionalText(t, result)}
+            </p>
+          )}
           {!isDiagnosticResult(result) && (
             // A reading of another procedure phase is never announced as the model's result.
             <p

@@ -10,6 +10,7 @@ import type {
   ProcessingRunTrigger,
 } from '../studyProcessing/types';
 import type { ResolvedStudyNotificationMetadata } from './studyNotificationMetadata';
+import { isProvisional, type ExamCoverage } from '../examCoverage/examCoverage';
 
 export interface StudyNotificationWorklistMetadata {
   patientName: string | null;
@@ -37,6 +38,8 @@ export interface InferenceNotification {
   /** What started the run; automatic runs are labelled as such in the bell. */
   trigger: ProcessingRunTrigger | null;
   version: number | null;
+  // The coverage of the result the event is about; absent when the backend does not say.
+  examCoverage?: ExamCoverage;
 }
 
 export interface InferenceNotificationPresentation {
@@ -78,6 +81,12 @@ const OUTCOME_PRESENTATION: Record<ProcessingRunOutcome, InferenceNotificationPr
   },
 };
 
+const PROVISIONAL_PRESENTATION: InferenceNotificationPresentation = {
+  labelKey: 'ProcessingProvisional',
+  titleKey: 'ProcessingProvisionalExam',
+  tone: 'info',
+};
+
 export function createStudyEventInferenceNotification(
   transition: StudyProcessingNotificationTransition,
   metadata: StudyNotificationWorklistMetadata | undefined,
@@ -102,6 +111,7 @@ export function createStudyEventInferenceNotification(
     studyInstanceUID: summary.studyInstanceUID,
     trigger: summary.trigger,
     version: summary.version,
+    ...(summary.examCoverage ? { examCoverage: summary.examCoverage } : {}),
   };
 }
 
@@ -185,6 +195,10 @@ export function getInferenceNotificationPresentation(
   }
 
   const outcome = knownRunOutcome(notification.outcome);
+  // A result made while the exam was still arriving is never announced as completed.
+  if (isProvisional(notification) && (outcome === 'SUCCESS' || outcome === 'SUCCESS_WITH_SKIPS')) {
+    return PROVISIONAL_PRESENTATION;
+  }
   return outcome
     ? OUTCOME_PRESENTATION[outcome]
     : {

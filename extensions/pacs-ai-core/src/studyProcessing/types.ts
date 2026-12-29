@@ -1,3 +1,5 @@
+import type { ExamCoverage } from '../examCoverage/examCoverage';
+
 export const STUDY_PROCESSING_LIFECYCLES = [
   'WAITING',
   'RETRIEVING',
@@ -125,6 +127,10 @@ export interface StudyProcessingSummary extends ProcessingModelCounts {
   notify?: boolean;
   /** Live events only: the signed-in user cancelled this run. */
   cancelledByYou?: boolean;
+  // The coverage of the result that is shown for the study.
+  // Whether the result was made on the whole exam; absent when the backend does not say
+  // (read with isProvisional).
+  examCoverage?: ExamCoverage;
 }
 
 export interface ModelSkipReason {
@@ -151,6 +157,9 @@ export interface ModelExecution {
   updatedAt: string;
   // The procedure phase of an execution of another phase than the diagnostic one.
   runPhase?: string;
+  // Whether the result was made on the whole exam; absent when the backend does not say
+  // (read with isProvisional).
+  examCoverage?: ExamCoverage;
 }
 
 // ModelExecutionResult is the model-agnostic public result envelope. The
@@ -166,6 +175,9 @@ export interface ModelExecutionResult {
   result: unknown;
   // The procedure phase of an execution of another phase than the diagnostic one.
   runPhase?: string;
+  // Whether the result was made on the whole exam; absent when the backend does not say
+  // (read with isProvisional).
+  examCoverage?: ExamCoverage;
 }
 
 export type ModelExecutionResultFailureKind =
@@ -216,14 +228,6 @@ export interface ProcessingRun extends ProcessingModelCounts {
   waitingReason?: ProcessingRunWaitingReason;
   // With `study_growing`: when the study is stable if no more images arrive.
   stableAfter?: string;
-  // The models whose result in this run is based on a partial exam (counts only).
-  partialExam?: ProcessingRunPartialExam[];
-}
-
-export interface ProcessingRunPartialExam {
-  modelName: string;
-  storedSeries: number;
-  totalSeries: number;
 }
 
 export interface StudyProcessingRunHistory {

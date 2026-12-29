@@ -1,3 +1,4 @@
+import { isProvisional } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import {
   createViewerResultsRepository,
   isViewerResultsEndpointMissing,
@@ -201,6 +202,144 @@ describe('viewer results repository', () => {
       expect(isViewerResultsEndpointMissing(await request.catch(error => error))).toBe(true);
     }
   );
+
+  test('keeps the exam coverage of each latest result and of each of its runs', async () => {
+    const http = client();
+    const partial = { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' };
+    http.get.mockResolvedValue({
+      data: {
+        results: [
+          {
+            ...latestRow,
+            examCoverage: partial,
+            runs: [
+              { ...latestRow, bestRun: true, examCoverage: partial },
+              {
+                ...latestRow,
+                executionId: 'execution-0',
+                examCoverage: {
+                  kind: 'whole',
+                  seriesRead: 6,
+                  seriesAnnounced: 6,
+                  reason: 'complete_exam',
+                },
+              },
+              { ...latestRow, executionId: 'execution-old' },
+              { ...latestRow, executionId: 'execution-odd', examCoverage: 'whole' },
+            ],
+          },
+          { ...latestRow, modelName: 'CathEF-CLIP', examCoverage: null },
+        ],
+      },
+    });
+
+    const [jepa, cathEf] = await createViewerResultsRepository(http).loadLatestResults('1.2.3');
+
+    expect(jepa.examCoverage).toEqual(partial);
+    expect(isProvisional(jepa)).toBe(true);
+    expect((jepa.runs ?? []).map(run => isProvisional(run))).toEqual([true, false, false, true]);
+    // A run without the field is as a backend without the rule gives it.
+    expect(jepa.runs?.[2]).not.toHaveProperty('examCoverage');
+    expect(cathEf).not.toHaveProperty('examCoverage');
+    expect(mapViewerModelResult(latestRow, '1.2.3')).not.toHaveProperty('examCoverage');
+  });
+
+  test('keeps the exam coverage of the executions of a run status and of the run history', async () => {
+    const http = client();
+    const partial = { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' };
+    http.get.mockResolvedValueOnce({
+      data: {
+        success: true,
+        data: {
+          phase: 'TERMINAL',
+          outcome: 'SUCCESS',
+          executions: [
+            { executionId: 'execution-1', status: 'completed', examCoverage: partial },
+            { executionId: 'execution-2', status: 'completed' },
+          ],
+        },
+      },
+    });
+    const repository = createViewerResultsRepository(http);
+    const status = await repository.loadRunStatus('run-1');
+    expect(status.executions[0].examCoverage).toEqual(partial);
+    expect(status.executions[1]).not.toHaveProperty('examCoverage');
+
+    http.get.mockResolvedValueOnce({
+      data: {
+        success: true,
+        data: {
+          hasMore: false,
+          runs: [
+            {
+              runId: 'partial-exam-1',
+              trigger: 'AUTO',
+              executions: [
+                {
+                  executionId: 'execution-early',
+                  modelName: 'DeepCORO-JEPA',
+                  status: 'completed',
+                  examCoverage: partial,
+                },
+              ],
+            },
+            {
+              runId: 'run-2',
+              trigger: 'AUTO',
+              executions: [
+                { executionId: 'execution-whole', modelName: 'DeepCORO-JEPA', status: 'completed' },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    const { runs } = await repository.loadModelRuns!(
+      mapViewerModelResult(latestRow, '1.2.3') as ViewerModelResult
+    );
+    expect(runs.map(run => [run.executionId, isProvisional(run)])).toEqual([
+      ['execution-early', true],
+      ['execution-whole', false],
+    ]);
+  });
+
+  test('keeps the exam coverage api-pacs gives with the stored result of a job', async () => {
+    const http = client();
+    http.get.mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          result: { value: 1 },
+          examCoverage: { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' },
+        },
+      },
+    });
+    const stored = await createViewerResultsRepository(http).loadJobResult!(
+      mapViewerModelResult(latestRow, '1.2.3') as ViewerModelResult
+    );
+    expect(isProvisional(stored)).toBe(true);
+  });
+
+  test('keeps the numbers of a refusal answered with a 200 and success false', async () => {
+    const http = client();
+    http.post.mockResolvedValue({
+      data: {
+        success: false,
+        errorCode: 'NOT_ENOUGH_SERIES_STORED',
+        message: 'The exam is not complete.',
+        data: { needed: 4, stored: 3 },
+      },
+    });
+
+    const error = await createViewerResultsRepository(http)
+      .runModel({ studyInstanceUID: '1.2.3', modelRef: 'model-1' })
+      .catch(caught => caught);
+
+    expect(error).toMatchObject({
+      errorCode: 'NOT_ENOUGH_SERIES_STORED',
+      details: { needed: 4, stored: 3 },
+    });
+  });
 
   test('does not treat a coded 404 from the new endpoint as a missing route', async () => {
     const http = client();

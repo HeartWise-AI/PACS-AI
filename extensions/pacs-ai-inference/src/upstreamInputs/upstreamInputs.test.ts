@@ -45,6 +45,32 @@ const model = (upstreamInputs: unknown) =>
   }) as unknown as GetInferenceAvailableModelsResponse;
 
 describe('upstream model inputs', () => {
+  it('never offers a provisional run as an upstream input', () => {
+    const runs = upstreamRunsByRole(declaration, [
+      result({
+        studyServiceJobId: 'job-early',
+        examCoverage: { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' },
+      }),
+      result({
+        studyServiceJobId: 'job-unknown',
+        examCoverage: {
+          kind: 'partial',
+          seriesRead: null,
+          seriesAnnounced: null,
+          reason: 'unknown',
+        },
+      }),
+      result({
+        studyServiceJobId: 'job-whole',
+        completedAt: '2026-12-14T11:00:00Z',
+        examCoverage: { kind: 'whole', seriesRead: 6, seriesAnnounced: 6, reason: 'complete_exam' },
+      }),
+      result({ studyServiceJobId: 'job-before', completedAt: '2026-12-14T10:00:00Z' }),
+    ]);
+    // The provisional runs are the newest: they are not the default either.
+    expect(runs.cathef.map(run => run.jobId)).toEqual(['job-whole', 'job-before']);
+  });
+
   it('reads a declaration and ignores a missing or malformed one', () => {
     expect(upstreamInputsOf(model(declaration))?.roles).toHaveLength(2);
     expect(upstreamInputsOf(model(undefined))).toBeNull();

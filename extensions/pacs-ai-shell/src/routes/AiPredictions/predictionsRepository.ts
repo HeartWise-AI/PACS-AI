@@ -1,3 +1,4 @@
+import { mapExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import Api from '@pacs-ai/extension-core/src/pacsAPIAxios';
 import type {
   PredictionExam,
@@ -121,6 +122,7 @@ export function mapPredictionExecution(value: unknown): PredictionExecution | nu
       typeof value.durationSeconds === 'number' && Number.isFinite(value.durationSeconds)
         ? value.durationSeconds
         : null,
+    ...mapExamCoverage(value.examCoverage),
   };
 }
 

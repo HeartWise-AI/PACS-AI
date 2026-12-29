@@ -1,3 +1,7 @@
+import {
+  isProvisional,
+  type ExamCoverage,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import type {
   EndedViewerModelRun,
   PendingViewerModelRun,
@@ -226,6 +230,25 @@ function otherPhaseOf(
   return phase ? { runPhase: phase } : {};
 }
 
+// The coverage a finished processing run is shown with: that of its one provisional result,
+// or "partial" without numbers when several of its results are provisional. None otherwise.
+function provisionalCoverageOf(
+  executions: ReadonlyArray<{ status: string; examCoverage?: ExamCoverage }>
+): { examCoverage?: ExamCoverage } {
+  const provisional = executions.filter(
+    execution => execution.status === 'completed' && isProvisional(execution)
+  );
+  if (!provisional.length) {
+    return {};
+  }
+  return {
+    examCoverage:
+      provisional.length === 1 && provisional[0].examCoverage
+        ? provisional[0].examCoverage
+        : { kind: 'partial', seriesRead: null, seriesAnnounced: null, reason: null },
+  };
+}
+
 /**
  * Rows of the indicator for the study open in the viewer: runs requested from
  * the viewer that are still pending, the study's server processing run while
@@ -279,6 +302,9 @@ export function selectRunningJobs({
         runningModelNames: [],
         result: ended.outcome === 'completed' ? ended.result : null,
         ...otherPhaseOf(ended.run, ended.result),
+        ...(ended.outcome === 'completed' && isProvisional(ended.result) && ended.result
+          ? { examCoverage: ended.result.examCoverage }
+          : {}),
       });
     });
 
@@ -355,6 +381,7 @@ export function selectRunningJobs({
               .map(execution => execution.modelName),
         result: null,
         ...(waiting ? { waiting } : {}),
+        ...(!active ? provisionalCoverageOf(executions) : {}),
         ...(active && processingRun.cancellable === true ? { cancelRunId: processingRun.id } : {}),
       });
     }

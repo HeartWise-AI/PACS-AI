@@ -1,4 +1,8 @@
 import { otherRunPhaseOfExecutionResult } from '@pacs-ai/extension-core/src/procedurePhases/resultRunPhase';
+import {
+  PROVISIONAL_NAMESPACE,
+  provisionalText,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ModelExecutionResultQueryState } from './executionResultQuery';
@@ -55,6 +59,7 @@ export function ModelExecutionResultDrawer({
   measuredValuesRepository,
 }: ModelExecutionResultDrawerProps) {
   const { t } = useTranslation('StudyList');
+  const { t: tProvisional } = useTranslation(PROVISIONAL_NAMESPACE);
   const drawerRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const selection = state.selection;
@@ -142,6 +147,11 @@ export function ModelExecutionResultDrawer({
   };
 
   const completedAt = state.result?.completedAt ?? null;
+  // Said by the stored result, or by the list the result was opened from: either is enough.
+  // The numbers are those of the one that says it.
+  const provisionalLine =
+    provisionalText(tProvisional, state.status === 'ready' ? state.result : null) ??
+    provisionalText(tProvisional, selection);
   const failurePresentation = getModelExecutionResultFailurePresentation(state.failure);
   // An echo report without the measured values would conclude on the AI alone: it waits for them.
   const isLoading = state.status === 'loading' || (state.status === 'ready' && isMeasuredLoading);
@@ -204,6 +214,16 @@ export function ModelExecutionResultDrawer({
         </header>
 
         <div className="ohif-scrollbar min-h-0 grow overflow-y-auto px-6 py-5">
+          {provisionalLine && (
+            // Above everything the drawer shows of the result, also while it loads.
+            <p
+              role="status"
+              className="mb-4 rounded-md border border-[#f5b942]/60 bg-[#f5b942]/10 px-3 py-2 text-sm font-semibold text-[#ffd98a]"
+              data-testid="model-execution-result-provisional"
+            >
+              {provisionalLine}
+            </p>
+          )}
           {isLoading && (
             <div
               role="status"

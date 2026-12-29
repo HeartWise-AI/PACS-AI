@@ -1,3 +1,4 @@
+import type { ExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import type { RunStatus } from '@pacs-ai/extension-core/src/runStatus';
 import type { ViewerModelResult } from '../viewerResults/types';
 
@@ -49,6 +50,9 @@ export interface RunningJobRow {
   waiting?: RunningJobWaiting;
   // Backend run to cancel; set only while the backend reports it cancellable.
   cancelRunId?: string;
+  // Set on a finished row whose result was made while the exam was still arriving: the row
+  // says so, and is not the green of a completed run.
+  examCoverage?: ExamCoverage;
 }
 
 // Where the inline cancellation of a row stands.

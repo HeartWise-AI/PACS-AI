@@ -99,6 +99,9 @@ export interface CSVEnrichmentSources {
   }): Promise<string | null>;
   // Whether a model has a key result at all (avoids loading other results).
   hasKeyResult(modelName: string): boolean;
+  // What to write for a completed execution known to be provisional, when its key result
+  // cell is empty; null for any other.
+  provisionalMark?(executionId: string): string | null;
 }
 
 export interface CSVEnrichmentSummary {
@@ -174,6 +177,16 @@ export async function enrichPredictionsCSV(
         row[keyIndex] = csvSafeCell(value);
       }
     });
+    // Never an empty cell beside "completed" for a result known to be provisional.
+    for (const row of body) {
+      const mark =
+        row[statusIndex] === 'completed' && !row[keyIndex]
+          ? sources.provisionalMark?.(row[executionIndex])
+          : null;
+      if (mark) {
+        row[keyIndex] = csvSafeCell(mark);
+      }
+    }
   }
   return summary;
 }

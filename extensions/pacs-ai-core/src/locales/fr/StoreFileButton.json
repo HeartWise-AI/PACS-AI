@@ -8,5 +8,6 @@
   "Checking where the result can be written": "Vérification de la destination du résultat",
   "You do not have permission to write to the study": "Vous n'avez pas la permission d'écrire dans l'étude",
   "No verified PACS destination for this study": "Aucune destination PACS vérifiée pour cette étude",
-  "Unable to write the report to PACS": "Impossible d’envoyer le rapport au PACS"
+  "Unable to write the report to PACS": "Impossible d’envoyer le rapport au PACS",
+  "A provisional result cannot be written to the study while the exam is still arriving": "Ce résultat est provisoire : l'examen est en cours de réception. Il pourra être écrit dans l'étude lorsque le résultat de l'examen complet sera prêt"
 }

@@ -24,6 +24,12 @@ import type { ViewerResultsRepository } from './viewerResultsRepository';
 import { loadReportWithRetry } from './reportRetry';
 import { otherRunPhaseOfExecutionResult } from '@pacs-ai/extension-core/src/procedurePhases/resultRunPhase';
 import ViewerModelResultFeedback from './ViewerModelResultFeedback';
+import {
+  isProvisional,
+  provisionalSeriesCounts,
+  provisionalText,
+  provisionalWord,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import ViewerRunLabels from './ViewerRunLabels';
 import { useStoredJobResult } from './useStoredJobResult';
 import { MEASURED_FIRST_MODELS, STRUCTURED_REPORT_MODELS } from './useStudyMeasuredValues';
@@ -205,7 +211,14 @@ function canLoadReport(result: ViewerModelResult): boolean {
   );
 }
 
-function RegisteredPdfWrite({ result }: { result: ViewerModelResult }) {
+function RegisteredPdfWrite({
+  result,
+  provisional = false,
+}: {
+  result: ViewerModelResult;
+  // A provisional report is never archived in the PACS: the button says why.
+  provisional?: boolean;
+}) {
   const { studyInstanceUID, runId, executionId } = result;
   const write = useWriteToStudy(studyInstanceUID);
   if (!runId?.trim() || !executionId?.trim() || !studyInstanceUID.trim()) return null;
@@ -213,6 +226,7 @@ function RegisteredPdfWrite({ result }: { result: ViewerModelResult }) {
     <StoreFileButton
       target={{ studyInstanceUID, runId, executionId }}
       {...write}
+      {...(provisional ? { blockedBy: 'provisional' as const } : {})}
     />
   );
 }
@@ -279,6 +293,27 @@ export function ViewerModelResultDrawer({
     hasExecution && structuredState.status === 'ready'
       ? otherRunPhaseOfExecutionResult(structuredState.result)
       : null;
+  // The result was made while its exam was still arriving: said by the list it was opened from,
+  // or by its stored result. Either is enough, and the numbers are those of the one that says it.
+  const provisionalOf =
+    (isProvisional(result) && result) ||
+    (hasExecution &&
+      structuredState.status === 'ready' &&
+      isProvisional(structuredState.result) &&
+      structuredState.result) ||
+    null;
+  const provisionalLine = provisionalText(t, provisionalOf);
+  // "2 of 6 series" for a provisional run whose numbers can be shown; null otherwise.
+  const provisionalSeriesText = (run: Parameters<typeof provisionalSeriesCounts>[0]) => {
+    const counts = provisionalSeriesCounts(run);
+    return counts
+      ? t('ViewerResultSeriesSubset', {
+          used: counts.seriesRead,
+          total: counts.seriesAnnounced,
+          defaultValue: `${counts.seriesRead} of ${counts.seriesAnnounced} series`,
+        })
+      : null;
+  };
   const phaseResult = useMemo(
     () => (revealedPhase ? { ...result, runPhase: revealedPhase } : result),
     [result, revealedPhase]
@@ -586,8 +621,18 @@ export function ViewerModelResultDrawer({
             used: shownScope.used,
             defaultValue: `${shownScope.used} series`,
           })
-        : t('ViewerResultSeriesAll', { defaultValue: 'All series' });
-  const seriesScopeLabel = scopeIsSubmitted ? submitted(seriesScopeText) : seriesScopeText;
+        : provisionalOf
+          ? // Never "All series" of an exam that was still arriving.
+            (provisionalSeriesText(provisionalOf) ?? provisionalWord(t))
+          : t('ViewerResultSeriesAll', { defaultValue: 'All series' });
+  // The word "Provisional" alone is no count of series: it is not "submitted".
+  const scopeIsTheProvisionalWord =
+    !!provisionalOf &&
+    shownScope?.kind !== 'subset' &&
+    shownScope?.kind !== 'count' &&
+    !provisionalSeriesText(provisionalOf);
+  const seriesScopeLabel =
+    scopeIsSubmitted && !scopeIsTheProvisionalWord ? submitted(seriesScopeText) : seriesScopeText;
   // Only series the viewer can describe are worth listing.
   const describedSeries = (shownScope?.series ?? []).filter(
     series => series.seriesNumber || series.description
@@ -661,9 +706,13 @@ export function ViewerModelResultDrawer({
   const runLabel = (run: ViewerModelResult) => {
     const description = describeResultRun(run, runs);
     const trigger = RUN_TRIGGER_LABELS[description.trigger];
+    const runIsProvisional =
+      isProvisional(run) || (!!provisionalOf && isSameResultRun(run, result));
     const seriesText =
       description.series === 'all'
-        ? t('ViewerResultSeriesAll', { defaultValue: 'All series' })
+        ? runIsProvisional
+          ? provisionalSeriesText(isProvisional(run) ? run : provisionalOf)
+          : t('ViewerResultSeriesAll', { defaultValue: 'All series' })
         : description.series !== null
           ? seriesCountText(description.series)
           : null;
@@ -689,7 +738,9 @@ export function ViewerModelResultDrawer({
               defaultValue: `Videos used: ${description.eligibleVideoCount}`,
             });
     return {
-      best: description.best,
+      // Never the "best run" while provisional, whatever the list says.
+      best: description.best && !runIsProvisional,
+      provisional: runIsProvisional,
       text: [
         formatRunDateTime(description.completedTime),
         t(trigger.key, { defaultValue: trigger.defaultValue }),
@@ -792,6 +843,9 @@ export function ViewerModelResultDrawer({
     let seriesText: string;
     if (inputSelection && usedInput && usedInput.total > inputSelection.used) {
       seriesText = selectionText(inputSelection, usedInput.total, usedInput.beforeCheck, numbers);
+    } else if (shown.source === 'all' && provisionalOf) {
+      // Never "All XA series" of an exam that was still arriving.
+      seriesText = provisionalSeriesText(provisionalOf) ?? seriesCountText(shown.seriesCount);
     } else if (shown.source === 'all') {
       seriesText = t('ViewerResultInputAllSeries', {
         count: shown.seriesCount,
@@ -995,7 +1049,7 @@ export function ViewerModelResultDrawer({
             />
           )}
         </div>
-        <ViewerModelResultFeedback result={phaseResult} />
+        {!provisionalOf && <ViewerModelResultFeedback result={phaseResult} />}
         <div className="ml-auto flex shrink-0 gap-2">
           <button
             type="button"
@@ -1032,6 +1086,21 @@ export function ViewerModelResultDrawer({
       />
       <PhasePanel phase={hasPhaseTabs ? phase : null}>
         <PhaseReportNotice result={phaseResult} />
+        {provisionalLine && (
+          // Above the report, whatever draws it (the model's page, a PDF, the result card).
+          <section
+            className="border-b border-white/10 px-5 py-3"
+            data-testid="viewer-model-result-provisional-notice"
+          >
+            <p
+              role="status"
+              className="rounded-md border border-[#f5b942]/60 bg-[#f5b942]/10 px-3 py-2 text-sm font-semibold text-[#ffd98a]"
+              data-testid="viewer-model-result-provisional"
+            >
+              {provisionalLine}
+            </p>
+          </section>
+        )}
 
         {runs.length > 1 && (
           <section
@@ -1138,6 +1207,15 @@ export function ViewerModelResultDrawer({
                           {runLabelText}
                         </span>
                       ))}
+                      {label.provisional && (
+                        <span
+                          className="shrink-0 rounded border border-[#f5b942]/60 px-1.5 py-0.5 font-semibold text-[#ffd98a]"
+                          title={provisionalText(t, isProvisional(run) ? run : provisionalOf) ?? ''}
+                          data-testid="viewer-model-result-run-provisional"
+                        >
+                          {provisionalWord(t)}
+                        </span>
+                      )}
                       {label.best && (
                         <span
                           className="shrink-0 rounded border border-[#3ef1d1]/60 px-1.5 py-0.5 font-semibold text-[#3ef1d1]"
@@ -1334,6 +1412,7 @@ export function ViewerModelResultDrawer({
                   <RegisteredPdfWrite
                     key={resultKey}
                     result={result}
+                    provisional={!!provisionalOf}
                   />
                 </div>
               )}

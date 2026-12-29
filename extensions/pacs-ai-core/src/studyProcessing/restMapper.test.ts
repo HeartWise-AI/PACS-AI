@@ -10,6 +10,9 @@ import type {
   WorklistStudyStatusDTO,
   WorklistStudyStatusEventDTO,
 } from './restDTO';
+import { isProvisional } from '../examCoverage/examCoverage';
+
+const PARTIAL = { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' };
 
 const counts: ProcessingRunCountsDTO = {
   expectedModels: 0,
@@ -346,56 +349,19 @@ describe('study processing REST mapper', () => {
     expect(history.runs[0].modelExecutions[1]).not.toHaveProperty('runPhase');
   });
 
-  test('says which results of a run are based on a partial exam, with counts only', () => {
+  test('keeps the exam coverage of each execution of the run history, by execution', () => {
     const run = legacyRun();
-    run.partialExam = [
+    const [first] = run.executions;
+    run.executions = [
+      { ...first, executionId: 'execution-partial', examCoverage: PARTIAL },
+      { ...first, executionId: 'execution-whole', examCoverage: { kind: 'whole' } },
       {
-        modelName: ' DeepCORO-JEPA ',
-        stage: 'early',
-        completeSeries: 4,
-        announcedSeries: 6,
-        minimumSeries: 4,
+        ...first,
+        executionId: 'execution-unknown',
+        examCoverage: { kind: 'partial', reason: 'unknown' },
       },
-      { modelName: '', stage: 'early', completeSeries: 4, announcedSeries: 6, minimumSeries: 4 },
-      {
-        modelName: 'Other',
-        stage: 'early',
-        completeSeries: 1.5,
-        announcedSeries: 6,
-        minimumSeries: 1,
-      },
-    ];
-    const { history } = mapStudyProcessingRunHistory('legacy-study', {
-      runs: [run, legacyRun()],
-      limit: 25,
-      offset: 0,
-      hasMore: false,
-    });
-
-    expect(history.runs[0].partialExam).toEqual([
-      { modelName: 'DeepCORO-JEPA', storedSeries: 4, totalSeries: 6 },
-    ]);
-    expect(history.runs[1]).not.toHaveProperty('partialExam');
-  });
-
-  test.each([
-    ['the run on the whole exam', { stage: 'final', completeSeries: 4, announcedSeries: 6 }],
-    ['the run on the whole exam, written otherwise', { stage: ' Final ' }],
-    ['every series stored', { completeSeries: 6, announcedSeries: 6 }],
-    ['more series stored than there are', { completeSeries: 7, announcedSeries: 6 }],
-    ['an exam without series', { completeSeries: 0, announcedSeries: 0 }],
-    ['a count no exam has', { completeSeries: 4, announcedSeries: 1e25 }],
-  ])('does not mark %s as based on a partial exam', (_name, change) => {
-    const run = legacyRun();
-    run.partialExam = [
-      {
-        modelName: 'DeepCORO-JEPA',
-        stage: 'early',
-        completeSeries: 4,
-        announcedSeries: 6,
-        minimumSeries: 4,
-        ...change,
-      },
+      { ...first, executionId: 'execution-before' },
+      { ...first, executionId: 'execution-null', examCoverage: null },
     ];
     const { history } = mapStudyProcessingRunHistory('legacy-study', {
       runs: [run],
@@ -403,29 +369,46 @@ describe('study processing REST mapper', () => {
       offset: 0,
       hasMore: false,
     });
+    const [partial, whole, unknown, before, sentNull] = history.runs[0].modelExecutions;
 
+    expect(partial.examCoverage).toEqual(PARTIAL);
+    expect(isProvisional(partial)).toBe(true);
+    expect(isProvisional(whole)).toBe(false);
+    // Fail closed: what api-pacs sends for an execution without stored coverage.
+    expect(isProvisional(unknown)).toBe(true);
+    expect(unknown.examCoverage).toEqual({
+      kind: 'partial',
+      seriesRead: null,
+      seriesAnnounced: null,
+      reason: 'unknown',
+    });
+    // Absent (or null): the execution is as a backend without the rule gives it.
+    expect(before).not.toHaveProperty('examCoverage');
+    expect(sentNull).not.toHaveProperty('examCoverage');
+    // The mark is on executions, nowhere on the run.
     expect(history.runs[0]).not.toHaveProperty('partialExam');
   });
 
-  test('keeps the mark of a stage it does not know: a new kind of partial run still says so', () => {
-    const run = legacyRun();
-    run.partialExam = [
-      {
-        modelName: 'DeepCORO-JEPA',
-        stage: 'viewer',
-        completeSeries: 4,
-        announcedSeries: 6,
-        minimumSeries: 4,
-      },
-    ];
-    const { history } = mapStudyProcessingRunHistory('legacy-study', {
-      runs: [run],
+  test('keeps the exam coverage of the result shown in the work list, and in its live event', () => {
+    const STATUS = retrievalStatus();
+    const status = mapWorklistStudyStatusPage({
+      studies: [{ ...STATUS, examCoverage: PARTIAL }, STATUS],
       limit: 25,
       offset: 0,
       hasMore: false,
     });
+    expect(status.summaries[0].examCoverage).toEqual(PARTIAL);
+    expect(isProvisional(status.summaries[0])).toBe(true);
+    expect(status.summaries[1]).not.toHaveProperty('examCoverage');
 
-    expect(history.runs[0].partialExam).toHaveLength(1);
+    const event = liveStatusEvent();
+    expect(mapWorklistStudyStatusEvent({ ...event, examCoverage: PARTIAL }).examCoverage).toEqual(
+      PARTIAL
+    );
+    expect(
+      isProvisional(mapWorklistStudyStatusEvent({ ...event, examCoverage: { kind: 'whole' } }))
+    ).toBe(false);
+    expect(mapWorklistStudyStatusEvent(event)).not.toHaveProperty('examCoverage');
   });
 
   test('preserves an unknown future structured skip reason', () => {
