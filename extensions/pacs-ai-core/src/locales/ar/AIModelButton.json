@@ -124,6 +124,7 @@
   "ModelsMayBeBusy": "قد يغيب نموذج مشغول بفحص آخر لحظةً.",
   "TryAgain": "إعادة المحاولة",
   "ViewerRunEndedNotConfigured": "{{modelName}} غير مُهيأ بعد للتشغيل على PACS-AI. لم يتم حفظ أي نتيجة.",
+  "ViewerRerunSameSeries": "السلاسل نفسها ومرحلة الفحص نفسها كما في هذا التشغيل.",
   "ViewerRerunAutoSeries": "تُختار السلاسل تلقائيًا، كما في التشغيل الأول.",
   "ViewerRerunChooseSeries": "اختيار السلاسل…",
   "SeriesModalExam": "الفحص",

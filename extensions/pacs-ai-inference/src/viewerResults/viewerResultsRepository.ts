@@ -340,6 +340,12 @@ export function mapViewerModelResult(
     ...(labels !== undefined ? { labels } : {}),
     ...(runPhase ? { runPhase } : {}),
     ...(phasePlan ? { phasePlan } : {}),
+    ...(byJobOnly && optionalString(value.runId)
+      ? { phaseRunId: optionalString(value.runId) as string }
+      : {}),
+    ...(byJobOnly && optionalString(value.executionId)
+      ? { phaseExecutionId: optionalString(value.executionId) as string }
+      : {}),
   };
 }
 

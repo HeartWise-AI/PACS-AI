@@ -124,6 +124,7 @@
   "ModelsMayBeBusy": "Un modelo ocupado con otro estudio puede faltar un momento.",
   "TryAgain": "Reintentar",
   "ViewerRunEndedNotConfigured": "{{modelName}} aún no está configurado para ejecutarse en PACS-AI. No se guardó ningún resultado.",
+  "ViewerRerunSameSeries": "Las mismas series y la misma fase del examen que este cálculo.",
   "ViewerRerunAutoSeries": "Las series se eligen automáticamente, como en la primera ejecución.",
   "ViewerRerunChooseSeries": "Elegir series…",
   "SeriesModalExam": "Examen",

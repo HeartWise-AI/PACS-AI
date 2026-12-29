@@ -502,6 +502,66 @@ describe('AIModelButton runs', () => {
       });
     });
 
+    const declaredResult = {
+      ...storedResult,
+      runPhase: undefined,
+      dispatchSeriesInstanceUIDs: ['series-4', 'series-7'],
+      phasePlan: { phase: 'diagnostic', declared: true },
+    };
+
+    test('Rerun of a declared run starts it again with its series and its phase', async () => {
+      setSwitch(true);
+      const provider = viewerResults({
+        getLatestResult: jest.fn().mockReturnValue(declaredResult),
+      });
+      mount(provider);
+
+      clickText('ViewerRerun');
+      expect(document.body.textContent).toContain('ViewerRerunSameSeries');
+      expect(document.body.textContent).not.toContain('ViewerRerunAutoSeries');
+      clickText('ViewerRerunConfirmAction');
+      await act(async () => {});
+
+      expect(provider.startManagedRun).toHaveBeenCalledWith(
+        expect.objectContaining({
+          model,
+          seriesInstanceUIDs: ['series-4', 'series-7'],
+          runPhase: 'diagnostic',
+        })
+      );
+    });
+
+    test.each([
+      ['an automatic run', { ...declaredResult, phasePlan: { phase: 'diagnostic' } }],
+      ['a run whose series are not known', { ...declaredResult, dispatchSeriesInstanceUIDs: null }],
+    ])('Rerun of %s is a run on the whole exam', async (_name, latest) => {
+      setSwitch(true);
+      const provider = viewerResults({ getLatestResult: jest.fn().mockReturnValue(latest) });
+      mount(provider);
+
+      clickText('ViewerRerun');
+      expect(document.body.textContent).toContain('ViewerRerunAutoSeries');
+      clickText('ViewerRerunConfirmAction');
+      await act(async () => {});
+
+      expect(provider.startManagedRun.mock.calls[0][0]).not.toHaveProperty('seriesInstanceUIDs');
+      expect(provider.startManagedRun.mock.calls[0][0]).not.toHaveProperty('runPhase');
+    });
+
+    test('with the switch off, Rerun is as before', async () => {
+      setSwitch(false);
+      const provider = viewerResults({
+        getLatestResult: jest.fn().mockReturnValue(declaredResult),
+      });
+      mount(provider);
+
+      clickText('ViewerRerun');
+      clickText('ViewerRerunConfirmAction');
+      await act(async () => {});
+
+      expect(provider.startManagedRun.mock.calls[0][0]).not.toHaveProperty('seriesInstanceUIDs');
+    });
+
     test('automatic selection never carries a phase', async () => {
       setSwitch(true);
       const provider = viewerResults();

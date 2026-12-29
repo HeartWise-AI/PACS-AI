@@ -803,12 +803,28 @@ export function ViewerModelResultsProvider({
         if (!phase) {
           return findResultForPendingRun(run, results);
         }
+        const listed = phaseEntries(
+          run,
+          phase,
+          results,
+          phaseOnlyRef.current.get(run.studyInstanceUID) ?? []
+        ).flatMap(listResultRuns);
         return (
-          phaseEntries(run, phase, results, phaseOnlyRef.current.get(run.studyInstanceUID) ?? [])
-            .flatMap(listResultRuns)
-            .find(listed =>
-              isResultForPendingRun(listed, { ...run, runId: null, executionId: null })
-            ) ?? null
+          // The result api-pacs names with this request's execution or run.
+          listed.find(item =>
+            run.executionId && item.phaseExecutionId
+              ? item.phaseExecutionId === run.executionId
+              : !!run.runId && item.phaseRunId === run.runId
+          ) ??
+          // A result that names neither (an api-pacs that keeps them for the diagnostic run):
+          // the one of the phase completed after the request.
+          listed.find(
+            item =>
+              !item.phaseExecutionId &&
+              !item.phaseRunId &&
+              isResultForPendingRun(item, { ...run, runId: null, executionId: null })
+          ) ??
+          null
         );
       };
       // A run that completed after its study's results were read is listed

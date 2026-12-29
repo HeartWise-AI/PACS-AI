@@ -205,6 +205,7 @@
   "AIMenuWakeNoGpu": "No GPU has enough free memory to start this model now. Try again later.",
   "AIMenuWakeTimeout": "The model did not start in time",
   "ViewerRunEndedNotConfigured": "{{modelName}} is not configured to run on PACS-AI yet. No result was saved.",
+  "ViewerRerunSameSeries": "The same series and the same procedure phase as this run.",
   "ViewerRerunAutoSeries": "Series are picked automatically, as for the first run.",
   "ViewerRerunChooseSeries": "Choose series…",
   "SeriesModalExam": "Exam",

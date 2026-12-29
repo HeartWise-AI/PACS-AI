@@ -733,4 +733,50 @@ describe('viewer results repository', () => {
       { seriesInstanceUIDs: ['1.2.3.10'] }
     );
   });
+
+  test('a result of another phase keeps the ids of its request apart, and says when declared', async () => {
+    const http = client();
+    (window as unknown as { config?: Record<string, unknown> }).config = {
+      phases: { enabled: true },
+    };
+    try {
+      http.get.mockResolvedValue({
+        data: {
+          success: true,
+          data: {
+            studyInstanceUID: '1.2.3',
+            results: [
+              {
+                modelName: 'DeepCORO-JEPA',
+                modelVersion: '2.2.14',
+                studyServiceJobId: 'job-post',
+                runId: 'run-9',
+                executionId: 'execution-9',
+                completedAt: '2026-11-13T10:00:00Z',
+                reportAvailable: true,
+                runPhase: 'post_pci',
+                dispatchSeriesInstanceUIDs: ['1.2.3.10'],
+                phasePlan: { phase: 'post_pci', planned: true, declared: true },
+              },
+            ],
+          },
+        },
+      });
+
+      const { results, phaseOnly } =
+        await createViewerResultsRepository(http).loadLatestResultsByPhase!('1.2.3');
+      const [entry] = [...results.flatMap(item => item.phaseResults ?? []), ...phaseOnly];
+
+      expect(entry).toMatchObject({
+        runPhase: 'post_pci',
+        runId: null,
+        executionId: null,
+        phaseRunId: 'run-9',
+        phaseExecutionId: 'execution-9',
+        phasePlan: { declared: true },
+      });
+    } finally {
+      (window as unknown as { config?: Record<string, unknown> }).config = {};
+    }
+  });
 });

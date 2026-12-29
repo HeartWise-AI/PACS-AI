@@ -57,6 +57,11 @@ export interface ViewerModelResult {
   runPhase?: string;
   // The plan the run was made with, when the backend sends one.
   phasePlan?: PhasePlan;
+  // The run and execution api-pacs names for a result of another phase than the diagnostic
+  // one. They say which request the result answers, and nothing else: such a result is opened
+  // by its job (`runId` and `executionId` stay null).
+  phaseRunId?: string;
+  phaseExecutionId?: string;
   // On a diagnostic result reported by latest-results: the model's results of the other phases
   // of the exam (post-PCI). Never listed among the results themselves: a reader of "the" result
   // of a model gets the diagnostic one.
@@ -80,6 +85,8 @@ export interface PhasePlan {
   warning: string | { fr: string | null; en: string | null } | null;
   // False: the phase was skipped, `reason` says why.
   planned: boolean | null;
+  // True: the user declared the phase of this run, on series they chose.
+  declared?: boolean;
   reason: string | null;
   sides: { left: PhaseSide | null; right: PhaseSide | null };
   otherPhases: Array<{ phase: string; planned: boolean | null; reason: string | null }>;

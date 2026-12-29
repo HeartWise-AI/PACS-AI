@@ -50,6 +50,7 @@ import { addSegmentationFromLabelmap } from '../utils/addSegmentation';
 import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvider';
 import { createUpstreamInputsSource } from '../upstreamInputs/upstreamInputs';
 import { createRunPhaseSource } from '../runPhases/runPhaseSource';
+import { declaredRunOf } from '../runPhases/declaredRun';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
 import type { ViewerModelResult } from '../viewerResults/types';
 import { isSameModel, useWakingModels, wakeModelOnce } from '../runningJobs/wakingModelsStore';
@@ -363,12 +364,15 @@ const AIModelButton = ({
     model: GetInferenceAvailableModelsResponse,
     studyInstanceUID: string | null,
     sectionModality: string,
-    origin?: 'upload-autorun' | 'wake-run'
+    origin?: 'upload-autorun' | 'wake-run',
+    // A declared run started again: its series and its phase.
+    declared?: { seriesInstanceUIDs: string[]; runPhase: string }
   ) => {
     const outcome = await viewerResults.startManagedRun({
       model,
       studyInstanceUID,
       modality: sectionRunModality(model, sectionModality),
+      ...(declared ?? {}),
       ...(origin ? { origin } : {}),
       ...(origin === 'upload-autorun' ? { openWhenReady: true } : {}),
     });
@@ -554,12 +558,19 @@ const AIModelButton = ({
 
   const rerunManaged = async (
     model: GetInferenceAvailableModelsResponse,
-    studyUID: string | null
+    studyUID: string | null,
+    declared?: { seriesInstanceUIDs: string[]; runPhase: string }
   ) => {
     setConfirmRunModelKey(null);
     setIsOpen(false);
     try {
-      await queueOrChoose(model, studyUID, selectedInfo?.section.modality ?? '');
+      await queueOrChoose(
+        model,
+        studyUID,
+        selectedInfo?.section.modality ?? '',
+        undefined,
+        declared
+      );
     } catch (error) {
       showAlert((error as { message?: string })?.message, 'error');
     }
@@ -752,11 +763,18 @@ const AIModelButton = ({
         )
       )(rowKey),
     askRerun: rowKey => setConfirmRunModelKey(rowKey),
-    confirmRerun: onRow(({ model, studyUID }) => {
+    confirmRerun: onRow(({ model, studyUID, latest }) => {
       if (needsWake(model)) {
         setConfirmRunModelKey(null);
         setIsOpen(false);
         void wakeModel(model, studyUID, selectedInfo?.section.modality ?? '', true);
+        return;
+      }
+      // A run on series the user chose, of the phase they declared, is started again as it
+      // was: a run on the whole exam would drop both (study-service refuses it, 409).
+      const again = declaredRunOf(latest);
+      if (again && canQueueModel(model)) {
+        void rerunManaged(model, studyUID, again);
         return;
       }
       // Rerun like the first run: study-service picks the series, so the
@@ -813,6 +831,7 @@ const AIModelButton = ({
         hasNewer={!!newer}
         newerCompletedAt={newer?.completedAt ?? null}
         phaseLines={menuPhaseLines(latest)}
+        rerunsDeclared={!!declaredRunOf(latest)}
         actions={rowActions}
       />
     );

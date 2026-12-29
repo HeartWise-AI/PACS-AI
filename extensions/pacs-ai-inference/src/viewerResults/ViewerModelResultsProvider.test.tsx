@@ -1424,6 +1424,49 @@ describe('ViewerModelResultsProvider', () => {
       expect(context!.openedResult?.result.provisional).toBeUndefined();
     });
 
+    test('ends on the result api-pacs names with its execution, whatever the times', async () => {
+      jest.useFakeTimers();
+      const repo = repository({ runModel: jest.fn().mockResolvedValue(started) });
+      await render(repo);
+      await act(async () => {
+        await context!.startManagedRun({
+          model,
+          seriesInstanceUIDs: ['series-1'],
+          runPhase: 'post_pci',
+        });
+      });
+
+      // Someone else's post-PCI run completes later than anything: not this request's.
+      const theirs = postPci({
+        studyServiceJobId: 'job-theirs',
+        completedAt: '2099-01-01T00:00:00Z',
+        phaseExecutionId: 'execution-theirs',
+        phaseRunId: 'run-theirs',
+      });
+      repo.loadLatestResults.mockResolvedValue([result({ phaseResults: [theirs] })]);
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+      await flush();
+      expect(context!.getPendingRun(model)).not.toBeNull();
+
+      // This request's, with a completion time of long ago (another clock).
+      const mine = postPci({
+        completedAt: '2001-01-01T00:00:00Z',
+        phaseExecutionId: 'execution-9',
+        phaseRunId: 'run-9',
+      });
+      repo.loadLatestResults.mockResolvedValue([
+        result({ phaseResults: [{ ...theirs, runs: [theirs, mine] }] }),
+      ]);
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+      await flush();
+
+      expect(context!.getPendingRun(model)).toBeNull();
+    });
+
     test('a declared diagnostic run ends as a run always did', async () => {
       jest.useFakeTimers();
       const repo = repository({ runModel: jest.fn().mockResolvedValue(started) });

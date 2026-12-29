@@ -205,6 +205,7 @@
   "AIMenuWakeNoGpu": "Aucun GPU n'a assez de mémoire libre pour démarrer ce modèle maintenant. Réessayez plus tard.",
   "AIMenuWakeTimeout": "Le modèle n'a pas démarré à temps",
   "ViewerRunEndedNotConfigured": "{{modelName}} n'est pas encore configuré pour l'exécution sur PACS-AI. Aucun résultat n'a été enregistré.",
+  "ViewerRerunSameSeries": "Mêmes séries et même phase de l'examen que ce calcul.",
   "ViewerRerunAutoSeries": "Les séries sont choisies automatiquement, comme au premier calcul.",
   "ViewerRerunChooseSeries": "Choisir les séries…",
   "SeriesModalExam": "Examen",
