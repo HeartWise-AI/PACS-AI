@@ -40,9 +40,10 @@ export interface IngestionSettingsError {
   data?: { field?: string; min?: number; max?: number };
 }
 
-function call<T>(request: Promise<{ data?: { data?: T } }>): Promise<T> {
+function call<T>(request: Promise<{ data?: { data?: T } } | undefined>): Promise<T> {
   return request.then(
-    response => response.data?.data as T,
+    // An answer without the data is undefined, for the caller to refuse.
+    response => response?.data?.data as T,
     (
       error: {
         response?: {

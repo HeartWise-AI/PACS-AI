@@ -18,6 +18,8 @@ type IngestionJobsSectionProps = {
   availableModels: GetInferenceAvailableModelsResponse[];
   /** The user holds processing.manage: the ingestion performance block may be shown. */
   canManageProcessing?: boolean;
+  /** The Ingestion Jobs tab is the open one: the block asks nothing while it is not. */
+  active?: boolean;
 };
 
 const IngestionJobsSection = ({
@@ -25,6 +27,7 @@ const IngestionJobsSection = ({
   dicomModalities,
   availableModels,
   canManageProcessing = false,
+  active = true,
 }: IngestionJobsSectionProps) => {
   const { t } = useTranslation('Common');
 
@@ -92,7 +95,12 @@ const IngestionJobsSection = ({
         />
       </div>
 
-      {ingestionSettingsEnabled() && <IngestionPerformanceBlock canManage={canManageProcessing} />}
+      {ingestionSettingsEnabled() && (
+        <IngestionPerformanceBlock
+          canManage={canManageProcessing}
+          active={active}
+        />
+      )}
 
       <AddEditIngestionJobModal
         isOpen={ingestion.isOpenAddEditIngestionJobModal}

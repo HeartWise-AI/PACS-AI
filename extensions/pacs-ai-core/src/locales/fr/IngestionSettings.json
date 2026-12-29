@@ -19,6 +19,7 @@
   "The ingestion settings could not be loaded.": "Les réglages d’ingestion n’ont pas pu être chargés.",
   "The ingestion settings could not be saved.": "Les réglages d’ingestion n’ont pas pu être enregistrés.",
   "The ingestion settings could not be saved. Try again in a moment.": "Les réglages d’ingestion n’ont pas pu être enregistrés. Réessayez dans un instant.",
+  "The server's answer could not be read. Check the values shown before saving again.": "La réponse du serveur n’a pas pu être lue. Vérifiez les valeurs affichées avant d’enregistrer de nouveau.",
   "The server's database must be updated before these settings can be saved.": "La base de données du serveur doit être mise à jour avant de pouvoir enregistrer ces réglages.",
   "Transfers from the PACS at once": "Transferts simultanés depuis le PACS",
   "Try again": "Réessayer",

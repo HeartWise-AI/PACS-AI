@@ -14,19 +14,58 @@ type FieldName = 'retrievalWorkers' | 'backgroundTransfers';
 type IngestionPerformanceBlockProps = {
   /** The user holds processing.manage. Without it nothing is shown or asked. */
   canManage: boolean;
+  /**
+   * The block is on screen (its tab is the open one). Nothing is asked while
+   * it is not, and the values are read again each time it comes back.
+   */
+  active?: boolean;
   repository?: IngestionSettingsRepository;
 };
+
+type Range = { min: number; max: number };
 
 const numberInput =
   'h-9 w-full max-w-[220px] rounded border border-white border-opacity-20 bg-transparent px-2 text-sm text-white placeholder:text-white placeholder:text-opacity-40 focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50';
 
-/** Until the gateway names the range of a field. */
-const FALLBACK_RANGE = { min: 1, max: 8 };
+/**
+ * The range of each field until the gateway names it. The transfers stop at
+ * 3: the image server runs 4 and one is kept for the viewer.
+ */
+const FALLBACK_RANGE: Record<FieldName, Range> = {
+  retrievalWorkers: { min: 1, max: 8 },
+  backgroundTransfers: { min: 1, max: 3 },
+};
+
+const isFieldName = (value: unknown): value is FieldName =>
+  value === 'retrievalWorkers' || value === 'backgroundTransfers';
+
+/** A range the gateway sent, or null when it is not two whole numbers in order. */
+function rangeFrom(min: unknown, max: unknown): Range | null {
+  return typeof min === 'number' &&
+    typeof max === 'number' &&
+    Number.isInteger(min) &&
+    Number.isInteger(max) &&
+    min <= max
+    ? { min, max }
+    : null;
+}
+
+const isField = (value: unknown): value is IngestionSettingField =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as IngestionSettingField).effective === 'number';
+
+/** The answer holds both values: anything else is not the settings. */
+const isSettings = (value: unknown): value is IngestionSettings =>
+  typeof value === 'object' &&
+  value !== null &&
+  isField((value as IngestionSettings).retrievalWorkers) &&
+  isField((value as IngestionSettings).backgroundTransfers);
 
 /** "" is no setting (the server's value); anything else must be a whole number in range. */
 export function parseSettingInput(
   text: string,
-  range: { min: number; max: number }
+  range: Range
 ): { value: number | null; valid: boolean } {
   const trimmed = text.trim();
   if (trimmed === '') {
@@ -52,27 +91,45 @@ function formatSavedAt(value: string | undefined, language: string | undefined):
   return date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+const NO_INPUTS: Record<FieldName, string> = { retrievalWorkers: '', backgroundTransfers: '' };
+
 /**
  * How many exams the server retrieves at once and how many transfers it runs
  * at once. The values are for the whole server. Shown to users of the site's
  * workspace who hold processing.manage; the gateway refuses the others (403)
- * and the block then shows nothing.
+ * and the block then shows nothing. Nothing is drawn before the first answer,
+ * so a user the gateway refuses never sees the block appear and go.
  */
 const IngestionPerformanceBlock = ({
   canManage,
+  active = true,
   repository = defaultRepository,
 }: IngestionPerformanceBlockProps) => {
   const { t, i18n } = useTranslation('IngestionSettings');
   const showAlert = useContext(AlertContext);
   const [settings, setSettings] = useState<IngestionSettings | null>(null);
-  const [state, setState] = useState<'loading' | 'ready' | 'hidden' | 'error'>('loading');
-  const [inputs, setInputs] = useState<Record<FieldName, string>>({
-    retrievalWorkers: '',
-    backgroundTransfers: '',
-  });
+  // pending: nothing answered yet, nothing drawn. loading: asked again after
+  // an error the user saw.
+  const [state, setState] = useState<'pending' | 'loading' | 'ready' | 'hidden' | 'error'>(
+    'pending'
+  );
+  const [inputs, setInputs] = useState<Record<FieldName, string>>(NO_INPUTS);
+  // The field the gateway refused, until it is edited.
   const [refused, setRefused] = useState<FieldName | null>(null);
+  // A range the gateway named when it refused a value: it replaces the one
+  // read earlier, so the label, the check and the messages say the same.
+  const [ranges, setRanges] = useState<Partial<Record<FieldName, Range>>>({});
   const [saving, setSaving] = useState(false);
-  const mounted = useRef(true);
+
+  const mounted = useRef(false);
+  // Every request takes the next number; an answer is used only while its
+  // number is still the latest. A newer request, a save, the loss of the
+  // permission and the unmount all move it on.
+  const latestRequest = useRef(0);
+  // Set before React draws "saving": two submits in one tick send one request.
+  const savingNow = useRef(false);
+  // Values typed and not saved: a reload must not replace them.
+  const editing = useRef(false);
 
   const show = useCallback((next: IngestionSettings) => {
     setSettings(next);
@@ -81,49 +138,90 @@ const IngestionPerformanceBlock = ({
       backgroundTransfers: inputOf(next.backgroundTransfers),
     });
     setRefused(null);
+    setRanges({});
     setState('ready');
   }, []);
 
-  const load = useCallback(async () => {
-    setState('loading');
-    try {
-      const next = await repository.Get();
-      if (!mounted.current) {
-        return;
+  /**
+   * keep: values are on screen; a failed or unusable answer leaves them, and
+   * so does an answer that comes while the user types, unless overEdits.
+   */
+  const load = useCallback(
+    async (keep: boolean, overEdits = false) => {
+      const request = ++latestRequest.current;
+      const current = () => mounted.current && request === latestRequest.current;
+      if (!keep) {
+        setState(previous => (previous === 'pending' ? 'pending' : 'loading'));
       }
-      if (!next?.retrievalWorkers || !next?.backgroundTransfers) {
-        // An older gateway, or an answer that is not the settings.
-        setState('hidden');
-        return;
+      try {
+        const next = await repository.Get();
+        if (!current()) {
+          return;
+        }
+        if (!isSettings(next)) {
+          // An older gateway, or an answer that is not the settings.
+          if (!keep) {
+            setState('hidden');
+          }
+          return;
+        }
+        if (keep && editing.current && !overEdits) {
+          // Typed while the values were read again: what is typed stays.
+          return;
+        }
+        show(next);
+      } catch (error) {
+        if (!current()) {
+          return;
+        }
+        const status = (error as IngestionSettingsError | null)?.status;
+        // 403: not allowed for this user. 404: a gateway without the settings.
+        if (status === 403 || status === 404) {
+          setSettings(null);
+          setState('hidden');
+        } else if (!keep) {
+          setState('error');
+        }
       }
-      show(next);
-    } catch (error) {
-      if (!mounted.current) {
-        return;
-      }
-      const status = (error as IngestionSettingsError | null)?.status;
-      // 403: not allowed for this user. 404: a gateway without the settings.
-      setState(status === 403 || status === 404 ? 'hidden' : 'error');
-    }
-  }, [repository, show]);
+    },
+    [repository, show]
+  );
 
   useEffect(() => {
     mounted.current = true;
-    if (canManage) {
-      void load();
-    }
     return () => {
       mounted.current = false;
+      latestRequest.current += 1;
     };
-  }, [canManage, load]);
+  }, []);
 
-  if (!canManage || state === 'hidden') {
-    return null;
-  }
+  const loaded = settings !== null;
+  const loadedNow = useRef(loaded);
+  loadedNow.current = loaded;
 
-  const rangeOf = (name: FieldName) => {
+  useEffect(() => {
+    if (!canManage) {
+      // The permission is gone: answers under way are dropped, and nothing
+      // read with it stays for the day it comes back.
+      latestRequest.current += 1;
+      savingNow.current = false;
+      setSaving(false);
+      setSettings(null);
+      setInputs(NO_INPUTS);
+      setRefused(null);
+      setRanges({});
+      setState('pending');
+      return;
+    }
+    if (!active || savingNow.current || editing.current) {
+      return;
+    }
+    void load(loadedNow.current);
+  }, [canManage, active, load]);
+
+  const rangeOf = (name: FieldName): Range => {
     const field = settings?.[name];
-    return field && field.min <= field.max ? { min: field.min, max: field.max } : FALLBACK_RANGE;
+    return ranges[name] ?? rangeFrom(field?.min, field?.max) ?? FALLBACK_RANGE[name];
   };
   const parsed = {
     retrievalWorkers: parseSettingInput(inputs.retrievalWorkers, rangeOf('retrievalWorkers')),
@@ -133,31 +231,47 @@ const IngestionPerformanceBlock = ({
     ),
   };
   const invalid = (name: FieldName) => !parsed[name].valid || refused === name;
+  const anyInvalid = invalid('retrievalWorkers') || invalid('backgroundTransfers');
+  // By value, not by text: "02" is the saved 2 and saves nothing.
+  const differs = (name: FieldName) =>
+    !parsed[name].valid || parsed[name].value !== (settings?.[name]?.setting ?? null);
   const changed =
-    settings !== null &&
-    (inputs.retrievalWorkers.trim() !== inputOf(settings.retrievalWorkers) ||
-      inputs.backgroundTransfers.trim() !== inputOf(settings.backgroundTransfers));
+    settings !== null && (differs('retrievalWorkers') || differs('backgroundTransfers'));
+  editing.current = changed;
   const canSave =
-    settings !== null &&
-    settings.storageReady &&
-    !saving &&
-    changed &&
-    parsed.retrievalWorkers.valid &&
-    parsed.backgroundTransfers.valid;
+    settings !== null && Boolean(settings.storageReady) && !saving && changed && !anyInvalid;
+
+  if (!canManage || state === 'hidden' || state === 'pending') {
+    return null;
+  }
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!canSave) {
+    if (!canSave || savingNow.current) {
       return;
     }
+    savingNow.current = true;
+    const request = ++latestRequest.current;
+    const current = () => mounted.current && request === latestRequest.current;
     setSaving(true);
     setRefused(null);
+    let readAgain = false;
     try {
       const next = await repository.Save({
         retrievalWorkers: parsed.retrievalWorkers.value,
         backgroundTransfers: parsed.backgroundTransfers.value,
       });
-      if (!mounted.current) {
+      if (!current()) {
+        return;
+      }
+      if (!isSettings(next)) {
+        // Accepted, but the answer is not the settings: what is on screen
+        // stays, nothing is called saved, and the values are read again.
+        showAlert(
+          t("The server's answer could not be read. Check the values shown before saving again."),
+          'error'
+        );
+        readAgain = true;
         return;
       }
       show(next);
@@ -172,41 +286,39 @@ const IngestionPerformanceBlock = ({
         'success'
       );
     } catch (error) {
-      if (!mounted.current) {
+      if (!current()) {
         return;
       }
       const apiError = (error ?? {}) as IngestionSettingsError;
-      switch (apiError.errorCode) {
-        case 'INGESTION_SETTINGS_INVALID': {
-          const field = apiError.data?.field;
-          if (field === 'retrievalWorkers' || field === 'backgroundTransfers') {
-            setRefused(field);
-          }
-          showAlert(
-            t('Enter a whole number from {{min}} to {{max}}, or leave the field empty.', {
-              min: apiError.data?.min ?? FALLBACK_RANGE.min,
-              max: apiError.data?.max ?? FALLBACK_RANGE.max,
-            }),
-            'error'
-          );
-          break;
-        }
-        case 'INGESTION_SETTINGS_UNAVAILABLE':
-          showAlert(
-            t('The ingestion settings could not be saved. Try again in a moment.'),
-            'error'
-          );
-          break;
-        case 'FORBIDDEN_ACCESS':
-        case 'SITE_SETTINGS_TENANT_ONLY':
-          showAlert(t('Your role does not allow changing these settings.'), 'error');
-          break;
-        default:
-          showAlert(t('The ingestion settings could not be saved.'), 'error');
+      const field = apiError.data?.field;
+      if (apiError.errorCode === 'INGESTION_SETTINGS_INVALID' && isFieldName(field)) {
+        // One range for the label, the message under the field and the alert:
+        // the one the gateway names, else the one already shown.
+        const range = rangeFrom(apiError.data?.min, apiError.data?.max) ?? rangeOf(field);
+        setRanges(known => ({ ...known, [field]: range }));
+        setRefused(field);
+        showAlert(
+          t('Enter a whole number from {{min}} to {{max}}, or leave the field empty.', range),
+          'error'
+        );
+      } else if (apiError.errorCode === 'INGESTION_SETTINGS_UNAVAILABLE') {
+        showAlert(t('The ingestion settings could not be saved. Try again in a moment.'), 'error');
+      } else if (
+        apiError.status === 403 ||
+        apiError.errorCode === 'FORBIDDEN_ACCESS' ||
+        apiError.errorCode === 'SITE_SETTINGS_TENANT_ONLY'
+      ) {
+        showAlert(t('Your role does not allow changing these settings.'), 'error');
+      } else {
+        showAlert(t('The ingestion settings could not be saved.'), 'error');
       }
     } finally {
-      if (mounted.current) {
+      if (current()) {
+        savingNow.current = false;
         setSaving(false);
+        if (readAgain) {
+          void load(true, true);
+        }
       }
     }
   };
@@ -218,6 +330,9 @@ const IngestionPerformanceBlock = ({
     }
     const range = rangeOf(name);
     const id = `ingestion-performance-${name}`;
+    const described = [invalid(name) ? `${id}-error` : '', `${id}-in-use`, hint ? `${id}-hint` : '']
+      .filter(Boolean)
+      .join(' ');
     return (
       <div>
         <label
@@ -241,7 +356,7 @@ const IngestionPerformanceBlock = ({
           value={inputs[name]}
           disabled={saving || !settings?.storageReady}
           aria-invalid={invalid(name)}
-          aria-describedby={`${id}-in-use`}
+          aria-describedby={described}
           onChange={event => {
             setInputs(current => ({ ...current, [name]: event.target.value }));
             setRefused(current => (current === name ? null : current));
@@ -249,6 +364,8 @@ const IngestionPerformanceBlock = ({
         />
         {invalid(name) && (
           <p
+            id={`${id}-error`}
+            role="alert"
             className="mt-1 text-xs text-red-400"
             data-testid={`${id}-error`}
           >
@@ -268,13 +385,21 @@ const IngestionPerformanceBlock = ({
           {value.limitedBy === 'examCompleteGateOff' &&
             ` ${t('The exam completeness check is off, so exams are retrieved one at a time.')}`}
         </p>
-        {hint && <p className="mt-1 text-xs text-white text-opacity-60">{hint}</p>}
+        {hint && (
+          <p
+            id={`${id}-hint`}
+            className="mt-1 text-xs text-white text-opacity-60"
+          >
+            {hint}
+          </p>
+        )}
       </div>
     );
   };
 
   const lastChange = settings?.lastChange;
   const changedAt = formatSavedAt(lastChange?.changedAt, i18n?.language);
+  const changedBy = typeof lastChange?.changedBy === 'string' ? lastChange.changedBy.trim() : '';
 
   return (
     <section
@@ -289,15 +414,23 @@ const IngestionPerformanceBlock = ({
         {t('Ingestion performance')}
       </h2>
       {state === 'loading' && !settings && (
-        <p className="mt-2 text-sm text-white text-opacity-60">{t('Loading…')}</p>
+        <p
+          role="status"
+          className="mt-2 text-sm text-white text-opacity-60"
+        >
+          {t('Loading…')}
+        </p>
       )}
       {state === 'error' && !settings && (
-        <div className="mt-2 flex items-center gap-3 text-sm text-red-400">
+        <div
+          role="alert"
+          className="mt-2 flex items-center gap-3 text-sm text-red-400"
+        >
           {t('The ingestion settings could not be loaded.')}
           <button
             type="button"
             className="text-primary underline"
-            onClick={() => void load()}
+            onClick={() => void load(false)}
           >
             {t('Try again')}
           </button>
@@ -316,6 +449,7 @@ const IngestionPerformanceBlock = ({
           </p>
           {!settings.storageReady && (
             <p
+              role="status"
               className="mt-2 text-sm text-yellow-300"
               data-testid="ingestion-performance-not-ready"
             >
@@ -331,11 +465,12 @@ const IngestionPerformanceBlock = ({
             )}
           </div>
           <div className="mt-4 flex items-center gap-3">
+            {/* Button's "type" is its look. Without one, a button in a form
+                submits it; dataCY is the attribute Button puts on the element. */}
             <Button
-              type="submit"
               className="h-[35px] rounded-lg px-6"
               disabled={!canSave}
-              data-testid="ingestion-performance-save"
+              dataCY="ingestion-performance-save"
             >
               {saving ? t('Saving…') : t('Save')}
             </Button>
@@ -345,11 +480,8 @@ const IngestionPerformanceBlock = ({
               className="mt-3 text-xs text-white text-opacity-50"
               data-testid="ingestion-performance-last-change"
             >
-              {lastChange?.changedBy
-                ? t('Last changed {{date}} by {{user}}', {
-                    date: changedAt,
-                    user: lastChange.changedBy,
-                  })
+              {changedBy
+                ? t('Last changed {{date}} by {{user}}', { date: changedAt, user: changedBy })
                 : t('Last changed {{date}}', { date: changedAt })}
             </p>
           )}
