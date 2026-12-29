@@ -8,6 +8,7 @@ import {
   AI_FIELD_EXAMPLES,
   aiFieldItem,
   aiFields,
+  editedAiField,
   insertItem,
   libraryEntries,
   offeredAiExamples,
@@ -112,4 +113,21 @@ describe('the ready-made examples', () => {
     expect(offeredAiExamples(known, 'echocardiogram')[0].id).toBe('echo-conclusion');
     expect(offeredAiExamples(new Set(), 'angiogram')).toEqual([]);
   });
+});
+
+it('changes the title and the request of a field, not its id or the results it reads', () => {
+  const field = { id: 'conclusion', label, prompt: 'Conclusion en une phrase', inputs: ['lvef'] };
+  expect(editedAiField(field, ' Synthèse ', 'Deux\nphrases ', 'fr')).toEqual({
+    id: 'conclusion',
+    label: { fr: 'Synthèse', en: '' },
+    prompt: 'Deux phrases',
+    inputs: ['lvef'],
+  });
+  expect(editedAiField(field, 'Summary', 'Two sentences', 'en')?.label).toEqual({
+    fr: 'Conclusion',
+    en: 'Summary',
+  });
+  expect(editedAiField(field, 'Synthèse', 'x'.repeat(900), 'fr')?.prompt).toHaveLength(500);
+  expect(editedAiField(field, '  ', 'Deux phrases', 'fr')).toBeNull();
+  expect(editedAiField(field, 'Synthèse', ' \n ', 'fr')).toBeNull();
 });

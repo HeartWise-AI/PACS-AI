@@ -1,4 +1,5 @@
 import { inLanguage, labelled } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
+import { MAX_AI_PROMPT_CHARS } from '@pacs-ai/extension-core/src/reportTemplates/aiFields';
 import type {
   ElementLibrary,
   ElementWords,
@@ -185,6 +186,8 @@ export function toSave(content: TemplateContent): TemplateContent {
   return { sections, questions: content.questions.filter(question => used.has(question.id)) };
 }
 
+const MAX_AI_LABEL_CHARS = 200;
+
 export interface Preview {
   label: string;
   text: string;
@@ -225,6 +228,23 @@ export function aiFieldItem(
       ...(chosen.length ? { inputs: chosen } : {}),
     },
   };
+}
+
+/**
+ * An AI field with another title or request. Its id and the results it reads stay; the title is
+ * that of the language being written. Null when the title or the request would be empty.
+ */
+export function editedAiField(
+  field: TemplateAiField,
+  label: string,
+  prompt: string,
+  language: ReportLanguage
+): TemplateAiField | null {
+  const title = label.trim().slice(0, MAX_AI_LABEL_CHARS);
+  const request = tidyPrompt(prompt.slice(0, MAX_AI_PROMPT_CHARS));
+  return title && request
+    ? { ...field, label: { ...field.label, [language]: title }, prompt: request }
+    : null;
 }
 
 /** A ready-made AI field. Its request is general: the results it names are only where it reads. */

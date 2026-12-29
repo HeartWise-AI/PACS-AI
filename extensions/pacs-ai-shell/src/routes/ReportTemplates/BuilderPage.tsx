@@ -446,6 +446,7 @@ export default function BuilderPage() {
                   questions={content.questions}
                   elements={elements}
                   preview={preview}
+                  aiFieldsEditable={reportTemplateAiFieldsEnabled()}
                   autoFocusTitle={newSection === section.id}
                   onFocus={() => setFocused(section.id)}
                   onChange={next => change(updateSection(content, section.id, () => next))}

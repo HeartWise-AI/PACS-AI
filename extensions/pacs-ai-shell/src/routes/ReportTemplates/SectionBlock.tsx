@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@ohif/ui-next';
 import { inLanguage } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
+import { MAX_AI_PROMPT_CHARS } from '@pacs-ai/extension-core/src/reportTemplates/aiFields';
 import type {
   IfNoResult,
   ReportLanguage,
@@ -9,9 +10,16 @@ import type {
   TemplateQuestion,
   TemplateSection,
 } from '@pacs-ai/extension-core/src/reportTemplates/types';
-import { sectionLines, textItem, tidy, type Caret, type Preview } from './builderModel';
+import {
+  editedAiField,
+  sectionLines,
+  textItem,
+  tidy,
+  type Caret,
+  type Preview,
+} from './builderModel';
 import type { Words } from './templateErrors';
-import { FIELD, FOCUS, GrowingInput, MENU } from './ui';
+import { BUTTON, FIELD, FOCUS, GrowingInput, MENU, PRIMARY } from './ui';
 
 const DOT: Record<Preview['kind'], string> = {
   model: 'bg-[#5CC8E8]',
@@ -69,6 +77,8 @@ export interface SectionBlockProps {
   /** Elements the template reads, for the condition. */
   elements: { id: string; label: string }[];
   preview: (item: TemplateItem) => Preview;
+  /** AI fields are on: the title and the request of one can be changed in place. */
+  aiFieldsEditable?: boolean;
   autoFocusTitle: boolean;
   onFocus: () => void;
   onChange: (section: TemplateSection) => void;
@@ -90,6 +100,7 @@ export function SectionBlock({
   questions,
   elements,
   preview,
+  aiFieldsEditable = false,
   autoFocusTitle,
   onFocus,
   onChange,
@@ -103,6 +114,10 @@ export function SectionBlock({
 }: SectionBlockProps) {
   const [inserting, setInserting] = useState(false);
   const [over, setOver] = useState(false);
+  // The AI field being changed: its place in the section, and what is typed.
+  const [aiDraft, setAiDraft] = useState<{ index: number; label: string; prompt: string } | null>(
+    null
+  );
   const caret = useRef<Caret | null>(null);
   const blockRef = useRef<HTMLDivElement>(null);
   const name = inLanguage(section.title, language);
@@ -158,7 +173,74 @@ export function SectionBlock({
     focusItem(index);
   };
 
+  const aiForm = (item: Extract<TemplateItem, { type: 'ai' }>, index: number) => {
+    const draft = aiDraft!;
+    const next = editedAiField(item.ai, draft.label, draft.prompt, language);
+    return (
+      <fieldset
+        key={index}
+        className="grid w-full gap-2 rounded border border-[#C4A7FF]/60 p-2 text-sm"
+        data-cy="ai-field-edit"
+      >
+        <legend className="sr-only">{words('AiField')}</legend>
+        <input
+          type="text"
+          className={FIELD}
+          aria-label={words('AiFieldLabel')}
+          maxLength={200}
+          autoFocus
+          value={draft.label}
+          onChange={event => setAiDraft({ ...draft, label: event.target.value })}
+        />
+        <textarea
+          className={FIELD}
+          rows={3}
+          aria-label={words('AiFieldPrompt')}
+          maxLength={MAX_AI_PROMPT_CHARS}
+          value={draft.prompt}
+          onChange={event => setAiDraft({ ...draft, prompt: event.target.value })}
+        />
+        <p className="text-white/65 text-xs">
+          {words('AiFieldPromptHelp')}{' '}
+          {words('AiFieldPromptLength', {
+            used: String(draft.prompt.length),
+            max: String(MAX_AI_PROMPT_CHARS),
+          })}
+        </p>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className={PRIMARY}
+            disabled={!next}
+            onClick={() => {
+              if (next) {
+                setContent(
+                  section.content.map((current, place) =>
+                    place === index ? { type: 'ai', ai: next } : current
+                  )
+                );
+                setAiDraft(null);
+              }
+            }}
+          >
+            {words('AiFieldDone')}
+          </button>
+          <button
+            type="button"
+            className={BUTTON}
+            onClick={() => setAiDraft(null)}
+          >
+            {words('AiFieldCancel')}
+          </button>
+        </div>
+      </fieldset>
+    );
+  };
+
   const chip = (item: TemplateItem, index: number, withLabel: boolean) => {
+    if (item.type === 'ai' && aiDraft?.index === index && aiFieldsEditable && !readOnly) {
+      return aiForm(item, index);
+    }
     const shown = preview(item);
     return (
       <span
@@ -180,6 +262,22 @@ export function SectionBlock({
           {withLabel && shown.label && shown.kind !== 'question' && `${shown.label} : `}
           {shown.text}
         </span>
+        {!readOnly && aiFieldsEditable && item.type === 'ai' && (
+          <button
+            type="button"
+            className={`shrink-0 self-baseline text-xs underline hover:text-[#C8F469] ${FOCUS}`}
+            aria-label={words('AiFieldEditName', { name: shown.label })}
+            onClick={() =>
+              setAiDraft({
+                index,
+                label: inLanguage(item.ai.label, language),
+                prompt: item.ai.prompt,
+              })
+            }
+          >
+            {words('AiFieldEdit')}
+          </button>
+        )}
         {!readOnly && (
           <button
             type="button"
