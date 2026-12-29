@@ -8,8 +8,10 @@ import {
   type ReportEdits,
 } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
 import {
+  aiStateIn,
   generating,
   withAiResult,
+  withAiState,
   type AiFields,
 } from '@pacs-ai/extension-core/src/reportTemplates/aiFields';
 import { reportTemplateAiFieldsEnabled } from '@pacs-ai/extension-core/src/reportTemplates/flag';
@@ -43,7 +45,7 @@ export interface ReportState {
   editing: boolean;
   edits: ReportEdits;
   confirmed: boolean;
-  /** The AI fields of the report, by field id. */
+  /** The AI fields of the report, by field id and by language. */
   ai: AiFields;
 }
 
@@ -178,7 +180,9 @@ export function useReports(getStudyInstanceUID: () => string | null) {
   const requests = useRef(0);
   /**
    * Asks for the text of one AI field, in the language of the report. The caller decides
-   * whether a text of the user may be replaced; a new text makes the report a draft again.
+   * whether a text of the user may be replaced. Asking makes the report a draft again; the
+   * answer does not: a late answer, or one under words the user wrote meanwhile, changes
+   * nothing of what was confirmed.
    */
   const generate = useCallback(async (state: ReportState, fieldId: string) => {
     if (!reportTemplateAiFieldsEnabled() || !state.studyInstanceUID || !mounted.current) {
@@ -186,21 +190,33 @@ export function useReports(getStudyInstanceUID: () => string | null) {
     }
     const request = ++requests.current;
     const { language, studyInstanceUID, templateId, id } = state;
-    const set = (change: (ai: AiFields) => AiFields) =>
-      mounted.current &&
-      setReports(all =>
-        all[id] ? { ...all, [id]: { ...all[id], ai: change(all[id].ai), confirmed: false } } : all
-      );
-    set(ai => ({ ...ai, [fieldId]: generating(language, request) }));
+    setReports(all =>
+      all[id]
+        ? {
+            ...all,
+            [id]: {
+              ...all[id],
+              ai: withAiState(all[id].ai, fieldId, language, generating(request)),
+              confirmed: false,
+            },
+          }
+        : all
+    );
     const result = await reportTemplatesRepository
       .GenerateAiField(templateId, fieldId, studyInstanceUID, language)
       .then(
         answer => (answer?.field === fieldId && answer.language === language ? answer : null),
         () => null
       );
-    set(ai => {
-      const next = withAiResult(ai[fieldId], request, result);
-      return next ? { ...ai, [fieldId]: next } : ai;
+    if (!mounted.current) {
+      return;
+    }
+    setReports(all => {
+      const current = all[id] && aiStateIn(all[id].ai, fieldId, language);
+      const next = withAiResult(current, request, result);
+      return !next || next === current
+        ? all
+        : { ...all, [id]: { ...all[id], ai: withAiState(all[id].ai, fieldId, language, next) } };
     });
   }, []);
 

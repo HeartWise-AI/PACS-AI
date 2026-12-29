@@ -131,3 +131,14 @@ it('changes the title and the request of a field, not its id or the results it r
   expect(editedAiField(field, '  ', 'Deux phrases', 'fr')).toBeNull();
   expect(editedAiField(field, 'Synthèse', ' \n ', 'fr')).toBeNull();
 });
+
+it('keeps the results a field reads when it is edited, unless the author reads every result', () => {
+  const field = { id: 'synthese', label: { fr: 'Synthèse', en: '' }, prompt: 'Une phrase' };
+  const reads = { ...field, inputs: ['lvef', 'aortic_stenosis'] };
+  expect(editedAiField(reads, 'Synthèse', 'Deux phrases', 'fr')?.inputs).toEqual([
+    'lvef',
+    'aortic_stenosis',
+  ]);
+  expect(editedAiField(reads, 'Synthèse', 'Deux phrases', 'fr', true)).not.toHaveProperty('inputs');
+  expect(editedAiField(field, 'Synthèse', 'Deux phrases', 'fr')).not.toHaveProperty('inputs');
+});

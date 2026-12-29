@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@ohif/ui-next';
 import { inLanguage } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
 import { MAX_AI_PROMPT_CHARS } from '@pacs-ai/extension-core/src/reportTemplates/aiFields';
@@ -114,14 +114,23 @@ export function SectionBlock({
 }: SectionBlockProps) {
   const [inserting, setInserting] = useState(false);
   const [over, setOver] = useState(false);
-  // The AI field being changed: its place in the section, and what is typed.
-  const [aiDraft, setAiDraft] = useState<{ index: number; label: string; prompt: string } | null>(
-    null
-  );
+  // The AI field being changed, by its id: lines above it can be added or removed meanwhile.
+  // What is typed is of one language: changing the language of the template ends it.
+  const [aiDraft, setAiDraft] = useState<{
+    id: string;
+    label: string;
+    prompt: string;
+    readAll: boolean;
+  } | null>(null);
+  useEffect(() => setAiDraft(null), [language]);
+  const aiHelpId = useId();
   const caret = useRef<Caret | null>(null);
   const blockRef = useRef<HTMLDivElement>(null);
   const name = inLanguage(section.title, language);
-  const lines = sectionLines(section);
+  // With the switch off, the line of an AI field is not shown.
+  const lines = sectionLines(section).filter(
+    line => aiFieldsEditable || !line.items.every(({ item }) => item.type === 'ai')
+  );
 
   const setContent = (content: TemplateItem[]) => onChange({ ...section, content });
   const setText = (index: number, value: string) =>
@@ -173,12 +182,13 @@ export function SectionBlock({
     focusItem(index);
   };
 
-  const aiForm = (item: Extract<TemplateItem, { type: 'ai' }>, index: number) => {
+  const aiForm = (item: Extract<TemplateItem, { type: 'ai' }>) => {
     const draft = aiDraft!;
-    const next = editedAiField(item.ai, draft.label, draft.prompt, language);
+    const next = editedAiField(item.ai, draft.label, draft.prompt, language, draft.readAll);
+    const inputs = draft.readAll ? [] : (item.ai.inputs ?? []);
     return (
       <fieldset
-        key={index}
+        key={item.ai.id}
         className="grid w-full gap-2 rounded border border-[#C4A7FF]/60 p-2 text-sm"
         data-cy="ai-field-edit"
       >
@@ -196,16 +206,41 @@ export function SectionBlock({
           className={FIELD}
           rows={3}
           aria-label={words('AiFieldPrompt')}
+          aria-describedby={aiHelpId}
           maxLength={MAX_AI_PROMPT_CHARS}
           value={draft.prompt}
           onChange={event => setAiDraft({ ...draft, prompt: event.target.value })}
         />
-        <p className="text-white/65 text-xs">
+        <p
+          id={aiHelpId}
+          className="text-white/65 text-xs"
+        >
           {words('AiFieldPromptHelp')}{' '}
           {words('AiFieldPromptLength', {
             used: String(draft.prompt.length),
             max: String(MAX_AI_PROMPT_CHARS),
           })}
+        </p>
+        <p
+          className="text-xs text-white/80"
+          data-cy="ai-field-inputs"
+        >
+          {words('AiFieldInputsList', {
+            inputs: inputs.length
+              ? inputs
+                  .map(id => elements.find(element => element.id === id)?.label || id)
+                  .join(', ')
+              : words('AiFieldAllResults'),
+          })}{' '}
+          {inputs.length > 0 && (
+            <button
+              type="button"
+              className={`underline hover:text-[#C8F469] ${FOCUS}`}
+              onClick={() => setAiDraft({ ...draft, readAll: true })}
+            >
+              {words('AiFieldInputsReset')}
+            </button>
+          )}
         </p>
         <div className="flex gap-2">
           <button
@@ -215,8 +250,10 @@ export function SectionBlock({
             onClick={() => {
               if (next) {
                 setContent(
-                  section.content.map((current, place) =>
-                    place === index ? { type: 'ai', ai: next } : current
+                  section.content.map(current =>
+                    current.type === 'ai' && current.ai.id === draft.id
+                      ? { type: 'ai', ai: next }
+                      : current
                   )
                 );
                 setAiDraft(null);
@@ -238,8 +275,13 @@ export function SectionBlock({
   };
 
   const chip = (item: TemplateItem, index: number, withLabel: boolean) => {
-    if (item.type === 'ai' && aiDraft?.index === index && aiFieldsEditable && !readOnly) {
-      return aiForm(item, index);
+    if (item.type === 'ai' && !aiFieldsEditable) {
+      // With the switch off an AI field is neither shown nor removable; it stays in the
+      // template as it was stored.
+      return null;
+    }
+    if (item.type === 'ai' && aiDraft?.id === item.ai.id && !readOnly) {
+      return aiForm(item);
     }
     const shown = preview(item);
     return (
@@ -266,12 +308,17 @@ export function SectionBlock({
           <button
             type="button"
             className={`shrink-0 self-baseline text-xs underline hover:text-[#C8F469] ${FOCUS}`}
-            aria-label={words('AiFieldEditName', { name: shown.label })}
+            aria-label={
+              shown.label
+                ? words('AiFieldEditName', { name: shown.label })
+                : words('AiFieldEditUnnamed')
+            }
             onClick={() =>
               setAiDraft({
-                index,
+                id: item.ai.id,
                 label: inLanguage(item.ai.label, language),
                 prompt: item.ai.prompt,
+                readAll: false,
               })
             }
           >
@@ -412,7 +459,10 @@ export function SectionBlock({
       <div className="min-w-0">
         {lines.map((line, place) => {
           const only =
-            line.items.length === 1 && ['element', 'ai'].includes(line.items[0].item.type);
+            line.items.length === 1 &&
+            ['element', 'ai'].includes(line.items[0].item.type) &&
+            // The form of an AI field has its own title field.
+            !(line.items[0].item.type === 'ai' && line.items[0].item.ai.id === aiDraft?.id);
           const label = only ? preview(line.items[0].item).label : '';
           return (
             <div

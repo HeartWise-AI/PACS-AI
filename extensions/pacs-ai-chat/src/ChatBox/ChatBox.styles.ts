@@ -679,6 +679,9 @@ export const chatBoxStyles = `
     font-size: 0.75rem;
     color: rgba(255, 255, 255, 0.8);
   }
+  .chat-report-ai-caution {
+    color: #FFC857;
+  }
   .chat-report-ai-mark {
     border: 1px solid #C4A7FF;
     border-radius: 0.25rem;
@@ -695,7 +698,7 @@ export const chatBoxStyles = `
     clip-path: inset(50%);
   }
   .chat-report-line:hover .chat-report-source,
-  .chat-report-line:focus .chat-report-source {
+  .chat-report-line:focus-within .chat-report-source {
     position: static;
     width: auto;
     height: auto;

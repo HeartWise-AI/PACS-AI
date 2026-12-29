@@ -61,15 +61,14 @@ it('sends the template, the field, the exam and the language, and nothing else',
     await hook.result.current.generate(state(), 'conclusion');
   });
   expect(api.GenerateAiField.mock.calls).toEqual([['t1', 'conclusion', STUDY, 'fr']]);
-  expect(state().ai.conclusion).toMatchObject({
+  expect(state().ai.conclusion.fr).toMatchObject({
     status: 'written',
     text: 'Maladie coronarienne de 3 vaisseaux.',
-    language: 'fr',
     accepted: false,
   });
 });
 
-it('a new text makes a confirmed report a draft again', async () => {
+it('asking for a new text makes a confirmed report a draft again', async () => {
   api.GenerateAiField.mockResolvedValue(written);
   const { hook, id, state } = await opened();
   act(() => hook.result.current.update(id, { confirmed: true }));
@@ -87,12 +86,12 @@ it('shows "generating", then why there is no text when the request fails', async
   act(() => {
     done = hook.result.current.generate(state(), 'conclusion');
   });
-  expect(state().ai.conclusion.status).toBe('generating');
+  expect(state().ai.conclusion.fr?.status).toBe('generating');
   await act(async () => {
     fail({ status: 503 });
     await done;
   });
-  expect(state().ai.conclusion).toMatchObject({ status: 'unavailable', text: '' });
+  expect(state().ai.conclusion.fr).toMatchObject({ status: 'unavailable', text: '' });
 });
 
 it('drops an answer for another field or another language, and a late one', async () => {
@@ -102,7 +101,7 @@ it('drops an answer for another field or another language, and a late one', asyn
     await act(async () => {
       await hook.result.current.generate(state(), 'conclusion');
     });
-    expect(state().ai.conclusion).toMatchObject({ status: 'unavailable', text: '' });
+    expect(state().ai.conclusion.fr).toMatchObject({ status: 'unavailable', text: '' });
   }
   // Two requests: the first answers last, with another text.
   let first: (value: AiFieldResult) => void = () => undefined;
@@ -119,7 +118,7 @@ it('drops an answer for another field or another language, and a late one', asyn
     first({ ...written, text: 'Premier texte, en retard.' });
     await early;
   });
-  expect(state().ai.conclusion.text).toBe('Second texte.');
+  expect(state().ai.conclusion.fr?.text).toBe('Second texte.');
 });
 
 it('with the switch off sends nothing', async () => {
@@ -130,4 +129,85 @@ it('with the switch off sends nothing', async () => {
   });
   expect(api.GenerateAiField).not.toHaveBeenCalled();
   expect(state().ai).toEqual({});
+});
+
+it('a late answer does not make a confirmed report a draft again', async () => {
+  const { hook, id, state } = await opened();
+  let first: (value: AiFieldResult) => void = () => undefined;
+  api.GenerateAiField.mockReturnValueOnce(new Promise(resolve => (first = resolve)));
+  api.GenerateAiField.mockResolvedValueOnce({ ...written, text: 'Second texte.' });
+  let early: Promise<void> = Promise.resolve();
+  act(() => {
+    early = hook.result.current.generate(state(), 'conclusion');
+  });
+  await act(async () => {
+    await hook.result.current.generate(state(), 'conclusion');
+  });
+  act(() => hook.result.current.update(id, { confirmed: true }));
+  await act(async () => {
+    first({ ...written, text: 'Premier texte, en retard.' });
+    await early;
+  });
+  expect(state().confirmed).toBe(true);
+  expect(state().ai.conclusion.fr?.text).toBe('Second texte.');
+});
+
+it('an answer under words the user wrote and confirmed meanwhile leaves the report confirmed', async () => {
+  const { hook, id, state } = await opened();
+  let answer: (value: AiFieldResult) => void = () => undefined;
+  api.GenerateAiField.mockReturnValueOnce(new Promise(resolve => (answer = resolve)));
+  let asked: Promise<void> = Promise.resolve();
+  act(() => {
+    asked = hook.result.current.generate(state(), 'conclusion');
+  });
+  act(() =>
+    hook.result.current.update(id, {
+      edits: { 'conclusion/conclusion.1': 'Mon texte.' },
+      confirmed: true,
+    })
+  );
+  await act(async () => {
+    answer(written);
+    await asked;
+  });
+  expect(state().confirmed).toBe(true);
+  expect(state().edits).toEqual({ 'conclusion/conclusion.1': 'Mon texte.' });
+});
+
+it('asking in the other language keeps the text of the first, accepted or not', async () => {
+  const { hook, id, state } = await opened();
+  api.GenerateAiField.mockResolvedValueOnce(written);
+  await act(async () => {
+    await hook.result.current.generate(state(), 'conclusion');
+  });
+  act(() =>
+    hook.result.current.update(id, {
+      language: 'en',
+      ai: { conclusion: { fr: { ...state().ai.conclusion.fr!, accepted: true } } },
+    })
+  );
+  api.GenerateAiField.mockResolvedValueOnce({
+    ...written,
+    language: 'en',
+    text: 'Three-vessel coronary artery disease.',
+  });
+  await act(async () => {
+    await hook.result.current.generate(state(), 'conclusion');
+  });
+  expect(api.GenerateAiField.mock.calls[1]).toEqual(['t1', 'conclusion', STUDY, 'en']);
+  expect(state().ai.conclusion.en).toMatchObject({ status: 'written', accepted: false });
+  expect(state().ai.conclusion.fr).toMatchObject({
+    text: 'Maladie coronarienne de 3 vaisseaux.',
+    accepted: true,
+  });
+});
+
+it('a limit of the service is a state with its reason, not a text', async () => {
+  const { hook, state } = await opened();
+  const reason = { fr: 'Trop de champs IA demandés à la fois.', en: 'Too many AI fields.' };
+  api.GenerateAiField.mockResolvedValueOnce({ ...written, state: 'limited', text: '', reason });
+  await act(async () => {
+    await hook.result.current.generate(state(), 'conclusion');
+  });
+  expect(state().ai.conclusion.fr).toMatchObject({ status: 'limited', text: '', reason });
 });

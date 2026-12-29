@@ -231,20 +231,30 @@ export function aiFieldItem(
 }
 
 /**
- * An AI field with another title or request. Its id and the results it reads stay; the title is
- * that of the language being written. Null when the title or the request would be empty.
+ * An AI field with another title or request. Its id stays; the title is that of the language
+ * being written, the other one stays as it is. `readAll` drops the results it was set to read:
+ * it then reads every result the template writes. Null when the title or the request would be
+ * empty.
  */
 export function editedAiField(
   field: TemplateAiField,
   label: string,
   prompt: string,
-  language: ReportLanguage
+  language: ReportLanguage,
+  readAll = false
 ): TemplateAiField | null {
   const title = label.trim().slice(0, MAX_AI_LABEL_CHARS);
   const request = tidyPrompt(prompt.slice(0, MAX_AI_PROMPT_CHARS));
-  return title && request
-    ? { ...field, label: { ...field.label, [language]: title }, prompt: request }
-    : null;
+  if (!title || !request) {
+    return null;
+  }
+  const { inputs, ...rest } = field;
+  return {
+    ...rest,
+    label: { ...field.label, [language]: title },
+    prompt: request,
+    ...(inputs?.length && !readAll ? { inputs } : {}),
+  };
 }
 
 /** A ready-made AI field. Its request is general: the results it names are only where it reads. */

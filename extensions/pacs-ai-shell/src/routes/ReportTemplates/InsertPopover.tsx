@@ -92,6 +92,8 @@ export function InsertPopover({
   const [aiLabel, setAiLabel] = useState('');
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiInputs, setAiInputs] = useState<string[]>([]);
+  // The title of an example in both languages, while the author has not written another.
+  const [aiExampleLabel, setAiExampleLabel] = useState<ReportText | null>(null);
   const listId = useId();
   const listRef = useRef<HTMLUListElement>(null);
 
@@ -180,7 +182,11 @@ export function InsertPopover({
   const aiFull = (aiFields?.length ?? 0) >= MAX_AI_FIELDS;
   const aiReady = !aiFull && !!aiLabel.trim() && !!tidyPrompt(aiPrompt);
   const addAiField = () => {
-    const title = text(aiLabel.trim());
+    const typed = aiLabel.trim();
+    const title =
+      aiExampleLabel && inLanguage(aiExampleLabel, language) === typed
+        ? aiExampleLabel
+        : text(typed);
     onInsert({
       item: aiFieldItem(title, aiPrompt.slice(0, MAX_AI_PROMPT_CHARS), aiInputs, aiFields ?? []),
       title,
@@ -209,9 +215,11 @@ export function InsertPopover({
 
   return (
     <div data-cy="insert-popover">
+      {/* The AI field is written, not searched for: its tab has neither search nor list. */}
       <input
         type="text"
         role="combobox"
+        hidden={tab === 'ai'}
         aria-expanded="true"
         aria-controls={listId}
         aria-activedescendant={shown[current] ? `${listId}-${current}` : undefined}
@@ -248,6 +256,7 @@ export function InsertPopover({
         id={listId}
         ref={listRef}
         role="listbox"
+        hidden={tab === 'ai'}
         aria-label={tabs.find(item => item.id === tab)?.label}
         className="ohif-scrollbar mt-2 max-h-72 overflow-y-auto"
       >
@@ -294,6 +303,7 @@ export function InsertPopover({
                   className={`text-xs underline hover:text-[#C8F469] ${FOCUS}`}
                   onClick={() => {
                     setAiLabel(inLanguage(example.label, language));
+                    setAiExampleLabel(example.label);
                     setAiPrompt(inLanguage(example.prompt, language));
                     setAiInputs(example.inputs);
                   }}
@@ -336,18 +346,18 @@ export function InsertPopover({
             className="text-xs text-white/80"
             data-cy="ai-field-inputs"
           >
-            {words('AiFieldInputs')}
-            {language === 'fr' ? ' : ' : ': '}
-            {aiInputs.length
-              ? aiInputs.map(id => inLanguage(known.get(id)?.label, language) || id).join(', ')
-              : words('AiFieldAllResults')}{' '}
+            {words('AiFieldInputsList', {
+              inputs: aiInputs.length
+                ? aiInputs.map(id => inLanguage(known.get(id)?.label, language) || id).join(', ')
+                : words('AiFieldAllResults'),
+            })}{' '}
             {aiInputs.length > 0 && (
               <button
                 type="button"
                 className={`underline hover:text-[#C8F469] ${FOCUS}`}
                 onClick={() => setAiInputs([])}
               >
-                {words('AiFieldAllResults')}
+                {words('AiFieldInputsReset')}
               </button>
             )}
           </p>
@@ -370,7 +380,7 @@ export function InsertPopover({
           {libraryError}
         </p>
       )}
-      {shown.length === 0 && search && (
+      {tab !== 'ai' && shown.length === 0 && search && (
         <p className="text-white/65 px-3 py-2 text-sm">{words('NothingFound')}</p>
       )}
       {tab === 'questions' && (

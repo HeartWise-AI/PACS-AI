@@ -3,11 +3,14 @@ import {
   generatesByItself,
   generating,
   replacesUserText,
+  toReview,
   withAiResult,
+  withAiState,
+  type AiFields,
   type AiFieldState,
 } from './aiFields';
 import { reportTemplateAiFieldsEnabled } from './flag';
-import { plainReport, reportBlocks } from './reportText';
+import { carryEdits, plainReport, reportBlocks } from './reportText';
 import type { AiFieldResult, FilledReport } from './types';
 
 // Invented results. The report is what api-pacs renders for a template with one AI field.
@@ -45,8 +48,11 @@ const written: AiFieldResult = {
   sources: [{ kind: 'model', modelName: 'DeepCORO-SYNTAX', modelVersion: '6.2.0' }],
 };
 const state = (change: Partial<AiFieldState> = {}): AiFieldState => ({
-  ...(withAiResult(generating('fr', 1), 1, written) as AiFieldState),
+  ...(withAiResult(generating(1), 1, written) as AiFieldState),
   ...change,
+});
+const one = (value: AiFieldState, language: 'fr' | 'en' = 'fr'): AiFields => ({
+  conclusion: { [language]: value },
 });
 const setFlags = (reportTemplates?: unknown) => {
   (window as any).config = { reportTemplates };
@@ -76,8 +82,8 @@ describe('the switch of AI fields', () => {
 
   it('off: the line of an AI field is not a line, also when a text was stored for it', () => {
     setFlags({ enabled: true });
-    expect(reportBlocks(report, {}, 'fr', { conclusion: state() })).toEqual([]);
-    expect(plainReport(report, {}, 'fr', { ai: { conclusion: state() } })).toBe('Coro');
+    expect(reportBlocks(report, {}, 'fr', one(state()))).toEqual([]);
+    expect(plainReport(report, {}, 'fr', { ai: one(state()) })).toBe('Coro');
   });
 });
 
@@ -93,7 +99,7 @@ describe('an AI field in a report', () => {
   });
 
   it('shows the text only in the language it was asked in', () => {
-    const ai = { conclusion: state() };
+    const ai = one(state());
     expect(reportBlocks(report, {}, 'fr', ai)[0].lines[0].text).toBe(
       'Maladie coronarienne de 3 vaisseaux, sévère. Score SYNTAX élevé (46,1 points).'
     );
@@ -105,7 +111,7 @@ describe('an AI field in a report', () => {
   });
 
   it("is the user's line once edited, and goes when the user empties it", () => {
-    const ai = { conclusion: state() };
+    const ai = one(state());
     const key = 'conclusion/conclusion.1';
     const [line] = reportBlocks(report, { [key]: 'Atteinte de 3 vaisseaux.' }, 'fr', ai)[0].lines;
     expect(line).toMatchObject({ text: 'Atteinte de 3 vaisseaux.', edited: true });
@@ -113,25 +119,25 @@ describe('an AI field in a report', () => {
   });
 
   it('never shows a text that was refused, has missing results or did not come', () => {
-    for (const refused of ['refused', 'missing_inputs', 'unavailable'] as const) {
+    for (const refused of ['refused', 'missing_inputs', 'unavailable', 'limited'] as const) {
       const answer = { ...written, state: refused, text: 'Maladie de 2 vaisseaux.' };
-      const next = withAiResult(generating('fr', 1), 1, answer) as AiFieldState;
+      const next = withAiResult(generating(1), 1, answer) as AiFieldState;
       expect(next).toMatchObject({ status: refused, text: '', sources: [] });
-      expect(reportBlocks(report, {}, 'fr', { conclusion: next })[0].lines[0].text).toBe('');
+      expect(reportBlocks(report, {}, 'fr', one(next))[0].lines[0].text).toBe('');
     }
     // No answer at all, and "written" without a text.
-    expect(withAiResult(generating('fr', 1), 1, null)).toMatchObject({
+    expect(withAiResult(generating(1), 1, null)).toMatchObject({
       status: 'unavailable',
       text: '',
     });
-    expect(withAiResult(generating('fr', 1), 1, { ...written, text: '  ' })).toMatchObject({
+    expect(withAiResult(generating(1), 1, { ...written, text: '  ' })).toMatchObject({
       status: 'refused',
       text: '',
     });
   });
 
   it('drops the answer of an earlier request', () => {
-    const later = generating('fr', 2);
+    const later = generating(2);
     expect(withAiResult(later, 1, written)).toBe(later);
     expect(withAiResult(undefined, 1, written)).toBeUndefined();
     expect(withAiResult(later, 2, written)).toMatchObject({ status: 'written', accepted: false });
@@ -140,16 +146,20 @@ describe('an AI field in a report', () => {
 
 describe('generating', () => {
   it('happens by itself once, and never over a line the user wrote', () => {
-    expect(generatesByItself(undefined, false)).toBe(true);
-    expect(generatesByItself(undefined, true)).toBe(false);
+    expect(generatesByItself({}, 'conclusion', false)).toBe(true);
+    expect(generatesByItself(undefined, 'conclusion', false)).toBe(true);
+    expect(generatesByItself({}, 'conclusion', true)).toBe(false);
     for (const status of [
       'generating',
       'written',
       'refused',
       'missing_inputs',
       'unavailable',
+      'limited',
     ] as const) {
-      expect(generatesByItself(state({ status }), false)).toBe(false);
+      expect(generatesByItself(one(state({ status })), 'conclusion', false)).toBe(false);
+      // Nor in the other language: there the user asks.
+      expect(generatesByItself(one(state({ status }), 'en'), 'conclusion', false)).toBe(false);
     }
   });
 
@@ -161,5 +171,110 @@ describe('generating', () => {
     expect(replacesUserText(state(), false, undefined)).toBe(false);
     expect(replacesUserText(state({ status: 'refused', text: '' }), false, '')).toBe(false);
     expect(replacesUserText(undefined, true, '  ')).toBe(false);
+  });
+});
+
+describe('the two languages of a field', () => {
+  beforeEach(() => setFlags({ enabled: true, aiFields: true }));
+
+  it('each keeps its own text: asking in one never replaces the other', () => {
+    const french = state({ accepted: true });
+    let ai = one(french);
+    ai = withAiState(ai, 'conclusion', 'en', generating(2));
+    expect(aiStateIn(ai, 'conclusion', 'fr')).toBe(french);
+    expect(aiStateIn(ai, 'conclusion', 'en')?.status).toBe('generating');
+    ai = withAiState(ai, 'conclusion', 'en', {
+      ...state({ text: 'Three-vessel coronary artery disease.' }),
+      request: 2,
+    });
+    expect(reportBlocks(report, {}, 'fr', ai)[0].lines[0].text).toContain('3 vaisseaux');
+    expect(reportBlocks(report, {}, 'en', ai)[0].lines[0].text).toBe(
+      'Three-vessel coronary artery disease.'
+    );
+    expect(aiStateIn(ai, 'conclusion', 'fr')?.accepted).toBe(true);
+  });
+});
+
+describe('what is still to review', () => {
+  beforeEach(() => setFlags({ enabled: true, aiFields: true }));
+
+  it('is a written text the user neither accepted nor edited', () => {
+    expect(toReview(state(), false)).toBe(true);
+    expect(toReview(state({ accepted: true }), false)).toBe(false);
+    expect(toReview(state(), true)).toBe(false);
+    expect(toReview(state({ status: 'refused', text: '' }), false)).toBe(false);
+    expect(toReview(undefined, false)).toBe(false);
+  });
+
+  it('is marked on its own line of the copied text', () => {
+    const mark = 'rédigé par IA, non accepté';
+    expect(plainReport(report, {}, 'fr', { ai: one(state()), aiMark: mark })).toMatch(
+      /points\)\. \[rédigé par IA, non accepté\]$/
+    );
+    for (const [ai, edits] of [
+      [one(state({ accepted: true })), {}],
+      [one(state()), { 'conclusion/conclusion.1': 'Mon texte.' }],
+    ] as const) {
+      expect(plainReport(report, edits, 'fr', { ai, aiMark: mark })).not.toContain(mark);
+    }
+  });
+
+  it('carries the cautions and the predicted mark of a written text only', () => {
+    const cautions = [{ fr: 'Prédiction : ne remplace pas une mesure.', en: 'Prediction.' }];
+    const answer = { ...written, cautions, predicted: true };
+    expect(withAiResult(generating(1), 1, answer)).toMatchObject({ cautions, predicted: true });
+    expect(withAiResult(generating(1), 1, { ...answer, state: 'refused' })).toMatchObject({
+      cautions: [],
+      predicted: false,
+    });
+    expect(withAiResult(generating(1), 1, written)).toMatchObject({
+      cautions: [],
+      predicted: false,
+    });
+  });
+});
+
+describe('a line of the service that is not what it says', () => {
+  beforeEach(() => setFlags({ enabled: true, aiFields: true }));
+
+  it('an AI line without the id of its field is not shown, whatever text it carries', () => {
+    const broken: FilledReport = {
+      ...report,
+      sections: [
+        {
+          ...report.sections[0],
+          sentences: [
+            {
+              ...report.sections[0].sentences[0],
+              aiField: '',
+              text: { fr: 'Maladie de 2 vaisseaux.', en: 'Two-vessel disease.' },
+            },
+          ],
+        },
+      ],
+    };
+    expect(reportBlocks(broken, {}, 'fr', {})).toEqual([]);
+    expect(plainReport(broken, {}, 'fr')).toBe('Coro');
+  });
+
+  it('an edit follows its own AI field when the report is filled again', () => {
+    const line = (id: string, aiField: string) => ({
+      ...report.sections[0].sentences[0],
+      id,
+      aiField,
+    });
+    const two = (sentences: FilledReport['sections'][0]['sentences']): FilledReport => ({
+      ...report,
+      sections: [{ ...report.sections[0], sentences }],
+    });
+    // Both fields have the same title and an empty text; the first one is no longer written.
+    const before = two([line('conclusion.1', 'first'), line('conclusion.2', 'second')]);
+    const after = two([line('conclusion.1', 'second')]);
+    expect(carryEdits(before, after, { 'conclusion/conclusion.1': 'Texte du premier.' })).toEqual(
+      {}
+    );
+    expect(carryEdits(before, after, { 'conclusion/conclusion.2': 'Texte du second.' })).toEqual({
+      'conclusion/conclusion.1': 'Texte du second.',
+    });
   });
 });

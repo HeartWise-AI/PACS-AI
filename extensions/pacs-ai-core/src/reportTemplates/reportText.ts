@@ -1,6 +1,6 @@
 import { escapeRegExp } from '../utils/escapeRegExp';
 import { withoutModelFlag, withoutSyntaxFlag } from '../utils/modelFlag';
-import { aiStateIn, type AiFields, type AiFieldState } from './aiFields';
+import { aiStateIn, toReview, type AiFields, type AiFieldState } from './aiFields';
 import { reportTemplateAiFieldsEnabled } from './flag';
 import type {
   ElementWords,
@@ -107,8 +107,10 @@ export function carryEdits(
   after: FilledReport,
   edits: ReportEdits
 ): ReportEdits {
+  // The lines of AI fields all have an empty text: such a line is itself by its field.
   const same = (a: ReportSentence, b: ReportSentence) =>
-    JSON.stringify([a.label, a.text]) === JSON.stringify([b.label, b.text]);
+    JSON.stringify([a.label, a.text, a.state, a.aiField ?? '']) ===
+    JSON.stringify([b.label, b.text, b.state, b.aiField ?? '']);
   const kept: ReportEdits = {};
   // Two lines may read the same: each one is matched once.
   const taken = new Set<ReportSentence>();
@@ -150,7 +152,8 @@ export function reportBlocks(
       id: section.id,
       title: inLanguage(section.title, language),
       lines: section.sentences
-        .filter(sentence => withAi || sentence.state !== 'ai_field')
+        // A line of an AI field that does not name its field is not a line of the report.
+        .filter(sentence => sentence.state !== 'ai_field' || (withAi && !!sentence.aiField))
         .map(sentence => {
           const key = sentenceKey(section.id, sentence);
           const edited = Object.prototype.hasOwnProperty.call(edits, key);
@@ -193,8 +196,14 @@ export function plainReport(
   report: FilledReport,
   edits: ReportEdits,
   language: ReportLanguage,
-  { before = '', after = '', ai = {} as AiFields } = {}
+  { before = '', after = '', ai = {} as AiFields, aiMark = '' } = {}
 ): string {
+  // A text of the model that the user has not accepted says so on its own line: the notes
+  // around the report can be lost when it is pasted.
+  const marked = (line: ReportLine) =>
+    aiMark && line.ai && toReview(line.ai.state, line.edited)
+      ? `${line.text} [${aiMark}]`
+      : line.text;
   const blocks = reportBlocks(report, edits, language, ai)
     // An AI field without a text is not part of the text.
     .map(block => ({ ...block, lines: block.lines.filter(line => line.text !== '') }))
@@ -203,7 +212,7 @@ export function plainReport(
       [
         block.title,
         ...block.lines.map(line =>
-          line.label ? `${line.label}${labelSeparator(language)}${line.text}` : line.text
+          line.label ? `${line.label}${labelSeparator(language)}${marked(line)}` : marked(line)
         ),
       ].join('\n')
     );

@@ -136,15 +136,23 @@ export interface FilledReport {
   omitted: { element: string; label: ReportText; reason: ReportText }[];
 }
 
-/** What api-pacs answers for one AI field. `text` is empty unless `state` is written. */
+/**
+ * What api-pacs answers for one AI field. `text` is empty unless `state` is written; it is made
+ * of lines of the report, chosen and put in order by the model.
+ */
 export interface AiFieldResult {
   field: string;
   language: ReportLanguage;
-  state: 'written' | 'refused' | 'missing_inputs' | 'unavailable';
+  /** limited: too many requests of this user or of this workspace. */
+  state: 'written' | 'refused' | 'missing_inputs' | 'unavailable' | 'limited';
   text: string;
   reason?: ReportText | null;
   missing: { element: string; label: ReportText; reason: ReportText }[];
   sources: SentenceSource[];
+  /** Of the results in the text: shown with it. */
+  cautions?: ReportText[];
+  /** One of the results in the text is a prediction of a measurement. */
+  predicted?: boolean;
 }
 
 export type ReportAnswer = { option: string } | { text: string } | { skipped: true };
