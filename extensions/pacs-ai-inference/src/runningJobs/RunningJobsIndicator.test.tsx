@@ -60,6 +60,30 @@ describe('RunningJobsIndicator', () => {
     renderer?.unmount();
     renderer = null;
   });
+  test('a run of another procedure phase says its phase and its warning, running and done', () => {
+    render([
+      jobRow({ id: 'a', runPhase: 'post_pci' }),
+      jobRow({
+        id: 'b',
+        state: 'done',
+        active: false,
+        endedAt: NOW,
+        runPhase: 'post_pci',
+        result: viewerResult({ runPhase: 'post_pci' }),
+      }),
+      jobRow({ id: 'c' }),
+    ]);
+
+    expect(byTestId('running-jobs-phase').map(text)).toEqual([
+      '· Post-PCI · less reliable',
+      '· Post-PCI · less reliable',
+    ]);
+    renderer?.unmount();
+
+    mockStrings = french;
+    render([jobRow({ id: 'a', runPhase: 'post_pci' })]);
+    expect(text(oneByTestId('running-jobs-phase'))).toBe('· Post-ICP · moins fiable');
+  });
 
   test('renders nothing without rows', () => {
     render([]);

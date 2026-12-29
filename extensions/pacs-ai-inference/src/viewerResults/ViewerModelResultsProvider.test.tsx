@@ -1467,17 +1467,24 @@ describe('ViewerModelResultsProvider', () => {
       expect(context!.getPendingRun(model)).toBeNull();
     });
 
-    test('a run that was already active (409) is followed as a diagnostic run', async () => {
+    test('a post-PCI run that was already active (409) is followed as a post-PCI run', async () => {
+      jest.useFakeTimers();
+      const earlier = postPci({
+        studyServiceJobId: 'job-old',
+        completedAt: '2026-11-13T10:00:00Z',
+      });
+      const diagnostic = result({ completedAt: '2026-11-12T10:00:00Z', phaseResults: [earlier] });
       const repo = repository({
-        loadLatestResults: jest.fn().mockResolvedValue([
-          result({
-            completedAt: '2026-11-12T10:00:00Z',
-            phaseResults: [postPci({ completedAt: '2026-11-13T10:00:00Z' })],
-          }),
-        ]),
+        loadLatestResults: jest.fn().mockResolvedValue([diagnostic]),
         runModel: jest
           .fn()
           .mockRejectedValue(new ViewerResultsRequestError('x', 409, 'RUN_ALREADY_ACTIVE')),
+        // The run history lists the earlier diagnostic run only.
+        findModelRuns: jest
+          .fn()
+          .mockResolvedValue(
+            new Map([[model.modelName, { runId: 'run-1', executionId: 'execution-1' }]])
+          ),
       });
       await render(repo);
       await act(async () => {
@@ -1490,10 +1497,63 @@ describe('ViewerModelResultsProvider', () => {
       });
 
       const pending = context!.getPendingRun(model);
-      expect(pending).toMatchObject({ runId: null, adopted: true });
-      // Someone else's run: neither the phase asked for here nor that phase's newest result.
-      expect(pending?.runPhase).toBeUndefined();
-      expect(pending?.baselineCompletedAt).toBe('2026-11-12T10:00:00Z');
+      expect(pending).toMatchObject({ runId: null, adopted: true, runPhase: 'post_pci' });
+      // The newest post-PCI result known, not the diagnostic one.
+      expect(pending?.baselineCompletedAt).toBe('2026-11-13T10:00:00Z');
+
+      // The earlier diagnostic run is never taken for it, and its result does not end it.
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+      await flush();
+      expect(repo.findModelRuns).not.toHaveBeenCalled();
+      expect(context!.getPendingRun(model)).toMatchObject({ runId: null, runPhase: 'post_pci' });
+
+      // The other user's post-PCI run completes: this is the result waited for.
+      repo.loadLatestResults.mockResolvedValue([
+        result({
+          completedAt: '2026-11-12T10:00:00Z',
+          phaseResults: [
+            postPci({ studyServiceJobId: 'job-new', completedAt: '2099-01-01T00:00:00Z' }),
+          ],
+        }),
+      ]);
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+      await flush();
+      expect(context!.getPendingRun(model)).toBeNull();
+    });
+
+    test('a diagnostic run and a post-PCI run of the same model are followed side by side', async () => {
+      jest.useFakeTimers();
+      const repo = repository({
+        runModel: jest
+          .fn()
+          .mockResolvedValueOnce({ ...started, runId: 'run-d', executionId: 'execution-d' })
+          .mockResolvedValueOnce(started),
+      });
+      await render(repo);
+      await act(async () => {
+        await context!.startManagedRun({ model });
+      });
+      await act(async () => {
+        await context!.startManagedRun({
+          model,
+          seriesInstanceUIDs: ['series-1'],
+          runPhase: 'post_pci',
+        });
+      });
+
+      // The model's own run is still the diagnostic one, and both are polled.
+      expect(context!.getPendingRun(model)?.runId).toBe('run-d');
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+      await flush();
+      expect(new Set(repo.loadRunStatus.mock.calls.map(([runId]: [string]) => runId))).toEqual(
+        new Set(['run-d', 'run-9'])
+      );
     });
 
     test('on an exam without a diagnostic result, ends on the post-PCI result alone', async () => {

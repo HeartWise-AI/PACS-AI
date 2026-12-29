@@ -258,7 +258,31 @@ describe('latest results and the procedure phases switch', () => {
     expect(other.trigger).toBeNull();
     expect(describeResultRun(other, [other]).trigger).toBe('auto');
     // A diagnostic job without a trigger is still one of before the runs.
-    expect(describeResultRun({ ...result, trigger: null }, [result]).trigger).toBe('legacy');
+    expect(describeResultRun({ ...result, trigger: null, phasePlan: null }, [result]).trigger).toBe(
+      'legacy'
+    );
+    // One that study-service planned for a phase is a run of today.
+    const planned = { ...result, trigger: null, phasePlan: mapPhasePlan({ phase: 'diagnostic' }) };
+    expect(describeResultRun(planned, [planned]).trigger).toBe('planned');
+  });
+
+  test('the plan of a run whose phase the user declared says so', () => {
+    const declared = mapPhasePlan({
+      phase: 'post_pci',
+      reason: 'user_declared',
+      declaredDisagreesWithEvidence: true,
+    })!;
+    expect(declared.declared).toBe(true);
+    expect(declared.declaredDisagreesWithEvidence).toBe(true);
+
+    const planned = mapPhasePlan({ phase: 'post_pci', reason: 'after_pci_on_treated_side' })!;
+    expect(planned.declared).toBeUndefined();
+    expect(planned.declaredDisagreesWithEvidence).toBeUndefined();
+    // Only the boolean true counts.
+    expect(
+      mapPhasePlan({ phase: 'post_pci', declaredDisagreesWithEvidence: 'true' })!
+        .declaredDisagreesWithEvidence
+    ).toBeUndefined();
   });
 
   test('switch on, payload without phase fields: the results of the switch off', async () => {

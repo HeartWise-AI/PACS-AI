@@ -40,7 +40,11 @@ export function useRunPhases(
   } | null>(null);
   // What the last request ended on, and for which question: a status of another model, exam
   // or selection says nothing of this one.
-  const [ended, setEnded] = useState<{ key: string; status: 'ready' | 'error' } | null>(null);
+  const [ended, setEnded] = useState<{
+    source: RunPhaseSource;
+    key: string;
+    status: 'ready' | 'error';
+  } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const request = useRef(0);
   // The answer of this model for this exam: another model's phases are not this one's.
@@ -54,11 +58,9 @@ export function useRunPhases(
   // request counts as running, so nothing can be run in between without its phase.
   const status: RunPhasesStatus = !asks
     ? 'idle'
-    : ended && ended.key === question && answer?.source === source
+    : ended && ended.source === source && ended.key === question
       ? ended.status
-      : ended && ended.key === question && ended.status === 'error'
-        ? 'error'
-        : 'loading';
+      : 'loading';
 
   useEffect(() => {
     if (!source || !asks) {
@@ -70,11 +72,11 @@ export function useRunPhases(
         advice => {
           if (current !== request.current) return;
           setAnswer({ source, study: studyInstanceUID, advice });
-          setEnded({ key: question, status: 'ready' });
+          setEnded({ source, key: question, status: 'ready' });
         },
         () => {
           if (current !== request.current) return;
-          setEnded({ key: question, status: 'error' });
+          setEnded({ source, key: question, status: 'error' });
         }
       );
     }, SETTLE_MS);

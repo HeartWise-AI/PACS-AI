@@ -790,6 +790,44 @@ describe('procedure phases switch off: the viewer of before', () => {
 
       expect(reportRoute()).toContain('/jobs/job-post-earlier/report');
       expect(all('viewer-model-result-run')).toHaveLength(2);
+    });
+
+    test('the runs of a phase are listed best first, then newest', async () => {
+      const [postPci] = twoPhasePayload.results;
+      const run = (job: string, completedAt: string, bestRun: boolean) => ({
+        ...postPci.runs[0],
+        bestRun,
+        studyServiceJobId: job,
+        completedAt,
+      });
+      const runs = [
+        run('job-newest', '2026-12-28T15:30:00Z', false),
+        run('job-oldest', '2026-12-28T15:05:00Z', false),
+        run('job-best', '2026-12-28T15:11:00Z', true),
+      ];
+      await mount(phaseHttp({ results: [{ ...postPci, ...runs[2], runs }] }));
+      const [listed] = context!.getPhaseOnlyResults!(phaseModel, PHASE_STUDY);
+      await act(async () => {
+        context!.openResult(listed);
+      });
+      await flush();
+
+      const offered = all('viewer-model-result-run');
+      expect(offered).toHaveLength(3);
+      expect(
+        offered.map(item => !!item.querySelector('[data-testid="viewer-model-result-run-best"]'))
+      ).toEqual([true, false, false]);
+      // After the best one: the newest, then the oldest.
+      await act(async () => {
+        fireEvent.click(offered[1]);
+      });
+      await flush();
+      expect(reportRoute()).toContain('/jobs/job-newest/report');
+      await act(async () => {
+        fireEvent.click(all('viewer-model-result-run')[2]);
+      });
+      await flush();
+      expect(reportRoute()).toContain('/jobs/job-oldest/report');
       expect(tabs().map(tab => tab.textContent)).toEqual(['Post-PCI']);
     });
   });

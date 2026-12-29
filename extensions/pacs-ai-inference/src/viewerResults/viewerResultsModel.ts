@@ -421,7 +421,15 @@ export function resultFromPendingRun(
   };
 }
 
-export type ResultRunTrigger = 'auto' | 'viewer' | 'manual' | 'imported' | 'legacy';
+export type ResultRunTrigger = 'auto' | 'viewer' | 'manual' | 'imported' | 'legacy' | 'planned';
+
+/**
+ * A diagnostic run study-service planned itself for a procedure phase: it has a phase plan and
+ * no api-pacs run. It is an automatic run of today, not one from before the runs existed.
+ */
+export function isPhasePlannedRun(run: ViewerModelResult): boolean {
+  return !run.trigger && !!run.phasePlan && !run.phasePlan.declared;
+}
 
 export interface ResultRunDescription {
   // Epoch milliseconds of the run's completion; null when unknown.
@@ -461,9 +469,11 @@ export function describeResultRun(
     // The job of another procedure phase never has one: it is an automatic run, not an old one.
     trigger: run.trigger
       ? (RUN_TRIGGERS[run.trigger] ?? 'legacy')
-      : isDiagnosticResult(run)
-        ? 'legacy'
-        : 'auto',
+      : !isDiagnosticResult(run)
+        ? 'auto'
+        : isPhasePlannedRun(run)
+          ? 'planned'
+          : 'legacy',
     series:
       series === undefined
         ? null

@@ -51,7 +51,13 @@ export function mapPhasePlan(value: unknown): PhasePlan | null {
     label: { fr: text(label.fr), en: text(label.en) },
     warning,
     planned: typeof value.planned === 'boolean' ? value.planned : null,
-    ...(value.declared === true ? { declared: true } : {}),
+    // Said by the flag, or by the reason of the plan.
+    ...(value.declared === true || text(value.reason) === 'user_declared'
+      ? { declared: true }
+      : {}),
+    ...(value.declaredDisagreesWithEvidence === true
+      ? { declaredDisagreesWithEvidence: true }
+      : {}),
     reason: text(value.reason),
     sides: { left: mapSide(sides.left), right: mapSide(sides.right) },
     otherPhases: others.flatMap(other => {

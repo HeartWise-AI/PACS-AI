@@ -531,5 +531,7 @@
   "WorklistStartDatePlaceholder": "Start Date",
   "WorklistEndDatePlaceholder": "End Date",
   "WorklistDateInvalid": "Enter valid dates ({{format}}), the end not before the start, or clear both.",
-  "WorklistClearDates": "Clear dates"
+  "WorklistClearDates": "Clear dates",
+  "ProcessingModelResultPostPci": "Reading after PCI: less reliable. The model was trained on diagnostic angiograms without stents. This result does not replace the diagnostic result.",
+  "ProcessingModelResultOtherPhase": "Result of another procedure phase: less reliable. It does not replace the diagnostic result."
 }

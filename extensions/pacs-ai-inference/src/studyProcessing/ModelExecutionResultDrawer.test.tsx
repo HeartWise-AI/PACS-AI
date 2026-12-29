@@ -1,4 +1,5 @@
 import React from 'react';
+import type { ModelExecutionResult } from '@pacs-ai/extension-core/src/studyProcessing/types';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
   modelExecutionResultFailureFixtures,
@@ -142,6 +143,38 @@ describe('ModelExecutionResultDrawer', () => {
       'hidden-button',
       'nested-summary',
     ]);
+  });
+
+  test('a result of another procedure phase is shown with its warning, a diagnostic one without', () => {
+    const withPhase = (runPhase: string) => ({
+      ...modelExecutionResultFixtures.available,
+      result: {
+        ...(modelExecutionResultFixtures.available.result as object),
+        diagnosticSelection: { runPhase },
+      },
+    });
+    const drawer = (result: ModelExecutionResult) =>
+      render(
+        <ModelExecutionResultDrawer
+          state={queryState({ status: 'ready', result })}
+          onClose={jest.fn()}
+          onRetry={jest.fn()}
+        />
+      );
+
+    const postPci = drawer(withPhase('post_pci'));
+    expect(postPci.getByTestId('model-execution-result-phase').textContent).toContain(
+      'Reading after PCI: less reliable.'
+    );
+    postPci.unmount();
+    const other = drawer(withPhase('staged'));
+    expect(other.getByTestId('model-execution-result-phase').textContent).toContain(
+      'another procedure phase'
+    );
+    other.unmount();
+    expect(
+      drawer(withPhase('diagnostic')).queryByTestId('model-execution-result-phase')
+    ).toBeNull();
   });
 
   test('shows completion context and generic data only from the correlated loaded result', () => {

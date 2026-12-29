@@ -116,6 +116,7 @@ describe('AIModelButton sleeping models', () => {
   });
 
   afterEach(() => {
+    (window as unknown as { config?: Record<string, unknown> }).config = {};
     renderer?.unmount();
     refresh.mockRestore();
     jest.useRealTimers();
@@ -193,7 +194,7 @@ describe('AIModelButton sleeping models', () => {
       runId: 'run-1',
       completedAt: '2026-11-10T10:00:00Z',
       dispatchSeriesInstanceUIDs: ['series-4', 'series-7'],
-      phasePlan: { phase: 'post_pci', declared: true },
+      phasePlan: { phase: 'diagnostic', declared: true },
     });
     await mountAndOpen(results);
     const click = async (text: string) => {
@@ -224,10 +225,9 @@ describe('AIModelButton sleeping models', () => {
       expect.objectContaining({
         model: runningMedGemma,
         seriesInstanceUIDs: ['series-4', 'series-7'],
-        runPhase: 'post_pci',
+        runPhase: 'diagnostic',
       })
     );
-    (window as unknown as { config?: Record<string, unknown> }).config = {};
   });
 
   test('no GPU room: the card row fails and the user is told why', async () => {

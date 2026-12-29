@@ -571,7 +571,14 @@ export function createViewerResultsRepository(
           const executionId = optionalString(execution.executionId);
           const name = optionalString(execution.modelName)?.trim();
           const wanted = modelNames.find(modelName => modelName.trim() === name);
-          if (runId && executionId && wanted !== undefined && !found.has(wanted)) {
+          if (
+            runId &&
+            executionId &&
+            wanted !== undefined &&
+            !found.has(wanted) &&
+            // Never the run of another procedure phase.
+            !isOtherPhase(execution)
+          ) {
             found.set(wanted, { runId, executionId });
           }
         }

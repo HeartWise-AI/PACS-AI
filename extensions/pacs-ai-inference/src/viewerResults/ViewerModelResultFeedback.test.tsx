@@ -118,6 +118,23 @@ describe('ViewerModelResultFeedback', () => {
     expect(inferenceRepository.RemoveModelFeedback).not.toHaveBeenCalled();
   });
 
+  // A vote is kept per execution. The diagnostic run study-service planned for a phase has
+  // none: no thumbs, no empty slot and no request, which would read a vote on the whole model.
+  test('a diagnostic run planned for a phase, without an execution, takes no vote', async () => {
+    await mount(
+      result({
+        runId: null,
+        executionId: null,
+        trigger: null,
+        studyServiceJobId: 'job-planned',
+        runPhase: 'diagnostic',
+      })
+    );
+
+    expect(renderer!.container.innerHTML).toBe('');
+    expect(inferenceRepository.GetModelFeedbackByModelID).not.toHaveBeenCalled();
+  });
+
   test('the diagnostic tab of a model with two phases votes as before the phases', async () => {
     const postPci = result({
       runId: null,

@@ -508,6 +508,33 @@ describe('viewer results repository', () => {
     );
   });
 
+  test('a run of another procedure phase is never the run that was already active', async () => {
+    const http = client();
+    http.get.mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          runs: [
+            {
+              runId: 'run-2',
+              runNumber: 2,
+              executions: [{ executionId: 'execution-2', modelName: 'JEPA', runPhase: 'post_pci' }],
+            },
+            {
+              runId: 'run-1',
+              runNumber: 1,
+              executions: [{ executionId: 'execution-1', modelName: 'JEPA' }],
+            },
+          ],
+        },
+      },
+    });
+
+    expect(await createViewerResultsRepository(http).findModelRuns!('1.2.3', ['JEPA'])).toEqual(
+      new Map([['JEPA', { runId: 'run-1', executionId: 'execution-1' }]])
+    );
+  });
+
   test('reads every completed run of a model from the run history, page after page', async () => {
     const http = client();
     const execution = (id: string, modelName: string, status = 'completed') => ({

@@ -5,6 +5,7 @@
 // reported, never re-thresholded. Only the main models are summarised;
 // anything else (or an unexpected payload) has no key result.
 
+import { otherRunPhaseOfResult } from '@pacs-ai/extension-core/src/procedurePhases/resultRunPhase';
 import { parseEmbeddedJSON } from '@pacs-ai/extension-inference/src/studyProcessing/readableResult';
 import {
   type DeepCoroSyntaxCall,
@@ -334,6 +335,21 @@ export function summarizeKeyResult(
   t: Translate,
   modelVersion: string | null = null,
   language: string = viewerLocale()
+): string | null {
+  const summary = summarizeDiagnosticKeyResult(modelName, result, t, modelVersion, language);
+  // A result of another procedure phase (after PCI) is never given as the model's reading of
+  // the exam: the cell and the export say which phase it is, and that it is less reliable.
+  return summary && otherRunPhaseOfResult(result)
+    ? `${t('Post-PCI, less reliable')} · ${summary}`
+    : summary;
+}
+
+function summarizeDiagnosticKeyResult(
+  modelName: string,
+  result: unknown,
+  t: Translate,
+  modelVersion: string | null,
+  language: string
 ): string | null {
   const model = keyResultModel(modelName);
   if (model === 'jepa' || model === 'clip-generic') {

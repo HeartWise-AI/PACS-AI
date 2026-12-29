@@ -67,6 +67,25 @@ describe('the model row and a run declared of another procedure phase', () => {
     expect(row.state).toBe('done');
   });
 
+  test('a pending run of another phase leaves the row its result and its state', () => {
+    const rowWith = (runPhase?: string) =>
+      describeModelRow(model as never, STUDY, {
+        viewerResults: {
+          getLatestResult: () => result(),
+          getPendingRun: () => ({ key: 'k', studyInstanceUID: STUDY, runId: 'run-p', runPhase }),
+          getPendingRunStatus: () => 'running',
+          getLastRunEnd: () => null,
+        } as never,
+        waiting: [],
+        waking: [],
+        serverRuns: getServerRuns(),
+      } as never);
+
+    expect(rowWith('post_pci').state).toBe('done');
+    expect(rowWith('diagnostic').state).toBe('running');
+    expect(rowWith().state).toBe('running');
+  });
+
   test('an execution of another phase in the exam’s server run is not the row’s run', () => {
     const serverRun = (runPhase?: string) => ({
       id: 'run-5',

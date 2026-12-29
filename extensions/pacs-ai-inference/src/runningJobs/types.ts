@@ -42,6 +42,9 @@ export interface RunningJobRow {
   runningModelNames: string[];
   // Stored result a finished 'model' row opens, when there is one.
   result: ViewerModelResult | null;
+  // The procedure phase of a run of another phase than the diagnostic one: said on the row,
+  // with the warning of such a reading.
+  runPhase?: string;
   // Set only when the backend says why the active run is not computing.
   waiting?: RunningJobWaiting;
   // Backend run to cancel; set only while the backend reports it cancellable.

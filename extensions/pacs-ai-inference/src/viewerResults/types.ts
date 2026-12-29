@@ -87,6 +87,8 @@ export interface PhasePlan {
   planned: boolean | null;
   // True: the user declared the phase of this run, on series they chose.
   declared?: boolean;
+  // True: the stored classification of the picked series suggested another phase.
+  declaredDisagreesWithEvidence?: boolean;
   reason: string | null;
   sides: { left: PhaseSide | null; right: PhaseSide | null };
   otherPhases: Array<{ phase: string; planned: boolean | null; reason: string | null }>;

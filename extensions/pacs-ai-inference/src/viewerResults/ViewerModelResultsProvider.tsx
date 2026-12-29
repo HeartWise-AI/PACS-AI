@@ -234,6 +234,13 @@ export interface ViewerModelResultsProviderProps {
   maxPendingMs?: number;
 }
 
+const pendingPhase = (run: PendingViewerModelRun) => run.runPhase?.trim() || DIAGNOSTIC_PHASE;
+const isOtherPhasePending = (run: PendingViewerModelRun) => pendingPhase(run) !== DIAGNOSTIC_PHASE;
+const isSamePendingSlot = (left: PendingViewerModelRun, right: PendingViewerModelRun) =>
+  left.key === right.key &&
+  left.studyInstanceUID === right.studyInstanceUID &&
+  pendingPhase(left) === pendingPhase(right);
+
 export function ViewerModelResultsProvider({
   children,
   studyInstanceUID,
@@ -488,11 +495,11 @@ export function ViewerModelResultsProvider({
   const getPendingRun = useCallback(
     (model: ViewerResultModelIdentity, forStudyInstanceUID?: string | null) => {
       const study = forStudyInstanceUID?.trim() || studyInstanceUID?.trim();
-      return (
-        pendingRuns.find(
-          run => run.key === viewerModelKey(model) && run.studyInstanceUID === study
-        ) ?? null
+      const runs = pendingRuns.filter(
+        run => run.key === viewerModelKey(model) && run.studyInstanceUID === study
       );
+      // The model's (diagnostic) run first: a run of another phase may be pending beside it.
+      return runs.find(run => !isOtherPhasePending(run)) ?? runs[0] ?? null;
     },
     [pendingRuns, studyInstanceUID]
   );
@@ -584,20 +591,20 @@ export function ViewerModelResultsProvider({
           // The newest of the model's runs, not the reported (best) one: the
           // run's result is recognized as the one completed after it.
           // A run declared of another phase is listed with that phase's runs.
-          // An adopted run (409) is someone else's: it is followed as a diagnostic run.
-          baselineCompletedAt:
-            runId && otherPhase
-              ? (phaseEntries(
-                  { studyInstanceUID: runStudyInstanceUID, modelName: name ?? model.modelName },
-                  otherPhase,
-                  latestResultsRef.current,
-                  phaseOnlyRef.current.get(runStudyInstanceUID) ?? []
-                )
-                  .map(newestCompletedAt)
-                  .filter((time): time is string => !!time)
-                  .sort((left, right) => Date.parse(left) - Date.parse(right))
-                  .at(-1) ?? null)
-              : newestCompletedAt(reported),
+          // A run that was already active (409) is of the phase asked for: api-pacs refuses
+          // a second run per model and phase.
+          baselineCompletedAt: otherPhase
+            ? (phaseEntries(
+                { studyInstanceUID: runStudyInstanceUID, modelName: name ?? model.modelName },
+                otherPhase,
+                latestResultsRef.current,
+                phaseOnlyRef.current.get(runStudyInstanceUID) ?? []
+              )
+                .map(newestCompletedAt)
+                .filter((time): time is string => !!time)
+                .sort((left, right) => Date.parse(left) - Date.parse(right))
+                .at(-1) ?? null)
+            : newestCompletedAt(reported),
           // A 409 identifies someone else's active run, not our requested series.
           seriesInstanceUIDs: runId
             ? seriesInstanceUIDs?.length
@@ -605,15 +612,13 @@ export function ViewerModelResultsProvider({
               : null
             : undefined,
           ...(runId ? {} : { adopted: true }),
-          // A 409 is someone else's run: its phase is not the one asked for here.
-          ...(runId && runPhase ? { runPhase } : {}),
+          ...(runPhase ? { runPhase } : {}),
           ...(openWhenReady ? { openWhenReady: true } : {}),
         };
+        // One pending run per model, exam and phase: a diagnostic run and a post-PCI run of the
+        // same model are followed side by side.
         setPendingRuns(current => [
-          ...current.filter(
-            item =>
-              !(item.key === pending.key && item.studyInstanceUID === pending.studyInstanceUID)
-          ),
+          ...current.filter(item => !isSamePendingSlot(item, pending)),
           pending,
         ]);
         return pending;
@@ -642,7 +647,9 @@ export function ViewerModelResultsProvider({
           // replace the run that carries the ids with one that has none.
           const tracked = pendingRunsRef.current.some(
             item =>
-              item.key === viewerModelKey(model) && item.studyInstanceUID === runStudyInstanceUID
+              item.key === viewerModelKey(model) &&
+              item.studyInstanceUID === runStudyInstanceUID &&
+              pendingPhase(item) === (runPhase ?? DIAGNOSTIC_PHASE)
           );
           if (!tracked) {
             queue(null, null);
@@ -715,7 +722,11 @@ export function ViewerModelResultsProvider({
   // out. Returns the pending runs as they now are.
   const identifyAdoptedRuns = useCallback(async () => {
     const identified = new Map<PendingViewerModelRun, PendingViewerModelRun>();
-    const unidentified = pendingRunsRef.current.filter(run => !run.runId);
+    // The run history lists diagnostic runs only: a run of another phase is not looked up
+    // there (it would be taken for an earlier diagnostic run); it ends on its phase's result.
+    const unidentified = pendingRunsRef.current.filter(
+      run => !run.runId && !isOtherPhasePending(run)
+    );
     // One request per study, however many of its models were adopted.
     await Promise.all(
       [...new Set(unidentified.map(run => run.studyInstanceUID))].map(async uid => {
@@ -1087,7 +1098,10 @@ export function ViewerModelResultsProvider({
       const listed =
         phase?.phaseResult ??
         findPhaseOnlyEntry(opened, resultsByExam.get(opened.studyInstanceUID)?.phaseOnly ?? []);
-      const runs = listResultRuns(listed ?? opened);
+      // The run reported for the phase first, then the newest (the sort keeps the order).
+      const runs = [...listResultRuns(listed ?? opened)].sort(
+        (left, right) => Number(!!right.bestRun) - Number(!!left.bestRun)
+      );
       return runs.some(run => isSameResultRun(run, opened)) ? runs : [opened, ...runs];
     }
     const group = findResultGroup(opened, latestResults);

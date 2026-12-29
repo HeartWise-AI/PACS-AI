@@ -84,6 +84,7 @@ export default function SelectSeriesModal(props: SelectSeriesModalProps) {
 function SeriesPicker(props: SelectSeriesModalProps) {
   const { t, i18n } = useTranslation('AIModelButton');
   const french = !!i18n?.language?.toLowerCase().startsWith('fr');
+  const english = !i18n?.language || i18n.language.toLowerCase().startsWith('en');
   const { selectedModalities } = useStudyContext();
   const model = 'selectedInferenceModel' in props ? props.selectedInferenceModel : undefined;
   const fields = model?.supportedAdditionalMetadata ?? [];
@@ -184,10 +185,17 @@ function SeriesPicker(props: SelectSeriesModalProps) {
       setPhaseRetried(false);
     }
   }, [phasePending]);
-  const phaseName = (item: RunPhaseChoice | undefined) =>
-    (french ? item?.label.fr || item?.label.en : item?.label.en || item?.label.fr) ||
-    item?.phase ||
-    '';
+  // The server's own word in French and in English; in another language the viewer's word for
+  // the phases it knows, so one sentence is never in two languages.
+  const phaseName = (item: RunPhaseChoice | undefined) => {
+    const own = french ? item?.label.fr : english ? item?.label.en : null;
+    const key = { diagnostic: 'ViewerPhaseDiagnostic', post_pci: 'ViewerPhasePostPci' }[
+      item?.phase ?? ''
+    ];
+    return own || (key ? t(key) : item?.label.en || item?.label.fr || item?.phase || '');
+  };
+  // What the server warns of for the chosen phase, said before the run starts.
+  const phaseWarning = runPhases.phases.find(item => item.phase === runPhase)?.warning;
   const suggested = runPhases.phases.find(item => item.phase === runPhases.suggestedPhase);
   const phaseButtons = useRef(new Map<string, HTMLButtonElement>());
   const pressOnPhase = (event: React.KeyboardEvent, index: number) => {
@@ -918,6 +926,19 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                   >
                     {phaseAdvice}
                   </p>
+                  {phaseWarning && (
+                    <p
+                      role="note"
+                      className="pt-1 text-[12px] leading-4 text-[#F5C451]"
+                      data-testid="select-series-phase-warning"
+                    >
+                      {t(
+                        phaseWarning === 'model_not_validated_after_stenting'
+                          ? 'SeriesModalPhaseWarningStent'
+                          : 'SeriesModalPhaseWarningOther'
+                      )}
+                    </p>
+                  )}
                 </div>
               )}
               {!inDetails && phasePending && (runPhases.status === 'error' || phaseRetried) && (

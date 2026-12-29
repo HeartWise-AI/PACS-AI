@@ -44,6 +44,7 @@ import {
   collectRunLabels,
   describeResultRun,
   formatRunDateTime,
+  isPhasePlannedRun,
   isSameResultRun,
   runHasLabel,
   sameRunLabel,
@@ -153,6 +154,12 @@ const RUN_TRIGGER_LABELS: Record<ResultRunTrigger, { key: string; defaultValue: 
   manual: { key: 'ViewerRunTriggerManual', defaultValue: 'Reprocess' },
   imported: { key: 'ViewerRunTriggerImported', defaultValue: 'Imported' },
   legacy: { key: 'ViewerRunTriggerLegacy', defaultValue: 'Auto (legacy)' },
+  planned: { key: 'ViewerRunTriggerPlanned', defaultValue: 'Auto · planned phase' },
+};
+
+const PLANNED_TRIGGER_LABEL = {
+  key: 'ViewerResultTriggerPlanned',
+  defaultValue: 'Automatic · planned phase',
 };
 
 // Why the input check left series out, in the order the drawer lists them.
@@ -458,9 +465,13 @@ export function ViewerModelResultDrawer({
   // The job of another procedure phase has none either: it ran automatically, and is not old.
   const trigger = result.trigger
     ? TRIGGER_LABELS[result.trigger]
-    : isDiagnosticResult(result)
-      ? LEGACY_TRIGGER_LABEL
-      : TRIGGER_LABELS.AUTO;
+    : !isDiagnosticResult(result)
+      ? TRIGGER_LABELS.AUTO
+      : isPhasePlannedRun(result)
+        ? PLANNED_TRIGGER_LABEL
+        : LEGACY_TRIGGER_LABEL;
+  // The phase of a run the user declared, said with the run: it was not read from the images.
+  const declaredPlan = result.phasePlan?.declared ? result.phasePlan : null;
   const selectedViews = useMemo(() => result.selectedViews, [result.selectedViews]);
   // Series number of each input series the viewer can describe, so a selected-view chip reads
   // "Series 12 · Right Coronary" like the model report, not only its position in the list.
@@ -884,6 +895,28 @@ export function ViewerModelResultDrawer({
                 {t('ViewerLabelColon', { label: inputLabel, defaultValue: `${inputLabel}:` })}
               </span>{' '}
               {inputText}
+            </p>
+          )}
+          {declaredPlan && (
+            <p
+              className="mt-1 text-sm text-[#c5cbc5]"
+              data-testid="viewer-model-result-declared-phase"
+            >
+              {(phase =>
+                t('ViewerPhaseDeclared', {
+                  phase,
+                  defaultValue: `Phase declared by the user: ${phase}`,
+                }))(phaseName(resultPhase(result), declaredPlan))}
+              {declaredPlan.declaredDisagreesWithEvidence && (
+                <span
+                  className="text-[#F5C451]"
+                  data-testid="viewer-model-result-declared-differs"
+                >
+                  {` · ${t('ViewerPhaseDeclaredDiffers', {
+                    defaultValue: 'the series suggested another phase',
+                  })}`}
+                </span>
+              )}
             </p>
           )}
           <p className="mt-1 text-sm text-[#c5cbc5]">

@@ -140,7 +140,11 @@ export function describeModelRow<Model extends MenuModel>(
   { viewerResults, waking, serverRuns }: ModelRowSources
 ): ModelRow<Model> {
   const stored = viewerResults?.getLatestResult(model, studyUID) ?? null;
-  const pending = viewerResults?.getPendingRun(model, studyUID) ?? null;
+  const pendingRun = viewerResults?.getPendingRun(model, studyUID) ?? null;
+  // A pending run of another procedure phase is not the model's run for the exam: the row
+  // keeps its result and its Rerun; the running-jobs card follows that run with its phase.
+  const pending =
+    pendingRun?.runPhase && pendingRun.runPhase !== DIAGNOSTIC_PHASE ? null : pendingRun;
   const ended = viewerResults?.getLastRunEnd?.(model, studyUID) ?? null;
   // A run that has just completed and that the backend does not list yet.
   // Never the result of another procedure phase: it would stand as the model's result,

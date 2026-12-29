@@ -1,4 +1,5 @@
 import React from 'react';
+import { phaseName } from '../viewerResults/procedurePhases';
 import { useTranslation } from 'react-i18next';
 import { RUN_STATUS_LABELS } from '@pacs-ai/extension-core/src/runStatus';
 import {
@@ -198,7 +199,7 @@ export function RunningJobsIndicator({
   onConfirmCancel,
   onAbortCancel,
 }: RunningJobsIndicatorProps) {
-  const { t } = useTranslation('AIModelButton');
+  const { t, i18n } = useTranslation('AIModelButton');
 
   if (!rows.length) {
     return null;
@@ -310,7 +311,17 @@ export function RunningJobsIndicator({
                 ) : (
                   <EndMark state={row.state} />
                 )}
-                <span className="min-w-0 grow truncate text-xs font-medium">{title}</span>
+                <span className="min-w-0 grow truncate text-xs font-medium">
+                  {title}
+                  {row.runPhase && (
+                    <span
+                      className="ml-1 font-semibold text-[#F5C451]"
+                      data-testid="running-jobs-phase"
+                    >
+                      {`· ${phaseName(row.runPhase, row.result?.phasePlan, i18n?.language, t)} · ${t('ViewerPhaseLessReliable')}`}
+                    </span>
+                  )}
+                </span>
                 {waiting ? (
                   // A wait is not a computation running late: no ticking timer.
                   <span

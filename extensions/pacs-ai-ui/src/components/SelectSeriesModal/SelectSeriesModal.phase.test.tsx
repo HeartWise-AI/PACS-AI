@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, type RenderResult } from '@testing-library/react';
 import SelectSeriesModal from './SelectSeriesModal';
+import { useRunPhases } from './useRunPhases';
 import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
 import type {
   GetInferenceAvailableModelsResponse,
@@ -301,11 +302,101 @@ describe('SelectSeriesModal procedure phase of a run on ticked series', () => {
     expect(reason()).toBe('Choose the procedure phase to run.');
   });
 
+  test('the phases count as being read from the very first render, before any effect', () => {
+    const seen: string[] = [];
+    const Probe = ({ source }: { source: { advise: typeof advise } }) => {
+      // Recorded while rendering: what a Run button drawn by this render would be given.
+      seen.push(useRunPhases(source, 'study-1', ['s1'], true).status);
+      return null;
+    };
+    const first = { advise: jest.fn(() => new Promise<RunPhaseAdvice>(() => undefined)) };
+    const view = render(<Probe source={first} />);
+    expect(seen[0]).toBe('loading');
+    expect(seen).not.toContain('idle');
+
+    // Another model on the same series: its own read, never the state of the first.
+    seen.length = 0;
+    view.rerender(<Probe source={{ advise: jest.fn(() => new Promise(() => undefined)) }} />);
+    expect(seen[0]).toBe('loading');
+    expect(new Set(seen)).toEqual(new Set(['loading']));
+    view.unmount();
+  });
+
+  test('an error of one model is not shown for the next one', async () => {
+    advise.mockRejectedValue(new Error('unavailable'));
+    mount();
+    fireEvent.click(row('s1'));
+    await settle();
+    expect(renderer.queryByTestId('select-series-phase-retry')).not.toBeNull();
+
+    const other = jest.fn(() => new Promise<RunPhaseAdvice>(() => undefined));
+    renderer.rerender(
+      <SelectSeriesModal
+        isOpen
+        onClose={jest.fn()}
+        applyPredictInferenceModel={predict}
+        loading={false}
+        title="Other"
+        selectedInferenceModel={model}
+        automaticSelection
+        runPhases={{ advise: other }}
+      />
+    );
+    expect(renderer.queryByTestId('select-series-phase-retry')).toBeNull();
+    expect(reason()).not.toContain('could not be read');
+    expect(run().disabled).toBe(true);
+  });
+
+  test('the warning of the chosen phase is said before the run starts', async () => {
+    advise.mockResolvedValue(
+      advice({
+        phases: [
+          phases[0],
+          { ...phases[1], warning: 'model_not_validated_after_stenting' },
+          { phase: 'staged', label: { fr: 'Étape', en: 'Staged' }, warning: 'another_code' },
+        ],
+      })
+    );
+    mount();
+    fireEvent.click(row('s1'));
+    await settle();
+    const warning = () => renderer.queryByTestId('select-series-phase-warning');
+
+    expect(warning()).toBeNull();
+    fireEvent.click(option('Diagnostic'));
+    expect(warning()).toBeNull();
+    fireEvent.click(option('Post-PCI'));
+    expect(warning()?.textContent).toBe(
+      'After PCI the reading is less reliable: the model was trained on diagnostic angiograms without stents. The report does not replace the diagnostic report.'
+    );
+    expect(warning()?.textContent).not.toContain('model_not_validated');
+    expect(run().disabled).toBe(false);
+    fireEvent.click(option('Staged'));
+    expect(warning()?.textContent).toBe('The reading of this phase is less reliable.');
+  });
+
+  test('in a language the server has no word for, the phases are named by the viewer', async () => {
+    mockLanguage = 'es';
+    advise.mockResolvedValue(
+      advice({
+        phases: [
+          { phase: 'diagnostic', label: { fr: 'Diagnostique', en: 'Before' } },
+          { phase: 'post_pci', label: { fr: 'Après', en: 'After' } },
+        ],
+      })
+    );
+    mount();
+    fireEvent.click(row('s1'));
+    await settle();
+
+    // The viewer's own words (the test reads the English file for every other language).
+    expect(options().map(item => item.textContent)).toEqual(['Diagnostic', 'Post-PCI']);
+  });
+
   test('ticked series can never be run while their phases are being read', async () => {
     const pending: Array<(value: RunPhaseAdvice) => void> = [];
     advise.mockImplementation(() => new Promise(resolve => pending.push(resolve)));
     mount();
-    // No act(): the render that follows the click is looked at before any effect has run.
     fireEvent.click(row('s1'));
     expect(run().disabled).toBe(true);
     await settle();

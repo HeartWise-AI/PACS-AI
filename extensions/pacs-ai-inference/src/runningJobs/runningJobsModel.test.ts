@@ -183,6 +183,29 @@ describe('selectRunningJobs', () => {
     expect(rows[0].id).not.toContain(STUDY_UID);
   });
 
+  test('a run of another procedure phase carries its phase, pending and ended', () => {
+    const postPci = pendingRun({ runId: 'run-2', runPhase: 'post_pci' });
+    const { rows } = selectRunningJobs({
+      studyInstanceUID: STUDY_UID,
+      pendingRuns: [pendingRun(), postPci, pendingRun({ runId: 'run-3', runPhase: 'diagnostic' })],
+      endedRuns: [
+        {
+          // Its request did not say it (a run that was adopted): its result does.
+          run: pendingRun({ key: 'container-9', runId: 'run-4' }),
+          outcome: 'completed',
+          result: viewerResult({ runPhase: 'post_pci' }),
+          endedAt: NOW,
+          foreground: false,
+        },
+      ],
+      now: NOW,
+    });
+
+    expect(rows.map(row => row.runPhase)).toEqual(['post_pci', undefined, 'post_pci', undefined]);
+    // Two runs of one model on one exam are two rows.
+    expect(new Set(rows.map(row => row.id)).size).toBe(4);
+  });
+
   test('hides the run the foreground pop-up is showing', () => {
     const foreground = pendingRun();
     const background = pendingRun({ key: 'container-2', modelName: 'EchoPrime', runId: 'run-2' });

@@ -1,8 +1,10 @@
 import type {
   EndedViewerModelRun,
   PendingViewerModelRun,
+  ViewerModelResult,
   ViewerModelRunStatus,
 } from '../viewerResults/types';
+import { DIAGNOSTIC_PHASE, isDiagnosticResult, resultPhase } from '../viewerResults/resultPhase';
 import {
   ENDED_RUN_STATUSES_WORST_FIRST,
   isActiveRun,
@@ -206,7 +208,22 @@ export interface SelectRunningJobsInput {
 }
 
 export function pendingRunRowId(run: PendingViewerModelRun): string {
-  return `model:${run.runId ?? 'active'}:${run.key}:${run.requestedAt}`;
+  const phase = run.runPhase && run.runPhase !== DIAGNOSTIC_PHASE ? `:${run.runPhase}` : '';
+  return `model:${run.runId ?? 'active'}:${run.key}:${run.requestedAt}${phase}`;
+}
+
+// The phase of a run of another procedure phase, from its request or from its result.
+function otherPhaseOf(
+  run: PendingViewerModelRun,
+  result: ViewerModelResult | null
+): { runPhase?: string } {
+  const phase =
+    run.runPhase && run.runPhase !== DIAGNOSTIC_PHASE
+      ? run.runPhase
+      : result && !isDiagnosticResult(result)
+        ? resultPhase(result)
+        : null;
+  return phase ? { runPhase: phase } : {};
 }
 
 /**
@@ -255,6 +272,7 @@ export function selectRunningJobs({
         progress: null,
         runningModelNames: [],
         result: ended.outcome === 'completed' ? ended.result : null,
+        ...otherPhaseOf(ended.run, ended.result),
       });
     });
 
@@ -276,6 +294,7 @@ export function selectRunningJobs({
         progress: null,
         runningModelNames: [],
         result: null,
+        ...otherPhaseOf(run, null),
         // Never offered once the model is computing, whatever is reported.
         // An adopted run is someone else's and may compute other models too.
         ...(run.runId && !run.adopted && state === 'queued' && status?.cancellable === true

@@ -521,6 +521,50 @@ describe('ViewerModelResultDrawer', () => {
     expect(text(renderer!)).toContain('Automatic (legacy)');
   });
 
+  test('names a run planned for a phase by what it is, not as an old one', async () => {
+    const phasePlan = {
+      phase: 'diagnostic',
+      label: { fr: null, en: null },
+      warning: null,
+      planned: true,
+      reason: 'before_pci',
+      sides: { left: null, right: null },
+      otherPhases: [],
+    };
+    await render(
+      result({ trigger: null, runId: null, executionId: null, reportAvailable: false, phasePlan }),
+      repository(jest.fn())
+    );
+
+    expect(text(renderer!)).toContain('Automatic · planned phase');
+    expect(text(renderer!)).not.toMatch(/legacy/i);
+    expect(renderer!.queryByTestId('viewer-model-result-declared-phase')).toBeNull();
+  });
+
+  test.each([
+    [false, 'Phase declared by the user: Post-PCI'],
+    [true, 'Phase declared by the user: Post-PCI · the series suggested another phase'],
+  ])('says the phase the user declared (differs from the series: %s)', async (differs, line) => {
+    const phasePlan = {
+      phase: 'post_pci',
+      label: { fr: 'Post-ICP', en: 'Post-PCI' },
+      warning: null,
+      planned: true,
+      declared: true,
+      ...(differs ? { declaredDisagreesWithEvidence: true } : {}),
+      reason: 'user_declared',
+      sides: { left: null, right: null },
+      otherPhases: [],
+    };
+    await render(
+      result({ runPhase: 'post_pci', reportAvailable: false, phasePlan }),
+      repository(jest.fn())
+    );
+
+    expect(oneByTestId(renderer!, 'viewer-model-result-declared-phase').textContent).toBe(line);
+    expect(!!renderer!.queryByTestId('viewer-model-result-declared-differs')).toBe(differs);
+  });
+
   test('explains when a legacy row has neither a report nor execution ids', async () => {
     await render(
       result({
