@@ -314,7 +314,7 @@ describe('AI Predictions page', () => {
     ['STUDY_STILL_BEING_UPLOADED', 'The study is still being uploaded. Try again in a moment.'],
     [
       'STUDY_NOT_COMPLETE_LOCALLY',
-      'The study or the selected series are not completely stored on this PACS-AI server. Try again in a moment; if this persists, retrieve the study again.',
+      'The study or the selected series are not completely stored on this PACS-AI server. Try again in a moment.',
     ],
     [
       'STUDY_CANNOT_BE_VERIFIED',

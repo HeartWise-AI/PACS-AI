@@ -102,7 +102,7 @@
   "ViewerStudyNotAvailableLocally": "此 PACS-AI 服务器上没有该检查。",
   "ViewerStudyStillBeingRetrieved": "该检查仍在从 PACS 取回。请稍后重试。",
   "ViewerStudyStillBeingUploaded": "该检查仍在上传中。请稍后重试。",
-  "ViewerStudyNotCompleteLocally": "该检查或所选序列尚未完整存储在此 PACS-AI 服务器上。请稍后重试；如果问题仍然存在，请重新取回该检查。",
+  "ViewerStudyNotCompleteLocally": "该检查或所选序列尚未完整存储在此 PACS-AI 服务器上。请稍后重试。",
   "ViewerStudyCannotBeVerified": "无法与 PACS 核对该检查。请稍后重试。",
   "ViewerPhaseDiagnostic": "诊断",
   "ViewerPhasePostPci": "PCI 术后",

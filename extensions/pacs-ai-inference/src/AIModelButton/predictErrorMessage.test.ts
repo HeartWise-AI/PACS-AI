@@ -1,6 +1,8 @@
+import locales from '@pacs-ai/extension-core/src/locales';
 import { predictErrorMessage, runRefusalKey, RUN_REFUSAL_KEYS } from './predictErrorMessage';
 
-const LOCALES = ['en-US', 'fr', 'es', 'de', 'ar', 'zh'];
+// Every locale the viewer registers with the sentences of AIModelButton.
+const LOCALES = Object.keys(locales).filter(locale => locales[locale].AIModelButton);
 
 const t = (key: string) => `translated:${key}`;
 
@@ -70,9 +72,13 @@ describe('predictErrorMessage', () => {
     }
   );
 
+  it('is checked in every locale the viewer registers with these sentences', () => {
+    expect(LOCALES).toEqual(expect.arrayContaining(['en-US', 'fr']));
+    expect(LOCALES.length).toBeGreaterThanOrEqual(6);
+  });
+
   it.each(LOCALES)('has every refusal sentence in %s, each true for its cause', locale => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const words = require(`@pacs-ai/extension-core/src/locales/${locale}/AIModelButton.json`);
+    const words = locales[locale].AIModelButton as Record<string, string>;
     const sentences = RUN_REFUSAL_KEYS.map(([, key]) => words[key]);
     for (const sentence of sentences) {
       expect(sentence).toEqual(expect.stringMatching(/\S/));
@@ -81,5 +87,15 @@ describe('predictErrorMessage', () => {
     expect(new Set(sentences).size).toBe(sentences.length);
     // An upload has no PACS: its sentence names none.
     expect(words.ViewerStudyStillBeingUploaded).not.toMatch(/PACS(?!-AI)/);
+    // An exam that is not completely stored may be an upload, or a series
+    // its PACS announces with more images than it has: retrieving it again
+    // is not asked for.
+    expect(words.ViewerStudyNotCompleteLocally).not.toMatch(
+      /retriev|récup|recuper|abruf|rufen Sie|استرج|取回/i
+    );
+  });
+
+  it('says an upload under way without the word for loading, in Spanish', () => {
+    expect(locales.es.AIModelButton.ViewerStudyStillBeingUploaded).toMatch(/subiendo/);
   });
 });
