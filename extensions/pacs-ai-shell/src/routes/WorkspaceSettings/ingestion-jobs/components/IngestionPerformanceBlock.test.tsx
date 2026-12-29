@@ -533,23 +533,30 @@ describe('IngestionPerformanceBlock', () => {
       expect(input('retrievalWorkers').value).toBe('5');
     });
 
-    it('shows the newer of two reads whatever the order of the answers', async () => {
-      const repository = makeRepository();
-      const first = later<IngestionSettings>();
-      const second = later<IngestionSettings>();
-      repository.Get.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
-      await render(repository);
-      // The permission goes and comes back while the first read is under way.
-      await render(repository, false);
-      await render(repository, true);
-      expect(repository.Get).toHaveBeenCalledTimes(2);
-      await second.resolve(settings({ retrievalWorkers: field(4, 3, 2) as never }));
-      expect(input('retrievalWorkers').value).toBe('4');
-      await first.resolve(settings({ retrievalWorkers: field(7, 3, 2) as never }));
-      expect(input('retrievalWorkers').value).toBe('4');
-      await first.reject({ status: 500 });
-      expect(input('retrievalWorkers').value).toBe('4');
-    });
+    it.each(['answer', 'failure'])(
+      'shows the newer of two reads when the %s of the older comes last',
+      async how => {
+        const repository = makeRepository();
+        const first = later<IngestionSettings>();
+        const second = later<IngestionSettings>();
+        repository.Get.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+        await render(repository);
+        // The permission goes and comes back while the first read is under way.
+        await render(repository, false);
+        await render(repository, true);
+        expect(repository.Get).toHaveBeenCalledTimes(2);
+        await second.resolve(settings({ retrievalWorkers: field(4, 3, 2) as never }));
+        expect(input('retrievalWorkers').value).toBe('4');
+        // The first read is still unanswered: its answer, or its failure, comes now.
+        if (how === 'answer') {
+          await first.resolve(settings({ retrievalWorkers: field(7, 3, 2) as never }));
+        } else {
+          await first.reject({ status: 403 });
+        }
+        expect(input('retrievalWorkers')).not.toBeNull();
+        expect(input('retrievalWorkers').value).toBe('4');
+      }
+    );
 
     it('drops a read still under way when the permission goes', async () => {
       const repository = makeRepository();
@@ -634,6 +641,8 @@ describe('IngestionPerformanceBlock', () => {
       [{ min: 3, max: 1 }],
       [{ min: '1', max: '2' }],
       [{ min: 1.5, max: 2 }],
+      [{ min: 0, max: 2 }],
+      [{ min: -1, max: 2 }],
     ])('keeps the range shown when the one the gateway names is unusable: %j', async range => {
       await refuse({ field: 'backgroundTransfers', ...range });
       expect(showAlert).toHaveBeenCalledWith(
@@ -671,21 +680,26 @@ describe('IngestionPerformanceBlock', () => {
       expect(container.textContent).toContain('Transfers from the PACS at once (1 to 3)');
     });
 
-    it.each([[{ min: null, max: 3 }], [{ min: undefined, max: undefined }], [{ min: 5, max: 2 }]])(
-      'does not trust a range the settings name wrongly: %j',
-      async range => {
-        const repository = makeRepository(
-          settings({ backgroundTransfers: { ...transfers(null, 3), ...range } as never })
-        );
-        await render(repository);
-        expect(container.textContent).toContain('Transfers from the PACS at once (1 to 3)');
-        expect(container.textContent).not.toContain('null');
-        await type('backgroundTransfers', '0');
-        expect(saveButton().disabled).toBe(true);
-        await type('backgroundTransfers', '4');
-        expect(saveButton().disabled).toBe(true);
-      }
-    );
+    it.each([
+      [{ min: null, max: 3 }],
+      [{ min: undefined, max: undefined }],
+      [{ min: 5, max: 2 }],
+      [{ min: 0, max: 3 }],
+      [{ min: -1, max: 3 }],
+    ])('does not trust a range the settings name wrongly: %j', async range => {
+      const repository = makeRepository(
+        settings({ backgroundTransfers: { ...transfers(null, 3), ...range } as never })
+      );
+      await render(repository);
+      expect(container.textContent).toContain('Transfers from the PACS at once (1 to 3)');
+      expect(container.textContent).not.toContain('null');
+      expect(container.textContent).not.toContain('-1 to');
+      expect(container.textContent).not.toContain('(0 to');
+      await type('backgroundTransfers', '0');
+      expect(saveButton().disabled).toBe(true);
+      await type('backgroundTransfers', '4');
+      expect(saveButton().disabled).toBe(true);
+    });
   });
 
   describe('an answer to a save that is not the settings (review major 4)', () => {
@@ -789,6 +803,59 @@ describe('IngestionPerformanceBlock', () => {
       await type('retrievalWorkers', '5');
       await slow.resolve(settings({ retrievalWorkers: field(7, 3, 2) as never }));
       expect(input('retrievalWorkers').value).toBe('5');
+    });
+
+    // Second review. Once the gateway has said the settings are not for this
+    // user or that it has none, coming back to the tab asks nothing and draws
+    // nothing: no block that appears with "Loading…" and goes.
+    it.each([
+      ['403', () => Promise.reject({ status: 403, errorCode: 'SITE_SETTINGS_TENANT_ONLY' })],
+      ['404', () => Promise.reject({ status: 404 })],
+      ['an answer that is not the settings', () => Promise.resolve({} as IngestionSettings)],
+    ])(
+      'asks once and stays absent after %s, however often the tab is opened',
+      async (_, answer) => {
+        const repository = makeRepository();
+        repository.Get.mockImplementation(answer as never);
+        await render(repository);
+        expect(repository.Get).toHaveBeenCalledTimes(1);
+        expect(container.innerHTML).toBe('');
+
+        // A later request would fail for a passing reason and show an error
+        // card to a user who must see nothing: none is made.
+        repository.Get.mockImplementation(() => Promise.reject({ status: 503 }));
+        for (let visit = 0; visit < 3; visit++) {
+          await render(repository, true, false);
+          await render(repository, true, true);
+          expect(container.innerHTML).toBe('');
+        }
+        expect(repository.Get).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    it('asks again after a refusal once the permission has gone and come back', async () => {
+      const repository = makeRepository();
+      repository.Get.mockRejectedValueOnce({ status: 403 });
+      await render(repository);
+      expect(container.innerHTML).toBe('');
+      await render(repository, false);
+      await render(repository, true);
+      expect(repository.Get).toHaveBeenCalledTimes(2);
+      expect(input('retrievalWorkers')).not.toBeNull();
+    });
+
+    it('stays absent after a refusal on a later read, and asks no more', async () => {
+      const repository = makeRepository();
+      await render(repository);
+      repository.Get.mockRejectedValue({ status: 403 });
+      await render(repository, true, false);
+      await render(repository, true, true);
+      expect(container.innerHTML).toBe('');
+      expect(repository.Get).toHaveBeenCalledTimes(2);
+      await render(repository, true, false);
+      await render(repository, true, true);
+      expect(container.innerHTML).toBe('');
+      expect(repository.Get).toHaveBeenCalledTimes(2);
     });
 
     it('hides the block when the gateway refuses the user on a later read', async () => {

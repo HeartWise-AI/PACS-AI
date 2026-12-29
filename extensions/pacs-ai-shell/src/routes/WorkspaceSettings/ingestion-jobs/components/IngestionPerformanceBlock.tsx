@@ -39,12 +39,16 @@ const FALLBACK_RANGE: Record<FieldName, Range> = {
 const isFieldName = (value: unknown): value is FieldName =>
   value === 'retrievalWorkers' || value === 'backgroundTransfers';
 
-/** A range the gateway sent, or null when it is not two whole numbers in order. */
+/**
+ * A range the gateway sent, or null when it is not two whole numbers in
+ * order, from 1 up: nothing is retrieved zero or fewer at a time.
+ */
 function rangeFrom(min: unknown, max: unknown): Range | null {
   return typeof min === 'number' &&
     typeof max === 'number' &&
     Number.isInteger(min) &&
     Number.isInteger(max) &&
+    min >= 1 &&
     min <= max
     ? { min, max }
     : null;
@@ -130,6 +134,12 @@ const IngestionPerformanceBlock = ({
   const savingNow = useRef(false);
   // Values typed and not saved: a reload must not replace them.
   const editing = useRef(false);
+  // The gateway answered that the settings are not for this user (403) or
+  // that it has none (404, or an answer that is not the settings). It is not
+  // asked again, and nothing is drawn, until the permission changes or the
+  // page is opened again: coming back to the tab must not show a block that
+  // appears and goes.
+  const unavailable = useRef(false);
 
   const show = useCallback((next: IngestionSettings) => {
     setSettings(next);
@@ -151,7 +161,8 @@ const IngestionPerformanceBlock = ({
       const request = ++latestRequest.current;
       const current = () => mounted.current && request === latestRequest.current;
       if (!keep) {
-        setState(previous => (previous === 'pending' ? 'pending' : 'loading'));
+        // "Loading" only where the user saw the block fail and asked again.
+        setState(previous => (previous === 'error' ? 'loading' : previous));
       }
       try {
         const next = await repository.Get();
@@ -161,6 +172,7 @@ const IngestionPerformanceBlock = ({
         if (!isSettings(next)) {
           // An older gateway, or an answer that is not the settings.
           if (!keep) {
+            unavailable.current = true;
             setState('hidden');
           }
           return;
@@ -177,6 +189,7 @@ const IngestionPerformanceBlock = ({
         const status = (error as IngestionSettingsError | null)?.status;
         // 403: not allowed for this user. 404: a gateway without the settings.
         if (status === 403 || status === 404) {
+          unavailable.current = true;
           setSettings(null);
           setState('hidden');
         } else if (!keep) {
@@ -204,6 +217,7 @@ const IngestionPerformanceBlock = ({
       // The permission is gone: answers under way are dropped, and nothing
       // read with it stays for the day it comes back.
       latestRequest.current += 1;
+      unavailable.current = false;
       savingNow.current = false;
       setSaving(false);
       setSettings(null);
@@ -213,7 +227,7 @@ const IngestionPerformanceBlock = ({
       setState('pending');
       return;
     }
-    if (!active || savingNow.current || editing.current) {
+    if (!active || unavailable.current || savingNow.current || editing.current) {
       return;
     }
     void load(loadedNow.current);
