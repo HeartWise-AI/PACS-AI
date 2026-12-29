@@ -25,10 +25,10 @@ export const modelWords = (
   ofSyntax = false
 ): string => withoutModelFlag(inLanguage(text, language), ofSyntax);
 
-/** Whether the words are those of the SYNTAX score: its label, or its element. */
-const isOfSyntax = (label: string, elements: (string | undefined)[] = []): boolean =>
-  /SYNTAX/i.test(label) ||
-  elements.some(element => /^(?:deepcoro-syntax\.|syntax_)/.test(element ?? ''));
+/** Whether a source is DeepCORO-SYNTAX, or its line in a report. */
+const isSyntaxSource = (source: ReportSentence['source'] | undefined): boolean =>
+  source?.modelName === 'DeepCORO-SYNTAX' ||
+  /^(?:deepcoro-syntax\.|syntax_)/.test(source?.element ?? '');
 
 /**
  * The words of a line. Those of the user stay as written: an answer, and the text of a template,
@@ -36,23 +36,20 @@ const isOfSyntax = (label: string, elements: (string | undefined)[] = []): boole
  */
 function sentenceWords(sentence: ReportSentence, language: ReportLanguage): string {
   const { source, sources, label, text } = sentence;
-  const kinds = (sources?.length ? [source, ...sources] : [source]).map(item => item?.kind);
-  if (kinds.some(kind => kind === 'question' || kind === 'text')) {
+  const all = sources?.length ? [source, ...sources] : [source];
+  if (all.some(item => item?.kind === 'question' || item?.kind === 'text')) {
     return inLanguage(text, language);
   }
+  // Every source of the line is the SYNTAX score.
+  const ofSyntax = all.every(isSyntaxSource);
   const said = inLanguage(label, language);
-  // A line without a label can hold words of the user beside those of a model: only the flag after
-  // a SYNTAX score goes, which a report filled before 2026-12-29 has.
-  return said
-    ? modelWords(
-        text,
-        language,
-        isOfSyntax(
-          said,
-          [source, ...(sources ?? [])].map(item => item?.element)
-        )
-      )
-    : withoutSyntaxFlag(inLanguage(text, language));
+  if (said) {
+    return modelWords(text, language, ofSyntax || /SYNTAX/i.test(said));
+  }
+  // A line without a label can hold words of the user beside those of a model, so it stays as
+  // written; in a line of the SYNTAX score alone, which a report filled before 2026-12-29 has
+  // with the flag, only the flag right after the score goes.
+  return ofSyntax ? withoutSyntaxFlag(inLanguage(text, language)) : inLanguage(text, language);
 }
 
 export const labelSeparator = (language: ReportLanguage): string =>
@@ -209,7 +206,7 @@ export function labelled(
 ): { label: string; text: string } {
   const split = splitLabel(sentence);
   const label = modelWords(split.label, language);
-  const ofSyntax = isOfSyntax(label);
+  const ofSyntax = /SYNTAX/i.test(label);
   return {
     label,
     text:

@@ -20,12 +20,14 @@
 //
 // DeepCORO-SYNTAX (the owner, 2026-12-29): the class of a positive screen stays as the result card
 // says it, "SYNTAX score 23 or more" / « Score SYNTAX de 23 ou plus »; only the flag after it
-// goes. Every shape names SYNTAX or its category (SYNTAX_SHAPES):
+// goes, and only where it comes right after these words of DeepCORO-SYNTAX (SYNTAX_FLAGS); the
+// spaces, the entities and the case of a text or a page are read, and nothing else is changed:
 //   - 6.2.0, logic.py `_class_sentence`, in its diagnosis, its recommendation, its page and the
 //     report line of study-service: "SYNTAX score 23 or more (F). Estimated score: 26.7 ...".
 //   - Its category, CLASS_EN and CLASS_FR: "Intermediate (23–32), F", « Élevé (33 ou plus), F ».
-//   - Its facts and the report lines of study-service before 2026-12-29, after a SYNTAX score in
-//     the same line: "screening: 23 or more, F", "at least 23 (model's estimate 18.9); F".
+//   - The report lines of study-service before 2026-12-29: "Estimated SYNTAX score: ~26.7 points;
+//     screening: 23 or more, F", "Estimated SYNTAX score: at least 23 (model's estimate 18.9); F";
+//     the facts of 6.2.0: "SYNTAX score under 23; from 16.18: 23 or more, F".
 //   - "SYNTAX ≥ 23 (F; model's estimate 22.9)".
 
 import { escapeRegExp } from './escapeRegExp';
@@ -105,7 +107,7 @@ const IN_CHAT_TABLE = new RegExp(
 // "(calcified; F)" after a percentage: the other finding stays (final_reading.py, TAGS).
 const TAGS = '(?:calcified, thrombus|calcified|calcifiée?s?, thrombus|calcifiée?s?|thrombus)';
 const WITH_FINDING = new RegExp(
-  `(${START}(?:${NAMED}(?: ${WORD})?|${WORD}) ${PERCENTAGE} \\(${TAGS}) ?; (?:${FLAG}|${FLAG_FR})\\)`,
+  `(${START}(?:${NAMED}(?: ${WORD})?|${WORD}) ${PERCENTAGE} \\(${TAGS})[ \\u00a0\\u202f]?; (?:${FLAG}|${FLAG_FR})\\)`,
   'gu'
 );
 // A flagged segment without a percentage: "ramus F", "OM1, ramus F", "ramus (F)".
@@ -115,48 +117,101 @@ const REST = '(?: by the model, to verify| par le modèle, à vérifier)';
 const ALONE = new RegExp(`(${START}${SEGMENTS}) ${FIRST_WORD}${REST}(?=$|[\\s;,.)<])`, 'gu');
 const ALONE_IN_BRACKETS = new RegExp(`(${START}${SEGMENTS}) \\(${FIRST_WORD}${REST}\\)`, 'gu');
 
-// A space as a text or a page writes it, and the letters that a page can write as entities.
-const SP = '(?:[ \\u00a0\\u202f]|&nbsp;|&#160;)';
-const E_ACUTE = '(?:é|&eacute;)';
-const E_GRAVE = '(?:è|&egrave;)';
-const A_GRAVE = '(?:à|&agrave;)';
-const words = (text: string) => text.split(' ').join(SP);
-const ANY_FLAG = `(?:${words('flagged by the model,')}${SP}?${words('to verify')}|signal${E_ACUTE}e?s?${SP}par${SP}le${SP}mod${E_GRAVE}le,${SP}?${A_GRAVE}${SP}v${E_ACUTE}rifier)`;
-const LIMIT = '(?:23|33)';
-const OR_MORE = `${LIMIT}${SP}(?:${words('or more')}|${words('ou plus')})`;
-const DASH = '(?:[–-]|&ndash;|&#8211;|&#x2013;)';
-// SYNTAX earlier in the same line.
-const AFTER_SYNTAX = '(?<=SYNTAX[^\\n]{0,400})';
-/** What was stored for a positive screen of DeepCORO-SYNTAX: `$1` is shown, the flag is not. */
-const SYNTAX_SHAPES: readonly RegExp[] = [
-  `((?<![\\p{L}\\p{N}])(?:${words('SYNTAX score')}|${words('score SYNTAX de')})${SP}${OR_MORE})${SP}?\\(${ANY_FLAG}\\)`,
-  `((?<![\\p{L}\\p{N}])(?:Intermediate${SP}\\(23${DASH}32\\)|High${SP}\\(${words('33 or more')}\\)|Interm${E_ACUTE}diaire${SP}\\(23(?:${SP}${A_GRAVE}${SP}|${DASH})32\\)|(?:é|&eacute;)lev${E_ACUTE}e?${SP}\\(${words('33 ou plus')}\\))),${SP}?${ANY_FLAG}`,
-  `(${SP}?:${SP}?${OR_MORE}),${SP}?${ANY_FLAG}${AFTER_SYNTAX}`,
-  `((?:${words('at least')}|${words('au moins')})${SP}23${SP}\\((?:model's${SP}(?:estimate|sum)|(?:estimation|somme)${SP}du${SP}mod${E_GRAVE}le)[^()\\n]{1,80}\\))${SP}?;${SP}?${ANY_FLAG}${AFTER_SYNTAX}`,
-  `(SYNTAX${SP}(?:≥|&ge;|>=)${SP}?${LIMIT}${SP}\\()${ANY_FLAG};${SP}?`,
-].map(shape => new RegExp(shape, 'giu'));
+// What a text or a page can write for one character; read as that character to find a flag.
+const WRITTEN: readonly (readonly [RegExp, string])[] = [
+  [/^(?:[\u00a0\u202f]|&nbsp;|&#160;|&#xa0;)/i, ' '],
+  [/^(?:’|&#x27;|&#39;|&apos;|&rsquo;)/i, "'"],
+  [/^(?:&ndash;|&#8211;|&#x2013;)/i, '–'],
+  [/^(?:&ge;|&#8805;|&#x2265;)/i, '≥'],
+  [/^&eacute;/, 'é'],
+  [/^&Eacute;/, 'É'],
+  [/^&egrave;/, 'è'],
+  [/^&agrave;/, 'à'],
+];
+// The longest of them: "&eacute;".
+const WRITTEN_LENGTH = 8;
 
-const HAS_FLAG = /(?:by|par)(?:\s|&nbsp;|&#160;)(?:the|le)(?:\s|&nbsp;|&#160;)mod/i;
-// Before a text whose label, or whose model, is the SYNTAX score: "23 or more, F" beside it.
-const SYNTAX_LABEL = 'SYNTAX: ';
+/** The text with one character for each of these, and where each character starts in the text. */
+function readable(text: string): { read: string; starts: number[] } {
+  const read: string[] = [];
+  const starts: number[] = [];
+  for (let at = 0; at < text.length; ) {
+    const here = text[at];
+    let length = 1;
+    let character = here;
+    if (here === '&' || here === '’' || here === '\u00a0' || here === '\u202f') {
+      const next = text.slice(at, at + WRITTEN_LENGTH);
+      for (const [written, as] of WRITTEN) {
+        const found = written.exec(next);
+        if (found) {
+          [length, character] = [found[0].length, as];
+          break;
+        }
+      }
+    }
+    read.push(character);
+    starts.push(at);
+    at += length;
+  }
+  starts.push(text.length);
+  return { read: read.join(''), starts };
+}
+
+const F = '(?:flagged by the model, ?to verify|signalée?s? par le modèle, ?à vérifier)';
+const LIMIT = '(?:23|33)';
+const OR_MORE = `${LIMIT} (?:or more|ou plus)`;
+const NO_LETTER = '(?<![\\p{L}\\p{N}])';
+const SCREENING = '(?:screening|dépistage) ?: ?';
+const AT_LEAST = `(?:at least|au moins) 23 \\((?:model's (?:estimate|sum)|(?:estimation|somme) du modèle) [^()\\n]{1,40}\\)`;
+/**
+ * Where DeepCORO-SYNTAX and study-service wrote the flag: right after a SYNTAX score, its category
+ * or its screening. Only the groups named `flag` and `second` go.
+ */
+const SYNTAX_FLAGS: readonly RegExp[] = [
+  `${NO_LETTER}(?:syntax score|score syntax de) ${OR_MORE}(?<flag> ?\\(${F}\\))`,
+  `${NO_LETTER}(?:intermediate \\(23[–-]32\\)|high \\(33 or more\\)|intermédiaire \\(23(?: à |[–-])32\\)|élevée? \\(33 ou plus\\))(?<flag>, ?${F})`,
+  `${NO_LETTER}(?:estimated syntax score ?: ?~?[\\d.<]{1,6} points|score syntax estimé ?: ?~?[\\d,<]{1,6} points|(?:syntax band, severity head|catégorie syntax, tête de sévérité) ?: ?[^;\\n]{1,12}?) ?; ?${SCREENING}${OR_MORE}(?<flag>, ?${F})`,
+  `${NO_LETTER}syntax score under 23; from \\d+\\.\\d+: 23 or more(?<flag>, ?${F})(?:; from \\d+\\.\\d+: 33 or more(?<second>, ?${F}))?`,
+  `${NO_LETTER}(?:estimated syntax score|score syntax estimé) ?: ?${AT_LEAST}(?<flag> ?; ?${F})`,
+  `${NO_LETTER}syntax (?:≥|>=) ?${LIMIT} \\((?<flag>${F} ?; ?)`,
+].map(shape => new RegExp(shape, 'dgiu'));
+/** The same in the value of a line whose label is the SYNTAX score. */
+const SYNTAX_VALUE_FLAGS: readonly RegExp[] = [
+  `^ ?(?:[^;\\n]{1,80}? ?; ?${SCREENING})?${OR_MORE}(?<flag>, ?${F})`,
+  `^ ?${AT_LEAST}(?<flag> ?; ?${F})`,
+].map(shape => new RegExp(shape, 'dgiu'));
+
+const HAS_FLAG = /(?:by|par)(?:\s|&nbsp;|&#160;|&#xa0;)(?:the|le)(?:\s|&nbsp;|&#160;|&#xa0;)mod/i;
 
 /**
- * A text without the flag after a positive screen of DeepCORO-SYNTAX, in the shapes listed above,
- * each of which names SYNTAX. `ofSyntax`: the text is the value of a SYNTAX label. Everything else
- * is the same text, also the words of a user.
+ * A text without the flag right after a positive screen of DeepCORO-SYNTAX, wherever it is in the
+ * text. `ofSyntax`: the text is the value of a line whose label is the SYNTAX score. Only the flag
+ * is taken out: every other character is as written, and so is a flag that follows anything else.
  */
 export function withoutSyntaxFlag(text: string, ofSyntax = false): string {
   if (!HAS_FLAG.test(text)) {
     return text;
   }
-  const clean = (stored: string) =>
-    SYNTAX_SHAPES.reduce((shown, shape) => shown.replace(shape, '$1'), stored);
-  const shown = clean(text);
-  if (!ofSyntax || shown !== text) {
-    return shown;
+  const { read, starts } = readable(text);
+  const spans: [number, number][] = [];
+  for (const shape of ofSyntax ? [...SYNTAX_FLAGS, ...SYNTAX_VALUE_FLAGS] : SYNTAX_FLAGS) {
+    for (const found of read.matchAll(shape)) {
+      for (const name of ['flag', 'second']) {
+        const span = found.indices?.groups?.[name];
+        if (span) {
+          spans.push([starts[span[0]], starts[span[1]]]);
+        }
+      }
+    }
   }
-  const labelled = clean(SYNTAX_LABEL + text);
-  return labelled.startsWith(SYNTAX_LABEL) ? labelled.slice(SYNTAX_LABEL.length) : text;
+  // From the end, so that the places before stay true; no two shapes share a flag.
+  return spans
+    .sort((a, b) => b[0] - a[0])
+    .reduce(
+      (shown, [from, to], index, all) =>
+        index > 0 && to > all[index - 1][0] ? shown : shown.slice(0, from) + shown.slice(to),
+      text
+    );
 }
 
 /**

@@ -247,6 +247,14 @@ describe('text stored with the flag of the model', () => {
     `LVEF 23 or more (${EN})`,
     `The SYNTAX score was discussed.\nPASP: 33 or more, ${EN}`,
     `Jeu de données SYNTAX33 ou plus (${MASC})`,
+    // After a SYNTAX score in the same line, the flag of something else.
+    `SYNTAX under 23; PASP: 33 or more, ${EN}`,
+    `SYNTAX inférieur à 23 ; PAPs : 33 ou plus, ${MASC}`,
+    `The SYNTAX score was discussed. PASP: 33 or more, ${EN}`,
+    `SYNTAX score 23 or more. Screening: 33 or more, ${EN}`,
+    `Estimated SYNTAX score: ~12.0 points; PASP screening: 33 or more, ${EN}`,
+    `SYNTAX score 23 or more; D1 (possible stent, ${EN})`,
+    `Score SYNTAX de 23 ou plus. Longueur : au moins 23 (estimation du modèle 25 mm) ; ${MASC}.`,
     `Two-vessel coronary artery disease (LAD, RCA). Lesion ${EN}, not counted: LCx.`,
     `Lésion ${FR}, non\u00a0comptée : Cx.`,
     // The legend, and other ways to write the letters and the spaces.
@@ -360,6 +368,28 @@ describe('text stored with the flag of the model', () => {
     ],
     [`SYNTAX ≥ 23 (${EN}; model's estimate 22.9)`, "SYNTAX ≥ 23 (model's estimate 22.9)"],
     [
+      `SYNTAX ≥ 23 (${MASC} ; estimation du modèle 22,9)`,
+      'SYNTAX ≥ 23 (estimation du modèle 22,9)',
+    ],
+    [
+      '<dd>SYNTAX &ge; 33 (signal&eacute; par le mod&egrave;le, &agrave; v&eacute;rifier&nbsp;; estimation du mod&egrave;le 22,9)</dd>',
+      '<dd>SYNTAX &ge; 33 (estimation du mod&egrave;le 22,9)</dd>',
+    ],
+    // The apostrophe of a page.
+    ...['&#x27;', '&#39;', '&apos;', '’'].map(apostrophe => [
+      `<p>Estimated SYNTAX score: at least 23 (model${apostrophe}s estimate 18.9); ${EN}.</p>`,
+      `<p>Estimated SYNTAX score: at least 23 (model${apostrophe}s estimate 18.9).</p>`,
+    ]),
+    // More than one in a text; the flag of another finding in the same line stays.
+    [
+      `SYNTAX score 23 or more (${EN}). Intermediate (23–32), ${EN}; SYNTAX score 33 or more (${EN}).`,
+      'SYNTAX score 23 or more. Intermediate (23–32); SYNTAX score 33 or more.',
+    ],
+    [
+      `Score SYNTAX de 23 ou plus (${MASC}) ; PAPs : 33 ou plus, ${MASC}`,
+      `Score SYNTAX de 23 ou plus ; PAPs : 33 ou plus, ${MASC}`,
+    ],
+    [
       `<dd>SYNTAX &ge; 23 (${EN}; model's estimate 22.9)</dd>`,
       "<dd>SYNTAX &ge; 23 (model's estimate 22.9)</dd>",
     ],
@@ -367,9 +397,11 @@ describe('text stored with the flag of the model', () => {
     expect(withoutModelFlag(stored)).toBe(shown);
     expect(withoutSyntaxFlag(stored)).toBe(shown);
     expect(withoutModelFlag(shown)).toBe(shown);
-    expect(withoutModelFlag(stored)).not.toMatch(
-      /(?:by|par)(?:\s|&nbsp;)+(?:the|le)(?:\s|&nbsp;)+mod|v(?:é|&eacute;)rifier|to verify/i
-    );
+    if (!shown.includes('PAPs')) {
+      expect(withoutModelFlag(stored)).not.toMatch(
+        /(?:by|par)(?:\s|&nbsp;)+(?:the|le)(?:\s|&nbsp;)+mod|v(?:é|&eacute;)rifier|to verify/i
+      );
+    }
     expect(withoutModelFlagIn({ predictions: { text: stored } })).toEqual({
       predictions: { text: shown },
     });
@@ -386,6 +418,29 @@ describe('text stored with the flag of the model', () => {
     }
     const other = `D1, ${EN}`;
     expect(withoutModelFlag(other, true)).toBe(other);
+    // Every flag of the value, also after one that names its category.
+    expect(
+      withoutSyntaxFlag(`Intermediate (23–32), ${EN}; screening: 23 or more, ${EN}`, true)
+    ).toBe('Intermediate (23–32); screening: 23 or more');
+    expect(
+      withoutSyntaxFlag(`Intermédiaire (23 à 32), ${MASC} ; dépistage : 23 ou plus, ${MASC}`, true)
+    ).toBe('Intermédiaire (23 à 32) ; dépistage : 23 ou plus');
+    expect(withoutSyntaxFlag(` 23 or more, ${EN}`, true)).toBe(' 23 or more');
+    expect(withoutSyntaxFlag(`at least 23 (model's sum 19.0); ${EN}.`, true)).toBe(
+      "at least 23 (model's sum 19.0)."
+    );
+    expect(withoutSyntaxFlag(`PASP 40; 33 or more, ${EN}; 23 or more, ${EN}`, true)).toBe(
+      `PASP 40; 33 or more, ${EN}; 23 or more, ${EN}`
+    );
+  });
+
+  it('takes out the flag and no other character', () => {
+    const before = `\u00a0 <b>Score${NB}SYNTAX de 23${NN}ou plus</b>`;
+    const after = `.&nbsp;&eacute;  \t&amp; ’ – ≥ D1 (${EN}) `;
+    const flag = ` (signal&eacute; par${NB}le mod&egrave;le,${NN}&agrave;&nbsp;v&eacute;rifier)`;
+    expect(withoutSyntaxFlag(`${before}${after}`)).toBe(`${before}${after}`);
+    const withTags = `Score SYNTAX de 23${NN}ou plus${flag}${after}`;
+    expect(withoutSyntaxFlag(withTags)).toBe(`Score SYNTAX de 23${NN}ou plus${after}`);
   });
 
   // The results that the 6.2.0 image wrote itself.
@@ -697,6 +752,45 @@ describe('a report template filled by a server that still sends the flag', () =>
     const answer = { ...line('c', typed, typed), source: { kind: 'question' }, sources: [] };
     report.sections[0].sentences.push(answer as never);
     expect(plainReport(report, {}, 'en')).toContain(typed);
+  });
+
+  // The server gives no source to the text of a template that stands beside a value.
+  it.each([
+    [
+      'of another model',
+      { kind: 'model', element: 'cathef-clip.lvef', modelName: 'CathEF-CLIP' },
+      [],
+    ],
+    ['of a rule', { kind: 'rule', element: 'diseased_vessel_count' }, []],
+    [
+      'of SYNTAX and another model',
+      { kind: 'model', element: 'deepcoro-syntax.band', modelName: 'DeepCORO-SYNTAX' },
+      [{ kind: 'model', element: 'cathef-clip.lvef', modelName: 'CathEF-CLIP' }],
+    ],
+  ])('keeps these words in a line without a label %s', (_name, source, others) => {
+    const typed = `Prior outside cath: SYNTAX score 23 or more (${EN}). LVEF ~55%.`;
+    const typedFr = `Ailleurs : score SYNTAX de 23 ou plus (${MASC}). FEVG ~55 %.`;
+    const report = {
+      template: { name: { en: '', fr: '' } },
+      sections: [
+        {
+          id: 's',
+          title: { en: '', fr: '' },
+          sentences: [
+            {
+              id: 'a',
+              label: { en: '', fr: '' },
+              text: { en: typed, fr: typedFr },
+              state: 'written',
+              source,
+              sources: [source, ...others],
+            },
+          ],
+        },
+      ],
+    } as unknown as FilledReport;
+    expect(plainReport(report, {}, 'en').trim()).toBe(typed);
+    expect(plainReport(report, {}, 'fr').trim()).toBe(typedFr);
   });
 
   it('keeps the names that a user gave', () => {
