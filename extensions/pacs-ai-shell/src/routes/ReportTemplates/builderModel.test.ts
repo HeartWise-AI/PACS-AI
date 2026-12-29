@@ -148,21 +148,38 @@ describe('the library', () => {
 });
 
 describe('the SYNTAX sentence of a sample case', () => {
+  // What study-service writes of a result that 6.2.0 stored (cardio-agent, producers.py).
   const withoutFlag = (text: string) =>
-    text.replace(/ \((?:flagged by the model, to verify|signalé par le modèle, à vérifier)\)/, '');
+    text
+      .replace(
+        /SYNTAX score (\d+) or more \(flagged by the model, to verify\)/,
+        'Flagged for SYNTAX ≥ $1, to verify'
+      )
+      .replace(
+        /Score SYNTAX de (\d+) ou plus \(signalé par le modèle, à vérifier\)/,
+        'Signalé pour SYNTAX ≥ $1, à vérifier'
+      );
 
   it.each([
     [0, '31.0'],
     [1, '12.0'],
   ] as const)(
-    'is the one DeepCORO-SYNTAX 6.2.0 stores, without its flag (case %s)',
+    'is the one DeepCORO-SYNTAX 6.2.0 stores, a positive screen in the words of the owner (case %s)',
     (index, sum) => {
       const { fr, en } = storedDeepCoroSyntaxV620[sum].modelRecommendations;
       const { sentence } = SAMPLE_CASES[index].words.syntax_band!;
+      expect(`${sentence.fr} ${sentence.en}`).not.toMatch(/par le modèle|by the model/);
       expect(withoutFlag(fr)).toContain(`<strong>${sentence.fr}</strong>`);
       expect(withoutFlag(en)).toContain(`<strong>${sentence.en}</strong>`);
     }
   );
+
+  it('says a positive screen as "Flagged for SYNTAX ≥ 33, to verify"', () => {
+    expect(SAMPLE_CASES[0].words.syntax_band!.sentence).toEqual({
+      fr: 'Signalé pour SYNTAX ≥ 33, à vérifier. Score estimé : 37,6 (gauche 26,7 + droite 10,9).',
+      en: 'Flagged for SYNTAX ≥ 33, to verify. Estimated score: 37.6 (left 26.7 + right 10.9).',
+    });
+  });
 });
 
 describe('a pasted report', () => {

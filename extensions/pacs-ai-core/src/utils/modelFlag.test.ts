@@ -214,13 +214,12 @@ describe('text stored with the flag of the model', () => {
     // Words of a user.
     `Confirm mid LAD lesion (${EN}) with FFR`,
     `Lésion Cx (${FR}) à confirmer`,
-    // DeepCORO-SYNTAX and the count of the vessels.
+    // Other words about a SYNTAX score, and the count of the vessels.
     `SYNTAX ≥ 23 (${EN}; model's estimate 22.9)`,
     `<dd>SYNTAX &ge; 23 (${EN}; model's estimate 22.9)</dd>`,
-    `Intermediate (23–32), ${EN}`,
-    `Élevé (33 ou plus), ${MASC}`,
-    `SYNTAX score 23 or more (${EN}). Estimated score: 23.0 (left 16.8 + right 6.2).`,
-    `Score SYNTAX de 23 ou plus (${MASC}). Score estimé : 23,0 (gauche 16,8 + droite 6,2).`,
+    `SYNTAX score 23 or more, ${EN}`,
+    `SYNTAX score 43 or more (${EN}).`,
+    `Low (under 23), ${EN}`,
     `Two-vessel coronary artery disease (LAD, RCA). Lesion ${EN}, not counted: LCx.`,
     `Lésion ${FR}, non\u00a0comptée : Cx.`,
     // The legend, and other ways to write the letters and the spaces.
@@ -234,6 +233,58 @@ describe('text stored with the flag of the model', () => {
     `**LCx 42 %** *(${EN})*, D1`,
   ])('comes back as it is in any other text: %s', text => {
     expect(withoutModelFlag(text)).toBe(text);
+  });
+
+  // What DeepCORO-SYNTAX 6.2.0 stores (logic.py `_class_sentence`, CLASS_EN, CLASS_FR, its facts),
+  // and what study-service wrote before 2026-12-29.
+  it.each([
+    [
+      `Score SYNTAX de 23 ou plus (${MASC}). Score estimé : 26,7 (gauche 19,5 + droite 7,2).`,
+      'Signalé pour SYNTAX ≥ 23, à vérifier. Score estimé : 26,7 (gauche 19,5 + droite 7,2).',
+    ],
+    [
+      `SYNTAX score 23 or more (${EN}). Estimated score: 26.7 (left 19.5 + right 7.2).`,
+      'Flagged for SYNTAX ≥ 23, to verify. Estimated score: 26.7 (left 19.5 + right 7.2).',
+    ],
+    [
+      `<strong>Score SYNTAX de 33 ou plus (${MASC}). Score estimé : 33,0 (gauche 24,1 + droite 8,9).</strong> Dans le test`,
+      '<strong>Signalé pour SYNTAX ≥ 33, à vérifier. Score estimé : 33,0 (gauche 24,1 + droite 8,9).</strong> Dans le test',
+    ],
+    [
+      `DeepCORO-SYNTAX (modified SYNTAX score): SYNTAX score 33 or more (${EN}). Estimated score: 33.0 (left 24.1 + right 8.9).`,
+      'DeepCORO-SYNTAX (modified SYNTAX score): Flagged for SYNTAX ≥ 33, to verify. Estimated score: 33.0 (left 24.1 + right 8.9).',
+    ],
+    [`Intermediate (23–32), ${EN}`, 'Intermediate (23–32), to verify'],
+    [`High (33 or more), ${EN}`, 'High (33 or more), to verify'],
+    [`Intermédiaire (23 à 32), ${MASC}`, 'Intermédiaire (23 à 32), à vérifier'],
+    [`Élevé (33 ou plus), ${MASC}`, 'Élevé (33 ou plus), à vérifier'],
+    [
+      `Estimated SYNTAX score: ~26.7 points; screening: 23 or more, ${EN}.`,
+      'Estimated SYNTAX score: ~26.7 points; screening: flagged for SYNTAX ≥ 23, to verify.',
+    ],
+    [
+      `Catégorie SYNTAX, tête de sévérité : 1 à 22 ; dépistage : 33 ou plus, ${MASC}.`,
+      'Catégorie SYNTAX, tête de sévérité : 1 à 22 ; dépistage : signalé pour SYNTAX ≥ 33, à vérifier.',
+    ],
+    [
+      `from 16.18: 23 or more, ${EN}; from 26.38: 33 or more, ${EN}. Both`,
+      'from 16.18: flagged for SYNTAX ≥ 23, to verify; from 26.38: flagged for SYNTAX ≥ 33, to verify. Both',
+    ],
+    [
+      `Estimated SYNTAX score: at least 23 (model's estimate 18.9); ${EN}.`,
+      "Estimated SYNTAX score: at least 23 (model's estimate 18.9); flagged for SYNTAX ≥ 23, to verify.",
+    ],
+    [
+      `Score SYNTAX estimé : au moins 23 (somme du modèle 19,0) ; ${MASC}.`,
+      'Score SYNTAX estimé : au moins 23 (somme du modèle 19,0) ; signalé pour SYNTAX ≥ 23, à vérifier.',
+    ],
+  ])('says a positive SYNTAX screen in the words of the owner: %s', (stored, shown) => {
+    expect(withoutModelFlag(stored)).toBe(shown);
+    expect(withoutModelFlag(shown)).toBe(shown);
+    expect(shown).not.toMatch(/signalé par le modèle|flagged by the model/);
+    expect(withoutModelFlagIn({ predictions: { text: stored } })).toEqual({
+      predictions: { text: shown },
+    });
   });
 
   // The only difference: the bracket goes after a percentage.

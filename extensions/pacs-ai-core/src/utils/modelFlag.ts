@@ -12,8 +12,18 @@
 //     "stenosis (27 %, mild, F)", "stenosis, 35%, F", where F ends in "to check".
 // Left as written: a segment without a percentage ("ramus (F)"), whose finding may not be a
 // stenosis, brackets with more in them ("(calcified; F)", "(mild to moderate; F)"), a flag
-// without brackets ("ramus F"), "Mild (F)" and the legend of the page, the sentences of
-// DeepCORO-SYNTAX and of the rule that counts the vessels, "(moderate, flagged by the model)".
+// without brackets ("ramus F"), "Mild (F)" and the legend of the page, the sentence of the rule
+// that counts the vessels, "(moderate, flagged by the model)".
+//
+// A positive screen of DeepCORO-SYNTAX reads "Flagged for SYNTAX ≥ 23, to verify" (the owner,
+// 2026-12-24 and 2026-12-29), also in what was stored with "flagged by the model" (SYNTAX_SHAPES):
+//   - DeepCORO-SYNTAX 6.2.0, logic.py `_class_sentence`, in its diagnosis, its recommendation and
+//     its page: "SYNTAX score 23 or more (F). Estimated score: 26.7 (left 19.5 + right 7.2)."; the
+//     same sentence in a report filled by study-service before 2026-12-29.
+//   - Its category: "Intermediate (23–32), F", "High (33 or more), F", read without "by the
+//     model"; its facts: "from 16.18: 23 or more, F".
+//   - study-service before 2026-12-29: "screening: 23 or more, F" beside a score, and
+//     "at least 23 (model's estimate 18.9); F".
 
 import { escapeRegExp } from './escapeRegExp';
 
@@ -89,13 +99,48 @@ const IN_CHAT_TABLE = new RegExp(
   'gu'
 );
 
+// What was stored for a positive screen of DeepCORO-SYNTAX, and how it reads.
+const SYNTAX_SHAPES: readonly (readonly [RegExp, string])[] = [
+  [
+    /SYNTAX score (23|33) or more \(flagged by the model, to verify\)/g,
+    'Flagged for SYNTAX ≥ $1, to verify',
+  ],
+  [
+    /Score SYNTAX de (23|33) ou plus \(signalé par le modèle, à vérifier\)/g,
+    'Signalé pour SYNTAX ≥ $1, à vérifier',
+  ],
+  [/(: )(23|33) or more, flagged by the model, to verify/g, '$1flagged for SYNTAX ≥ $2, to verify'],
+  [
+    /( : )(23|33) ou plus, signalé par le modèle, à vérifier/g,
+    '$1signalé pour SYNTAX ≥ $2, à vérifier',
+  ],
+  [
+    /(at least 23 \([^()\n]{1,80}\)); flagged by the model, to verify/g,
+    '$1; flagged for SYNTAX ≥ 23, to verify',
+  ],
+  [
+    /(au moins 23 \([^()\n]{1,80}\)) ; signalé par le modèle, à vérifier/g,
+    '$1 ; signalé pour SYNTAX ≥ 23, à vérifier',
+  ],
+  // The category already says which limit was reached.
+  [/(Intermediate \(23[–-]32\)|High \(33 or more\)), flagged by the model(?=, to verify)/g, '$1'],
+  [
+    /(Intermédiaire \(23 à 32\)|Élevé \(33 ou plus\)), signalé par le modèle(?=, à vérifier)/g,
+    '$1',
+  ],
+];
+
 /**
- * A text without the flag of the model beside the percentage that the model gives, in the shapes
- * listed above. Everything else is the same text.
+ * A text without the flag of the model beside the percentage that the model gives, and with a
+ * positive screen of DeepCORO-SYNTAX in the words of the owner, in the shapes listed above.
+ * Everything else is the same text.
  */
 export const withoutModelFlag = (text: string): string =>
   / (?:by the|par le) mod/.test(text)
-    ? text.replace(AFTER_PERCENTAGE, '$1').replace(IN_CHAT, '$1').replace(IN_CHAT_TABLE, '$1')
+    ? SYNTAX_SHAPES.reduce(
+        (shown, [stored, words]) => shown.replace(stored, words),
+        text.replace(AFTER_PERCENTAGE, '$1').replace(IN_CHAT, '$1').replace(IN_CHAT_TABLE, '$1')
+      )
     : text;
 
 // Deeper than any result that is shown.

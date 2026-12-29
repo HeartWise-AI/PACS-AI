@@ -88,8 +88,15 @@ describe('ModelResultRenderer', () => {
       const call = container.querySelector('[data-testid="deepcoro-syntax-call"]');
       expect(call?.textContent).toContain('SYNTAX');
       expect(call?.textContent).not.toMatch(/by the model|par le modèle/);
-      // The raw data is the stored text.
-      expect(renderedContent(container)).toContain(result.predictions.syntax.band);
+      // The raw data too: a positive screen reads in the words of the owner.
+      const shown = renderedContent(container);
+      expect(shown).not.toMatch(/by the model|par le modèle/);
+      expect(shown).toContain(
+        result.predictions.syntax.band.replace(', flagged by the model, to verify', ', to verify')
+      );
+      const limit = result.predictions.screening.call === 'high' ? 33 : 23;
+      expect(shown).toContain(`Flagged for SYNTAX ≥ ${limit}, to verify. Estimated score: `);
+      expect(shown).toContain(`Signalé pour SYNTAX ≥ ${limit}, à vérifier. Score estimé : `);
     }
   );
 
