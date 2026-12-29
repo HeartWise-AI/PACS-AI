@@ -621,6 +621,8 @@ export function createViewerResultsRepository(
               !executionId ||
               found.has(executionId) ||
               execution.status !== 'completed' ||
+              // The run of another procedure phase is not one of the model's diagnostic runs.
+              isOtherPhase(execution) ||
               !isModel(optionalString(execution.modelName)?.trim()) ||
               !isSameModality(optionalString(execution.modality), reported.modality)
             ) {

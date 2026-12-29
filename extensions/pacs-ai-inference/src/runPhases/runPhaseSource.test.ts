@@ -139,7 +139,8 @@ describe('procedure phase of a run on picked series', () => {
 
     expect(client.post).toHaveBeenCalledWith(
       '/v1/inference/worklist/studies/1.2.3/models/container-1/phase-advice',
-      { seriesInstanceUIDs: ['1.2.3.10', '1.2.3.11'], modality: 'XA' }
+      { seriesInstanceUIDs: ['1.2.3.10', '1.2.3.11'], modality: 'XA' },
+      { timeout: 8000 }
     );
     expect(advice).toEqual({
       phases: [
@@ -161,7 +162,8 @@ describe('procedure phase of a run on picked series', () => {
 
     expect(client.post).toHaveBeenCalledWith(
       '/v1/inference/worklist/studies/1.2.3/models/model%2F1/phase-advice',
-      { seriesInstanceUIDs: ['1.2.3.10'] }
+      { seriesInstanceUIDs: ['1.2.3.10'] },
+      { timeout: 8000 }
     );
   });
 
@@ -174,14 +176,76 @@ describe('procedure phase of a run on picked series', () => {
     ).rejects.toThrow('503');
   });
 
+  test.each([[{ data: { phases: [], suggestedPhase: null } }], [{ phases: [] }]])(
+    'only an empty list of phases reads as nothing to declare (%#)',
+    body => {
+      expect(mapRunPhaseAdvice(body)).toEqual({ phases: [], suggestedPhase: null, reason: null });
+    }
+  );
+
   test.each([
     [null],
     ['text'],
+    [{}],
     [{ data: null }],
+    [{ success: false, message: 'refused' }],
+    [{ success: false, data: { phases: [] } }],
     [{ data: { phases: 'post_pci' } }],
-    [{ data: { phases: [], suggestedPhase: null } }],
-  ])('an answer without phases reads as nothing to declare (%#)', body => {
-    expect(mapRunPhaseAdvice(body)).toEqual({ phases: [], suggestedPhase: null, reason: null });
+    [{ data: { phases: [{ name: 'post_pci' }, { name: 'diagnostic' }] } }],
+    [{ data: { phases: [{ phase: 'diagnostic' }, 'post_pci'] } }],
+    [{ data: { phases: [{ phase: 'diagnostic' }, { phase: '' }] } }],
+  ])('an answer that is not one is an error, never "no phases" (%#)', body => {
+    expect(() => mapRunPhaseAdvice(body)).toThrow();
+  });
+
+  test('a malformed answer is not remembered as "no phases"', async () => {
+    setSwitch(true);
+    const client = {
+      post: jest
+        .fn()
+        .mockResolvedValueOnce({ data: { success: true, data: { phases: [{ name: 'x' }] } } })
+        .mockRejectedValueOnce(new Error('503')),
+    };
+    const source = createRunPhaseSource(model, null, { client })!;
+
+    await expect(source.advise('1.2.3', ['1.2.3.10'])).rejects.toThrow();
+    // Nothing was learnt: the next failure is still a failure, not a model without phases.
+    await expect(source.advise('1.2.3', ['1.2.3.10'])).rejects.toThrow();
+  });
+
+  test('study-service’s own field name and the warning of a phase are read', () => {
+    expect(
+      mapRunPhaseAdvice({
+        data: {
+          phases: [
+            { id: 'diagnostic', label: { en: 'Diagnostic' } },
+            { id: 'post_pci', warning: 'model_not_validated_after_stenting' },
+          ],
+          suggestedPhase: 'post_pci',
+          reason: 'untreated_side_only',
+        },
+      })
+    ).toEqual({
+      phases: [
+        { phase: 'diagnostic', label: { fr: null, en: 'Diagnostic' } },
+        {
+          phase: 'post_pci',
+          label: { fr: null, en: null },
+          warning: 'model_not_validated_after_stenting',
+        },
+      ],
+      suggestedPhase: 'post_pci',
+      reason: 'untreated_side_only',
+    });
+  });
+
+  test('the request carries its own time limit', async () => {
+    setSwitch(true);
+    const client = { post: jest.fn().mockResolvedValue({ data: { data: { phases: [] } } }) };
+
+    await createRunPhaseSource(model, null, { client, timeoutMs: 1234 })!.advise('1.2.3', ['s']);
+
+    expect(client.post.mock.calls[0][2]).toEqual({ timeout: 1234 });
   });
 
   test('keeps each phase once, and a suggestion only among them', () => {
@@ -190,8 +254,6 @@ describe('procedure phase of a run on picked series', () => {
         phases: [
           { phase: ' post_pci ', label: { fr: 'Post-ICP' } },
           { phase: 'post_pci', label: { en: 'again' } },
-          { phase: '' },
-          'diagnostic',
           { phase: 'diagnostic' },
         ],
         suggestedPhase: 'staged',

@@ -371,6 +371,7 @@ export function ViewerModelResultsProvider({
   // response cannot replace a newer read or bring back a closed exam.
   // The phase-only results last read per exam, for the poll of the pending runs.
   const phaseOnlyRef = useRef(new Map<string, ViewerModelResult[]>());
+  const phaseOnlyRequestRef = useRef(new Map<string, number>());
   const loadExam = useCallback(
     async (uid: string, source: 'menu' | 'poll') => {
       const request = ++nextRequest.current;
@@ -403,7 +404,9 @@ export function ViewerModelResultsProvider({
         const active = current.get(uid);
         return active && active.request <= request ? new Map(current).set(uid, exam) : current;
       });
-      if (exam.status === 'ready') {
+      // As the results: an earlier read that answers late does not replace a later one.
+      if (exam.status === 'ready' && request >= (phaseOnlyRequestRef.current.get(uid) ?? 0)) {
+        phaseOnlyRequestRef.current.set(uid, request);
         phaseOnlyRef.current.set(uid, exam.phaseOnly ?? []);
       }
       return exam.results;
@@ -419,6 +422,8 @@ export function ViewerModelResultsProvider({
     // Different exams (or losing access) invalidate everything shown; load
     // the new exams' results right away instead of on the first menu open.
     setResultsByExam(new Map());
+    phaseOnlyRef.current = new Map();
+    phaseOnlyRequestRef.current = new Map();
     setOpenedResult(null);
     setReadyResults([]);
     setUnlistedRuns([]);
@@ -579,18 +584,20 @@ export function ViewerModelResultsProvider({
           // The newest of the model's runs, not the reported (best) one: the
           // run's result is recognized as the one completed after it.
           // A run declared of another phase is listed with that phase's runs.
-          baselineCompletedAt: otherPhase
-            ? (phaseEntries(
-                { studyInstanceUID: runStudyInstanceUID, modelName: name ?? model.modelName },
-                otherPhase,
-                latestResultsRef.current,
-                phaseOnlyRef.current.get(runStudyInstanceUID) ?? []
-              )
-                .map(newestCompletedAt)
-                .filter((time): time is string => !!time)
-                .sort()
-                .at(-1) ?? null)
-            : newestCompletedAt(reported),
+          // An adopted run (409) is someone else's: it is followed as a diagnostic run.
+          baselineCompletedAt:
+            runId && otherPhase
+              ? (phaseEntries(
+                  { studyInstanceUID: runStudyInstanceUID, modelName: name ?? model.modelName },
+                  otherPhase,
+                  latestResultsRef.current,
+                  phaseOnlyRef.current.get(runStudyInstanceUID) ?? []
+                )
+                  .map(newestCompletedAt)
+                  .filter((time): time is string => !!time)
+                  .sort((left, right) => Date.parse(left) - Date.parse(right))
+                  .at(-1) ?? null)
+              : newestCompletedAt(reported),
           // A 409 identifies someone else's active run, not our requested series.
           seriesInstanceUIDs: runId
             ? seriesInstanceUIDs?.length

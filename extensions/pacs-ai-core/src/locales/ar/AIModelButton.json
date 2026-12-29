@@ -205,6 +205,7 @@
   "SeriesModalPhaseAfterPci": "يبدو أن هذه السلاسل التُقطت بعد PCI.",
   "SeriesModalPhaseBeforeAndAfterPci": "يبدو أن بعض هذه السلاسل التُقط بعد PCI.",
   "SeriesModalPhaseBeforePci": "يبدو أن هذه السلاسل التُقطت قبل PCI.",
+  "SeriesModalPhaseUntreatedSide": "هذه السلاسل تُظهر الجانب غير المعالَج فقط.",
   "SeriesModalPhaseNoPci": "لم يُرَ أي PCI في هذا الفحص.",
   "SeriesModalPhaseSuggested": "يبدو أن هذه السلاسل توافق: {{phase}}.",
   "SeriesModalPhaseDiffers": "اختيارك ({{chosen}}) يختلف عمّا تقترحه السلاسل ({{suggested}}). يمكنك التشغيل مع ذلك."

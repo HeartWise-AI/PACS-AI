@@ -301,6 +301,7 @@
   "SeriesModalPhaseAfterPci": "Ces séries semblent acquises après l'ICP.",
   "SeriesModalPhaseBeforeAndAfterPci": "Certaines de ces séries semblent acquises après l'ICP.",
   "SeriesModalPhaseBeforePci": "Ces séries semblent acquises avant l'ICP.",
+  "SeriesModalPhaseUntreatedSide": "Ces séries ne montrent que le côté non traité.",
   "SeriesModalPhaseNoPci": "Aucune ICP n'a été vue dans cet examen.",
   "SeriesModalPhaseSuggested": "Ces séries semblent correspondre à : {{phase}}.",
   "SeriesModalPhaseDiffers": "Votre choix ({{chosen}}) diffère de ce que les séries suggèrent ({{suggested}}). Vous pouvez tout de même lancer."

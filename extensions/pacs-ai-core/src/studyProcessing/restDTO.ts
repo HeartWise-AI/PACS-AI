@@ -121,6 +121,8 @@ export interface ProcessingRunExecutionDTO {
   startedAt: string | null;
   completedAt: string | null;
   updatedAt: string;
+  // Named by api-pacs for an execution of another procedure phase than the diagnostic one.
+  runPhase?: string;
 }
 
 export interface ProcessingRunDetailDTO extends ProcessingRunSummaryDTO {

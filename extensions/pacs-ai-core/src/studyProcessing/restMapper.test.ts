@@ -332,6 +332,20 @@ describe('study processing REST mapper', () => {
     });
   });
 
+  test('keeps the procedure phase api-pacs names on an execution, and adds none', () => {
+    const run = legacyRun();
+    run.executions[0] = { ...run.executions[0], runPhase: ' post_pci ' };
+    const { history } = mapStudyProcessingRunHistory('legacy-study', {
+      runs: [run],
+      limit: 25,
+      offset: 0,
+      hasMore: false,
+    });
+
+    expect(history.runs[0].modelExecutions[0].runPhase).toBe('post_pci');
+    expect(history.runs[0].modelExecutions[1]).not.toHaveProperty('runPhase');
+  });
+
   test('preserves an unknown future structured skip reason', () => {
     const run = legacyRun();
     run.executions[1].skipReason = {

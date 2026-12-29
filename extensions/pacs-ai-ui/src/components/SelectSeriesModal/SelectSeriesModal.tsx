@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
@@ -160,9 +160,18 @@ function SeriesPicker(props: SelectSeriesModalProps) {
   const phaseSource = 'runPhases' in props ? props.runPhases : null;
   const runPhases = useRunPhases(phaseSource, activeStudy, selected, !automatic && !props.loading);
   const asksPhase = !automatic && count > 0 && runPhases.phases.length > 1;
-  const [phaseChoice, setPhaseChoice] = useState<string | null>(null);
+  // The choice is of one model: it does not pass to another model shown in the same pop-up.
+  const [phaseChosen, setPhaseChosen] = useState<{
+    source: typeof phaseSource;
+    phase: string;
+  } | null>(null);
+  const setPhaseChoice = (phase: string | null) =>
+    setPhaseChosen(phase ? { source: phaseSource, phase } : null);
+  const phaseChoice = phaseChosen && phaseChosen.source === phaseSource ? phaseChosen.phase : null;
   const runPhase =
     asksPhase && runPhases.phases.some(item => item.phase === phaseChoice) ? phaseChoice : null;
+  // "Try again" stays where it is while the new answer is awaited: the focus stays on it.
+  const [phaseRetried, setPhaseRetried] = useState(false);
   // Until the phases are read, it is not known whether the run has one to declare.
   const phasePending =
     !automatic &&
@@ -170,6 +179,11 @@ function SeriesPicker(props: SelectSeriesModalProps) {
     !runPhases.phases.length &&
     (runPhases.status === 'loading' || runPhases.status === 'error');
   const phaseReady = !phasePending && (!asksPhase || runPhase !== null);
+  useEffect(() => {
+    if (!phasePending) {
+      setPhaseRetried(false);
+    }
+  }, [phasePending]);
   const phaseName = (item: RunPhaseChoice | undefined) =>
     (french ? item?.label.fr || item?.label.en : item?.label.en || item?.label.fr) ||
     item?.phase ||
@@ -224,6 +238,11 @@ function SeriesPicker(props: SelectSeriesModalProps) {
   };
   const select = (uids: string[]) => {
     setStudy(activeStudy);
+    // Back to the automatic selection: the phase said for the series that were ticked is not
+    // the phase of the ones ticked next.
+    if (!uids.length) {
+      setPhaseChoice(null);
+    }
     setChosen(uids);
     setShowDetails(false);
   };
@@ -464,6 +483,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
     after_pci_on_treated_side: 'SeriesModalPhaseAfterPci',
     before_and_after_pci: 'SeriesModalPhaseBeforeAndAfterPci',
     before_pci: 'SeriesModalPhaseBeforePci',
+    untreated_side_only: 'SeriesModalPhaseUntreatedSide',
     no_pci_seen: 'SeriesModalPhaseNoPci',
   };
   const phaseAdvice = !suggested
@@ -850,7 +870,7 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                             aria-checked={checked}
                             // One stop for Tab: the chosen phase, else the first.
                             tabIndex={checked || (!runPhase && index === 0) ? 0 : -1}
-                            className={`h-8 min-w-[104px] whitespace-nowrap rounded-lg border px-3 text-[13px] font-semibold ${FOCUS_RING} ${
+                            className={`inline-flex h-8 min-w-[104px] items-center justify-center whitespace-nowrap rounded-lg border px-3 text-[13px] font-semibold ${FOCUS_RING} ${
                               checked
                                 ? 'border-[#C8F03C] bg-[#2A3226] text-[#F2F4F1]'
                                 : 'border-[#8E968D] hover:bg-white/10'
@@ -860,6 +880,18 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                             data-testid="select-series-phase-option"
                             data-phase={item.phase}
                           >
+                            {/* The choice is drawn, not only coloured. */}
+                            <span
+                              aria-hidden="true"
+                              className={`mr-2 inline-flex h-3 w-3 items-center justify-center rounded-full border ${
+                                checked ? 'border-[#C8F03C]' : 'border-[#8E968D]'
+                              }`}
+                              data-testid="select-series-phase-mark"
+                            >
+                              {checked && (
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#C8F03C]" />
+                              )}
+                            </span>
                             {phaseName(item)}
                           </button>
                         );
@@ -870,7 +902,11 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                   <p
                     id="select-series-phase-advice"
                     aria-live="polite"
-                    className="min-h-[16px] pt-1 text-[12px] leading-4 text-[#A9B0A8]"
+                    className={`min-h-[16px] pt-1 text-[12px] leading-4 ${
+                      runPhase && suggested && runPhase !== suggested.phase
+                        ? 'text-[#F5C451]'
+                        : 'text-[#A9B0A8]'
+                    }`}
                     data-testid="select-series-phase-advice"
                     data-state={
                       !phaseAdvice
@@ -884,11 +920,17 @@ function SeriesPicker(props: SelectSeriesModalProps) {
                   </p>
                 </div>
               )}
-              {!inDetails && phasePending && runPhases.status === 'error' && (
+              {!inDetails && phasePending && (runPhases.status === 'error' || phaseRetried) && (
                 <button
                   type="button"
                   className={TEXT_BUTTON}
-                  onClick={runPhases.retry}
+                  aria-disabled={runPhases.status !== 'error'}
+                  onClick={() => {
+                    if (runPhases.status === 'error') {
+                      setPhaseRetried(true);
+                      runPhases.retry();
+                    }
+                  }}
                   data-testid="select-series-phase-retry"
                 >
                   {t('SeriesModalPhaseRetry')}

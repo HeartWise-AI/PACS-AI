@@ -287,6 +287,117 @@ describe('SelectSeriesModal procedure phase of a run on ticked series', () => {
     expect(predict).toHaveBeenCalledWith('model-container', [], 'study-1', {}, 'HTML');
   });
 
+  test('series ticked again after "Clear selection" ask the phase again', async () => {
+    mount();
+    fireEvent.click(row('s1'));
+    await settle();
+    fireEvent.click(option('Post-PCI'));
+    fireEvent.click(row('s1'));
+    fireEvent.click(row('s2'));
+    await settle();
+
+    expect(options().map(item => item.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+    expect(run().disabled).toBe(true);
+    expect(reason()).toBe('Choose the procedure phase to run.');
+  });
+
+  test('ticked series can never be run while their phases are being read', async () => {
+    const pending: Array<(value: RunPhaseAdvice) => void> = [];
+    advise.mockImplementation(() => new Promise(resolve => pending.push(resolve)));
+    mount();
+    // No act(): the render that follows the click is looked at before any effect has run.
+    fireEvent.click(row('s1'));
+    expect(run().disabled).toBe(true);
+    await settle();
+    expect(run().disabled).toBe(true);
+    fireEvent.click(run());
+    expect(predict).not.toHaveBeenCalled();
+
+    await act(async () => pending[0](advice()));
+    expect(run().disabled).toBe(true);
+    expect(reason()).toBe('Choose the procedure phase to run.');
+  });
+
+  test('another model in the same pop-up: neither the phases nor the choice pass to it', async () => {
+    mount();
+    fireEvent.click(row('s1'));
+    await settle();
+    fireEvent.click(option('Post-PCI'));
+    expect(run().disabled).toBe(false);
+
+    const other = jest.fn(() => new Promise<RunPhaseAdvice>(() => undefined));
+    renderer.rerender(
+      <SelectSeriesModal
+        isOpen
+        onClose={jest.fn()}
+        applyPredictInferenceModel={predict}
+        loading={false}
+        title="Other"
+        selectedInferenceModel={model}
+        automaticSelection
+        runPhases={{ advise: other }}
+      />
+    );
+    // Before its own phases are read: nothing of the first model is shown or sent.
+    expect(question()).toBeNull();
+    expect(run().disabled).toBe(true);
+    await settle();
+    expect(other).toHaveBeenCalledTimes(1);
+    expect(run().disabled).toBe(true);
+    fireEvent.click(run());
+    expect(predict).not.toHaveBeenCalled();
+  });
+
+  test('the choice is drawn, not only coloured', async () => {
+    mount();
+    fireEvent.click(row('s1'));
+    await settle();
+    fireEvent.click(option('Post-PCI'));
+
+    const marks = renderer.getAllByTestId('select-series-phase-mark');
+    expect(marks).toHaveLength(2);
+    expect(marks.map(mark => mark.childElementCount)).toEqual([0, 1]);
+    expect(marks.every(mark => mark.getAttribute('aria-hidden') === 'true')).toBe(true);
+  });
+
+  test('"Try again" keeps its place and the focus while the phases are read again', async () => {
+    advise.mockRejectedValueOnce(new Error('unavailable'));
+    let answer: (value: RunPhaseAdvice) => void = () => undefined;
+    advise.mockImplementationOnce(() => new Promise(resolve => (answer = resolve)));
+    mount();
+    fireEvent.click(row('s1'));
+    await settle();
+
+    const retry = renderer.getByTestId('select-series-phase-retry');
+    retry.focus();
+    fireEvent.click(retry);
+    await settle();
+    expect(renderer.getByTestId('select-series-phase-retry')).toBe(retry);
+    expect(document.activeElement).toBe(retry);
+    expect(retry.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(retry);
+    await settle();
+    expect(advise).toHaveBeenCalledTimes(2);
+
+    await act(async () => answer(advice()));
+    expect(renderer.queryByTestId('select-series-phase-retry')).toBeNull();
+  });
+
+  test('series of the side that was not treated: said in one line', async () => {
+    advise.mockResolvedValue(
+      advice({ suggestedPhase: 'diagnostic', reason: 'untreated_side_only' })
+    );
+    mount();
+    fireEvent.click(row('s1'));
+    await settle();
+
+    expect(note().textContent).toContain('These series show only the side that was not treated.');
+    fireEvent.click(option('Post-PCI'));
+    expect(note().getAttribute('data-state')).toBe('differs');
+    expect(note().className).toContain('text-[#F5C451]');
+    expect(run().disabled).toBe(false);
+  });
+
   test('a model without phases is run as before, and is not asked again', async () => {
     advise.mockResolvedValue(advice({ phases: [] }));
     mount();

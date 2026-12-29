@@ -183,6 +183,9 @@ function mapProcessingRunExecution(execution: ProcessingRunExecutionDTO): ModelE
     startedAt: execution.startedAt,
     completedAt: execution.completedAt,
     updatedAt: execution.updatedAt,
+    ...(typeof execution.runPhase === 'string' && execution.runPhase.trim()
+      ? { runPhase: execution.runPhase.trim() }
+      : {}),
   };
 }
 

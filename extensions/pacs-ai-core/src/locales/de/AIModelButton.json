@@ -205,6 +205,7 @@
   "SeriesModalPhaseAfterPci": "Diese Serien scheinen nach der PCI aufgenommen zu sein.",
   "SeriesModalPhaseBeforeAndAfterPci": "Einige dieser Serien scheinen nach der PCI aufgenommen zu sein.",
   "SeriesModalPhaseBeforePci": "Diese Serien scheinen vor der PCI aufgenommen zu sein.",
+  "SeriesModalPhaseUntreatedSide": "Diese Serien zeigen nur die nicht behandelte Seite.",
   "SeriesModalPhaseNoPci": "In dieser Untersuchung wurde keine PCI gesehen.",
   "SeriesModalPhaseSuggested": "Diese Serien scheinen zu passen zu: {{phase}}.",
   "SeriesModalPhaseDiffers": "Ihre Wahl ({{chosen}}) weicht von dem ab, was die Serien nahelegen ({{suggested}}). Sie können trotzdem starten."

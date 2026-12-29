@@ -364,6 +364,8 @@ export interface UpstreamInputsSource {
 export interface RunPhaseChoice {
   phase: string;
   label: { fr: string | null; en: string | null };
+  // The server's warning code for a run of this phase, when it has one.
+  warning?: string;
 }
 
 export interface RunPhaseAdvice {

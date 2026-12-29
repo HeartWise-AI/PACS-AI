@@ -121,6 +121,7 @@
   "SeriesModalPhaseAfterPci": "这些序列似乎是在 PCI 之后采集的。",
   "SeriesModalPhaseBeforeAndAfterPci": "其中部分序列似乎是在 PCI 之后采集的。",
   "SeriesModalPhaseBeforePci": "这些序列似乎是在 PCI 之前采集的。",
+  "SeriesModalPhaseUntreatedSide": "这些序列仅显示未治疗的一侧。",
   "SeriesModalPhaseNoPci": "本次检查中未见 PCI。",
   "SeriesModalPhaseSuggested": "这些序列似乎对应：{{phase}}。",
   "SeriesModalPhaseDiffers": "您的选择（{{chosen}}）与序列提示的阶段（{{suggested}}）不同。您仍可运行。"

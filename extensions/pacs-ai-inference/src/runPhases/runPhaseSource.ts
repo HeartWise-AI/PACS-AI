@@ -11,7 +11,7 @@ import {
 } from '@pacs-ai/extension-core/src/procedurePhases/flag';
 
 type RunPhaseHTTPClient = {
-  post<T>(url: string, body: unknown): Promise<{ data: T }>;
+  post<T>(url: string, body: unknown, options?: { timeout?: number }): Promise<{ data: T }>;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -21,26 +21,43 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const text = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 
-/** api-pacs's answer to phase-advice, or its `data`; anything else reads as "no phase". */
+/**
+ * api-pacs's answer to phase-advice, or its `data`. "No phases" is only what the server says in
+ * so many words (an empty list): an answer that is not one, or a phase without a name, is an
+ * error, never a model without phases. A run could otherwise start without its phase.
+ */
 export function mapRunPhaseAdvice(body: unknown): RunPhaseAdvice {
-  const data = isRecord(body) && isRecord(body.data) ? body.data : body;
-  const phases: RunPhaseChoice[] = [];
-  if (isRecord(data) && Array.isArray(data.phases)) {
-    for (const item of data.phases) {
-      const phase = isRecord(item) ? text(item.phase) : null;
-      if (!phase || phases.some(known => known.phase === phase)) {
-        continue;
-      }
-      const label = isRecord(item) && isRecord(item.label) ? item.label : {};
-      phases.push({ phase, label: { fr: text(label.fr), en: text(label.en) } });
-    }
+  if (isRecord(body) && body.success === false) {
+    throw new Error('The phase advice was refused.');
   }
-  const suggested = isRecord(data) ? text(data.suggestedPhase) : null;
+  const data = isRecord(body) && 'data' in body ? body.data : body;
+  if (!isRecord(data) || !Array.isArray(data.phases)) {
+    throw new Error('The phase advice is not one.');
+  }
+  const phases: RunPhaseChoice[] = [];
+  for (const item of data.phases) {
+    // api-pacs says `phase`; study-service's own name is `id`.
+    const phase = isRecord(item) ? (text(item.phase) ?? text(item.id)) : null;
+    if (!phase) {
+      throw new Error('A phase of the advice has no name.');
+    }
+    if (phases.some(known => known.phase === phase)) {
+      continue;
+    }
+    const label = isRecord(item) && isRecord(item.label) ? item.label : {};
+    const warning = isRecord(item) ? text(item.warning) : null;
+    phases.push({
+      phase,
+      label: { fr: text(label.fr), en: text(label.en) },
+      ...(warning ? { warning } : {}),
+    });
+  }
+  const suggested = text(data.suggestedPhase);
   return {
     phases,
     // Only a phase the user can choose is suggested.
     suggestedPhase: suggested && phases.some(item => item.phase === suggested) ? suggested : null,
-    reason: isRecord(data) ? text(data.reason) : null,
+    reason: text(data.reason),
   };
 }
 
@@ -79,7 +96,9 @@ export function createRunPhaseSource(
         const response = await Promise.race([
           client.post<unknown>(
             `/v1/inference/worklist/studies/${encodeURIComponent(studyInstanceUID)}/models/${encodeURIComponent(modelRef)}/phase-advice`,
-            { seriesInstanceUIDs, ...(runModality ? { modality: runModality } : {}) }
+            { seriesInstanceUIDs, ...(runModality ? { modality: runModality } : {}) },
+            // The request itself ends with the wait.
+            { timeout: dependencies.timeoutMs ?? RUN_PHASE_ADVICE_TIMEOUT_MS }
           ),
           new Promise<never>((_resolve, reject) => {
             timer = setTimeout(

@@ -616,6 +616,21 @@ describe('viewer results repository', () => {
       ...run,
     });
 
+    test('a run declared of another procedure phase is not an older diagnostic run', async () => {
+      const { ids } = await loadRuns([
+        {
+          runs: [
+            historyRun(1),
+            historyRun(2, {}, { runPhase: 'post_pci' }),
+            historyRun(3, {}, { runPhase: 'diagnostic' }),
+            historyRun(4, {}, { phasePlan: { phase: 'post_pci', declared: true } }),
+          ],
+          hasMore: false,
+        },
+      ]);
+      expect(ids).toEqual(['execution-1', 'execution-3']);
+    });
+
     test('a run of another exam is never one of this exam', async () => {
       const { ids, isComplete } = await loadRuns([
         {

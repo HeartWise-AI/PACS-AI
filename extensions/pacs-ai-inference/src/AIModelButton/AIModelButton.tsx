@@ -405,7 +405,9 @@ const AIModelButton = ({
     studyUID: string | null,
     sectionModality: string,
     run: boolean,
-    openWhenReady = false
+    openWhenReady = false,
+    // A declared run started again: its series and its phase go with the run once awake.
+    declared?: { seriesInstanceUIDs: string[]; runPhase: string }
   ) => {
     const readModel = async () =>
       (await pacsAiModelsService.refreshListedModels()).find(item => isSameModel(item, model));
@@ -463,7 +465,8 @@ const AIModelButton = ({
         running,
         studyUID,
         sectionModality,
-        openWhenReady ? 'upload-autorun' : 'wake-run'
+        openWhenReady ? 'upload-autorun' : 'wake-run',
+        declared
       );
       if (outcome.kind === 'refused') {
         showAlert(outcome.message, 'error');
@@ -764,15 +767,22 @@ const AIModelButton = ({
       )(rowKey),
     askRerun: rowKey => setConfirmRunModelKey(rowKey),
     confirmRerun: onRow(({ model, studyUID, latest }) => {
-      if (needsWake(model)) {
-        setConfirmRunModelKey(null);
-        setIsOpen(false);
-        void wakeModel(model, studyUID, selectedInfo?.section.modality ?? '', true);
-        return;
-      }
       // A run on series the user chose, of the phase they declared, is started again as it
       // was: a run on the whole exam would drop both (study-service refuses it, 409).
       const again = declaredRunOf(latest);
+      if (needsWake(model)) {
+        setConfirmRunModelKey(null);
+        setIsOpen(false);
+        void wakeModel(
+          model,
+          studyUID,
+          selectedInfo?.section.modality ?? '',
+          true,
+          false,
+          again ?? undefined
+        );
+        return;
+      }
       if (again && canQueueModel(model)) {
         void rerunManaged(model, studyUID, again);
         return;

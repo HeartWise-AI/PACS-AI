@@ -33,31 +33,48 @@ export function useRunPhases(
   seriesInstanceUIDs: string[],
   active: boolean
 ): RunPhasesState {
-  const [answer, setAnswer] = useState<{ study: string; advice: RunPhaseAdvice } | null>(null);
-  const [status, setStatus] = useState<RunPhasesStatus>('idle');
+  const [answer, setAnswer] = useState<{
+    source: RunPhaseSource;
+    study: string;
+    advice: RunPhaseAdvice;
+  } | null>(null);
+  // What the last request ended on, and for which question: a status of another model, exam
+  // or selection says nothing of this one.
+  const [ended, setEnded] = useState<{ key: string; status: 'ready' | 'error' } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const request = useRef(0);
-  const known = answer && answer.study === studyInstanceUID ? answer.advice : null;
+  // The answer of this model for this exam: another model's phases are not this one's.
+  const known =
+    answer && answer.source === source && answer.study === studyInstanceUID ? answer.advice : null;
   const without = !!known && known.phases.length < 2;
   const seriesKey = seriesInstanceUIDs.join('\n');
   const asks = !!source && active && !!studyInstanceUID && !!seriesKey && !without;
+  const question = `${studyInstanceUID}\n\n${seriesKey}\n\n${attempt}`;
+  // Decided while rendering, not in an effect: from the first render with ticked series the
+  // request counts as running, so nothing can be run in between without its phase.
+  const status: RunPhasesStatus = !asks
+    ? 'idle'
+    : ended && ended.key === question && answer?.source === source
+      ? ended.status
+      : ended && ended.key === question && ended.status === 'error'
+        ? 'error'
+        : 'loading';
 
   useEffect(() => {
     if (!source || !asks) {
       return undefined;
     }
     const current = ++request.current;
-    setStatus('loading');
     const timer = setTimeout(() => {
       source.advise(studyInstanceUID, seriesKey.split('\n')).then(
         advice => {
           if (current !== request.current) return;
-          setAnswer({ study: studyInstanceUID, advice });
-          setStatus('ready');
+          setAnswer({ source, study: studyInstanceUID, advice });
+          setEnded({ key: question, status: 'ready' });
         },
         () => {
           if (current !== request.current) return;
-          setStatus('error');
+          setEnded({ key: question, status: 'error' });
         }
       );
     }, SETTLE_MS);
@@ -65,10 +82,12 @@ export function useRunPhases(
       clearTimeout(timer);
       request.current++;
     };
-  }, [source, asks, studyInstanceUID, seriesKey, attempt]);
+    // `question` is the exam, the series and the attempt.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, asks, question]);
 
   return {
-    status: asks ? status : 'idle',
+    status,
     phases: asks || without ? (known?.phases ?? NONE) : NONE,
     // A suggestion is about the series it was asked for: none while another is awaited.
     suggestedPhase: asks && status === 'ready' ? (known?.suggestedPhase ?? null) : null,

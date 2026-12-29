@@ -184,6 +184,52 @@ describe('AIModelButton sleeping models', () => {
     expect(getWakingModels()).toHaveLength(0);
   });
 
+  test('Rerun of a declared run on a sleeping model keeps its series and its phase', async () => {
+    (window as unknown as { config?: Record<string, unknown> }).config = {
+      phases: { enabled: true },
+    };
+    const results = provider();
+    results.getLatestResult.mockReturnValue({
+      runId: 'run-1',
+      completedAt: '2026-11-10T10:00:00Z',
+      dispatchSeriesInstanceUIDs: ['series-4', 'series-7'],
+      phasePlan: { phase: 'post_pci', declared: true },
+    });
+    await mountAndOpen(results);
+    const click = async (text: string) => {
+      const nodes = all('*').filter(element =>
+        Array.from(element.childNodes).some(
+          child => child.nodeType === Node.TEXT_NODE && child.textContent === text
+        )
+      );
+      expect(nodes).toHaveLength(1);
+      await act(async () => {
+        fireEvent.click(nodes[0]);
+      });
+    };
+    await click('ViewerRerun');
+    await click('ViewerRerunConfirmAction');
+    expect(wake).toHaveBeenCalledWith('reg-medgemma');
+    getModels.mockResolvedValue({ data: [runningMedGemma] });
+    await act(async () => {
+      jest.advanceTimersByTime(5_000);
+    });
+    await act(async () => {
+      for (let i = 0; i < 30; i++) {
+        await Promise.resolve();
+      }
+    });
+
+    expect(results.startManagedRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: runningMedGemma,
+        seriesInstanceUIDs: ['series-4', 'series-7'],
+        runPhase: 'post_pci',
+      })
+    );
+    (window as unknown as { config?: Record<string, unknown> }).config = {};
+  });
+
   test('no GPU room: the card row fails and the user is told why', async () => {
     wake.mockRejectedValue({
       success: false,

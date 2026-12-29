@@ -301,6 +301,7 @@
   "SeriesModalPhaseAfterPci": "These series look acquired after the PCI.",
   "SeriesModalPhaseBeforeAndAfterPci": "Some of these series look acquired after the PCI.",
   "SeriesModalPhaseBeforePci": "These series look acquired before the PCI.",
+  "SeriesModalPhaseUntreatedSide": "These series show only the side that was not treated.",
   "SeriesModalPhaseNoPci": "No PCI was seen in this exam.",
   "SeriesModalPhaseSuggested": "These series look like: {{phase}}.",
   "SeriesModalPhaseDiffers": "Your choice ({{chosen}}) differs from what the series suggest ({{suggested}}). You can still run."
