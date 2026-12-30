@@ -5,6 +5,7 @@ import type { ReportTemplateError } from '@pacs-ai/extension-core/src/api/report
 import { chatLanguageFor } from '@pacs-ai/extension-core/src/service/appLanguage';
 import {
   carryEdits,
+  sentenceKey,
   type ReportEdits,
 } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
 import {
@@ -73,6 +74,17 @@ export const aiBasisOf = (report: FilledReport | undefined, fieldId: string): st
   report?.sections
     .flatMap(section => section.sentences)
     .find(sentence => sentence.state === 'ai_field' && sentence.aiField === fieldId)?.aiBasis ?? '';
+
+/** Whether the user wrote, or took out, the line of an AI field. */
+const isWrittenByUser = ({ report, edits }: ReportState, fieldId: string): boolean =>
+  !!report?.sections.some(section =>
+    section.sentences.some(
+      sentence =>
+        sentence.state === 'ai_field' &&
+        sentence.aiField === fieldId &&
+        edits[sentenceKey(section.id, sentence)] !== undefined
+    )
+  );
 
 /**
  * The server read the answers and refused them: the template is not the one the report was
@@ -288,9 +300,13 @@ export function useReports(getStudyInstanceUID: () => string | null) {
       if (!next || next === current) {
         return all;
       }
-      if (aiBasisOf(all[id].report, fieldId) !== basis) {
+      if (
+        aiBasisOf(all[id].report, fieldId) !== basis ||
+        (next.status === 'written' && isWrittenByUser(all[id], fieldId))
+      ) {
         // Asked for a report that was filled again since: it says nothing of this one, that may
-        // be confirmed by now. The field stays empty.
+        // be confirmed by now. The field stays empty. Or the user wrote the line meanwhile: the
+        // text was never shown, and its models are not behind the words of the user.
         return {
           ...all,
           [id]: { ...all[id], ai: withAiState(all[id].ai, fieldId, language, undefined) },

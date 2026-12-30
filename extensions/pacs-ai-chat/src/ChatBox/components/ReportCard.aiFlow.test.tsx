@@ -392,6 +392,48 @@ it('a text the user changed still names its model runs and the newer run that fa
   expect(screen.getByTestId('chat-report-card').textContent).toContain('DeepCORO-SYNTAX');
 });
 
+it('a late text under words the user wrote adds none of its models to the report', async () => {
+  let answer: (value: AiFieldResult) => void = () => undefined;
+  api.GenerateAiField.mockReturnValueOnce(new Promise(resolve => (answer = resolve)));
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { clipboard: { writeText } });
+  await open();
+  await waitFor(() => expect(field().getAttribute('data-status')).toBe('generating'));
+  fireEvent.click(button('Modifier'));
+  fireEvent.change(screen.getByRole('textbox', { name: /Conclusion/ }), {
+    target: { value: 'Coronarographie normale.' },
+  });
+  fireEvent.click(button('Terminé'));
+  fireEvent.click(button('Tout confirmer'));
+  const copied = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Copi(er|é)$/ }));
+    });
+    return writeText.mock.calls.at(-1)![0] as string;
+  };
+  const before = await copied();
+  await act(async () => {
+    answer({
+      ...written(),
+      sources: [
+        {
+          ...model,
+          modelName: 'DeepCORO-SYNTAX',
+          newerRun: {
+            status: 'failed' as const,
+            modelVersion: '6.2.0',
+            completedAt: '2026-12-29T09:00:00Z',
+          },
+        },
+      ],
+    });
+  });
+  expect(mark()).toBe('Confirmé');
+  expect(await copied()).toBe(before);
+  expect(before).toContain('Coronarographie normale.');
+  expect(screen.getByTestId('chat-report-card').textContent).not.toContain('DeepCORO-SYNTAX');
+});
+
 it('a report filled again from the same results keeps its text and what was accepted', async () => {
   api.GenerateAiField.mockResolvedValue(written());
   await openWithRefresh();
