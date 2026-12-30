@@ -1,3 +1,7 @@
+import {
+  mapExamCoverage,
+  mapStoredResultCoverage,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import Api from '@pacs-ai/extension-core/src/pacsAPIAxios';
 import type { ChatLanguage } from '@pacs-ai/extension-core/src/service/appLanguage';
 import type { ModelExecutionResult } from '@pacs-ai/extension-core/src/studyProcessing/types';
@@ -144,7 +148,25 @@ export const VIEWER_RESULTS_ERROR_CODES = {
   studyStillBeingUploaded: 'STUDY_STILL_BEING_UPLOADED',
   studyNotCompleteLocally: 'STUDY_NOT_COMPLETE_LOCALLY',
   studyCannotBeVerified: 'STUDY_CANNOT_BE_VERIFIED',
+  // The exam is not complete, and fewer series are stored than the model needs
+  // to run on a partial exam; `data` holds both numbers.
+  notEnoughSeriesStored: 'NOT_ENOUGH_SERIES_STORED',
 } as const;
+
+/**
+ * The numbers of a NOT_ENOUGH_SERIES_STORED refusal: how many wholly stored
+ * series the model needs, and how many there are. Null when the refusal does
+ * not carry two whole numbers, the second below the first.
+ */
+export function seriesNeededAndStored(details: unknown): { needed: number; stored: number } | null {
+  const { needed, stored } = (details ?? {}) as { needed?: unknown; stored?: unknown };
+  const whole = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+  // Numbers that contradict the refusal (as many stored as needed, none needed) are not shown.
+  return whole(needed) && whole(stored) && needed > 0 && stored < needed
+    ? { needed, stored }
+    : null;
+}
 
 // An api-pacs that predates the contract has no route: 404/405/501 without a
 // JSON errorCode. The viewer then keeps its previous behaviour. A coded error
@@ -201,7 +223,10 @@ function unwrap(body: unknown): unknown {
         optionalString(body.message) ?? 'The request failed.',
         null,
         optionalString(body.errorCode),
-        optionalString(body.message)
+        optionalString(body.message),
+        false,
+        // What a coded refusal carries (the numbers of NOT_ENOUGH_SERIES_STORED).
+        optionalString(body.errorCode) ? (body.data ?? null) : null
       );
     }
     return body.data;
@@ -363,6 +388,7 @@ export function mapViewerModelResult(
     ...(byJobOnly && optionalString(value.executionId)
       ? { phaseExecutionId: optionalString(value.executionId) as string }
       : {}),
+    ...mapExamCoverage(value.examCoverage),
   };
 }
 
@@ -503,6 +529,7 @@ export function createViewerResultsRepository(
         status: 'completed',
         completedAt: optionalString(body.completedAt) ?? result.completedAt ?? '',
         result: body.result,
+        ...mapStoredResultCoverage(body.examCoverage, body.result),
       };
     },
 
@@ -670,6 +697,7 @@ export function createViewerResultsRepository(
               // shows the stored result.
               reportAvailable: reported.reportAvailable,
               bestRun: false,
+              ...mapExamCoverage(execution.examCoverage),
             });
           }
         }
@@ -707,6 +735,7 @@ export function createViewerResultsRepository(
             skipReasonCode: optionalString(skipReason?.code),
             skipReasonMessage: optionalString(skipReason?.message),
             completedAt: optionalString(execution.completedAt),
+            ...mapExamCoverage(execution.examCoverage),
           };
         }),
         ...(isRecord(body) && typeof body.cancelledAt === 'string'

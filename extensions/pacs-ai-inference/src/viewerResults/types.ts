@@ -2,6 +2,8 @@
 // All fields beyond the identifiers are optional on the wire: the backend
 // pieces ship independently, so every mapper tolerates their absence.
 
+import type { ExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
+
 export interface SelectedView {
   sopInstanceUID: string | null;
   seriesInstanceUID: string | null;
@@ -66,6 +68,10 @@ export interface ViewerModelResult {
   // of the exam (post-PCI). Never listed among the results themselves: a reader of "the" result
   // of a model gets the diagnostic one.
   phaseResults?: ViewerModelResult[];
+  // Whether the result was made on the whole exam, as api-pacs says it. Absent from a backend
+  // without the rule and for a result older than it. Read with isProvisional (examCoverage):
+  // not to be confused with `provisional` above, which is about the listing of a run.
+  examCoverage?: ExamCoverage;
 }
 
 // One coronary side of a phase plan: the videos the run was given of it.
@@ -154,6 +160,7 @@ export interface ViewerModelRunExecution {
   skipReasonCode?: string | null;
   skipReasonMessage?: string | null;
   completedAt?: string | null;
+  examCoverage?: ExamCoverage;
 }
 
 export interface ViewerModelRunStatus {

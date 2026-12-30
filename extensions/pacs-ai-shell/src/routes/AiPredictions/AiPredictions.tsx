@@ -1,3 +1,9 @@
+import {
+  type ExamCoverage,
+  isProvisional,
+  PROVISIONAL_NAMESPACE,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
+import { isProvisionalExecution, withProvisionalMark } from './presentation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -40,6 +46,14 @@ import type {
   PredictionsFilters,
   PredictionsView,
 } from './types';
+
+// A result the gateway's export calls provisional, without saying how much of the exam it read.
+const UNKNOWN_PARTIAL: ExamCoverage = {
+  kind: 'partial',
+  seriesRead: null,
+  seriesAnnounced: null,
+  reason: null,
+};
 
 export const PREDICTION_MODALITIES = ['XA', 'US', 'CT', 'MR', 'ECG'];
 
@@ -126,6 +140,7 @@ type ExportState =
 
 export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) {
   const { t } = useTranslation('AiPredictions');
+  const { t: tProvisional } = useTranslation(PROVISIONAL_NAMESPACE);
   const repositoryRef = useRef(dependencies.repository ?? createPredictionsRepository());
   const resolverRef = useRef(dependencies.resolver ?? createPredictionStudyResolver());
   const retrieverRef = useRef<ExamRetriever | null>(
@@ -276,6 +291,7 @@ export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) 
             modelName: execution.modelName,
             modelVersion: execution.modelVersion,
             status: 'completed',
+            ...(execution.examCoverage ? { examCoverage: execution.examCoverage } : {}),
           },
           trigger
         ),
@@ -315,6 +331,12 @@ export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) 
 
   const exportCSV = async () => {
     setExportState({ status: 'working' });
+    const provisionalOnPage = new Map(
+      (page?.exams ?? [])
+        .flatMap(exam => exam.models)
+        .filter(isProvisionalExecution)
+        .map(model => [model.executionId, model.examCoverage])
+    );
     try {
       const exported = await repositoryRef.current.exportCSV(
         buildPredictionsFilterParams(filters, nowRef.current())
@@ -326,13 +348,39 @@ export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) 
           return metadata?.patientName ? metadata.patientName.replace(/\^+/g, ' ').trim() : null;
         },
         hasKeyResult: modelName => keyResultModel(modelName) !== null,
-        keyResult: async ({ runId, executionId, modelName, modelVersion }) =>
-          summarizeKeyResult(
-            modelName,
-            await results.loadResult({ runId, executionId }),
-            t,
-            modelVersion
-          ),
+        keyResult: async ({ runId, executionId, modelName, modelVersion, provisional }) => {
+          // The stored result says itself whether it is provisional: the export marks it
+          // as the page does, also for an exam that is not on the page shown. So does the
+          // gateway's status of the row; any one of them saying it is enough.
+          const stored = await results.loadExecution({ runId, executionId });
+          const said = [
+            stored.examCoverage,
+            provisionalOnPage.get(executionId),
+            provisional ? UNKNOWN_PARTIAL : undefined,
+          ];
+          return withProvisionalMark(
+            {
+              state: 'completed',
+              examCoverage:
+                said.find(examCoverage => examCoverage && isProvisional({ examCoverage })) ??
+                stored.examCoverage,
+            },
+            summarizeKeyResult(modelName, stored.result, t, modelVersion),
+            tProvisional
+          );
+        },
+        // A model without a key result: what the page lists says whether it is provisional.
+        provisionalMark: (executionId, provisional) =>
+          provisionalOnPage.has(executionId) || provisional
+            ? withProvisionalMark(
+                {
+                  state: 'completed',
+                  examCoverage: provisionalOnPage.get(executionId) ?? UNKNOWN_PARTIAL,
+                },
+                null,
+                tProvisional
+              )
+            : null,
       });
       (depsRef.current.saveFile ?? defaultSaveFile)(exported.fileName, serializeCSV(rows));
       setExportState({
@@ -591,6 +639,7 @@ export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) 
         <RawDataDialog
           execution={raw}
           loadResult={() => results.loadResult(raw)}
+          loadCoverage={() => results.loadExecution(raw).then(stored => stored.examCoverage)}
           onClose={() => setRaw(null)}
         />
       )}
@@ -599,6 +648,9 @@ export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) 
           latest={compare.latest}
           earlier={compare.earlier}
           loadResult={results.loadResult}
+          loadCoverage={execution =>
+            results.loadExecution(execution).then(stored => stored.examCoverage)
+          }
           onClose={() => setCompare(null)}
         />
       )}

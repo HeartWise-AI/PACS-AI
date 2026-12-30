@@ -11,6 +11,7 @@ import type {
   ModelExecutionResultFailure,
   ModelExecutionStatus,
 } from '@pacs-ai/extension-core/src/studyProcessing/types';
+import type { ExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 
 export interface ModelExecutionResultSelection {
   studyInstanceUID: string;
@@ -19,6 +20,9 @@ export interface ModelExecutionResultSelection {
   modelName: string;
   modelVersion: string | null;
   status: ModelExecutionStatus;
+  // The coverage the list the result is opened from gives for it: a provisional result is
+  // said so before its stored result is read, and whatever that read gives.
+  examCoverage?: ExamCoverage;
 }
 
 export type ModelExecutionResultQueryStatus = 'idle' | 'loading' | 'ready' | 'error';

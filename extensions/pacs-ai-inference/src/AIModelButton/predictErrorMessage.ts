@@ -1,6 +1,15 @@
-import { VIEWER_RESULTS_ERROR_CODES } from '../viewerResults/viewerResultsRepository';
+import {
+  VIEWER_RESULTS_ERROR_CODES,
+  seriesNeededAndStored,
+} from '../viewerResults/viewerResultsRepository';
 
-type Translate = (key: string) => string;
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+/** A wording key of the namespace AIModelButton, with the numbers it shows. */
+export interface RunRefusalWording {
+  key: string;
+  options?: Record<string, unknown>;
+}
 
 /**
  * The codes of a run or prediction refused because of its exam, each with its
@@ -31,6 +40,25 @@ export function runRefusalKey(errorCode: unknown): string | null {
 }
 
 /**
+ * The wording of a refused run or prediction: runRefusalKey, and the refusal
+ * of a model that runs on a partial exam (NOT_ENOUGH_SERIES_STORED).
+ * `details` is what that refusal carries next to its code (the `data` of the
+ * answer): how many wholly stored series the model needs and how many there
+ * are. Without two numbers that agree with the refusal, it is said as an
+ * exam that is not completely stored.
+ */
+export function runRefusalWording(errorCode: unknown, details?: unknown): RunRefusalWording | null {
+  if (errorCode === VIEWER_RESULTS_ERROR_CODES.notEnoughSeriesStored) {
+    const counts = seriesNeededAndStored(details);
+    return counts
+      ? { key: 'ViewerNotEnoughSeriesStored', options: counts }
+      : { key: 'ViewerStudyNotCompleteLocally' };
+  }
+  const key = runRefusalKey(errorCode);
+  return key ? { key } : null;
+}
+
+/**
  * What to show when a prediction is refused or fails. A refusal with a known
  * code is worded by the viewer; the server's text (English) is used otherwise,
  * when it is text. Anything else thrown (no answer from the server, an error
@@ -38,13 +66,14 @@ export function runRefusalKey(errorCode: unknown): string | null {
  * started: never nothing, and never an object handed to the alert.
  */
 export function predictErrorMessage(error: unknown, t: Translate): string {
-  const { errorCode, message } = (error !== null && typeof error === 'object' ? error : {}) as {
-    errorCode?: unknown;
-    message?: unknown;
-  };
-  const key = runRefusalKey(errorCode);
-  if (key) {
-    return t(key);
+  const { errorCode, message, data, details } = (
+    error !== null && typeof error === 'object' ? error : {}
+  ) as { errorCode?: unknown; message?: unknown; data?: unknown; details?: unknown };
+  // The numbers of a refusal are in `data` (the body of the answer), or in
+  // `details` (an error the viewer made from it).
+  const wording = runRefusalWording(errorCode, data ?? details);
+  if (wording) {
+    return t(wording.key, wording.options);
   }
   return typeof message === 'string' && message.trim() !== '' ? message : t('ViewerRunFailed');
 }

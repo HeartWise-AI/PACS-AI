@@ -61,6 +61,27 @@ describe('StoreFileButton Write to Study (PACS-184)', () => {
     expect(screen.queryByText('Confirm')).toBeNull();
   });
 
+  it('is greyed out, and says why, for a provisional result that could otherwise be written', () => {
+    renderButton({
+      destinations: [{ modalityId: 'S', aet: 'S' }],
+      blockedBy: 'provisional',
+    });
+    const reason =
+      'A provisional result cannot be written to the study while the exam is still arriving';
+    expect(writeButton().disabled).toBe(true);
+    expect(wrapper().getAttribute('title')).toBe(reason);
+    // Said in full beside the button, not only on hover.
+    expect(screen.getByTestId('store-file-provisional').textContent).toBe(reason);
+    fireEvent.click(writeButton());
+    expect(screen.queryByText('Confirm')).toBeNull();
+    expect(store).not.toHaveBeenCalled();
+  });
+
+  it('says nothing of a provisional result when the button is blocked for another reason', () => {
+    renderButton({ destinations: [{ modalityId: 'S', aet: 'S' }], blockedBy: 'permission' });
+    expect(screen.queryByTestId('store-file-provisional')).toBeNull();
+  });
+
   it('is greyed out when there is no PACS to write to', () => {
     renderButton({ destinations: [], blockedBy: null });
     expect(writeButton().disabled).toBe(true);

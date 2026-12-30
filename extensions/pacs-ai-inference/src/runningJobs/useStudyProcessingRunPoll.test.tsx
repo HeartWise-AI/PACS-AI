@@ -246,6 +246,29 @@ describe('useStudyProcessingRunPoll', () => {
     expect(state!.run).toMatchObject({ completedModels: 2, modelExecutions });
   });
 
+  test('a run that ends while its detail cannot be read keeps what the work list says of it', async () => {
+    const examCoverage = { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' };
+    const modelExecutions = [{ id: 'execution-1', modelName: 'DeepCORO', status: 'running' }];
+    const repo = repository([summary()], {
+      loadProcessingRunDetail: jest
+        .fn()
+        .mockResolvedValue(processingRun({ modelExecutions: modelExecutions as never })),
+    });
+    await render({ repository: repo });
+    expect(state!.run).not.toHaveProperty('examCoverage');
+
+    repo.loadProcessingRunDetail.mockRejectedValue(new Error('timeout'));
+    repo.loadWorklistStudyStatuses.mockResolvedValue({
+      summaries: [summary({ phase: 'TERMINAL', outcome: 'SUCCESS', examCoverage })],
+      limit: 25,
+      offset: 0,
+      hasMore: false,
+    });
+    await advance(5000);
+
+    expect(state!.run).toMatchObject({ phase: 'TERMINAL', examCoverage, modelExecutions });
+  });
+
   test('forgets an ended run once the study reports another one', async () => {
     const repo = repository([summary()]);
     await render({ repository: repo, refreshKey: 0 });

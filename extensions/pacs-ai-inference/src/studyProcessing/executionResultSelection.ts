@@ -1,5 +1,8 @@
 import type { ModelExecutionResultSelection } from './executionResultQuery';
-import type { ModelExecution, ProcessingRun } from '@pacs-ai/extension-core/src/studyProcessing/types';
+import type {
+  ModelExecution,
+  ProcessingRun,
+} from '@pacs-ai/extension-core/src/studyProcessing/types';
 
 export function createModelExecutionResultSelection(
   run: ProcessingRun,
@@ -27,5 +30,6 @@ export function createModelExecutionResultSelection(
     modelName,
     modelVersion: execution.modelVersion?.trim() || null,
     status: execution.status,
+    ...(execution.examCoverage ? { examCoverage: execution.examCoverage } : {}),
   };
 }

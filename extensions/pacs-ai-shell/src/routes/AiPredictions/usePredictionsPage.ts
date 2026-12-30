@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PredictionsRepository } from './predictionsRepository';
 import { buildPredictionsListParams, predictionsDateRange } from './predictionsQuery';
-import { examInProgress } from './presentation';
+import { examAwaitsResults } from './presentation';
 import {
   patientNameMatches,
   predictionStudyLabels,
@@ -130,7 +130,8 @@ export function usePredictionsPage({
     };
   }, [exams, resolver]);
 
-  const hasActive = Boolean(exams?.some(examInProgress));
+  // Also while a result shown is provisional: the result of the whole exam replaces it.
+  const hasActive = Boolean(exams?.some(exam => examAwaitsResults(exam)));
   useEffect(() => {
     if (!hasActive) {
       return;

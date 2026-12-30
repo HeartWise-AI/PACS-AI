@@ -70,6 +70,76 @@ describe('StudyProcessingStatusCell', () => {
     expect(progress.className).not.toContain('w-[208px]');
   });
 
+  it('never shows a provisional result as a green "Completed"', () => {
+    const provisional = {
+      ...studyProcessingSummaryFixtures.success,
+      examCoverage: { kind: 'partial', seriesRead: 1, seriesAnnounced: 6, reason: 'timeout' },
+    };
+    const { unmount } = render(<StudyProcessingStatusCell summary={provisional} />);
+
+    expect(screen.getByTestId('study-processing-status-label').textContent).toBe('Provisional');
+    const badge = screen.getByTestId('study-processing-status-badge');
+    expect(badge.className).not.toContain('4ade80');
+    expect(badge.className).toContain('facc15');
+    expect(screen.getByTestId('study-processing-provisional').textContent).toBe(
+      'Provisional — exam still arriving (1 of 6 series)'
+    );
+    expect(screen.getByTestId('study-processing-status-cell').getAttribute('aria-label')).toContain(
+      'Provisional — exam still arriving (1 of 6 series)'
+    );
+    unmount();
+
+    // Counts that cannot be shown: still provisional, without numbers.
+    const withoutCounts = render(
+      <StudyProcessingStatusCell
+        summary={{
+          ...provisional,
+          examCoverage: { kind: 'partial', seriesRead: 6, seriesAnnounced: 6, reason: null },
+        }}
+      />
+    );
+    expect(screen.getByTestId('study-processing-provisional').textContent).toBe(
+      'Provisional — exam still arriving'
+    );
+    withoutCounts.unmount();
+
+    // A run that failed keeps its own status, and says provisional beside it.
+    const failed = render(
+      <StudyProcessingStatusCell
+        summary={{
+          ...studyProcessingSummaryFixtures.failed,
+          examCoverage: provisional.examCoverage,
+        }}
+      />
+    );
+    expect(screen.getByTestId('study-processing-status-label').textContent).toBe('Failed');
+    expect(screen.getByTestId('study-processing-provisional')).toBeTruthy();
+    failed.unmount();
+  });
+
+  it('shows a result of the whole exam, and one without coverage, as before', () => {
+    for (const examCoverage of [
+      undefined,
+      { kind: 'whole', seriesRead: 6, seriesAnnounced: 6, reason: null },
+    ]) {
+      const { unmount } = render(
+        <StudyProcessingStatusCell
+          summary={{
+            ...studyProcessingSummaryFixtures.success,
+            ...(examCoverage ? { examCoverage } : {}),
+          }}
+        />
+      );
+      expect(screen.getByTestId('study-processing-status-label').textContent).toBe('Completed');
+      expect(screen.getByTestId('study-processing-status-badge').className).toContain('4ade80');
+      expect(screen.queryByTestId('study-processing-provisional')).toBeNull();
+      expect(screen.getByTestId('study-processing-status-cell').getAttribute('aria-label')).toMatch(
+        /^Completed\. /
+      );
+      unmount();
+    }
+  });
+
   it('shows attention without replacing the run outcome', () => {
     const { unmount } = render(
       <StudyProcessingStatusCell summary={studyProcessingSummaryFixtures.partialSuccess} />

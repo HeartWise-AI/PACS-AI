@@ -1,3 +1,4 @@
+import { isProvisional } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import {
   createPredictionsRepository,
   exportFileName,
@@ -108,6 +109,62 @@ describe('AI predictions repository', () => {
       params: { model: 'DeepCORO-JEPA' },
     });
     expect(history.executions).toHaveLength(1);
+  });
+
+  test('keeps the exam coverage of the executions of the page and of a model history', async () => {
+    const execution = (executionId: string, examCoverage?: unknown) => ({
+      runId: 'r',
+      executionId,
+      modelName: 'M',
+      state: 'completed',
+      ...(examCoverage === undefined ? {} : { examCoverage }),
+    });
+    const executions = [
+      execution('early', { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' }),
+      execution('whole', {
+        kind: 'whole',
+        seriesRead: 6,
+        seriesAnnounced: 6,
+        reason: 'complete_exam',
+      }),
+      execution('before'),
+      execution('null', null),
+      execution('odd', 'whole'),
+    ];
+    const page = mapPredictionsPage({
+      view: 'all',
+      limit: 25,
+      offset: 0,
+      total: 1,
+      hasMore: false,
+      canViewAll: true,
+      exams: [
+        {
+          studyInstanceUID: '1.2.3',
+          lastActivityAt: '2026-11-16T09:00:00Z',
+          active: false,
+          counts: { total: 5, completed: 5 },
+          models: executions,
+          launchers: [],
+        },
+      ],
+    });
+    const provisional = (items: Array<{ examCoverage?: unknown }>) =>
+      items.map(item => isProvisional(item));
+    expect(provisional(page.exams[0].models)).toEqual([true, false, false, false, true]);
+    expect(page.exams[0].models[0].examCoverage).toEqual({
+      kind: 'partial',
+      seriesRead: 4,
+      seriesAnnounced: 6,
+      reason: 'early',
+    });
+    expect(page.exams[0].models[2]).not.toHaveProperty('examCoverage');
+
+    const get = jest.fn().mockResolvedValue({
+      data: { success: true, data: { executions, hasMore: false } },
+    });
+    const history = await createPredictionsRepository({ get }).loadModelHistory('1.2.3', 'M');
+    expect(provisional(history.executions)).toEqual([true, false, false, false, true]);
   });
 
   test('exports the CSV as text with its file name and truncation flag', async () => {

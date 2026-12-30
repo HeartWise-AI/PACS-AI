@@ -1,9 +1,10 @@
 // Procedure phases of an exam: a model can have one result per phase (diagnostic, post-PCI).
 // Everything that reads "the" result of a model reads the diagnostic one: the results of the other
 // phases are kept beside it (ViewerModelResult.phaseResults) and are only shown as such.
+import { isProvisional } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import type { PhasePlan, PhaseSide, ViewerModelResult } from './types';
 import { DIAGNOSTIC_PHASE, isDiagnosticResult, POST_PCI_PHASE, resultPhase } from './resultPhase';
-import { isSameModality } from './viewerResultsModel';
+import { isBetterResult, isSameModality } from './viewerResultsModel';
 
 export { DIAGNOSTIC_PHASE, isDiagnosticResult, POST_PCI_PHASE, resultPhase };
 
@@ -89,11 +90,6 @@ export function sameModel(left: ViewerModelResult, right: ViewerModelResult): bo
   );
 }
 
-function completedTime(result: ViewerModelResult): number {
-  const time = result.completedAt ? Date.parse(result.completedAt) : NaN;
-  return Number.isNaN(time) ? 0 : time;
-}
-
 // Post-PCI right after the diagnostic phase, then any other phase by name.
 function phaseOrder(phase: string): string {
   return phase === POST_PCI_PHASE ? '' : phase;
@@ -120,7 +116,7 @@ export function phaseOnlyResults(results: ViewerModelResult[]): ViewerModelResul
       const index = kept.findIndex(item => sameModel(item, result) && resultPhase(item) === phase);
       if (index < 0) {
         kept.push(ofPhase(result, phase));
-      } else if (completedTime(result) > completedTime(kept[index])) {
+      } else if (isBetterResult(result, kept[index])) {
         kept[index] = ofPhase(result, phase);
       }
     });
@@ -146,7 +142,7 @@ export function groupPhaseResults(results: ViewerModelResult[]): ViewerModelResu
       .forEach(other => {
         const phase = resultPhase(other);
         const kept = byPhase.get(phase);
-        if (!kept || completedTime(other) > completedTime(kept)) {
+        if (!kept || isBetterResult(other, kept)) {
           byPhase.set(phase, ofPhase(other, phase));
         }
       });
@@ -367,6 +363,8 @@ export interface MenuPhaseLine {
   phase: string;
   label: { fr: string | null; en: string | null };
   completedAt: string | null;
+  // Only on the line of a provisional result.
+  provisional?: true;
 }
 
 /**
@@ -381,6 +379,7 @@ export function menuPhaseLines(latest: ViewerModelResult | null): string | null 
     phase: resultPhase(result),
     label: result.phasePlan?.label ?? { fr: null, en: null },
     completedAt: result.completedAt,
+    ...(isProvisional(result) ? { provisional: true as const } : {}),
   }));
   return JSON.stringify(lines);
 }

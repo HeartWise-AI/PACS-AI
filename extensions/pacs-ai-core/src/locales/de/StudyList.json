@@ -25,6 +25,8 @@
   "searchStudyListInfo": "Keine Daten gefunden. Bitte suchen Sie nach Patientenname, MRN, Datumsbereich, Beschreibung, Modalität oder Zugangsnr.",
   "Tools": "Werkzeuge",
   "ProcessingViewerRun": "Manuell · aus dem Viewer gestartet",
+  "ProcessingProvisional": "Vorläufig",
+  "ProcessingProvisionalExam": "Vorläufig — Untersuchung wird noch empfangen",
   "ProcessingBulkClearSelection": "Auswahl aufheben",
   "ProcessingBulkNotQueuedShort": "Nicht eingereiht",
   "ProcessingBulkQueuedShort": "Eingereiht",

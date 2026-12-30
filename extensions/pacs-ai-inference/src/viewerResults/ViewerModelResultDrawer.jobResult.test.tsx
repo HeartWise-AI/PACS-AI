@@ -110,6 +110,36 @@ describe('ViewerModelResultDrawer stored job results', () => {
     renderer = null;
   });
 
+  test('a job without an api-pacs run is provisional by what its stored result says', async () => {
+    const stored = (examCoverage?: object) => ({
+      runId: '',
+      executionId: '',
+      studyInstanceUID: '1.2.3',
+      modelName: 'echo-sr-measurements',
+      modelVersion: '1.0.0',
+      status: 'completed',
+      completedAt: '2026-11-10T10:00:00Z',
+      result: echoSrResultFixtures.severeGe,
+      ...(examCoverage ? { examCoverage } : {}),
+    });
+    // The list the result was opened from does not say it: the stored result does.
+    await render(
+      result(),
+      repository({
+        loadJobResult: jest
+          .fn()
+          .mockResolvedValue(
+            stored({ kind: 'partial', seriesRead: null, seriesAnnounced: null, reason: 'unknown' })
+          ),
+      })
+    );
+    expect(byTestId(renderer!, 'viewer-model-result-provisional')).toHaveLength(1);
+    renderer!.unmount();
+
+    await render(result(), repository({ loadJobResult: jest.fn().mockResolvedValue(stored()) }));
+    expect(byTestId(renderer!, 'viewer-model-result-provisional')).toHaveLength(0);
+  });
+
   test('loads the stored JSON of a job without an api-pacs run and titles the SR card', async () => {
     const loadJobResult = jest.fn().mockResolvedValue({
       runId: '',

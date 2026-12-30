@@ -187,6 +187,65 @@ describe('ModelExecutionResultDrawer', () => {
     );
   });
 
+  test('a provisional result is said so above the result, by the stored result or by the list it was opened from', () => {
+    const partial = { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' };
+    const drawer = (state: Partial<ModelExecutionResultQueryState>) =>
+      render(
+        <ModelExecutionResultDrawer
+          state={queryState(state)}
+          onClose={jest.fn()}
+          onRetry={jest.fn()}
+        />
+      );
+    const banner = 'model-execution-result-provisional';
+
+    // Said by the stored result that api-pacs returns.
+    const stored = drawer({
+      status: 'ready',
+      result: { ...modelExecutionResultFixtures.available, examCoverage: partial },
+    });
+    expect(stored.getByTestId(banner).textContent).toBe(
+      'Provisional — exam still arriving (4 of 6 series)'
+    );
+    expect(stored.getByTestId(banner).getAttribute('role')).toBe('status');
+    stored.unmount();
+
+    // Said by the list (run history, AI Predictions): shown before the result is read.
+    const listed = drawer({
+      status: 'loading',
+      selection: { ...selection, examCoverage: { ...partial, seriesAnnounced: null } },
+    });
+    expect(listed.getByTestId(banner).textContent).toBe('Provisional — exam still arriving');
+    listed.unmount();
+
+    // A coverage that is not "whole" is provisional, whatever else it says.
+    const malformed = drawer({
+      status: 'ready',
+      result: {
+        ...modelExecutionResultFixtures.available,
+        examCoverage: { kind: null, seriesRead: null, seriesAnnounced: null, reason: null },
+      },
+    });
+    expect(malformed.getByTestId(banner).textContent).toBe('Provisional — exam still arriving');
+    malformed.unmount();
+
+    // A result of the whole exam, and one that says nothing, have no banner.
+    const whole = drawer({
+      status: 'ready',
+      result: {
+        ...modelExecutionResultFixtures.available,
+        examCoverage: { kind: 'whole', seriesRead: 6, seriesAnnounced: 6, reason: null },
+      },
+    });
+    expect(whole.queryByTestId(banner)).toBeNull();
+    whole.unmount();
+    expect(
+      drawer({ status: 'ready', result: modelExecutionResultFixtures.available }).queryByTestId(
+        banner
+      )
+    ).toBeNull();
+  });
+
   test('shows completion context and generic data only from the correlated loaded result', () => {
     const { container } = render(
       <ModelExecutionResultDrawer

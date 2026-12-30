@@ -1,3 +1,5 @@
+import type { ExamCoverage } from '../examCoverage/examCoverage';
+
 export const STUDY_PROCESSING_LIFECYCLES = [
   'WAITING',
   'RETRIEVING',
@@ -125,6 +127,10 @@ export interface StudyProcessingSummary extends ProcessingModelCounts {
   notify?: boolean;
   /** Live events only: the signed-in user cancelled this run. */
   cancelledByYou?: boolean;
+  // The coverage of the result that is shown for the study.
+  // Whether the result was made on the whole exam; absent when the backend does not say
+  // (read with isProvisional).
+  examCoverage?: ExamCoverage;
 }
 
 export interface ModelSkipReason {
@@ -151,6 +157,9 @@ export interface ModelExecution {
   updatedAt: string;
   // The procedure phase of an execution of another phase than the diagnostic one.
   runPhase?: string;
+  // Whether the result was made on the whole exam; absent when the backend does not say
+  // (read with isProvisional).
+  examCoverage?: ExamCoverage;
 }
 
 // ModelExecutionResult is the model-agnostic public result envelope. The
@@ -166,6 +175,9 @@ export interface ModelExecutionResult {
   result: unknown;
   // The procedure phase of an execution of another phase than the diagnostic one.
   runPhase?: string;
+  // Whether the result was made on the whole exam; absent when the backend does not say
+  // (read with isProvisional).
+  examCoverage?: ExamCoverage;
 }
 
 export type ModelExecutionResultFailureKind =
@@ -192,6 +204,9 @@ export const PROCESSING_RUN_WAITING_REASONS = ['study_growing', 'stale'] as cons
 export type ProcessingRunWaitingReason = (typeof PROCESSING_RUN_WAITING_REASONS)[number];
 
 export interface ProcessingRun extends ProcessingModelCounts {
+  // What the work list says of the run's result, for a run known by its status only (its
+  // executions, which each say it, are then not read).
+  examCoverage?: ExamCoverage;
   id: string;
   studyInstanceUID: string;
   runNumber: number;

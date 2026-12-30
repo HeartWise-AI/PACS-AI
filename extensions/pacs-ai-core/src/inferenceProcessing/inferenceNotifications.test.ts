@@ -46,6 +46,80 @@ describe('inference notifications', () => {
     );
   });
 
+  test.each(['SUCCESS', 'SUCCESS_WITH_SKIPS'] as const)(
+    'never announces a provisional result as completed (%s)',
+    outcome => {
+      const summary = { ...terminalTransition.summary, outcome };
+      const provisional = createStudyEventInferenceNotification(
+        {
+          ...terminalTransition,
+          summary: {
+            ...summary,
+            examCoverage: { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' },
+          },
+        },
+        undefined,
+        1000,
+        false
+      );
+      expect(getInferenceNotificationPresentation(provisional)).toEqual({
+        labelKey: 'ProcessingProvisional',
+        titleKey: 'ProcessingProvisionalExam',
+        tone: 'info',
+      });
+
+      // The result of the whole exam, and one without coverage, are announced as before.
+      const whole = createStudyEventInferenceNotification(
+        {
+          ...terminalTransition,
+          summary: {
+            ...summary,
+            examCoverage: { kind: 'whole', seriesRead: 6, seriesAnnounced: 6, reason: null },
+          },
+        },
+        undefined,
+        1000,
+        false
+      );
+      const before = createStudyEventInferenceNotification(
+        { ...terminalTransition, summary },
+        undefined,
+        1000,
+        false
+      );
+      expect(getInferenceNotificationPresentation(whole).tone).toBe('success');
+      expect(getInferenceNotificationPresentation(before).tone).toBe('success');
+      expect(before).not.toHaveProperty('examCoverage');
+    }
+  );
+
+  it('keeps the outcome of a provisional run that failed', () => {
+    const failed = createStudyEventInferenceNotification(
+      {
+        ...terminalTransition,
+        summary: {
+          ...terminalTransition.summary,
+          outcome: 'FAILED',
+          examCoverage: { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' },
+        },
+      },
+      undefined,
+      1000,
+      false
+    );
+    expect(getInferenceNotificationPresentation(failed).tone).toBe('error');
+  });
+
+  test.each(['en-US', 'fr', 'es', 'de', 'ar'])(
+    'the words of a provisional notification exist in %s',
+    locale => {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const words = require(`../locales/${locale}/StudyList.json`);
+      expect(words.ProcessingProvisional).toEqual(expect.stringMatching(/\S/));
+      expect(words.ProcessingProvisionalExam).toEqual(expect.stringMatching(/\S/));
+    }
+  );
+
   it('enriches a study event only from supplied visible-worklist metadata', () => {
     const notification = createStudyEventInferenceNotification(
       terminalTransition,

@@ -1,3 +1,4 @@
+import { provisionalWord } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -69,9 +70,14 @@ export interface AIModelMenuRowProps {
   latestSubset: number | null;
   hasNewer: boolean;
   newerCompletedAt: string | null;
+  // The newer run was made while its exam was still arriving: its button says so.
+  newerProvisional?: boolean;
   // The model has a result for several procedure phases: one line per phase, the diagnostic
   // one first (menuPhaseLines). Absent or null: one result, shown as before.
   phaseLines?: string | null;
+  // What is said of the model's result when it is provisional ("Provisional — exam still
+  // arriving (2 of 6 series)"); null for a final result.
+  provisional?: string | null;
   // The shown result is a run on series the user chose, with a declared phase: Rerun starts
   // it again with the same series and phase.
   rerunsDeclared?: boolean;
@@ -103,7 +109,9 @@ function AIModelMenuRow({
   latestSubset,
   hasNewer,
   newerCompletedAt,
+  newerProvisional = false,
   phaseLines = null,
+  provisional = null,
   rerunsDeclared = false,
   actions,
 }: AIModelMenuRowProps) {
@@ -121,6 +129,7 @@ function AIModelMenuRow({
       t('ViewerViewResult', { date: formatRunDateTime(line.completedAt) }),
       phaseText(line),
       ...(line.phase !== DIAGNOSTIC_PHASE ? [t('ViewerPhaseLessReliable')] : []),
+      ...(line.provisional ? [provisionalWord(t)] : []),
     ].join(' · ');
   const phaseTag = (line: MenuPhaseLine) => (
     <span
@@ -187,20 +196,31 @@ function AIModelMenuRow({
             height="16"
             viewBox="0 0 24 24"
             fill="none"
-            stroke="#7FD48B"
+            // A provisional result is not the green tick of a final one.
+            stroke={provisional ? '#F5B942' : '#7FD48B'}
             strokeWidth="2.2"
             aria-hidden="true"
             className="shrink-0"
+            // Named only when provisional: the mark of a final result is the one of before.
+            data-testid={provisional ? 'ai-model-provisional-mark' : undefined}
           >
             <circle
               cx="12"
               cy="12"
               r="9"
             />
-            <path d="M8 12l3 3 5-6" />
+            {provisional ? <path d="M12 7v5l3 2" /> : <path d="M8 12l3 3 5-6" />}
           </svg>
           {title}
         </div>
+        {provisional && (
+          <div
+            className="pl-6 text-[11px] font-semibold text-[#F5B942]"
+            data-testid="ai-model-provisional"
+          >
+            {provisional}
+          </div>
+        )}
         {lastRunFailed && <div className="pl-6">{lastRunFailed}</div>}
         {confirming && canRun ? (
           <div className="flex flex-col gap-1 rounded bg-black/20 p-2 text-xs">
@@ -254,10 +274,13 @@ function AIModelMenuRow({
                 type="button"
                 className="whitespace-nowrap rounded-md bg-[#C8F03C] px-2.5 py-1 text-xs font-bold text-[#0B0D0C] hover:bg-[#D9FF66]"
                 onClick={() => actions.viewResult(rowKey)}
-                {...(phases.length > 1
+                {...(phases.length > 1 || provisional
                   ? {
                       'aria-label': [
-                        phaseViewName(phases[0]),
+                        phases.length > 1
+                          ? phaseViewName({ ...phases[0], provisional: undefined })
+                          : t('ViewerViewResult', { date: formatRunDateTime(latestCompletedAt) }),
+                        ...(provisional ? [provisional] : []),
                         ...(latestSubset !== null
                           ? [t('ViewerResultSeriesCount', { used: latestSubset })]
                           : []),
@@ -284,6 +307,14 @@ function AIModelMenuRow({
                 data-testid="ai-model-latest-run"
               >
                 {t('ViewerViewLatestRun', { date: formatRunDateTime(newerCompletedAt) })}
+                {newerProvisional && (
+                  <span
+                    className="font-semibold text-[#F5C451]"
+                    data-testid="ai-model-latest-run-provisional"
+                  >
+                    {` · ${provisionalWord(t)}`}
+                  </span>
+                )}
               </button>
             )}
             {state === 'done' && !hasLatest && (
@@ -340,6 +371,16 @@ function AIModelMenuRow({
                   data-testid="ai-model-phase-less-reliable"
                 >
                   {t('ViewerPhaseLessReliable')}
+                </span>
+              )}
+              {line.provisional && (
+                <span
+                  className="text-[11px] font-semibold text-[#F5B942]"
+                  // Said in the name of the button beside it.
+                  aria-hidden="true"
+                  data-testid="ai-model-phase-provisional"
+                >
+                  {provisionalWord(t)}
                 </span>
               )}
             </div>

@@ -22,6 +22,11 @@ import { useNavigate } from 'react-router-dom';
 import { Error } from '@pacs-ai/extension-core/src/api/dto';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
 import { useTranslation } from 'react-i18next';
+import {
+  isProvisional,
+  provisionalText,
+  provisionalWord,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import aiModelsIcon from '../assets/icons/ai-models-white.png';
 import inferenceRepository from '@pacs-ai/extension-core/src/api/inferenceRepository';
 import { consumeAiAutoRunGrant } from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
@@ -690,6 +695,14 @@ const AIModelButton = ({
       sum + info.withResult.filter(row => row.latest).length + info.studyService.length,
     0
   );
+  // Counted apart, as on the exam chips: a provisional result is not one of the "N results".
+  const provisionalTotal = sectionInfo.reduce(
+    (sum, info) =>
+      sum +
+      info.withResult.filter(row => row.latest && isProvisional(row.latest)).length +
+      info.studyService.filter(result => isProvisional(result)).length,
+    0
+  );
   const selectedInfo =
     sectionInfo.find(info => info.key === selectedExamKey) ??
     (activeStudyUID
@@ -867,7 +880,9 @@ const AIModelButton = ({
         latestSubset={scope?.kind === 'subset' ? scope.used : null}
         hasNewer={!!newer}
         newerCompletedAt={newer?.completedAt ?? null}
+        newerProvisional={!!newer && isProvisional(newer)}
         phaseLines={menuPhaseLines(latest)}
+        provisional={provisionalText(t, latest)}
         rerunsDeclared={!!declaredRunOf(latest)}
         actions={rowActions}
       />
@@ -1048,7 +1063,9 @@ const AIModelButton = ({
     results.map(result => (
       <li
         key={`study-service-${result.studyInstanceUID}-${result.modelName}`}
-        className="flex items-center gap-2 rounded-lg bg-[#262C2E] px-3 py-2.5"
+        className={`flex ${
+          isProvisional(result) ? 'flex-wrap' : ''
+        } items-center gap-2 rounded-lg bg-[#262C2E] px-3 py-2.5`}
         data-testid="ai-model-study-service-result"
       >
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
@@ -1066,6 +1083,14 @@ const AIModelButton = ({
         >
           {t('ViewerViewResult', { date: formatResultDate(result.completedAt) })}
         </button>
+        {isProvisional(result) && (
+          <span
+            className="basis-full text-[11px] font-semibold text-[#F5B942]"
+            data-testid="ai-model-provisional"
+          >
+            {provisionalText(t, result)}
+          </span>
+        )}
       </li>
     ));
   // A post-PCI result of a model without a diagnostic result for the exam: its own line, with
@@ -1110,6 +1135,7 @@ const AIModelButton = ({
                 t(model.modelName),
                 name,
                 t('ViewerPhaseLessReliable'),
+                ...(isProvisional(result) ? [provisionalWord(t)] : []),
               ].join(' · ')}
               data-testid="ai-model-phase-view"
             >
@@ -1124,6 +1150,14 @@ const AIModelButton = ({
               {t('ViewerPhaseLessReliable')}
             </span>
           </div>
+          {isProvisional(result) && (
+            <span
+              className="basis-full text-[11px] font-semibold text-[#F5B942]"
+              data-testid="ai-model-provisional"
+            >
+              {provisionalText(t, result)}
+            </span>
+          )}
         </li>
       );
     });
@@ -1192,8 +1226,13 @@ const AIModelButton = ({
             {visible.map(info => {
               const selected = info === selectedInfo;
               const modality = mainModality(info.section.modality);
-              const done =
-                info.withResult.filter(row => row.latest).length + info.studyService.length;
+              const shownResults = [
+                ...info.withResult.flatMap(row => (row.latest ? [row.latest] : [])),
+                ...info.studyService,
+              ];
+              const done = shownResults.length;
+              // Counted apart: a provisional result is not one of the exam's results yet.
+              const provisionalCount = shownResults.filter(result => isProvisional(result)).length;
               // In full for assistive technology: the chip itself cuts its text.
               const retrieving =
                 pacsRetrievals.get(info.section.studyInstanceUID ?? '')?.phase === 'retrieving';
@@ -1203,7 +1242,14 @@ const AIModelButton = ({
                 : info.active.length
                   ? t('ViewerRunInProgress')
                   : done
-                    ? t('AIMenuResultsCount', { count: done })
+                    ? [
+                        ...(done > provisionalCount
+                          ? [t('AIMenuResultsCount', { count: done - provisionalCount })]
+                          : []),
+                        ...(provisionalCount
+                          ? [`${provisionalWord(t)} (${provisionalCount})`]
+                          : []),
+                      ].join(' · ')
                     : '';
               const name = [
                 modality,
@@ -1250,12 +1296,25 @@ const AIModelButton = ({
                         <Spinner size={9} />
                       </span>
                     ) : done ? (
-                      <span
-                        className="text-[10px] font-bold text-[#7FD48B]"
-                        data-testid="ai-menu-exam-chip-results"
-                      >
-                        {`✓${done}`}
-                      </span>
+                      <>
+                        {done > provisionalCount && (
+                          <span
+                            className="text-[10px] font-bold text-[#7FD48B]"
+                            data-testid="ai-menu-exam-chip-results"
+                          >
+                            {`✓${done - provisionalCount}`}
+                          </span>
+                        )}
+                        {provisionalCount > 0 && (
+                          <span
+                            className="text-[10px] font-bold text-[#F5B942]"
+                            title={provisionalWord(t)}
+                            data-testid="ai-menu-exam-chip-provisional"
+                          >
+                            {`~${provisionalCount}`}
+                          </span>
+                        )}
+                      </>
                     ) : null}
                   </span>
                   <span className="truncate text-xs font-semibold leading-4">
@@ -1550,7 +1609,10 @@ const AIModelButton = ({
                         sectionInfo.length > 1
                           ? t('AIMenuExamsOpen', { count: sectionInfo.length })
                           : '',
-                        t('AIMenuResultsCount', { count: resultsTotal }),
+                        resultsTotal > provisionalTotal || !provisionalTotal
+                          ? t('AIMenuResultsCount', { count: resultsTotal - provisionalTotal })
+                          : '',
+                        provisionalTotal ? `${provisionalWord(t)} (${provisionalTotal})` : '',
                         runningTotal ? t('AIMenuRunningCount', { count: runningTotal }) : '',
                       ]
                         .filter(Boolean)

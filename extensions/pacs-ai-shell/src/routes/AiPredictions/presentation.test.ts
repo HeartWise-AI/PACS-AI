@@ -1,8 +1,12 @@
 import i18n from 'i18next';
 import {
   countsLine,
+  examAwaitsResults,
   examChips,
   examInProgress,
+  isProvisionalExecution,
+  PROVISIONAL_REFRESH_MS,
+  withProvisionalMark,
   failureReason,
   formatDateTime,
   formatElapsed,
@@ -355,5 +359,104 @@ describe('AI predictions presentation', () => {
     expect(formatDateTime('2026-12-25T17:54:11')).toEqual({ time: '17:54', date: '25/12/2026' });
     expect(formatDateTime('not a date')).toEqual({ time: '—', date: '' });
     i18n.language = language;
+  });
+});
+
+describe('a provisional result on the AI Predictions page', () => {
+  const PARTIAL = { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' };
+  const WHOLE = { kind: 'whole', seriesRead: 6, seriesAnnounced: 6, reason: 'complete_exam' };
+  // The words of the namespace AIModelButton, as written when a translation is missing.
+  const tProvisional = (key: string, options: Record<string, unknown> = {}) =>
+    String(options.defaultValue ?? key).replace(/\{\{(\w+)\}\}/g, (_match, name) =>
+      String(options[name])
+    );
+
+  test('only an execution that has a result can be provisional', () => {
+    expect(isProvisionalExecution(model({ examCoverage: PARTIAL }))).toBe(true);
+    expect(isProvisionalExecution(model({ examCoverage: WHOLE }))).toBe(false);
+    expect(isProvisionalExecution(model())).toBe(false);
+    for (const state of [
+      'waiting',
+      'queued',
+      'running',
+      'failed',
+      'skipped',
+      'cancelled',
+    ] as const) {
+      expect(isProvisionalExecution(model({ state, examCoverage: PARTIAL }))).toBe(false);
+    }
+  });
+
+  test('its chip says provisional, and the exam never collapses into "N of N"', () => {
+    const models = [
+      model({ examCoverage: PARTIAL }),
+      model({ modelName: 'CathEF-CLIP' }),
+      model({ modelName: 'PanEcho', examCoverage: WHOLE }),
+    ];
+    const chips = examChips(exam({ models }), NOW.getTime(), t, tProvisional);
+
+    expect(chips.map(chip => chip.text)).toEqual(['JEPA provisional', 'CathEF ✓', 'PanEcho ✓']);
+    expect(chips.map(chip => chip.provisional ?? false)).toEqual([true, false, false]);
+    expect(chips[0].label).toBe('DeepCORO-JEPA: Provisional');
+
+    // The same exam once every result is final: the one chip of before.
+    const final = examChips(
+      exam({ models: models.map(item => ({ ...item, examCoverage: WHOLE })) }),
+      NOW.getTime(),
+      t,
+      tProvisional
+    );
+    expect(final.map(chip => chip.text)).toEqual(['3 of 3 ✓']);
+    expect(
+      examChips(
+        exam({ models: models.map(item => ({ ...item, examCoverage: undefined })) }),
+        NOW.getTime(),
+        t
+      ).map(chip => chip.text)
+    ).toEqual(['3 of 3 ✓']);
+  });
+
+  test('the counts under the chips tell provisional results from completed ones', () => {
+    const counts = exam({ models: [model(), model({ modelName: 'CathEF-CLIP' })] }).counts;
+    expect(countsLine(counts, t)).toBe('2 completed');
+    expect(countsLine(counts, t, { count: 0, word: 'Provisional' })).toBe('2 completed');
+    expect(countsLine(counts, t, { count: 1, word: 'Provisional' })).toBe(
+      '1 completed · Provisional (1)'
+    );
+    expect(countsLine(counts, t, { count: 2, word: 'Provisional' })).toBe('Provisional (2)');
+  });
+
+  test('a key result says provisional first; a final one is unchanged', () => {
+    const provisional = model({ examCoverage: PARTIAL });
+    expect(withProvisionalMark(provisional, 'SYNTAX 12', tProvisional)).toBe(
+      'Provisional — exam still arriving (4 of 6 series) · SYNTAX 12'
+    );
+    expect(withProvisionalMark(provisional, null, tProvisional)).toBe(
+      'Provisional — exam still arriving (4 of 6 series)'
+    );
+    expect(
+      withProvisionalMark(
+        model({ examCoverage: { ...PARTIAL, seriesAnnounced: 4 } }),
+        'SYNTAX 12',
+        tProvisional
+      )
+    ).toBe('Provisional — exam still arriving · SYNTAX 12');
+    expect(withProvisionalMark(model(), 'SYNTAX 12', tProvisional)).toBe('SYNTAX 12');
+    expect(withProvisionalMark(model({ examCoverage: WHOLE }), null, tProvisional)).toBeNull();
+  });
+
+  test('the page reads an exam again while a result shown is provisional, for a while', () => {
+    const now = NOW.getTime();
+    const recent = model({ examCoverage: PARTIAL, completedAt: '2026-11-16T09:55:00Z' });
+    const shown = exam({ models: [recent] });
+    expect(examInProgress(shown)).toBe(false);
+    expect(examAwaitsResults(shown, now)).toBe(true);
+    expect(examAwaitsResults(exam({ models: [model({ examCoverage: WHOLE })] }), now)).toBe(false);
+    expect(examAwaitsResults(exam({ models: [model()] }), now)).toBe(false);
+    // An exam that never completed is not read again for ever.
+    expect(
+      examAwaitsResults(shown, Date.parse('2026-11-16T09:55:00Z') + PROVISIONAL_REFRESH_MS + 1)
+    ).toBe(false);
+    expect(examAwaitsResults(exam({ models: [{ ...recent, completedAt: null }] }), now)).toBe(true);
   });
 });

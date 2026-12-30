@@ -1,3 +1,4 @@
+import type { ExamCoverageDTO } from '../examCoverage/examCoverage';
 import type {
   IngestionStatus,
   ModelExecutionStatus,
@@ -59,6 +60,10 @@ export interface WorklistStudyStatusDTO extends ProcessingRunCountsDTO {
   startedAt: string | null;
   completedAt: string | null;
   updatedAt: string;
+  // The coverage of the result that is shown for the study.
+  // Whether the result was made on the whole exam. Absent from a backend without the rule
+  // (or with its switch off) and for what is older than the rule.
+  examCoverage?: ExamCoverageDTO | null;
 }
 
 export interface WorklistStudyStatusPageDTO extends WorklistPageDTO {
@@ -88,6 +93,9 @@ export interface WorklistStudyStatusEventDTO extends ProcessingRunCountsDTO {
   notify?: boolean;
   /** True when this signed-in user cancelled the run. */
   cancelledByYou?: boolean;
+  // Whether the result was made on the whole exam. Absent from a backend without the rule
+  // (or with its switch off) and for what is older than the rule.
+  examCoverage?: ExamCoverageDTO | null;
 }
 
 export interface ProcessingRunSummaryDTO extends ProcessingRunCountsDTO {
@@ -123,6 +131,9 @@ export interface ProcessingRunExecutionDTO {
   updatedAt: string;
   // Named by api-pacs for an execution of another procedure phase than the diagnostic one.
   runPhase?: string;
+  // Whether the result was made on the whole exam. Absent from a backend without the rule
+  // (or with its switch off) and for what is older than the rule.
+  examCoverage?: ExamCoverageDTO | null;
 }
 
 export interface ProcessingRunDetailDTO extends ProcessingRunSummaryDTO {
@@ -147,6 +158,9 @@ export interface ProcessingRunExecutionResultDTO {
   result: unknown;
   // The procedure phase of an execution of another phase than the diagnostic one.
   runPhase?: string;
+  // Whether the result was made on the whole exam. Absent from a backend without the rule
+  // (or with its switch off) and for what is older than the rule.
+  examCoverage?: ExamCoverageDTO | null;
 }
 
 export interface ProcessingRunExecutionResultResponseDTO {

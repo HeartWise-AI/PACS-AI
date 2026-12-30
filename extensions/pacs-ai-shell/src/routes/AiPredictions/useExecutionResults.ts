@@ -11,19 +11,28 @@ import {
   type Translate,
 } from './keyResults';
 import type { PredictionExecution } from './types';
+import type { ExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
+import type { ModelExecutionResult } from '@pacs-ai/extension-core/src/studyProcessing/types';
 
 export type KeyResultState =
   | { status: 'none' }
   | { status: 'loading' }
-  | { status: 'ready'; text: string | null }
+  // examCoverage: what api-pacs says beside the stored result, when it says it is provisional.
+  | { status: 'ready'; text: string | null; examCoverage?: ExamCoverage }
   | { status: 'error' };
 
 // What was loaded, without its text: the text is made when shown, so it follows a change of language.
-type LoadedResult = { status: 'ready'; result: unknown } | { status: 'error' };
+type LoadedResult =
+  | { status: 'ready'; result: unknown; examCoverage?: ExamCoverage }
+  | { status: 'error' };
 
 export interface ExecutionResults {
   /** The result payload of a completed execution, loaded once per page. */
   loadResult(execution: Pick<PredictionExecution, 'runId' | 'executionId'>): Promise<unknown>;
+  /** The same, with what api-pacs says of the result (its exam coverage). */
+  loadExecution(
+    execution: Pick<PredictionExecution, 'runId' | 'executionId'>
+  ): Promise<ModelExecutionResult>;
   keyResult(execution: PredictionExecution): KeyResultState;
   /** What differs from a previous run of the model; null while either result is not loaded. */
   keyResultDifference(
@@ -42,18 +51,19 @@ export function useExecutionResults(
   if (!clientRef.current) {
     clientRef.current = client ?? createModelExecutionResultClient();
   }
-  const resultsRef = useRef(new Map<string, Promise<unknown>>());
+  const resultsRef = useRef(new Map<string, Promise<ModelExecutionResult>>());
   const [keyResults, setKeyResults] = useState<Record<string, LoadedResult>>({});
   const requestedRef = useRef(new Set<string>());
 
-  const loadResult = useCallback(
+  const loadExecution = useCallback(
     (execution: Pick<PredictionExecution, 'runId' | 'executionId'>) => {
       const key = `${execution.runId}/${execution.executionId}`;
       let pending = resultsRef.current.get(key);
       if (!pending) {
-        pending = (clientRef.current as ModelExecutionResultClient)
-          .loadExecutionResult({ runId: execution.runId, executionId: execution.executionId })
-          .then(result => result.result);
+        pending = (clientRef.current as ModelExecutionResultClient).loadExecutionResult({
+          runId: execution.runId,
+          executionId: execution.executionId,
+        });
         // A failure may be retried later.
         pending.catch(() => resultsRef.current.delete(key));
         resultsRef.current.set(key, pending);
@@ -61,6 +71,12 @@ export function useExecutionResults(
       return pending;
     },
     []
+  );
+
+  const loadResult = useCallback(
+    (execution: Pick<PredictionExecution, 'runId' | 'executionId'>) =>
+      loadExecution(execution).then(result => result.result),
+    [loadExecution]
   );
 
   const keyResult = useCallback(
@@ -76,7 +92,11 @@ export function useExecutionResults(
           t,
           execution.modelVersion
         );
-        return { status: 'ready', text };
+        return {
+          status: 'ready',
+          text,
+          ...(loaded.examCoverage ? { examCoverage: loaded.examCoverage } : {}),
+        };
       }
       return loaded ?? { status: 'loading' };
     },
@@ -109,11 +129,15 @@ export function useExecutionResults(
         return;
       }
       requestedRef.current.add(execution.executionId);
-      loadResult(execution).then(
-        result =>
+      loadExecution(execution).then(
+        stored =>
           setKeyResults(current => ({
             ...current,
-            [execution.executionId]: { status: 'ready', result },
+            [execution.executionId]: {
+              status: 'ready',
+              result: stored.result,
+              ...(stored.examCoverage ? { examCoverage: stored.examCoverage } : {}),
+            },
           })),
         () => {
           requestedRef.current.delete(execution.executionId);
@@ -121,8 +145,8 @@ export function useExecutionResults(
         }
       );
     },
-    [loadResult]
+    [loadExecution]
   );
 
-  return { loadResult, keyResult, keyResultDifference, requestKeyResult };
+  return { loadResult, loadExecution, keyResult, keyResultDifference, requestKeyResult };
 }

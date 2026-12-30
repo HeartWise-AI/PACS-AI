@@ -1,3 +1,4 @@
+import { isProvisional } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import Api from '@pacs-ai/extension-core/src/pacsAPIAxios';
 import type {
   DerivedUpstreamInputs,
@@ -54,6 +55,8 @@ export function upstreamRunsByRole(
         // Only the diagnostic run of an exam is an upstream input: a run of another procedure
         // phase (post-PCI) is never offered, nor chosen by default. api-pacs refuses it too.
         if (!isDiagnosticResult(run)) return false;
+        // Nor a provisional run: what is derived from it would be derived from part of the exam.
+        if (isProvisional(run)) return false;
         if (!run.artifactModelId || !role.modelIds.includes(run.artifactModelId)) return false;
         // A run names its modality as the result does ("angiogram"), the
         // declaration as DICOM does ("XA"); an unknown name is not excluded.

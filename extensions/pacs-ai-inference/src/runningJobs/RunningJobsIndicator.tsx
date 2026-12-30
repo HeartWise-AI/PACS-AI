@@ -1,6 +1,11 @@
 import React from 'react';
 import { phaseName } from '../viewerResults/procedurePhases';
 import { useTranslation } from 'react-i18next';
+import {
+  isProvisional,
+  provisionalText,
+  provisionalWord,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import { RUN_STATUS_LABELS } from '@pacs-ai/extension-core/src/runStatus';
 import {
   countRunningJobs,
@@ -209,17 +214,33 @@ export function RunningJobsIndicator({
   const counts = countRunningJobs(rows);
   // Once nothing is active, the header says how the runs ended: the worst one.
   const ended = worstEndedStatus(rows);
+  // Not the green tick of runs that all completed when one of their results is provisional.
+  const endedProvisional =
+    (ended === 'done' || ended === 'done_with_skips') &&
+    rows.some(row => !row.active && isProvisional(row));
   const summary =
     [
       counts.running ? t('RunningJobsCountRunning', { total: counts.running }) : null,
       counts.waiting ? t('RunningJobsCountWaiting', { total: counts.waiting }) : null,
     ]
       .filter(Boolean)
-      .join(' · ') || t(ended === 'done' ? 'RunningJobsAllFinished' : RUN_STATUS_LABELS[ended].key);
+      .join(' · ') ||
+    // Never "Finished" of runs one of whose results is provisional.
+    (endedProvisional
+      ? provisionalWord(t)
+      : t(ended === 'done' ? 'RunningJobsAllFinished' : RUN_STATUS_LABELS[ended].key));
   const headerMark = counts.running ? (
     <Spinner />
   ) : counts.waiting ? (
     <WaitingMark waiting={counts.stale ? 'stale' : 'exam'} />
+  ) : endedProvisional ? (
+    <span
+      aria-hidden="true"
+      className="inline-block w-3.5 shrink-0 text-center text-xs font-bold leading-none text-[#F5C451]"
+      data-testid="running-jobs-provisional-header"
+    >
+      ~
+    </span>
   ) : (
     <EndMark state={ended} />
   );
@@ -295,6 +316,11 @@ export function RunningJobsIndicator({
           const title = rowTitle(row);
           const elapsed = formatElapsed(rowElapsedMs(row, now));
           const canOpen = !!onOpenResult && row.state === 'done' && !!row.result;
+          // A finished row whose result is provisional says so, in place of "Completed".
+          const provisional =
+            !row.active && (row.state === 'done' || row.state === 'done_with_skips')
+              ? provisionalText(t, row)
+              : null;
           const waiting = row.active ? row.waiting : undefined;
           const cancelState = cancelStates?.[row.id];
           const confirming =
@@ -308,6 +334,14 @@ export function RunningJobsIndicator({
                   <WaitingMark waiting={waiting} />
                 ) : row.active ? (
                   <Spinner />
+                ) : provisional ? (
+                  <span
+                    aria-hidden="true"
+                    className="inline-block w-3.5 shrink-0 text-center text-xs font-bold leading-none text-[#F5C451]"
+                    data-testid="running-jobs-provisional-mark"
+                  >
+                    ~
+                  </span>
                 ) : (
                   <EndMark state={row.state} />
                 )}
@@ -354,10 +388,12 @@ export function RunningJobsIndicator({
               )}
               <div className="mt-0.5 flex items-start justify-between gap-2 pl-[22px] text-[11px]">
                 <span
-                  className={`min-w-0 ${waiting ? WAITING_TEXT_CLASSES[waiting] : STATE_TEXT_CLASSES[row.state]}`}
+                  className={`min-w-0 ${waiting ? WAITING_TEXT_CLASSES[waiting] : provisional ? 'text-[#F5C451]' : STATE_TEXT_CLASSES[row.state]}`}
                   data-testid="running-jobs-state"
+                  data-provisional={provisional ? 'true' : undefined}
                 >
-                  {t(waiting ? WAITING_LABEL_KEYS[waiting] : stateLabelKey(row.state))}
+                  {provisional ??
+                    t(waiting ? WAITING_LABEL_KEYS[waiting] : stateLabelKey(row.state))}
                   {canOpen && (
                     <span className="text-white/60"> · {t('RunningJobsViewResult')}</span>
                   )}

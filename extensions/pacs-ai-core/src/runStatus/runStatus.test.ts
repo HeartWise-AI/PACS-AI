@@ -123,6 +123,18 @@ describe('a study on the work list', () => {
     expect(studyRunStatus({ phase: null, lifecycle: 'RETRIEVING' })).toBe('retrieving');
   });
 
+  test('a study whose result is provisional never sorts with the completed ones', () => {
+    const study = { phase: 'TERMINAL', outcome: 'SUCCESS', lifecycle: 'TERMINAL' };
+    const partial = { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' };
+    const whole = { kind: 'whole', seriesRead: 6, seriesAnnounced: 6, reason: null };
+    expect(studyRunRank({ ...study, examCoverage: partial })).toBe(75);
+    expect(studyRunRank({ ...study, outcomeRank: 90, examCoverage: partial })).toBe(75);
+    // A lower rank of the backend is kept; a result of the whole exam sorts as before.
+    expect(studyRunRank({ ...study, outcomeRank: 40, examCoverage: partial })).toBe(40);
+    expect(studyRunRank({ ...study, examCoverage: whole })).toBe(90);
+    expect(studyRunRank({ ...study, examCoverage: null })).toBe(90);
+  });
+
   test('sorts by the rank of the backend when it sends one', () => {
     const study = { phase: 'TERMINAL', outcome: 'SUCCESS', lifecycle: 'TERMINAL' };
     expect(studyRunRank({ ...study, outcomeRank: 5 })).toBe(5);

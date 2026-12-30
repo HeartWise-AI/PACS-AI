@@ -2,6 +2,8 @@
 // renderer: flat key/value data becomes table rows. Anything nested is left to
 // the generic tree view, which stays reachable as the raw data.
 
+import { withoutStoredExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
+
 export const READABLE_RESULT_MAX_JSON_STRING_LENGTH = 200_000;
 export const READABLE_RESULT_MAX_ROWS = 200;
 export const READABLE_RESULT_MAX_VALUE_LENGTH = 400;
@@ -191,7 +193,10 @@ function groupRows(rows: ReadableResultRow[]): ReadableResultGroup[] {
  * used instead. String fields that hold serialised JSON are parsed one level.
  */
 export function buildReadableResult(value: unknown): ReadableResult | null {
-  const root = typeof value === 'string' ? parseEmbeddedJSON(value) : value;
+  // What was sent of the exam is said above the result: it is not a finding to list.
+  const root = withoutStoredExamCoverage(
+    typeof value === 'string' ? parseEmbeddedJSON(value) : value
+  );
   if (!isRecord(root)) {
     return null;
   }

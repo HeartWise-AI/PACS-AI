@@ -1,5 +1,6 @@
 import React from 'react';
 import useAvailableModels from '@pacs-ai/extension-core/src/hooks/useAvailableModels';
+import { isProvisional } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import AddModelFeedback from '../AddModelFeedback';
 import { isDiagnosticResult } from './procedurePhases';
 import { resolveFeedbackModel } from './viewerResultsModel';
@@ -22,7 +23,9 @@ export default function ViewerModelResultFeedback({ result }: ViewerModelResultF
   // Contract with api-pacs: feedback is kept for diagnostic reports only. A vote on the job of
   // another procedure phase (post-PCI) is refused with 422 FEEDBACK_PHASE_NOT_SUPPORTED. So the
   // thumbs are not shown on such a report, and no feedback request (read, vote, delete) is sent.
-  if (!model || !executionId?.trim() || !isDiagnosticResult(result)) {
+  // Nor on a provisional result: the vote would be on a reading of part of the exam, which the
+  // result of the whole exam replaces.
+  if (!model || !executionId?.trim() || !isDiagnosticResult(result) || isProvisional(result)) {
     return null;
   }
 

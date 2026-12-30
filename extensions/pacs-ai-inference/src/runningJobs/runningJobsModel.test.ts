@@ -206,6 +206,131 @@ describe('selectRunningJobs', () => {
     expect(new Set(rows.map(row => row.id)).size).toBe(4);
   });
 
+  test('a finished row whose result is provisional carries its coverage', () => {
+    const partial = { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' };
+    const ended = (key: string, result: ReturnType<typeof viewerResult>) => ({
+      run: pendingRun({ key, runId: `run-${key}` }),
+      outcome: 'completed' as const,
+      result,
+      endedAt: NOW,
+      foreground: false,
+    });
+    const { rows } = selectRunningJobs({
+      studyInstanceUID: STUDY_UID,
+      pendingRuns: [pendingRun({ key: 'pending' })],
+      endedRuns: [
+        ended('early', viewerResult({ examCoverage: partial })),
+        ended(
+          'whole',
+          viewerResult({
+            examCoverage: {
+              kind: 'whole',
+              seriesRead: 6,
+              seriesAnnounced: 6,
+              reason: 'complete_exam',
+            },
+          })
+        ),
+        ended('before', viewerResult()),
+      ],
+      now: NOW,
+    });
+    expect(rows.map(row => row.examCoverage)).toEqual([partial, undefined, undefined, undefined]);
+    expect(rows[1]).not.toHaveProperty('examCoverage');
+  });
+
+  test('a finished processing run says provisional for its completed provisional results only', () => {
+    const partial = { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' };
+    const execution = (id: string, status: string, examCoverage?: object) => ({
+      id,
+      modelName: `Model-${id}`,
+      modelVersion: '1.0.0',
+      modality: 'XA',
+      status,
+      skipReason: null,
+      error: null,
+      queuedAt: null,
+      startedAt: null,
+      completedAt: null,
+      updatedAt: '2026-11-10T10:00:30Z',
+      ...(examCoverage ? { examCoverage } : {}),
+    });
+    const row = (executions: object[], active = false) =>
+      selectRunningJobs({
+        studyInstanceUID: STUDY_UID,
+        pendingRuns: [],
+        processingRun: processingRun({
+          id: 'partial-exam-1',
+          ...(active ? {} : { phase: 'TERMINAL', outcome: 'SUCCESS' }),
+          expectedModels: executions.length,
+          modelExecutions: executions as never,
+        }),
+        processingRunEndedAt: active ? null : NOW,
+        now: NOW,
+      }).rows[0];
+
+    expect(row([execution('a', 'completed', partial)]).examCoverage).toEqual(partial);
+    // Several provisional results: said without the numbers of one of them.
+    expect(
+      row([execution('a', 'completed', partial), execution('b', 'completed', partial)]).examCoverage
+    ).toEqual({ kind: 'partial', seriesRead: null, seriesAnnounced: null, reason: null });
+    // An execution without a result is not provisional, nor is a run that is still active.
+    expect(
+      row([execution('a', 'failed', partial), execution('b', 'completed')])
+    ).not.toHaveProperty('examCoverage');
+    expect(row([execution('a', 'completed', partial)], true)).not.toHaveProperty('examCoverage');
+    expect(
+      row([
+        execution('a', 'completed', {
+          kind: 'whole',
+          seriesRead: 6,
+          seriesAnnounced: 6,
+          reason: 'complete_exam',
+        }),
+      ])
+    ).not.toHaveProperty('examCoverage');
+  });
+
+  test('a finished run known by its status only is provisional by what the work list said', () => {
+    const partial = { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' };
+    // The detail could not be read when the run ended: its models are as last read, running.
+    const stale = [
+      {
+        id: 'a',
+        modelName: 'Model-a',
+        modelVersion: '1.0.0',
+        modality: 'XA',
+        status: 'running',
+        skipReason: null,
+        error: null,
+        queuedAt: null,
+        startedAt: null,
+        completedAt: null,
+        updatedAt: '2026-11-10T10:00:30Z',
+      },
+    ];
+    const row = (examCoverage?: object) =>
+      selectRunningJobs({
+        studyInstanceUID: STUDY_UID,
+        pendingRuns: [],
+        processingRun: processingRun({
+          phase: 'TERMINAL',
+          outcome: 'SUCCESS',
+          expectedModels: 1,
+          modelExecutions: stale as never,
+          ...(examCoverage ? { examCoverage: examCoverage as never } : {}),
+        }),
+        processingRunEndedAt: NOW,
+        now: NOW,
+      }).rows[0];
+
+    expect(row(partial).examCoverage).toEqual(partial);
+    expect(
+      row({ kind: 'whole', seriesRead: 6, seriesAnnounced: 6, reason: 'complete_exam' })
+    ).not.toHaveProperty('examCoverage');
+    expect(row()).not.toHaveProperty('examCoverage');
+  });
+
   test('hides the run the foreground pop-up is showing', () => {
     const foreground = pendingRun();
     const background = pendingRun({ key: 'container-2', modelName: 'EchoPrime', runId: 'run-2' });

@@ -10,6 +10,7 @@ import type {
   StudyProcessingSummary,
 } from './types';
 import { PROCESSING_RUN_WAITING_REASONS } from './types';
+import { mapExamCoverage } from '../examCoverage/examCoverage';
 import type {
   BulkReprocessStudiesResponseDTO,
   BulkReprocessStudyResultDTO,
@@ -125,6 +126,7 @@ export function mapWorklistStudyStatus(status: WorklistStudyStatusDTO): StudyPro
     startedAt: status.startedAt,
     completedAt: status.completedAt,
     updatedAt: status.updatedAt,
+    ...mapExamCoverage(status.examCoverage),
   };
 }
 
@@ -186,6 +188,7 @@ function mapProcessingRunExecution(execution: ProcessingRunExecutionDTO): ModelE
     ...(typeof execution.runPhase === 'string' && execution.runPhase.trim()
       ? { runPhase: execution.runPhase.trim() }
       : {}),
+    ...mapExamCoverage(execution.examCoverage),
   };
 }
 

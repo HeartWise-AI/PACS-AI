@@ -1,10 +1,16 @@
 import locales from '@pacs-ai/extension-core/src/locales';
-import { predictErrorMessage, runRefusalKey, RUN_REFUSAL_KEYS } from './predictErrorMessage';
+import {
+  predictErrorMessage,
+  runRefusalKey,
+  runRefusalWording,
+  RUN_REFUSAL_KEYS,
+} from './predictErrorMessage';
 
 // Every locale the viewer registers with the sentences of AIModelButton.
 const LOCALES = Object.keys(locales).filter(locale => locales[locale].AIModelButton);
 
-const t = (key: string) => `translated:${key}`;
+const t = (key: string, options?: Record<string, unknown>) =>
+  options ? `translated:${key}:${options.stored}/${options.needed}` : `translated:${key}`;
 
 describe('predictErrorMessage', () => {
   it('words a refusal on an exam that is not complete in the user language', () => {
@@ -18,6 +24,40 @@ describe('predictErrorMessage', () => {
       )
     ).toBe('translated:ViewerStudyStillBeingRetrieved');
   });
+
+  it('words a refusal for want of stored series with its two numbers', () => {
+    expect(
+      predictErrorMessage(
+        {
+          errorCode: 'NOT_ENOUGH_SERIES_STORED',
+          message: 'The exam is not complete: the model needs 4 wholly stored series.',
+          data: { needed: 4, stored: 3 },
+        },
+        t
+      )
+    ).toBe('translated:ViewerNotEnoughSeriesStored:3/4');
+    // The numbers of a refusal the viewer made itself are in `details`.
+    expect(runRefusalWording('NOT_ENOUGH_SERIES_STORED', { needed: 2, stored: 1 })).toEqual({
+      key: 'ViewerNotEnoughSeriesStored',
+      options: { needed: 2, stored: 1 },
+    });
+    expect(runRefusalWording('STUDY_STILL_BEING_UPLOADED')).toEqual({
+      key: 'ViewerStudyStillBeingUploaded',
+    });
+    expect(runRefusalWording('toString')).toBeNull();
+  });
+
+  it.each([undefined, {}, { needed: 4, stored: 4 }, { needed: 0, stored: 0 }, { needed: '4' }])(
+    'says an exam that is not completely stored when the numbers are %p',
+    data => {
+      expect(
+        predictErrorMessage(
+          { errorCode: 'NOT_ENOUGH_SERIES_STORED', message: 'Server text', data },
+          t
+        )
+      ).toBe('translated:ViewerStudyNotCompleteLocally');
+    }
+  );
 
   it('words a refusal on an exam that is not stored here', () => {
     expect(
@@ -93,6 +133,9 @@ describe('predictErrorMessage', () => {
     expect(words.ViewerStudyNotCompleteLocally).not.toMatch(
       /retriev|récup|recuper|abruf|rufen Sie|استرج|取回/i
     );
+    // The refusal of a model that runs on a partial exam, with its numbers.
+    expect(words.ViewerNotEnoughSeriesStored).toContain('{{stored}}');
+    expect(words.ViewerNotEnoughSeriesStored).toContain('{{needed}}');
   });
 
   it('says an upload under way without the word for loading, in Spanish', () => {
