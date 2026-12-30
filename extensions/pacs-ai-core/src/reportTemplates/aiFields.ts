@@ -36,7 +36,7 @@ export interface AiFieldState {
   /** While a text is asked for: the text there was. It comes back when no new one is written. */
   before?: AiFieldState;
   /** Why no new text took the place of the one there is. */
-  failed?: { status: AiFieldState['status']; reason?: ReportText | null };
+  failed?: { status: AiFieldState['status'] | 'not_used'; reason?: ReportText | null };
   /** The results the model read and left out of the text. */
   notIncluded: NonNullable<AiFieldResult['notIncluded']>;
 }
@@ -102,12 +102,29 @@ export const isBeingWritten = (state: AiFieldState | undefined, edited: boolean)
  * field that had neither shows the answer itself.
  */
 export function withoutNewText(asked: AiFieldState, answer: AiFieldState): AiFieldState {
-  const { before, replaces } = asked;
   const { status, reason } = answer;
-  return before || replaces !== undefined
-    ? { ...(before ?? answer), failed: { status, reason } }
+  return replacesTheirs(asked)
+    ? { ...(asked.before ?? answer), failed: { status, reason } }
     : answer;
 }
+
+/** The text that was asked for would take the place of one that the user wrote or accepted. */
+export const replacesTheirs = ({ before, replaces }: AiFieldState): boolean =>
+  !!before || replaces !== undefined;
+
+/** The same when a new text came and the report was no longer as it was when the user agreed. */
+export const withNewTextUnused = (asked: AiFieldState): AiFieldState | undefined =>
+  replacesTheirs(asked)
+    ? {
+        ...(asked.before ?? {
+          ...asked,
+          status: 'unavailable',
+          before: undefined,
+          replaces: undefined,
+        }),
+        failed: { status: 'not_used' },
+      }
+    : undefined;
 
 /**
  * When the report is filled again: a field whose request was refused because the report was old,
@@ -122,7 +139,7 @@ export const withoutOldRefusals = (ai: AiFields, basisOf: (fieldId: string) => s
       Object.fromEntries(
         Object.entries(byLanguage).flatMap(([language, asked]) => {
           const old = !!asked && asked.basis !== basisOf(field);
-          const state = old && asked.status === 'generating' ? asked.before : asked;
+          const state = old && asked.status === 'generating' ? withNewTextUnused(asked) : asked;
           if (!state || state.status === 'out_of_date' || (state.whileFilling && old)) {
             return [];
           }

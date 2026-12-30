@@ -332,6 +332,7 @@ const NO_TEXT = {
   limited: 'AiLimited',
   missing_inputs: 'AiNoText',
   out_of_date: 'AiReportOutOfDate',
+  not_used: 'AiNotUsed',
 };
 
 /** "Lu, absent du texte : Score SYNTAX estimé": what the model read and left out. */
@@ -386,7 +387,7 @@ function AiFieldTools({
   const stale = !line.edited && !!line.ai?.stale;
   // Said once, for the whole report, by the card.
   const saidByCard = reportOutOfDate && !stale && state?.status === 'out_of_date';
-  const noText = ({ status, reason }: Pick<AiFieldState, 'status' | 'reason'>) =>
+  const noText = ({ status, reason }: NonNullable<AiFieldState['failed']>) =>
     modelWords(reason, language) ||
     words(NO_TEXT[status as keyof typeof NO_TEXT] ?? 'AiUnavailable');
   const why = stale ? words('AiOutOfDate') : failed && !saidByCard ? noText(state) : '';
@@ -743,7 +744,12 @@ function ReportCardContent({
 
   const blocks = reportBlocks(report, editing ? {} : edits, language, ai);
   const aiLines = blocks.flatMap(block => block.lines).filter(line => !!line.ai);
-  const aiBusy = aiLines.some(line => isBeingWritten(line.ai?.state, line.edited));
+  // In either language: the words of the user that the text would replace are in both.
+  const aiBusy = aiLines.some(line =>
+    [language, otherLanguage(language)].some(one =>
+      isBeingWritten(aiStateIn(ai, line.ai?.field, one), line.edited)
+    )
+  );
   // Words the user wrote before the results or the template changed: they stay, and the user
   // says so, or takes what the report says now, before it is confirmed.
   const held = state.held ?? [];

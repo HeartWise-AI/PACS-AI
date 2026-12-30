@@ -227,5 +227,6 @@
   "LineTake": "Take the new line",
   "LineTakeName": "Take the new line: {{name}}",
   "LineRemove": "Remove the line",
-  "LineRemoveName": "Remove the line: {{name}}"
+  "LineRemoveName": "Remove the line: {{name}}",
+  "AiNotUsed": "A new text arrived but was not used: the report had changed since you asked for it."
 }

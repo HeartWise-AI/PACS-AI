@@ -11,8 +11,10 @@ import {
 import {
   aiStateIn,
   generating,
+  replacesTheirs,
   withAllSeen,
   withoutNewText,
+  withNewTextUnused,
   withoutOldRefusals,
   withAiResult,
   withAiState,
@@ -206,8 +208,12 @@ export function useReports(getStudyInstanceUID: () => string | null) {
             : all;
         });
       } catch (error: unknown) {
-        if (state.report && isRefused(error as ReportTemplateError)) {
-          // The draft stays, with the answers it was made from.
+        const { status } = (error ?? {}) as ReportTemplateError;
+        const refused = isRefused(error as ReportTemplateError);
+        if (state.report && (refused || status === 403 || status === 404)) {
+          // Trying again would be refused again: the answers are not those of the template of now,
+          // or it is gone or no longer shared. The draft stays, with the words of the user and the
+          // answers it was made from.
           const left = state.report.pending.map(question => question.id);
           if (mounted.current) {
             setReports(all =>
@@ -217,7 +223,9 @@ export function useReports(getStudyInstanceUID: () => string | null) {
                     [state.id]: {
                       ...all[state.id],
                       status: 'ready',
-                      error: 'ErrorTemplateChanged',
+                      error: refused
+                        ? 'ErrorTemplateChanged'
+                        : renderErrorKey(error as ReportTemplateError),
                       answers: state.filledWith ?? {},
                       left,
                       ai: withAllSeen(all[state.id].ai),
@@ -228,13 +236,7 @@ export function useReports(getStudyInstanceUID: () => string | null) {
           }
           return;
         }
-        const { status } = (error ?? {}) as ReportTemplateError;
-        update(state.id, {
-          // Trying again cannot bring back a template that is gone or no longer shared: the
-          // report on screen stays, with the words the user wrote in it.
-          status: state.report && (status === 403 || status === 404) ? 'ready' : 'error',
-          error: renderErrorKey(error as ReportTemplateError),
-        });
+        update(state.id, { status: 'error', error: renderErrorKey(error as ReportTemplateError) });
       }
     },
     [update]
@@ -284,7 +286,8 @@ export function useReports(getStudyInstanceUID: () => string | null) {
   /**
    * Asks for the text of one AI field, in the language of the report. The caller decides
    * whether a text of the user may be replaced: the text leaves the line when the new one is
-   * there, not before, and stays when none comes. Asking makes the report a draft again; the
+   * there, not before, and only in the report they agreed for: on screen, in that language, a
+   * draft, up to date, with that same text. Otherwise it stays, and the new one is not used. Asking makes the report a draft again; the
    * answer does not: a late answer, or one under words the user wrote meanwhile, changes
    * nothing of what was confirmed. Except an answer that says that the report on screen is old:
    * then all of it is.
@@ -340,16 +343,26 @@ export function useReports(getStudyInstanceUID: () => string | null) {
       }
       const isWritten = next.status === 'written';
       const typed = wordsOfUser(all[id], fieldId);
+      const isAsAgreed =
+        all[id].status === 'ready' &&
+        !all[id].confirmed &&
+        !all[id].outOfDate &&
+        all[id].language === language &&
+        typed === current.replaces;
+      const theirs = replacesTheirs(current);
       if (
         aiBasisOf(all[id].report, fieldId) !== basis ||
-        (isWritten && typed !== undefined && typed !== current.replaces)
+        (isWritten && (theirs ? !isAsAgreed : typed !== undefined))
       ) {
         // Asked for a report that was filled again since: it says nothing of this one, that may
         // be confirmed by now. The field stays empty. Or the user wrote the line meanwhile: the
         // text was never shown, and its models are not behind the words of the user.
         return {
           ...all,
-          [id]: { ...all[id], ai: withAiState(all[id].ai, fieldId, language, current.before) },
+          [id]: {
+            ...all[id],
+            ai: withAiState(all[id].ai, fieldId, language, withNewTextUnused(current)),
+          },
         };
       }
       const old = next.status === 'out_of_date';
@@ -367,7 +380,8 @@ export function useReports(getStudyInstanceUID: () => string | null) {
           held: all[id].held?.filter(line => line !== key),
           ai: withAiState(all[id].ai, fieldId, language, {
             ...answered,
-            whileFilling: all[id].status !== 'ready',
+            // The text of the user that is there again is one they have seen.
+            whileFilling: all[id].status !== 'ready' && !theirs,
           }),
           ...(old ? { outOfDate: true, confirmed: false } : {}),
         },

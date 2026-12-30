@@ -1286,3 +1286,131 @@ it('the report stays on screen when its template is gone', async () => {
   expect(screen.getByText(MINE)).toBeTruthy();
   expect(screen.getByRole('alert').textContent).toContain("Ce modèle n'existe plus");
 });
+
+// --- A new text takes the place of a person's only in the report they agreed for ---------------
+
+const NEW_TEXT = 'Un nouveau texte.';
+const NOT_USED = /pas été utilisé|was not used/;
+const deferred = <T,>() => {
+  let resolve: (value: T) => void = () => undefined;
+  let reject: (error: unknown) => void = () => undefined;
+  const promise = new Promise<T>((yes, no) => ([resolve, reject] = [yes, no]));
+  return { promise, resolve, reject };
+};
+/** The report with a question that has no answer. */
+const withQuestion = (): FilledReport => ({
+  ...report,
+  pending: [
+    {
+      id: 'access',
+      label: { fr: 'Accès', en: 'Access' },
+      options: [{ id: 'radial', label: { fr: 'Radial', en: 'Radial' } }],
+    } as unknown as FilledReport['pending'][number],
+  ],
+});
+
+it.each(['edited', 'accepted'])(
+  'the text of a person (%s) stays when the new one arrives while the report is filled again',
+  async kind => {
+    api.GenerateAiField.mockResolvedValueOnce(written());
+    await openWithRefresh();
+    if (kind === 'edited') {
+      await write(say.fr, /Conclusion/, MINE);
+    } else {
+      await click('Accepter le texte du champ Conclusion');
+    }
+    const text = deferred<AiFieldResult>();
+    api.GenerateAiField.mockReturnValueOnce(text.promise);
+    await click('Régénérer le champ Conclusion');
+    await click('Remplacer');
+    const filling = deferred<FilledReport>();
+    api.Render.mockReturnValueOnce(filling.promise);
+    await click('fill again');
+    await act(async () => text.resolve({ ...written(), text: NEW_TEXT }));
+    await act(async () => filling.resolve(filledAgain()));
+    expect(screen.queryByText(NEW_TEXT)).toBeNull();
+    if (kind === 'edited') {
+      expect(screen.getByText(MINE)).toBeTruthy();
+      expect(screen.getByTestId('chat-report-held')).toBeTruthy();
+    } else {
+      expect(field().getAttribute('data-status')).toBe('out_of_date');
+    }
+    expect(button('Tout confirmer')).toHaveProperty('disabled', true);
+  }
+);
+
+it('the text of a person stays when the new one arrives after they changed the language', async () => {
+  api.GenerateAiField.mockImplementation(async (_t, _f, _s, asked) => written(asked));
+  await open();
+  await click('English');
+  await click('Generate the field Conclusion');
+  await write(say.en, /Conclusion/, MINE);
+  await click('Français');
+  const text = deferred<AiFieldResult>();
+  api.GenerateAiField.mockReturnValueOnce(text.promise);
+  await click('Régénérer le champ Conclusion');
+  await click('Remplacer');
+  await click('English');
+  // The request of the other language is about the same words.
+  expect(button('Confirm all')).toHaveProperty('disabled', true);
+  await act(async () => text.resolve({ ...written(), text: NEW_TEXT }));
+  expect(screen.getByText(MINE)).toBeTruthy();
+  expect(screen.queryByText(EN)).toBeNull();
+  await click('Confirm all');
+  expect(mark()).toBe('Confirmed');
+  await click('Français');
+  expect(screen.getByText(MINE)).toBeTruthy();
+  expect(screen.getByTestId('chat-report-ai-failed').textContent).toMatch(NOT_USED);
+});
+
+it.each([
+  [404, "Ce modèle n'existe plus"],
+  [403, 'Votre rôle ne le permet pas'],
+])(
+  'the report is on screen again when an answer is refused (%s), with its question',
+  async (status, said) => {
+    api.GenerateAiField.mockResolvedValue(written());
+    api.Render.mockResolvedValue(withQuestion());
+    let reports: ReturnType<typeof useReports> | undefined;
+    const Asking = () => {
+      reports = useReports(() => STUDY);
+      const [id, setId] = React.useState('');
+      const state = reports.reports[id];
+      return (
+        <>
+          <button onClick={() => setId(reports!.start(template))}>open</button>
+          {state && (
+            <ReportCard
+              state={state}
+              onAnswer={(responses, skip) => reports!.answer(state, responses, skip)}
+              onChange={change => reports!.update(state.id, change)}
+              onRetry={() => reports!.retry(state)}
+              onGenerate={fieldId => reports!.generate(state, fieldId)}
+              onButtonLeaves={() => undefined}
+            />
+          )}
+        </>
+      );
+    };
+    render(<Asking />);
+    await click('open');
+    const id = Object.keys(reports!.reports)[0];
+    const left = () => reports!.reports[id].left;
+    act(() => reports!.update(id, { left: ['access'] }));
+    await write(say.fr, /Conclusion/, MINE);
+    await click('Répondre');
+    expect(screen.queryByText(MINE)).toBeNull();
+    api.Render.mockRejectedValueOnce({ status });
+    await act(async () =>
+      reports!.answer(
+        reports!.reports[id],
+        { access: { selected: ['radial'] } } as unknown as Parameters<typeof reports.answer>[1],
+        false
+      )
+    );
+    expect(screen.getByText(MINE)).toBeTruthy();
+    expect(screen.getByTestId('chat-report-card').textContent).toContain(said);
+    expect(left()).toEqual(['access']);
+    expect(reports!.reports[id].answers).toEqual({});
+  }
+);
