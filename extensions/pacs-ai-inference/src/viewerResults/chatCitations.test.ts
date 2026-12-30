@@ -225,3 +225,21 @@ describe('resolveCitationResultActions', () => {
     ).toEqual({ open: null, loadRawResult: null });
   });
 });
+
+describe('the coverage of the cited run', () => {
+  const actionsFor = (cited: ViewerModelResult) =>
+    resolveCitationResultActions(citation(), {
+      canViewResults: true,
+      results: [cited],
+      openResult: jest.fn(),
+    });
+
+  it('says what the run was read on, as the viewer holds it', () => {
+    const examCoverage = { kind: 'partial', seriesRead: 6, seriesAnnounced: 14, reason: 'viewer' };
+    expect(actionsFor(result({ examCoverage })).examCoverage).toEqual(examCoverage);
+  });
+
+  it('says nothing for a run without the rule', () => {
+    expect(actionsFor(result())).not.toHaveProperty('examCoverage');
+  });
+});

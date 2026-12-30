@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { withoutModelFlagInAnswer } from '@pacs-ai/extension-core/src/utils/modelFlag';
-import type { ChatActivity, ChatCitation, Message } from '../types';
+import type { ChatActivity, ChatCitation, ChatModelResultCitation, Message } from '../types';
+import { useProvisionalCitation } from '../citations/ChatCitationHost';
 import {
   CITATION_INDEX_ATTRIBUTE,
   CITATION_RUN_ATTRIBUTE,
@@ -60,16 +61,25 @@ function ScrollingTable(props: React.TableHTMLAttributes<HTMLTableElement>) {
   );
 }
 
-/** " (Completed Dec 25, 2026, 2:31 PM)" after the model of a result. */
-function RunCompleted({ at }: { at?: string | null }) {
+/** " (Completed Dec 25, 2026, 2:31 PM)" after the model of a result, said provisional when it is. */
+function RunCompleted({ citation }: { citation: ChatModelResultCitation }) {
   const { t, i18n } = useTranslation('ChatBox');
-  const date = formatCitationDate(at, i18n?.language);
+  const provisional = useProvisionalCitation(citation);
+  const date = formatCitationDate(citation.completedAt, i18n?.language);
   return (
-    <span
-      className="opacity-75"
-      data-cy="chat-run-completed"
-    >
-      {` (${t('CitationCompletedAt', { date, defaultValue: `Completed ${date}` })})`}
+    <span data-cy="chat-run-completed">
+      {provisional && (
+        <span
+          className="font-semibold text-[#ffd98a]"
+          title={provisional.text}
+          data-cy="chat-run-provisional"
+        >
+          {` ${provisional.word}`}
+        </span>
+      )}
+      <span className="opacity-75">
+        {` (${t('CitationCompletedAt', { date, defaultValue: `Completed ${date}` })})`}
+      </span>
     </span>
   );
 }
@@ -110,9 +120,7 @@ function useMarkdownRendering(citations: ChatCitation[], text: string) {
           const isRun = !!props[CITATION_RUN_ATTRIBUTE];
           return (
             <>
-              {isRun && citation.kind === 'model_result' && (
-                <RunCompleted at={citation.completedAt} />
-              )}
+              {isRun && citation.kind === 'model_result' && <RunCompleted citation={citation} />}
               <CitationChip
                 citation={citation}
                 numberOnly={isRun}

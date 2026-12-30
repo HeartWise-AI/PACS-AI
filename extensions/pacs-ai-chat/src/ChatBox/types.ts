@@ -1,3 +1,4 @@
+import type { ExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import type { QuestionAnswer } from './utils/questionCard';
 import type { ViewportGrid } from '@pacs-ai/extension-core/src/hooks/useGridOnScreen';
 
@@ -55,6 +56,8 @@ export interface ChatModelResultCitation {
   outputId?: string | null;
   // Date of the study the result belongs to.
   studyDate?: string | null;
+  // What the result was read on, when the chat says it (see examCoverage.ts).
+  examCoverage?: ExamCoverage;
 }
 
 // ...or a published source. Every field but index and kind may be missing.

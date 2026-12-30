@@ -8,6 +8,12 @@ const LOCALES: Record<string, Record<string, string>> = {
   ar: require('@pacs-ai/extension-core/src/locales/ar/ChatBox.json'),
 };
 
+// The words of a provisional result are the viewer's own, in its namespace.
+const VIEWER_LOCALES: Record<string, Record<string, string>> = {
+  'en-US': require('@pacs-ai/extension-core/src/locales/en-US/AIModelButton.json'),
+  fr: require('@pacs-ai/extension-core/src/locales/fr/AIModelButton.json'),
+};
+
 let activeLocale = 'en-US';
 
 export const chatBoxLocales = LOCALES;
@@ -17,7 +23,14 @@ export function setTestLocale(locale: string) {
 }
 
 export function translate(key: string, options: Record<string, any> = {}): string {
-  const template = LOCALES[activeLocale]?.[key] ?? options.defaultValue ?? key;
+  const plural = `${key}_${options.count === 1 ? 'one' : 'other'}`;
+  const viewer = VIEWER_LOCALES[activeLocale];
+  const template =
+    LOCALES[activeLocale]?.[key] ??
+    viewer?.[plural] ??
+    viewer?.[key] ??
+    options.defaultValue ??
+    key;
   return String(template).replace(/{{\s*(\w+)\s*}}/g, (_match, name) =>
     options[name] === undefined || options[name] === null ? '' : String(options[name])
   );

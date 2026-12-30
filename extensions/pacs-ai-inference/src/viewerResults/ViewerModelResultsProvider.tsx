@@ -325,15 +325,11 @@ export function ViewerModelResultsProvider({
   const [endedRuns, setEndedRuns] = useState<EndedViewerModelRun[]>([]);
   const [openedResult, setOpenedResult] = useState<OpenViewerModelResult | null>(null);
   const openedResultRef = useRef<OpenViewerModelResult | null>(null);
-  // The provisional results that the result of the whole exam has replaced once.
-  const supersededRef = useRef(new Set<string>());
+  // The provisional runs the user opened although the result of the whole exam was there.
+  const openedOnPurposeRef = useRef<ViewerModelResult[]>([]);
   openedResultRef.current = openedResult;
   const resultsByExamRef = useRef(resultsByExam);
   resultsByExamRef.current = resultsByExam;
-  const readyResultsRef = useRef<ViewerModelResult[]>([]);
-  readyResultsRef.current = readyResults;
-  const endedRunsRef = useRef<EndedViewerModelRun[]>([]);
-  endedRunsRef.current = endedRuns;
   const latestResultsRef = useRef<ViewerModelResult[]>([]);
   const pendingRunsRef = useRef<PendingViewerModelRun[]>([]);
   // The run the user is waiting on in the series pop-up, if any.
@@ -451,7 +447,7 @@ export function ViewerModelResultsProvider({
     setHistoryRuns([]);
     setHistoryLoads(new Map());
     historyRequests.current.clear();
-    supersededRef.current = new Set();
+    openedOnPurposeRef.current = [];
     void refreshLatestResults();
   }, [refreshLatestResults]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1056,6 +1052,12 @@ export function ViewerModelResultsProvider({
     return () => window.clearInterval(interval);
   }, [pendingRuns.length, activePollIntervalMs, pollPendingRuns]);
 
+  const isOpenedOnPurpose = useCallback(
+    (result: ViewerModelResult) =>
+      openedOnPurposeRef.current.some(run => isSameResultRun(run, result)),
+    []
+  );
+
   const openResult = useCallback(
     (result: ViewerModelResult) => {
       if (!canViewResults) {
@@ -1065,7 +1067,7 @@ export function ViewerModelResultsProvider({
       // the list of runs, knowing what it is): it stays open, and is not replaced.
       const exam = resultsByExamRef.current.get(result.studyInstanceUID);
       if (exam && findFinalResultFor(result, exam.results, exam.phaseOnly ?? [])) {
-        supersededRef.current.add(viewerResultKey(result));
+        openedOnPurposeRef.current.push(result);
       }
       setOpenedResult({ result, minimized: false });
       setReadyResults(current =>
@@ -1128,51 +1130,40 @@ export function ViewerModelResultsProvider({
 
   // A provisional result is replaced by the result of the whole exam once it is read: in the
   // open drawer, in the minimised card, in the ready notices and in the running-jobs card.
-  // Nobody keeps reading a provisional report after the final one exists.
+  // Nobody keeps reading a provisional report after the final one exists: looked at when the
+  // results of an exam arrive and when something is shown, whichever comes last (a run's end
+  // is read apart from the results, and may be shown after them).
   useEffect(() => {
-    const shown = [
-      ...(openedResultRef.current ? [openedResultRef.current.result] : []),
-      ...readyResultsRef.current,
-      ...endedRunsRef.current.flatMap(ended => (ended.result ? [ended.result] : [])),
-    ];
-    const finals = new Map<string, ViewerModelResult>();
-    shown.forEach(result => {
-      const key = viewerResultKey(result);
+    const finalFor = (result: ViewerModelResult) => {
       const exam = resultsByExam.get(result.studyInstanceUID);
-      // Replaced once: a provisional run the user then opens again from the list of runs,
-      // knowing what it is, stays open.
-      if (!exam || finals.has(key) || supersededRef.current.has(key)) {
-        return;
-      }
-      const final = findFinalResultFor(result, exam.results, exam.phaseOnly ?? []);
-      if (final) {
-        finals.set(key, final);
-      }
-    });
-    if (!finals.size) {
-      return;
-    }
-    finals.forEach((_final, key) => supersededRef.current.add(key));
-    const finalFor = (result: ViewerModelResult) => finals.get(viewerResultKey(result)) ?? null;
+      return exam ? findFinalResultFor(result, exam.results, exam.phaseOnly ?? []) : null;
+    };
     setOpenedResult(current => {
-      const final = current && finalFor(current.result);
-      return current && final ? { ...current, result: final } : current;
+      if (!current || isOpenedOnPurpose(current.result)) {
+        return current;
+      }
+      const final = finalFor(current.result);
+      return final ? { ...current, result: final } : current;
     });
     setReadyResults(current => {
       const replaced = current.map(item => finalFor(item) ?? item);
+      if (replaced.every((item, index) => item === current[index])) {
+        return current;
+      }
       // Two notices of one place became the same final result: one is kept.
       return replaced.filter(
         (item, index) =>
           replaced.findIndex(other => viewerResultKey(other) === viewerResultKey(item)) === index
       );
     });
-    setEndedRuns(current =>
-      current.map(ended => {
+    setEndedRuns(current => {
+      const replaced = current.map(ended => {
         const final = ended.result && finalFor(ended.result);
         return final ? { ...ended, result: final } : ended;
-      })
-    );
-  }, [resultsByExam]);
+      });
+      return replaced.every((item, index) => item === current[index]) ? current : replaced;
+    });
+  }, [resultsByExam, openedResult, readyResults, endedRuns, isOpenedOnPurpose]);
 
   // While a provisional result is shown for an open exam (opened, minimised, announced, or
   // listed in the menu), its results are read again: the result of the whole exam is made by
@@ -1192,15 +1183,15 @@ export function ViewerModelResultsProvider({
       ...new Set(
         shown
           .filter(result => isProvisional(result))
-          // One that was replaced and opened again is not waited on any more.
-          .filter(result => !supersededRef.current.has(viewerResultKey(result)))
+          // One opened although the final one is there waits for nothing.
+          .filter(result => !isOpenedOnPurpose(result))
           .map(result => result.studyInstanceUID)
       ),
     ]
       .filter(uid => openStudyUIDs.includes(uid))
       .sort()
       .join('\n');
-  }, [openedResult, readyResults, endedRuns, resultsByExam, openStudyUIDs]);
+  }, [openedResult, readyResults, endedRuns, resultsByExam, openStudyUIDs, isOpenedOnPurpose]);
 
   useEffect(() => {
     if (!provisionalStudyKey || !canViewResults) {

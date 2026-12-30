@@ -302,6 +302,96 @@ describe('a provisional result shown in the viewer', () => {
     expect(drawers()).toEqual(['execution-whole']);
   });
 
+  // A run asked from this viewer while the exam was still arriving, whose end is read from its
+  // own detail: apart from the results of the exam.
+  const askedRun = {
+    runId: 'run-viewer',
+    runNumber: 1,
+    trigger: 'VIEWER_REQUEST',
+    executionId: 'execution-viewer',
+    modelName: 'DeepCORO-JEPA',
+    modelVersion: '2.3.0',
+  };
+  const askedEnded = {
+    phase: 'TERMINAL',
+    outcome: 'SUCCESS',
+    executions: [
+      {
+        executionId: 'execution-viewer',
+        status: 'completed',
+        completedAt: '2026-12-25T10:00:00Z',
+        examCoverage: PARTIAL,
+      },
+    ],
+  };
+  const noticeMarks = () =>
+    ['viewer-model-result-ready', 'viewer-model-result-ready-provisional'].map(
+      id => renderer!.container.querySelectorAll(`[data-testid="${id}"]`).length
+    );
+
+  test('a run opened before the results list it is replaced when they bring the final one with it', async () => {
+    const asked = result({
+      runId: 'run-viewer',
+      executionId: 'execution-viewer',
+      studyServiceJobId: 'job-viewer',
+      trigger: 'VIEWER_REQUEST',
+      examCoverage: PARTIAL,
+    });
+    const repo = repository([]);
+    repo.runModel.mockResolvedValue(askedRun);
+    repo.loadRunStatus.mockResolvedValue(askedEnded);
+    await mount(repo);
+    await act(async () => {
+      await context!.startManagedRun({ model, studyInstanceUID: STUDY });
+    });
+    await tick();
+    act(() => {
+      renderer!.container
+        .querySelector<HTMLElement>('[data-testid="viewer-model-result-ready-view"]')!
+        .click();
+    });
+    expect(drawers()).toEqual(['execution-viewer']);
+
+    // The first list that names the run also names the result of the whole exam.
+    repo.loadLatestResults.mockResolvedValue([{ ...whole, runs: [whole, asked] }]);
+    await tick();
+    expect(drawers()).toEqual(['execution-whole']);
+  });
+
+  test('a provisional run announced after the final result is there becomes the final one', async () => {
+    const repo = repository([]);
+    repo.runModel.mockResolvedValue(askedRun);
+    repo.loadRunStatus.mockResolvedValue(askedEnded);
+    await mount(repo);
+    await act(async () => {
+      await context!.startManagedRun({ model, studyInstanceUID: STUDY });
+    });
+    // The poll that sees the end of the early run reads the results again, slowly; a later read
+    // of them, from the menu, answers first and has the final result.
+    let answer: (results: ViewerModelResult[]) => void = () => undefined;
+    repo.loadLatestResults
+      .mockResolvedValueOnce([])
+      .mockReturnValueOnce(new Promise(resolve => (answer = resolve)));
+    await tick();
+    repo.loadLatestResults.mockResolvedValue(wholeReported);
+    await act(async () => {
+      await context!.refreshLatestResults();
+    });
+    expect(noticeMarks()).toEqual([0, 0]);
+    // Before any other poll.
+    await act(async () => answer([]));
+    await flush();
+    await flush();
+
+    expect(noticeMarks()).toEqual([1, 0]);
+    act(() => {
+      renderer!.container
+        .querySelector<HTMLElement>('[data-testid="viewer-model-result-ready-view"]')!
+        .click();
+    });
+    expect(drawers()).toEqual(['execution-whole']);
+  });
+
   test('a run the backend does not list is provisional by what its run detail says', async () => {
     const repo = repository([]);
     repo.runModel.mockResolvedValue({
