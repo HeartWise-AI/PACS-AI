@@ -93,6 +93,12 @@ window.config = {
   // location of .../threads/{id}/stream with the upgrade headers. Change it in the
   // deployed app-config.js, no rebuild needed.
   chat: { streaming: false },
+  // PACS-AI: the study list of 2026-12-30: patient and exam on two lines, the main
+  // result of each exam, the processing as one label, and a line per model result in
+  // an opened study. Off: the study list as before. The results need an api-pacs with
+  // /v1/inference/worklist/headlines; with an older one they are left out. Change it
+  // in the deployed app-config.js, no rebuild needed.
+  studyListV2: { enabled: false },
   maxNumRequests: {
     interaction: 100,
     // PACS-AI: 75 (upstream lowered its default to 5 in 3.13). Our study

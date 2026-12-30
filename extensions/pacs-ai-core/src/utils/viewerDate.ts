@@ -84,6 +84,40 @@ export function formatViewerDICOMDate(value: string | null | undefined): string 
   return year ? formatViewerDate(`${year}-${month}-${day}`, { dateStyle: 'medium' }) : '';
 }
 
+/** The year only when it is not this one. */
+export function shortDayOptions(date: Date, now: Date = new Date()): Intl.DateTimeFormatOptions {
+  return {
+    day: 'numeric',
+    month: 'short',
+    ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+  };
+}
+
+/**
+ * "30 déc., 12:02" for the DICOM date "20261230" and time "120245.5", with the year when it is
+ * not this one, on 24 hours in every language. The day alone without a time; empty without a day.
+ */
+export function formatViewerDICOMDateTime(
+  day: string | null | undefined,
+  time: string | null | undefined,
+  now?: Date
+): string {
+  const [, year, month, date] = /^(\d{4})\.?(\d{2})\.?(\d{2})$/.exec(day?.trim() ?? '') ?? [];
+  if (!year) {
+    return '';
+  }
+  const [, hours, minutes] = /^([01]\d|2[0-3]):?([0-5]\d)/.exec(time?.trim() ?? '') ?? [];
+  const options = shortDayOptions(new Date(Number(year), Number(month) - 1, Number(date)), now);
+  return hours
+    ? formatViewerDate(`${year}-${month}-${date}T${hours}:${minutes}`, {
+        ...options,
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      })
+    : formatViewerDate(`${year}-${month}-${date}`, options);
+}
+
 /**
  * The day of an exam as the study lists carry it: a DICOM date, an ISO date or OHIF's own text
  * ("25 Dec 2026"). Empty when it is missing or not a whole date.

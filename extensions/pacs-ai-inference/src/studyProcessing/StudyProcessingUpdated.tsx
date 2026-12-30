@@ -13,7 +13,8 @@ export function formatStudyProcessingTimestamp(
 export function formatStudyProcessingRelativeTime(
   updatedAt: string,
   locale: string | undefined,
-  now: number = Date.now()
+  now: number = Date.now(),
+  style: Intl.RelativeTimeFormatStyle = 'long'
 ): string {
   const updatedAtMilliseconds = Date.parse(updatedAt);
   if (!Number.isFinite(updatedAtMilliseconds)) {
@@ -23,6 +24,7 @@ export function formatStudyProcessingRelativeTime(
   const differenceMinutes = Math.round((updatedAtMilliseconds - now) / 60000);
   const formatter = new Intl.RelativeTimeFormat(viewerLocale(locale), {
     numeric: 'auto',
+    style,
   });
 
   if (differenceMinutes === 0) {
@@ -44,9 +46,14 @@ export function formatStudyProcessingRelativeTime(
 
 export interface StudyProcessingUpdatedProps {
   studyInstanceUID: string;
+  /** The time alone; the version of the status is then in the title. */
+  timeOnly?: boolean;
 }
 
-export function StudyProcessingUpdated({ studyInstanceUID }: StudyProcessingUpdatedProps) {
+export function StudyProcessingUpdated({
+  studyInstanceUID,
+  timeOnly = false,
+}: StudyProcessingUpdatedProps) {
   const { i18n, t } = useTranslation('StudyList');
   const { getStudySummary } = useStudyProcessing();
   const summary = getStudySummary(studyInstanceUID);
@@ -67,6 +74,17 @@ export function StudyProcessingUpdated({ studyInstanceUID }: StudyProcessingUpda
           version: summary.version,
           defaultValue: 'Updated {{timestamp}}, version {{version}}',
         });
+
+  if (timeOnly) {
+    return (
+      <span
+        className="block truncate text-[13px] text-white/60"
+        title={accessibleLabel}
+      >
+        {formatStudyProcessingRelativeTime(summary.updatedAt, i18n.language, undefined, 'short')}
+      </span>
+    );
+  }
 
   return (
     <div

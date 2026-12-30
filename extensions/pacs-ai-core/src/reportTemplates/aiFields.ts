@@ -37,7 +37,10 @@ export interface AiFieldState {
   /** While a text is asked for: the text there was. It comes back when no new one is written. */
   before?: AiFieldState;
   /** Why no new text took the place of the one there is. */
-  failed?: { status: AiFieldState['status'] | 'not_used'; reason?: ReportText | null };
+  failed?: {
+    status: AiFieldState['status'] | 'not_used' | 'not_used_editing';
+    reason?: ReportText | null;
+  };
   /** The results the model read and left out of the text. */
   notIncluded: NonNullable<AiFieldResult['notIncluded']>;
 }
@@ -113,8 +116,14 @@ export function withoutNewText(asked: AiFieldState, answer: AiFieldState): AiFie
 export const replacesTheirs = ({ before, replaces }: AiFieldState): boolean =>
   !!before || replaces !== undefined;
 
-/** The same when a new text came and the report was no longer as it was when the user agreed. */
-export const withNewTextUnused = (asked: AiFieldState): AiFieldState | undefined =>
+/**
+ * The same when a new text came and the report was no longer as it was when the user agreed, or
+ * was open in the editor.
+ */
+export const withNewTextUnused = (
+  asked: AiFieldState,
+  status: 'not_used' | 'not_used_editing' = 'not_used'
+): AiFieldState | undefined =>
   replacesTheirs(asked)
     ? {
         ...(asked.before ?? {
@@ -123,7 +132,7 @@ export const withNewTextUnused = (asked: AiFieldState): AiFieldState | undefined
           before: undefined,
           replaces: undefined,
         }),
-        failed: { status: 'not_used' },
+        failed: { status },
       }
     : undefined;
 

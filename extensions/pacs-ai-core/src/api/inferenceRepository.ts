@@ -279,10 +279,11 @@ const inferenceRepository = {
    */
   async GetInferenceAvailableModels(options?: {
     includeSleeping?: boolean;
+    includeRetired?: boolean;
   }): Promise<APIResponse<GetInferenceAvailableModelsResponse[]>> {
     return Api()
       .get(`/v1/inference/model/proxy/available`, {
-        params: options?.includeSleeping ? { includeSleeping: true } : undefined,
+        params: options,
       })
       .then((response: AxiosResponse<APIResponse<GetInferenceAvailableModelsResponse[]>>) => {
         const { data } = response;
@@ -316,7 +317,9 @@ const inferenceRepository = {
       .get(`/v1/inference/model/${request.modelId}/feedback`, {
         params: request.executionId ? { executionId: request.executionId } : undefined,
       })
-      .then((response: AxiosResponse<APIResponse<GetModelFeedbackByModelIDResponse>>) => response.data)
+      .then(
+        (response: AxiosResponse<APIResponse<GetModelFeedbackByModelIDResponse>>) => response.data
+      )
       .catch((error: AxiosError<ErrorAPIResponse>) => {
         const { response } = error;
         if (response?.status === 404 && response.data?.errorCode === 'MISSING_RECORD') {

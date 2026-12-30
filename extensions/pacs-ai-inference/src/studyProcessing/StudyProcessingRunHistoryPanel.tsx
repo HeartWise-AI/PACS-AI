@@ -23,11 +23,11 @@ import { createModelExecutionResultSelection } from './executionResultSelection'
 import { skipReasonKey } from '@pacs-ai/extension-core/src/utils/runEndReason';
 import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
 import {
-  isProvisional,
   PROVISIONAL_NAMESPACE,
   provisionalText,
   provisionalWord,
 } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
+import { hasProvisionalResult, isProvisionalExecution } from './provisionalRun';
 
 // What a stored code looks like: a new one is shown as is, any other text is not.
 const CODE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/;
@@ -136,25 +136,12 @@ function formatDuration(startedAt: string | null, completedAt: string | null): s
 }
 
 /**
- * True for an execution whose result was made while the exam was still arriving. Only an
- * execution that has a result (completed) can be provisional: one that waits, runs, failed,
- * was skipped or cancelled has nothing to qualify. Read on the execution itself, never by
- * the name of its model.
- */
-export function isProvisionalExecution(execution: ModelExecution): boolean {
-  return execution.status === 'completed' && isProvisional(execution);
-}
-
-/**
  * True for a run that ended well and has a provisional result: its header is never the green
  * "Completed" of a run on the whole exam, also when its models are folded away.
  */
 export function isProvisionalRun(run: ProcessingRun): boolean {
   const status = run.trigger === 'LEGACY_IMPORT' ? null : runStatus(run);
-  return (
-    (status === 'done' || status === 'done_with_skips') &&
-    (run.modelExecutions.some(isProvisionalExecution) || isProvisional(run))
-  );
+  return (status === 'done' || status === 'done_with_skips') && hasProvisionalResult(run);
 }
 
 function runLabel(run: ProcessingRun): { key: string; label: string } {
@@ -191,6 +178,8 @@ export interface StudyProcessingRunHistoryPanelProps {
     selection: ModelExecutionResultSelection,
     trigger: HTMLButtonElement
   ) => void;
+  /** The earlier runs are not folded away when the panel opens. */
+  showEarlierRuns?: boolean;
 }
 
 export function StudyProcessingRunHistoryPanel({
@@ -200,6 +189,7 @@ export function StudyProcessingRunHistoryPanel({
   reprocessingDisabled = false,
   refreshVisibleStudySnapshot,
   onSelectExecutionResult,
+  showEarlierRuns = false,
 }: StudyProcessingRunHistoryPanelProps) {
   const { t } = useTranslation('StudyList');
   const { t: tProvisional } = useTranslation(PROVISIONAL_NAMESPACE);
@@ -215,7 +205,7 @@ export function StudyProcessingRunHistoryPanel({
   const [expandedRunIds, setExpandedRunIds] = useState<Record<string, boolean>>({});
   // Earlier runs stay folded away so the latest result and the study actions
   // are visible without scrolling through the whole history.
-  const [earlierRunsOpen, setEarlierRunsOpen] = useState(false);
+  const [earlierRunsOpen, setEarlierRunsOpen] = useState(showEarlierRuns);
   const earlierRunCount = Math.max(0, orderedRuns.length - 1);
   const visibleRuns = earlierRunsOpen ? orderedRuns : orderedRuns.slice(0, 1);
   const initializedLatestRunId = useRef<string | null>(null);

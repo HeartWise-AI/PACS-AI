@@ -30,7 +30,10 @@ jest.mock('@pacs-ai/extension-core/src/api/inferenceRepository', () => ({
     RemoveModelFeedback: jest.fn(),
   },
 }));
-const mockAvailableModels = { inferenceAvailableModels: [] as unknown[] };
+const mockAvailableModels = {
+  inferenceAvailableModels: [] as unknown[],
+  retiredModels: [] as unknown[],
+};
 jest.mock('@pacs-ai/extension-core/src/hooks/useAvailableModels', () => ({
   __esModule: true,
   default: () => mockAvailableModels,

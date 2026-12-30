@@ -229,6 +229,7 @@
   "LineRemove": "Remove the line",
   "LineRemoveName": "Remove the line: {{name}}",
   "AiNotUsed": "A new text arrived but was not used: the report had changed since you asked for it.",
+  "AiNotUsedEditing": "A new text arrived while you were editing the report; yours was kept.",
   "AiLeaveOut": "Leave empty",
   "AiLeaveOutName": "Leave the field {{name}} empty",
   "AiLeftOut": "Field left empty by you",

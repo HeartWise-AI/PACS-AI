@@ -201,6 +201,10 @@ export interface GetInferenceAvailableModelsResponse {
   // Only with includeSleeping, from the api-pacs that has model power states:
   // the full state, which `state` rounds to three values. See modelPowerOf().
   power?: ModelPower;
+  // Only with includeRetired: the site retired the model (RETIRED_MODELS in
+  // api-pacs). It is never run; its stored results stay readable.
+  retired?: boolean;
+  replacedBy?: string;
   modelName: string;
   version: string;
   dicomTargetLevel: string;

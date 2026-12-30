@@ -64,7 +64,11 @@ import type { ViewerModelResult } from '../viewerResults/types';
 import { isSameModel, useWakingModels, wakeModelOnce } from '../runningJobs/wakingModelsStore';
 import { usePowerFollowing, WAKE_POLL_MS, WAKE_TIMEOUT_MS } from './usePowerFollowing';
 import { requestServerRunCheck, useServerRuns } from '../runningJobs/serverRunStore';
-import { formatRunDateTime, viewerModelKey } from '../viewerResults/viewerResultsModel';
+import {
+  formatRunDateTime,
+  viewerModelKey,
+  viewerResultKey,
+} from '../viewerResults/viewerResultsModel';
 import { VIEWER_RESULTS_ERROR_CODES } from '../viewerResults/viewerResultsRepository';
 import {
   isActiveRunStatus,
@@ -198,7 +202,7 @@ const AIModelButton = ({
   // A background refresh runs each time the menu opens (see handleButtonClick).
   // listedModels also has the registered models that are not running, with
   // their power, so the user can wake them.
-  const { refreshingAvailableModels, listedModels } = useAvailableModels();
+  const { refreshingAvailableModels, listedModels, retiredModels } = useAvailableModels();
   // Previous results / managed runs (absent outside the viewer provider).
   const viewerResults = useViewerModelResults();
   // The other two stores a row is read from: models this tab is waking, and
@@ -611,18 +615,42 @@ const AIModelButton = ({
   // since. A model only the cache knows is busy, and stays offered.
   const knownModels = [
     ...new Set<GetInferenceAvailableModelsResponse>([
-      ...(inferenceAvailableModels as GetInferenceAvailableModelsResponse[]).map(
-        model => listedModels.find(listed => isSameModel(listed, model)) ?? model
-      ),
+      ...(inferenceAvailableModels as GetInferenceAvailableModelsResponse[])
+        .filter(model => !retiredModels.some(retired => isSameModel(retired, model)))
+        .map(model => listedModels.find(listed => isSameModel(listed, model)) ?? model),
       ...listedModels,
     ]),
   ];
   const isUp = (model: GetInferenceAvailableModelsResponse) => modelPowerOf(model) === 'running';
   const uploads = useUploadedStudyUIDs(isOpen);
+  // The stored results of the models that the site retired, each once. A section without a known
+  // exam has none: the provider would answer with those of the primary exam.
+  const retiredResultsOf = (studyUID: string | null) => {
+    const found = new Map<
+      string,
+      { model: GetInferenceAvailableModelsResponse; result: ViewerModelResult; phaseOnly: boolean }
+    >();
+    if (studyUID) {
+      retiredModels.forEach(model => {
+        const latest = viewerResults?.getLatestResult(model, studyUID);
+        const results = latest
+          ? [latest]
+          : (viewerResults?.getPhaseOnlyResults?.(model, studyUID) ?? []);
+        results.forEach(result => {
+          const key = viewerResultKey(result);
+          if (!found.has(key)) {
+            found.set(key, { model, result, phaseOnly: !latest });
+          }
+        });
+      });
+    }
+    return [...found.values()];
+  };
   const menuSections = buildAIModelMenuSections(
     selectedModalities as Parameters<typeof buildAIModelMenuSections>[0],
     [...knownModels.filter(isUp), ...knownModels.filter(model => !isUp(model))],
-    uploads
+    uploads,
+    retiredModels.length ? studyUID => retiredResultsOf(studyUID).length > 0 : undefined
   );
 
   // Only a managed run is stored as the exam's result, and so has a procedure phase to declare.
@@ -657,7 +685,17 @@ const AIModelButton = ({
     const rows = section.models.map(model =>
       describeModelRow(model, studyUID, { viewerResults, waking, serverRuns })
     );
-    const studyService = viewerResults?.getStudyServiceResults?.(studyUID) ?? [];
+    // A model the site retired has no row (nothing to run): its stored result is listed with
+    // those that belong to no model of the menu.
+    const inRows = new Set(rows.flatMap(row => (row.latest ? [viewerResultKey(row.latest)] : [])));
+    const retired = retiredResultsOf(studyUID).filter(
+      item => !inRows.has(viewerResultKey(item.result))
+    );
+    const studyService = [
+      ...(viewerResults?.getStudyServiceResults?.(studyUID) ?? []),
+      ...retired.filter(item => !item.phaseOnly).map(item => item.result),
+    ];
+    const retiredResults = new Set(retired.map(item => item.result));
     // Results of another procedure phase of a model that has no diagnostic result here: listed
     // as such under the results. Its row stays a model without a result, and is not counted.
     const phaseOnly = rows
@@ -667,10 +705,14 @@ const AIModelButton = ({
           model: row.model,
           result,
         }))
+      )
+      .concat(
+        retired.filter(item => item.phaseOnly).map(({ model, result }) => ({ model, result }))
       );
     return {
       rows,
       phaseOnly,
+      retiredResults,
       active: rows.filter(row => isActiveRunStatus(row.state)),
       running: rows.filter(row => row.section === 'running'),
       withResult: rows.filter(row => row.section === 'results'),
@@ -1059,10 +1101,18 @@ const AIModelButton = ({
 
   // Results study-service computes itself (echo SR measurements): not a
   // model of the menu, so they get their own "view" row in the exam's results.
-  const studyServiceRows = (results: ViewerModelResult[]) =>
+  const retiredTag = () => (
+    <span
+      className="shrink-0 rounded border border-white/25 px-1.5 py-0.5 text-[11px] font-semibold text-[#D5DAD4]"
+      data-testid="ai-model-retired-tag"
+    >
+      {t('ViewerModelRetired', { defaultValue: 'Retired model' })}
+    </span>
+  );
+  const studyServiceRows = (results: ViewerModelResult[], retired?: Set<ViewerModelResult>) =>
     results.map(result => (
       <li
-        key={`study-service-${result.studyInstanceUID}-${result.modelName}`}
+        key={`study-service-${viewerResultKey(result)}`}
         className={`flex ${
           isProvisional(result) ? 'flex-wrap' : ''
         } items-center gap-2 rounded-lg bg-[#262C2E] px-3 py-2.5`}
@@ -1071,8 +1121,9 @@ const AIModelButton = ({
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
           {result.modelName === ECHO_SR_MODEL_NAME
             ? t('StudyList:EchoSrTitle', { defaultValue: 'Echo measurements (SR)' })
-            : result.modelName}
+            : t(result.modelName)}
         </span>
+        {retired?.has(result) && retiredTag()}
         <button
           type="button"
           className="whitespace-nowrap rounded-md bg-[#C8F03C] px-2.5 py-1 text-xs font-bold text-[#0B0D0C] hover:bg-[#D9FF66]"
@@ -1111,6 +1162,7 @@ const AIModelButton = ({
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-[13px] font-semibold">{t(model.modelName)}</span>
             <span className="shrink-0 text-[11px] text-[#A9B0A8]">{result.modelVersion}</span>
+            {model.retired && retiredTag()}
           </span>
           <div
             className="flex flex-wrap items-center gap-2"
@@ -1475,6 +1527,8 @@ const AIModelButton = ({
         selectedInfo.studyService.length +
         selectedInfo.phaseOnly.length >
       0;
+    // No model in service for this exam: nothing to run, and not "every model has a result".
+    const onlyRetired = !selectedInfo.section.models.length && selectedInfo.retiredResults.size > 0;
     return (
       <>
         {selectedInfo.running.length > 0 && (
@@ -1486,7 +1540,7 @@ const AIModelButton = ({
         {sectionLabel(t('AIMenuSectionResults'), 'ai-menu-section-results')}
         {hasResults ? (
           <ul className="flex flex-col gap-1">
-            {studyServiceRows(selectedInfo.studyService)}
+            {studyServiceRows(selectedInfo.studyService, selectedInfo.retiredResults)}
             {selectedInfo.withResult.map(renderRow)}
             {phaseOnlyRows(selectedInfo.phaseOnly)}
           </ul>
@@ -1495,42 +1549,44 @@ const AIModelButton = ({
             {t('AIMenuNoResults')}
           </p>
         )}
-        {sectionLabel(
-          t('AIMenuSectionRun', { count: selectedInfo.runnable.length }),
-          'ai-menu-section-run',
-          selectedInfo.runnable.length > 0 ? (
-            <>
-              <input
-                type="text"
-                value={modelFilter}
-                onChange={event => setModelFilter(event.target.value)}
-                placeholder={t('AIMenuFilter')}
-                aria-label={t('AIMenuFilter')}
-                data-testid="ai-menu-filter"
-                className="w-24 rounded-md border border-[#383F3E] bg-[#161A1B] px-2 py-1 text-xs text-white placeholder:text-[#8E968D] focus:outline-none"
-              />
-              {queueable.length > 0 && (
-                <button
-                  type="button"
-                  className="px-1 text-xs font-semibold text-[#C8F03C] hover:underline"
-                  data-testid="ai-menu-select-all"
-                  onClick={() =>
-                    setCheckedModels(current => {
-                      const next = { ...current };
-                      queueable.forEach(row => {
-                        next[row.key] = true;
-                      });
-                      return next;
-                    })
-                  }
-                >
-                  {t('AIMenuSelectAll')}
-                </button>
-              )}
-            </>
-          ) : null
-        )}
-        {selectedInfo.runnable.length ? (
+        {onlyRetired
+          ? null
+          : sectionLabel(
+              t('AIMenuSectionRun', { count: selectedInfo.runnable.length }),
+              'ai-menu-section-run',
+              selectedInfo.runnable.length > 0 ? (
+                <>
+                  <input
+                    type="text"
+                    value={modelFilter}
+                    onChange={event => setModelFilter(event.target.value)}
+                    placeholder={t('AIMenuFilter')}
+                    aria-label={t('AIMenuFilter')}
+                    data-testid="ai-menu-filter"
+                    className="w-24 rounded-md border border-[#383F3E] bg-[#161A1B] px-2 py-1 text-xs text-white placeholder:text-[#8E968D] focus:outline-none"
+                  />
+                  {queueable.length > 0 && (
+                    <button
+                      type="button"
+                      className="px-1 text-xs font-semibold text-[#C8F03C] hover:underline"
+                      data-testid="ai-menu-select-all"
+                      onClick={() =>
+                        setCheckedModels(current => {
+                          const next = { ...current };
+                          queueable.forEach(row => {
+                            next[row.key] = true;
+                          });
+                          return next;
+                        })
+                      }
+                    >
+                      {t('AIMenuSelectAll')}
+                    </button>
+                  )}
+                </>
+              ) : null
+            )}
+        {onlyRetired ? null : selectedInfo.runnable.length ? (
           <ul className="flex flex-col gap-0.5">{runnable.map(renderRow)}</ul>
         ) : (
           <p className="px-3 py-2 text-xs text-[#A9B0A8]">{t('AIMenuAllRun')}</p>
@@ -1656,11 +1712,13 @@ const AIModelButton = ({
               data-testid="ai-menu-scroll"
             >
               {selectedInfo &&
-              (selectedInfo.section.models.length > 0 || selectedInfo.studyService.length > 0)
+              (selectedInfo.section.models.length > 0 ||
+                selectedInfo.studyService.length > 0 ||
+                selectedInfo.phaseOnly.length > 0)
                 ? renderSelectedExam()
                 : null}
               {renderUnlistedStudyServiceResults()}
-              {selectedInfo?.section.models.length ? null : (
+              {selectedInfo?.section.models.length || selectedInfo?.retiredResults.size ? null : (
                 <div
                   className="flex flex-col gap-1 p-3 text-center text-sm"
                   data-testid="ai-model-menu-empty"

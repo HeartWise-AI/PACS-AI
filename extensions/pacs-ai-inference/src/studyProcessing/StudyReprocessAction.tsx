@@ -16,6 +16,9 @@ export interface StudyReprocessActionProps {
   disabled?: boolean;
   refreshVisibleStudySnapshot?: () => Promise<void> | void;
   runHistoryTransport?: StudyProcessingRunHistoryTransport;
+  /** Another text and look for the button. */
+  label?: string;
+  buttonClassName?: string;
 }
 
 export function getStudyReprocessErrorPresentation(error: Error | null): {
@@ -68,6 +71,8 @@ export function StudyReprocessAction({
   disabled = false,
   refreshVisibleStudySnapshot,
   runHistoryTransport,
+  label,
+  buttonClassName,
 }: StudyReprocessActionProps) {
   const { t } = useTranslation('StudyList');
   const {
@@ -114,15 +119,20 @@ export function StudyReprocessAction({
   };
 
   return (
-    <div className="ml-4 flex items-center gap-2">
+    <div className={`flex items-center gap-2 ${label ? '' : 'ml-4'}`}>
       <button
         type="button"
-        className="border-primary text-primary disabled:border-white/15 disabled:text-white/35 rounded-md border px-3 py-1 text-xs font-semibold hover:bg-[#c8f469]/10 disabled:cursor-not-allowed"
+        className={
+          buttonClassName ??
+          'border-primary text-primary disabled:border-white/15 disabled:text-white/35 rounded-md border px-3 py-1 text-xs font-semibold hover:bg-[#c8f469]/10 disabled:cursor-not-allowed'
+        }
         onClick={openConfirmation}
         disabled={actionDisabled}
-        aria-label={t('ProcessingReprocessStudyAriaLabel', {
-          defaultValue: 'Reprocess this study',
-        })}
+        aria-label={
+          label
+            ? undefined
+            : t('ProcessingReprocessStudyAriaLabel', { defaultValue: 'Reprocess this study' })
+        }
         title={
           activeRun
             ? t('ProcessingReprocessActiveRun', {
@@ -134,7 +144,7 @@ export function StudyReprocessAction({
       >
         {submitting
           ? t('ProcessingReprocessSubmitting', { defaultValue: 'Starting…' })
-          : t('ProcessingReprocessStudy', { defaultValue: 'Reprocess study' })}
+          : (label ?? t('ProcessingReprocessStudy', { defaultValue: 'Reprocess study' }))}
       </button>
 
       {/* Until that run has ended: the status of the row says the rest. */}

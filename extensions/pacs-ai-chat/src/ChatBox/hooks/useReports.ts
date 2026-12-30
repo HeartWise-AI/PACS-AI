@@ -356,19 +356,18 @@ export function useReports(getStudyInstanceUID: () => string | null) {
       }
       const isWritten = next.status === 'written';
       const typed = wordsOfUser(all[id], fieldId);
-      const isAsAgreed =
+      const isNewBasis = aiBasisOf(all[id].report, fieldId) !== basis;
+      const isUnchanged =
+        !isNewBasis &&
         all[id].status === 'ready' &&
-        !all[id].editing &&
         !asksQuestions(all[id]) &&
         !all[id].confirmed &&
         !all[id].outOfDate &&
         all[id].language === language &&
         typed === current.replaces;
+      const isAsAgreed = isUnchanged && !all[id].editing;
       const theirs = replacesTheirs(current);
-      if (
-        aiBasisOf(all[id].report, fieldId) !== basis ||
-        (isWritten && (theirs ? !isAsAgreed : typed !== undefined))
-      ) {
+      if (isNewBasis || (isWritten && (theirs ? !isAsAgreed : typed !== undefined))) {
         // Asked for a report that was filled again since: it says nothing of this one, that may
         // be confirmed by now. The field stays empty. Or the user wrote the line meanwhile: the
         // text was never shown, and its models are not behind the words of the user.
@@ -376,7 +375,12 @@ export function useReports(getStudyInstanceUID: () => string | null) {
           ...all,
           [id]: {
             ...all[id],
-            ai: withAiState(all[id].ai, fieldId, language, withNewTextUnused(current)),
+            ai: withAiState(
+              all[id].ai,
+              fieldId,
+              language,
+              withNewTextUnused(current, isUnchanged ? 'not_used_editing' : 'not_used')
+            ),
           },
         };
       }

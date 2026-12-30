@@ -334,6 +334,7 @@ const NO_TEXT = {
   missing_inputs: 'AiNoText',
   out_of_date: 'AiReportOutOfDate',
   not_used: 'AiNotUsed',
+  not_used_editing: 'AiNotUsedEditing',
 };
 
 /** "Lu, absent du texte : Score SYNTAX estimé": what the model read and left out. */

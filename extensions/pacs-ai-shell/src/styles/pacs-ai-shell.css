@@ -198,3 +198,75 @@
 .DayPickerKeyboardShortcuts_show__bottomRight_3 {
   display: none;
 }
+
+/* The study list with main results (studyListV2): flat filters of one height, thin borders. */
+.study-list-v2-filters > input,
+.study-list-v2-filters > button {
+  height: 38px;
+  font-size: 14px;
+}
+
+.study-list-v2-filters > input::placeholder {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.study-list-v2-filters > input,
+.study-list-v2-filters .DateRangePickerInput {
+  border: 1px solid rgba(255, 255, 255, 0.24);
+}
+
+.study-list-v2-filters .DateRangePickerInput {
+  height: 38px;
+}
+
+.study-list-v2-filters .DateRangePickerInput {
+  gap: 2px;
+  padding: 0 30px 0 6px;
+}
+
+.study-list-v2-filters .DateRangePickerInput_arrow {
+  height: 18px;
+  margin: 0 4px;
+}
+
+.study-list-v2-filters .DateInput_input {
+  padding: 8px 6px;
+}
+
+.study-list-v2-controls input[type='checkbox'],
+.study-list-v2-table input[type='checkbox'] {
+  appearance: none;
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 4px;
+  background: center / 12px no-repeat;
+  cursor: pointer;
+}
+
+.study-list-v2-controls input[type='checkbox']:checked,
+.study-list-v2-table input[type='checkbox']:checked,
+.study-list-v2-table input[type='checkbox']:indeterminate {
+  border-color: #c8f469;
+  background-color: #c8f469;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='m2 6.2 2.7 2.7L10 3.6'/%3E%3C/svg%3E");
+}
+
+.study-list-v2-table input[type='checkbox']:indeterminate {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' stroke='%23000' stroke-width='2'%3E%3Cpath d='M2 6h8'/%3E%3C/svg%3E");
+}
+
+.study-list-v2-controls input[type='checkbox']:focus-visible,
+.study-list-v2-table input[type='checkbox']:focus-visible {
+  outline: 2px solid #c8f469;
+  outline-offset: 2px;
+}
+
+.study-list-v2-controls input[type='checkbox']:disabled,
+.study-list-v2-table input[type='checkbox']:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
