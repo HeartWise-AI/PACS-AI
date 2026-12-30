@@ -666,6 +666,20 @@ describe('an AI field in the builder', () => {
     expect(contentOf('conclusion')).toEqual([AI]);
   });
 
+  it('the same result written elsewhere in the section does not take the request of a field made fixed', async () => {
+    setFlags(true);
+    conclusionOf([{ type: 'element', element: 'syntax_band' }, { type: 'break' }, AI]);
+    await openPage('/report-templates/m1');
+    await click(button('Edit the AI field Summary'));
+    await click(inForm('Fixed'));
+    await click(inForm('Done'));
+    fireEvent.mouseDown(sections()[2]);
+    await click(screen.getAllByRole('button', { name: /^Edit the field/ })[0]);
+    await click(inForm('AI'));
+    expect(within(form()).getByLabelText('What the field must say')).toHaveProperty('value', '');
+    expect(within(form()).getByLabelText('Field title')).not.toHaveProperty('value', '');
+  });
+
   it('the request of a field saved fixed is gone', async () => {
     setFlags(true);
     conclusionOf([AI]);
@@ -927,7 +941,7 @@ describe('an AI field in the builder', () => {
     expect(request).toHaveProperty('value', 'One sentence');
     expect(request).toHaveProperty('maxLength', 500);
     expect(form.querySelector('[data-cy="ai-field-help"]')?.textContent).toBe(
-      'The AI summarizes the chosen results in its own words, and each statement is checked against them. Never write the name of a patient. 12 / 500 characters'
+      'The AI chooses which of these results to say, and in which order; the sentences are then written from the results. Never write the name of a patient. 12 / 500 characters'
     );
     expect(request.getAttribute('aria-describedby')).toBe(
       form.querySelector('[data-cy="ai-field-help"]')?.id

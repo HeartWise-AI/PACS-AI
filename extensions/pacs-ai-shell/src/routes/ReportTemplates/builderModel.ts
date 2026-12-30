@@ -348,6 +348,8 @@ export interface KeptField {
   /** Without `inputs` when it reads every result of the template. */
   ai: TemplateAiField;
   elements: string[];
+  /** The items that were put in the section for it. */
+  items?: TemplateItem[];
 }
 
 /** Where these results are written one a line, around this place; -1 when they are not. */

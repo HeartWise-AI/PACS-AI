@@ -230,8 +230,7 @@ export default function BuilderPage() {
       : words('FieldResultUnread');
 
   const results = useMemo(
-    () =>
-      entries.map(({ id, label: title }) => ({ id, title, label: inLanguage(title, language) })),
+    () => entries.map(({ id, label: title }) => ({ id, label: inLanguage(title, language) })),
     [entries, language]
   );
 
@@ -473,6 +472,7 @@ export default function BuilderPage() {
                   questions={content.questions}
                   elements={elements}
                   results={results}
+                  titleOf={id => names?.get(id)}
                   nameOf={nameOf}
                   preview={preview}
                   aiFieldsEditable={reportTemplateAiFieldsEnabled()}

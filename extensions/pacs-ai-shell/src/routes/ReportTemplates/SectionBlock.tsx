@@ -107,7 +107,9 @@ export interface SectionBlockProps {
    * The results of the registry, placed in the template or not: a field may read, or be given,
    * results the template does not write.
    */
-  results?: { id: string; label: string; title: ReportText }[];
+  results?: { id: string; label: string }[];
+  /** The title of any result of the registry, in both languages. */
+  titleOf?: (id: string) => ReportText | undefined;
   preview: (item: TemplateItem) => Preview;
   /** AI fields are on: a field can be changed in place, and made fixed or AI. */
   aiFieldsEditable?: boolean;
@@ -137,6 +139,7 @@ export function SectionBlock({
   elements,
   nameOf,
   results = [],
+  titleOf,
   preview,
   aiFieldsEditable = false,
   aiFieldIds = [],
@@ -268,12 +271,13 @@ export function SectionBlock({
     const mine = (keptFields?.current ?? []).filter(
       kept => kept.sectionId === section.id && !aiFieldIds.includes(kept.ai.id)
     );
-    const whole = mine.find(kept => runAround(section.content, kept.elements, index) >= 0);
-    const kept = whole ?? mine.find(item => item.elements.includes(element));
-    const written = whole?.elements ?? [element];
+    // The same result can be written elsewhere in the section: it is known by its own items.
+    const kept = mine.find(one => one.items?.includes(section.content[index]));
+    const whole = kept && runAround(section.content, kept.elements, index) >= 0;
+    const written = whole ? kept.elements : [element];
     const field = kept?.ai ?? {
       id: '',
-      label: results.find(result => result.id === element)?.title ?? { fr: '', en: '' },
+      label: titleOf?.(element) ?? { fr: '', en: '' },
       prompt: '',
     };
     setDraft({
@@ -322,15 +326,18 @@ export function SectionBlock({
             ? written.id
             : newId(written.label.fr || written.label.en || 'ai', aiFieldIds);
         next = [{ type: 'ai', ai: { ...written, id } }];
-        keep({ ...written, id });
+        keep({ ...written, id }, next);
       } else {
         next = fixedItems(draft.results);
-        keep({
-          id: draft.field.id || newId(typed || 'ai', aiFieldIds),
-          label: { ...label, [language]: draft.label },
-          prompt: draft.prompt,
-          ...(draft.readAll ? {} : { inputs: draft.results }),
-        });
+        keep(
+          {
+            id: draft.field.id || newId(typed || 'ai', aiFieldIds),
+            label: { ...label, [language]: draft.label },
+            prompt: draft.prompt,
+            ...(draft.readAll ? {} : { inputs: draft.results }),
+          },
+          next
+        );
       }
       setContent([
         ...section.content.slice(0, at.start),
@@ -339,10 +346,10 @@ export function SectionBlock({
       ]);
       setDraft(null);
     };
-    const keep = (ai: TemplateAiField) => {
+    const keep = (ai: TemplateAiField, items: TemplateItem[]) => {
       if (keptFields && ai.prompt) {
         keptFields.current = [
-          { sectionId: section.id, ai, elements: draft.results },
+          { sectionId: section.id, ai, elements: draft.results, items },
           ...keptFields.current.filter(kept => kept.ai.id !== ai.id),
         ];
       }

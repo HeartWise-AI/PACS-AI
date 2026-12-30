@@ -789,7 +789,7 @@ it('a text made by rule says so, has no sparkle, and is accepted like the others
   const card = screen.getByTestId('chat-report-card');
   expect(card.querySelector('[data-cy="ai-sparkle"]')).toBeNull();
   expect(field().textContent).toContain(
-    "Texte fait par règle à partir des résultats : aucun texte de l'IA n'a passé la vérification."
+    "Texte fait par règle à partir des résultats : l'IA n'a pas donné de réponse utilisable."
   );
   expect(card.textContent).toContain('Fait par règle à partir de : DeepCORO-JEPA 2.2.14');
   expect(card.textContent).not.toContain('Rédigé par');
@@ -817,7 +817,7 @@ it('a text made by rule says so, has no sparkle, and is accepted like the others
     fireEvent.click(button('Generate the field Conclusion'));
   });
   expect(field().textContent).toContain(
-    'Text made by rule from the results: no text of the AI passed the check.'
+    'Text made by rule from the results: the AI gave no answer that could be used.'
   );
   expect(card.querySelector('[data-cy="ai-sparkle"]')).toBeNull();
   api.GenerateAiField.mockResolvedValueOnce(written('en'));
