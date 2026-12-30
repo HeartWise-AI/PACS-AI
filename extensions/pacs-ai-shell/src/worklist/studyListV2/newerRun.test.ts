@@ -209,3 +209,24 @@ test('the lines of an organ are together, the abnormal first, and none is lost',
   const shown = byTopic(lines).map(group => group.map(({ topic, text }) => topic.fr + text.fr));
   expect(shown).toEqual([['AO4', 'AO2', 'AO2'], ['VG1', 'VG5'], ['VD3']]);
 });
+
+test.each([null, '2026-12-29T08:00:00Z'])(
+  'an imported result is of an earlier run, without a date: %s',
+  completedAt => {
+    const imported = run(1, 'SUCCESS', [], undefined, { trigger: 'LEGACY_IMPORT', completedAt });
+    const runs = [run(2, 'SUCCESS'), imported];
+    expect(newestRun(linesOf('run-1', 'run-2'), runs, null).newer).toEqual({
+      state: 'ended',
+      some: true,
+      since: null,
+    });
+    // The caption says the same: no date of import.
+    expect(readOn(linesOf('run-1', 'run-2'), runs).between).toBeNull();
+    // Also when the list knows a newer run than the history.
+    expect(newestRun(linesOf('run-1'), [imported], status(2, 'SUCCESS')).newer).toEqual({
+      state: 'other',
+      some: false,
+      since: null,
+    });
+  }
+);

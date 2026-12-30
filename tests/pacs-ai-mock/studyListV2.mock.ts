@@ -184,7 +184,7 @@ test('after the last try the user asks, from the opened study', async ({ page })
   await expect(lines(page).first().getByRole('button')).toBeFocused();
 });
 
-test('a result stays while it is asked for again, and not after; a new search asks for what changed', async ({
+test('a result stays while it is asked for again, and not after a newer run; a search asks for all', async ({
   page,
 }) => {
   const token = 'mock-3+notread-later';
@@ -196,24 +196,54 @@ test('a result stays while it is asked for again, and not after; a new search as
   await page.getByRole('button', { name: 'Recherche', exact: true }).click();
   await statuses;
   await expect(result(page, 1)).toHaveText('Résultat inventé 1');
-  await page.waitForTimeout(1000);
-  expect(await requests(page, token)).toHaveLength(1);
+  // Study 1 cannot be read any more: its result stays, as its run is the same.
+  await expect.poll(async () => (await requests(page, token)).length, { timeout: 15_000 }).toBe(4);
+  expect((await requests(page, token)).slice(1)).toEqual([
+    ['1.2.3.999.1', '1.2.3.999.2', '1.2.3.999.3'],
+    ['1.2.3.999.1'],
+    ['1.2.3.999.1'],
+  ]);
+  await expect(result(page, 2)).toHaveText('Nouveau résultat 2');
 
   // A run of study 1 ends: its results cannot be read, not once.
   await finish(page, token, 1);
   await expect
     .poll(async () => (await requests(page, token)).length, { timeout: 15_000 })
-    .toBe(3);
-  await expect(result(page, 1)).toHaveText('Résultat inventé 1');
+    .toBe(5);
   await expect(result(page, 1)).toHaveText('Non chargé', { timeout: 10_000 });
-  await expect(result(page, 2)).toHaveText('Résultat inventé 2');
+  await expect(result(page, 2)).toHaveText('Nouveau résultat 2');
   await toggle(page, 'Test A');
   await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible();
-  expect(await requests(page, token)).toHaveLength(4);
-  // It is the only one that the next search asks for.
+  // The next search asks for all.
+  const before = (await requests(page, token)).length;
   await page.getByRole('button', { name: 'Recherche', exact: true }).click();
-  await expect.poll(async () => (await requests(page, token)).length).toBe(5);
-  expect((await requests(page, token))[4]).toEqual(['1.2.3.999.1']);
+  await expect.poll(async () => (await requests(page, token)).length).toBe(before + 1);
+  expect((await requests(page, token))[before]).toHaveLength(3);
+});
+
+test('another result with the same run is there after a search, the old one until then', async ({
+  page,
+}) => {
+  await openWorklist(page, 3, 'fr', '+again');
+  await expect(result(page, 1)).toHaveText('Résultat inventé 1');
+  await expect(result(page, 3)).toHaveText('—');
+  let release = () => undefined;
+  const held = new Promise<void>(resolve => (release = () => resolve() as undefined));
+  await page.route(/worklist\/headlines/, async route => {
+    await held;
+    await route.continue();
+  });
+  const statuses = page.waitForResponse(/worklist\/status/);
+  await page.getByRole('button', { name: 'Recherche', exact: true }).click();
+  await statuses;
+  await page.waitForTimeout(500);
+  await expect(result(page, 1)).toHaveText('Résultat inventé 1');
+  await expect(result(page, 3)).toHaveText('—');
+  release();
+  await expect(result(page, 1)).toHaveText('Nouveau résultat 1');
+  await expect(result(page, 3)).toHaveText('Nouveau résultat 3');
+  await page.waitForTimeout(1000);
+  expect(await requests(page, 'mock-3+again')).toHaveLength(2);
 });
 
 test('the exams of the drawing: quiet, provisional, white', async ({ page }) => {
@@ -357,6 +387,17 @@ test('column choices stored by the list of today count here, and here for today'
   await page.context().clearCookies();
   await page.reload();
   await expect(page.locator(ROW).first()).toBeVisible({ timeout: 30_000 });
+  // Not in a build with studyListV2 on by its settings: there is nothing to go back to.
+  const isOnBySettings = await page.evaluate(
+    () =>
+      String(
+        (window as unknown as { config?: { studyListV2?: { enabled?: unknown } } }).config
+          ?.studyListV2?.enabled ?? false
+      ) === 'true'
+  );
+  if (isOnBySettings) {
+    return;
+  }
   await expect(page.getByRole('columnheader')).toHaveCount(7);
   await expect(page.getByRole('columnheader', { name: 'MRN' })).toHaveAttribute(
     'aria-sort',
@@ -484,3 +525,23 @@ for (const [width, isInControls] of [
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 }
+
+test('Enter in a filter searches with the upload button on the line of the controls', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openWorklist(page, 3, 'fr', '+enter');
+  let searches = 0;
+  page.on('request', request => {
+    searches += Number(/orthanc\/modality\/studies/.test(request.url()));
+  });
+  await page.locator('#PatientName').focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => searches).toBe(1);
+  await expect(page.getByRole('button', { name: 'Recherche', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Téléverser des examens' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(searches).toBe(1);
+});

@@ -63,6 +63,10 @@ function stateOf(
   }
 }
 
+/** NaN when it is not known: an imported result has the date of its import. */
+const endOf = (run: ProcessingRun | null): number =>
+  run && run.trigger !== 'LEGACY_IMPORT' ? Date.parse(run.completedAt ?? '') : NaN;
+
 /**
  * What an opened study says of its newest run beside its results. The runs come from the
  * history; the status of the list may know a newer one, and is all there is without it.
@@ -92,10 +96,10 @@ export function newestRun(
   if (!id || earlier.length === 0) {
     return { failedModels, isProvisional: provisional, newer: null };
   }
-  const ends = earlier.map(line =>
-    Date.parse(runs.find(run => run.id === line.runId)?.completedAt ?? '')
-  );
-  const since = Math.min(...ends);
+  const earlierRuns = earlier.map(line => runs.find(run => run.id === line.runId) ?? null);
+  const since = Math.min(...earlierRuns.map(endOf));
+  const newestNumber = isListNewer ? summary.runNumber : latest.runNumber;
+  const isOlderKnown = earlierRuns.some(run => run !== null && run.runNumber < newestNumber);
   // Runs are numbered from 1, and the newest are loaded: one that is missing is an older one.
   const areOlderMissing = runs.length > 0 && Math.min(...runs.map(run => run.runNumber)) > 1;
   const state = isListNewer
@@ -105,7 +109,7 @@ export function newestRun(
         provisional,
         latest.modelExecutions.some(({ status }) => status === 'completed')
       );
-  if ((state === 'ended' || state === 'other') && Number.isNaN(since) && !areOlderMissing) {
+  if ((state === 'ended' || state === 'other') && !isOlderKnown && !areOlderMissing) {
     // The results may be of a run that is newer than those known here.
     return { failedModels, isProvisional: provisional, newer: null };
   }
@@ -133,10 +137,7 @@ export interface ReadOn {
 export function readOn(lines: readonly HeadlineLine[], runs: readonly ProcessingRun[]): ReadOn {
   const ids = [...new Set(lines.map(line => line.runId))];
   const known = ids.map(id => runs.find(run => run.id === id) ?? null);
-  // An imported result has the date of its import.
-  const ends = known.map(run =>
-    run && run.trigger !== 'LEGACY_IMPORT' ? Date.parse(run.completedAt ?? '') : NaN
-  );
+  const ends = known.map(endOf);
   return {
     count: ids.length,
     run: known.length === 1 ? known[0] : null,

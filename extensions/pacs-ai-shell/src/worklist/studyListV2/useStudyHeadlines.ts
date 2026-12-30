@@ -74,12 +74,13 @@ const newPage = (): Page => ({
 
 /**
  * The main results of the page in view: one request for its studies once they are shown, and
- * one for those whose processing has finished since. When the list is loaded again, only the
- * studies with another status are asked for. One that was not read, and may have a result by its
- * status, is asked for again a few times, then left to the user; any other has no result. A
- * result that is shown stays meanwhile; if its study has another status since, it goes with the
- * last try, for it may not be the result any more. A
- * failure is silent; without any result it leaves them out until the next page.
+ * one for those whose processing has finished since. When the list is loaded again, they are all
+ * asked for again: a result may be another one with the same status, as study-service also reads
+ * exams without a run of api-pacs. What is shown stays until the answer. A study that was not
+ * read, and may have a result, is asked for again a few times, then left to the user; any other
+ * has no result. If its status is another one since, the result shown goes with the last try,
+ * for it may not be the result any more. A failure is silent; without any result it leaves them
+ * out until the next page.
  */
 export function useStudyHeadlines({
   enabled,
@@ -153,7 +154,7 @@ export function useStudyHeadlines({
         return (summary?.completedModels ?? 0) > 0 || (summary?.runNumber ?? 0) > 1;
       };
       const uids = all.filter(
-        uid => isOld(uid) || hadResult.current.has(uid) || mayHaveResult(uid)
+        uid => Boolean(studies[uid]) || hadResult.current.has(uid) || mayHaveResult(uid)
       );
       all
         .filter(uid => !studies[uid])
@@ -190,7 +191,7 @@ export function useStudyHeadlines({
       show({ studies, notLoaded: [...new Set([...known.current.notLoaded, ...uids])] });
     };
 
-    const ask = (uids: string[]) => {
+    const ask = (uids: string[], keepNone = false) => {
       const request = ++requests;
       const statuses = current.seen ?? current.first;
       uids.forEach(uid => {
@@ -201,9 +202,11 @@ export function useStudyHeadlines({
           current.first[uid] = undefined;
         }
       });
-      // "No result" was said of the study as it was before: not while the server is asked.
       const studies = { ...known.current.studies };
-      uids.filter(uid => !studies[uid]).forEach(uid => delete studies[uid]);
+      if (!keepNone) {
+        // "No result" was said of the study as it was before: not while the server is asked.
+        uids.filter(uid => !studies[uid]).forEach(uid => delete studies[uid]);
+      }
       show({
         studies,
         notLoaded: known.current.notLoaded.filter(uid => !uids.includes(uid)),
@@ -266,11 +269,7 @@ export function useStudyHeadlines({
       studies: Object.fromEntries(kept.map(uid => [uid, before[uid]])),
       notLoaded: [],
     });
-    const isUnsure = (uid: string) => statusOf.current[uid] === undefined;
-    const uids = studyInstanceUIDs.filter(isUnsure);
-    if (uids.length > 0) {
-      ask(uids);
-    }
+    ask(studyInstanceUIDs, true);
 
     const stopListening = onAuthenticatedSessionCleared(drop);
     return () => {
@@ -286,7 +285,8 @@ export function useStudyHeadlines({
   const statuses = active
     ? studyInstanceUIDs.map(uid => {
         const summary = getStudySummary(uid);
-        // The version is that of the run. `updatedAt` also moves when only its exam is looked at.
+        // Tells a live event that is news from one that is not. The version is that of the run:
+        // `updatedAt` also moves when only its exam is looked at.
         return summary
           ? `${summary.runId}:${summary.runId && (summary.version ?? summary.updatedAt)}:${summary.lifecycle}`
           : '';
@@ -316,8 +316,10 @@ export function useStudyHeadlines({
     if (!before) {
       const isJustChanged = (uid: string) => {
         const summary = getStudySummary(uid);
-        const changed = summary?.completedAt ?? summary?.updatedAt ?? '';
-        return Boolean(summary?.runId) && Date.now() - Date.parse(changed) < JUST_CHANGED;
+        const changes = [summary?.completedAt, summary?.updatedAt].map(date =>
+          Date.parse(date ?? '')
+        );
+        return changes.some(change => Date.now() - change < JUST_CHANGED);
       };
       Object.keys(current.first).forEach(uid => {
         const status = isJustChanged(uid) ? undefined : now[uid];
@@ -326,12 +328,6 @@ export function useStudyHeadlines({
           statusOf.current[uid] = status;
         }
       });
-      const changed = studyInstanceUIDs.filter(
-        uid => !(uid in current.first) && statusOf.current[uid] !== now[uid]
-      );
-      if (changed.length > 0) {
-        current.ask?.(changed);
-      }
       current.decide();
       return;
     }
