@@ -94,6 +94,47 @@ describe('the choices of a PCI report', () => {
     });
   });
 
+  it('offers the treatments in both languages, that of atrial fibrillation by its name', () => {
+    const offered = (language: 'fr' | 'en', legend: string) => {
+      const { unmount } = show(state(reports.asked, { language }));
+      const group = screen.getByRole('group', { name: legend });
+      const labels = within(group)
+        .getAllByRole('button')
+        .map(item => item.textContent);
+      unmount();
+      return labels;
+    };
+    expect(offered('fr', 'Traitement antithrombotique')).toEqual([
+      'AAS (aspirine) + clopidogrel (Plavix) pendant 12 mois',
+      'AAS (aspirine) à vie + ticagrélor pendant 12 mois',
+      'AAS (aspirine) à vie + prasugrel pendant 12 mois',
+      'Fibrillation auriculaire : AOD (anticoagulant oral direct), avec AAS (aspirine) pendant 3 à 7 jours et clopidogrel pendant 12 mois',
+      'AAS seul en attendant',
+      'Traitement antiplaquettaire inchangé',
+      'Autre…',
+    ]);
+    expect(offered('en', 'Antithrombotic treatment')).toEqual([
+      'Aspirin + clopidogrel (Plavix) for 12 months',
+      'Aspirin for life + ticagrelor for 12 months',
+      'Aspirin for life + prasugrel for 12 months',
+      'Atrial fibrillation: DOAC (direct oral anticoagulant), with aspirin for 3 to 7 days and clopidogrel for 12 months',
+      'ASA alone for now',
+      'Antiplatelet treatment unchanged',
+      'Other…',
+    ]);
+  });
+
+  it('prints an answer that is no longer offered as it was', () => {
+    // A report of the first version of .coro (testUtils/coro.json).
+    const before = coro.singleVessel as unknown as FilledReport;
+    const french = show(state(before));
+    expect(french.container.textContent).toContain('AAS et clopidogrel');
+    expect(button('Tout confirmer').disabled).toBe(false);
+    french.unmount();
+    const english = show(state(before, { language: 'en' }));
+    expect(english.container.textContent).toContain('ASA and clopidogrel');
+  });
+
   it('sends the ticks with the own words of the user, and only to a question that takes several', () => {
     const answers = (report: FilledReport, id: string, selected: string[], other: string | null) =>
       toAnswers(report, 'en', { [id]: { selected, other } }, false);

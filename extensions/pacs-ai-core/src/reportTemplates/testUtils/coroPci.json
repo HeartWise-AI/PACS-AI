@@ -502,8 +502,8 @@
           {
             "id": "doac-asa-clopidogrel-12m",
             "label": {
-              "fr": "AOD (anticoagulant oral direct), avec AAS (aspirine) pendant 3 à 7 jours et clopidogrel pendant 12 mois",
-              "en": "DOAC (direct oral anticoagulant), with aspirin for 3 to 7 days and clopidogrel for 12 months"
+              "fr": "Fibrillation auriculaire : AOD (anticoagulant oral direct), avec AAS (aspirine) pendant 3 à 7 jours et clopidogrel pendant 12 mois",
+              "en": "Atrial fibrillation: DOAC (direct oral anticoagulant), with aspirin for 3 to 7 days and clopidogrel for 12 months"
             }
           },
           {
@@ -511,20 +511,6 @@
             "label": {
               "fr": "AAS seul en attendant",
               "en": "ASA alone for now"
-            }
-          },
-          {
-            "id": "asa-clopidogrel",
-            "label": {
-              "fr": "AAS et clopidogrel",
-              "en": "ASA and clopidogrel"
-            }
-          },
-          {
-            "id": "asa-ticagrelor",
-            "label": {
-              "fr": "AAS et ticagrélor",
-              "en": "ASA and ticagrelor"
             }
           },
           {
@@ -1327,8 +1313,8 @@
             {
               "id": "doac-asa-clopidogrel-12m",
               "label": {
-                "fr": "AOD (anticoagulant oral direct), avec AAS (aspirine) pendant 3 à 7 jours et clopidogrel pendant 12 mois",
-                "en": "DOAC (direct oral anticoagulant), with aspirin for 3 to 7 days and clopidogrel for 12 months"
+                "fr": "Fibrillation auriculaire : AOD (anticoagulant oral direct), avec AAS (aspirine) pendant 3 à 7 jours et clopidogrel pendant 12 mois",
+                "en": "Atrial fibrillation: DOAC (direct oral anticoagulant), with aspirin for 3 to 7 days and clopidogrel for 12 months"
               }
             },
             {
@@ -1336,20 +1322,6 @@
               "label": {
                 "fr": "AAS seul en attendant",
                 "en": "ASA alone for now"
-              }
-            },
-            {
-              "id": "asa-clopidogrel",
-              "label": {
-                "fr": "AAS et clopidogrel",
-                "en": "ASA and clopidogrel"
-              }
-            },
-            {
-              "id": "asa-ticagrelor",
-              "label": {
-                "fr": "AAS et ticagrélor",
-                "en": "ASA and ticagrelor"
               }
             },
             {
@@ -1876,8 +1848,8 @@
           {
             "id": "doac-asa-clopidogrel-12m",
             "label": {
-              "fr": "AOD (anticoagulant oral direct), avec AAS (aspirine) pendant 3 à 7 jours et clopidogrel pendant 12 mois",
-              "en": "DOAC (direct oral anticoagulant), with aspirin for 3 to 7 days and clopidogrel for 12 months"
+              "fr": "Fibrillation auriculaire : AOD (anticoagulant oral direct), avec AAS (aspirine) pendant 3 à 7 jours et clopidogrel pendant 12 mois",
+              "en": "Atrial fibrillation: DOAC (direct oral anticoagulant), with aspirin for 3 to 7 days and clopidogrel for 12 months"
             }
           },
           {
@@ -1885,20 +1857,6 @@
             "label": {
               "fr": "AAS seul en attendant",
               "en": "ASA alone for now"
-            }
-          },
-          {
-            "id": "asa-clopidogrel",
-            "label": {
-              "fr": "AAS et clopidogrel",
-              "en": "ASA and clopidogrel"
-            }
-          },
-          {
-            "id": "asa-ticagrelor",
-            "label": {
-              "fr": "AAS et ticagrélor",
-              "en": "ASA and ticagrelor"
             }
           },
           {
