@@ -35,8 +35,8 @@ const PLAIN =
   'h-9 rounded-md px-2 text-[14px] font-medium text-white hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
 /** "du 3 au 28 déc.": French has the month and the year last, so that the first day can go without. */
-const isMonthSaidOnce = ([first, last]: [Date, Date], language: string) =>
-  language.startsWith('fr') &&
+const isMonthSaidOnce = ([first, last]: [Date, Date], language: string | undefined) =>
+  Boolean(language?.startsWith('fr')) &&
   first.getMonth() === last.getMonth() &&
   first.getFullYear() === last.getFullYear();
 
