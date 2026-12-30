@@ -1528,7 +1528,14 @@ it.each([true, false])(
     await click('Terminé');
     expect(screen.queryByText(NEW_TEXT)).toBeNull();
     expect(screen.queryAllByText(MINE)).toHaveLength(theirs ? 1 : 0);
-    expect(field().textContent).toMatch(NOT_USED);
+    if (theirs) {
+      expect(field().textContent).toContain(
+        'Un nouveau texte est arrivé pendant que vous modifiiez le rapport ; le vôtre a été gardé.'
+      );
+      expect(field().textContent).not.toMatch(NOT_USED);
+    } else {
+      expect(field().textContent).toMatch(NOT_USED);
+    }
     expect(field().textContent).not.toContain('indisponible');
     expect(button('Tout confirmer')).toHaveProperty('disabled', !theirs);
   }
