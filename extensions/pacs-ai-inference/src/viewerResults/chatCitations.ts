@@ -17,9 +17,14 @@ export interface ModelResultCitation {
   completedAt?: string | null;
 }
 
+interface RawResult {
+  result: unknown;
+  examCoverage?: ExamCoverage;
+}
+
 export interface CitationResultActions {
   open: (() => void) | null;
-  loadRawResult?: (() => Promise<unknown>) | null;
+  loadRawResult?: (() => Promise<RawResult>) | null;
   loading?: boolean;
   examCoverage?: ExamCoverage;
 }
@@ -81,7 +86,7 @@ export interface CitationResultHostOptions {
   resultsLoading?: boolean;
   openResult: (result: ViewerModelResult) => void;
   // Loads the stored result data of a run's model execution.
-  loadExecutionResult?: (request: { runId: string; executionId: string }) => Promise<unknown>;
+  loadExecutionResult?: (request: { runId: string; executionId: string }) => Promise<RawResult>;
 }
 
 /**

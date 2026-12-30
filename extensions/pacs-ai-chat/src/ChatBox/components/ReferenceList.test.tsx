@@ -432,7 +432,7 @@ describe('a result read on part of an exam', () => {
     ['en-US', 'Provisional', 'Provisional — exam still arriving (6 of 14 series)', 'Raw result'],
   ])('is marked on every line and card that names it (%s)', async (locale, word, text, rawName) => {
     setTestLocale(locale);
-    const loadRawResult = jest.fn().mockResolvedValue(RAW);
+    const loadRawResult = jest.fn().mockResolvedValue({ result: RAW });
     show(
       '- DeepCORO-JEPA 2.1.0: LAD 80%.',
       [RESULT],
@@ -458,8 +458,11 @@ describe('a result read on part of an exam', () => {
     expect(all('chat-citation-provisional', entries()[0])).toHaveLength(1);
   });
 
-  it('is marked over its raw result by the stored result alone', async () => {
-    show('LAD 80% [1]', [RESULT], viewer({ loadRawResult: jest.fn().mockResolvedValue(RAW) }));
+  it.each([
+    ['the stored result', { result: RAW }],
+    ['api-pacs beside it', { result: { lad: 80 }, examCoverage: PARTIAL }],
+  ])('is marked over its raw result by %s alone', async (_by, loaded) => {
+    show('LAD 80% [1]', [RESULT], viewer({ loadRawResult: jest.fn().mockResolvedValue(loaded) }));
     fireEvent.click(chip());
     expect(all('chat-citation-provisional')).toHaveLength(0);
     await act(async () => {

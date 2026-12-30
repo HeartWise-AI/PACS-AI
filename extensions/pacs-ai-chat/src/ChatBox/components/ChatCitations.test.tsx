@@ -679,9 +679,11 @@ describe('citation popover', () => {
 
   it('shows the stored raw result on request, and hides it again', async () => {
     const loadRawResult = jest.fn().mockResolvedValue({
-      syntax_score: 8,
-      vessels: ['LAD'],
-      line: 'D1 ~20% (flagged by the model, to verify)',
+      result: {
+        syntax_score: 8,
+        vessels: ['LAD'],
+        line: 'D1 ~20% (flagged by the model, to verify)',
+      },
     });
     const viewer = host({ loadRawResult });
     const { container } = renderMessage('LAD 80% [1]', CITATIONS, viewer.host);

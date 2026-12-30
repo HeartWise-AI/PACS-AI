@@ -39,6 +39,17 @@ function Bullets({ items, ...markdown }: MarkdownProps & { items: string[] }) {
   );
 }
 
+function Notice({ text }: { text?: string | null }) {
+  return text ? (
+    <p
+      className="my-1 text-sm font-semibold text-[#ffd98a]"
+      data-cy="chat-card-notice"
+    >
+      {text}
+    </p>
+  ) : null;
+}
+
 export function RecommendationCard({
   card,
   ...markdown
@@ -75,6 +86,7 @@ export function RecommendationCard({
           {t('ClinicalRecommendation', { defaultValue: 'Recommendation' })}
         </span>
       </div>
+      <Notice text={card.notice} />
       <div data-cy="chat-recommendation-summary">
         <Bullets
           items={card.summary}
@@ -180,6 +192,7 @@ export function DictationCard({ card, ...markdown }: MarkdownProps & { card: Dic
             : t('ClinicalCopyDictation', { defaultValue: 'Copy' })}
         </button>
       </div>
+      <Notice text={card.notice} />
       {card.sections.map((section, idx) => (
         <div
           key={`${idx}-${section.label}`}

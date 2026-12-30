@@ -26,6 +26,7 @@ export interface ManagementCardData {
   alternatives?: string[];
   checks?: string[];
   follow_up?: string[];
+  notice?: string | null;
 }
 
 export interface DictationCardData {
@@ -33,6 +34,9 @@ export interface DictationCardData {
   title: string;
   sections: { label: string; body: string }[];
   footer?: string | null;
+  // What the card must say by itself (written from a provisional result): the text around
+  // a card is not drawn, and a dictation is copied alone.
+  notice?: string | null;
 }
 
 export type ClinicalCardData = ManagementCardData | DictationCardData;
@@ -49,6 +53,9 @@ const strings = (value: unknown): string[] =>
   Array.isArray(value)
     ? value.filter((item): item is string => typeof item === 'string' && !!item.trim())
     : [];
+
+const noticeOf = (card: Record<string, unknown>): { notice?: string } =>
+  typeof card.notice === 'string' && card.notice.trim() ? { notice: card.notice.trim() } : {};
 
 export function readCard(raw: string): ClinicalCardData | null {
   let value: unknown;
@@ -82,6 +89,7 @@ export function readCard(raw: string): ClinicalCardData | null {
       alternatives: strings(card.alternatives),
       checks: strings(card.checks),
       follow_up: strings(card.follow_up),
+      ...noticeOf(card),
     };
   }
   if (card.type === 'dictation' && Array.isArray(card.sections)) {
@@ -100,6 +108,7 @@ export function readCard(raw: string): ClinicalCardData | null {
       title: typeof card.title === 'string' && card.title ? card.title : 'Dictation',
       sections,
       footer: typeof card.footer === 'string' ? card.footer : null,
+      ...noticeOf(card),
     };
   }
   return null;
@@ -134,7 +143,7 @@ export function splitClinicalCards(text: string | undefined | null): ClinicalPar
 
 /** Plain text of a dictation for the clipboard. */
 export function dictationText(card: DictationCardData): string {
-  const lines = [card.title, ''];
+  const lines = [card.title, '', ...(card.notice ? [card.notice, ''] : [])];
   for (const section of card.sections) {
     lines.push(`${section.label}:${section.body.includes('\n') ? '\n' : ' '}${section.body}`, '');
   }

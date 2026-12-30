@@ -156,7 +156,7 @@ describe('findResultForCitation never opens a near match', () => {
 
 describe('resolveCitationResultActions', () => {
   const openResult = jest.fn();
-  const loadExecutionResult = jest.fn().mockResolvedValue({ syntax_score: 8 });
+  const loadExecutionResult = jest.fn().mockResolvedValue({ result: { syntax_score: 8 } });
 
   beforeEach(() => {
     openResult.mockClear();
@@ -174,7 +174,7 @@ describe('resolveCitationResultActions', () => {
 
     actions.open?.();
     expect(openResult).toHaveBeenCalledWith(stored);
-    await expect(actions.loadRawResult?.()).resolves.toEqual({ syntax_score: 8 });
+    await expect(actions.loadRawResult?.()).resolves.toEqual({ result: { syntax_score: 8 } });
     expect(loadExecutionResult).toHaveBeenCalledWith({
       runId: 'run-1',
       executionId: 'execution-1',

@@ -1409,7 +1409,7 @@ export function ViewerModelResultsProvider({
           loadExecutionResult: async request => {
             executionResultClientRef.current ??= createModelExecutionResultClient();
             const loaded = await executionResultClientRef.current.loadExecutionResult(request);
-            return loaded.result;
+            return { result: loaded.result, examCoverage: loaded.examCoverage };
           },
         }),
       // The cited result may be newer than the results loaded so far.

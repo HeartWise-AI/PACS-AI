@@ -420,12 +420,12 @@ const ModelResultCitationDetails: React.FC<{
     }
     setRaw({ status: 'loading' });
     loadRawResult().then(
-      value =>
+      ({ result, examCoverage }) =>
         mounted.current &&
         setRaw({
           status: 'ready',
-          text: rawResultText(value),
-          coverage: mapStoredResultCoverage(undefined, value),
+          text: rawResultText(result),
+          coverage: mapStoredResultCoverage(examCoverage, result),
         }),
       () => mounted.current && setRaw({ status: 'error' })
     );
