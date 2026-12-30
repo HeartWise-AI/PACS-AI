@@ -1112,7 +1112,7 @@ const AIModelButton = ({
   const studyServiceRows = (results: ViewerModelResult[], retired?: Set<ViewerModelResult>) =>
     results.map(result => (
       <li
-        key={`study-service-${result.studyInstanceUID}-${result.modelName}`}
+        key={`study-service-${viewerResultKey(result)}`}
         className={`flex ${
           isProvisional(result) ? 'flex-wrap' : ''
         } items-center gap-2 rounded-lg bg-[#262C2E] px-3 py-2.5`}
