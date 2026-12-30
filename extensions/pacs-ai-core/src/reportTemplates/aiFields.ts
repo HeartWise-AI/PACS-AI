@@ -1,16 +1,19 @@
 import type { AiFieldResult, ReportLanguage, ReportText, SentenceSource } from './types';
 
 /**
- * AI fields of a report: lines assembled by the chat model from lines of the report, when the
- * report first opens or on "Generate". They live with the report in this browser. A text is
- * the model's until the user accepts it or edits it, and it is marked so until then: the report
- * cannot be confirmed before. A text belongs to the report it was written from (its basis): when
+ * AI fields of a report: lines in which the chat model summarizes results of the exam, when the
+ * report first opens or on "Generate". They live with the report in this browser. When no text
+ * of the model passes the check of the service, the text is made by rule, and is said to be. A
+ * text is marked with who wrote it until the user accepts it or edits it: the report cannot be
+ * confirmed before. A text belongs to the report it was written from (its basis): when
  * the report is filled again from other results, another run or other answers, the text is out
  * of date; it is not shown, and the report cannot be confirmed until it is written again.
  */
 export interface AiFieldState {
   status: 'generating' | AiFieldResult['state'];
   text: string;
+  /** The text was made by rule from the results: AI did not write it. */
+  byRule: boolean;
   /** Why the field is empty. */
   reason?: ReportText | null;
   /** The results the field reads that this exam does not have. */
@@ -57,6 +60,7 @@ export function aiStateFor(
       ...state,
       status: 'out_of_date',
       text: '',
+      byRule: false,
       reason: null,
       missing: [],
       sources: [],
@@ -77,6 +81,20 @@ export type AiFields = Record<string, Partial<Record<ReportLanguage, AiFieldStat
 export const MAX_AI_PROMPT_CHARS = 500;
 export const MAX_AI_FIELDS = 5;
 export const MAX_AI_INPUTS = 40;
+
+/**
+ * When the report is filled again: a field whose request was refused because the report was old
+ * never had a text, and is an empty field again, asked for by the user.
+ */
+export const withoutOldRefusals = (ai: AiFields): AiFields =>
+  Object.fromEntries(
+    Object.entries(ai ?? {}).map(([field, byLanguage]) => [
+      field,
+      Object.fromEntries(
+        Object.entries(byLanguage).filter(([, state]) => state?.status !== 'out_of_date')
+      ),
+    ])
+  );
 
 /** The state of a field for the language on screen. */
 export const aiStateIn = (
@@ -100,7 +118,7 @@ export const generatesByItself = (
   ai: AiFields | undefined,
   fieldId: string,
   edited: boolean
-): boolean => !edited && Object.keys(ai?.[fieldId] ?? {}).length === 0;
+): boolean => !edited && !ai?.[fieldId];
 
 /** Generating again never replaces words of the user without asking: also words that were accepted. */
 export const replacesUserText = (
@@ -109,7 +127,7 @@ export const replacesUserText = (
   editedText: string | undefined
 ): boolean => (edited && (editedText ?? '').trim() !== '') || !!state?.accepted;
 
-/** The text is the model's, and the user has neither accepted nor edited it. */
+/** The text is the model's or made by rule, and the user has neither accepted nor edited it. */
 export const toReview = (state: AiFieldState | undefined, edited: boolean): boolean =>
   !edited && state?.status === 'written' && !state.accepted;
 
@@ -118,6 +136,7 @@ export const generating = (request: number, basis = ''): AiFieldState => ({
   basis,
   notIncluded: [],
   text: '',
+  byRule: false,
   missing: [],
   sources: [],
   cautions: [],
@@ -153,6 +172,7 @@ export function withAiResult(
             ? 'refused'
             : result.state,
     text: written && result ? result.text.trim() : '',
+    byRule: written && result?.writtenBy === 'rule',
     reason: known ? (result?.reason ?? null) : null,
     notIncluded: written && result ? (result.notIncluded ?? []) : [],
     missing: result?.missing ?? [],

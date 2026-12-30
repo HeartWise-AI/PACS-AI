@@ -59,6 +59,7 @@ const matches = (text: string, search: string) => {
 export function InsertPopover({
   entries,
   libraryError,
+  nameOf,
   questions,
   offeredQuestions,
   sampleCase,
@@ -72,6 +73,8 @@ export function InsertPopover({
   entries: LibraryEntry[];
   /** Why the model results cannot be listed. */
   libraryError?: string;
+  /** The name of a result, also of one that is not offered. */
+  nameOf: (id: string) => string;
   /** Of this template. */
   questions: TemplateQuestion[];
   /** Of the built-in templates. */
@@ -352,9 +355,7 @@ export function InsertPopover({
             mode="ai"
             results={aiInputs}
             offered={offered}
-            nameOf={id =>
-              inLanguage(known.get(id)?.label, language) || words('AiFieldInputUnknown')
-            }
+            nameOf={nameOf}
             words={words}
             onChange={setAiInputs}
             onReadAll={() => setAiInputs([])}
@@ -370,7 +371,7 @@ export function InsertPopover({
           </button>
         </fieldset>
       )}
-      {!ai && tab !== 'questions' && libraryError && (
+      {(ai || tab !== 'questions') && libraryError && (
         <p
           role="alert"
           className="px-3 py-2 text-sm text-white/80"

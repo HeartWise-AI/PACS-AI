@@ -255,11 +255,16 @@ function sourceLine(line: ReportLine, language: ReportLanguage, words: Words) {
         )
       ),
     ].join(language === 'fr' ? ' ; ' : '; ');
+    const by = state.byRule
+      ? { from: 'RuleWrittenFrom', written: 'RuleWritten', accepted: 'RuleAccepted' }
+      : { from: 'AiWrittenFrom', written: 'AiWritten', accepted: 'AiAccepted' };
     return joinSourceParts([
-      from ? words('AiWrittenFrom', { sources: from }) : state.accepted ? '' : words('AiWritten'),
-      state.accepted ? words('AiAccepted') : '',
-      state.predicted ? words('AiPredicted') : '',
-      ...state.cautions.map(caution => modelWords(caution, language)),
+      ...new Set([
+        from ? words(by.from, { sources: from }) : state.accepted ? '' : words(by.written),
+        state.accepted ? words(by.accepted) : '',
+        state.predicted ? words('AiPredicted') : '',
+        ...state.cautions.map(caution => modelWords(caution, language)),
+      ]),
     ]);
   }
   const { source, sources, cautions = [] } = sentence;
@@ -290,17 +295,18 @@ function missingResults(state: AiFieldState | undefined, language: ReportLanguag
 
 /**
  * What goes with a field of the copied text, as the card says it: that a value is predicted, the
- * cautions of the results in it, and the results the exam does not have. One line for each field.
+ * cautions of the results in it, the results left out of it and those the exam does not have,
+ * also of a field without a text. One line for each field.
  */
 function aiCopyNotes(lines: ReportLine[], language: ReportLanguage, words: Words) {
   return lines
     .filter(line => !line.edited)
     .flatMap(line => {
       const state = line.ai?.state;
-      const isWritten = state?.status === 'written';
-      if (!isWritten && state?.status !== 'missing_inputs') {
+      if (!state || state.status === 'generating') {
         return [];
       }
+      const isWritten = state.status === 'written';
       const said = joinSourceParts([
         ...new Set(
           isWritten
@@ -310,6 +316,7 @@ function aiCopyNotes(lines: ReportLine[], language: ReportLanguage, words: Words
               ]
             : []
         ),
+        isWritten ? notIncluded(state, language, words) : '',
         missingResults(state, language, words),
       ]);
       return said ? [`${line.label || words('AiField')}${labelSeparator(language)}${said}`] : [];
@@ -337,8 +344,8 @@ function notIncluded(state: AiFieldState | undefined, language: ReportLanguage, 
 }
 
 /**
- * What an AI field says of itself under its text, and its buttons. The text is the model's, and
- * marked so, until the user accepts it with its own button or edits it: confirming the report
+ * What an AI field says of itself under its text, and its buttons. The text says who wrote it,
+ * the model or a rule, until the user accepts it with its own button or edits it: confirming the report
  * does neither. Generating again asks first when it would replace words of the user. A button
  * that leaves the screen hands the focus to one that stays, or to the chat.
  */
@@ -429,7 +436,7 @@ function AiFieldTools({
           className="chat-report-ai-mark"
           data-cy="chat-report-ai-mark"
         >
-          {words('AiWritten')}
+          {words(state?.byRule ? 'RuleWritten' : 'AiWritten')}
         </span>
       )}
       {written &&
@@ -483,7 +490,8 @@ function AiFieldTools({
         </span>
       ) : (
         <>
-          {review && (
+          {/* The text of an old report is not accepted: the report is filled again first. */}
+          {review && !reportOutOfDate && (
             <button
               type="button"
               className="chat-report-link"
@@ -666,20 +674,23 @@ function ReportCardContent({
   const aiOutOfDate = aiLines
     .filter(line => !line.edited && line.ai?.state?.status === 'out_of_date')
     .map(line => line.label || words('AiField'));
-  // The fields whose text is still the model's, for the copy.
-  const aiWritten = aiLines
-    .filter(line => !line.edited && line.ai?.state?.status === 'written')
-    .map(
-      line =>
-        (line.label || words('AiField')) +
-        (line.ai?.state?.accepted ? '' : ` (${words('AiNotAccepted')})`)
-    );
-  const aiNote = [
-    aiWritten.length
-      ? `${words('AiWrittenCopy')}${labelSeparator(language)}${aiWritten.join(', ')}.`
-      : '',
-    aiCopyNotes(aiLines, language, words),
-  ]
+  // The fields whose text is not the user's, by who wrote it, for the copy.
+  const writtenBy = (byRule: boolean) => {
+    const names = aiLines
+      .filter(
+        ({ edited, ai: field }) =>
+          !edited && field?.state?.status === 'written' && field.state.byRule === byRule
+      )
+      .map(
+        line =>
+          (line.label || words('AiField')) +
+          (line.ai?.state?.accepted ? '' : ` (${words('AiNotAccepted')})`)
+      );
+    return names.length
+      ? `${words(byRule ? 'RuleWrittenCopy' : 'AiWrittenCopy')}${labelSeparator(language)}${names.join(', ')}.`
+      : '';
+  };
+  const aiNote = [writtenBy(false), writtenBy(true), aiCopyNotes(aiLines, language, words)]
     .filter(Boolean)
     .join('\n');
   // A text of the model holds the confirmation until the user accepts it or edits it, each
@@ -786,6 +797,7 @@ function ReportCardContent({
             .join('\n'),
           ai,
           aiMark: words('AiNotAcceptedMark'),
+          ruleMark: words('RuleNotAcceptedMark'),
           after: [
             leftOutNote,
             newerRunNotes.join('\n'),
@@ -868,7 +880,11 @@ function ReportCardContent({
                 !line.edited &&
                 (!!line.sentence.predicted ||
                   (line.ai?.state?.status === 'written' && line.ai.state.predicted));
-              const kind = line.edited ? 'you' : line.sentence.source.kind;
+              const kind = line.edited
+                ? 'you'
+                : line.ai?.state?.byRule
+                  ? 'rule'
+                  : line.sentence.source.kind;
               const aiStatus = line.ai?.state?.status;
               const value = edits[line.key] ?? line.text;
               const max = maxLength(line);
@@ -913,12 +929,15 @@ function ReportCardContent({
                         </span>
                       )}
                       <span className="chat-report-text">
-                        {line.ai && !line.edited && aiStatus === 'written' && (
-                          <AiSparkle
-                            label={words('WrittenByAi')}
-                            className="mr-1.5"
-                          />
-                        )}
+                        {line.ai &&
+                          !line.edited &&
+                          aiStatus === 'written' &&
+                          !line.ai.state?.byRule && (
+                            <AiSparkle
+                              label={words('WrittenByAi')}
+                              className="mr-1.5"
+                            />
+                          )}
                         {unbroken(line.text)}
                       </span>
                     </div>
@@ -1027,17 +1046,22 @@ function ReportCardContent({
               {aiOutOfDate.join(', ')}
             </p>
           )}
-        {aiToReview.length > 0 && !editing && !incomplete && !aiBusy && !confirmed && (
-          <p
-            id={`${state.id}-ai-review`}
-            className="chat-report-open"
-            data-cy="chat-report-ai-review"
-          >
-            {words('AiToReview')}
-            {labelSeparator(language)}
-            {aiToReview.join(', ')}
-          </p>
-        )}
+        {aiToReview.length > 0 &&
+          !outOfDate &&
+          !editing &&
+          !incomplete &&
+          !aiBusy &&
+          !confirmed && (
+            <p
+              id={`${state.id}-ai-review`}
+              className="chat-report-open"
+              data-cy="chat-report-ai-review"
+            >
+              {words('AiToReview')}
+              {labelSeparator(language)}
+              {aiToReview.join(', ')}
+            </p>
+          )}
         {editing && (
           // The button can have the focus before it says that it is disabled, and why.
           <span

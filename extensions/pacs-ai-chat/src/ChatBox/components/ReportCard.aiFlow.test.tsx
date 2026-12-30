@@ -772,3 +772,130 @@ it('a sparkle stands beside the text AI wrote, never beside a fixed line, and is
   fireEvent.click(button('Terminé'));
   expect(sparkle()).toBeNull();
 });
+
+it('a text made by rule says so, has no sparkle, and is accepted like the others', async () => {
+  const byRule = (language: 'fr' | 'en'): AiFieldResult => ({
+    ...written(language),
+    writtenBy: 'rule',
+  });
+  api.GenerateAiField.mockResolvedValueOnce(byRule('fr'));
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { clipboard: { writeText } });
+  await open();
+  await waitFor(() => expect(screen.getByText(FR)).toBeTruthy());
+  const card = screen.getByTestId('chat-report-card');
+  expect(card.querySelector('[data-cy="ai-sparkle"]')).toBeNull();
+  expect(field().textContent).toContain(
+    "Texte fait par règle à partir des résultats : aucun texte de l'IA n'a passé la vérification."
+  );
+  expect(card.textContent).toContain('Fait par règle à partir de : DeepCORO-JEPA 2.2.14');
+  expect(card.textContent).not.toContain('Rédigé par');
+  const copied = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Copi(er|é)$/ }));
+    });
+    return writeText.mock.calls.at(-1)![0] as string;
+  };
+  let text = await copied();
+  expect(text).toContain(`${FR} [fait par règle, non accepté]`);
+  expect(text).toContain("Fait par règle, non par l'IA : Conclusion (non accepté).");
+  expect(text).not.toContain('édigé par');
+  expect(button('Tout confirmer')).toHaveProperty('disabled', true);
+  fireEvent.click(button('Accepter le texte du champ Conclusion'));
+  expect(card.textContent).toContain('Fait par règle, accepté par vous');
+  expect(button('Tout confirmer')).toHaveProperty('disabled', false);
+  text = await copied();
+  expect(text).not.toContain('non accepté');
+
+  // In English, and an answer that does not say who wrote it is marked as the AI's.
+  api.GenerateAiField.mockResolvedValueOnce(byRule('en'));
+  fireEvent.click(button('English'));
+  await act(async () => {
+    fireEvent.click(button('Generate the field Conclusion'));
+  });
+  expect(field().textContent).toContain(
+    'Text made by rule from the results: no text of the AI passed the check.'
+  );
+  expect(card.querySelector('[data-cy="ai-sparkle"]')).toBeNull();
+  api.GenerateAiField.mockResolvedValueOnce(written('en'));
+  await act(async () => {
+    fireEvent.click(button('Generate the field Conclusion again'));
+  });
+  expect(card.querySelector('[data-cy="ai-sparkle"]')).not.toBeNull();
+});
+
+it('an old report offers no text to accept, and refreshed, a field that never had a text is empty', async () => {
+  const two: FilledReport = {
+    ...report,
+    sections: report.sections.map(section =>
+      section.id === 'conclusion'
+        ? {
+            ...section,
+            sentences: [
+              ...section.sentences,
+              {
+                ...section.sentences[0],
+                id: 'conclusion.2',
+                label: { fr: 'Synthèse', en: 'Summary' },
+                aiField: 'summary',
+              },
+            ],
+          }
+        : section
+    ),
+  };
+  api.Render.mockResolvedValue(two);
+  api.GenerateAiField.mockImplementation(async (_template, fieldId) =>
+    fieldId === 'summary' ? { ...outOfDate(), field: 'summary' } : written()
+  );
+  await open();
+  await waitFor(() => expect(oldReport()).toBeTruthy());
+  expect(screen.getByText(FR)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^Accepter/ })).toBeNull();
+  expect(screen.queryByTestId('chat-report-ai-review')).toBeNull();
+  await act(async () => {
+    fireEvent.click(button('Actualiser le rapport'));
+  });
+  const fields = screen.getAllByTestId('chat-report-ai');
+  expect(fields[1].getAttribute('data-status')).toBe('empty');
+  expect(fields[1].textContent).not.toContain('ont changé');
+  expect(button('Générer le champ Synthèse')).toBeTruthy();
+  expect(api.GenerateAiField).toHaveBeenCalledTimes(2);
+});
+
+it('the copy names the missing results of a field without a text, and what a text leaves out, once', async () => {
+  const item = (fr: string) => ({
+    element: 'x',
+    label: { fr, en: fr },
+    reason: { fr: 'aucun résultat', en: 'no result' },
+  });
+  const caution = { fr: 'Somme non évaluée.', en: 'Sum not evaluated.' };
+  api.GenerateAiField.mockResolvedValueOnce({
+    ...written(),
+    cautions: [caution, caution],
+    notIncluded: [item('Score SYNTAX')],
+  });
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { clipboard: { writeText } });
+  await open();
+  await waitFor(() => expect(screen.getByText(FR)).toBeTruthy());
+  const copied = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Copi(er|é)$/ }));
+    });
+    return writeText.mock.calls.at(-1)![0] as string;
+  };
+  expect(await copied()).toContain('Lu, absent du texte : Score SYNTAX');
+  const source = document.querySelectorAll('.chat-report-source')[1].textContent!;
+  expect(source.split('Somme non évaluée').length).toBe(2);
+  api.GenerateAiField.mockResolvedValueOnce({
+    ...written(),
+    state: 'refused',
+    text: '',
+    missing: [item('FEVG')],
+  });
+  await act(async () => {
+    fireEvent.click(button('Régénérer le champ Conclusion'));
+  });
+  expect(await copied()).toContain('Sans résultat : FEVG (aucun résultat)');
+});

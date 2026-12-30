@@ -164,6 +164,8 @@ export interface AiFieldResult {
    */
   state: 'written' | 'refused' | 'missing_inputs' | 'unavailable' | 'limited' | 'out_of_date';
   text: string;
+  /** 'rule': code wrote the text from the results, because no text of the model passed the check. */
+  writtenBy?: 'ai' | 'rule';
   /** What the text is written from: that of the line it is shown in, or it is not shown. */
   basis?: string;
   /** The results the model read and left out of the text. */

@@ -101,6 +101,8 @@ export interface SectionBlockProps {
   questions: TemplateQuestion[];
   /** Elements the template reads, for the condition. */
   elements: { id: string; label: string }[];
+  /** The name of a result, also of one that is not offered. */
+  nameOf: (id: string) => string;
   /**
    * The results of the registry, placed in the template or not: a field may read, or be given,
    * results the template does not write.
@@ -133,6 +135,7 @@ export function SectionBlock({
   words,
   questions,
   elements,
+  nameOf,
   results = [],
   preview,
   aiFieldsEditable = false,
@@ -227,12 +230,6 @@ export function SectionBlock({
     focusItem(index);
   };
 
-  const nameOf = (id: string) =>
-    results.find(result => result.id === id)?.label ||
-    elements.find(element => element.id === id)?.label ||
-    // Never the id of the registry: it is not a word of the report.
-    words('AiFieldInputUnknown');
-
   // Where the field being changed is, and how many items it takes.
   const at = (() => {
     const target = draft?.target;
@@ -289,7 +286,7 @@ export function SectionBlock({
       written,
       field,
       mode: 'fixed',
-      label: field.label[language],
+      label: field.label?.[language] ?? '',
       prompt: field.prompt,
       results: written,
       readAll: !!kept && !kept.ai.inputs?.length,
@@ -304,7 +301,7 @@ export function SectionBlock({
     const typed = draft.label.trim();
     // Over the name of a result, a title is of the language being written only.
     const label =
-      isNew && typed !== draft.field.label[language].trim()
+      isNew && typed !== (draft.field.label?.[language] ?? '').trim()
         ? { fr: '', en: '' }
         : draft.field.label;
     const wasAi = 'ai' in draft.target;

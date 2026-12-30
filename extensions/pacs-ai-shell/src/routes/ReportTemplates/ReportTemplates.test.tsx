@@ -425,7 +425,7 @@ describe('the builder', () => {
       [{ status: 409, errorCode: 'REPORT_TEMPLATE_LIMIT', data: { limit: 200 } }, /200 templates/],
       [
         { status: 403, errorCode: 'REPORT_TEMPLATE_AI_SHARE' },
-        /^Only an administrator can share a template that holds an AI field, or change the AI field of a shared template\.$/,
+        /^Sharing a template that holds an AI field, or changing what that field reads .* needs the permission to manage report templates\.$/,
       ],
       [
         {
@@ -618,7 +618,7 @@ describe('an AI field in the builder', () => {
     expect(screen.getByRole('listbox')).toBeTruthy();
     await click(button('AI'));
     expect(said()).toBe(
-      'AI: writes the field from your request; you accept the text in each report.'
+      'AI: summarizes the chosen results as you ask; you accept the text in each report.'
     );
     // What was written stays when the author looks at the other side.
     await click(button('Coronary angiogram conclusion'));
@@ -664,6 +664,52 @@ describe('an AI field in the builder', () => {
     await click(inForm('Done'));
     await click(button('Save'));
     expect(contentOf('conclusion')).toEqual([AI]);
+  });
+
+  it('the request of a field saved fixed is gone', async () => {
+    setFlags(true);
+    conclusionOf([AI]);
+    api.Save.mockImplementation(async (id, draft: any) => {
+      return { ...clone(all[id]), content: draft.content, version: 2 } as any;
+    });
+    await openPage('/report-templates/m1');
+    await click(button('Edit the AI field Summary'));
+    await click(inForm('Fixed'));
+    await click(inForm('Done'));
+    await click(button('Save'));
+    fireEvent.mouseDown(sections()[2]);
+    await click(screen.getAllByRole('button', { name: /^Edit the field/ })[0]);
+    await click(inForm('AI'));
+    expect(within(form()).getByLabelText('What the field must say')).toHaveProperty('value', '');
+  });
+
+  it('names a result that is not offered by itself, and says when the names could not be read', async () => {
+    setFlags(true);
+    const single = { ...AI, ai: { ...AI.ai, inputs: ['deepcoro-syntax.band', 'gone.element'] } };
+    conclusionOf([single]);
+    await openPage('/report-templates/m1');
+    await click(button('Edit the AI field Summary'));
+    const read = () => form().querySelector('[data-cy="ai-field-inputs"]')?.textContent;
+    expect(read()).toMatch(/^Results read: SYNTAX score band, a result that no longer exists/);
+  });
+
+  it('says in the AI form too why the results cannot be listed', async () => {
+    setFlags(true);
+    api.Library.mockRejectedValue({ status: 503, errorCode: 'REPORT_ELEMENTS_UNAVAILABLE' });
+    conclusionOf([AI]);
+    await openInsert();
+    await click(button('AI'));
+    expect(
+      screen
+        .getAllByRole('alert')
+        .map(item => item.textContent)
+        .join()
+    ).not.toBe('');
+    await click(button('Edit the AI field Summary'));
+    expect(form().querySelector('[data-cy="ai-field-inputs"]')?.textContent).toContain(
+      'a result whose name is not loaded'
+    );
+    expect(form().textContent).not.toContain('syntax_band');
   });
 
   it('a field saved fixed is the results alone: nothing of the AI field is stored', async () => {
@@ -799,7 +845,7 @@ describe('an AI field in the builder', () => {
     await click(button('Coronary angiogram conclusion'));
     expect(screen.getByLabelText('Field title')).toHaveProperty('value', 'Conclusion');
     expect((screen.getByLabelText('What the field must say') as HTMLTextAreaElement).value).toMatch(
-      /^Conclusion in one or two sentences: number of diseased vessels/
+      /^Summarize the coronary disease in one or two sentences/
     );
     expect(document.querySelector('[data-cy="ai-field-inputs"]')?.textContent).toContain(
       'Number of diseased vessels'
@@ -880,9 +926,8 @@ describe('an AI field in the builder', () => {
     expect(title).toHaveProperty('value', 'Summary');
     expect(request).toHaveProperty('value', 'One sentence');
     expect(request).toHaveProperty('maxLength', 500);
-    expect(form.textContent).toContain('only the results of the diagnostic phase are read');
-    expect(form.textContent).toContain(
-      'Recommendations and management are outside what an AI field can say.'
+    expect(form.querySelector('[data-cy="ai-field-help"]')?.textContent).toBe(
+      'The AI summarizes the chosen results in its own words, and each statement is checked against them. Never write the name of a patient. 12 / 500 characters'
     );
     expect(request.getAttribute('aria-describedby')).toBe(
       form.querySelector('[data-cy="ai-field-help"]')?.id

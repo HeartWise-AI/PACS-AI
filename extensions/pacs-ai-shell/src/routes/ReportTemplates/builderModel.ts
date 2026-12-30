@@ -387,8 +387,8 @@ export const AI_FIELD_EXAMPLES: AiFieldExample[] = [
     name: { fr: 'Conclusion de coronarographie', en: 'Coronary angiogram conclusion' },
     label: { fr: 'Conclusion', en: 'Conclusion' },
     prompt: {
-      fr: "Conclusion en une ou deux phrases : nombre de vaisseaux atteints, sévérité de l'atteinte, catégorie et valeur du score SYNTAX.",
-      en: 'Conclusion in one or two sentences: number of diseased vessels, severity of the disease, SYNTAX score band and value.',
+      fr: 'Résumer la maladie coronarienne en une ou deux phrases : sévérité, vaisseaux atteints, tronc commun, score SYNTAX.',
+      en: 'Summarize the coronary disease in one or two sentences: severity, diseased vessels, left main, SYNTAX score.',
     },
     inputs: [
       'diseased_vessel_count',
@@ -406,8 +406,8 @@ export const AI_FIELD_EXAMPLES: AiFieldExample[] = [
     name: { fr: "Conclusion d'échocardiographie", en: 'Echocardiogram conclusion' },
     label: { fr: 'Conclusion', en: 'Conclusion' },
     prompt: {
-      fr: 'Conclusion en une ou deux phrases : fonction systolique du ventricule gauche, puis valve aortique.',
-      en: 'Conclusion in one or two sentences: left ventricular systolic function, then the aortic valve.',
+      fr: "Résumer l'échocardiographie en une ou deux phrases : fonction du ventricule gauche, puis valve aortique.",
+      en: 'Summarize the echocardiogram in one or two sentences: left ventricular function, then the aortic valve.',
     },
     inputs: ['lvef', 'aortic_stenosis', 'av_vmax', 'av_mean_gradient', 'tapse'],
   },
@@ -417,8 +417,8 @@ export const AI_FIELD_EXAMPLES: AiFieldExample[] = [
     name: { fr: "Synthèse des dépistages de l'ECG", en: 'ECG screening summary' },
     label: { fr: 'Synthèse', en: 'Summary' },
     prompt: {
-      fr: "Une phrase qui résume les dépistages de l'ECG, les résultats anormaux d'abord.",
-      en: 'One sentence that sums up the ECG screenings, abnormal results first.',
+      fr: "Résumer les dépistages de l'ECG en une phrase, les résultats anormaux d'abord.",
+      en: 'Summarize the ECG screenings in one sentence, abnormal results first.',
     },
     inputs: [
       'deepecg-clip.acute-occlusion',
@@ -461,6 +461,14 @@ export interface LibraryEntry {
   sample: ElementWords | null;
   evidence: string;
 }
+
+/** The name of every result the registry knows, also of those the popover offers as a concept. */
+export const libraryNames = (library: ElementLibrary): Map<string, ReportText> =>
+  new Map(
+    [...library.models.flatMap(model => model.elements), ...library.concepts, ...library.rules].map(
+      ({ id, label }) => [id, label]
+    )
+  );
 
 /** What the popover offers, by the order of the registry; the template's exam type first. */
 export function libraryEntries(library: ElementLibrary, examType: string): LibraryEntry[] {

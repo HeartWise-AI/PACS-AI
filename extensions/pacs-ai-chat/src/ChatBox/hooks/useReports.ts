@@ -10,6 +10,7 @@ import {
 import {
   aiStateIn,
   generating,
+  withoutOldRefusals,
   withAiResult,
   withAiState,
   type AiFields,
@@ -160,6 +161,7 @@ export function useReports(getStudyInstanceUID: () => string | null) {
             ? {
                 status: 'ready',
                 report,
+                ai: state.report ? withoutOldRefusals(state.ai) : state.ai,
                 edits: state.report ? carryEdits(state.report, report, state.edits) : state.edits,
                 filledWith: state.answers,
                 confirmed: false,
