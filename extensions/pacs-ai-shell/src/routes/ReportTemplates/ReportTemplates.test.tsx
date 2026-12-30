@@ -618,7 +618,7 @@ describe('an AI field in the builder', () => {
     expect(screen.getByRole('listbox')).toBeTruthy();
     await click(button('AI'));
     expect(said()).toBe(
-      'AI: writes the field from your request and the results. To accept or edit in each report.'
+      'AI: writes the field from your request; you accept the text in each report.'
     );
     // What was written stays when the author looks at the other side.
     await click(button('Coronary angiogram conclusion'));

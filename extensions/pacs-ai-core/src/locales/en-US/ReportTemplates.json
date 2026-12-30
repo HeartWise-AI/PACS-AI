@@ -145,7 +145,7 @@
   "FieldFixed": "Fixed",
   "FieldAi": "AI",
   "FieldFixedHelp": "Fixed: the report writes the chosen results as they are, without AI.",
-  "FieldAiHelp": "AI: writes the field from your request and the results. To accept or edit in each report.",
+  "FieldAiHelp": "AI: writes the field from your request; you accept the text in each report.",
   "FieldFixedList": "Results written: {{inputs}}",
   "FieldNoResult": "none",
   "FieldResultAdd": "Add a result",

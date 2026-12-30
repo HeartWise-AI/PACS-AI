@@ -145,7 +145,7 @@
   "FieldFixed": "Fixe",
   "FieldAi": "IA",
   "FieldFixedHelp": "Fixe : le rapport écrit les résultats choisis tels quels, sans IA.",
-  "FieldAiHelp": "IA : rédige le champ à partir de votre demande et des résultats. À accepter ou à modifier dans chaque rapport.",
+  "FieldAiHelp": "IA : rédige le champ selon votre demande ; vous acceptez le texte dans chaque rapport.",
   "FieldFixedList": "Résultats écrits : {{inputs}}",
   "FieldNoResult": "aucun",
   "FieldResultAdd": "Ajouter un résultat",
