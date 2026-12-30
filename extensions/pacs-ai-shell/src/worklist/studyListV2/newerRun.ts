@@ -29,8 +29,10 @@ export interface NewestRun {
     state: NewerRunState;
     /** Only some of the results shown are of an earlier run. */
     some: boolean;
-    /** When the oldest of these runs ended; null when it is not known. */
+    /** The oldest end of these runs that is known; null when none is. */
     since: Date | null;
+    /** The end of one of them is not known. */
+    undated: boolean;
   } | null;
 }
 
@@ -67,6 +69,8 @@ function stateOf(
 const endOf = (run: ProcessingRun | null): number =>
   run && run.trigger !== 'LEGACY_IMPORT' ? Date.parse(run.completedAt ?? '') : NaN;
 
+const datesOf = (ends: number[]) => ends.filter(end => !Number.isNaN(end));
+
 /**
  * What an opened study says of its newest run beside its results. The runs come from the
  * history; the status of the list may know a newer one, and is all there is without it.
@@ -97,7 +101,8 @@ export function newestRun(
     return { failedModels, isProvisional: provisional, newer: null };
   }
   const earlierRuns = earlier.map(line => runs.find(run => run.id === line.runId) ?? null);
-  const since = Math.min(...earlierRuns.map(endOf));
+  const ends = earlierRuns.map(endOf);
+  const dates = datesOf(ends);
   const newestNumber = isListNewer ? summary.runNumber : latest.runNumber;
   const isOlderKnown = earlierRuns.some(run => run !== null && run.runNumber < newestNumber);
   // Runs are numbered from 1, and the newest are loaded: one that is missing is an older one.
@@ -119,7 +124,8 @@ export function newestRun(
     newer: {
       state,
       some: earlier.length < lines.length,
-      since: Number.isNaN(since) ? null : new Date(since),
+      since: dates.length ? new Date(Math.min(...dates)) : null,
+      undated: dates.length < ends.length,
     },
   };
 }
@@ -130,21 +136,21 @@ export interface ReadOn {
   count: number;
   /** The only one, when it is known. */
   run: ProcessingRun | null;
-  /** The first and the last end of these runs; null when one of them is not known. */
+  /** The first and the last end of these runs that are known; null when none is. */
   between: [Date, Date] | null;
+  /** The runs whose end is not known. */
+  undated: number;
 }
 
 export function readOn(lines: readonly HeadlineLine[], runs: readonly ProcessingRun[]): ReadOn {
   const ids = [...new Set(lines.map(line => line.runId))];
   const known = ids.map(id => runs.find(run => run.id === id) ?? null);
-  const ends = known.map(endOf);
+  const dates = datesOf(known.map(endOf));
   return {
     count: ids.length,
     run: known.length === 1 ? known[0] : null,
-    between:
-      ends.length === 0 || ends.some(Number.isNaN)
-        ? null
-        : [new Date(Math.min(...ends)), new Date(Math.max(...ends))],
+    between: dates.length ? [new Date(Math.min(...dates)), new Date(Math.max(...dates))] : null,
+    undated: known.length - dates.length,
   };
 }
 

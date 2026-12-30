@@ -3,8 +3,10 @@ import { inspect } from 'util';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import axios from 'axios';
+import englishCommon from '@pacs-ai/extension-core/src/locales/en-US/Common.json';
 import english from '@pacs-ai/extension-core/src/locales/en-US/Settings.json';
 import englishOnboarding from '@pacs-ai/extension-core/src/locales/en-US/Onboarding.json';
+import frenchCommon from '@pacs-ai/extension-core/src/locales/fr/Common.json';
 import french from '@pacs-ai/extension-core/src/locales/fr/Settings.json';
 import frenchOnboarding from '@pacs-ai/extension-core/src/locales/fr/Onboarding.json';
 import { page } from '@pacs-ai/extension-core/src/service/leavePage';
@@ -22,6 +24,9 @@ const mockMissing: string[] = [];
 const mockTextsOf = (namespace: string): Record<string, string> => {
   if (namespace === 'Onboarding') {
     return mockTexts === english ? englishOnboarding : frenchOnboarding;
+  }
+  if (namespace === 'Common') {
+    return mockTexts === english ? englishCommon : frenchCommon;
   }
   return namespace === 'Settings' ? mockTexts : {};
 };
