@@ -1,5 +1,9 @@
 // Chat answers cite stored model results ("[1]"); this resolves a citation to
 // the result the viewer holds, for the chat's "Open result" and "Raw result".
+import {
+  mapExamCoverage,
+  type ExamCoverage,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import type { ViewerModelResult } from './types';
 
 // The fields of a chat `model_result` citation used here (chat backend
@@ -13,10 +17,16 @@ export interface ModelResultCitation {
   completedAt?: string | null;
 }
 
+interface RawResult {
+  result: unknown;
+  examCoverage?: ExamCoverage;
+}
+
 export interface CitationResultActions {
   open: (() => void) | null;
-  loadRawResult?: (() => Promise<unknown>) | null;
+  loadRawResult?: (() => Promise<RawResult>) | null;
   loading?: boolean;
+  examCoverage?: ExamCoverage;
 }
 
 const text = (value: string | null | undefined): string => value?.trim() ?? '';
@@ -76,7 +86,7 @@ export interface CitationResultHostOptions {
   resultsLoading?: boolean;
   openResult: (result: ViewerModelResult) => void;
   // Loads the stored result data of a run's model execution.
-  loadExecutionResult?: (request: { runId: string; executionId: string }) => Promise<unknown>;
+  loadExecutionResult?: (request: { runId: string; executionId: string }) => Promise<RawResult>;
 }
 
 /**
@@ -108,5 +118,6 @@ export function resolveCitationResultActions(
       loadExecutionResult && runId && executionId
         ? () => loadExecutionResult({ runId, executionId })
         : null,
+    ...mapExamCoverage(result.examCoverage),
   };
 }

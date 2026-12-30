@@ -406,3 +406,80 @@ describe('the place of the reader', () => {
     });
   });
 });
+
+describe('a result read on part of an exam', () => {
+  const PARTIAL = { kind: 'partial', seriesRead: 6, seriesAnnounced: 14, reason: 'viewer' };
+  const RESULT = { ...MODEL, studyInstanceUID: '2.25.1', studyServiceJobId: 'job-1' };
+  const viewer = (over = {}): ChatCitationHost => ({
+    resolveModelResult: () => ({ open: jest.fn(), loadRawResult: null, ...over }),
+  });
+  const RAW = {
+    examCoverage: {
+      schema: 'pacs-ai-exam-coverage-v1',
+      kind: 'partial',
+      seriesRead: 6,
+      seriesAnnounced: 14,
+    },
+  };
+
+  it.each([
+    [
+      'fr',
+      'Provisoire',
+      'Provisoire — examen en cours de réception (6 séries sur 14)',
+      'Résultat brut',
+    ],
+    ['en-US', 'Provisional', 'Provisional — exam still arriving (6 of 14 series)', 'Raw result'],
+  ])('is marked on every line and card that names it (%s)', async (locale, word, text, rawName) => {
+    setTestLocale(locale);
+    const loadRawResult = jest.fn().mockResolvedValue({ result: RAW });
+    show(
+      '- DeepCORO-JEPA 2.1.0: LAD 80%.',
+      [RESULT],
+      viewer({ examCoverage: PARTIAL, loadRawResult })
+    );
+    expect(all('chat-citation-provisional', entries()[0]).map(mark => mark.textContent)).toEqual([
+      text,
+    ]);
+
+    // Beside the date of the run, in the answer.
+    expect(all('chat-run-provisional').map(mark => mark.textContent)).toEqual([` ${word}`]);
+
+    fireEvent.click(chip());
+    expect(all('chat-citation-provisional', cards()[0])[0].textContent).toBe(text);
+    await act(async () => {
+      fireEvent.click(within(cards()[0]).getByText(rawName));
+    });
+    expect(all('chat-citation-raw-provisional', cards()[0])[0].textContent).toBe(text);
+  });
+
+  it('is marked by what the chat kept, when the viewer does not list the run any more', () => {
+    show('LAD 80% [1]', [{ ...RESULT, examCoverage: PARTIAL }]);
+    expect(all('chat-citation-provisional', entries()[0])).toHaveLength(1);
+  });
+
+  it.each([
+    ['the stored result', { result: RAW }],
+    ['api-pacs beside it', { result: { lad: 80 }, examCoverage: PARTIAL }],
+  ])('is marked over its raw result by %s alone', async (_by, loaded) => {
+    show('LAD 80% [1]', [RESULT], viewer({ loadRawResult: jest.fn().mockResolvedValue(loaded) }));
+    fireEvent.click(chip());
+    expect(all('chat-citation-provisional')).toHaveLength(0);
+    await act(async () => {
+      fireEvent.click(within(cards()[0]).getByText('Raw result'));
+    });
+    expect(all('chat-citation-raw-provisional')[0].textContent).toBe(
+      'Provisional — exam still arriving (6 of 14 series)'
+    );
+  });
+
+  it('a result of the whole exam, or without the rule, is not marked', () => {
+    show(
+      'A [1] and B [2].',
+      [RESULT, { ...RESULT, index: 2, examCoverage: { ...PARTIAL, kind: 'whole' } }],
+      viewer()
+    );
+    expect(all('chat-citation-provisional')).toHaveLength(0);
+    expect(all('chat-run-provisional')).toHaveLength(0);
+  });
+});

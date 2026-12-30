@@ -144,13 +144,19 @@ describe('ViewerModelResultsProvider as the host of the chat citations', () => {
   });
 
   it('reads the raw data of the cited result from its model execution', async () => {
-    mockLoadExecutionResult.mockResolvedValue({ runId: 'run-1', result: { syntax_score: 8 } });
+    const examCoverage = { kind: 'partial', seriesRead: 6, seriesAnnounced: 14, reason: 'viewer' };
+    mockLoadExecutionResult.mockResolvedValue({
+      runId: 'run-1',
+      result: { syntax_score: 8 },
+      examCoverage,
+    });
     await render([result()]);
     act(() => host!.onModelResultShown?.(CITATION));
     await settle();
 
     await expect(host!.resolveModelResult(CITATION).loadRawResult?.()).resolves.toEqual({
-      syntax_score: 8,
+      result: { syntax_score: 8 },
+      examCoverage, // said beside a result that does not say it itself
     });
     expect(mockLoadExecutionResult).toHaveBeenCalledWith({
       runId: 'run-1',

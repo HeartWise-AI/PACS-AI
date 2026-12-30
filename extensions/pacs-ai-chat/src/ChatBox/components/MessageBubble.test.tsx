@@ -1,5 +1,5 @@
 import React from 'react';
-import { render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import { MessageBubble } from './MessageBubble';
 import type { Message } from '../types';
 
@@ -407,6 +407,32 @@ describe('MessageBubble clinical cards', () => {
     // The card blocks are never shown as code.
     expect(container.textContent).not.toContain('cardio-card');
     expect(container.textContent).not.toContain('"type"');
+  });
+
+  // Review vw-prov2, 1: the text around a card is not drawn, and a dictation is copied alone.
+  it.each([
+    "Résultat provisoire : 6 séries lues sur 14. Le résultat final suivra quand l'examen sera complet.",
+    'Provisional result: 6 of 14 series read. The final result will follow when the exam is complete.',
+  ])('says on each card, and in the copied dictation, that it is from: %s', async notice => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    const block = (card: object) =>
+      `\`\`\`cardio-card\n${JSON.stringify({ ...card, notice })}\n\`\`\``;
+    const { container } = renderAssistantMessage(
+      `${notice}\n\nPlan.\n\n${block(management)}\n\n---\n\nDictation.\n\n${block(dictation)}`
+    );
+    const notices = [...container.querySelectorAll('[data-cy="chat-card-notice"]')];
+    expect(notices.map(one => one.textContent)).toEqual([notice, notice]);
+    expect(notices[0].closest('[data-cy="chat-recommendation-card"]')).not.toBeNull();
+    expect(notices[1].closest('[data-cy="chat-dictation-card"]')).not.toBeNull();
+    await act(async () => {
+      fireEvent.click(container.querySelector('[data-cy="chat-dictation-copy"]')!);
+    });
+    expect(writeText.mock.calls[0][0]).toMatch(`Dictation\n\n${notice}\n\nIndication:`);
+
+    // A card from final results says nothing.
+    const { container: final } = renderAssistantMessage(text, citations);
+    expect(final.querySelector('[data-cy="chat-card-notice"]')).toBeNull();
   });
 
   // As Python writes it: every accent is escaped.

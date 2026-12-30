@@ -1,3 +1,4 @@
+import { mapExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import { withoutModelFlagIn } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import type { ChatCitation, ChatModelResultCitation, ChatWebSourceCitation } from '../types';
 
@@ -70,6 +71,7 @@ export function toCitations(value: unknown): ChatCitation[] | undefined {
         outputMode: optionalText(raw.outputMode),
         outputId: optionalText(raw.outputId),
         ...presentTexts(raw, ['studyDate']),
+        ...mapExamCoverage(raw.examCoverage),
       };
       citations.push(citation);
     } else if (raw.kind === 'web_source') {

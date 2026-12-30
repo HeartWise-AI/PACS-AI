@@ -1,9 +1,17 @@
+import {
+  mapStoredResultCoverage,
+  PROVISIONAL_NAMESPACE,
+  provisionalText,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import { withoutModelFlagIn } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { ChatCitation, ChatModelResultCitation, ChatWebSourceCitation } from '../types';
-import { useChatCitationResultActions } from '../citations/ChatCitationHost';
+import {
+  useChatCitationResultActions,
+  useProvisionalCitation,
+} from '../citations/ChatCitationHost';
 import {
   citationAuthors,
   citationExcerpt,
@@ -356,6 +364,7 @@ const CitationPopover: React.FC<CitationPopoverProps> = ({
   );
 };
 
+const PROVISIONAL_CLASS = 'font-semibold text-[#ffd98a]';
 const KIND_CLASS = 'pr-6 text-[10px] font-semibold uppercase tracking-wide text-white/50';
 export const ACTION_CLASS =
   'rounded-md border border-white/20 px-2 py-1 text-xs font-semibold text-white/90 hover:border-[#C8F469] hover:text-[#C8F469] focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C8F469]';
@@ -365,7 +374,7 @@ const DISABLED_ACTION_CLASS =
 type RawResultState =
   | { status: 'hidden' }
   | { status: 'loading' }
-  | { status: 'ready'; text: string }
+  | { status: 'ready'; text: string; coverage: ReturnType<typeof mapStoredResultCoverage> }
   | { status: 'error' };
 
 function rawResultText(stored: unknown): string {
@@ -386,6 +395,8 @@ const ModelResultCitationDetails: React.FC<{
   onClose: (returnFocus: boolean) => void;
 }> = ({ citation, isKept, onClose }) => {
   const { t } = useTranslation('ChatBox');
+  const { t: tProvisional } = useTranslation(PROVISIONAL_NAMESPACE);
+  const provisional = useProvisionalCitation(citation);
   const { open, loadRawResult, loading } = useChatCitationResultActions(citation, isKept);
   const [raw, setRaw] = useState<RawResultState>({ status: 'hidden' });
   const mounted = useRef(true);
@@ -409,10 +420,21 @@ const ModelResultCitationDetails: React.FC<{
     }
     setRaw({ status: 'loading' });
     loadRawResult().then(
-      value => mounted.current && setRaw({ status: 'ready', text: rawResultText(value) }),
+      ({ result, examCoverage }) =>
+        mounted.current &&
+        setRaw({
+          status: 'ready',
+          text: rawResultText(result),
+          coverage: mapStoredResultCoverage(examCoverage, result),
+        }),
       () => mounted.current && setRaw({ status: 'error' })
     );
   };
+
+  // The stored result says what it was read on, too.
+  const rawMark =
+    provisional?.text ??
+    (raw.status === 'ready' ? provisionalText(tProvisional, raw.coverage) : null);
 
   return (
     <>
@@ -493,6 +515,14 @@ const ModelResultCitationDetails: React.FC<{
           {t('CitationRawError', { defaultValue: 'The raw result could not be loaded.' })}
         </p>
       )}
+      {raw.status === 'ready' && rawMark && (
+        <p
+          className={`mt-2 ${PROVISIONAL_CLASS}`}
+          data-cy="chat-citation-raw-provisional"
+        >
+          {rawMark}
+        </p>
+      )}
       {raw.status === 'ready' && (
         <pre
           className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded border border-white/10 bg-black/30 p-2 font-mono text-[11px] text-white/90"
@@ -507,12 +537,16 @@ const ModelResultCitationDetails: React.FC<{
   );
 };
 
-/** "Exam 2026-11-12 · Completed 2026-11-13 09:00", or the one that is known. */
+/**
+ * "Exam 2026-11-12 · Completed 2026-11-13 09:00", or the one that is known; first, that the
+ * result was read on part of the exam.
+ */
 export const ModelResultDates: React.FC<{
   citation: ChatModelResultCitation;
   className: string;
 }> = ({ citation, className }) => {
   const { t, i18n } = useTranslation('ChatBox');
+  const provisional = useProvisionalCitation(citation);
   const exam = formatStudyDate(citation.studyDate, i18n?.language);
   const completed = formatCitationDate(citation.completedAt, i18n?.language);
   const dates = [
@@ -520,14 +554,26 @@ export const ModelResultDates: React.FC<{
     completed &&
       t('CitationCompletedAt', { date: completed, defaultValue: `Completed ${completed}` }),
   ].filter(Boolean);
-  return dates.length ? (
-    <p
-      className={className}
-      data-cy="chat-citation-completed"
-    >
-      {dates.join(' · ')}
-    </p>
-  ) : null;
+  return (
+    <>
+      {provisional && (
+        <p
+          className={`mt-0.5 ${PROVISIONAL_CLASS}`}
+          data-cy="chat-citation-provisional"
+        >
+          {provisional.text}
+        </p>
+      )}
+      {!!dates.length && (
+        <p
+          className={className}
+          data-cy="chat-citation-completed"
+        >
+          {dates.join(' · ')}
+        </p>
+      )}
+    </>
+  );
 };
 
 /** Title, authors, journal, year and links of a published source, in its card and in the list. */
