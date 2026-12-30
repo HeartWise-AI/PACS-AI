@@ -10,7 +10,8 @@ import type { AiFieldResult, ReportLanguage, ReportText, SentenceSource } from '
  * of date; it is not shown, and the report cannot be confirmed until it is written again.
  */
 export interface AiFieldState {
-  status: 'generating' | AiFieldResult['state'];
+  /** left_out: the user wants no text here, in this language and for this report. */
+  status: 'generating' | 'left_out' | AiFieldResult['state'];
   text: string;
   /** The text was made by rule from the results: AI did not write it. */
   byRule: boolean;
@@ -31,6 +32,12 @@ export interface AiFieldState {
   basis: string;
   /** It arrived while the report was filled again: the user has not seen it yet. */
   whileFilling?: boolean;
+  /** While a text is asked for: the words of the user that it may take the place of, as they agreed. */
+  replaces?: string;
+  /** While a text is asked for: the text there was. It comes back when no new one is written. */
+  before?: AiFieldState;
+  /** Why no new text took the place of the one there is. */
+  failed?: { status: AiFieldState['status'] | 'not_used'; reason?: ReportText | null };
   /** The results the model read and left out of the text. */
   notIncluded: NonNullable<AiFieldResult['notIncluded']>;
 }
@@ -87,21 +94,59 @@ export const MAX_AI_PROMPT_CHARS = 500;
 export const MAX_AI_FIELDS = 5;
 export const MAX_AI_INPUTS = 40;
 
+/** A text is being written for this line. Under words of the user, only when they agreed to it. */
+export const isBeingWritten = (state: AiFieldState | undefined, edited: boolean): boolean =>
+  state?.status === 'generating' && (!edited || state.replaces !== undefined);
+
+/**
+ * No new text came: the one there was stays, or the words of the user do, and why is said. A
+ * field that had neither shows the answer itself.
+ */
+export function withoutNewText(asked: AiFieldState, answer: AiFieldState): AiFieldState {
+  const { status, reason } = answer;
+  return replacesTheirs(asked)
+    ? { ...(asked.before ?? answer), failed: { status, reason } }
+    : answer;
+}
+
+/** The text that was asked for would take the place of one that the user wrote or accepted. */
+export const replacesTheirs = ({ before, replaces }: AiFieldState): boolean =>
+  !!before || replaces !== undefined;
+
+/** The same when a new text came and the report was no longer as it was when the user agreed. */
+export const withNewTextUnused = (asked: AiFieldState): AiFieldState | undefined =>
+  replacesTheirs(asked)
+    ? {
+        ...(asked.before ?? {
+          ...asked,
+          status: 'unavailable',
+          before: undefined,
+          replaces: undefined,
+        }),
+        failed: { status: 'not_used' },
+      }
+    : undefined;
+
 /**
  * When the report is filled again: a field whose request was refused because the report was old,
  * or whose text arrived meanwhile for the report of before (`basisOf`: the basis of its line now),
- * never had a text, and is an empty field again, asked for by the user.
+ * never had a text, and is an empty field again, asked for by the user. A text that was being
+ * replaced for the report of before is there again, and is said to be out of date.
  */
 export const withoutOldRefusals = (ai: AiFields, basisOf: (fieldId: string) => string): AiFields =>
   Object.fromEntries(
     Object.entries(ai ?? {}).map(([field, byLanguage]) => [
       field,
       Object.fromEntries(
-        Object.entries(byLanguage).flatMap(([language, state]) =>
-          state?.status === 'out_of_date' || (state?.whileFilling && state.basis !== basisOf(field))
-            ? []
-            : [[language, state && { ...state, whileFilling: false }]]
-        )
+        Object.entries(byLanguage).flatMap(([language, asked]) => {
+          const old = !!asked && asked.basis !== basisOf(field);
+          const state = old && asked.status === 'generating' ? withNewTextUnused(asked) : asked;
+          if (!state || state.status === 'out_of_date' || (state.whileFilling && old)) {
+            return [];
+          }
+          const failed = state.failed?.status === 'out_of_date' ? undefined : state.failed;
+          return [[language, { ...state, failed, whileFilling: false }]];
+        })
       ),
     ])
   );
@@ -167,6 +212,13 @@ export const generating = (request: number, basis = ''): AiFieldState => ({
   predicted: false,
   accepted: false,
   request,
+});
+
+/** The user wants no text in this field, which has none. What the exam does not have is still said. */
+export const leftOut = (basis = '', missing: AiFieldState['missing'] = []): AiFieldState => ({
+  ...generating(0, basis),
+  status: 'left_out',
+  missing,
 });
 
 /**

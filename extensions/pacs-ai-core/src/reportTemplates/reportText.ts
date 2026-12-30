@@ -67,11 +67,14 @@ export interface ReportLine {
   key: string;
   label: string;
   text: string;
+  /** What the line says without the words of the user. */
+  unedited: string;
   sentence: ReportSentence;
   edited: boolean;
   /**
    * Of an AI field: its id, and what the model answered for the language on screen. `stale`: the
    * answer is of an earlier report (other results, another run, other answers): it is not shown.
+   * Under words of the user, the state is as it is: it names the runs behind them.
    */
   ai?: { field: string; state?: AiFieldState; stale: boolean };
 }
@@ -101,38 +104,105 @@ export function withoutLabel(label: string, text: string): string {
   return text.replace(start, '').replace(new RegExp(`((?:[;,]|puis|then) )${name}`, 'gi'), '$1');
 }
 
+/** What a line is about, whatever it says: of its AI field, its results, its question, or its label. */
+function subject({ aiField, label, source, sources }: ReportSentence): string {
+  const all = sources?.length ? sources : [source];
+  const of = (key: 'element' | 'question') => all.map(item => item?.[key]).filter(Boolean);
+  const about = [aiField ? [aiField] : [], of('element'), of('question')];
+  const found = about.findIndex(ids => ids.length > 0);
+  return found >= 0
+    ? JSON.stringify([found, about[found]])
+    : label?.fr || label?.en
+      ? JSON.stringify([label.fr, label.en])
+      : '';
+}
+
 /**
- * The edits for a report filled again after more answers. Lines are numbered: an edit
- * follows its line, and goes when the line itself changed.
+ * A report filled again, with the words the user wrote in the one before. They are never dropped:
+ * they stay on their line, also when the line changed; when the line is no longer there, it stays
+ * for them (`gone`). `held`: the lines whose words were written before such a change, which the
+ * user keeps or replaces before the report is confirmed. A line the user took out has no words to
+ * keep: it is there again once it changed.
  */
-export function carryEdits(
+export function carryReport(
   before: FilledReport,
   after: FilledReport,
-  edits: ReportEdits
-): ReportEdits {
+  edits: ReportEdits,
+  held: string[] = []
+): { report: FilledReport; edits: ReportEdits; held: string[] } {
   // The lines of AI fields all have an empty text: such a line is itself by its field and by
   // what its text is written from.
-  const same = (a: ReportSentence, b: ReportSentence) =>
-    JSON.stringify([a.label, a.text, a.state, a.aiField ?? '', a.aiBasis ?? '']) ===
-    JSON.stringify([b.label, b.text, b.state, b.aiField ?? '', b.aiBasis ?? '']);
-  const kept: ReportEdits = {};
+  const said = (line: ReportSentence) =>
+    JSON.stringify([line.label, line.text, line.state, line.aiField ?? '', line.aiBasis ?? '']);
+  const lines = (report: FilledReport) =>
+    report.sections.flatMap(section =>
+      section.sentences.map(sentence => ({
+        section,
+        sentence,
+        key: sentenceKey(section.id, sentence),
+      }))
+    );
+  const now = lines(after);
   // Two lines may read the same: each one is matched once.
-  const taken = new Set<ReportSentence>();
-  before.sections.forEach(section =>
-    section.sentences.forEach(sentence => {
-      const key = sentenceKey(section.id, sentence);
-      const line = after.sections
-        .find(({ id }) => id === section.id)
-        ?.sentences.find(candidate => !taken.has(candidate) && same(sentence, candidate));
-      if (line) {
-        taken.add(line);
+  const free = new Set(now);
+  const take = (match: (line: (typeof now)[number]) => boolean) => {
+    const line = now.find(candidate => free.has(candidate) && match(candidate));
+    if (line) {
+      free.delete(line);
+    }
+    return line;
+  };
+  const kept: ReportEdits = {};
+  const keptHeld: string[] = [];
+  const changed = lines(before).filter(({ section, sentence, key }) => {
+    const line =
+      !sentence.gone &&
+      take(other => other.section.id === section.id && said(other.sentence) === said(sentence));
+    if (line && edits[key] !== undefined) {
+      kept[line.key] = edits[key];
+      if (held.includes(key)) {
+        keptHeld.push(line.key);
       }
-      if (line && Object.prototype.hasOwnProperty.call(edits, key)) {
-        kept[sentenceKey(section.id, line)] = edits[key];
+    }
+    return !line && !!edits[key]?.trim();
+  });
+
+  const sections = after.sections.map(section => ({
+    ...section,
+    sentences: [...section.sentences],
+  }));
+  changed.forEach(({ section, sentence, key }) => {
+    const about = subject(sentence);
+    const same = (other: ReportSentence) => !!about && subject(other) === about;
+    const line =
+      take(other => other.section.id === section.id && same(other.sentence)) ??
+      take(other => same(other.sentence));
+    let place = line?.key;
+    if (!place) {
+      let home = sections.find(({ id }) => id === section.id);
+      if (!home) {
+        home = { ...section, sentences: [] };
+        sections.push(home);
       }
-    })
-  );
-  return kept;
+      let id = sentence.id;
+      while (home.sentences.some(other => other.id === id)) {
+        id = `kept.${id}`;
+      }
+      const stays: ReportSentence = {
+        ...sentence,
+        id,
+        text: { fr: '', en: '' },
+        // Not a question to answer, nor a field to generate.
+        state: 'written',
+        gone: true,
+      };
+      home.sentences.push(stays);
+      place = sentenceKey(home.id, stays);
+    }
+    kept[place] = edits[key];
+    keptHeld.push(place);
+  });
+  return { report: { ...after, sections }, edits: kept, held: keptHeld };
 }
 
 /** Whether a line is the place of an AI field. */
@@ -164,38 +234,37 @@ export function reportBlocks(
           const label = inLanguage(sentence.label, language);
           if (isAiLine(sentence)) {
             // Only the text written from the results of this report is its text.
-            const { state, stale } = aiStateFor(
-              aiStateIn(ai, sentence.aiField, language),
-              sentence.aiBasis
-            );
+            const own = aiStateIn(ai, sentence.aiField, language);
+            const { state, stale } = edited
+              ? { state: own, stale: false }
+              : aiStateFor(own, sentence.aiBasis);
+            // The lines it is made of are a model's: shown as every line of a model is.
+            const unedited =
+              state?.status === 'written' ? withoutModelFlag(sameBreaks(state.text)) : '';
             return {
               key,
               label,
-              // The lines it is made of are a model's: shown as every line of a model is.
-              text: edited
-                ? edits[key]
-                : state?.status === 'written'
-                  ? withoutModelFlag(sameBreaks(state.text))
-                  : '',
+              text: edited ? edits[key] : unedited,
+              unedited,
               sentence,
               edited,
               ai: { field: sentence.aiField as string, state, stale },
             };
           }
+          // That of the service has the line breaks that a field, a count and a copy have.
+          const unedited = withoutLabel(label, sameBreaks(sentenceWords(sentence, language)));
           return {
             key,
             label,
             // The user's words stay as written in both languages.
-            // That of the service has the line breaks that a field, a count and a copy have.
-            text: edited
-              ? edits[key]
-              : withoutLabel(label, sameBreaks(sentenceWords(sentence, language))),
+            text: edited ? edits[key] : unedited,
+            unedited,
             sentence,
             edited,
           };
         })
         // A line the user emptied is removed, also that of an AI field.
-        .filter(line => line.text !== '' || (!!line.ai && !line.edited)),
+        .filter(line => line.text !== '' || ((!!line.ai || !!line.sentence.gone) && !line.edited)),
     }))
     .filter(block => block.lines.length > 0);
 }
