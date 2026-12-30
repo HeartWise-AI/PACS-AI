@@ -13,8 +13,15 @@ const SIZES = [
 ] as const;
 
 const opened = (page: Page) => page.getByText('Invented model 1', { exact: true }).first();
-const toggleStudy = (page: Page, name: string) =>
-  page.getByRole('button', { name: new RegExp(`^${name} `) }).click();
+const isV2 = () => test.info().project.name === 'v2';
+/** With the runs of the study, which studyListV2 shows on demand. */
+const toggleStudy = async (page: Page, name: string) => {
+  const study = page.getByRole('button', { name: new RegExp(`^${name} `) });
+  await study.click();
+  if (isV2() && (await study.getAttribute('aria-expanded')) === 'true') {
+    await page.getByRole('button', { name: /^(Exécutions précédentes|Earlier runs)/ }).click();
+  }
+};
 /** The element that scrolls the studies, whichever it is. */
 const scroller = (page: Page) =>
   page.evaluateHandle(() => {
@@ -92,7 +99,8 @@ for (const [width, height] of [
 test('a low and narrow window: the page scrolls, sideways too, under the header row', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1024, height: 600 });
+  // The table of studyListV2 is narrower.
+  await page.setViewportSize({ width: isV2() ? 860 : 1024, height: 600 });
   await openWorklist(page, 25);
   const main = await scroller(page);
   expect(await main.evaluate(element => element.tagName)).toBe('MAIN');
@@ -110,7 +118,7 @@ test('a low and narrow window: the page scrolls, sideways too, under the header 
   await expect(last).toBeInViewport({ ratio: 0.9 });
   // To the very end, and the window has not moved.
   await page.mouse.wheel(0, 9000);
-  await expect(page.getByText('Lignes par page')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText(/^lignes par page$/i)).toBeInViewport({ ratio: 1 });
   await page.mouse.wheel(0, 9000);
   await settled(page);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
@@ -124,7 +132,9 @@ test('the wheel goes on past the end of an opened study, and its tools stay in v
   await toggleStudy(page, 'Test A');
   await expect(opened(page)).toBeAttached();
   const list = await scroller(page);
-  const tools = page.getByRole('button', { name: 'Visionneuse de base' });
+  const tools = isV2()
+    ? page.locator('#PatientName')
+    : page.getByRole('button', { name: 'Visionneuse de base' });
   await page.mouse.move(900, 700);
   await page.mouse.wheel(0, 300);
   await expect.poll(() => list.evaluate(element => element.scrollTop)).toBe(300);
@@ -178,9 +188,9 @@ for (const [width, height] of [
         .locator(ROW)
         .nth(22)
         .evaluate(target => Math.round(target.getBoundingClientRect().top));
-    const [before, position] = [await page.locator(ROW).nth(20).innerText(), await inView()];
+    const [before, position] = [await page.locator(ROW).nth(20).innerHTML(), await inView()];
     await request.post('/__mock/event?token=mock-100&study=20');
-    await expect(page.locator(ROW).nth(20)).not.toHaveText(before, { useInnerText: true });
+    await expect.poll(() => page.locator(ROW).nth(20).innerHTML()).not.toBe(before);
     expect(await inView()).toBe(position);
   });
 }
@@ -264,7 +274,7 @@ for (const [scale, width, height] of [
     await settled(page);
     const before = await place(page);
     const wide = width > 1200;
-    expect(before.left > 100).toBe(!wide);
+    expect(before.left > 100).toBe(!wide && !isV2());
     const filter = page.locator('#PatientName');
     const filtersStay = () => (wide ? expect(filter).toBeInViewport({ ratio: 1 }) : undefined);
     await filtersStay();
@@ -275,10 +285,10 @@ for (const [scale, width, height] of [
       await settled(page);
       await filtersStay();
       const during = await place(page);
-      // The rows have not moved on the screen: the banner covers one more at most.
+      // The rows have not moved on the screen: the banner covers one more, or two low ones.
       expect(during.left).toBe(before.left);
       expect(during.first - before.first).toBeGreaterThanOrEqual(0);
-      expect(during.first - before.first).toBeLessThanOrEqual(1);
+      expect(during.first - before.first).toBeLessThanOrEqual(isV2() ? 2 : 1);
       expect((await measureScrolling(page)).vertical).toEqual(['page']);
       await expect(banner).toContainText('Le service de mises à jour en direct est temporairement');
       await filtersStay();
@@ -326,7 +336,7 @@ for (const [width, height] of [
     for (; steps < 40; steps += 1) {
       await settled(page);
       hidden.push(await covered());
-      if (await page.evaluate(() => Boolean(document.activeElement.closest('[data-study-tools]')))) {
+      if (await page.evaluate(() => Boolean(document.activeElement.closest('[data-study-tools], [data-testid=study-result-lines]')))) {
         break;
       }
       await page.keyboard.press('Shift+Tab');
@@ -521,8 +531,47 @@ test('the French page has no English left', async ({ page }) => {
       ...['placeholder', 'title', 'aria-label'].map(name => element.getAttribute(name) ?? ''),
     ])
   );
-  expect(texts).toEqual(expect.arrayContaining(['Lignes par page', 'Colonnes', 'Page suivante', 'Exécution no 3']));
+  const some = isV2()
+    ? ['lignes par page', 'Colonnes', 'Suivant', 'Exécution no 3', 'Résultat principal']
+    : ['Lignes par page', 'Colonnes', 'Page suivante', 'Exécution no 3'];
+  expect(texts).toEqual(expect.arrayContaining(some));
   const english =
     /\b(rows?|run|options|page [0-9]+ of|columns|patient name|accession|showing|next|previous|expand|collapse|search|studies|study|cancel|select|clear|of|the|to)\b/i;
   expect([...new Set(texts)].filter(text => english.test(text))).toEqual([]);
+});
+
+for (const [width, height] of [
+  [1920, 950],
+  [1024, 600],
+]) {
+  test(`another page begins at its first study: ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openWorklist(page, 100);
+    const main = page.locator('main');
+    await main.evaluate(element => element.scrollTo(0, 1200));
+    await page.getByRole('button', { name: 'Aller à la page 2' }).click();
+    await expect(page.locator(ROW).first()).toContainText('9990051');
+    await settled(page);
+    expect((await rowsInFullView(page))[0]).toBe(0);
+    // Also when the statuses have arrived and made rows higher.
+    await page.waitForTimeout(800);
+    expect((await rowsInFullView(page))[0]).toBe(0);
+  });
+}
+
+test('the dates are cleared with the mouse and with the keyboard', async ({ page }) => {
+  await openWorklist(page, 3);
+  const clear = page.getByRole('button', { name: 'Effacer les dates' });
+  const { x, y, width, height } = await clear.boundingBox();
+  expect(Math.min(width, height)).toBeGreaterThanOrEqual(24);
+  await page.locator('#FilterEndDate').focus();
+  await page.keyboard.press('Tab');
+  while (!(await clear.evaluate(element => element === document.activeElement))) {
+    await page.keyboard.press('Tab');
+  }
+  expect(await clear.evaluate(element => getComputedStyle(element).boxShadow)).not.toBe('none');
+  // In a corner, off the cross.
+  await page.mouse.click(x + 2, y + 2);
+  await expect(page.locator('#FilterStartDate')).toHaveValue('');
+  await expect(clear).toHaveCount(0);
 });

@@ -12,7 +12,17 @@
  *   mock-25          25 studies, an OWNER (bulk selection, upload, admin pages)
  *   mock-25-user     the same, a USER without any extra permission
  * Anything after a + keeps two tests of one scenario apart: mock-25+banner.
+ *
+ * studyListV2 is on for a browser with the cookie mock-v2=1 (/__mock/open?token=mock-25&v2=1).
+ * Its results (POST .../worklist/headlines) follow the scenario:
+ *   +headlines-404, +headlines-403, +headlines-500   the route answers with that status
+ *   +headlines-slow      after 4 s
+ *   +headlines-partly    study 1 is missing, study 2 is null, study 3 is not as agreed
+ *   +unread              the right side of the coronaries was not read: a line, no main result
+ *   +drawing             the invented exams of the drawing
+ * GET /__mock/headlines?token=mock-25 lists the studies of each request so far.
  * POST /__mock/connection?token=mock-25&up=false cuts the live updates of that scenario.
+ * With &finished=1 it says that the study has just finished.
  * POST /__mock/event?token=mock-25&study=3 sends a live status update of study 3 to
  * the open pages of that scenario.
  */
@@ -75,6 +85,121 @@ const study = index => ({
   studyTime: String(235959 - index).padStart(6, '0'),
 });
 
+// The exams of the drawing: [patient, exam, modality, series, day, time, result fr, en, level,
+// status, minutes since]. A status is [completed, failed, expected] or a word.
+const DRAWING = [
+  ['Anne', 'Coronarographie', 'XA', 14, 0, '1202', 'Sténose sévère de l’IVA proximale (~80 %)', 'Severe proximal LAD stenosis (~80%)', 'abnormal', [6, 0, 6], 9],
+  ['Bruno', 'Coronarographie', 'XA', 14, 0, '1236', 'Sténose modérée de la CD moyenne (~60 %)', 'Moderate mid RCA stenosis (~60%)', 'abnormal', 'provisional', 1],
+  ['Claire', 'Échocardiographie', 'US', 62, 0, '1140', null, null, 'none', 'running', 2],
+  ['David', 'Coronarographie et ICP', 'XA', 31, 0, '1015', 'Occlusion de la CD moyenne avant l’ICP', 'Mid RCA occlusion before PCI', 'abnormal', [4, 0, 4], 48],
+  ['Élise', 'Coronarographie', 'XA', 11, 0, '0950', 'Sténose sévère de la circonflexe (~75 %)', 'Severe circumflex stenosis (~75%)', 'abnormal', [6, 1, 7], 60],
+  ['Farid', 'ECG 12 dérivations', 'ECG', 1, 0, '0931', 'Fibrillation auriculaire', 'Atrial fibrillation', 'abnormal', [4, 0, 4], 65],
+  ['Gina', 'Échocardiographie', 'US', 48, 0, '0905', 'FEVG 58 %, préservée', 'LVEF 58%, preserved', 'normal', [2, 0, 2], 120],
+  ['Hugo', 'Coronarographie', 'XA', 16, 0, '0844', 'Pas de sténose significative', 'No significant stenosis', 'normal', [7, 0, 7], 180],
+  ['Inès', 'Radiographie pulmonaire', 'DX', 2, 0, '0820', null, null, 'none', 'waiting', 185],
+  ['Jules', 'Coronarographie', 'XA', 12, 1, '1612', 'Pas de sténose significative', 'No significant stenosis', 'normal', [7, 0, 7], 1200],
+  ['Karine', 'Échocardiographie', 'US', 55, 1, '1530', 'FEVG 34 %, réduite', 'LVEF 34%, reduced', 'abnormal', [2, 0, 2], 1300],
+  ['Louis', 'Coronarographie', 'XA', 9, 1, '1458', 'Sténose sévère du tronc commun (~55 %)', 'Severe left main stenosis (~55%)', 'abnormal', [7, 0, 7], 1320],
+];
+const drawn = index => DRAWING[index % DRAWING.length];
+const minutesAgo = minutes => new Date(Date.now() - minutes * 60000).toISOString();
+
+const drawnStudy = index => {
+  const [name, description, modality, series, days, time] = drawn(index);
+  return {
+    ...study(index),
+    patientName: `Exemple, ${name}`,
+    studyDescription: description,
+    modalitiesInStudy: modality,
+    numberOfStudyRelatedSeries: String(series),
+    studyDate: minutesAgo(1440 * (days + Math.floor(index / 12) * 2)).slice(0, 10).replaceAll('-', ''),
+    studyTime: `${time}00`,
+  };
+};
+
+function drawnRun(index, runNumber = 3) {
+  const kind = drawn(index)[9];
+  const minutes = drawn(index)[10];
+  const [completed, failed, expected] = Array.isArray(kind)
+    ? kind
+    : { provisional: [6, 0, 6], running: [1, 0, 2], waiting: [0, 0, 0] }[kind];
+  const running = kind === 'running' ? 1 : 0;
+  return {
+    ...run(0, runNumber),
+    runId: `run-${index}-${runNumber}`,
+    studyInstanceUID: studyUID(index),
+    expectedModels: expected,
+    completedModels: completed,
+    failedModels: failed,
+    runningModels: running,
+    activeModels: running,
+    phase: kind === 'waiting' ? null : running ? 'PROCESSING' : 'TERMINAL',
+    outcome: running || kind === 'waiting' ? null : failed ? 'PARTIAL_SUCCESS' : 'SUCCESS',
+    completedAt: running ? null : minutesAgo(minutes),
+    updatedAt: minutesAgo(minutes),
+    ...(kind === 'provisional'
+      ? { examCoverage: { kind: 'partial', seriesRead: 8, seriesAnnounced: 14 } }
+      : {}),
+  };
+}
+
+const LINES = [
+  ['Coronaires', 'Coronaries', null, null, 'none', 'DeepCORO-JEPA', '2.2.14'],
+  ['Score SYNTAX', 'SYNTAX score', '22, bas', '22, low', 'normal', 'DeepCORO-SYNTAX', '6.2.0'],
+  ['Occlusion chronique', 'Chronic occlusion', 'Non détectée', 'Not detected', 'normal', 'DeepCORO-CTO', '2.0.5'],
+  ['Dissection spontanée', 'Spontaneous dissection', 'Non détectée', 'Not detected', 'normal', 'DeepCORO-SCAD', '1.1.0'],
+  ['Ventricule gauche', 'Left ventricle', 'FEVG 57 %, préservée', 'LVEF 57%, preserved', 'normal', 'CathEF-CLIP', '1.0.7'],
+  ['Ventricule droit', 'Right ventricle', 'Normal', 'Normal', 'normal', 'DeepRV-CLIP', '1.0.6'],
+];
+const linesOf = (index, runNumber, headline, level) =>
+  LINES.map(([topicFr, topicEn, fr, en, ownLevel, modelName, modelVersion], model) => ({
+    topic: { fr: topicFr, en: topicEn },
+    text: model ? { fr, en } : headline,
+    level: model ? ownLevel : level,
+    modelName,
+    modelVersion,
+    runId: `run-${index}-${runNumber}`,
+    executionId: `run-${index}-${runNumber}-${model}`,
+  }));
+
+const headlineRequests = new Map();
+
+/** The answer of the route for the main results: { status, data, wait }. */
+function headlines(body, token) {
+  const uids = JSON.parse(body).studyInstanceUIDs;
+  headlineRequests.set(token, [...(headlineRequests.get(token) ?? []), uids]);
+  const again = headlineRequests.get(token).length > 1 && uids.length < 5;
+  const status = Number(/headlines-(\d+)/.exec(token)?.[1] ?? 200);
+  if (status !== 200) {
+    return { status, wait: 0 };
+  }
+  const studies = uids.map(uid => {
+    const index = indexOf(uid);
+    if (/drawing/.test(token)) {
+      const [, , , , , , fr, en, level, kind] = drawn(index);
+      const headline = fr && { fr, en };
+      return [uid, headline && { headline, level, provisional: kind === 'provisional', modelName: 'DeepCORO-JEPA', lines: linesOf(index, 3, headline, level) }];
+    }
+    if (/unread/.test(token)) {
+      const lines = linesOf(index, 3, { fr: 'Côté droit non lu', en: 'Right side not read' }, 'none');
+      return [uid, { headline: null, level: 'none', provisional: false, modelName: '', lines }];
+    }
+    const level = index % 4 === 1 ? 'normal' : 'abnormal';
+    const headline = again
+      ? { fr: `Nouveau résultat ${index + 1}`, en: `New result ${index + 1}` }
+      : { fr: `Résultat inventé ${index + 1}`, en: `Invented result ${index + 1}` };
+    return [uid, index % 4 === 2 && !again ? null : { headline, level, provisional: false, modelName: 'Invented model 1', lines: linesOf(index, 3, headline, level) }];
+  });
+  if (/headlines-partly/.test(token)) {
+    const of = Object.fromEntries(studies);
+    delete of[studyUID(0)];
+    of[studyUID(1)] = null;
+    of[studyUID(2)] = { headline: 12, lines: [{ topic: 'x' }, null], level: 'terrible' };
+    return { status, data: { studies: of }, wait: 0 };
+  }
+  return { status, data: { studies: Object.fromEntries(studies) }, wait: /slow/.test(token) ? 4000 : 0 };
+}
+
 /** Finished with success, with a failure, running, or never run. */
 function run(index, runNumber = 1, version = 1) {
   const kind = index % 4;
@@ -113,6 +238,24 @@ const status = index => ({
   retrievalState: null,
   retrievalError: null,
 });
+
+const drawnRunDetail = (index, runNumber) => {
+  const facts = drawnRun(index, runNumber);
+  return {
+    ...facts,
+    executions: LINES.concat(facts.failedModels ? [['', '', '', '', '', 'DeepCORO-MACE', '1.0.2']] : [])
+      .slice(0, facts.expectedModels)
+      .map(([, , , , , modelName, modelVersion], model) => ({
+        ...runDetail(0, runNumber).executions[0],
+        executionId: `run-${index}-${runNumber}-${model}`,
+        modelName,
+        modelVersion,
+        status: model < LINES.length ? 'completed' : 'failed',
+        completedAt: facts.completedAt,
+        ...(facts.examCoverage ? { examCoverage: facts.examCoverage } : {}),
+      })),
+  };
+};
 
 const runDetail = (index, runNumber) => ({
   ...run(index, runNumber),
@@ -156,7 +299,8 @@ function api(method, url, token) {
   const runs = /^\/v1\/inference\/worklist\/studies\/([^/]+)\/runs$/.exec(route);
   if (runs) {
     const index = indexOf(decodeURIComponent(runs[1]));
-    return page({ runs: [3, 2, 1].map(number => runDetail(index, number)) });
+    const detail = /drawing/.test(token) ? drawnRunDetail : runDetail;
+    return page({ runs: [3, 2, 1].map(number => detail(index, number)) });
   }
   switch (route) {
     case '/v1/user/me':
@@ -176,9 +320,9 @@ function api(method, url, token) {
     case '/v1/orthanc/modalities/list':
       return { modalities: { MOCKPACS: {} } };
     case '/v1/orthanc/modality/studies':
-      return { queryId: 'mock-query', studies: Array.from({ length: Number(count) }, (_, i) => study(i)) };
+      return { queryId: 'mock-query', studies: Array.from({ length: Number(count) }, (_, i) => (/drawing/.test(token) ? drawnStudy : study)(i)) };
     case '/v1/inference/worklist/status':
-      return page({ studies: url.searchParams.getAll('studyInstanceUID').map(uid => status(indexOf(uid))) });
+      return page({ studies: url.searchParams.getAll('studyInstanceUID').map(uid => ({ ...status(indexOf(uid)), ...(/drawing/.test(token) ? drawnRun(indexOf(uid)) : {}) })) });
     case '/v1/uploads':
       return [];
     default:
@@ -210,9 +354,15 @@ createServer(async (request, response) => {
     response.writeHead(code, { 'content-type': 'application/json' });
     response.end(JSON.stringify(body));
   };
+  if (url.pathname === '/__mock/headlines') {
+    return json(headlineRequests.get(url.searchParams.get('token')) ?? []);
+  }
   if (url.pathname === '/__mock/event') {
     const index = Number(url.searchParams.get('study') ?? 0);
-    const event = { type: 'study_status.updated', ...run(index, 1, ++version), notify: false };
+    const finished = url.searchParams.get('finished')
+      ? { ...run(0), runId: `run-${index}-3`, runNumber: 3, studyInstanceUID: studyUID(index) }
+      : run(index, 1);
+    const event = { type: 'study_status.updated', ...finished, version: ++version, notify: false };
     for (const stream of streams) {
       if (stream.token === url.searchParams.get('token')) {
         stream.response.write(`event: study_status.updated\ndata: ${JSON.stringify(event)}\n\n`);
@@ -246,10 +396,22 @@ createServer(async (request, response) => {
       tenantId: 'mock-tenant',
       i18nextLng: url.searchParams.get('lng') ?? 'fr',
     };
-    response.writeHead(200, PAGE);
+    response.writeHead(200, {
+      ...PAGE,
+      'set-cookie': `mock-v2=${url.searchParams.get('v2') ? 1 : 0}; path=/`,
+    });
     return response.end(
       `<script>Object.entries(${JSON.stringify(entries).replaceAll('<', '\\u003c')}).forEach(e => localStorage.setItem(...e)); location.replace('/')</script>`
     );
+  }
+  if (url.pathname === '/api/v1/inference/worklist/headlines') {
+    let body = '';
+    for await (const part of request) {
+      body += part;
+    }
+    const { status: code, data, wait } = headlines(body, token);
+    await new Promise(done => setTimeout(done, wait));
+    return json({ success: code === 200, message: 'mock', data: data ?? null }, code);
   }
   if (url.pathname.startsWith('/api/')) {
     request.resume();
@@ -261,7 +423,10 @@ createServer(async (request, response) => {
       throw new Error('a page of the app');
     }
     const served = await readServed(file);
-    const body = file.endsWith('.js') ? replaceAPI(served, request.headers.host) : served;
+    let body = file.endsWith('.js') ? replaceAPI(served, request.headers.host) : served;
+    if (url.pathname === '/app-config.js' && /mock-v2=1/.test(request.headers.cookie ?? '')) {
+      body += '\nwindow.config.studyListV2 = { enabled: true };';
+    }
     response.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
     return response.end(body);
   } catch {

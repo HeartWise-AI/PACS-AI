@@ -1,27 +1,40 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { StudyProcessingStatusCell } from './StudyProcessingStatusCell';
+import { StudyProcessingStatusLabel } from './StudyProcessingStatusLabel';
 import { useStudyProcessing } from '@pacs-ai/extension-core/src/studyProcessing/StudyProcessingProvider';
 
 export interface StudyProcessingStatusProps {
   studyInstanceUID: string;
   onRetry?: () => void;
+  /** One label with words ("6 results") in place of badge, count, bar and activity. */
+  asLabel?: boolean;
 }
 
-export function StudyProcessingStatus({ studyInstanceUID, onRetry }: StudyProcessingStatusProps) {
+export function StudyProcessingStatus({
+  studyInstanceUID,
+  onRetry,
+  asLabel = false,
+}: StudyProcessingStatusProps) {
   const { t } = useTranslation('StudyList');
   const { getStudySummary, initialSnapshotError, initialSnapshotRetryable, initialSnapshotStatus } =
     useStudyProcessing();
   const summary = getStudySummary(studyInstanceUID);
 
   if (summary) {
-    return <StudyProcessingStatusCell summary={summary} />;
+    return asLabel ? (
+      <StudyProcessingStatusLabel summary={summary} />
+    ) : (
+      <StudyProcessingStatusCell summary={summary} />
+    );
   }
+
+  const width = asLabel ? '' : 'min-w-[208px]';
 
   if (initialSnapshotStatus === 'error') {
     return (
       <div
-        className="flex min-w-[208px] items-center gap-3"
+        className={`flex items-center gap-3 ${asLabel ? 'flex-wrap gap-y-1' : width}`}
         role="status"
         aria-label={t('ProcessingStatusUnavailable', {
           defaultValue: 'Processing status unavailable',
@@ -66,7 +79,7 @@ export function StudyProcessingStatus({ studyInstanceUID, onRetry }: StudyProces
   if (initialSnapshotStatus === 'ready') {
     return (
       <div
-        className="min-w-[208px]"
+        className={width}
         role="status"
         aria-label={t('ProcessingNoStatusYet', {
           defaultValue: 'No processing status yet',
@@ -91,7 +104,7 @@ export function StudyProcessingStatus({ studyInstanceUID, onRetry }: StudyProces
 
   return (
     <div
-      className="min-w-[208px]"
+      className={width}
       role="status"
       aria-label={t('ProcessingStatusLoading', {
         defaultValue: 'Loading processing status',
@@ -99,7 +112,9 @@ export function StudyProcessingStatus({ studyInstanceUID, onRetry }: StudyProces
       data-testid="study-processing-loading"
     >
       <div className="h-[22px] w-24 animate-pulse rounded-full bg-white/10" />
-      <div className="mt-2 h-[6px] w-[208px] animate-pulse rounded-full bg-white/10" />
+      {!asLabel && (
+        <div className="mt-2 h-[6px] w-[208px] animate-pulse rounded-full bg-white/10" />
+      )}
     </div>
   );
 }

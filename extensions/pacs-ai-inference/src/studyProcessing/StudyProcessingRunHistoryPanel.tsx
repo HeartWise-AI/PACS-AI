@@ -191,6 +191,8 @@ export interface StudyProcessingRunHistoryPanelProps {
     selection: ModelExecutionResultSelection,
     trigger: HTMLButtonElement
   ) => void;
+  /** The earlier runs are not folded away when the panel opens. */
+  showEarlierRuns?: boolean;
 }
 
 export function StudyProcessingRunHistoryPanel({
@@ -200,6 +202,7 @@ export function StudyProcessingRunHistoryPanel({
   reprocessingDisabled = false,
   refreshVisibleStudySnapshot,
   onSelectExecutionResult,
+  showEarlierRuns = false,
 }: StudyProcessingRunHistoryPanelProps) {
   const { t } = useTranslation('StudyList');
   const { t: tProvisional } = useTranslation(PROVISIONAL_NAMESPACE);
@@ -215,7 +218,7 @@ export function StudyProcessingRunHistoryPanel({
   const [expandedRunIds, setExpandedRunIds] = useState<Record<string, boolean>>({});
   // Earlier runs stay folded away so the latest result and the study actions
   // are visible without scrolling through the whole history.
-  const [earlierRunsOpen, setEarlierRunsOpen] = useState(false);
+  const [earlierRunsOpen, setEarlierRunsOpen] = useState(showEarlierRuns);
   const earlierRunCount = Math.max(0, orderedRuns.length - 1);
   const visibleRuns = earlierRunsOpen ? orderedRuns : orderedRuns.slice(0, 1);
   const initializedLatestRunId = useRef<string | null>(null);

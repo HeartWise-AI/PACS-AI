@@ -17,6 +17,10 @@ jest.mock('./StudyProcessingStatusCell', () => ({
   StudyProcessingStatusCell: () => null,
 }));
 
+jest.mock('./StudyProcessingStatusLabel', () => ({
+  StudyProcessingStatusLabel: () => null,
+}));
+
 let contextValue: StudyProcessingContextValue;
 
 function Consumer({ onRetry }: { onRetry: () => void }) {

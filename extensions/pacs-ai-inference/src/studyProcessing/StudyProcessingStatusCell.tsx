@@ -15,7 +15,7 @@ import {
   type StudyProcessingStatusTone,
 } from './statusPresentation';
 
-const toneClassNames: Record<
+export const STATUS_TONE_CLASS_NAMES: Record<
   StudyProcessingStatusTone,
   { badge: string; dot: string; progress: string }
 > = {
@@ -92,7 +92,7 @@ export const StudyProcessingStatusCell = React.memo(function StudyProcessingStat
     activeModels: summary.activeModels,
     defaultValue: activityPresentation.label,
   });
-  const classNames = toneClassNames[presentation.tone];
+  const classNames = STATUS_TONE_CLASS_NAMES[presentation.tone];
   const hasModelPlan = summary.expectedModels > 0;
   const completedModels = hasModelPlan
     ? Math.min(Math.max(summary.completedModels, 0), summary.expectedModels)

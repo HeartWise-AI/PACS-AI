@@ -10,6 +10,7 @@ export async function openWorklist(
   language: Language = 'fr',
   tag = ''
 ) {
+  const v2 = (await page.context().cookies()).some(({ name }) => name === 'mock-v2');
   await page.addInitScript(
     entries => entries.forEach(([key, value]) => localStorage.setItem(key, value)),
     [
@@ -27,7 +28,9 @@ export async function openWorklist(
     await page.locator('select:has(option[value="50"])').selectOption('50');
     await expect(page.locator(ROW)).toHaveCount(Math.min(50, studies));
     // The statuses come after the studies, and make some rows higher.
-    await expect(page.locator(ROW).last()).toContainText(/\d (modèles|models)/);
+    await expect(page.locator(ROW).last()).toContainText(
+      v2 ? /résultat|result|En cours|Running|échec|failed/ : /\d (modèles|models)/
+    );
   } else {
     await expect(page.getByText(/^(No data found|Aucune donnée trouvée)/)).toBeVisible();
   }

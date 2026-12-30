@@ -3,6 +3,7 @@ import {
   formatViewerDate,
   formatViewerDay,
   formatViewerDICOMDate,
+  formatViewerDICOMDateTime,
   viewerDateFormatLabel,
   viewerDateInputFormat,
   viewerLocale,
@@ -151,4 +152,19 @@ test('the format as a French reader writes it', () => {
   expect(viewerDateFormatLabel()).toBe('JJ/MM/AAAA');
   i18n.language = 'en-US';
   expect(viewerDateFormatLabel()).toBe('MM/DD/YYYY');
+});
+
+test('day and time of an exam in a list, with another year than this one', () => {
+  const now = new Date(2026, 11, 31);
+  const write = (day: string | null, time: string | null) =>
+    formatViewerDICOMDateTime(day, time, now).replace(/\s/g, ' ');
+  i18n.language = 'fr';
+  expect(write('20261230', '120245.5')).toBe('30 déc., 12:02');
+  expect(write('20251230', '0005')).toBe('30 déc. 2025, 00:05');
+  expect(write('20261230', '')).toBe('30 déc.');
+  expect(write('20261230', '9900')).toBe('30 déc.');
+  expect(write('20261340', '1202')).toBe('');
+  expect(write(null, '1202')).toBe('');
+  i18n.language = 'en-US';
+  expect(write('20261230', '1502')).toBe('Dec 30, 15:02');
 });

@@ -1,4 +1,12 @@
-import React, { useState, useEffect, useCallback, useRef, useContext, useMemo } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useContext,
+  useMemo,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Select from 'react-select';
@@ -99,19 +107,33 @@ import UploadStudiesButton from './uploads/UploadStudiesButton';
 import { useStudyUploads } from './uploads/useStudyUploads';
 import { fetchUploadedStudyRows } from './uploads/uploadedStudyRows';
 import { uploadChipLabel } from './uploads/uploadsModel';
-import { useWorklistScroll } from './useWorklistScroll';
+import { STUDY_LIST_V2_SIZES, useWorklistScroll } from './useWorklistScroll';
+import { studyListV2Enabled } from '@pacs-ai/extension-core/src/studyList/flag';
+import { useStudyHeadlines } from './studyListV2/useStudyHeadlines';
+import { StudyTable } from './studyListV2/StudyTable';
+import { StudyDetails } from './studyListV2/StudyDetails';
 import {
   formatViewerDICOMDate,
   viewerMonthNames,
 } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 function WorkList() {
+  // Read once: the list does not change its form while it is open.
+  const [isV2] = useState(studyListV2Enabled);
   const { t } = useTranslation('StudyList');
   const navigate = useNavigate();
   const showAlert = useContext(AlertContext);
   const studyRetrieve = useStudyRetrieve();
-  const { onFocus, onKeyDown, pageRef, filtersRef, controlsRef, bannerRef, footerRef } =
-    useWorklistScroll();
+  const {
+    onFocus,
+    onKeyDown,
+    showFirstRow,
+    pageRef,
+    filtersRef,
+    controlsRef,
+    bannerRef,
+    footerRef,
+  } = useWorklistScroll(isV2 ? STUDY_LIST_V2_SIZES : undefined);
   const [isStudyListDataLoading, setIsStudyListDataLoading] = useState<boolean>(false);
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [modalityOptions, setModalityOptions] = useState<string[]>([]);
@@ -127,6 +149,7 @@ function WorkList() {
   const [visibleColumns, setVisibleColumns] = useState<WorklistColumnKey[]>([
     ...DEFAULT_WORKLIST_VIEW_PREFERENCES.visibleColumns,
   ]);
+  const [mainResultHidden, setMainResultHidden] = useState(false);
   const studyUploads = useStudyUploads();
   // "My uploads": the user's uploaded studies, read from PACS-AI's own store,
   // in place of the hospital PACS search results.
@@ -216,8 +239,12 @@ function WorkList() {
     showStudyProcessingFixtures || (canViewStudyProcessing && canUseStudyProcessingREST);
   const showStudyProcessingRunHistory =
     showStudyProcessingFixtures || canViewStudyProcessingRunHistory;
-  const { getStudyReprocessRequestEntry, getStudySummary, getVisibleSummaries } =
-    useStudyProcessing();
+  const {
+    getStudyReprocessRequestEntry,
+    getStudySummary,
+    getVisibleSummaries,
+    initialSnapshotStatus,
+  } = useStudyProcessing();
   // Processing summaries are loaded for the rows of the page only. A processing
   // column therefore sorts the rows of each page, whose content stays that of the
   // last other sort: sorting never changes which studies must be loaded.
@@ -267,6 +294,10 @@ function WorkList() {
   const isColumnVisible = (column: WorklistColumnKey) => effectiveVisibleColumns.includes(column);
   const tableColumnCount = effectiveVisibleColumns.length + (canBulkReprocessStudies ? 1 : 0);
   const lastVisibleColumn = effectiveVisibleColumns[effectiveVisibleColumns.length - 1];
+  useLayoutEffect(() => {
+    showFirstRow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPage]);
   const expandedStudyInstanceUID = Object.keys(expandedStudyRows)[0] ?? null;
   useEffect(() => {
     const lastPage = Math.max(1, totalPages);
@@ -305,6 +336,13 @@ function WorkList() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [listSource, visibleStudyInstanceUIDKey]
   );
+  const headlines = useStudyHeadlines({
+    enabled: isV2 && showStudyProcessing && !showStudyProcessingFixtures,
+    authenticatedIdentity: studyProcessingAuthIdentity,
+    studyInstanceUIDs: visibleStudyInstanceUIDs,
+    statusesLoaded: initialSnapshotStatus === 'ready',
+    getStudySummary,
+  });
   const eligibleVisibleStudyInstanceUIDs = canBulkReprocessStudies
     ? currentItems
         .filter(
@@ -556,6 +594,7 @@ function WorkList() {
     setWorklistSort(restoredViewPreferences.sort);
     setVisibleColumns([...restoredViewPreferences.visibleColumns]);
     setShowMyUploads(restoredViewPreferences.showMyUploads);
+    setMainResultHidden(restoredViewPreferences.mainResultHidden === true);
     setExpandedStudyRows(
       !notificationStudyInstanceUID &&
         !tutorialSearch &&
@@ -620,6 +659,7 @@ function WorkList() {
     saveWorklistViewPreferences(studyProcessingAuthIdentity, {
       expandedStudyInstanceUID,
       itemsPerPage,
+      ...(mainResultHidden ? { mainResultHidden } : {}),
       showMyUploads,
       sort: worklistSort,
       visibleColumns,
@@ -627,6 +667,7 @@ function WorkList() {
   }, [
     expandedStudyInstanceUID,
     itemsPerPage,
+    mainResultHidden,
     showMyUploads,
     studyProcessingAuthIdentity,
     visibleColumns,
@@ -1059,6 +1100,21 @@ function WorkList() {
     }),
   };
 
+  const filterSelectStyles = isV2
+    ? {
+        ...selectCustomStyles,
+        control: styles => ({
+          ...selectCustomStyles.control(styles),
+          height: 'auto',
+          minHeight: '38px',
+          border: '1px solid rgba(255, 255, 255, 0.24)',
+          fontSize: '14px',
+        }),
+        dropdownIndicator: styles => ({ ...styles, padding: '4px 8px' }),
+        indicatorSeparator: () => ({ display: 'none' }),
+      }
+    : selectCustomStyles;
+
   const worklistColumnLabels: Record<WorklistColumnKey, string> = {
     patientName: t('PatientName'),
     patientId: t('MRN'),
@@ -1066,18 +1122,121 @@ function WorkList() {
     studyDescription: t('Description'),
     modalitiesInStudy: t('Modality'),
     accessionNumber: t('AccessionNumber'),
-    numberOfStudyRelatedSeries: t('Instances'),
+    numberOfStudyRelatedSeries: isV2
+      ? t('StudyListSeriesColumn', { defaultValue: 'Series' })
+      : t('Instances'),
     processingStatus: t('Processing'),
     processingUpdated: t('ProcessingUpdated', { defaultValue: 'Updated' }),
   };
   const noOptionsMessage = () => t('NoOptions', { defaultValue: 'No options' });
   // Above and below the rows: as wide as the window shows, and in view when the wider
   // table is scrolled sideways (left: the padding of the page and of the card).
-  const besideRowsClassName =
-    'sticky left-[37px] max-w-[var(--worklist-controls-width)] sm:left-[41px] lg:left-[49px]';
+  const besideRowsClassName = isV2
+    ? 'sticky left-4 max-w-[var(--worklist-controls-width)] sm:left-5 lg:left-7'
+    : 'sticky left-[37px] max-w-[var(--worklist-controls-width)] sm:left-[41px] lg:left-[49px]';
   const firstVisibleStudyNumber =
     sortedListSource.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1;
   const lastVisibleStudyNumber = Math.min(currentPage * itemsPerPage, sortedListSource.length);
+
+  const selectAllCheckbox = (
+    <input
+      type="checkbox"
+      ref={element => {
+        if (element) {
+          element.indeterminate =
+            selectedStudyInstanceUIDs.length > 0 && !allEligibleVisibleStudiesSelected;
+        }
+      }}
+      checked={allEligibleVisibleStudiesSelected}
+      disabled={eligibleVisibleStudyInstanceUIDs.length === 0}
+      onChange={event =>
+        setSelectedStudyInstanceUIDs(
+          event.target.checked ? selectVisibleBulkStudies(eligibleVisibleStudyInstanceUIDs) : []
+        )
+      }
+      aria-label={t('ProcessingBulkSelectAllVisible', {
+        defaultValue: 'Select all eligible studies on this page',
+      })}
+      className="accent-primary h-4 w-4"
+    />
+  );
+
+  /** The checkbox of a study, with what became of its request to be processed again. */
+  const studyCheckbox = (studyInstanceUID: string) => {
+    const summary = getStudySummary(studyInstanceUID);
+    const requestEntry = getStudyReprocessRequestEntry(studyInstanceUID);
+    const hasActiveRun = isActiveRun(summary) || awaitsRequestedRun(requestEntry, summary);
+    const selected = selectedStudyInstanceUIDs.includes(studyInstanceUID);
+    return (
+      <div className="flex flex-col items-start gap-1">
+        <input
+          type="checkbox"
+          checked={selected}
+          disabled={isReprocessBlocked(requestEntry, summary)}
+          onChange={() =>
+            setSelectedStudyInstanceUIDs(previous =>
+              toggleBulkStudySelection(previous, studyInstanceUID)
+            )
+          }
+          aria-label={t('ProcessingBulkSelectStudy', {
+            defaultValue: 'Select study for reprocessing',
+          })}
+          title={
+            hasActiveRun
+              ? t('ProcessingReprocessActiveRun', {
+                  defaultValue: 'This study already has an active processing run.',
+                })
+              : undefined
+          }
+          className="accent-primary h-4 w-4"
+        />
+        {requestEntry.status === 'submitting' && (
+          <span
+            className="text-[10px] text-white/60"
+            role="status"
+          >
+            {t('ProcessingBulkQueueingShort', {
+              defaultValue: 'Queueing',
+            })}
+          </span>
+        )}
+        {awaitsRequestedRun(requestEntry, summary) && (
+          <span
+            className="text-[10px] font-semibold text-[#5bea8f]"
+            role="status"
+          >
+            {t(RUN_STATUS_LABELS.queued.key, {
+              defaultValue: RUN_STATUS_LABELS.queued.defaultValue,
+            })}
+          </span>
+        )}
+        {requestEntry.status === 'error' && (
+          <span
+            className="text-[10px] font-semibold text-[#ff9b9b]"
+            role="alert"
+          >
+            {t('ProcessingBulkNotQueuedShort', {
+              defaultValue: 'Not queued',
+            })}
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  const uploadChip = (studyInstanceUID: string) =>
+    studyUploads.available &&
+    studyUploads.byStudyUID.has(studyInstanceUID) && (
+      <span className="mt-1 block w-fit rounded-full border border-[#8fd14f]/40 bg-[#8fd14f]/10 px-2 py-0.5 text-xs text-[#c9f29b]">
+        {uploadChipLabel(t, studyUploads.byStudyUID.get(studyInstanceUID))}
+      </span>
+    );
+
+  const emptyListText = myUploadsActive
+    ? t('NoUploads', { defaultValue: 'You have no uploaded studies.' })
+    : t('searchStudyListInfo');
+
+  const showMainResult = headlines.available && !mainResultHidden;
 
   // table pagination actions
   const TablePagination = () => {
@@ -1090,13 +1249,17 @@ function WorkList() {
         <button
           onClick={() => handlePageChange(currentPage - 1)}
           disabled={currentPage === 1}
-          aria-label={t('PreviousPage', { defaultValue: 'Previous page' })}
-          className="h-7 w-7 rounded bg-transparent disabled:cursor-not-allowed disabled:opacity-25"
+          aria-label={isV2 ? undefined : t('PreviousPage', { defaultValue: 'Previous page' })}
+          className={`${isV2 ? 'px-2 text-white' : 'w-7'} h-7 rounded bg-transparent disabled:cursor-not-allowed disabled:opacity-25`}
         >
-          <img
-            src={chevronLefttIcon}
-            alt="Chevron left icon"
-          />
+          {isV2 ? (
+            t('StudyListPrevious', { defaultValue: 'Previous' })
+          ) : (
+            <img
+              src={chevronLefttIcon}
+              alt="Chevron left icon"
+            />
+          )}
         </button>
         {paginationItems.map(item =>
           typeof item === 'number' ? (
@@ -1133,13 +1296,17 @@ function WorkList() {
         <button
           onClick={() => handlePageChange(currentPage + 1)}
           disabled={currentPage === totalPages}
-          aria-label={t('NextPage', { defaultValue: 'Next page' })}
-          className="h-7 w-7 rounded bg-transparent disabled:cursor-not-allowed disabled:opacity-25"
+          aria-label={isV2 ? undefined : t('NextPage', { defaultValue: 'Next page' })}
+          className={`${isV2 ? 'px-2 text-white' : 'w-7'} h-7 rounded bg-transparent disabled:cursor-not-allowed disabled:opacity-25`}
         >
-          <img
-            src={chevronRightIcon}
-            alt="Chevron right icon"
-          />
+          {isV2 ? (
+            t('StudyListNext', { defaultValue: 'Next' })
+          ) : (
+            <img
+              src={chevronRightIcon}
+              alt="Chevron right icon"
+            />
+          )}
         </button>
       </nav>
     );
@@ -1222,10 +1389,22 @@ function WorkList() {
         )}
         <div
           ref={filtersRef}
-          className="sticky left-0 top-[var(--worklist-filters-top)] z-30 -mx-4 shrink-0 bg-[#151815] px-4 pb-5 sm:-mx-5 sm:px-5 lg:-mx-7 lg:px-7"
+          className={`sticky left-0 top-[var(--worklist-filters-top)] z-30 -mx-4 shrink-0 bg-[#151815] px-4 sm:-mx-5 sm:px-5 lg:-mx-7 lg:px-7 ${isV2 ? 'pb-2 pt-3' : 'pb-5'}`}
         >
-          <div className="w-full rounded-xl border border-white/10 bg-[#1c201c]/95 shadow-lg backdrop-blur">
-            <div className="flex w-full flex-wrap items-center gap-3 bg-transparent p-5">
+          <div
+            className={
+              isV2
+                ? 'w-full'
+                : 'w-full rounded-xl border border-white/10 bg-[#1c201c]/95 shadow-lg backdrop-blur'
+            }
+          >
+            <div
+              className={
+                isV2
+                  ? 'study-list-v2-filters flex w-full flex-wrap items-start gap-2'
+                  : 'flex w-full flex-wrap items-center gap-3 bg-transparent p-5'
+              }
+            >
               <Input
                 value={studyListFilter.patientName?.replace(/\*/g, '') || ''}
                 placeholder={t('Patient name')}
@@ -1242,7 +1421,9 @@ function WorkList() {
                 type="text"
                 onChange={e => handleInputChange('patientId', e.target.value)}
               />
-              <div className="w-full flex-1 sm:flex-none md:w-[300px]">
+              <div
+                className={`w-full flex-1 sm:flex-none ${isV2 ? 'sm:w-[236px]' : 'md:w-[300px]'}`}
+              >
                 <DateRangeFilter
                   startDate={startDate}
                   endDate={endDate}
@@ -1267,8 +1448,8 @@ function WorkList() {
                 options={studyModalityFilterOptions}
                 noOptionsMessage={noOptionsMessage}
                 onChange={handleModalitiesChange}
-                styles={selectCustomStyles}
-                className="w-full bg-transparent md:w-[180px]"
+                styles={filterSelectStyles}
+                className={`w-full bg-transparent ${isV2 ? 'md:w-[150px]' : 'md:w-[180px]'}`}
                 classNamePrefix="select"
               />
               <Input
@@ -1281,7 +1462,7 @@ function WorkList() {
               />
               <Button
                 disabled={isStudyListDataLoading}
-                className="h-[51px] w-full rounded-lg !px-5 md:w-[100px]"
+                className={`h-[51px] w-full rounded-lg !px-5 ${isV2 ? 'md:w-auto' : 'md:w-[100px]'}`}
                 onClick={submitStudyListSearch}
               >
                 {isStudyListDataLoading ? '...' : t('Search')}
@@ -1295,19 +1476,27 @@ function WorkList() {
         </div>
         {/* The card: controls, rows and pages each draw their part of its border, as the
             rows pass under the two others. As wide as the table. */}
-        <div className="flex min-w-[1162px] shrink-0 grow flex-col">
+        <div className={`flex shrink-0 grow flex-col ${isV2 ? 'min-w-[920px]' : 'min-w-[1162px]'}`}>
           <div
             ref={controlsRef}
             className="sticky top-[var(--worklist-controls-top)] z-[25] shrink-0 bg-[#151815]"
           >
-            <div className="rounded-t-xl border border-b-0 border-white/10 bg-[#212421] px-5 pt-5">
-              <div className={besideRowsClassName}>
+            <div
+              className={
+                isV2
+                  ? 'pb-2'
+                  : 'rounded-t-xl border border-b-0 border-white/10 bg-[#212421] px-5 pt-5'
+              }
+            >
+              <div className={`${besideRowsClassName} ${isV2 ? 'study-list-v2-controls' : ''}`}>
                 <div
                   data-controls-row
-                  className="flex flex-wrap items-center gap-3"
+                  className={`flex flex-wrap items-center ${isV2 ? 'min-h-10 gap-x-5 gap-y-1' : 'gap-3'}`}
                 >
                   {studyUploads.available && (
-                    <label className="flex cursor-pointer items-center gap-2 text-[16px] text-white">
+                    <label
+                      className={`flex cursor-pointer items-center gap-2 text-white ${isV2 ? 'text-[14px]' : 'text-[16px]'}`}
+                    >
                       <input
                         type="checkbox"
                         className="accent-primary h-4 w-4"
@@ -1327,9 +1516,46 @@ function WorkList() {
                     visibleColumns={effectiveVisibleColumns}
                     onToggle={handleColumnToggle}
                     buttonLabel={t('Columns', { defaultValue: 'Columns' })}
-                  />
-                  <div className="ml-auto flex items-center gap-3">
-                    <span className="text-[16px] text-white">{t('DICOM Modality')}</span>
+                    {...(isV2 && {
+                      buttonClassName:
+                        'focus-visible:ring-primary cursor-pointer list-none rounded text-[14px] font-medium text-white hover:text-primary focus:outline-none focus-visible:ring-2',
+                      panelClassName: 'left-0',
+                      sorting: {
+                        sort: worklistSort,
+                        onSort: handleSortChange,
+                        label: column =>
+                          t('StudyListSortBy', { column, defaultValue: 'Sort by {{column}}' }),
+                      },
+                    })}
+                  >
+                    {headlines.available && (
+                      <label className="flex cursor-pointer items-center gap-2 rounded px-2 py-2 text-sm text-white hover:bg-white/5">
+                        <input
+                          type="checkbox"
+                          className="accent-primary h-4 w-4"
+                          checked={!mainResultHidden}
+                          onChange={event => setMainResultHidden(!event.target.checked)}
+                        />
+                        <span>{t('StudyListMainResult', { defaultValue: 'Main result' })}</span>
+                      </label>
+                    )}
+                  </WorklistColumnVisibilityMenu>
+                  {isV2 && canBulkReprocessStudies && (
+                    <StudyBulkReprocessAction
+                      selectedStudyInstanceUIDs={selectedStudyInstanceUIDs}
+                      onSelectionChange={applyLatestEligibleBulkSelection}
+                      refreshVisibleStudySnapshot={retryVisibleStudyProcessingSnapshot}
+                      runHistoryTransport={restRunHistoryTransport}
+                      buttonClassName="border-primary text-primary h-8 rounded-md border px-3 text-[14px] font-medium hover:bg-[#c8f469]/10 disabled:cursor-not-allowed disabled:border-white/20 disabled:text-white/40"
+                      clearClassName="h-8 rounded-md px-1 text-[14px] text-white/70 hover:text-white hover:underline disabled:opacity-40"
+                    />
+                  )}
+                  <div className={`ml-auto flex items-center ${isV2 ? 'gap-1' : 'gap-3'}`}>
+                    <span className={`text-white ${isV2 ? 'text-[14px]' : 'text-[16px]'}`}>
+                      {isV2
+                        ? t('StudyListDicomSource', { defaultValue: 'DICOM source:' })
+                        : t('DICOM Modality')}
+                    </span>
                     <Select
                       placeholder={t('Modality')}
                       value={selectedDICOMModality}
@@ -1345,13 +1571,36 @@ function WorkList() {
                           ...provided,
                           color: 'white', // Ensure the selected value is visible
                         }),
+                        ...(isV2 && {
+                          control: styles => ({
+                            ...styles,
+                            minHeight: '32px',
+                            backgroundColor: 'transparent',
+                            border: 'none',
+                            fontSize: '14px',
+                          }),
+                          valueContainer: styles => ({ ...styles, padding: '0 4px' }),
+                          dropdownIndicator: styles => ({ ...styles, padding: '4px' }),
+                          indicatorSeparator: () => ({ display: 'none' }),
+                          menu: styles => ({
+                            ...styles,
+                            right: 0,
+                            width: 'max-content',
+                            minWidth: '100%',
+                          }),
+                        }),
                       }}
-                      className="min-w-[180px] bg-transparent"
+                      aria-label={
+                        isV2
+                          ? t('StudyListDicomSource', { defaultValue: 'DICOM source:' })
+                          : undefined
+                      }
+                      className={isV2 ? 'min-w-[96px]' : 'min-w-[180px] bg-transparent'}
                       classNamePrefix="select"
                     />
                   </div>
                 </div>
-                {canBulkReprocessStudies && (
+                {!isV2 && canBulkReprocessStudies && (
                   <div
                     data-controls-row
                     className="min-h-10 mt-4 flex items-center border-t border-white/10 pt-4"
@@ -1366,14 +1615,16 @@ function WorkList() {
                 )}
                 <div
                   ref={bannerRef}
-                  className="flow-root [&>*]:mt-4"
+                  className={isV2 ? 'flow-root [&>*]:mt-2' : 'flow-root [&>*]:mt-4'}
                 >
                   {showStudyProcessing && <StudyProcessingConnectionBanner />}
                 </div>
               </div>
             </div>
           </div>
-          <div className="min-h-[260px] grow border-x border-white/10 bg-[#212421] px-5">
+          <div
+            className={`min-h-[260px] grow ${isV2 ? '' : 'border-x border-white/10 bg-[#212421] px-5'}`}
+          >
             {tutorialFoundNothing && (
               <span
                 hidden
@@ -1389,35 +1640,69 @@ function WorkList() {
                   {t('Searching for data')} ...
                 </span>
               </div>
+            ) : isV2 ? (
+              <StudyTable
+                rows={currentItems}
+                emptyText={emptyListText}
+                isColumnVisible={isColumnVisible}
+                labels={worklistColumnLabels}
+                sort={worklistSort}
+                onSort={handleSortChange}
+                selectAll={canBulkReprocessStudies ? selectAllCheckbox : null}
+                renderSelect={row => studyCheckbox(row.studyInstanceUID)}
+                isSelected={row => selectedStudyInstanceUIDs.includes(row.studyInstanceUID)}
+                isOpen={row => Boolean(expandedStudyRows[row.studyInstanceUID])}
+                onToggle={row => toggleRow(row.studyInstanceUID)}
+                renderChip={row => uploadChip(row.studyInstanceUID)}
+                tourIdOf={row =>
+                  row.studyInstanceUID === tutorialStudyUID ? WORKLIST_STUDY_ROW_TOUR_ID : undefined
+                }
+                getStudySummary={getStudySummary}
+                onRetryStatus={retryVisibleStudyProcessingSnapshot}
+                headlines={headlines}
+                showMainResult={showMainResult}
+                renderDetails={row => {
+                  const open = (type: string) =>
+                    viewStudy(
+                      type,
+                      row.studyInstanceUID,
+                      row.modalitiesInStudy,
+                      Boolean((row as { isLocalUpload?: boolean }).isLocalUpload)
+                    );
+                  return (
+                    <StudyDetails
+                      studyInstanceUID={row.studyInstanceUID}
+                      headline={
+                        headlines.available ? headlines.studies[row.studyInstanceUID] : null
+                      }
+                      showProcessing={showStudyProcessing}
+                      showRunHistory={showStudyProcessingRunHistory}
+                      canReprocessStudy={canReprocessStudy}
+                      reprocessingDisabled={showStudyProcessingFixtures}
+                      refreshVisibleStudySnapshot={retryVisibleStudyProcessingSnapshot}
+                      runHistoryTransport={
+                        showStudyProcessingFixtures ? undefined : restRunHistoryTransport
+                      }
+                      onOpenResult={modelExecutionResultViewer.open}
+                      onOpenViewer={() => open('viewer')}
+                      onOpenSegmentation={() => open('segmentation')}
+                      openViewerTourId={
+                        row.studyInstanceUID === tutorialStudyUID
+                          ? WORKLIST_OPEN_VIEWER_TOUR_ID
+                          : undefined
+                      }
+                      className={`${besideRowsClassName} ${canBulkReprocessStudies ? 'pl-[80px]' : 'pl-9'}`}
+                    />
+                  );
+                }}
+              />
             ) : (
               <table className="mb-4 w-full min-w-[1120px] table-fixed rounded-xl border-none bg-transparent">
                 <thead className="sticky top-[var(--worklist-header-top)] z-20 bg-[#202420] shadow-sm">
                   <tr className="bg-[#202420]">
                     {canBulkReprocessStudies && (
                       <th className="w-[4%] px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
-                        <input
-                          type="checkbox"
-                          ref={element => {
-                            if (element) {
-                              element.indeterminate =
-                                selectedStudyInstanceUIDs.length > 0 &&
-                                !allEligibleVisibleStudiesSelected;
-                            }
-                          }}
-                          checked={allEligibleVisibleStudiesSelected}
-                          disabled={eligibleVisibleStudyInstanceUIDs.length === 0}
-                          onChange={event =>
-                            setSelectedStudyInstanceUIDs(
-                              event.target.checked
-                                ? selectVisibleBulkStudies(eligibleVisibleStudyInstanceUIDs)
-                                : []
-                            )
-                          }
-                          aria-label={t('ProcessingBulkSelectAllVisible', {
-                            defaultValue: 'Select all eligible studies on this page',
-                          })}
-                          className="accent-primary h-4 w-4"
-                        />
+                        {selectAllCheckbox}
                       </th>
                     )}
                     {isColumnVisible('patientName') && (
@@ -1506,12 +1791,6 @@ function WorkList() {
                 {listSource.length > 0 ? (
                   <tbody className="!rounded-lg bg-transparent">
                     {currentItems.map(row => {
-                      const summary = getStudySummary(row.studyInstanceUID);
-                      const requestEntry = getStudyReprocessRequestEntry(row.studyInstanceUID);
-                      const hasActiveRun =
-                        isActiveRun(summary) || awaitsRequestedRun(requestEntry, summary);
-                      const selected = selectedStudyInstanceUIDs.includes(row.studyInstanceUID);
-
                       return (
                         <React.Fragment key={row.studyInstanceUID}>
                           <tr
@@ -1527,60 +1806,7 @@ function WorkList() {
                                 className="w-16 px-4 py-2"
                                 onClick={event => event.stopPropagation()}
                               >
-                                <div className="flex flex-col items-start gap-1">
-                                  <input
-                                    type="checkbox"
-                                    checked={selected}
-                                    disabled={isReprocessBlocked(requestEntry, summary)}
-                                    onChange={() =>
-                                      setSelectedStudyInstanceUIDs(previous =>
-                                        toggleBulkStudySelection(previous, row.studyInstanceUID)
-                                      )
-                                    }
-                                    aria-label={t('ProcessingBulkSelectStudy', {
-                                      defaultValue: 'Select study for reprocessing',
-                                    })}
-                                    title={
-                                      hasActiveRun
-                                        ? t('ProcessingReprocessActiveRun', {
-                                            defaultValue:
-                                              'This study already has an active processing run.',
-                                          })
-                                        : undefined
-                                    }
-                                    className="accent-primary h-4 w-4"
-                                  />
-                                  {requestEntry.status === 'submitting' && (
-                                    <span
-                                      className="text-[10px] text-white/60"
-                                      role="status"
-                                    >
-                                      {t('ProcessingBulkQueueingShort', {
-                                        defaultValue: 'Queueing',
-                                      })}
-                                    </span>
-                                  )}
-                                  {awaitsRequestedRun(requestEntry, summary) && (
-                                    <span
-                                      className="text-[10px] font-semibold text-[#5bea8f]"
-                                      role="status"
-                                    >
-                                      {t(RUN_STATUS_LABELS.queued.key, {
-                                        defaultValue: RUN_STATUS_LABELS.queued.defaultValue,
-                                      })}
-                                    </span>
-                                  )}
-                                  {requestEntry.status === 'error' && (
-                                    <span
-                                      className="text-[10px] font-semibold text-[#ff9b9b]"
-                                      role="alert"
-                                    >
-                                      {t('ProcessingBulkNotQueuedShort', {
-                                        defaultValue: 'Not queued',
-                                      })}
-                                    </span>
-                                  )}
-                                </div>
+                                {studyCheckbox(row.studyInstanceUID)}
                               </td>
                             )}
                             {isColumnVisible('patientName') && (
@@ -1603,15 +1829,7 @@ function WorkList() {
                                     {row.patientName}
                                   </StudyRowDisclosure>
                                 </div>
-                                {studyUploads.available &&
-                                  studyUploads.byStudyUID.has(row.studyInstanceUID) && (
-                                    <span className="mt-1 block w-fit rounded-full border border-[#8fd14f]/40 bg-[#8fd14f]/10 px-2 py-0.5 text-xs text-[#c9f29b]">
-                                      {uploadChipLabel(
-                                        t,
-                                        studyUploads.byStudyUID.get(row.studyInstanceUID)
-                                      )}
-                                    </span>
-                                  )}
+                                {uploadChip(row.studyInstanceUID)}
                               </td>
                             )}
                             {isColumnVisible('patientId') && (
@@ -1794,9 +2012,7 @@ function WorkList() {
                       >
                         <div className="flex h-full w-full items-center justify-center">
                           <span className="mt-5 text-lg font-normal text-white text-opacity-70">
-                            {myUploadsActive
-                              ? t('NoUploads', { defaultValue: 'You have no uploaded studies.' })
-                              : t('searchStudyListInfo')}
+                            {emptyListText}
                           </span>
                         </div>
                       </td>
@@ -1808,24 +2024,32 @@ function WorkList() {
           </div>
           <div
             ref={footerRef}
-            className="sticky bottom-0 z-20 shrink-0 bg-[#151815] pb-5"
+            className={`sticky bottom-0 z-20 shrink-0 bg-[#151815] ${isV2 ? '' : 'pb-5'}`}
           >
-            <div className="flow-root rounded-b-xl border border-t-0 border-white/10 bg-[#212421] px-5 pb-5">
+            <div
+              className={
+                isV2
+                  ? 'flow-root'
+                  : 'flow-root rounded-b-xl border border-t-0 border-white/10 bg-[#212421] px-5 pb-5'
+              }
+            >
               {sortedListSource.length > 0 && (
                 <div
-                  className={`text-white/65 mt-1 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4 text-sm ${besideRowsClassName}`}
+                  className={`text-white/65 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 text-sm ${isV2 ? 'px-3 py-2.5' : 'mt-1 pt-4'} ${besideRowsClassName}`}
                 >
                   <span>
-                    {t('WorklistShowingRange', {
+                    {t(isV2 ? 'StudyListRange' : 'WorklistShowingRange', {
                       from: firstVisibleStudyNumber,
                       to: lastVisibleStudyNumber,
                       total: sortedListSource.length,
-                      defaultValue: 'Showing {{from}}–{{to}} of {{total}} studies',
+                      defaultValue: isV2
+                        ? '{{from}} to {{to}} of {{total}} exams'
+                        : 'Showing {{from}}–{{to}} of {{total}} studies',
                     })}
                   </span>
                   <div className="flex flex-wrap items-center gap-4">
                     <label className="flex items-center gap-2">
-                      <span>{t('RowsPerPage', { defaultValue: 'Rows per page' })}</span>
+                      {!isV2 && <span>{t('RowsPerPage', { defaultValue: 'Rows per page' })}</span>}
                       <select
                         value={itemsPerPage}
                         onChange={event =>
@@ -1844,6 +2068,9 @@ function WorkList() {
                           </option>
                         ))}
                       </select>
+                      {isV2 && (
+                        <span>{t('StudyListRowsPerPage', { defaultValue: 'rows per page' })}</span>
+                      )}
                     </label>
                     {totalPages > 1 && <TablePagination />}
                   </div>

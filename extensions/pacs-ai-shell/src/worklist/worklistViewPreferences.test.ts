@@ -32,6 +32,20 @@ describe('worklist view preferences', () => {
     expect(sessionStorage.getItem(WORKLIST_VIEW_PREFERENCES_STORAGE_KEY)).toBeNull();
   });
 
+  it('keeps the hidden main results beside the columns, and nothing else in their place', () => {
+    const preferences = { ...DEFAULT_WORKLIST_VIEW_PREFERENCES, mainResultHidden: true };
+    saveWorklistViewPreferences('tenant-a:user-a', preferences);
+    expect(loadWorklistViewPreferences('tenant-a:user-a')).toEqual(preferences);
+
+    saveWorklistViewPreferences('tenant-a:user-a', {
+      ...preferences,
+      mainResultHidden: 'yes' as unknown as boolean,
+    });
+    expect(loadWorklistViewPreferences('tenant-a:user-a')).toEqual(
+      DEFAULT_WORKLIST_VIEW_PREFERENCES
+    );
+  });
+
   it('rejects malformed preferences', () => {
     sessionStorage.setItem(
       WORKLIST_VIEW_PREFERENCES_STORAGE_KEY,

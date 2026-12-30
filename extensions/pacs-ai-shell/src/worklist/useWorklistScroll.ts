@@ -2,12 +2,19 @@ import { useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent } from 're
 
 /** The table's header row and about five studies: what must stay between the pinned parts. */
 export const MIN_ROWS_HEIGHT = 420;
-/** The table's header row (45 px), and one for scroll positions that a zoom rounds. */
-const HEADER_ROW_HEIGHT = 46;
-/** A study on two lines, with the space under it. */
+
+/** A study on two lines, with the space under it; on three in a narrow window. */
 const STUDY_HEIGHT = 88;
-/** Padding and border of the card, left and right. */
-const CARD_INSET = 42;
+
+export interface WorklistSizes {
+  /** The table's header row, and one for scroll positions that a zoom rounds. */
+  headerRow: number;
+  /** Padding and border of the card, left and right. */
+  cardInset: number;
+}
+export const WORKLIST_SIZES: WorklistSizes = { headerRow: 46, cardInset: 42 };
+/** studyListV2: a lower header row, and no card. */
+export const STUDY_LIST_V2_SIZES: WorklistSizes = { headerRow: 45, cardInset: 0 };
 
 const px = (value: string) => parseFloat(value) || 0;
 
@@ -42,7 +49,7 @@ export function pinParts({ room, filters, controlsFrom, banner }: PinnedParts) {
  * It cannot loop: window -> width of the filters -> width, then height of the controls -> offsets,
  * and no offset changes a size (sticky, and a stable scrollbar gutter). Nothing is rendered again.
  */
-export function useWorklistScroll() {
+export function useWorklistScroll({ headerRow, cardInset }: WorklistSizes = WORKLIST_SIZES) {
   const pageRef = useRef<HTMLElement>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
@@ -65,7 +72,7 @@ export function useWorklistScroll() {
       const { paddingLeft, paddingRight } = getComputedStyle(filters);
       const { width, height: filtersHeight } = filters.getBoundingClientRect();
       // Never wider than the real box, which a zoomed page rounds.
-      set('controls-width', Math.floor(width - px(paddingLeft) - px(paddingRight)) - CARD_INSET);
+      set('controls-width', Math.floor(width - px(paddingLeft) - px(paddingRight)) - cardInset);
 
       const { bottom, height: controlsHeight } = controls.getBoundingClientRect();
       const footerHeight = footer.getBoundingClientRect().height;
@@ -90,16 +97,25 @@ export function useWorklistScroll() {
     // Not the card or the rows: their height says nothing here, and it changes often.
     [page, filters, controls, footer].forEach(element => observer.observe(element));
     return () => observer.disconnect();
-  }, []);
+  }, [cardInset]);
 
   /** What lies between the pinned parts, on the screen. */
   const visibleRows = (page: HTMLElement) => {
     const pinned = (name: string) => px(page.style.getPropertyValue(`--worklist-${name}`));
     const { top } = page.getBoundingClientRect();
     return {
-      top: top + pinned('header-top') + HEADER_ROW_HEIGHT,
+      top: top + pinned('header-top') + headerRow,
       bottom: top + page.clientHeight - pinned('footer-height'),
     };
+  };
+
+  /** Another page of studies begins at its first one, not where the last page was left. */
+  const showFirstRow = () => {
+    const page = pageRef.current;
+    const row = page?.querySelector('tbody tr');
+    if (row) {
+      page.scrollTop += Math.min(0, row.getBoundingClientRect().top - visibleRows(page).top);
+    }
   };
 
   /**
@@ -169,5 +185,14 @@ export function useWorklistScroll() {
     page.scrollTop += up ? -step : step;
   };
 
-  return { onFocus, onKeyDown, pageRef, filtersRef, controlsRef, bannerRef, footerRef };
+  return {
+    onFocus,
+    onKeyDown,
+    showFirstRow,
+    pageRef,
+    filtersRef,
+    controlsRef,
+    bannerRef,
+    footerRef,
+  };
 }

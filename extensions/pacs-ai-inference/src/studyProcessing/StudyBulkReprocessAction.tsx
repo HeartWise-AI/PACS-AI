@@ -10,6 +10,9 @@ export interface StudyBulkReprocessActionProps {
   onSelectionChange: (studyInstanceUIDs: string[]) => void;
   refreshVisibleStudySnapshot?: () => Promise<void> | void;
   runHistoryTransport?: StudyProcessingRunHistoryTransport;
+  /** Another look for the buttons. */
+  buttonClassName?: string;
+  clearClassName?: string;
 }
 
 export function StudyBulkReprocessAction({
@@ -17,6 +20,8 @@ export function StudyBulkReprocessAction({
   onSelectionChange,
   refreshVisibleStudySnapshot,
   runHistoryTransport,
+  buttonClassName = 'bg-primary rounded-md px-4 py-2 text-sm font-bold text-black hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40',
+  clearClassName = 'rounded-md border border-white/20 px-3 py-2 text-xs font-semibold text-white/75 hover:bg-white/10 disabled:opacity-40',
 }: StudyBulkReprocessActionProps) {
   const { t } = useTranslation('StudyList');
   const { reprocessStudies } = useStudyProcessing();
@@ -52,7 +57,7 @@ export function StudyBulkReprocessAction({
     <div className="flex flex-wrap items-center gap-3">
       <button
         type="button"
-        className="bg-primary rounded-md px-4 py-2 text-sm font-bold text-black hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40"
+        className={buttonClassName}
         disabled={count === 0 || submitting}
         onClick={() => {
           setLastResponse(null);
@@ -72,7 +77,7 @@ export function StudyBulkReprocessAction({
       {count > 0 && (
         <button
           type="button"
-          className="rounded-md border border-white/20 px-3 py-2 text-xs font-semibold text-white/75 hover:bg-white/10 disabled:opacity-40"
+          className={clearClassName}
           disabled={submitting}
           onClick={() => onSelectionChange([])}
         >

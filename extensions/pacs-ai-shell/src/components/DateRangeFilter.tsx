@@ -249,11 +249,12 @@ export function DateRangeFilter({
               change(textsOf({ startDate: null, endDate: null }, format));
             }}
             aria-label={t('WorklistClearDates')}
+            className="focus-visible:ring-primary absolute right-1 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded focus:outline-none focus-visible:ring-2"
           >
             <img
               src={closeInactive}
               alt=""
-              className="absolute right-[10px] top-1/2 w-4 -translate-y-1/2"
+              className="w-4"
             />
           </button>
         )}

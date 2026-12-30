@@ -11,6 +11,30 @@ export default defineConfig({
   timeout: 55_000,
   outputDir: `${process.env.OUT ?? '.'}/playwright`,
   reporter: [['list']],
+  // Each check of the page on today's list, and on the one with main results (studyListV2).
+  projects: [
+    { name: 'today', testIgnore: '*V2.mock.ts' },
+    {
+      name: 'v2',
+      use: {
+        storageState: {
+          origins: [],
+          cookies: [
+            {
+              name: 'mock-v2',
+              value: '1',
+              domain: 'localhost',
+              path: '/',
+              expires: -1,
+              httpOnly: false,
+              secure: false,
+              sameSite: 'Lax',
+            },
+          ],
+        },
+      },
+    },
+  ],
   use: {
     ...devices['Desktop Chrome'],
     baseURL: 'http://localhost:4173',

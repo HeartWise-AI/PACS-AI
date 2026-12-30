@@ -7,6 +7,7 @@ export * from '@pacs-ai/extension-core/src/studyProcessing/StudyProcessingProvid
 export * from './statusPresentation';
 export * from './StudyProcessingStatusCell';
 export * from './StudyProcessingStatus';
+export * from './StudyProcessingStatusLabel';
 export * from './StudyProcessingUpdated';
 export * from './StudyProcessingAttention';
 export * from './StudyProcessingRunHistoryPanel';
