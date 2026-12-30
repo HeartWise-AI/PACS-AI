@@ -974,6 +974,29 @@ function WorkList() {
     await searchStudyList();
   };
 
+  // Enter in a filter searches, as the button does. Only from a text field of this row: the
+  // upload dialog is a React child of it. Not from the modality list while it is open or holds
+  // a text that is no option ("MRI"): that text would not be searched.
+  const searchOnEnter = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const { target, currentTarget, key, repeat, nativeEvent } = event;
+    if (
+      key !== 'Enter' ||
+      repeat ||
+      nativeEvent.isComposing ||
+      event.defaultPrevented ||
+      isStudyListDataLoading ||
+      !(target instanceof HTMLInputElement) ||
+      target.type !== 'text' ||
+      target.getAttribute('aria-expanded') === 'true' ||
+      (target.getAttribute('role') === 'combobox' && target.value !== '') ||
+      !currentTarget.contains(target)
+    ) {
+      return;
+    }
+    event.preventDefault();
+    void submitStudyListSearch();
+  };
+
   /**
    * Handle select for modalities filter
    *
@@ -1399,6 +1422,7 @@ function WorkList() {
             }
           >
             <div
+              onKeyDown={searchOnEnter}
               className={
                 isV2
                   ? 'study-list-v2-filters flex w-full flex-wrap items-start gap-2'

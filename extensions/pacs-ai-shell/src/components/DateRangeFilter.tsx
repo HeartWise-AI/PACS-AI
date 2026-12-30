@@ -197,6 +197,9 @@ export function DateRangeFilter({
                       event.preventDefault();
                       setActive(side);
                       setIsInCalendar(true);
+                    } else if (event.key === 'Enter') {
+                      // The page searches: the calendar would cover the results.
+                      close();
                     }
                   }}
                   onBlur={() =>
