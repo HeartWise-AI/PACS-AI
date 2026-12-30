@@ -313,17 +313,60 @@ test('a study that was not read and has no completed result by its status has no
   expect(asked(list)).toEqual(['abc', 'a', 'b']);
 });
 
-test('a result that is shown stays, whatever the status says of a new run', async () => {
+test('a result of before a change goes with the last try, also when no model has ended', async () => {
   const list = open(['a']);
   list.loaded({ a: 'TERMINAL' });
   await list.requests[0].answer('first');
   list.refresh({ a: '2026-01-02T00:00:00Z' });
   list.status({ a: 'WAITING' });
   await list.requests[1].answer(null, ['a']);
+  await later(NOT_READ_DELAY);
+  await list.requests[2].answer(null, ['a']);
   expect(list.texts()).toEqual({ a: 'first' });
-  await later(60_000);
-  expect(asked(list)).toEqual(['a', 'a']);
+  await later(NOT_READ_DELAY);
+  expect(list.texts()).toEqual({ a: 'first' });
+  await list.requests[3].answer(null, ['a']);
+  expect(list.texts()).toEqual({});
+  expect(list.notLoaded()).toEqual(['a']);
+  // The user asks, or the next loading of the list.
+  list.retry('a');
+  await list.requests[4].fail(500);
+  expect(list.notLoaded()).toEqual(['a']);
+  list.refresh();
+  expect(asked(list)).toHaveLength(6);
+  await list.requests[5].answer('second');
+  expect(list.texts()).toEqual({ a: 'second' });
 });
+
+// The steps of the review: the first result is shown before any status is known, the list is
+// loaded again, and the newer run cannot be read.
+test.each(['notRead', 'error'])(
+  'an old normal result does not stay for a newer run: %s',
+  async how => {
+    const list = open(['a']);
+    await list.requests[0].answer('old');
+    const again = { a: '2026-01-02T00:00:00Z' };
+    list.set({ studyInstanceUIDs: ['a'] });
+    const notRead = (request: number) =>
+      how === 'error'
+        ? list.requests[request].fail(500)
+        : list.requests[request].answer(null, ['a']);
+    await notRead(1);
+    expect(list.texts()).toEqual({ a: 'old' });
+    list.loaded({ a: 'TERMINAL' }, again);
+    for (const request of [2, 3]) {
+      await later(NOT_READ_DELAY);
+      await notRead(request);
+    }
+    expect(list.texts()).toEqual({});
+    expect(list.notLoaded()).toEqual(['a']);
+    // Search: asked for again.
+    list.refresh();
+    expect(asked(list)).toHaveLength(5);
+    await list.requests[4].answer('new');
+    expect(list.texts()).toEqual({ a: 'new' });
+  }
+);
 
 test('studies that were not read wait for their statuses', async () => {
   const list = open();

@@ -75,9 +75,10 @@ const newPage = (): Page => ({
 /**
  * The main results of the page in view: one request for its studies once they are shown, and
  * one for those whose processing has finished since. When the list is loaded again, only the
- * studies with another status are asked for. A result stays until the server answers for its
- * study: one that was not read, and has a completed result by its status, is asked for again a
- * few times, then left to the user; any other has no result. A
+ * studies with another status are asked for. One that was not read, and has a completed result by
+ * its status, is asked for again a few times, then left to the user; any other has no result. A
+ * result that is shown stays meanwhile; if its study has another status since, it goes with the
+ * last try, for it may not be the result any more. A
  * failure is silent; without any result it leaves them out until the next page.
  */
 export function useStudyHeadlines({
@@ -96,6 +97,8 @@ export function useStudyHeadlines({
   const known = useRef<Known>(shown);
   /** The status of a study when the server was asked for the result that is shown. */
   const statusOf = useRef<Statuses>({});
+  /** Studies whose result was taken away: "no result" is not said of them without an answer. */
+  const hadResult = useRef<Set<string>>(new Set());
   const page = useRef<Page>(newPage());
   const summaryOf = useRef(getStudySummary);
   summaryOf.current = getStudySummary;
@@ -132,22 +135,27 @@ export function useStudyHeadlines({
           }
         });
         if (all.length > 0) {
-          undecidedTimer ??= setTimeout(
-            () => show({ notLoaded: [...undecided].filter(uid => !known.current.studies[uid]) }),
-            NOT_READ_DELAY
-          );
+          // Nor is a result that is shown known to be the last one: it was asked for again.
+          undecidedTimer ??= setTimeout(() => leave([...undecided]), NOT_READ_DELAY);
           show({ studies });
         }
         return;
       }
-      const uids = all.filter(uid => (summaryOf.current(uid)?.completedModels ?? 0) > 0);
+      const isOld = (uid: string) =>
+        Boolean(studies[uid]) &&
+        (statusOf.current[uid] === undefined || statusOf.current[uid] !== current.seen[uid]);
+      const uids = all.filter(
+        uid =>
+          isOld(uid) ||
+          hadResult.current.has(uid) ||
+          (summaryOf.current(uid)?.completedModels ?? 0) > 0
+      );
       all
         .filter(uid => !studies[uid])
         .forEach(uid => {
           studies[uid] = null;
         });
-      const unknown = uids.filter(uid => !studies[uid]);
-      unknown.forEach(uid => delete studies[uid]);
+      uids.filter(uid => !studies[uid]).forEach(uid => delete studies[uid]);
       if (uids.length > 0 && (timer !== undefined || retries > 0)) {
         uids.forEach(uid => waiting.add(uid));
         timer ??= setTimeout(() => {
@@ -159,8 +167,22 @@ export function useStudyHeadlines({
         }, NOT_READ_DELAY);
         show({ studies });
       } else {
-        show({ studies, notLoaded: [...known.current.notLoaded, ...unknown] });
+        show({ studies });
+        leave(uids.filter(uid => !studies[uid] || isOld(uid)));
       }
+    };
+
+    /** Not loaded: for the user to ask, and for the next loading of the list. */
+    const leave = (uids: string[]) => {
+      const studies = { ...known.current.studies };
+      uids.forEach(uid => {
+        if (studies[uid]) {
+          hadResult.current.add(uid);
+        }
+        delete studies[uid];
+        delete statusOf.current[uid];
+      });
+      show({ studies, notLoaded: [...new Set([...known.current.notLoaded, ...uids])] });
     };
 
     const ask = (uids: string[]) => {
@@ -187,6 +209,7 @@ export function useStudyHeadlines({
           news.forEach(([uid]) => {
             statusOf.current[uid] = statuses[uid];
             current.answered.add(uid);
+            hadResult.current.delete(uid);
           });
           setFailedFor(null);
           show({ studies: { ...known.current.studies, ...Object.fromEntries(news) } });
@@ -223,6 +246,9 @@ export function useStudyHeadlines({
 
     // What is known of the same studies, from before the list was loaded again.
     const before = known.current.owner === owner ? known.current.studies : {};
+    if (known.current.owner !== owner) {
+      hadResult.current.clear();
+    }
     const kept = studyInstanceUIDs.filter(uid => uid in before);
     const statuses = statusOf.current;
     statusOf.current = Object.fromEntries(kept.map(uid => [uid, statuses[uid]]));

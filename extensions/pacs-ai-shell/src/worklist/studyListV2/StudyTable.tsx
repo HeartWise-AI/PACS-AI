@@ -163,6 +163,19 @@ export function StudyTable({
 
   const mainResult = (row: StudyRow) => {
     const study = headlines.studies[row.studyInstanceUID];
+    const isProvisionalByStatus = isProvisional(getStudySummary(row.studyInstanceUID));
+    const provisionalMark = !(isProvisionalByStatus && isColumnVisible('processingStatus')) && (
+      <span className="block text-[12px] text-[#facc15]">{provisionalWord(tProvisional)}</span>
+    );
+    if (isProvisionalByStatus) {
+      // Whatever was read: it is of before, or of a part of the exam.
+      return (
+        <>
+          <span className="text-white/60">—</span>
+          {provisionalMark}
+        </>
+      );
+    }
     if (study === undefined) {
       // Not known: not the same as no result.
       return headlines.notLoaded.includes(row.studyInstanceUID) ? (
@@ -179,8 +192,6 @@ export function StudyTable({
       );
     }
     const text = study?.headline ? headlineIn(study.headline, i18n.language) : null;
-    const saidByStatus =
-      isColumnVisible('processingStatus') && isProvisional(getStudySummary(row.studyInstanceUID));
     return (
       <>
         {study && text ? (
@@ -194,9 +205,7 @@ export function StudyTable({
         ) : (
           <span className="text-white/60">—</span>
         )}
-        {study?.provisional && !saidByStatus && (
-          <span className="block text-[12px] text-[#facc15]">{provisionalWord(tProvisional)}</span>
-        )}
+        {study?.provisional && provisionalMark}
       </>
     );
   };

@@ -21,6 +21,7 @@ import type {
 } from '@pacs-ai/extension-core/src/studyProcessing/types';
 import { RUN_STATUS_LABELS } from '@pacs-ai/extension-core/src/runStatus';
 import { formatViewerDate, shortDayOptions } from '@pacs-ai/extension-core/src/utils/viewerDate';
+import { newestRun, type NewerRunState } from './newerRun';
 import { headlineIn } from './StudyTable';
 
 const LINE =
@@ -29,6 +30,21 @@ const OUTLINED =
   'h-9 rounded-md border border-white/30 px-3 text-[14px] font-medium text-white hover:border-white/60 disabled:cursor-not-allowed disabled:border-white/15 disabled:text-white/35';
 const PLAIN =
   'h-9 rounded-md px-2 text-[14px] font-medium text-white hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+
+const NEWER_RUN: Record<NewerRunState, { key: string; defaultValue: string }> = {
+  failed: { key: 'StudyNewerRunFailed', defaultValue: 'A more recent run failed' },
+  partly_failed: {
+    key: 'StudyNewerRunPartlyFailed',
+    defaultValue: 'A more recent run failed in part',
+  },
+  running: { key: 'StudyNewerRunRunning', defaultValue: 'A more recent run is in progress' },
+  cancelled: { key: 'StudyNewerRunCancelled', defaultValue: 'A more recent run was cancelled' },
+  provisional: {
+    key: 'StudyNewerRunProvisional',
+    defaultValue: 'A more recent run is provisional',
+  },
+  ended: { key: 'StudyNewerRunEnded', defaultValue: 'A more recent run has ended' },
+};
 
 /** The stored result of a line, as the run history would open it when it is loaded. */
 export function selectionOfLine(
@@ -107,7 +123,8 @@ export function StudyDetails({
   const { getRunHistoryEntry, getStudySummary } = useStudyProcessing();
   const [runsToggled, setRunsToggled] = useState(false);
   const summary = getStudySummary(studyInstanceUID);
-  const runs = getRunHistoryEntry(studyInstanceUID).history?.runs ?? [];
+  const { history } = getRunHistoryEntry(studyInstanceUID);
+  const runs = history?.runs ?? [];
   const lines = headline?.lines ?? [];
   const hasRuns = showProcessing && showRunHistory;
   const details = useRef<HTMLDivElement>(null);
@@ -121,14 +138,40 @@ export function StudyDetails({
   const run = lines.every(line => line.runId === runId)
     ? runs.find(({ id }) => id === runId)
     : null;
-  const failedModels = run?.modelExecutions.filter(({ status }) => status === 'failed') ?? [];
-  const provisional = !lines.length
-    ? null
-    : isProvisional(summary)
-      ? provisionalText(tProvisional, summary)
-      : headline?.provisional
-        ? provisionalText(tProvisional, { examCoverage: { kind: 'partial' } })
-        : null;
+  // Not before the runs are there, for who may see them: they say when the results were read.
+  const { failedModels, newer } =
+    history || !hasRuns ? newestRun(lines, runs, summary) : { failedModels: [], newer: null };
+  // "Provisional" is said of the newest run: not of results that are all of an earlier one.
+  const provisional =
+    !lines.length || (newer && !newer.some)
+      ? null
+      : isProvisional(summary)
+        ? provisionalText(tProvisional, summary)
+        : headline?.provisional
+          ? provisionalText(tProvisional, { examCoverage: { kind: 'partial' } })
+          : null;
+
+  const newerRunText = () => {
+    const { key, defaultValue } = NEWER_RUN[newer.state];
+    const said = t(key, { defaultValue });
+    if (!newer.since) {
+      return `${said}.`;
+    }
+    const options = {
+      run: said,
+      date: formatViewerDate(newer.since, shortDayOptions(newer.since)),
+      time: formatViewerDate(newer.since, { hour: '2-digit', minute: '2-digit' }),
+    };
+    return newer.some
+      ? t('StudyNewerRunSomeResults', {
+          ...options,
+          defaultValue: '{{run}}; some results are from {{date}}, {{time}}.',
+        })
+      : t('StudyNewerRunResults', {
+          ...options,
+          defaultValue: '{{run}}; results from {{date}}, {{time}}.',
+        });
+  };
 
   const readOn = () => {
     const date = run?.completedAt ? new Date(run.completedAt) : null;
@@ -183,7 +226,15 @@ export function StudyDetails({
         </p>
       )}
       {provisional && <p className="pb-1 text-[13px] text-[#facc15]">{provisional}</p>}
-      {lines.length > 0 && (
+      {newer && (
+        <p
+          className="pb-1 text-[13px] text-[#facc15]"
+          data-testid="study-newer-run"
+        >
+          {newerRunText()}
+        </p>
+      )}
+      {(lines.length > 0 || (runsFold && failedModels.length > 0)) && (
         <ul data-testid="study-result-lines">
           {lines.map((line, index) => {
             const topic = headlineIn(line.topic, i18n.language);
