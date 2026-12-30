@@ -192,6 +192,13 @@ export function StudyTable({
       );
     }
     const text = study?.headline ? headlineIn(study.headline, i18n.language) : null;
+    // Results without a main one: said without a word on what they are.
+    const count = study?.lines.length ?? 0;
+    const others = count
+      ? t('StudyResultsSeeDetails', { count, defaultValue: '{{count}} results, see details' })
+      : study && !study.provisional
+        ? t('StudyResultsAvailable', { defaultValue: 'Results available' })
+        : '—';
     return (
       <>
         {study && text ? (
@@ -203,7 +210,7 @@ export function StudyTable({
             {text}
           </span>
         ) : (
-          <span className="text-white/60">—</span>
+          <span className={`text-white/60 ${study ? 'text-[14px]' : ''}`}>{others}</span>
         )}
         {study?.provisional && provisionalMark}
       </>

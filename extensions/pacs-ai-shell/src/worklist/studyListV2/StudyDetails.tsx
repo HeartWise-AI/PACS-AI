@@ -21,11 +21,14 @@ import type {
 } from '@pacs-ai/extension-core/src/studyProcessing/types';
 import { RUN_STATUS_LABELS } from '@pacs-ai/extension-core/src/runStatus';
 import { formatViewerDate, shortDayOptions } from '@pacs-ai/extension-core/src/utils/viewerDate';
-import { newestRun, type NewerRunState } from './newerRun';
+import { byTopic, newestRun, readOn, type NewerRunState } from './newerRun';
 import { headlineIn } from './StudyTable';
 
 const LINE =
-  'grid min-h-10 grid-cols-[172px_minmax(0,1fr)_minmax(120px,190px)_56px] items-center gap-x-4 border-b border-white/10 py-1.5 text-[14px] last:border-b-0';
+  'grid grid-cols-[172px_minmax(0,1fr)_minmax(120px,190px)_56px] items-center gap-x-4 text-[14px]';
+const FIRST_LINE = 'min-h-10 border-t border-white/10 py-1.5 first:border-t-0';
+// Of the same organ as the line above it.
+const NEXT_LINE = 'min-h-8 pb-1.5';
 const OUTLINED =
   'h-9 rounded-md border border-white/30 px-3 text-[14px] font-medium text-white hover:border-white/60 disabled:cursor-not-allowed disabled:border-white/15 disabled:text-white/35';
 const PLAIN =
@@ -128,7 +131,7 @@ export function StudyDetails({
   const { getRunHistoryEntry, getStudySummary } = useStudyProcessing();
   const [runsToggled, setRunsToggled] = useState(false);
   const summary = getStudySummary(studyInstanceUID);
-  const { history } = getRunHistoryEntry(studyInstanceUID);
+  const { history, status: historyStatus } = getRunHistoryEntry(studyInstanceUID);
   const runs = history?.runs ?? [];
   const lines = headline?.lines ?? [];
   const hasRuns = showProcessing && showRunHistory;
@@ -138,19 +141,17 @@ export function StudyDetails({
   const runsShown = !runsFold || runsToggled;
   const runsId = `study-runs-${studyInstanceUID}`;
 
-  // The one run that all lines come from: what is said of it is said of the lines.
-  const [runId] = new Set(lines.map(line => line.runId));
-  const run = lines.every(line => line.runId === runId)
-    ? runs.find(({ id }) => id === runId)
-    : null;
   // Not before the runs are there, for who may see them: they say when the results were read.
+  // When they cannot be had, the status of the list says what it knows.
+  const areRunsAwaited =
+    hasRuns && !history && historyStatus !== 'error' && historyStatus !== 'unavailable';
   const {
     failedModels,
     newer,
     isProvisional: isNewestProvisional,
-  } = history || !hasRuns
-    ? newestRun(lines, runs, summary)
-    : { failedModels: [], newer: null, isProvisional: false };
+  } = areRunsAwaited
+    ? { failedModels: [], newer: null, isProvisional: false }
+    : newestRun(lines, runs, summary);
   // Also beside results of an earlier run: the exam may still be arriving.
   const provisional = !lines.length
     ? null
@@ -164,7 +165,15 @@ export function StudyDetails({
     const { key, defaultValue } = NEWER_RUN[newer.state];
     const said = t(key, { defaultValue });
     if (!newer.since) {
-      return `${said}.`;
+      return newer.some
+        ? t('StudyNewerRunSomeEarlierResults', {
+            run: said,
+            defaultValue: '{{run}}; some results are from an earlier run.',
+          })
+        : t('StudyNewerRunEarlierResults', {
+            run: said,
+            defaultValue: '{{run}}; these results are from an earlier run.',
+          });
     }
     const options = {
       run: said,
@@ -182,14 +191,36 @@ export function StudyDetails({
         });
   };
 
-  const readOn = () => {
-    const date = run?.completedAt ? new Date(run.completedAt) : null;
-    if (!run || !date || Number.isNaN(date.getTime()) || run.trigger === 'LEGACY_IMPORT') {
+  /** The same for all exams: when their results were read, of one run or of several. */
+  const readOnText = () => {
+    if (!history) {
       return null;
     }
+    const { count, run, between } = readOn(lines, runs);
+    if (count > 1) {
+      if (!between) {
+        return t('StudyResultsOfRuns', { count, defaultValue: 'Results of {{count}} runs.' });
+      }
+      const [first, last] = between.map(date => formatViewerDate(date, shortDayOptions(date)));
+      return first === last
+        ? t('StudyResultsOfRunsOn', {
+            count,
+            date: first,
+            defaultValue: 'Results of {{count}} runs ({{date}}).',
+          })
+        : t('StudyResultsOfRunsBetween', {
+            count,
+            first,
+            last,
+            defaultValue: 'Results of {{count}} runs ({{first}} to {{last}}).',
+          });
+    }
+    if (!between) {
+      return t('StudyResultsDateUnknown', { defaultValue: 'Reading date not known.' });
+    }
     const when = {
-      date: formatViewerDate(date, shortDayOptions(date)),
-      time: formatViewerDate(date, { hour: '2-digit', minute: '2-digit' }),
+      date: formatViewerDate(between[0], shortDayOptions(between[0])),
+      time: formatViewerDate(between[0], { hour: '2-digit', minute: '2-digit' }),
     };
     return run.trigger === 'AUTO'
       ? t('StudyResultsReadAutomatically', {
@@ -245,42 +276,47 @@ export function StudyDetails({
       )}
       {(lines.length > 0 || (runsFold && failedModels.length > 0)) && (
         <ul data-testid="study-result-lines">
-          {lines.map((line, index) => {
-            const topic = headlineIn(line.topic, i18n.language);
-            const selection = hasRuns
-              ? selectionOfLine(studyInstanceUID, line, runs, summary)
-              : null;
-            const model = [line.modelName, line.modelVersion].filter(Boolean).join(' ');
-            return (
-              <li
-                key={`${line.executionId}-${index}`}
-                className={LINE}
-              >
-                <span className="font-medium text-white">{topic}</span>
-                <span className="text-white/90">{headlineIn(line.text, i18n.language)}</span>
-                <span
-                  className="truncate text-[13px] text-white/60"
-                  title={model}
+          {byTopic(lines).flatMap(group =>
+            group.map((line, index) => {
+              const topic = headlineIn(line.topic, i18n.language);
+              const selection = hasRuns
+                ? selectionOfLine(studyInstanceUID, line, runs, summary)
+                : null;
+              const model = [line.modelName, line.modelVersion].filter(Boolean).join(' ');
+              return (
+                <li
+                  key={`${line.topic.en}-${line.executionId}-${index}`}
+                  className={`${LINE} ${index ? NEXT_LINE : FIRST_LINE}`}
                 >
-                  {model}
-                </span>
-                {selection && (
-                  <button
-                    type="button"
-                    className="focus-visible:ring-primary hover:text-primary justify-self-end rounded text-white underline underline-offset-2 focus:outline-none focus-visible:ring-2"
-                    onClick={event => onOpenResult(selection, event.currentTarget)}
+                  <span className="font-medium text-white">
+                    {/* Said once to the eye, and with each line to a screen reader. */}
+                    <span className={index ? 'sr-only' : ''}>{topic}</span>
+                  </span>
+                  <span className="text-white/90">{headlineIn(line.text, i18n.language)}</span>
+                  <span
+                    className="truncate text-[13px] text-white/60"
+                    title={model}
                   >
-                    {t('StudyResultOpen', { defaultValue: 'Open' })}
-                    <span className="sr-only"> {topic}</span>
-                  </button>
-                )}
-              </li>
-            );
-          })}
+                    {model}
+                  </span>
+                  {selection && (
+                    <button
+                      type="button"
+                      className="focus-visible:ring-primary hover:text-primary justify-self-end rounded text-white underline underline-offset-2 focus:outline-none focus-visible:ring-2"
+                      onClick={event => onOpenResult(selection, event.currentTarget)}
+                    >
+                      {t('StudyResultOpen', { defaultValue: 'Open' })}
+                      <span className="sr-only"> {topic}</span>
+                    </button>
+                  )}
+                </li>
+              );
+            })
+          )}
           {failedModels.map(execution => (
             <li
               key={execution.id}
-              className={LINE}
+              className={`${LINE} ${FIRST_LINE}`}
             >
               <span
                 className="truncate font-medium text-white"
@@ -350,7 +386,7 @@ export function StudyDetails({
         {lines.length > 0 && (
           <span className="ml-auto text-[13px] text-white/60">
             {[
-              readOn(),
+              readOnText(),
               t('StudyResultsCaution', {
                 defaultValue: 'AI results, to be confirmed on the images.',
               }),

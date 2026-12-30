@@ -566,8 +566,6 @@
   "StudyListRowsPerPage": "rows per page",
   "StudyListPrevious": "Previous",
   "StudyListNext": "Next",
-  "StudyLabelResults_one": "{{count}} result",
-  "StudyLabelResults_other": "{{count}} results",
   "StudyLabelRunning": "Running, {{count}} of {{total}}",
   "StudyLabelProvisionalSeries_one": "Provisional, {{count}} of {{total}} series",
   "StudyLabelProvisionalSeries_other": "Provisional, {{count}} of {{total}} series",
@@ -592,5 +590,14 @@
   "StudyNewerRunSomeResults": "{{run}}; some results are from {{date}}, {{time}}.",
   "StudyResultsReadAutomatically": "Read automatically on {{date}} at {{time}}.",
   "StudyResultsReadOnRequest": "Read on request on {{date}} at {{time}}.",
+  "StudyResultsSeeDetails_one": "{{count}} result, see details",
+  "StudyResultsSeeDetails_other": "{{count}} results, see details",
+  "StudyResultsAvailable": "Results available",
+  "StudyNewerRunEarlierResults": "{{run}}; these results are from an earlier run.",
+  "StudyNewerRunSomeEarlierResults": "{{run}}; some results are from an earlier run.",
+  "StudyResultsOfRuns": "Results of {{count}} runs.",
+  "StudyResultsOfRunsOn": "Results of {{count}} runs ({{date}}).",
+  "StudyResultsOfRunsBetween": "Results of {{count}} runs ({{first}} to {{last}}).",
+  "StudyResultsDateUnknown": "Reading date not known.",
   "StudyResultsCaution": "AI results, to be confirmed on the images."
 }

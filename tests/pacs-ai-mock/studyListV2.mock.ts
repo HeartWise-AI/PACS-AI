@@ -16,8 +16,8 @@ const finish = (page: Page, token: string, study: number) =>
 const lines = (page: Page) => page.getByTestId('study-result-lines').getByRole('listitem');
 
 for (const [language, words] of [
-  ['fr', ['Résultat inventé 1', '8 résultats', '1 échec sur 8', 'En cours, 5 sur 8']],
-  ['en-US', ['Invented result 1', '8 results', '1 failed of 8', 'Running, 5 of 8']],
+  ['fr', ['Résultat inventé 1', 'Terminé', '1 échec sur 8', 'En cours, 5 sur 8']],
+  ['en-US', ['Invented result 1', 'Completed', '1 failed of 8', 'Running, 5 of 8']],
 ] as [Language, string[]][]) {
   test(`main results and labels: ${language}`, async ({ page }) => {
     await openWorklist(page, 25, language, `+${language}`);
@@ -296,7 +296,7 @@ test('a side that was not read is a line like the others, and never a normal res
   page,
 }) => {
   await openWorklist(page, 3, 'fr', '+unread');
-  await expect(result(page, 1)).toHaveText('—');
+  await expect(result(page, 1)).toHaveText('6 résultats, voir le détail');
   await toggle(page, 'Test A');
   await expect(lines(page)).toHaveCount(6);
   await expect(lines(page).first()).toContainText('Côté droit non lu');
@@ -372,3 +372,115 @@ test('a user without permissions sees no checkbox and cannot run models', async 
   await expect(page.getByRole('button', { name: 'Relancer les modèles' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Téléverser/ })).toHaveCount(0);
 });
+
+test('back from another page: the same page of the list, and one search', async ({ page }) => {
+  let searches = 0;
+  page.on('request', request => {
+    searches += Number(/orthanc\/modality\/studies/.test(request.url()));
+  });
+  await openWorklist(page, 150, 'fr', '+back');
+  await page.getByRole('button', { name: 'Suivant' }).click();
+  await page.getByRole('button', { name: 'Suivant' }).click();
+  const current = page.locator('button[aria-current=page]');
+  await expect(current).toHaveText('3');
+  const first = await row(page, 1).innerText();
+  expect(searches).toBe(1);
+  await page.evaluate(() => {
+    const state = { key: 'away', idx: 1 };
+    history.pushState(state, '', '/ai-predictions');
+    dispatchEvent(new PopStateEvent('popstate', { state }));
+  });
+  await expect(page.locator(ROW)).toHaveCount(0);
+  await page.goBack();
+  await expect(page.locator(ROW)).toHaveCount(50);
+  await expect(current).toHaveText('3');
+  expect((await row(page, 1).innerText()).split('\n')[0]).toBe(first.split('\n')[0]);
+  await page.waitForTimeout(1000);
+  expect(searches).toBe(2);
+});
+
+test('results without a main one are said, and not what they are', async ({ page }) => {
+  await openWorklist(page, 12, 'fr', '+drawing+mixed');
+  const cell = (name: string) =>
+    page.locator(ROW, { hasText: name }).getByTestId('study-main-result');
+  await expect(cell('Hugo')).toHaveText('2 résultats, voir le détail');
+  await expect(cell('Hugo').locator('span')).toHaveCSS('color', 'rgba(255, 255, 255, 0.6)');
+  await expect(cell('Jules')).toHaveText('Résultats disponibles');
+  await expect(cell('Inès')).toHaveText('—');
+  await toggle(page, 'Exemple, Hugo');
+  await expect(lines(page)).toHaveCount(2);
+  await toggle(page, 'Exemple, Jules');
+  await expect(page.getByText('Dernière exécution IA')).toBeVisible();
+});
+
+test('lines of one run and of several: both say when they were read', async ({ page }) => {
+  await openWorklist(page, 12, 'fr', '+drawing+mixed');
+  const details = page.getByTestId('study-details');
+  await toggle(page, 'Exemple, Louis');
+  await expect(details).toContainText(/Résultats de 3 exécutions \(du .+ au .+\)\. Résultats IA/);
+  await expect(page.getByTestId('study-newer-run')).toHaveText(
+    /^Une exécution plus récente est terminée ; certains résultats sont du /
+  );
+  await toggle(page, 'Exemple, Karine');
+  await expect(details).toContainText(/Lu automatiquement le .+\. Résultats IA/);
+  await expect(page.getByTestId('study-newer-run')).toHaveCount(0);
+});
+
+test('a long report: each organ once, the abnormal first, every line there', async ({ page }) => {
+  await openWorklist(page, 12, 'fr', '+drawing+mixed');
+  await toggle(page, 'Exemple, Karine');
+  await expect(lines(page)).toHaveCount(13);
+  const organs = await lines(page).evaluateAll(items =>
+    items
+      .map(item => item.querySelector('span > span') as HTMLElement)
+      .filter(topic => topic.className !== 'sr-only')
+      .map(topic => topic.textContent)
+  );
+  expect(organs).toEqual([
+    'Ventricule gauche',
+    'Valve mitrale',
+    'Oreillette gauche',
+    'Valve aortique',
+    'Valve tricuspide',
+    'Ventricule droit',
+    'Aorte',
+  ]);
+  await expect(lines(page).nth(3)).toContainText('Insuffisance modérée');
+});
+
+test('the run history cannot be read: a newer run that failed is said all the same', async ({
+  page,
+}) => {
+  await openWorklist(page, 3, 'fr', '+newer-failed+runs-500');
+  await toggle(page, 'Test A');
+  await expect(page.getByTestId('study-newer-run')).toHaveText(
+    'Une exécution plus récente a échoué ; ces résultats sont d’une exécution antérieure.'
+  );
+});
+
+for (const [width, isInControls] of [
+  [1280, true],
+  [1399, true],
+  [1400, false],
+  [1440, false],
+] as [number, boolean][]) {
+  test(`the upload button has no line of its own: ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openWorklist(page, 12, 'fr', '+drawing');
+    const upload = page.getByRole('button', { name: 'Téléverser des examens' });
+    await expect(upload).toHaveCount(1);
+    const middle = async (locator: typeof upload) => {
+      const { y, height } = await locator.boundingBox();
+      return y + height / 2;
+    };
+    const beside = isInControls
+      ? page.locator('summary')
+      : page.getByRole('button', { name: 'Recherche', exact: true });
+    expect(Math.abs((await middle(upload)) - (await middle(beside)))).toBeLessThan(6);
+    // The dialog stays when the button changes place.
+    await upload.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.setViewportSize({ width: isInControls ? 1500 : 1200, height: 800 });
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
+}

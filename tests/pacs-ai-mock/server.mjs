@@ -27,6 +27,9 @@
  *                       exam, or no answer about it
  *   +unread              the right side of the coronaries was not read: a line, no main result
  *   +drawing             the invented exams of the drawing
+ *   +mixed              with +drawing: Hugo has results and no main one, Jules results without
+ *                       a line, Louis lines of three runs, Karine a long echo report
+ *   +runs-500           the run history cannot be read
  * GET /__mock/headlines?token=mock-25 lists the studies of each request so far.
  * POST /__mock/connection?token=mock-25&up=false cuts the live updates of that scenario.
  * With &finished=1 it says that the study has just finished.
@@ -142,7 +145,7 @@ function drawnRun(index, runNumber = 3) {
     activeModels: running,
     phase: kind === 'waiting' ? null : running ? 'PROCESSING' : 'TERMINAL',
     outcome: running || kind === 'waiting' ? null : failed ? 'PARTIAL_SUCCESS' : 'SUCCESS',
-    completedAt: running ? null : minutesAgo(minutes),
+    completedAt: running ? null : minutesAgo(minutes + 1440 * (3 - runNumber)),
     updatedAt: minutesAgo(minutes),
     // An exam that waits has no run yet.
     ...(kind === 'waiting'
@@ -173,6 +176,64 @@ const linesOf = (index, runNumber, headline, level) =>
     executionId: `run-${index}-${runNumber}-${model}`,
   }));
 
+// A long echo report as its models give it: the organ with each line, in no order.
+const ECHO_LINES = [
+  ['Ventricule gauche', 'Left ventricle', 'FEVG ~34 %, réduite', 'LVEF ~34%, reduced', 1],
+  ['Valve aortique', 'Aortic valve', 'Vmax 1,6 m/s', 'Vmax 1.6 m/s'],
+  ['Valve mitrale', 'Mitral valve', 'Pas de sténose signalée', 'No stenosis flagged'],
+  ['Ventricule gauche', 'Left ventricle', 'Diamètre télédiastolique 58 mm', 'End-diastolic diameter 58 mm'],
+  ['Valve tricuspide', 'Tricuspid valve', 'Pas de sténose signalée', 'No stenosis flagged'],
+  ['Valve mitrale', 'Mitral valve', 'Insuffisance modérée', 'Moderate regurgitation', 1],
+  ['Oreillette gauche', 'Left atrium', 'Dilatée', 'Dilated', 1],
+  ['Valve aortique', 'Aortic valve', 'Gradient moyen 6 mmHg', 'Mean gradient 6 mmHg'],
+  ['Ventricule droit', 'Right ventricle', 'TAPSE 19 mm', 'TAPSE 19 mm'],
+  ['Ventricule gauche', 'Left ventricle', 'Septum 10 mm', 'Septum 10 mm'],
+  ['Valve tricuspide', 'Tricuspid valve', 'Vmax 2,4 m/s', 'Vmax 2.4 m/s'],
+  ['Oreillette gauche', 'Left atrium', 'Volume indexé 44 mL/m²', 'Indexed volume 44 mL/m²'],
+  ['Aorte', 'Aorta', 'Racine 34 mm', 'Root 34 mm'],
+];
+
+/** What the server gives for the exams of +mixed; undefined for the others. */
+function mixedStudy(index, headline, level) {
+  const name = drawn(index)[0];
+  const lines = linesOf(index, 3, headline, level);
+  const none = { headline: null, level: 'none', provisional: false, modelName: '', lines: [] };
+  switch (name) {
+    case 'Hugo':
+      return { ...none, lines: lines.slice(1, 3) };
+    case 'Jules':
+      return none;
+    case 'Louis':
+      return {
+        ...none,
+        headline,
+        level,
+        modelName: 'DeepCORO-JEPA',
+        lines: lines.map((line, model) => {
+          const runId = `run-${index}-${[3, 3, 2, 1, 1, 2][model]}`;
+          return { ...line, runId, executionId: `${runId}-${model}` };
+        }),
+      };
+    case 'Karine':
+      return {
+        ...none,
+        headline,
+        level,
+        modelName: 'PanEcho',
+        lines: ECHO_LINES.map(([topicFr, topicEn, fr, en, abnormal], line) => ({
+          ...lines[0],
+          topic: { fr: topicFr, en: topicEn },
+          text: { fr, en },
+          level: abnormal ? 'abnormal' : 'none',
+          modelName: line % 3 ? 'PanEcho' : 'EchoAlign',
+          modelVersion: line % 3 ? '1.3.3' : '0.1.13',
+        })),
+      };
+    default:
+      return undefined;
+  }
+}
+
 // Another one for each search, as Orthanc gives them.
 let queries = 0;
 const headlineRequests = new Map();
@@ -200,6 +261,10 @@ function headlines(body, token) {
       }
       if (kind === 'provisional') {
         return [uid, { headline: null, level: 'none', provisional: true, modelName: '', lines: [] }];
+      }
+      const mixed = /mixed/.test(token) && mixedStudy(index, headline, level);
+      if (mixed) {
+        return [uid, mixed];
       }
       return [uid, headline && { headline, level, provisional: false, modelName: 'DeepCORO-JEPA', lines: linesOf(index, 3, headline, level) }];
     }
@@ -476,6 +541,9 @@ createServer(async (request, response) => {
   }
   if (url.pathname.startsWith('/api/')) {
     request.resume();
+    if (/runs-500/.test(token) && /\/runs$/.test(url.pathname)) {
+      return json({ success: false, message: 'mock' }, 500);
+    }
     return json({ success: true, message: 'mock', data: api(request.method, url, token) ?? null });
   }
   const file = path.join(root, path.normalize(decodeURIComponent(url.pathname)));

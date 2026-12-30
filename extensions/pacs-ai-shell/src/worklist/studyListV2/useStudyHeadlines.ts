@@ -136,7 +136,10 @@ export function useStudyHeadlines({
         });
         if (all.length > 0) {
           // Nor is a result that is shown known to be the last one: it was asked for again.
-          undecidedTimer ??= setTimeout(() => leave([...undecided]), NOT_READ_DELAY);
+          undecidedTimer ??= setTimeout(() => {
+            undecidedTimer = undefined;
+            leave([...undecided]);
+          }, NOT_READ_DELAY);
           show({ studies });
         }
         return;
@@ -283,7 +286,10 @@ export function useStudyHeadlines({
   const statuses = active
     ? studyInstanceUIDs.map(uid => {
         const summary = getStudySummary(uid);
-        return summary ? `${summary.runId}:${summary.updatedAt}:${summary.lifecycle}` : '';
+        // The version is that of the run. `updatedAt` also moves when only its exam is looked at.
+        return summary
+          ? `${summary.runId}:${summary.runId && (summary.version ?? summary.updatedAt)}:${summary.lifecycle}`
+          : '';
       })
     : [];
   const statusesKey = statuses.join('\u0000');
@@ -308,8 +314,11 @@ export function useStudyHeadlines({
     const before = current.seen;
     current.seen = now;
     if (!before) {
-      const isJustChanged = (uid: string) =>
-        Date.now() - Date.parse(getStudySummary(uid)?.updatedAt ?? '') < JUST_CHANGED;
+      const isJustChanged = (uid: string) => {
+        const summary = getStudySummary(uid);
+        const changed = summary?.completedAt ?? summary?.updatedAt ?? '';
+        return Boolean(summary?.runId) && Date.now() - Date.parse(changed) < JUST_CHANGED;
+      };
       Object.keys(current.first).forEach(uid => {
         const status = isJustChanged(uid) ? undefined : now[uid];
         current.first[uid] = status;

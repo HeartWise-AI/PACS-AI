@@ -21,7 +21,7 @@ const study = (text: string) => ({
 });
 
 /** The status of a study as the viewer has it from the status route; WAITING: no run yet. */
-const statusOf = (uid: string, lifecycle: string, updatedAt: string) => {
+const statusOf = (uid: string, lifecycle: string, updatedAt: string, lookedAt?: string) => {
   const [state, runNumber = '1'] = lifecycle.split(' ');
   const hasRun = state !== 'WAITING';
   const completedModels = state === 'TERMINAL' || state === 'PROCESSING' ? 1 : 0;
@@ -48,10 +48,11 @@ const statusOf = (uid: string, lifecycle: string, updatedAt: string) => {
     skippedModels: 0,
     cancelledModels: 0,
     activeModels: runningModels,
-    version: 1,
+    // The run is written again, and with it its exam.
+    version: hasRun ? Date.parse(updatedAt) : null,
     startedAt: null,
-    completedAt: null,
-    updatedAt,
+    completedAt: state === 'TERMINAL' ? updatedAt : null,
+    updatedAt: lookedAt ?? updatedAt,
   });
 };
 
@@ -79,6 +80,7 @@ function open(studyInstanceUIDs = ['a', 'b', 'c']) {
     });
   const lifecycles: Record<string, string> = {};
   const updated: Record<string, string> = {};
+  const lookedAt: Record<string, string> = {};
   // A refusal holds for a user until the page is reloaded.
   owners += 1;
   const props = {
@@ -88,7 +90,7 @@ function open(studyInstanceUIDs = ['a', 'b', 'c']) {
     statusesLoaded: false,
     getStudySummary: (uid: string) =>
       lifecycles[uid]
-        ? statusOf(uid, lifecycles[uid], updated[uid] ?? '2026-01-01T00:00:00Z')
+        ? statusOf(uid, lifecycles[uid], updated[uid] ?? '2026-01-01T00:00:00Z', lookedAt[uid])
         : null,
     load,
   };
@@ -110,6 +112,10 @@ function open(studyInstanceUIDs = ['a', 'b', 'c']) {
       hook.rerender(Object.assign(props, { statusesLoaded: false }));
       Object.assign(updated, updates);
       hook.rerender(Object.assign(props, { statusesLoaded: true }));
+    },
+    /** The server looks at the exam again: its run stays as it was. */
+    look: (uid: string) => {
+      lookedAt[uid] = new Date().toISOString();
     },
     available: () => hook.result.current.available,
     /** The first statuses of the page have come. */
@@ -459,4 +465,29 @@ test('"no result" is not said while the server is asked about a newer status', a
   expect(Object.keys(list.texts())).toEqual([]);
   await list.requests[1].answer('result');
   expect(list.texts()).toEqual({ a: 'result' });
+});
+
+test('an exam that was only looked at again is not asked for by the next search', async () => {
+  const list = open(['a', 'b']);
+  list.look('a');
+  list.loaded({ a: 'TERMINAL', b: 'WAITING' });
+  await list.requests[0].answer('result');
+  list.look('a');
+  list.look('b');
+  list.refresh();
+  expect(asked(list)).toEqual(['ab']);
+  list.refresh({ a: '2026-01-02T00:00:00Z' });
+  expect(asked(list)).toEqual(['ab', 'a']);
+});
+
+test('without statuses the user can ask again, and again', async () => {
+  const list = open(['a']);
+  await list.requests[0].answer(null, ['a']);
+  await later(NOT_READ_DELAY);
+  expect(list.notLoaded()).toEqual(['a']);
+  list.retry('a');
+  await list.requests[1].answer(null, ['a']);
+  expect(list.notLoaded()).toEqual([]);
+  await later(NOT_READ_DELAY);
+  expect(list.notLoaded()).toEqual(['a']);
 });

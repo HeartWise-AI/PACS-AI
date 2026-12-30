@@ -594,8 +594,6 @@
   "StudyListRowsPerPage": "lignes par page",
   "StudyListPrevious": "Précédent",
   "StudyListNext": "Suivant",
-  "StudyLabelResults_one": "{{count}} résultat",
-  "StudyLabelResults_other": "{{count}} résultats",
   "StudyLabelRunning": "En cours, {{count}} sur {{total}}",
   "StudyLabelProvisionalSeries_one": "Provisoire, {{count}} série sur {{total}}",
   "StudyLabelProvisionalSeries_other": "Provisoire, {{count}} séries sur {{total}}",
@@ -620,5 +618,14 @@
   "StudyNewerRunSomeResults": "{{run}} ; certains résultats sont du {{date}}, {{time}}.",
   "StudyResultsReadAutomatically": "Lu automatiquement le {{date}} à {{time}}.",
   "StudyResultsReadOnRequest": "Lu sur demande le {{date}} à {{time}}.",
+  "StudyResultsSeeDetails_one": "{{count}} résultat, voir le détail",
+  "StudyResultsSeeDetails_other": "{{count}} résultats, voir le détail",
+  "StudyResultsAvailable": "Résultats disponibles",
+  "StudyNewerRunEarlierResults": "{{run}} ; ces résultats sont d’une exécution antérieure.",
+  "StudyNewerRunSomeEarlierResults": "{{run}} ; certains résultats sont d’une exécution antérieure.",
+  "StudyResultsOfRuns": "Résultats de {{count}} exécutions.",
+  "StudyResultsOfRunsOn": "Résultats de {{count}} exécutions ({{date}}).",
+  "StudyResultsOfRunsBetween": "Résultats de {{count}} exécutions (du {{first}} au {{last}}).",
+  "StudyResultsDateUnknown": "Date de lecture non connue.",
   "StudyResultsCaution": "Résultats IA, à confirmer sur les images."
 }

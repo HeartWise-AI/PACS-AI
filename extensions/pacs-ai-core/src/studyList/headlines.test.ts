@@ -77,9 +77,9 @@ test('a study with a part that is not understood is not read: it may have a resu
   };
   const uids = Object.keys(odd);
   expect(mapStudyHeadlines(uids, { studies: odd })).toEqual({ studies: {}, notRead: uids });
-  // Read, and nothing to say of it.
+  // It has results, and nothing to say of them.
   const none = { headline: null, level: 'none', provisional: false, modelName: '', lines: [] };
-  expect(mapStudyHeadlines(['a'], { studies: { a: none } }).studies).toEqual({ a: null });
+  expect(mapStudyHeadlines(['a'], { studies: { a: none } }).studies).toEqual({ a: none });
 });
 
 test('something else is not an answer', () => {

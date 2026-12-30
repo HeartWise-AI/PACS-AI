@@ -7,7 +7,7 @@ import {
   mapProcessingRun,
   mapWorklistStudyStatus,
 } from '@pacs-ai/extension-core/src/studyProcessing/restMapper';
-import { newestRun } from './newerRun';
+import { byTopic, newestRun, readOn } from './newerRun';
 
 const MODELS = ['DeepCORO-JEPA', 'CathEF-CLIP'];
 const PARTIAL = { kind: 'partial', seriesRead: 8, seriesAnnounced: 14, reason: null };
@@ -169,4 +169,43 @@ test('what cannot be placed', () => {
   expect(newestRun(linesOf(''), runs, null).newer).toBeNull();
   expect(newestRun(linesOf('run-9'), [run(1, 'SUCCESS')], null).newer).toBeNull();
   expect(newestRun([], runs, null).newer).toBeNull();
+});
+
+test('an earlier run that is older than those loaded: a notice without its date', () => {
+  const said = newestRun(linesOf('run-1', 'run-9'), [run(9, 'SUCCESS'), run(8, 'SUCCESS')], null);
+  expect(said.newer).toEqual({ state: 'ended', some: true, since: null });
+});
+
+test('when the results were read: of one run, of several, and what is not known', () => {
+  const runs = [run(3, 'SUCCESS'), run(2, 'SUCCESS'), run(1, 'SUCCESS')];
+  const at = (runNumber: number) => new Date(`2026-12-30T1${runNumber}:00:00Z`);
+  expect(readOn(linesOf('run-2', 'run-2'), runs)).toEqual({
+    count: 1,
+    run: runs[1],
+    between: [at(2), at(2)],
+  });
+  expect(readOn(linesOf('run-3', 'run-1', 'run-2', 'run-1'), runs)).toEqual({
+    count: 3,
+    run: null,
+    between: [at(1), at(3)],
+  });
+  expect(readOn(linesOf('run-3', 'run-0'), runs)).toMatchObject({ count: 2, between: null });
+  expect(readOn(linesOf(''), runs)).toMatchObject({ count: 1, run: null, between: null });
+  const imported = [run(1, 'SUCCESS', [], undefined, { trigger: 'LEGACY_IMPORT' })];
+  expect(readOn(linesOf('run-1'), imported).between).toBeNull();
+});
+
+test('the lines of an organ are together, the abnormal first, and none is lost', () => {
+  const line = (topic: string, text: string, level = 'none') =>
+    ({ topic: { fr: topic, en: topic }, text: { fr: text, en: text }, level }) as HeadlineLine;
+  const lines = [
+    line('VG', '1'),
+    line('AO', '2'),
+    line('VD', '3', 'normal'),
+    line('AO', '4', 'abnormal'),
+    line('VG', '5'),
+    line('AO', '2'),
+  ];
+  const shown = byTopic(lines).map(group => group.map(({ topic, text }) => topic.fr + text.fr));
+  expect(shown).toEqual([['AO4', 'AO2', 'AO2'], ['VG1', 'VG5'], ['VD3']]);
 });

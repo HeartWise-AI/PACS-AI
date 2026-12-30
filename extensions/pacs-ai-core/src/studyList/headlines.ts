@@ -78,7 +78,10 @@ function mapLine(value: unknown): HeadlineLine | null {
     : null;
 }
 
-/** Null for a study without a result; undefined when it is not understood. */
+/**
+ * Null for a study without a result; undefined when it is not understood. The server names only
+ * studies with a result: one without a headline or a line has some all the same.
+ */
 function mapStudy(value: unknown): StudyHeadline | null | undefined {
   if (value === null || value === undefined) {
     return null;
@@ -90,16 +93,13 @@ function mapStudy(value: unknown): StudyHeadline | null | undefined {
   if (study !== value || (study.headline && !headline) || lines.includes(null)) {
     return undefined;
   }
-  const provisional = study.provisional === true;
-  return headline || lines.length > 0 || provisional
-    ? {
-        headline,
-        level: mapLevel(study.level),
-        provisional,
-        modelName: string(study.modelName),
-        lines,
-      }
-    : null;
+  return {
+    headline,
+    level: mapLevel(study.level),
+    provisional: study.provisional === true,
+    modelName: string(study.modelName),
+    lines,
+  };
 }
 
 /** An answer for `studyInstanceUIDs`: each of them is in one of its two parts, and no other. */
