@@ -734,3 +734,41 @@ describe.each([
     }
   );
 });
+
+it('a sparkle stands beside the text AI wrote, never beside a fixed line, and is not copied', async () => {
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { clipboard: { writeText } });
+  let answer: (value: AiFieldResult) => void = () => undefined;
+  api.GenerateAiField.mockReturnValueOnce(new Promise(resolve => (answer = resolve)));
+  await open();
+  await waitFor(() => expect(field().getAttribute('data-status')).toBe('generating'));
+  // Nothing is written yet.
+  expect(screen.queryByRole('img', { name: "Rédigé par l'IA" })).toBeNull();
+  await act(async () => {
+    answer(written());
+  });
+  const sparkle = () => screen.queryByRole('img', { name: "Rédigé par l'IA" });
+  expect(sparkle()?.title).toBe("Rédigé par l'IA");
+  const [fixed, byAi] = screen.getAllByTestId('chat-report-line');
+  expect(fixed.querySelector('[data-cy="ai-sparkle"]')).toBeNull();
+  expect(byAi.contains(sparkle())).toBe(true);
+  // An icon without characters: a selection of the line on screen has the text alone.
+  expect(sparkle()?.textContent).toBe('');
+  // Accepted, the text is still one AI wrote.
+  fireEvent.click(button('Accepter le texte du champ Conclusion'));
+  expect(sparkle()).toBeTruthy();
+  await act(async () => {
+    fireEvent.click(button('Copier'));
+  });
+  const copied = writeText.mock.calls[0][0] as string;
+  expect(copied).toContain(`Conclusion : ${FR}\n`);
+  expect(copied).toContain('Rédigé par IA : Conclusion.');
+  expect(copied).not.toMatch(/✨|Rédigé par l'IA/);
+  // The words of the user are not AI's.
+  fireEvent.click(button('Modifier'));
+  fireEvent.change(screen.getByRole('textbox', { name: /Conclusion/ }), {
+    target: { value: 'Atteinte de 3 vaisseaux.' },
+  });
+  fireEvent.click(button('Terminé'));
+  expect(sparkle()).toBeNull();
+});

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import i18n from 'i18next';
+import { AiSparkle } from '@pacs-ai/extension-core/src/reportTemplates/AiSparkle';
 import {
   aiStateFor,
   aiStateIn,
@@ -911,7 +912,15 @@ function ReportCardContent({
                           <span className="sr-only">{labelSeparator(language)}</span>
                         </span>
                       )}
-                      <span className="chat-report-text">{unbroken(line.text)}</span>
+                      <span className="chat-report-text">
+                        {line.ai && !line.edited && aiStatus === 'written' && (
+                          <AiSparkle
+                            label={words('WrittenByAi')}
+                            className="mr-1.5"
+                          />
+                        )}
+                        {unbroken(line.text)}
+                      </span>
                     </div>
                   )}
                   {editing && (

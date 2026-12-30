@@ -329,6 +329,46 @@ export function editedAiField(
   };
 }
 
+/** A field is filled by rule from the results, or written by AI from a request. */
+export type FieldMode = 'fixed' | 'ai';
+
+/** The results of a fixed field: the existing items of the template, a line each. */
+export const fixedItems = (elements: string[]): TemplateItem[] =>
+  elements.flatMap((element, index) => [
+    ...(index ? [BREAK] : []),
+    { type: 'element', element } as TemplateItem,
+  ]);
+
+/**
+ * Both sides of a field whose type was changed, while the page is open: a template stores the
+ * chosen side alone.
+ */
+export interface KeptField {
+  sectionId: string;
+  /** Without `inputs` when it reads every result of the template. */
+  ai: TemplateAiField;
+  elements: string[];
+}
+
+/** Where these results are written one a line, around this place; -1 when they are not. */
+export function runAround(content: TemplateItem[], elements: string[], place: number): number {
+  const run = fixedItems(elements);
+  const holds = (start: number) =>
+    run.every((item, step) => {
+      const at = content[start + step];
+      return item.type === 'element'
+        ? at?.type === 'element' && at.element === item.element
+        : at?.type === item.type;
+    }) &&
+    [content[start - 1], content[start + run.length]].every(next => !next || next.type === 'break');
+  for (let start = Math.max(0, place - run.length + 1); run.length && start <= place; start++) {
+    if (holds(start)) {
+      return start;
+    }
+  }
+  return -1;
+}
+
 /** A ready-made AI field. Its request is general: the results it names are only where it reads. */
 export interface AiFieldExample {
   id: string;

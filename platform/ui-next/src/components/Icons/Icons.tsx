@@ -47,6 +47,7 @@ import Rename from './Sources/Rename';
 import Series from './Sources/Series';
 import SeriesPlaceholder from './Sources/SeriesPlaceholder';
 import Settings from './Sources/Settings';
+import Sparkles from './Sources/Sparkles';
 import Show from './Sources/Show';
 import SidePanelCloseLeft from './Sources/SidePanelCloseLeft';
 import SidePanelCloseRight from './Sources/SidePanelCloseRight';
@@ -530,6 +531,7 @@ export const Icons = {
   Series,
   SeriesPlaceholder,
   Settings,
+  Sparkles,
   SettingsStudyList,
   Show,
   SidePanelCloseLeft,

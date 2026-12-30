@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { AiSparkle } from '@pacs-ai/extension-core/src/reportTemplates/AiSparkle';
 import {
   MAX_AI_FIELDS,
   MAX_AI_PROMPT_CHARS,
@@ -17,8 +18,10 @@ import {
   offeredAiExamples,
   previewElement,
   tidyPrompt,
+  type FieldMode,
   type LibraryEntry,
 } from './builderModel';
+import { FieldModeChoice, FieldResults, PromptInput } from './FieldForm';
 import type { SampleCase } from './samples';
 import type { Words } from './templateErrors';
 import { FIELD, FOCUS, PRIMARY } from './ui';
@@ -30,7 +33,7 @@ export interface Insertion {
   question?: TemplateQuestion;
 }
 
-type Tab = 'models' | 'questions' | 'rules' | 'ai';
+type Tab = 'models' | 'questions' | 'rules';
 
 interface Row {
   key: string;
@@ -83,6 +86,7 @@ export function InsertPopover({
   /** The ids of the AI fields of this template; absent while AI fields are off. */
   aiFields?: string[];
 }) {
+  const [mode, setMode] = useState<FieldMode>('fixed');
   const [tab, setTab] = useState<Tab>('models');
   const [search, setSearch] = useState('');
   const [active, setActive] = useState(0);
@@ -97,6 +101,7 @@ export function InsertPopover({
   // The title of an example in both languages, while the author has not written another.
   const [aiExampleLabel, setAiExampleLabel] = useState<ReportText | null>(null);
   const listId = useId();
+  const ai = mode === 'ai' && !!aiFields;
   const listRef = useRef<HTMLUListElement>(null);
 
   const rows = useMemo<Row[]>(() => {
@@ -179,6 +184,10 @@ export function InsertPopover({
     () => offeredAiExamples(new Set(known.keys()), examType),
     [known, examType]
   );
+  const offered = entries.map(entry => ({
+    id: entry.id,
+    label: inLanguage(entry.label, language),
+  }));
   const aiFull = (aiFields?.length ?? 0) >= MAX_AI_FIELDS;
   const aiReady = !aiFull && !!aiLabel.trim() && !!tidyPrompt(aiPrompt);
   const addAiField = () => {
@@ -197,7 +206,6 @@ export function InsertPopover({
     { id: 'models', label: words('ModelResults') },
     { id: 'questions', label: words('Questions') },
     { id: 'rules', label: words('Rules') },
-    ...(aiFields ? [{ id: 'ai' as const, label: words('AiField') }] : []),
   ];
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.nativeEvent.isComposing) {
@@ -215,11 +223,20 @@ export function InsertPopover({
 
   return (
     <div data-cy="insert-popover">
-      {/* The AI field is written, not searched for: its tab has neither search nor list. */}
+      {aiFields && (
+        <div className="mb-2 px-3">
+          <FieldModeChoice
+            mode={mode}
+            words={words}
+            onChange={setMode}
+          />
+        </div>
+      )}
+      {/* An AI field is written, not searched for: it has neither search nor list. */}
       <input
         type="text"
         role="combobox"
-        hidden={tab === 'ai'}
+        hidden={ai}
         aria-expanded="true"
         aria-controls={listId}
         aria-activedescendant={shown[current] ? `${listId}-${current}` : undefined}
@@ -233,7 +250,8 @@ export function InsertPopover({
       />
       <div
         role="tablist"
-        className="mt-2 flex gap-6 px-3 text-sm"
+        // `hidden` alone would lose to the display of `flex`.
+        className={`mt-2 gap-6 px-3 text-sm ${ai ? 'hidden' : 'flex'}`}
       >
         {tabs.map(item => (
           <button
@@ -256,7 +274,7 @@ export function InsertPopover({
         id={listId}
         ref={listRef}
         role="listbox"
-        hidden={tab === 'ai'}
+        hidden={ai}
         aria-label={tabs.find(item => item.id === tab)?.label}
         className="ohif-scrollbar mt-2 max-h-72 overflow-y-auto"
       >
@@ -287,12 +305,15 @@ export function InsertPopover({
           </li>
         ))}
       </ul>
-      {tab === 'ai' && (
+      {ai && (
         <fieldset
           className="grid gap-2 px-3 pt-1 text-sm"
           data-cy="ai-field-form"
         >
-          <legend className="sr-only">{words('AiField')}</legend>
+          <legend className="mb-1 flex items-center gap-1.5 font-semibold">
+            <AiSparkle label={words('WrittenByAi')} />
+            {words('AiField')}
+          </legend>
           {examples.length > 0 && (
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className="text-white/65 text-xs">{words('AiFieldExamples')}</span>
@@ -322,45 +343,22 @@ export function InsertPopover({
             value={aiLabel}
             onChange={event => setAiLabel(event.target.value)}
           />
-          <textarea
-            className={FIELD}
-            rows={3}
-            placeholder={words('AiFieldPrompt')}
-            aria-label={words('AiFieldPrompt')}
-            aria-describedby={`${listId}-ai-help`}
-            maxLength={MAX_AI_PROMPT_CHARS}
+          <PromptInput
             value={aiPrompt}
-            onChange={event => setAiPrompt(event.target.value)}
+            words={words}
+            onChange={setAiPrompt}
           />
-          <p
-            id={`${listId}-ai-help`}
-            className="text-white/65 text-xs"
-          >
-            {words('AiFieldPromptHelp')}{' '}
-            {words('AiFieldPromptLength', {
-              used: String(aiPrompt.length),
-              max: String(MAX_AI_PROMPT_CHARS),
-            })}
-          </p>
-          <p
-            className="text-xs text-white/80"
-            data-cy="ai-field-inputs"
-          >
-            {words('AiFieldInputsList', {
-              inputs: aiInputs.length
-                ? aiInputs.map(id => inLanguage(known.get(id)?.label, language) || id).join(', ')
-                : words('AiFieldAllResults'),
-            })}{' '}
-            {aiInputs.length > 0 && (
-              <button
-                type="button"
-                className={`underline hover:text-[#C8F469] ${FOCUS}`}
-                onClick={() => setAiInputs([])}
-              >
-                {words('AiFieldInputsReset')}
-              </button>
-            )}
-          </p>
+          <FieldResults
+            mode="ai"
+            results={aiInputs}
+            offered={offered}
+            nameOf={id =>
+              inLanguage(known.get(id)?.label, language) || words('AiFieldInputUnknown')
+            }
+            words={words}
+            onChange={setAiInputs}
+            onReadAll={() => setAiInputs([])}
+          />
           {aiFull && <p role="alert">{words('AiFieldLimit', { max: String(MAX_AI_FIELDS) })}</p>}
           <button
             type="button"
@@ -372,7 +370,7 @@ export function InsertPopover({
           </button>
         </fieldset>
       )}
-      {tab !== 'questions' && tab !== 'ai' && libraryError && (
+      {!ai && tab !== 'questions' && libraryError && (
         <p
           role="alert"
           className="px-3 py-2 text-sm text-white/80"
@@ -380,10 +378,10 @@ export function InsertPopover({
           {libraryError}
         </p>
       )}
-      {tab !== 'ai' && shown.length === 0 && search && (
+      {!ai && shown.length === 0 && search && (
         <p className="text-white/65 px-3 py-2 text-sm">{words('NothingFound')}</p>
       )}
-      {tab === 'questions' && (
+      {!ai && tab === 'questions' && (
         <fieldset className="border-white/15 mt-2 grid gap-2 border-t px-3 pt-3">
           <legend className="sr-only">{words('NewQuestion')}</legend>
           <input

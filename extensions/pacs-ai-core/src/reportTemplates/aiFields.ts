@@ -76,6 +76,7 @@ export type AiFields = Record<string, Partial<Record<ReportLanguage, AiFieldStat
 
 export const MAX_AI_PROMPT_CHARS = 500;
 export const MAX_AI_FIELDS = 5;
+export const MAX_AI_INPUTS = 40;
 
 /** The state of a field for the language on screen. */
 export const aiStateIn = (

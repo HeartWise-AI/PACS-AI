@@ -36,6 +36,7 @@ import {
   toSave,
   updateSection,
   type Caret,
+  type KeptField,
   type LibraryEntry,
 } from './builderModel';
 import { InsertPopover, type Insertion } from './InsertPopover';
@@ -83,6 +84,7 @@ export default function BuilderPage() {
   const latest = useRef({ content, name, dotPhrase });
   latest.current = { content, name, dotPhrase };
   const [leaving, setLeaving] = useState(false);
+  const keptFields = useRef<KeptField[]>([]);
 
   const show = useCallback((loaded: ReportTemplate) => {
     setTemplate(loaded);
@@ -211,6 +213,12 @@ export default function BuilderPage() {
       )
     ),
   ].map(id => ({ id, label: inLanguage(byId.get(id)?.label, language) || id }));
+
+  const results = useMemo(
+    () =>
+      entries.map(({ id, label: title }) => ({ id, title, label: inLanguage(title, language) })),
+    [entries, language]
+  );
 
   const change = (next: TemplateContent, done?: string) => {
     setMessage(null);
@@ -445,9 +453,11 @@ export default function BuilderPage() {
                   words={words}
                   questions={content.questions}
                   elements={elements}
-                  elementLabel={id => inLanguage(byId.get(id)?.label, language)}
+                  results={results}
                   preview={preview}
                   aiFieldsEditable={reportTemplateAiFieldsEnabled()}
+                  aiFieldIds={aiFields(content).map(field => field.id)}
+                  keptFields={keptFields}
                   autoFocusTitle={newSection === section.id}
                   onFocus={() => setFocused(section.id)}
                   onChange={next => change(updateSection(content, section.id, () => next))}
