@@ -61,6 +61,48 @@ export function mapExamCoverage(value: unknown): { examCoverage?: ExamCoverage }
   };
 }
 
+// The coverage study-service writes inside the result it stores, under `examCoverage`.
+export const EXAM_COVERAGE_SCHEMA = 'pacs-ai-exam-coverage-v1';
+
+function storedCoverageOf(payload: unknown): Record<string, unknown> | null {
+  const stored = isRecord(payload) ? payload.examCoverage : undefined;
+  return isRecord(stored) && stored.schema === EXAM_COVERAGE_SCHEMA ? stored : null;
+}
+
+/**
+ * A stored result without the coverage study-service wrote in it: that is what was sent of the
+ * exam, not a finding of the model, and is never listed or compared as one. A result without
+ * it, or with a field of that name that is the model's own, is returned as it is.
+ */
+export function withoutStoredExamCoverage<T>(payload: T): T {
+  if (!storedCoverageOf(payload)) {
+    return payload;
+  }
+  const { examCoverage: _coverage, ...rest } = payload as Record<string, unknown>;
+  void _coverage;
+  return rest as T;
+}
+
+/**
+ * The coverage of a stored result read from api-pacs: what api-pacs says beside the result,
+ * and what the result itself carries. Provisional when either says so; final only when none
+ * says otherwise. No key when neither says anything.
+ */
+export function mapStoredResultCoverage(
+  beside: unknown,
+  payload: unknown
+): { examCoverage?: ExamCoverage } {
+  const said = mapExamCoverage(beside);
+  const stored = mapExamCoverage(storedCoverageOf(payload) ?? undefined);
+  if (isProvisional(said)) {
+    return said;
+  }
+  if (isProvisional(stored)) {
+    return stored;
+  }
+  return said.examCoverage ? said : stored;
+}
+
 /** True for a result made while its exam was still arriving: never shown as a final result. */
 export function isProvisional(result: Covered): boolean {
   const coverage = result?.examCoverage;

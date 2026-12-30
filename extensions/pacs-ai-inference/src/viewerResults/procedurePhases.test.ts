@@ -229,6 +229,43 @@ describe('latest results and the procedure phases switch', () => {
     );
   });
 
+  test('the result of a phase is the one on the whole exam, whichever finished last', () => {
+    const [postPci, diagnostic] = twoPhasePayload.results.map(
+      entry => mapViewerModelResult(entry, PHASE_STUDY, false, true)!
+    );
+    const whole = {
+      ...postPci,
+      studyServiceJobId: 'job-whole',
+      completedAt: '2026-12-28T15:11:00Z',
+    };
+    // On a part of the exam, and finished after the run on the whole exam.
+    const early = {
+      ...postPci,
+      studyServiceJobId: 'job-early',
+      completedAt: '2026-12-28T15:13:00Z',
+      examCoverage: { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' },
+    };
+    for (const others of [
+      [whole, early],
+      [early, whole],
+    ]) {
+      expect(
+        groupPhaseResults([...others, diagnostic])[0].phaseResults?.map(
+          result => result.studyServiceJobId
+        )
+      ).toEqual(['job-whole']);
+      expect(phaseOnlyResults(others).map(result => result.studyServiceJobId)).toEqual([
+        'job-whole',
+      ]);
+    }
+    // Two of the same kind: the newest, as before.
+    expect(
+      phaseOnlyResults([whole, { ...early, examCoverage: undefined }]).map(
+        result => result.studyServiceJobId
+      )
+    ).toEqual(['job-early']);
+  });
+
   test('one model named "XA" and "angiogram": its post-PCI result is not taken for another model', () => {
     const [postPci, diagnostic] = twoPhasePayload.results.map(
       entry => mapViewerModelResult(entry, PHASE_STUDY, false, true)!

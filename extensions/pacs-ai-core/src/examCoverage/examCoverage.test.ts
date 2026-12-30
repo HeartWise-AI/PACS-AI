@@ -1,8 +1,11 @@
 import i18next from 'i18next';
 import locales from '../locales';
 import {
+  EXAM_COVERAGE_SCHEMA,
   isProvisional,
   mapExamCoverage,
+  mapStoredResultCoverage,
+  withoutStoredExamCoverage,
   PROVISIONAL_NAMESPACE,
   provisionalSeriesCounts,
   provisionalText,
@@ -106,6 +109,49 @@ describe('whether a result was made on the whole exam', () => {
         options: { defaultValue: 'Provisional — exam still arriving' },
       });
     }
+  });
+});
+
+describe('the coverage a stored result carries itself', () => {
+  const stored = (kind: string) => ({
+    ejection_fraction: 50,
+    examCoverage: { schema: EXAM_COVERAGE_SCHEMA, kind, seriesRead: 4, seriesAnnounced: 6 },
+  });
+
+  test('a result is provisional when api-pacs or the result itself says so', () => {
+    const partial = { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: null };
+    // api-pacs says nothing beside the result (an older gateway): the result says it.
+    expect(mapStoredResultCoverage(undefined, stored('partial'))).toEqual({
+      examCoverage: partial,
+    });
+    expect(mapStoredResultCoverage(null, stored('partial'))).toEqual({ examCoverage: partial });
+    // They disagree: provisional, whoever says it.
+    expect(isProvisional(mapStoredResultCoverage({ kind: 'whole' }, stored('partial')))).toBe(true);
+    expect(isProvisional(mapStoredResultCoverage({ kind: 'partial' }, stored('whole')))).toBe(true);
+    expect(isProvisional(mapStoredResultCoverage({ kind: 'whole' }, stored('whole')))).toBe(false);
+    expect(isProvisional(mapStoredResultCoverage(undefined, stored('whole')))).toBe(false);
+    expect(isProvisional(mapStoredResultCoverage(undefined, stored('odd')))).toBe(true);
+  });
+
+  test('a result that carries none, or a field of that name of its own, says nothing', () => {
+    for (const payload of [
+      undefined,
+      null,
+      'text',
+      { ejection_fraction: 50 },
+      { examCoverage: 'good' },
+      { examCoverage: { kind: 'partial' } },
+    ]) {
+      expect(mapStoredResultCoverage(undefined, payload)).toEqual({});
+      expect(withoutStoredExamCoverage(payload)).toBe(payload);
+    }
+  });
+
+  test('is left out of what is listed or compared of the result', () => {
+    const payload = stored('partial');
+    expect(withoutStoredExamCoverage(payload)).toEqual({ ejection_fraction: 50 });
+    // The stored result is not changed.
+    expect(payload).toHaveProperty('examCoverage');
   });
 });
 

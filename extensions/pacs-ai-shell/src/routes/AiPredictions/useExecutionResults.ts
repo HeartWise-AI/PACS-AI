@@ -11,16 +11,20 @@ import {
   type Translate,
 } from './keyResults';
 import type { PredictionExecution } from './types';
+import type { ExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import type { ModelExecutionResult } from '@pacs-ai/extension-core/src/studyProcessing/types';
 
 export type KeyResultState =
   | { status: 'none' }
   | { status: 'loading' }
-  | { status: 'ready'; text: string | null }
+  // examCoverage: what api-pacs says beside the stored result, when it says it is provisional.
+  | { status: 'ready'; text: string | null; examCoverage?: ExamCoverage }
   | { status: 'error' };
 
 // What was loaded, without its text: the text is made when shown, so it follows a change of language.
-type LoadedResult = { status: 'ready'; result: unknown } | { status: 'error' };
+type LoadedResult =
+  | { status: 'ready'; result: unknown; examCoverage?: ExamCoverage }
+  | { status: 'error' };
 
 export interface ExecutionResults {
   /** The result payload of a completed execution, loaded once per page. */
@@ -88,7 +92,11 @@ export function useExecutionResults(
           t,
           execution.modelVersion
         );
-        return { status: 'ready', text };
+        return {
+          status: 'ready',
+          text,
+          ...(loaded.examCoverage ? { examCoverage: loaded.examCoverage } : {}),
+        };
       }
       return loaded ?? { status: 'loading' };
     },
@@ -121,11 +129,15 @@ export function useExecutionResults(
         return;
       }
       requestedRef.current.add(execution.executionId);
-      loadResult(execution).then(
-        result =>
+      loadExecution(execution).then(
+        stored =>
           setKeyResults(current => ({
             ...current,
-            [execution.executionId]: { status: 'ready', result },
+            [execution.executionId]: {
+              status: 'ready',
+              result: stored.result,
+              ...(stored.examCoverage ? { examCoverage: stored.examCoverage } : {}),
+            },
           })),
         () => {
           requestedRef.current.delete(execution.executionId);
@@ -133,7 +145,7 @@ export function useExecutionResults(
         }
       );
     },
-    [loadResult]
+    [loadExecution]
   );
 
   return { loadResult, loadExecution, keyResult, keyResultDifference, requestKeyResult };

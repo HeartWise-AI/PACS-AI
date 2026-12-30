@@ -5,6 +5,7 @@ import {
   describeResultRun,
   findFinalResultFor,
   findLatestResultForModel,
+  isBetterResult,
   isSameResultPlace,
   resultFromPendingRun,
   withoutReplacedNotices,
@@ -616,13 +617,41 @@ describe('a provisional result and the result of the whole exam that replaces it
     ['another model', { modelName: 'CathEF-CLIP' }],
     ['another modality', { modality: 'echo' }],
     ['another procedure phase', { runPhase: 'post_pci', studyServiceJobId: 'job-9' }],
-    ['an earlier day', { completedAt: '2026-11-09T10:00:00Z' }],
   ])('a whole result of %s does not replace it', (_name, change) => {
     const other = { ...final, ...change };
     expect(findFinalResultFor(provisional, [other])).toBeNull();
-    if (!('completedAt' in change)) {
-      expect(isSameResultPlace(provisional, other)).toBe(false);
-    }
+    expect(isSameResultPlace(provisional, other)).toBe(false);
+  });
+
+  test('the whole result api-pacs reports replaces it although it finished first', () => {
+    // Two runs overlapped: the one on the whole exam ended before the one on a part of it.
+    const first = { ...final, completedAt: '2026-11-10T09:59:50Z' };
+    expect(findFinalResultFor(provisional, [first])).toBe(first);
+    const reported = { ...first, runs: [provisional, first] };
+    expect(findFinalResultFor(provisional, [reported])).toBe(reported);
+    // An older whole run that is only listed under a provisional reported result is not
+    // the result of the exam: nothing replaces the provisional one.
+    expect(
+      findFinalResultFor(provisional, [{ ...provisional, runs: [provisional, first] }])
+    ).toBeNull();
+  });
+
+  test('a result of the whole exam is the result of a model, whichever finished last', () => {
+    const model = {
+      modelId: null,
+      containerId: null,
+      modelName: 'DeepCORO-JEPA',
+      version: '1.3.0',
+    };
+    const first = { ...final, completedAt: '2026-11-10T09:59:50Z' };
+    expect(findLatestResultForModel(model, [provisional, first])).toBe(first);
+    expect(findLatestResultForModel(model, [first, provisional])).toBe(first);
+    expect(isBetterResult(first, provisional)).toBe(true);
+    expect(isBetterResult(provisional, first)).toBe(false);
+    // Between two of the same kind, the newest, as before.
+    const later = { ...provisional, executionId: 'later', completedAt: '2026-11-10T10:03:00Z' };
+    expect(findLatestResultForModel(model, [provisional, later])).toBe(later);
+    expect(findLatestResultForModel(model, [final, first])).toBe(final);
   });
 
   test('a final result is replaced by nothing', () => {

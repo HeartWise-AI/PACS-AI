@@ -1,4 +1,4 @@
-import { mapExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
+import { mapStoredResultCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import Api from '@pacs-ai/extension-core/src/pacsAPIAxios';
 import {
   buildModelExecutionResultPath,
@@ -201,7 +201,7 @@ function mapExecutionResult(
     ...(typeof dto.runPhase === 'string' && dto.runPhase.trim()
       ? { runPhase: dto.runPhase.trim() }
       : {}),
-    ...mapExamCoverage(dto.examCoverage),
+    ...mapStoredResultCoverage(dto.examCoverage, dto.result),
   };
 }
 

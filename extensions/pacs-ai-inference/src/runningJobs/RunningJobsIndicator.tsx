@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   isProvisional,
   provisionalText,
+  provisionalWord,
 } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import { RUN_STATUS_LABELS } from '@pacs-ai/extension-core/src/runStatus';
 import {
@@ -223,7 +224,11 @@ export function RunningJobsIndicator({
       counts.waiting ? t('RunningJobsCountWaiting', { total: counts.waiting }) : null,
     ]
       .filter(Boolean)
-      .join(' · ') || t(ended === 'done' ? 'RunningJobsAllFinished' : RUN_STATUS_LABELS[ended].key);
+      .join(' · ') ||
+    // Never "Finished" of runs one of whose results is provisional.
+    (endedProvisional
+      ? provisionalWord(t)
+      : t(ended === 'done' ? 'RunningJobsAllFinished' : RUN_STATUS_LABELS[ended].key));
   const headerMark = counts.running ? (
     <Spinner />
   ) : counts.waiting ? (

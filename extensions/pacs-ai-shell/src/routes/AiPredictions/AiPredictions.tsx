@@ -1,4 +1,8 @@
-import { PROVISIONAL_NAMESPACE } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
+import {
+  type ExamCoverage,
+  isProvisional,
+  PROVISIONAL_NAMESPACE,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import { isProvisionalExecution, withProvisionalMark } from './presentation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -42,6 +46,14 @@ import type {
   PredictionsFilters,
   PredictionsView,
 } from './types';
+
+// A result the gateway's export calls provisional, without saying how much of the exam it read.
+const UNKNOWN_PARTIAL: ExamCoverage = {
+  kind: 'partial',
+  seriesRead: null,
+  seriesAnnounced: null,
+  reason: null,
+};
 
 export const PREDICTION_MODALITIES = ['XA', 'US', 'CT', 'MR', 'ECG'];
 
@@ -336,24 +348,35 @@ export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) 
           return metadata?.patientName ? metadata.patientName.replace(/\^+/g, ' ').trim() : null;
         },
         hasKeyResult: modelName => keyResultModel(modelName) !== null,
-        keyResult: async ({ runId, executionId, modelName, modelVersion }) => {
+        keyResult: async ({ runId, executionId, modelName, modelVersion, provisional }) => {
           // The stored result says itself whether it is provisional: the export marks it
-          // as the page does, also for an exam that is not on the page shown.
+          // as the page does, also for an exam that is not on the page shown. So does the
+          // gateway's status of the row; any one of them saying it is enough.
           const stored = await results.loadExecution({ runId, executionId });
+          const said = [
+            stored.examCoverage,
+            provisionalOnPage.get(executionId),
+            provisional ? UNKNOWN_PARTIAL : undefined,
+          ];
           return withProvisionalMark(
             {
               state: 'completed',
-              examCoverage: stored.examCoverage ?? provisionalOnPage.get(executionId),
+              examCoverage:
+                said.find(examCoverage => examCoverage && isProvisional({ examCoverage })) ??
+                stored.examCoverage,
             },
             summarizeKeyResult(modelName, stored.result, t, modelVersion),
             tProvisional
           );
         },
         // A model without a key result: what the page lists says whether it is provisional.
-        provisionalMark: executionId =>
-          provisionalOnPage.has(executionId)
+        provisionalMark: (executionId, provisional) =>
+          provisionalOnPage.has(executionId) || provisional
             ? withProvisionalMark(
-                { state: 'completed', examCoverage: provisionalOnPage.get(executionId) },
+                {
+                  state: 'completed',
+                  examCoverage: provisionalOnPage.get(executionId) ?? UNKNOWN_PARTIAL,
+                },
                 null,
                 tProvisional
               )
@@ -616,6 +639,7 @@ export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) 
         <RawDataDialog
           execution={raw}
           loadResult={() => results.loadResult(raw)}
+          loadCoverage={() => results.loadExecution(raw).then(stored => stored.examCoverage)}
           onClose={() => setRaw(null)}
         />
       )}
@@ -624,6 +648,9 @@ export function AiPredictionsPage(dependencies: AiPredictionsDependencies = {}) 
           latest={compare.latest}
           earlier={compare.earlier}
           loadResult={results.loadResult}
+          loadCoverage={execution =>
+            results.loadExecution(execution).then(stored => stored.examCoverage)
+          }
           onClose={() => setCompare(null)}
         />
       )}

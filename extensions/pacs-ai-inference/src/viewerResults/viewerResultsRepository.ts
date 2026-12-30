@@ -1,4 +1,7 @@
-import { mapExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
+import {
+  mapExamCoverage,
+  mapStoredResultCoverage,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import Api from '@pacs-ai/extension-core/src/pacsAPIAxios';
 import type { ChatLanguage } from '@pacs-ai/extension-core/src/service/appLanguage';
 import type { ModelExecutionResult } from '@pacs-ai/extension-core/src/studyProcessing/types';
@@ -526,7 +529,7 @@ export function createViewerResultsRepository(
         status: 'completed',
         completedAt: optionalString(body.completedAt) ?? result.completedAt ?? '',
         result: body.result,
-        ...mapExamCoverage(body.examCoverage),
+        ...mapStoredResultCoverage(body.examCoverage, body.result),
       };
     },
 

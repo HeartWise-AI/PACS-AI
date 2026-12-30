@@ -8,7 +8,7 @@ import {
 } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/deepCoroSyntaxFixtures';
 import { storedJepa } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/coronaryReadingFixtures';
 import { AiPredictionsPage, type AiPredictionsDependencies } from './AiPredictions';
-import { RawDataDialog } from './PredictionDialogs';
+import { CompareDialog, RawDataDialog } from './PredictionDialogs';
 import type { PredictionsRepository } from './predictionsRepository';
 import { exam, model, NOW } from './testSupport';
 import { ACTIVE_REFRESH_MS } from './usePredictionsPage';
@@ -618,6 +618,136 @@ describe('AI Predictions page', () => {
       await waitFor(() => expect(dependencies.saveFile).toHaveBeenCalled());
       const [, text] = (dependencies.saveFile as jest.Mock).mock.calls[0];
       expect(text).toContain(`${SAID} · LAD: prox LAD severe ~80% (calcified, thrombus)`);
+    });
+
+    test('is marked in the exported CSV by the status the gateway wrote, when nothing else says it', async () => {
+      // Neither the page nor the stored result says that it is provisional.
+      const { dependencies, repository } = setup();
+      const exported = await repository.exportCSV({});
+      repository.exportCSV.mockResolvedValue({
+        ...exported,
+        text:
+          exported.text.replace(/,completed,/g, ',completed (provisional: partial exam),') +
+          // A model without a key result, on an exam that is not on the page.
+          '2026-11-16T09:00:00Z,1.2.826.0.1.3680043.8.498.999900010001,SYN-ACC-2,SYN-MRN-2,,XA,Other-Model,1.0.0,Automatic,Automatic,completed (provisional: partial exam),240.0,,,run-9,execution-other\r\n',
+      });
+      await screen.findByText('SYNTHETIC PATIENT');
+      fireEvent.click(screen.getByRole('button', { name: 'Export CSV (one line per model run)' }));
+      await waitFor(() => expect(dependencies.saveFile).toHaveBeenCalled());
+      const [, text] = (dependencies.saveFile as jest.Mock).mock.calls[0];
+      expect(text).toContain(
+        `completed (provisional: partial exam),240.0,"${SAID} · LAD: prox LAD severe ~80% (calcified, thrombus)"`
+      );
+      expect(text).toContain(`completed (provisional: partial exam),240.0,${SAID} · SYNTAX`);
+      expect(text).toContain(`completed (provisional: partial exam),240.0,${SAID},,run-9`);
+      expect(text).not.toContain('completed (provisional: partial exam),240.0,,');
+    });
+
+    test('is provisional by its stored result alone, when the list does not say it', async () => {
+      // The list says nothing (it is older than the result, or its gateway is).
+      const { resultClient } = setup();
+      const load = resultClient.loadExecutionResult.getMockImplementation()!;
+      resultClient.loadExecutionResult.mockImplementation(async selection => ({
+        ...(await load(selection)),
+        ...(selection.executionId === 'execution-earlier' ? {} : { examCoverage: PARTIAL }),
+      }));
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' })
+      );
+      const jepa = screen.getByTestId('ai-predictions-model-DeepCORO-JEPA');
+
+      // The key result and the badge, once the result is read.
+      await waitFor(() =>
+        expect(within(jepa).getByTestId('ai-predictions-key-result').textContent).toBe(
+          `${SAID} · LAD: prox LAD severe ~80% (calcified, thrombus)`
+        )
+      );
+      expect(within(jepa).getByTestId('ai-predictions-state').textContent).toBe('Provisional');
+
+      fireEvent.click(within(jepa).getByRole('button', { name: /1 earlier run/ }));
+      const list = await within(jepa).findByRole('list', {
+        name: 'Earlier runs of DeepCORO-JEPA',
+      });
+      fireEvent.click(within(list).getByRole('button', { name: 'Compare with latest' }));
+      const compare = await screen.findByRole('dialog', { name: 'Compare with latest' });
+      expect(
+        within(compare)
+          .getAllByTestId('ai-predictions-provisional')
+          .map(note => note.textContent)
+      ).toEqual([`Latest run: ${SAID}`]);
+    });
+
+    test('the raw data of a model without a key result says it by its stored result', async () => {
+      // Nothing was read for the row: the dialog reads what api-pacs says beside the result.
+      const listPredictions = jest.fn(async () =>
+        page({ exams: [exam({ models: [model({ modelName: 'Other-Model' })] })] })
+      );
+      setup({
+        repository: { listPredictions, loadModelHistory: jest.fn(), exportCSV: jest.fn() },
+        resultClient: {
+          loadExecutionResult: jest.fn(async ({ runId, executionId }) => ({
+            runId,
+            executionId,
+            studyInstanceUID: STUDY,
+            modelName: 'Other-Model',
+            modelVersion: '1.0.0',
+            status: 'completed' as const,
+            completedAt: '2026-11-16T09:05:00Z',
+            result: { value: 1 },
+            examCoverage: PARTIAL,
+          })),
+        },
+      });
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' })
+      );
+      const other = screen.getByTestId('ai-predictions-model-Other-Model');
+      expect(within(other).getByTestId('ai-predictions-state').textContent).not.toBe('Provisional');
+      fireEvent.click(within(other).getByRole('button', { name: 'Raw data' }));
+      const raw = await screen.findByRole('dialog');
+      expect((await within(raw).findByTestId('ai-predictions-provisional')).textContent).toBe(SAID);
+    });
+
+    test('the raw data and comparison dialogs read what api-pacs says beside the result', async () => {
+      const listed = model();
+      const coverage = async () => PARTIAL;
+      const raw = render(
+        <RawDataDialog
+          execution={listed}
+          loadResult={async () => ({ value: 1 })}
+          loadCoverage={coverage}
+          onClose={jest.fn()}
+        />
+      );
+      expect((await raw.findByTestId('ai-predictions-provisional')).textContent).toBe(SAID);
+      raw.unmount();
+
+      const compare = render(
+        <CompareDialog
+          latest={listed}
+          earlier={model({ executionId: 'execution-earlier' })}
+          loadResult={async () => ({ value: 1 })}
+          loadCoverage={async execution =>
+            execution.executionId === 'execution-earlier' ? PARTIAL : undefined
+          }
+          onClose={jest.fn()}
+        />
+      );
+      expect((await compare.findByTestId('ai-predictions-provisional')).textContent).toBe(
+        `Earlier run: ${SAID}`
+      );
+      compare.unmount();
+
+      // Without it, and with a list that says nothing, a result is final as before.
+      const final = render(
+        <RawDataDialog
+          execution={listed}
+          loadResult={async () => ({ value: 1 })}
+          onClose={jest.fn()}
+        />
+      );
+      await final.findByText(/"value": 1/);
+      expect(final.queryByTestId('ai-predictions-provisional')).toBeNull();
     });
 
     test('the page is read again until the result of the whole exam is there', async () => {

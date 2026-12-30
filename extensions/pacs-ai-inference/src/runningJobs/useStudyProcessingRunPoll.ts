@@ -66,6 +66,7 @@ function runFromSummary(summary: StudyProcessingSummary): ProcessingRun | null {
     cancelledModels: summary.cancelledModels,
     activeModels: summary.activeModels,
     modelExecutions: [],
+    ...(summary.examCoverage ? { examCoverage: summary.examCoverage } : {}),
   };
 }
 
@@ -96,7 +97,14 @@ function nextState(
   // The study's status carries no executions: keep the ones last read.
   const run =
     found && sameRun && !found.modelExecutions.length
-      ? { ...found, modelExecutions: previous.run?.modelExecutions ?? [] }
+      ? {
+          ...found,
+          modelExecutions: previous.run?.modelExecutions ?? [],
+          // Nor does a status that says nothing undo what was said of the run.
+          ...(found.examCoverage || !previous.run?.examCoverage
+            ? {}
+            : { examCoverage: previous.run.examCoverage }),
+        }
       : found;
   if (run && isActiveRun(run)) {
     return { run, seenAt: sameRun ? previous.seenAt : Date.now(), endedAt: null };

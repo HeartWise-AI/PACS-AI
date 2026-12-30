@@ -1,3 +1,4 @@
+import { type ExamCoverage, isProvisional } from '../examCoverage/examCoverage';
 import {
   PROCESSING_RUN_OUTCOMES,
   type ProcessingRunOutcome,
@@ -71,6 +72,8 @@ export interface RunFacts {
   // Read when the payload carries no counts.
   executions?: ReadonlyArray<{ status: string | null }>;
   modelExecutions?: ReadonlyArray<{ status: string | null }>;
+  // What is said of the result shown for the study (see examCoverage).
+  examCoverage?: ExamCoverage | null;
 }
 
 const OUTCOME_STATUS: Record<ProcessingRunOutcome, RunStatus> = {
@@ -192,13 +195,19 @@ export const RUN_STATUS_RANK: Readonly<Record<StudyRunStatus, number>> = {
   done: 90,
 };
 
+// Below a run that completed with skips: a provisional result read a part of the exam only.
+export const PROVISIONAL_RANK = 75;
+
 export function studyRunRank(study: RunFacts & { lifecycle: string }): number {
   // The rank sent for an ended run without a usable outcome (40) does not know
   // the outcome derived here: the row must sort by the status it shows.
   const derived = runOutcome(study) !== null && knownRunOutcome(study.outcome) === null;
-  return Number.isInteger(study.outcomeRank) && !derived
-    ? (study.outcomeRank as number)
-    : RUN_STATUS_RANK[studyRunStatus(study)];
+  const rank =
+    Number.isInteger(study.outcomeRank) && !derived
+      ? (study.outcomeRank as number)
+      : RUN_STATUS_RANK[studyRunStatus(study)];
+  // A row that says "Provisional" does not sort with the completed ones.
+  return isProvisional(study) ? Math.min(rank, PROVISIONAL_RANK) : rank;
 }
 
 /**

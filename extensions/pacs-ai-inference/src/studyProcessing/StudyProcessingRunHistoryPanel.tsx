@@ -145,6 +145,18 @@ export function isProvisionalExecution(execution: ModelExecution): boolean {
   return execution.status === 'completed' && isProvisional(execution);
 }
 
+/**
+ * True for a run that ended well and has a provisional result: its header is never the green
+ * "Completed" of a run on the whole exam, also when its models are folded away.
+ */
+export function isProvisionalRun(run: ProcessingRun): boolean {
+  const status = run.trigger === 'LEGACY_IMPORT' ? null : runStatus(run);
+  return (
+    (status === 'done' || status === 'done_with_skips') &&
+    (run.modelExecutions.some(isProvisionalExecution) || isProvisional(run))
+  );
+}
+
 function runLabel(run: ProcessingRun): { key: string; label: string } {
   if (run.trigger === 'LEGACY_IMPORT') {
     return { key: 'ProcessingRunLegacy', label: 'Legacy import' };
@@ -166,7 +178,7 @@ function runToneClassName(run: ProcessingRun): string {
   const { tone } = getRunStatusPresentation(
     run.trigger === 'LEGACY_IMPORT' ? 'cancelled' : (runStatus(run) ?? 'queued')
   );
-  return RUN_TONE_CLASS_NAMES[tone] ?? '';
+  return RUN_TONE_CLASS_NAMES[isProvisionalRun(run) ? 'partial' : tone] ?? '';
 }
 
 export interface StudyProcessingRunHistoryPanelProps {
@@ -411,8 +423,11 @@ export function StudyProcessingRunHistoryPanel({
                         className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${runToneClassName(
                           run
                         )}`}
+                        data-testid={`study-processing-run-status-${run.id}`}
                       >
-                        {t(label.key, { defaultValue: label.label })}
+                        {isProvisionalRun(run)
+                          ? provisionalWord(tProvisional)
+                          : t(label.key, { defaultValue: label.label })}
                       </span>
                       <span className="text-xs text-[#c0c7c0]">
                         {run.trigger === 'MANUAL_REPROCESS'

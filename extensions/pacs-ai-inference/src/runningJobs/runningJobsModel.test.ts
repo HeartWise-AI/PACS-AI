@@ -291,6 +291,46 @@ describe('selectRunningJobs', () => {
     ).not.toHaveProperty('examCoverage');
   });
 
+  test('a finished run known by its status only is provisional by what the work list said', () => {
+    const partial = { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' };
+    // The detail could not be read when the run ended: its models are as last read, running.
+    const stale = [
+      {
+        id: 'a',
+        modelName: 'Model-a',
+        modelVersion: '1.0.0',
+        modality: 'XA',
+        status: 'running',
+        skipReason: null,
+        error: null,
+        queuedAt: null,
+        startedAt: null,
+        completedAt: null,
+        updatedAt: '2026-11-10T10:00:30Z',
+      },
+    ];
+    const row = (examCoverage?: object) =>
+      selectRunningJobs({
+        studyInstanceUID: STUDY_UID,
+        pendingRuns: [],
+        processingRun: processingRun({
+          phase: 'TERMINAL',
+          outcome: 'SUCCESS',
+          expectedModels: 1,
+          modelExecutions: stale as never,
+          ...(examCoverage ? { examCoverage: examCoverage as never } : {}),
+        }),
+        processingRunEndedAt: NOW,
+        now: NOW,
+      }).rows[0];
+
+    expect(row(partial).examCoverage).toEqual(partial);
+    expect(
+      row({ kind: 'whole', seriesRead: 6, seriesAnnounced: 6, reason: 'complete_exam' })
+    ).not.toHaveProperty('examCoverage');
+    expect(row()).not.toHaveProperty('examCoverage');
+  });
+
   test('hides the run the foreground pop-up is showing', () => {
     const foreground = pendingRun();
     const background = pendingRun({ key: 'container-2', modelName: 'EchoPrime', runId: 'run-2' });

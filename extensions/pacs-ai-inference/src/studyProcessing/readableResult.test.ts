@@ -203,6 +203,27 @@ describe('readable result', () => {
     expect(readable?.omittedKeys).toEqual(['predictions']);
   });
 
+  it('does not list what was sent of the exam among the findings', () => {
+    const readable = buildReadableResult({
+      ejection_fraction: 50,
+      examCoverage: {
+        schema: 'pacs-ai-exam-coverage-v1',
+        kind: 'partial',
+        seriesRead: 4,
+        seriesAnnounced: 6,
+      },
+    });
+    expect(readable?.sections.map(section => section.key)).toEqual([null]);
+    expect(rows(readable).map(row => row.label)).toEqual(['ejection_fraction']);
+    expect(readable?.omittedKeys).toEqual([]);
+    // A field of that name that is the model's own is a finding like another.
+    expect(
+      buildReadableResult({ ejection_fraction: 50, examCoverage: { kind: 'good' } })?.sections.map(
+        section => section.key
+      )
+    ).toEqual([null, 'examCoverage']);
+  });
+
   it('parses only one level of serialised JSON', () => {
     const readable = buildReadableResult({
       diagnosis: JSON.stringify({ note: JSON.stringify({ deep: 1 }) }),

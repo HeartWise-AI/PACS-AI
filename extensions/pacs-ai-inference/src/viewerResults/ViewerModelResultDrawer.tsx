@@ -293,27 +293,6 @@ export function ViewerModelResultDrawer({
     hasExecution && structuredState.status === 'ready'
       ? otherRunPhaseOfExecutionResult(structuredState.result)
       : null;
-  // The result was made while its exam was still arriving: said by the list it was opened from,
-  // or by its stored result. Either is enough, and the numbers are those of the one that says it.
-  const provisionalOf =
-    (isProvisional(result) && result) ||
-    (hasExecution &&
-      structuredState.status === 'ready' &&
-      isProvisional(structuredState.result) &&
-      structuredState.result) ||
-    null;
-  const provisionalLine = provisionalText(t, provisionalOf);
-  // "2 of 6 series" for a provisional run whose numbers can be shown; null otherwise.
-  const provisionalSeriesText = (run: Parameters<typeof provisionalSeriesCounts>[0]) => {
-    const counts = provisionalSeriesCounts(run);
-    return counts
-      ? t('ViewerResultSeriesSubset', {
-          used: counts.seriesRead,
-          total: counts.seriesAnnounced,
-          defaultValue: `${counts.seriesRead} of ${counts.seriesAnnounced} series`,
-        })
-      : null;
-  };
   const phaseResult = useMemo(
     () => (revealedPhase ? { ...result, runPhase: revealedPhase } : result),
     [result, revealedPhase]
@@ -368,6 +347,24 @@ export function ViewerModelResultDrawer({
     storedResultReload
   );
   const stored = hasExecution ? structuredState : jobResult;
+  // The result was made while its exam was still arriving: said by the list it was opened from,
+  // or by its stored result (the one of its execution, or of its job). Either is enough, and the numbers are those of the one that says it.
+  const provisionalOf =
+    (isProvisional(result) && result) ||
+    (stored.status === 'ready' && isProvisional(stored.result) && stored.result) ||
+    null;
+  const provisionalLine = provisionalText(t, provisionalOf);
+  // "2 of 6 series" for a provisional run whose numbers can be shown; null otherwise.
+  const provisionalSeriesText = (run: Parameters<typeof provisionalSeriesCounts>[0]) => {
+    const counts = provisionalSeriesCounts(run);
+    return counts
+      ? t('ViewerResultSeriesSubset', {
+          used: counts.seriesRead,
+          total: counts.seriesAnnounced,
+          defaultValue: `${counts.seriesRead} of ${counts.seriesAnnounced} series`,
+        })
+      : null;
+  };
   const syntaxReading =
     checksSyntaxCall && stored.status === 'ready'
       ? readDeepCoroSyntaxCall(stored.result?.result, result.modelVersion)

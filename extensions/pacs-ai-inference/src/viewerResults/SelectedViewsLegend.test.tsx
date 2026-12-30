@@ -12,7 +12,11 @@ jest.mock('./ViewerModelResultsProvider', () => ({
 }));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, options: Record<string, unknown> = {}) => String(options.defaultValue ?? key),
+    // As i18next does: the values are put in the sentence.
+    t: (key: string, options: Record<string, unknown> = {}) =>
+      String(options.defaultValue ?? key).replace(/\{\{(\w+)\}\}/g, (_match, name) =>
+        String(options[name])
+      ),
   }),
 }));
 
@@ -33,7 +37,7 @@ describe('the legend of the selected views', () => {
     };
     const view = render(<SelectedViewsLegend />);
     expect(view.getByTestId('selected-views-legend-provisional').textContent).toBe(
-      'Provisional — exam still arriving ({{count}} of {{total}} series)'
+      'Provisional — exam still arriving (4 of 6 series)'
     );
   });
 

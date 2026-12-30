@@ -24,6 +24,7 @@ import {
   isProvisionalExecution,
   PROVISIONAL_CLASS,
   withProvisionalMark,
+  withStoredCoverage,
   executionLauncherName,
   failureReason,
   formatDateTime,
@@ -97,6 +98,10 @@ export function StateBadge({
       {provisional ? provisionalWord(tProvisional) : stateLabel(state, t)}
     </span>
   );
+}
+
+function storedCoverageOf(state: KeyResultState) {
+  return state.status === 'ready' ? state.examCoverage : undefined;
 }
 
 function keyResultText(
@@ -174,6 +179,8 @@ function HistoryRow({
   const { t } = useTranslation('AiPredictions');
   const { t: tProvisional } = useTranslation(PROVISIONAL_NAMESPACE);
   const keyState = actions.results.keyResult(execution);
+  // Provisional by the list, or by the stored result once it is read.
+  const shown = withStoredCoverage(execution, storedCoverageOf(keyState));
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
       <span className={`w-[150px] shrink-0 ${MUTED}`}>{when(execution)}</span>
@@ -181,19 +188,19 @@ function HistoryRow({
         {execution.modelVersion ? `v${execution.modelVersion}` : '—'}
       </span>
       <span className="min-w-[200px] flex-1">
-        {keyResultText(execution, keyState, t, tProvisional)}
+        {keyResultText(shown, keyState, t, tProvisional)}
       </span>
       <span className="w-[150px] shrink-0">{executionLauncherName(execution, t)}</span>
       <StateBadge
         state={execution.state}
-        execution={execution}
+        execution={shown}
         small
       />
       {execution.state === 'completed' && (
         <button
           type="button"
           className={LINK_BUTTON_CLASS}
-          onClick={event => actions.openResult(studyInstanceUID, execution, event.currentTarget)}
+          onClick={event => actions.openResult(studyInstanceUID, shown, event.currentTarget)}
         >
           {t('Result')}
         </button>
@@ -202,7 +209,7 @@ function HistoryRow({
         <button
           type="button"
           className={LINK_BUTTON_CLASS}
-          onClick={() => actions.openCompare(latest, execution)}
+          onClick={() => actions.openCompare(latest, shown)}
         >
           {t('Compare with latest')}
         </button>
@@ -257,6 +264,8 @@ export function ModelRunRow({
   }, [history]);
 
   const keyState = results.keyResult(model);
+  // Provisional by the list, or by the stored result once it is read.
+  const shownModel = withStoredCoverage(model, storedCoverageOf(keyState));
   const previousCompleted = earlier.find(execution => execution.state === 'completed');
   const difference = previousCompleted
     ? results.keyResultDifference(model, previousCompleted)
@@ -349,7 +358,7 @@ export function ModelRunRow({
             className={model.state === 'completed' ? undefined : 'text-[#C9D1C6]'}
             data-testid="ai-predictions-key-result"
           >
-            {keyResultText(model, keyState, t, tRefusal)}
+            {keyResultText(shownModel, keyState, t, tRefusal)}
           </span>
           {difference && (
             <div className="text-xs text-[#F3C988]">
@@ -367,7 +376,7 @@ export function ModelRunRow({
         </div>
         <StateBadge
           state={model.state}
-          execution={model}
+          execution={shownModel}
         />
         {model.state === 'completed' && (
           <>
@@ -375,7 +384,7 @@ export function ModelRunRow({
               type="button"
               className={LINK_BUTTON_CLASS}
               onClick={event =>
-                actions.openResult(exam.studyInstanceUID, model, event.currentTarget)
+                actions.openResult(exam.studyInstanceUID, shownModel, event.currentTarget)
               }
             >
               {t('Result')}
@@ -383,7 +392,7 @@ export function ModelRunRow({
             <button
               type="button"
               className={LINK_BUTTON_CLASS}
-              onClick={() => actions.openRaw(model)}
+              onClick={() => actions.openRaw(shownModel)}
             >
               {t('Raw data')}
             </button>
@@ -521,7 +530,7 @@ export function ModelRunRow({
                 <HistoryRow
                   key={execution.executionId}
                   studyInstanceUID={exam.studyInstanceUID}
-                  latest={model}
+                  latest={shownModel}
                   execution={execution}
                   actions={actions}
                 />

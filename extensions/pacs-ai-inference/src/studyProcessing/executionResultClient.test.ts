@@ -88,6 +88,38 @@ describe('model execution result client', () => {
     }
   );
 
+  test('a result that says itself it was made on a part of the exam is provisional', async () => {
+    // api-pacs says nothing beside it (an older gateway, or its switch turned off since).
+    const backend = backendWithResponse({
+      success: true,
+      message: 'ok',
+      data: {
+        ...modelExecutionResultFixtures.available,
+        result: {
+          value: 1,
+          examCoverage: {
+            schema: 'pacs-ai-exam-coverage-v1',
+            kind: 'partial',
+            seriesRead: 4,
+            seriesAnnounced: 6,
+          },
+        },
+      },
+    });
+
+    const result = await createModelExecutionResultClient(backend.client).loadExecutionResult({
+      runId: 'run-result-1',
+      executionId: 'execution-result-1',
+    });
+
+    expect(isProvisional(result)).toBe(true);
+    expect(result.examCoverage).toMatchObject({
+      kind: 'partial',
+      seriesRead: 4,
+      seriesAnnounced: 6,
+    });
+  });
+
   test('encodes path segments and rejects missing IDs before transport', async () => {
     const backend = backendWithResponse({
       success: true,

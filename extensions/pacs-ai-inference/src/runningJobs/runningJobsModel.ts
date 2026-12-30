@@ -233,13 +233,15 @@ function otherPhaseOf(
 // The coverage a finished processing run is shown with: that of its one provisional result,
 // or "partial" without numbers when several of its results are provisional. None otherwise.
 function provisionalCoverageOf(
-  executions: ReadonlyArray<{ status: string; examCoverage?: ExamCoverage }>
+  executions: ReadonlyArray<{ status: string; examCoverage?: ExamCoverage }>,
+  // What the work list said of the run, when its executions could not be read at its end.
+  run: { examCoverage?: ExamCoverage } = {}
 ): { examCoverage?: ExamCoverage } {
   const provisional = executions.filter(
     execution => execution.status === 'completed' && isProvisional(execution)
   );
   if (!provisional.length) {
-    return {};
+    return isProvisional(run) && run.examCoverage ? { examCoverage: run.examCoverage } : {};
   }
   return {
     examCoverage:
@@ -381,7 +383,7 @@ export function selectRunningJobs({
               .map(execution => execution.modelName),
         result: null,
         ...(waiting ? { waiting } : {}),
-        ...(!active ? provisionalCoverageOf(executions) : {}),
+        ...(!active ? provisionalCoverageOf(executions, processingRun) : {}),
         ...(active && processingRun.cancellable === true ? { cancelRunId: processingRun.id } : {}),
       });
     }

@@ -38,10 +38,20 @@ function completedTime(result: ViewerModelResult): number {
   return Number.isNaN(time) ? 0 : time;
 }
 
+/**
+ * Whether `candidate` is kept in place of `kept` as the result of a model: a result of the
+ * whole exam always beats a provisional one, whichever finished last; then the newest.
+ */
+export function isBetterResult(candidate: ViewerModelResult, kept: ViewerModelResult): boolean {
+  const provisional = isProvisional(candidate);
+  return provisional !== isProvisional(kept)
+    ? !provisional
+    : completedTime(candidate) > completedTime(kept);
+}
+
 function newest(results: ViewerModelResult[]): ViewerModelResult | null {
   return results.reduce<ViewerModelResult | null>(
-    (latest, result) =>
-      !latest || completedTime(result) > completedTime(latest) ? result : latest,
+    (latest, result) => (!latest || isBetterResult(result, latest) ? result : latest),
     null
   );
 }
@@ -1038,10 +1048,11 @@ export function isSameResultPlace(left: ViewerModelResult, right: ViewerModelRes
 
 /**
  * The result of the whole exam that replaces a provisional one, among the results read for
- * the exam: a result of the same place that is not provisional and was not made before the
- * provisional one (a whole result of an earlier day does not chase away the run the user
- * opened). The result reported for the place first, then the runs listed with it, newest
- * first. Null while there is none, and for a result that is not provisional.
+ * the exam. The result api-pacs reports for the place, when it is not provisional: the whole
+ * exam beats a part of it whichever run finished last (two runs may overlap, and the one on
+ * the whole exam end first). Otherwise a run listed with it that is not provisional and was
+ * not made before the provisional one. Null while there is none, and for a result that is
+ * not provisional.
  */
 export function findFinalResultFor(
   shown: ViewerModelResult,
@@ -1053,10 +1064,9 @@ export function findFinalResultFor(
   }
   const since = completedTime(shown);
   const replaces = (result: ViewerModelResult) =>
-    isSameResultPlace(result, shown) &&
-    !isProvisional(result) &&
-    !isSameResultRun(result, shown) &&
-    (!since || !completedTime(result) || completedTime(result) >= since);
+    isSameResultPlace(result, shown) && !isProvisional(result) && !isSameResultRun(result, shown);
+  const notOlder = (result: ViewerModelResult) =>
+    !since || !completedTime(result) || completedTime(result) >= since;
   const reported = [
     ...results,
     ...results.flatMap(result => result.phaseResults ?? []),
@@ -1064,7 +1074,9 @@ export function findFinalResultFor(
   ].filter(result => isSameResultPlace(result, shown));
   return (
     reported.find(replaces) ??
-    reported.flatMap(result => listResultRuns(result)).find(replaces) ??
+    reported
+      .flatMap(result => listResultRuns(result))
+      .find(result => replaces(result) && notOlder(result)) ??
     null
   );
 }

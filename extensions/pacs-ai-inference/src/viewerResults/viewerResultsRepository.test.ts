@@ -320,6 +320,30 @@ describe('viewer results repository', () => {
     expect(isProvisional(stored)).toBe(true);
   });
 
+  test('the stored result of a job that says itself it is partial is provisional', async () => {
+    const http = client();
+    http.get.mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          result: {
+            value: 1,
+            examCoverage: {
+              schema: 'pacs-ai-exam-coverage-v1',
+              kind: 'partial',
+              seriesRead: 4,
+              seriesAnnounced: 6,
+            },
+          },
+        },
+      },
+    });
+    const stored = await createViewerResultsRepository(http).loadJobResult!(
+      mapViewerModelResult(latestRow, '1.2.3') as ViewerModelResult
+    );
+    expect(isProvisional(stored)).toBe(true);
+  });
+
   test('keeps the numbers of a refusal answered with a 200 and success false', async () => {
     const http = client();
     http.post.mockResolvedValue({

@@ -695,6 +695,14 @@ const AIModelButton = ({
       sum + info.withResult.filter(row => row.latest).length + info.studyService.length,
     0
   );
+  // Counted apart, as on the exam chips: a provisional result is not one of the "N results".
+  const provisionalTotal = sectionInfo.reduce(
+    (sum, info) =>
+      sum +
+      info.withResult.filter(row => row.latest && isProvisional(row.latest)).length +
+      info.studyService.filter(result => isProvisional(result)).length,
+    0
+  );
   const selectedInfo =
     sectionInfo.find(info => info.key === selectedExamKey) ??
     (activeStudyUID
@@ -872,6 +880,7 @@ const AIModelButton = ({
         latestSubset={scope?.kind === 'subset' ? scope.used : null}
         hasNewer={!!newer}
         newerCompletedAt={newer?.completedAt ?? null}
+        newerProvisional={!!newer && isProvisional(newer)}
         phaseLines={menuPhaseLines(latest)}
         provisional={provisionalText(t, latest)}
         rerunsDeclared={!!declaredRunOf(latest)}
@@ -1054,9 +1063,9 @@ const AIModelButton = ({
     results.map(result => (
       <li
         key={`study-service-${result.studyInstanceUID}-${result.modelName}`}
-        className={`flex items-center gap-2 rounded-lg bg-[#262C2E] px-3 py-2.5${
+        className={`flex ${
           isProvisional(result) ? 'flex-wrap' : ''
-        }`}
+        } items-center gap-2 rounded-lg bg-[#262C2E] px-3 py-2.5`}
         data-testid="ai-model-study-service-result"
       >
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
@@ -1600,7 +1609,10 @@ const AIModelButton = ({
                         sectionInfo.length > 1
                           ? t('AIMenuExamsOpen', { count: sectionInfo.length })
                           : '',
-                        t('AIMenuResultsCount', { count: resultsTotal }),
+                        resultsTotal > provisionalTotal || !provisionalTotal
+                          ? t('AIMenuResultsCount', { count: resultsTotal - provisionalTotal })
+                          : '',
+                        provisionalTotal ? `${provisionalWord(t)} (${provisionalTotal})` : '',
                         runningTotal ? t('AIMenuRunningCount', { count: runningTotal }) : '',
                       ]
                         .filter(Boolean)

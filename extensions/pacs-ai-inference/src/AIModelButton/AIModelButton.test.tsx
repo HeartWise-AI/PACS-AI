@@ -287,6 +287,29 @@ describe('AIModelButton runs', () => {
       expect(openResult).toHaveBeenCalledWith(srResult);
     });
 
+    test('a provisional one says so on its own line, wrapped under the row', () => {
+      mockStudyContext.selectedModalities = tteOpen;
+      const provisional = {
+        ...srResult,
+        examCoverage: { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' },
+      };
+      mount(
+        viewerResults({
+          getStudyServiceResults: jest.fn((study: string) =>
+            study === 'tte' ? [provisional] : []
+          ),
+          getOpenStudyServiceResults: jest.fn(() => [provisional]),
+        }),
+        [echoModel]
+      );
+
+      const [row] = all('[data-testid="ai-model-study-service-result"]');
+      expect(row.querySelector('[data-testid="ai-model-provisional"]')).not.toBeNull();
+      // Two classes, not one that does not exist: the row keeps its padding and wraps.
+      expect(row.classList.contains('py-2.5')).toBe(true);
+      expect(row.classList.contains('flex-wrap')).toBe(true);
+    });
+
     test('are listed even when no echo model is available', () => {
       mockStudyContext.selectedModalities = tteOpen;
       mount(
@@ -839,6 +862,34 @@ describe('AIModelButton runs', () => {
       fireEvent.click(latest[0]);
     });
     expect(provider.openResult).toHaveBeenCalledWith(rerun);
+    expect(all('[data-testid="ai-model-latest-run-provisional"]')).toHaveLength(0);
+  });
+
+  test('the button of a newest run that is provisional says so', () => {
+    const whole = {
+      studyInstanceUID: '1.2.3',
+      modelName: 'DeepCORO-JEPA',
+      runId: 'run-auto',
+      executionId: 'execution-auto',
+      completedAt: '2026-11-26T08:41:20-05:00',
+    };
+    const early = {
+      ...whole,
+      runId: 'partial-exam-1',
+      executionId: 'execution-early',
+      examCoverage: { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' },
+    };
+    mount(
+      viewerResults({
+        getLatestResult: jest.fn().mockReturnValue(whole),
+        getResultRuns: jest.fn().mockReturnValue([early, whole]),
+      })
+    );
+
+    const [button] = all('[data-testid="ai-model-latest-run"]');
+    expect(
+      button.querySelector('[data-testid="ai-model-latest-run-provisional"]')?.textContent
+    ).toBe(' · ViewerProvisional');
   });
 
   test('shows no latest-run button when the default result is the newest run', () => {

@@ -388,6 +388,15 @@ describe('AI menu rows', () => {
     expect(
       all('[data-testid="ai-menu-exam-chip-provisional"]').map(node => node.textContent)
     ).toEqual(['~1']);
+    // The header of the menu counts them apart too.
+    expect(all('[data-testid="ai-menu-summary"]').map(node => node.textContent)).toEqual([
+      'AIMenuExamsOpen · AIMenuResultsCount · ViewerProvisional (1)',
+    ]);
+    // Two results, not three.
+    const counted = (mockT.mock.calls as unknown[][])
+      .filter(([key]) => key === 'AIMenuResultsCount')
+      .map(([, options]) => (options as { count: number }).count);
+    expect(new Set(counted)).toEqual(new Set([2]));
   });
 
   test('an exam whose results are all provisional has no green count on its chip', async () => {
@@ -416,6 +425,10 @@ describe('AI menu rows', () => {
     expect(
       all('[data-testid="ai-menu-exam-chip-provisional"]').map(node => node.textContent)
     ).toEqual(['~1']);
+    // No "0 results" beside it.
+    expect(all('[data-testid="ai-menu-summary"]').map(node => node.textContent)).toEqual([
+      'AIMenuExamsOpen · ViewerProvisional (1)',
+    ]);
     expect(inRow('Early', '[data-testid="ai-model-provisional"]').textContent).toBe(
       'ViewerProvisionalExam'
     );

@@ -1,6 +1,7 @@
 import { knownErrorKey, skipReasonKey } from '@pacs-ai/extension-core/src/utils/runEndReason';
 import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
 import {
+  type ExamCoverage,
   isProvisional,
   provisionalText,
   provisionalWord,
@@ -64,6 +65,19 @@ export function isProvisionalExecution(
   return execution.state === 'completed' && isProvisional(execution);
 }
 
+/**
+ * The execution as it is shown: provisional when the list says so, or when its stored result,
+ * once read, says so. The list may be older than the result, or say nothing.
+ */
+export function withStoredCoverage<T extends Pick<PredictionExecution, 'state' | 'examCoverage'>>(
+  execution: T,
+  stored: ExamCoverage | null | undefined
+): T {
+  return stored && !isProvisionalExecution(execution) && isProvisional({ examCoverage: stored })
+    ? { ...execution, examCoverage: stored }
+    : execution;
+}
+
 /** The key result of a provisional execution says so first; any other is unchanged. */
 export function withProvisionalMark(
   execution: Pick<PredictionExecution, 'state' | 'examCoverage'>,
@@ -90,6 +104,8 @@ export function examInProgress(exam: PredictionExam): boolean {
 }
 
 // How long after a provisional result the page keeps looking for the one of the whole exam.
+// A bound on the page's own polling, not the wait of any model: that one comes from the
+// model's facts, on the server, and the page never reads it.
 export const PROVISIONAL_REFRESH_MS = 30 * 60_000;
 
 /**

@@ -1,6 +1,7 @@
 import {
   csvSafeCell,
   enrichPredictionsCSV,
+  exportedStatus,
   MAX_EXPORT_RESULT_LOOKUPS,
   parseCSV,
   serializeCSV,
@@ -93,6 +94,7 @@ describe('CSV export', () => {
       executionId: 'ex-1',
       modelName: 'DeepCORO-SYNTAX',
       modelVersion: '1.0.0',
+      provisional: false,
     });
     expect(rows[1][4]).toBe('SYNTHETIC PATIENT');
     expect(rows[1][12]).toBe("'=SYNTAX 12");
@@ -124,6 +126,52 @@ describe('CSV export', () => {
       '',
       'Provisional — exam still arriving · SYNTAX 12',
     ]);
+  });
+
+  test('a row the gateway states "completed (provisional: partial exam)" is completed and provisional', async () => {
+    const MARKED = 'completed (provisional: partial exam)';
+    expect(exportedStatus('completed')).toEqual({ completed: true, provisional: false });
+    expect(exportedStatus(MARKED)).toEqual({ completed: true, provisional: true });
+    expect(exportedStatus('failed')).toEqual({ completed: false, provisional: false });
+    // Not a status that only begins alike.
+    expect(exportedStatus('completed_with_skips').completed).toBe(false);
+
+    const rows = [
+      HEADER,
+      line('1.1', 'DeepCORO-SYNTAX', MARKED, 'ex-read'),
+      line('1.1', 'DeepCORO-SYNTAX', MARKED, 'ex-unreadable'),
+      line('1.1', 'EchoPrime', MARKED, 'ex-no-key'),
+      line('1.1', 'EchoPrime', 'completed', 'ex-whole'),
+    ];
+    const keyResult = jest.fn(
+      async ({ executionId, provisional }: { executionId: string; provisional: boolean }) => {
+        if (executionId === 'ex-unreadable') {
+          throw new Error('unavailable');
+        }
+        return provisional ? 'Provisional · SYNTAX 12' : 'SYNTAX 12';
+      }
+    );
+    const provisionalMark = jest.fn((_id: string, provisional: boolean) =>
+      provisional ? 'Provisional' : null
+    );
+    await enrichPredictionsCSV(rows, {
+      patientName: async () => null,
+      keyResult,
+      hasKeyResult: name => name === 'DeepCORO-SYNTAX',
+      provisionalMark,
+    });
+
+    // Its key result is looked up like that of any completed row, and told to say it.
+    expect(keyResult).toHaveBeenCalledTimes(2);
+    expect(rows.slice(1).map(row => row[12])).toEqual([
+      'Provisional · SYNTAX 12',
+      // Never an empty cell beside it: a result that cannot be read, a model without one.
+      'Provisional',
+      'Provisional',
+      '',
+    ]);
+    // What the gateway wrote stays as it is.
+    expect(rows[1][10]).toBe(MARKED);
   });
 
   test('bounds the result lookups and reports what was left out', async () => {

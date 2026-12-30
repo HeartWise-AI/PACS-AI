@@ -70,6 +70,8 @@ export interface AIModelMenuRowProps {
   latestSubset: number | null;
   hasNewer: boolean;
   newerCompletedAt: string | null;
+  // The newer run was made while its exam was still arriving: its button says so.
+  newerProvisional?: boolean;
   // The model has a result for several procedure phases: one line per phase, the diagnostic
   // one first (menuPhaseLines). Absent or null: one result, shown as before.
   phaseLines?: string | null;
@@ -107,6 +109,7 @@ function AIModelMenuRow({
   latestSubset,
   hasNewer,
   newerCompletedAt,
+  newerProvisional = false,
   phaseLines = null,
   provisional = null,
   rerunsDeclared = false,
@@ -304,6 +307,14 @@ function AIModelMenuRow({
                 data-testid="ai-model-latest-run"
               >
                 {t('ViewerViewLatestRun', { date: formatRunDateTime(newerCompletedAt) })}
+                {newerProvisional && (
+                  <span
+                    className="font-semibold text-[#F5C451]"
+                    data-testid="ai-model-latest-run-provisional"
+                  >
+                    {` · ${provisionalWord(t)}`}
+                  </span>
+                )}
               </button>
             )}
             {state === 'done' && !hasLatest && (

@@ -96,12 +96,24 @@ export interface CSVEnrichmentSources {
     executionId: string;
     modelName: string;
     modelVersion: string | null;
+    // The gateway's own status of the row says that the result is provisional.
+    provisional: boolean;
   }): Promise<string | null>;
   // Whether a model has a key result at all (avoids loading other results).
   hasKeyResult(modelName: string): boolean;
   // What to write for a completed execution known to be provisional, when its key result
-  // cell is empty; null for any other.
-  provisionalMark?(executionId: string): string | null;
+  // cell is empty; null for any other. `provisional`: the gateway's status of the row says it.
+  provisionalMark?(executionId: string, provisional: boolean): string | null;
+}
+
+/**
+ * How the gateway states a row: "completed", or "completed (provisional: partial exam)" for a
+ * result made on a part of the exam. Such a row is completed like any other (its key result
+ * is looked up), and what is written beside it always says that it is provisional.
+ */
+export function exportedStatus(status: string): { completed: boolean; provisional: boolean } {
+  const completed = /^completed(\s|$)/.test(status);
+  return { completed, provisional: completed && /provisional/i.test(status) };
 }
 
 export interface CSVEnrichmentSummary {
@@ -160,7 +172,7 @@ export async function enrichPredictionsCSV(
     executionIndex >= 0
   ) {
     const wanted = body.filter(
-      row => row[statusIndex] === 'completed' && sources.hasKeyResult(row[modelIndex])
+      row => exportedStatus(row[statusIndex]).completed && sources.hasKeyResult(row[modelIndex])
     );
     const looked = wanted.slice(0, MAX_EXPORT_RESULT_LOOKUPS);
     summary.resultsSkipped = wanted.length - looked.length;
@@ -171,17 +183,20 @@ export async function enrichPredictionsCSV(
           executionId: row[executionIndex],
           modelName: row[modelIndex],
           modelVersion: row[versionIndex] || null,
+          provisional: exportedStatus(row[statusIndex]).provisional,
         })
         .catch(() => null);
       if (value) {
         row[keyIndex] = csvSafeCell(value);
       }
     });
-    // Never an empty cell beside "completed" for a result known to be provisional.
+    // Never an empty cell beside "completed" for a result known to be provisional: a model
+    // without a key result, a result that could not be read, a row past the lookups allowed.
     for (const row of body) {
+      const { completed, provisional } = exportedStatus(row[statusIndex]);
       const mark =
-        row[statusIndex] === 'completed' && !row[keyIndex]
-          ? sources.provisionalMark?.(row[executionIndex])
+        completed && !row[keyIndex]
+          ? sources.provisionalMark?.(row[executionIndex], provisional)
           : null;
       if (mark) {
         row[keyIndex] = csvSafeCell(mark);

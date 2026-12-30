@@ -85,6 +85,35 @@ describe('RunningJobsIndicator', () => {
     expect(byTestId('running-jobs-provisional-header')).toHaveLength(1);
   });
 
+  test('the header and the folded pill of provisional runs say "Provisional", never "Finished"', () => {
+    const examCoverage = { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' };
+    const rows = [
+      jobRow({
+        id: 'early',
+        state: 'done',
+        active: false,
+        endedAt: NOW,
+        result: viewerResult({ examCoverage }),
+        examCoverage,
+      }),
+    ];
+    render(rows);
+    expect(renderer!.container.textContent).not.toContain('Finished');
+    renderer!.unmount();
+
+    render(rows, { collapsed: true });
+    const pill = oneByTestId('running-jobs-pill');
+    expect(pill.textContent).toBe('~Provisional');
+    expect(pill.getAttribute('aria-label')).toContain('(Provisional)');
+    renderer!.unmount();
+
+    // Runs that are all final: the pill of before.
+    render([jobRow({ id: 'whole', state: 'done', active: false, endedAt: NOW })], {
+      collapsed: true,
+    });
+    expect(oneByTestId('running-jobs-pill').textContent).toContain('Finished');
+  });
+
   test('rows that are all final keep the header of completed runs', () => {
     render([jobRow({ id: 'whole', state: 'done', active: false, endedAt: NOW })]);
     expect(byTestId('running-jobs-provisional-header')).toHaveLength(0);
