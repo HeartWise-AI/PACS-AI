@@ -56,6 +56,7 @@ function open(studyInstanceUIDs = ['a', 'b', 'c']) {
         ? {
             runId: `run-${uid}`,
             lifecycle: lifecycles[uid],
+            completedModels: lifecycles[uid] === 'WAITING' ? 0 : 1,
             updatedAt: updated[uid] ?? '2026-01-01T00:00:00Z',
           }
         : null) as StudyProcessingSummary | null,
@@ -294,5 +295,60 @@ test('a study that ended while the list was loaded is asked for again by the nex
   await list.requests[0].answer('first');
   list.refresh();
   expect(asked(list)).toEqual(['a', 'a']);
+  expect(list.texts()).toEqual({ a: 'first' });
+});
+
+test('a study that was not read and has no completed result by its status has none', async () => {
+  const list = open();
+  list.loaded({ a: 'TERMINAL', b: 'WAITING' });
+  // Study c has no status at all.
+  await list.requests[0].answer(null, ['a', 'b', 'c']);
+  expect(list.texts()).toEqual({ b: undefined, c: undefined });
+  expect(Object.keys(list.texts())).toEqual(['b', 'c']);
+  await later(NOT_READ_DELAY);
+  expect(asked(list)).toEqual(['abc', 'a']);
+  // It has one now.
+  list.status({ b: 'TERMINAL' });
+  await later();
+  expect(asked(list)).toEqual(['abc', 'a', 'b']);
+});
+
+test('a result that is shown stays, whatever the status says of a new run', async () => {
+  const list = open(['a']);
+  list.loaded({ a: 'TERMINAL' });
+  await list.requests[0].answer('first');
+  list.refresh({ a: '2026-01-02T00:00:00Z' });
+  list.status({ a: 'WAITING' });
+  await list.requests[1].answer(null, ['a']);
+  expect(list.texts()).toEqual({ a: 'first' });
+  await later(60_000);
+  expect(asked(list)).toEqual(['a', 'a']);
+});
+
+test('studies that were not read wait for their statuses', async () => {
+  const list = open();
+  await list.requests[0].answer(null, ['a', 'b', 'c']);
+  expect(list.texts()).toEqual({});
+  expect(list.notLoaded()).toEqual([]);
+  // The statuses do not come: nothing is asked for on its own.
+  await later(60_000);
+  expect(asked(list)).toEqual(['abc']);
+  expect(list.notLoaded()).toEqual(['a', 'b', 'c']);
+  list.loaded({ a: 'TERMINAL', b: 'WAITING', c: 'WAITING' });
+  expect(list.notLoaded()).toEqual([]);
+  expect(Object.keys(list.texts())).toEqual(['b', 'c']);
+  await later(NOT_READ_DELAY);
+  expect(asked(list)).toEqual(['abc', 'a']);
+});
+
+test('a result kept while it was not read is asked for by the next loading', async () => {
+  const list = open(['a']);
+  await list.requests[0].answer('first');
+  // Loaded again before any status was known, and not read.
+  list.set({ studyInstanceUIDs: ['a'] });
+  await list.requests[1].answer(null, ['a']);
+  list.loaded({ a: 'WAITING' });
+  list.refresh();
+  expect(asked(list)).toEqual(['a', 'a', 'a']);
   expect(list.texts()).toEqual({ a: 'first' });
 });

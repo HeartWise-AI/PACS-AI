@@ -143,7 +143,25 @@ test('studies that were not read are asked for again, and nothing is said of the
   await expect(result(page, 1)).toHaveText('…Chargement des résultats…');
   await expect(result(page, 1)).toHaveText('Nouveau résultat 1', { timeout: 10_000 });
   await expect(result(page, 2)).toHaveText('Nouveau résultat 2');
-  expect((await requests(page, 'mock-3+notread-2')).map(uids => uids.length)).toEqual([3, 2, 2]);
+  // Study 3 has completed models and no result at first: it is asked for too, until it has one.
+  expect((await requests(page, 'mock-3+notread-2')).map(uids => uids.length)).toEqual([3, 3, 2]);
+});
+
+test('an exam without a completed result has none, also when others were not read', async ({
+  page,
+}) => {
+  const tag = '+drawing+notread-4';
+  await openWorklist(page, 12, 'fr', tag);
+  const cell = (name: string) =>
+    page.locator(ROW, { hasText: name }).getByTestId('study-main-result');
+  await expect(cell('Anne')).toHaveText('…Chargement des résultats…');
+  await expect(cell('Inès')).toHaveText('—');
+  await expect(cell('Anne')).toHaveText('Non chargé', { timeout: 12_000 });
+  await expect(cell('Inès')).toHaveText('—');
+  await expect(cell('Gina')).toHaveText("FEVG ~58 %, pas d'anomalie détectée");
+  const again = (await requests(page, `mock-12${tag}`)).slice(-2);
+  expect(again.flat()).toContain('1.2.3.999.1');
+  expect(again.flat()).not.toContain('1.2.3.999.9');
 });
 
 test('after the last try the user asks, from the opened study', async ({ page }) => {
@@ -151,7 +169,7 @@ test('after the last try the user asks, from the opened study', async ({ page })
   await openWorklist(page, 3, 'fr', '+notread-3');
   await expect(result(page, 1)).toHaveText('Non chargé', { timeout: 12_000 });
   await page.waitForTimeout(3500);
-  expect(await asked()).toEqual([3, 2, 2]);
+  expect(await asked()).toEqual([3, 3, 2]);
   await toggle(page, 'Test A');
   await expect(page.getByText('Dernière exécution IA')).toBeVisible();
   await page.getByRole('button', { name: 'Réessayer' }).focus();
@@ -159,7 +177,7 @@ test('after the last try the user asks, from the opened study', async ({ page })
   await expect(result(page, 1)).toHaveText('Nouveau résultat 1');
   await expect(lines(page)).toHaveCount(6);
   await expect(result(page, 2)).toHaveText('Non chargé');
-  expect(await asked()).toEqual([3, 2, 2, 1]);
+  expect(await asked()).toEqual([3, 3, 2, 1]);
   // Still in the opened study.
   await page.keyboard.press('Tab');
   await expect(lines(page).first().getByRole('button')).toBeFocused();
