@@ -8,6 +8,7 @@ import {
 } from '@pacs-ai/extension-core/src/studyProcessing/reprocessReducer';
 import { StudyReprocessError } from '@pacs-ai/extension-core/src/studyProcessing/reprocessTransport';
 import { useStudyProcessing } from '@pacs-ai/extension-core/src/studyProcessing/StudyProcessingProvider';
+import { ReprocessConfirmation } from './ReprocessConfirmation';
 
 export interface StudyReprocessActionProps {
   studyInstanceUID: string;
@@ -76,6 +77,8 @@ export function StudyReprocessAction({
     reprocessStudy,
   } = useStudyProcessing();
   const [confirmationOpen, setConfirmationOpen] = useState(false);
+  // Until the dialog closes: the request itself is over before the list is refreshed.
+  const [confirming, setConfirming] = useState(false);
   const summary = getStudySummary(studyInstanceUID);
   const requestEntry = getStudyReprocessRequestEntry(studyInstanceUID);
   const awaitingRun = awaitsRequestedRun(requestEntry, summary);
@@ -83,7 +86,7 @@ export function StudyReprocessAction({
   const createdRunIsCurrent =
     awaitingRun ||
     (summary?.runNumber === requestEntry.createdRun?.runNumber && isActiveRun(summary));
-  const submitting = requestEntry.status === 'submitting';
+  const submitting = confirming || requestEntry.status === 'submitting';
   const errorPresentation = getStudyReprocessErrorPresentation(requestEntry.error);
 
   if (!authorized) {
@@ -96,11 +99,18 @@ export function StudyReprocessAction({
     setConfirmationOpen(true);
   };
   const confirmReprocess = () => {
+    if (submitting) {
+      return;
+    }
+    setConfirming(true);
     void reprocessStudy(studyInstanceUID, refreshVisibleStudySnapshot, runHistoryTransport)
       .catch(() => {
         // The request state owns safe operator feedback; the dialog can close in either outcome.
       })
-      .finally(() => setConfirmationOpen(false));
+      .finally(() => {
+        setConfirmationOpen(false);
+        setConfirming(false);
+      });
   };
 
   return (
@@ -152,61 +162,22 @@ export function StudyReprocessAction({
       )}
 
       {confirmationOpen && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 px-4"
-          role="presentation"
-          onMouseDown={event => {
-            if (event.target === event.currentTarget && !submitting) {
-              setConfirmationOpen(false);
-            }
-          }}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="study-reprocess-confirmation-title"
-            aria-describedby="study-reprocess-confirmation-description"
-            className="border-white/15 w-full max-w-lg rounded-lg border bg-[#252925] p-6 text-white shadow-2xl"
-          >
-            <h2
-              id="study-reprocess-confirmation-title"
-              className="text-lg font-bold"
-            >
-              {t('ProcessingReprocessConfirmTitle', { defaultValue: 'Reprocess this study?' })}
-            </h2>
-            <p
-              id="study-reprocess-confirmation-description"
-              className="mt-3 text-sm leading-6 text-[#c5cbc5]"
-            >
-              {t('ProcessingReprocessConfirmDescription', {
-                defaultValue:
-                  'This creates a new full processing run for every expected model. Existing run history will be preserved.',
-              })}
-            </p>
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                className="rounded-md border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 hover:bg-white/10 disabled:opacity-50"
-                onClick={() => setConfirmationOpen(false)}
-                disabled={submitting}
-                data-testid="study-processing-reprocess-cancel"
-              >
-                {t('Cancel', { defaultValue: 'Cancel' })}
-              </button>
-              <button
-                type="button"
-                className="bg-primary rounded-md px-4 py-2 text-sm font-bold text-black hover:brightness-105 disabled:cursor-wait disabled:opacity-60"
-                onClick={confirmReprocess}
-                disabled={submitting}
-                data-testid="study-processing-reprocess-confirm"
-              >
-                {submitting
-                  ? t('ProcessingReprocessSubmitting', { defaultValue: 'Starting…' })
-                  : t('ProcessingReprocessConfirm', { defaultValue: 'Start new full run' })}
-              </button>
-            </div>
-          </section>
-        </div>
+        <ReprocessConfirmation
+          title={t('ProcessingReprocessConfirmTitle', { defaultValue: 'Reprocess this study?' })}
+          description={t('ProcessingReprocessConfirmDescription', {
+            defaultValue:
+              'This creates a new full processing run for every expected model. Existing run history will be preserved.',
+          })}
+          confirmLabel={
+            submitting
+              ? t('ProcessingReprocessSubmitting', { defaultValue: 'Starting…' })
+              : t('ProcessingReprocessConfirm', { defaultValue: 'Start new full run' })
+          }
+          submitting={submitting}
+          onConfirm={confirmReprocess}
+          onDismiss={() => setConfirmationOpen(false)}
+          testId="study-processing-reprocess"
+        />
       )}
     </div>
   );

@@ -180,7 +180,10 @@ describe('the choices of a PCI report', () => {
     expect(said()).toContain('AAS (aspirine) à vie + ticagrélor pendant 12 mois');
     expect(button('Tout confirmer').disabled).toBe(false);
     fireEvent.click(button('Modifier'));
-    expect(onChange).toHaveBeenCalledWith({ editing: true, typedAi: [] });
+    expect(onChange).toHaveBeenCalledWith(
+      { editing: true, typedAi: [], editedFrom: {} },
+      expect.anything()
+    );
     unmount();
     const editing = show(state(reports.filled, { editing: true }));
     const fields = within(editing.container).getAllByRole('textbox') as HTMLTextAreaElement[];

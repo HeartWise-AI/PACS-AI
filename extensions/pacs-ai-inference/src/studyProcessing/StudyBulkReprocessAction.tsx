@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { StudyProcessingRunHistoryTransport } from '@pacs-ai/extension-core/src/studyProcessing/runHistoryTransport';
 import { useStudyProcessing } from '@pacs-ai/extension-core/src/studyProcessing/StudyProcessingProvider';
 import type { BulkStudyReprocessResponse } from '@pacs-ai/extension-core/src/studyProcessing/types';
+import { ReprocessConfirmation } from './ReprocessConfirmation';
 
 export interface StudyBulkReprocessActionProps {
   selectedStudyInstanceUIDs: string[];
@@ -30,16 +31,14 @@ export function StudyBulkReprocessAction({
     setRequestFailed(false);
     setLastResponse(null);
     void reprocessStudies(
-        selectedStudyInstanceUIDs,
-        refreshVisibleStudySnapshot,
-        runHistoryTransport
-      )
+      selectedStudyInstanceUIDs,
+      refreshVisibleStudySnapshot,
+      runHistoryTransport
+    )
       .then(response => {
         setLastResponse(response);
         onSelectionChange(
-          response.results
-            .filter(result => !result.accepted)
-            .map(result => result.studyInstanceUID)
+          response.results.filter(result => !result.accepted).map(result => result.studyInstanceUID)
         );
       })
       .catch(() => setRequestFailed(true))
@@ -84,7 +83,9 @@ export function StudyBulkReprocessAction({
       {lastResponse && (
         <span
           role="status"
-          className={lastResponse.rejectedCount > 0 ? 'text-sm text-[#ffcf7d]' : 'text-sm text-[#5bea8f]'}
+          className={
+            lastResponse.rejectedCount > 0 ? 'text-sm text-[#ffcf7d]' : 'text-sm text-[#5bea8f]'
+          }
           data-testid="study-bulk-reprocess-result"
         >
           {t('ProcessingBulkReprocessResult', {
@@ -108,68 +109,29 @@ export function StudyBulkReprocessAction({
       )}
 
       {confirmationOpen && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 px-4"
-          role="presentation"
-          onMouseDown={event => {
-            if (event.target === event.currentTarget && !submitting) {
-              setConfirmationOpen(false);
-            }
-          }}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="bulk-study-reprocess-confirmation-title"
-            aria-describedby="bulk-study-reprocess-confirmation-description"
-            className="border-white/15 w-full max-w-lg rounded-lg border bg-[#252925] p-6 text-white shadow-2xl"
-          >
-            <h2
-              id="bulk-study-reprocess-confirmation-title"
-              className="text-lg font-bold"
-            >
-              {t('ProcessingBulkReprocessConfirmTitle', {
-                count,
-                defaultValue: 'Reprocess {{count}} selected studies?',
-              })}
-            </h2>
-            <p
-              id="bulk-study-reprocess-confirmation-description"
-              className="mt-3 text-sm leading-6 text-[#c5cbc5]"
-            >
-              {t('ProcessingBulkReprocessConfirmDescription', {
-                count,
-                defaultValue:
-                  'This queues {{count}} new full processing runs, one for each selected study. Existing run history is preserved.',
-              })}
-            </p>
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                className="rounded-md border border-white/20 px-4 py-2 text-sm font-semibold text-white/80 hover:bg-white/10 disabled:opacity-50"
-                onClick={() => setConfirmationOpen(false)}
-                disabled={submitting}
-                data-testid="study-bulk-reprocess-cancel"
-              >
-                {t('Cancel', { defaultValue: 'Cancel' })}
-              </button>
-              <button
-                type="button"
-                className="bg-primary rounded-md px-4 py-2 text-sm font-bold text-black hover:brightness-105 disabled:cursor-wait disabled:opacity-60"
-                onClick={confirmReprocess}
-                disabled={submitting}
-                data-testid="study-bulk-reprocess-confirm"
-              >
-                {submitting
-                  ? t('ProcessingBulkReprocessSubmitting', { defaultValue: 'Queueing…' })
-                  : t('ProcessingBulkReprocessConfirm', {
-                      count,
-                      defaultValue: 'Queue {{count}} full runs',
-                    })}
-              </button>
-            </div>
-          </section>
-        </div>
+        <ReprocessConfirmation
+          title={t('ProcessingBulkReprocessConfirmTitle', {
+            count,
+            defaultValue: 'Reprocess {{count}} selected studies?',
+          })}
+          description={t('ProcessingBulkReprocessConfirmDescription', {
+            count,
+            defaultValue:
+              'This queues {{count}} new full processing runs, one for each selected study. Existing run history is preserved.',
+          })}
+          confirmLabel={
+            submitting
+              ? t('ProcessingBulkReprocessSubmitting', { defaultValue: 'Queueing…' })
+              : t('ProcessingBulkReprocessConfirm', {
+                  count,
+                  defaultValue: 'Queue {{count}} full runs',
+                })
+          }
+          submitting={submitting}
+          onConfirm={confirmReprocess}
+          onDismiss={() => setConfirmationOpen(false)}
+          testId="study-bulk-reprocess"
+        />
       )}
     </div>
   );

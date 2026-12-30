@@ -455,8 +455,10 @@ describe('generating again', () => {
     fireEvent.click(button(AGAIN));
     fireEvent.click(button('Remplacer'));
     expect(onGenerate).toHaveBeenCalledTimes(1);
-    expect(current.edits).toEqual({});
-    expect(current.confirmed).toBe(false);
+    // The words leave when the new text is there (useReports), not before.
+    expect(Object.values(current.edits)).toEqual([
+      'Atteinte de 3 vaisseaux, à discuter en Heart Team.',
+    ]);
   });
 
   it('asks before it replaces a text the user accepted', () => {
