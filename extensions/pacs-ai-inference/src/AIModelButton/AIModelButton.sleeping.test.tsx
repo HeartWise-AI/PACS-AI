@@ -87,13 +87,13 @@ describe('AIModelButton sleeping models', () => {
     openResult: jest.fn(),
   });
 
-  const mountAndOpen = async (results = provider()) => {
+  const mountAndOpen = async (results = provider(), cached: unknown[] = []) => {
     (useViewerModelResults as jest.Mock).mockReturnValue(results);
     renderer = render(
       <AlertContext.Provider value={showAlert as any}>
         <AIModelButton
           servicesManager={{}}
-          inferenceAvailableModels={[]}
+          inferenceAvailableModels={cached as any}
         />
       </AlertContext.Provider>
     );
@@ -155,6 +155,84 @@ describe('AIModelButton sleeping models', () => {
     renderer.unmount();
     await mountAndOpen();
     expect(document.body.textContent).not.toContain('OldModel');
+  });
+
+  describe('a retired model', () => {
+    const old = {
+      ...sleepingMedGemma,
+      modelName: 'OldModel',
+      modelId: 'old',
+      registrationId: 'reg-old',
+      containerId: 'c-old',
+      retired: true,
+    };
+    const stored = {
+      studyInstanceUID: 'chest',
+      modelName: 'OldModel',
+      modelVersion: '1',
+      runId: 'run-old',
+      completedAt: '2026-12-01T10:00:00Z',
+    };
+    const withStored = (value: unknown = stored) => {
+      const results = provider();
+      results.getLatestResult.mockImplementation(
+        (model: any) => (model.modelName !== 'MedGemma_1.5' ? value : null) as any
+      );
+      return results;
+    };
+    const rows = () => all('[data-testid="ai-model-study-service-result"]');
+    const tags = () => all('[data-testid="ai-model-retired-tag"]');
+
+    test('that the viewer had loaded before is not offered, and its result is listed once', async () => {
+      getModels.mockResolvedValue({ data: [sleepingMedGemma, old] });
+      const { retired: _retired, registrationId: _id, ...cached } = old;
+      await mountAndOpen(withStored(), [{ ...cached, state: 'running' }]);
+      expect(rows()).toHaveLength(1);
+      expect(document.body.textContent?.match(/OldModel/g)).toHaveLength(1);
+    });
+
+    test('that was the only one of the exam keeps its result, with nothing to run', async () => {
+      getModels.mockResolvedValue({ data: [old] });
+      await mountAndOpen(withStored());
+      expect(rows()).toHaveLength(1);
+      expect(tags()).toHaveLength(1);
+      expect(all('[data-testid="ai-model-menu-empty"]')).toHaveLength(0);
+      expect(all('[data-testid="ai-menu-section-run"]')).toHaveLength(0);
+
+      renderer.unmount();
+      await mountAndOpen();
+      expect(rows()).toHaveLength(0);
+      expect(all('[data-testid="ai-model-menu-empty"]')).toHaveLength(1);
+    });
+
+    test('with a result of another phase alone has it listed, marked as retired', async () => {
+      getModels.mockResolvedValue({ data: [old] });
+      const results = {
+        ...provider(),
+        getPhaseOnlyResults: jest.fn(() => [
+          {
+            ...stored,
+            phasePlan: {
+              phase: 'post_pci',
+              declared: true,
+              label: { en: 'Post-PCI', fr: 'Post-ICP' },
+            },
+          },
+        ]),
+      };
+      await mountAndOpen(results as any);
+      expect(all('[data-testid="ai-model-phase-only-result"]')).toHaveLength(1);
+      expect(tags()).toHaveLength(1);
+    });
+
+    test('registered twice, or stored under an older name, has one row with the mark', async () => {
+      getModels.mockResolvedValue({
+        data: [sleepingMedGemma, old, { ...old, registrationId: 'reg-old-2', version: '2' }],
+      });
+      await mountAndOpen(withStored({ ...stored, modelName: 'OldModel (research use only)' }));
+      expect(rows()).toHaveLength(1);
+      expect(tags()).toHaveLength(1);
+    });
   });
 
   test('overlapping opens share one model request, later opens still refresh', async () => {

@@ -46,6 +46,19 @@ export function modelKey(model: any): string {
   );
 }
 
+/** Whether two lists speak of one model; the plain list has no registration id. */
+function isSameRegistration(
+  a: GetInferenceAvailableModelsResponse,
+  b: GetInferenceAvailableModelsResponse
+): boolean {
+  return (
+    !!a.modelName &&
+    a.modelName === b.modelName &&
+    (!a.version || !b.version || a.version === b.version) &&
+    (!a.modelId || !b.modelId || a.modelId === b.modelId)
+  );
+}
+
 /** The session a list belongs to: the user's token and tenant. */
 function currentSessionKey(): string {
   return `${pacsAiSessionService.getSessionToken() || ''}|${pacsAiSessionService.getTenantId()}`;
@@ -188,10 +201,21 @@ export default class PacsAiModelsService {
         if (generation === this.listGeneration) {
           this.listFailures = 0;
           const models = response?.data ?? [];
-          this.store.setState({
+          const retiredModels = models.filter(model => model.retired);
+          const patch: Partial<AvailableModelsState> = {
             listedModels: models.filter(model => !model.retired),
-            retiredModels: models.filter(model => model.retired),
-          });
+            retiredModels,
+          };
+          if (retiredModels.length) {
+            // Kept from before the site retired it: no longer a model to run.
+            for (const [key, model] of this.known) {
+              if (retiredModels.some(retired => isSameRegistration(retired, model))) {
+                this.known.delete(key);
+              }
+            }
+            patch.inferenceAvailableModels = Array.from(this.known.values());
+          }
+          this.store.setState(patch);
         }
       })
       .catch(error => {
