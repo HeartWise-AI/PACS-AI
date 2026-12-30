@@ -25,7 +25,7 @@ import { getOpenStudyContext, openStudyMetadata } from './utils/getOpenStudyCont
 import { ChatHeader } from './components/ChatHeader';
 import { ChatHistoryPanel } from './components/ChatHistoryPanel';
 import { SeriesCarousel } from './components/SeriesCarousel';
-import { MessageList } from './components/MessageList';
+import { MessageList, OPEN_CARD } from './components/MessageList';
 import { InputArea } from './components/InputArea';
 import { ReportCard } from './components/ReportCard';
 
@@ -607,7 +607,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
   // A typed message is held while a question waits: bring its card into view.
   const showQuestion = () =>
     chatboxRef.current
-      ?.querySelector('[data-cy="chat-question-card"][data-open="true"]')
+      ?.querySelector(OPEN_CARD)
       ?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
 
   // New chat: the current one stays stored and listed in the history.
