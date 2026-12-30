@@ -16,8 +16,8 @@ interface ViewerModelResultFeedbackProps {
  * was viewing. Renders nothing when the result's model is unknown.
  */
 export default function ViewerModelResultFeedback({ result }: ViewerModelResultFeedbackProps) {
-  const { inferenceAvailableModels } = useAvailableModels();
-  const model = resolveFeedbackModel(result, inferenceAvailableModels);
+  const { inferenceAvailableModels, retiredModels } = useAvailableModels();
+  const model = resolveFeedbackModel(result, [...inferenceAvailableModels, ...retiredModels]);
   const { runId, executionId, studyServiceJobId } = result;
   // Without an execution the feedback API would read or delete a model-wide vote.
   // Contract with api-pacs: feedback is kept for diagnostic reports only. A vote on the job of

@@ -122,6 +122,41 @@ describe('AIModelButton sleeping models', () => {
     jest.useRealTimers();
   });
 
+  test('a retired model has its stored result and nothing to run', async () => {
+    const old = {
+      ...sleepingMedGemma,
+      modelName: 'OldModel',
+      registrationId: 'reg-old',
+      containerId: 'c-old',
+      containerName: 'old',
+      retired: true,
+    };
+    getModels.mockResolvedValue({ data: [sleepingMedGemma, old] });
+    const stored = {
+      studyInstanceUID: 'chest',
+      modelName: 'OldModel',
+      modelVersion: '1',
+      completedAt: '2026-12-01T10:00:00Z',
+    };
+    const results = provider();
+    results.getLatestResult.mockImplementation(
+      (model: any) => (model.modelName === 'OldModel' ? stored : null) as any
+    );
+    await mountAndOpen(results);
+    const [row, ...others] = all('[data-testid="ai-model-study-service-result"]');
+    expect(others).toHaveLength(0);
+    expect(row.textContent).toContain('OldModel');
+    expect(row.querySelector('[data-testid="ai-model-retired-tag"]')).not.toBeNull();
+    expect(document.body.textContent?.match(/OldModel/g)).toHaveLength(1); // no row to run or wake
+    fireEvent.click(row.querySelector('button')!);
+    expect(results.openResult).toHaveBeenCalledWith(stored);
+
+    // Without a stored result it is nowhere.
+    renderer.unmount();
+    await mountAndOpen();
+    expect(document.body.textContent).not.toContain('OldModel');
+  });
+
   test('overlapping opens share one model request, later opens still refresh', async () => {
     let resolve: (response: unknown) => void;
     getModels.mockReturnValueOnce(
@@ -152,7 +187,7 @@ describe('AIModelButton sleeping models', () => {
 
   test('an exam whose only model sleeps gets its chip, the model shown as sleeping', async () => {
     await mountAndOpen();
-    expect(getModels).toHaveBeenCalledWith({ includeSleeping: true });
+    expect(getModels).toHaveBeenCalledWith({ includeSleeping: true, includeRetired: true });
     expect(all('[data-testid="ai-menu-exam-card"]')).toHaveLength(1);
     expect(all('[data-testid="ai-menu-sleeping"]')).toHaveLength(1);
     expect(all('[data-testid="ai-menu-wake"]')).toHaveLength(1);

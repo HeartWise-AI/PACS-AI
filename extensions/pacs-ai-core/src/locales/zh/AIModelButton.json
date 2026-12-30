@@ -110,6 +110,7 @@
   "ViewerStudyCannotBeVerified": "无法与 PACS 核对该检查。请稍后重试。",
   "ViewerPhaseDiagnostic": "诊断",
   "ViewerPhasePostPci": "PCI 术后",
+  "ViewerModelRetired": "已停用的模型",
   "ViewerPhaseLessReliable": "可靠性较低",
   "ViewerPhaseWarning": "PCI 术后判读：可靠性较低。该模型使用无支架的诊断性冠状动脉造影训练。本报告不能替代诊断报告。",
   "ViewerPhaseImagesUsed": "使用的图像",

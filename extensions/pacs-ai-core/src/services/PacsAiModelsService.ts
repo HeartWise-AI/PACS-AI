@@ -15,6 +15,11 @@ export interface AvailableModelsState {
    * whole: what it says about a model is what api-pacs last said.
    */
   listedModels: GetInferenceAvailableModelsResponse[];
+  /**
+   * Read with listedModels: the models the site retired. Never offered or run,
+   * only for their stored results.
+   */
+  retiredModels: GetInferenceAvailableModelsResponse[];
 }
 
 const EMPTY_STATE: AvailableModelsState = Object.freeze({
@@ -22,6 +27,7 @@ const EMPTY_STATE: AvailableModelsState = Object.freeze({
   fetchingAvailableModels: false,
   refreshingAvailableModels: false,
   listedModels: [],
+  retiredModels: [],
 }) as AvailableModelsState;
 
 /**
@@ -172,11 +178,20 @@ export default class PacsAiModelsService {
     }
     const generation = this.listGeneration;
     const request = Promise.resolve()
-      .then(() => inferenceRepository.GetInferenceAvailableModels({ includeSleeping: true }))
+      .then(() =>
+        inferenceRepository.GetInferenceAvailableModels({
+          includeSleeping: true,
+          includeRetired: true,
+        })
+      )
       .then(response => {
         if (generation === this.listGeneration) {
           this.listFailures = 0;
-          this.store.setState({ listedModels: response?.data ?? [] });
+          const models = response?.data ?? [];
+          this.store.setState({
+            listedModels: models.filter(model => !model.retired),
+            retiredModels: models.filter(model => model.retired),
+          });
         }
       })
       .catch(error => {

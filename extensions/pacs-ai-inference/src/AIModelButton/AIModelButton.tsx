@@ -198,7 +198,7 @@ const AIModelButton = ({
   // A background refresh runs each time the menu opens (see handleButtonClick).
   // listedModels also has the registered models that are not running, with
   // their power, so the user can wake them.
-  const { refreshingAvailableModels, listedModels } = useAvailableModels();
+  const { refreshingAvailableModels, listedModels, retiredModels } = useAvailableModels();
   // Previous results / managed runs (absent outside the viewer provider).
   const viewerResults = useViewerModelResults();
   // The other two stores a row is read from: models this tab is waking, and
@@ -657,7 +657,12 @@ const AIModelButton = ({
     const rows = section.models.map(model =>
       describeModelRow(model, studyUID, { viewerResults, waking, serverRuns })
     );
-    const studyService = viewerResults?.getStudyServiceResults?.(studyUID) ?? [];
+    // A model the site retired has no row (nothing to run): its stored result is listed with
+    // those that belong to no model of the menu.
+    const studyService = [
+      ...(viewerResults?.getStudyServiceResults?.(studyUID) ?? []),
+      ...retiredModels.flatMap(model => viewerResults?.getLatestResult(model, studyUID) ?? []),
+    ];
     // Results of another procedure phase of a model that has no diagnostic result here: listed
     // as such under the results. Its row stays a model without a result, and is not counted.
     const phaseOnly = rows
@@ -1071,8 +1076,16 @@ const AIModelButton = ({
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
           {result.modelName === ECHO_SR_MODEL_NAME
             ? t('StudyList:EchoSrTitle', { defaultValue: 'Echo measurements (SR)' })
-            : result.modelName}
+            : t(result.modelName)}
         </span>
+        {retiredModels.some(model => model.modelName === result.modelName) && (
+          <span
+            className="shrink-0 rounded border border-white/25 px-1.5 py-0.5 text-[11px] font-semibold text-[#D5DAD4]"
+            data-testid="ai-model-retired-tag"
+          >
+            {t('ViewerModelRetired', { defaultValue: 'Retired model' })}
+          </span>
+        )}
         <button
           type="button"
           className="whitespace-nowrap rounded-md bg-[#C8F03C] px-2.5 py-1 text-xs font-bold text-[#0B0D0C] hover:bg-[#D9FF66]"

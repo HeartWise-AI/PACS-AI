@@ -23,6 +23,7 @@ describe('pacsAiModelsService', () => {
     fetchingAvailableModels: false,
     refreshingAvailableModels: false,
     listedModels: [],
+    retiredModels: [],
   };
 
   test('registers as an OHIF service returning the shared instance', () => {
@@ -51,7 +52,7 @@ describe('pacsAiModelsService', () => {
     const second = pacsAiModelsService.refreshListedModels();
     await Promise.resolve();
     expect(getModels).toHaveBeenCalledTimes(1);
-    expect(getModels).toHaveBeenCalledWith({ includeSleeping: true });
+    expect(getModels).toHaveBeenCalledWith({ includeSleeping: true, includeRetired: true });
     answer!({ data: [{ id: 'a', state: 'sleeping' }, { id: 'b' }] });
     expect(await first).toEqual([{ id: 'a', state: 'sleeping' }, { id: 'b' }]);
     expect(await second).toEqual(await first);
@@ -61,6 +62,12 @@ describe('pacsAiModelsService', () => {
     expect(pacsAiModelsService.getState().listedModels).toEqual([{ id: 'a', state: 'running' }]);
     // The list of running models is another one.
     expect(pacsAiModelsService.getState().inferenceAvailableModels).toEqual([]);
+  });
+
+  test('a retired model is kept apart from the models that can be run', async () => {
+    getModels.mockResolvedValueOnce({ data: [{ id: 'a' }, { id: 'old', retired: true }] });
+    expect(await pacsAiModelsService.refreshListedModels()).toEqual([{ id: 'a' }]);
+    expect(pacsAiModelsService.getState().retiredModels).toEqual([{ id: 'old', retired: true }]);
   });
 
   test('a failed read keeps the listed models; the end of the session drops them', async () => {
