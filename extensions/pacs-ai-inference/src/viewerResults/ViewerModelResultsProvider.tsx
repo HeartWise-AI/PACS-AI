@@ -42,6 +42,8 @@ import {
   withoutKnownRuns,
   withRunLabels,
   isChosenRun,
+  withCurrentChoice,
+  withoutChoices,
   newestCompletedAt,
   resolveResultInput,
   resolveResultSeriesScope,
@@ -325,7 +327,23 @@ export function ViewerModelResultsProvider({
     ReadonlyMap<PendingViewerModelRun, ViewerModelRunStatus>
   >(() => new Map());
   const [endedRuns, setEndedRuns] = useState<EndedViewerModelRun[]>([]);
-  const [openedResult, setOpenedResult] = useState<OpenViewerModelResult | null>(null);
+  const [storedOpenedResult, setOpenedResult] = useState<OpenViewerModelResult | null>(null);
+  // Whether the open run is the chosen one is what the results of its exam say now, never what
+  // they said when it was opened.
+  const openedResult = useMemo(() => {
+    const exam =
+      storedOpenedResult && resultsByExam.get(storedOpenedResult.result.studyInstanceUID);
+    if (!storedOpenedResult || exam?.status !== 'ready') {
+      return storedOpenedResult;
+    }
+    const result = withCurrentChoice(storedOpenedResult.result, [
+      ...exam.results,
+      ...(exam.phaseOnly ?? []),
+    ]);
+    return result === storedOpenedResult.result
+      ? storedOpenedResult
+      : { ...storedOpenedResult, result };
+  }, [storedOpenedResult, resultsByExam]);
   const openedResultRef = useRef<OpenViewerModelResult | null>(null);
   // The provisional runs the user opened although the result of the whole exam was there.
   const openedOnPurposeRef = useRef<ViewerModelResult[]>([]);
@@ -1086,7 +1104,21 @@ export function ViewerModelResultsProvider({
   const reloadRun = useCallback(
     async (run: ViewerModelResult) => {
       const results = await loadExam(run.studyInstanceUID, 'poll');
-      if (!results || !run.studyServiceJobId) return;
+      if (!results) {
+        // What is chosen now is not known: no run is said to be, until the next read.
+        setResultsByExam(current => {
+          const exam = current.get(run.studyInstanceUID);
+          return exam
+            ? new Map(current).set(run.studyInstanceUID, {
+                ...exam,
+                results: withoutChoices(exam.results),
+                ...(exam.phaseOnly ? { phaseOnly: withoutChoices(exam.phaseOnly) } : {}),
+              })
+            : current;
+        });
+        return;
+      }
+      if (!run.studyServiceJobId) return;
       const sameJob = (item: ViewerModelResult) =>
         item.studyInstanceUID === run.studyInstanceUID &&
         item.studyServiceJobId === run.studyServiceJobId;
@@ -1245,26 +1277,31 @@ export function ViewerModelResultsProvider({
     if (!opened) {
       return [];
     }
+    // A run that was read earlier (completed in this session, or listed by the result when it was
+    // opened) may have been the chosen one then.
+    const exam = resultsByExam.get(opened.studyInstanceUID);
+    const examResults = [...(exam?.results ?? []), ...(exam?.phaseOnly ?? [])];
+    const current = (run: ViewerModelResult) =>
+      exam?.status === 'ready' ? withCurrentChoice(run, examResults) : run;
     // The result of another procedure phase: the runs of that phase, never the diagnostic ones.
     const phase = findPhaseOwner(opened, latestResults);
     if (phase || !isDiagnosticResult(opened)) {
       // Without a diagnostic result, the listed result of the phase holds its runs: the run
       // opened from the list is one of them, and the others stay offered.
-      const listed =
-        phase?.phaseResult ??
-        findPhaseOnlyEntry(opened, resultsByExam.get(opened.studyInstanceUID)?.phaseOnly ?? []);
+      const listed = phase?.phaseResult ?? findPhaseOnlyEntry(opened, exam?.phaseOnly ?? []);
       // The run reported for the phase first, then the newest (the sort keeps the order). A
       // provisional run is never first while the phase has a run on the whole exam.
       const rank = (run: ViewerModelResult) =>
         isChosenRun(run) ? 3 : isProvisional(run) ? 0 : run.bestRun ? 2 : 1;
-      const runs = [...listResultRuns(listed ?? opened)].sort(
-        (left, right) => rank(right) - rank(left)
-      );
+      const runs = listResultRuns(listed ?? opened)
+        .map(current)
+        .sort((left, right) => rank(right) - rank(left));
       return runs.some(run => isSameResultRun(run, opened)) ? runs : [opened, ...runs];
     }
     const group = findResultGroup(opened, latestResults);
-    const known = [...listResultRuns(group), ...unlistedRuns];
-    const runs = mergeResultRuns(group, [...unlistedRuns, ...withoutKnownRuns(historyRuns, known)]);
+    const unlisted = unlistedRuns.map(current);
+    const known = [...listResultRuns(group), ...unlisted];
+    const runs = mergeResultRuns(group, [...unlisted, ...withoutKnownRuns(historyRuns, known)]);
     return runs.some(run => isSameResultRun(run, opened)) ? runs : [opened, ...runs];
   }, [openedResult, latestResults, resultsByExam, unlistedRuns, historyRuns]);
 

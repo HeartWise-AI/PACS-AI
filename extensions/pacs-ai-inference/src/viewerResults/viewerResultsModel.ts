@@ -474,6 +474,45 @@ export function isChosenRun(run: ViewerModelResult): boolean {
   return run.selectedBy === 'person';
 }
 
+/** The results without what they say of a person's choice, their runs and phases included. */
+export function withoutChoices(results: ViewerModelResult[]): ViewerModelResult[] {
+  return results.map(({ choice: _choice, ...result }) => {
+    if (isChosenRun(result)) delete result.selectedBy;
+    return {
+      ...result,
+      ...(result.runs ? { runs: withoutChoices(result.runs) } : {}),
+      ...(result.phaseResults ? { phaseResults: withoutChoices(result.phaseResults) } : {}),
+    };
+  });
+}
+
+/**
+ * A run kept apart from the results of its exam (opened, or completed in this session), with the
+ * choice as `results`, the exam's results as last read, say it. A run they no longer list is not
+ * the chosen one: its choice was undone, given to another run, or ended by a label.
+ */
+export function withCurrentChoice(
+  run: ViewerModelResult,
+  results: ViewerModelResult[]
+): ViewerModelResult {
+  const listed = results
+    .flatMap(result => [result, ...(result.phaseResults ?? [])])
+    .flatMap(result => [result, ...(result.runs ?? [])])
+    .find(
+      item =>
+        !!run.studyServiceJobId &&
+        item.studyInstanceUID === run.studyInstanceUID &&
+        item.studyServiceJobId === run.studyServiceJobId
+    );
+  if (listed ? isChosenRun(listed) === isChosenRun(run) : !isChosenRun(run)) {
+    return run;
+  }
+  if (listed && isChosenRun(listed)) {
+    return { ...run, bestRun: true, selectedBy: listed.selectedBy, choice: listed.choice };
+  }
+  return { ...withoutChoices([run])[0], bestRun: listed?.bestRun ?? false };
+}
+
 /**
  * What tells one run of a model from another in the run switcher. `runs` are
  * the runs it is listed with; a single run is the default one.
