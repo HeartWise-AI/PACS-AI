@@ -11,6 +11,7 @@ import {
 import {
   aiStateIn,
   generating,
+  withAllSeen,
   withoutOldRefusals,
   withAiResult,
   withAiState,
@@ -201,12 +202,24 @@ export function useReports(getStudyInstanceUID: () => string | null) {
       } catch (error: unknown) {
         if (state.report && isRefused(error as ReportTemplateError)) {
           // The draft stays, with the answers it was made from.
-          update(state.id, {
-            status: 'ready',
-            error: 'ErrorTemplateChanged',
-            answers: state.filledWith ?? {},
-            left: state.report.pending.map(question => question.id),
-          });
+          const left = state.report.pending.map(question => question.id);
+          if (mounted.current) {
+            setReports(all =>
+              all[state.id]
+                ? {
+                    ...all,
+                    [state.id]: {
+                      ...all[state.id],
+                      status: 'ready',
+                      error: 'ErrorTemplateChanged',
+                      answers: state.filledWith ?? {},
+                      left,
+                      ai: withAllSeen(all[state.id].ai),
+                    },
+                  }
+                : all
+            );
+          }
           return;
         }
         update(state.id, { status: 'error', error: renderErrorKey(error as ReportTemplateError) });
@@ -321,7 +334,7 @@ export function useReports(getStudyInstanceUID: () => string | null) {
           ...all[id],
           ai: withAiState(all[id].ai, fieldId, language, {
             ...next,
-            whileFilling: all[id].status === 'loading',
+            whileFilling: all[id].status !== 'ready',
           }),
           ...(old ? { outOfDate: true, confirmed: false } : {}),
         },

@@ -1022,6 +1022,31 @@ it('a text for the report of before that arrives while it is filled again leaves
   expect(button('Tout confirmer')).toHaveProperty('disabled', false);
 });
 
+it.each([
+  // The report could not be filled: its error is on screen when the text arrives.
+  [{ status: 503 }, 'after', 'empty'],
+  // The answers were refused: the report is on screen again, with the text that arrived meanwhile.
+  [{ status: 422, errorCode: 'REPORT_TEMPLATE_INVALID' }, 'before', 'out_of_date'],
+])('a text that arrives around a filling that fails (%j, %s it)', async (failure, when, then) => {
+  let answer: (value: AiFieldResult) => void = () => undefined;
+  api.GenerateAiField.mockReturnValueOnce(new Promise(resolve => (answer = resolve)));
+  await openWithRefresh();
+  await waitFor(() => expect(field().getAttribute('data-status')).toBe('generating'));
+  let fail: (error: unknown) => void = () => undefined;
+  api.Render.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  fireEvent.click(button('fill again'));
+  const steps = [() => act(async () => answer(written())), () => act(async () => fail(failure))];
+  for (const step of when === 'before' ? steps : steps.reverse()) {
+    await step();
+  }
+  if (when === 'before') {
+    expect(screen.getByText(FR)).toBeTruthy();
+  }
+  await refresh(filledAgain());
+  expect(screen.queryByText(FR)).toBeNull();
+  expect(field().getAttribute('data-status')).toBe(then);
+});
+
 it('a text that arrives while the report is filled again is kept, never left "generating"', async () => {
   let answer: (value: AiFieldResult) => void = () => undefined;
   api.GenerateAiField.mockReturnValueOnce(new Promise(resolve => (answer = resolve)));

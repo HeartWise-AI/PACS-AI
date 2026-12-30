@@ -702,7 +702,7 @@ function ReportCardContent({
   const accept = (field: string) => {
     const current = aiStateIn(ai, field, language);
     return current?.status === 'written'
-      ? withAiState(ai, field, language, { ...current, accepted: true })
+      ? withAiState(ai, field, language, { ...current, accepted: true, whileFilling: false })
       : ai;
   };
   const removed = report.sections

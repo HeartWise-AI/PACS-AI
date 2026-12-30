@@ -106,6 +106,20 @@ export const withoutOldRefusals = (ai: AiFields, basisOf: (fieldId: string) => s
     ])
   );
 
+/** The report is on screen again as it was: the user sees every text there is. */
+export const withAllSeen = (ai: AiFields): AiFields =>
+  Object.fromEntries(
+    Object.entries(ai ?? {}).map(([field, byLanguage]) => [
+      field,
+      Object.fromEntries(
+        Object.entries(byLanguage).map(([language, state]) => [
+          language,
+          state && { ...state, whileFilling: false },
+        ])
+      ),
+    ])
+  );
+
 /** The state of a field for the language on screen. */
 export const aiStateIn = (
   ai: AiFields | undefined,
