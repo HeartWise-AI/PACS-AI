@@ -469,6 +469,11 @@ const RUN_TRIGGERS: Record<string, ResultRunTrigger> = {
   LEGACY_IMPORT: 'imported',
 };
 
+/** Whether a person chose the run as the model's result, before the automatic rule. */
+export function isChosenRun(run: ViewerModelResult): boolean {
+  return run.selectedBy === 'person';
+}
+
 /**
  * What tells one run of a model from another in the run switcher. `runs` are
  * the runs it is listed with; a single run is the default one.
@@ -503,7 +508,8 @@ export function describeResultRun(
     // Without a flag, the run reported by latest-results is the default one;
     // a provisional run is one the backend has not listed yet.
     // A run on an exam that was still arriving is never called the best run.
-    best: !isProvisional(run) && (run.bestRun ?? !run.provisional),
+    // Except when a person chose it.
+    best: isChosenRun(run) || (!isProvisional(run) && (run.bestRun ?? !run.provisional)),
   };
 }
 
@@ -975,8 +981,8 @@ export function collectRunLabels(runs: ViewerModelResult[]): string[] {
 }
 
 /**
- * The run shown by default among the runs carrying `label`, with the backend's
- * best-run rule: the most eligible videos; the newest on a tie, or when a
+ * The run shown by default among the runs carrying `label`: the one a person chose, else with
+ * the backend's best-run rule: the most eligible videos; the newest on a tie, or when a
  * labelled run recorded no count. Null when no run carries the label.
  */
 export function bestRunWithLabel(
@@ -986,6 +992,10 @@ export function bestRunWithLabel(
   const withLabel = runs.filter(run => runHasLabel(run, label));
   if (!withLabel.length) {
     return null;
+  }
+  const chosen = withLabel.find(isChosenRun);
+  if (chosen) {
+    return chosen;
   }
   // A run on the whole exam always beats a provisional one, whatever their counts and dates.
   const whole = withLabel.filter(run => !isProvisional(run));
@@ -1019,10 +1029,19 @@ export function withRunLabels(
   });
 }
 
-/** Suggestions for a new label: the workspace's labels first, then the defaults, minus `current`. */
-export function runLabelSuggestions(workspaceLabels: string[], current: string[]): string[] {
+/** The labels that name a procedure phase, offered first where a label is edited in place. */
+export const PHASE_LABELS = ['DIAGNOSTIC', 'PRE-PCI', 'POST-PCI'];
+
+/**
+ * Suggestions for a new label: `first`, the workspace's labels, then the defaults, minus `current`.
+ */
+export function runLabelSuggestions(
+  workspaceLabels: string[],
+  current: string[],
+  first: string[] = []
+): string[] {
   const suggestions: string[] = [];
-  [...workspaceLabels, ...DEFAULT_RUN_LABEL_SUGGESTIONS].forEach(label => {
+  [...first, ...workspaceLabels, ...DEFAULT_RUN_LABEL_SUGGESTIONS].forEach(label => {
     if (
       !current.some(item => sameRunLabel(item, label)) &&
       !suggestions.some(item => sameRunLabel(item, label))

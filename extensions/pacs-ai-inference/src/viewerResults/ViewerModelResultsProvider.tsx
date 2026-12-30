@@ -23,6 +23,7 @@ import {
   type ViewerResultsRepository,
 } from './viewerResultsRepository';
 import { procedurePhasesEnabled } from '@pacs-ai/extension-core/src/procedurePhases/flag';
+import { runChoiceEnabled } from '@pacs-ai/extension-core/src/runChoice/flag';
 import { phasesOfRefusal } from '../runPhases/runPhaseSource';
 import {
   findDisplaySetsForSelectedView,
@@ -40,6 +41,7 @@ import {
   mergeResultRuns,
   withoutKnownRuns,
   withRunLabels,
+  isChosenRun,
   newestCompletedAt,
   resolveResultInput,
   resolveResultSeriesScope,
@@ -1079,25 +1081,51 @@ export function ViewerModelResultsProvider({
 
   const closeResult = useCallback(() => setOpenedResult(null), []);
 
+  // After a choice or a label, another run may be the result, and the run may count as one of
+  // another phase: the exam is read again, and the open run shown as it now is.
+  const reloadRun = useCallback(
+    async (run: ViewerModelResult) => {
+      const results = await loadExam(run.studyInstanceUID, 'poll');
+      if (!results || !run.studyServiceJobId) return;
+      const sameJob = (item: ViewerModelResult) =>
+        item.studyInstanceUID === run.studyInstanceUID &&
+        item.studyServiceJobId === run.studyServiceJobId;
+      const listed = [...results, ...(phaseOnlyRef.current.get(run.studyInstanceUID) ?? [])]
+        .flatMap(result => [result, ...(result.phaseResults ?? [])])
+        .flatMap(result => [result, ...(result.runs ?? [])])
+        .find(sameJob);
+      if (listed) {
+        setOpenedResult(current =>
+          current && sameJob(current.result) ? { ...current, result: listed } : current
+        );
+      }
+    },
+    [loadExam]
+  );
+
   // A run's labels changed in the drawer: shown at once everywhere the run is
   // listed, without waiting for the next latest-results refresh.
-  const handleRunLabelsChanged = useCallback((run: ViewerModelResult, labels: string[]) => {
-    setResultsByExam(current => {
-      const exam = current.get(run.studyInstanceUID);
-      if (!exam) return current;
-      return new Map(current).set(run.studyInstanceUID, {
-        ...exam,
-        results: withRunLabels(exam.results, run, labels),
-        ...(exam.phaseOnly ? { phaseOnly: withRunLabels(exam.phaseOnly, run, labels) } : {}),
+  const handleRunLabelsChanged = useCallback(
+    (run: ViewerModelResult, labels: string[]) => {
+      setResultsByExam(current => {
+        const exam = current.get(run.studyInstanceUID);
+        if (!exam) return current;
+        return new Map(current).set(run.studyInstanceUID, {
+          ...exam,
+          results: withRunLabels(exam.results, run, labels),
+          ...(exam.phaseOnly ? { phaseOnly: withRunLabels(exam.phaseOnly, run, labels) } : {}),
+        });
       });
-    });
-    setUnlistedRuns(current => withRunLabels(current, run, labels));
-    setOpenedResult(current =>
-      current && isSameResultRun(current.result, run)
-        ? { ...current, result: { ...current.result, labels } }
-        : current
-    );
-  }, []);
+      setUnlistedRuns(current => withRunLabels(current, run, labels));
+      setOpenedResult(current =>
+        current && isSameResultRun(current.result, run)
+          ? { ...current, result: { ...current.result, labels } }
+          : current
+      );
+      if (runChoiceEnabled()) void reloadRun(run);
+    },
+    [reloadRun]
+  );
 
   // A result opened from a run that had just completed is replaced by the
   // listed one (selected views, video counts) once the backend reports it.
@@ -1227,7 +1255,8 @@ export function ViewerModelResultsProvider({
         findPhaseOnlyEntry(opened, resultsByExam.get(opened.studyInstanceUID)?.phaseOnly ?? []);
       // The run reported for the phase first, then the newest (the sort keeps the order). A
       // provisional run is never first while the phase has a run on the whole exam.
-      const rank = (run: ViewerModelResult) => (isProvisional(run) ? 0 : run.bestRun ? 2 : 1);
+      const rank = (run: ViewerModelResult) =>
+        isChosenRun(run) ? 3 : isProvisional(run) ? 0 : run.bestRun ? 2 : 1;
       const runs = [...listResultRuns(listed ?? opened)].sort(
         (left, right) => rank(right) - rank(left)
       );
@@ -1496,6 +1525,7 @@ export function ViewerModelResultsProvider({
           onSelectRun={openResult}
           canEditLabels={canEditLabels}
           onRunLabelsChanged={handleRunLabelsChanged}
+          onRunChoiceChanged={reloadRun}
           repository={repository}
           onClose={closeResult}
           onMinimize={() => setResultMinimized(true)}

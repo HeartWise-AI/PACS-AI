@@ -31,6 +31,7 @@ import {
   provisionalWord,
 } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import ViewerRunLabels from './ViewerRunLabels';
+import ViewerRunChoice from './ViewerRunChoice';
 import { useStoredJobResult } from './useStoredJobResult';
 import { MEASURED_FIRST_MODELS, STRUCTURED_REPORT_MODELS } from './useStudyMeasuredValues';
 import { EchoSrCompactSummary } from '../studyProcessing/modelResults/EchoSrResult';
@@ -48,6 +49,7 @@ import {
 } from '../studyProcessing/modelResults/deepCoroSyntaxContract';
 import {
   bestRunWithLabel,
+  isChosenRun,
   collectRunLabels,
   describeResultRun,
   formatRunDateTime,
@@ -108,6 +110,8 @@ export interface ViewerModelResultDrawerProps {
   canEditLabels?: boolean;
   // Called with a run's labels after the user changed them.
   onRunLabelsChanged?: (run: ViewerModelResult, labels: string[]) => void;
+  // Called once the user chose a run as the best result, or undid it.
+  onRunChoiceChanged?: (run: ViewerModelResult) => Promise<void> | void;
   repository: ViewerResultsRepository;
   onClose: () => void;
   onMinimize: () => void;
@@ -248,6 +252,7 @@ export function ViewerModelResultDrawer({
   onSelectPhase,
   canEditLabels = false,
   onRunLabelsChanged,
+  onRunChoiceChanged,
   repository,
   onClose,
   onMinimize,
@@ -736,7 +741,9 @@ export function ViewerModelResultDrawer({
             });
     return {
       // Never the "best run" while provisional, whatever the list says.
-      best: description.best && !runIsProvisional,
+      // A person may have chosen it all the same.
+      best: isChosenRun(run) || (description.best && !runIsProvisional),
+      chosen: isChosenRun(run),
       provisional: runIsProvisional,
       text: [
         formatRunDateTime(description.completedTime),
@@ -1099,7 +1106,7 @@ export function ViewerModelResultDrawer({
           </section>
         )}
 
-        {runs.length > 1 && (
+        {(runs.length > 1 || runs.some(isChosenRun)) && (
           <section
             className="border-b border-white/10 px-5 py-3"
             data-testid="viewer-model-result-runs"
@@ -1216,13 +1223,23 @@ export function ViewerModelResultDrawer({
                       {label.best && (
                         <span
                           className="shrink-0 rounded border border-[#3ef1d1]/60 px-1.5 py-0.5 font-semibold text-[#3ef1d1]"
-                          title={t('ViewerRunBestHint', {
-                            defaultValue:
-                              'Shown by default: the run that used the most eligible videos (the newest on a tie).',
-                          })}
+                          title={
+                            label.chosen
+                              ? t('ViewerRunChosenHint', {
+                                  defaultValue:
+                                    'Shown by default: a person chose this run as the best result.',
+                                })
+                              : t('ViewerRunBestHint', {
+                                  defaultValue:
+                                    'Shown by default: the run that used the most eligible videos (the newest on a tie).',
+                                })
+                          }
                           data-testid="viewer-model-result-run-best"
+                          data-run-chosen={label.chosen}
                         >
-                          {t('ViewerRunBest', { defaultValue: 'Best run' })}
+                          {label.chosen
+                            ? t('ViewerRunChosen', { defaultValue: 'Chosen as best' })
+                            : t('ViewerRunBest', { defaultValue: 'Best run' })}
                         </span>
                       )}
                     </button>
@@ -1230,6 +1247,13 @@ export function ViewerModelResultDrawer({
                 );
               })}
             </ul>
+            <ViewerRunChoice
+              run={result}
+              runs={runs}
+              repository={repository}
+              canChoose={canEditLabels}
+              onChanged={onRunChoiceChanged}
+            />
             {olderRuns && olderRuns.status !== 'loaded' && olderRuns.status !== 'none' && (
               <div
                 className="mt-2 flex flex-wrap items-center gap-3 text-xs text-[#c5cbc5]"

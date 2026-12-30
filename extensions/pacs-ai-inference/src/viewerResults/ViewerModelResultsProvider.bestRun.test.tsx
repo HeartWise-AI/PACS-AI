@@ -25,6 +25,7 @@ jest.mock('@pacs-ai/extension-core/src/inferenceProcessing/InferenceProcessingPr
 
 const mockDrawerRenders: Array<{ result: ViewerModelResult; runs: ViewerModelResult[] }> = [];
 let mockSelectRun: ((run: ViewerModelResult) => void) | undefined;
+let mockChoiceChanged: ((run: ViewerModelResult) => Promise<void> | void) | undefined;
 
 jest.mock('./ViewerModelResultDrawer', () => ({
   __esModule: true,
@@ -32,9 +33,11 @@ jest.mock('./ViewerModelResultDrawer', () => ({
     result: ViewerModelResult;
     runs: ViewerModelResult[];
     onSelectRun?: (run: ViewerModelResult) => void;
+    onRunChoiceChanged?: (run: ViewerModelResult) => Promise<void> | void;
   }) => {
     mockDrawerRenders.push({ result: props.result, runs: props.runs });
     mockSelectRun = props.onSelectRun;
+    mockChoiceChanged = props.onRunChoiceChanged;
     return <div data-testid="drawer">{props.result.executionId}</div>;
   },
 }));
@@ -180,6 +183,29 @@ describe('a viewer rerun that is not the best run', () => {
       await context!.refreshLatestResults();
     });
   }
+
+  test('a choice made in the drawer is read again at once, and the run shown stays open', async () => {
+    const chosen = {
+      ...viewerRerun,
+      bestRun: true,
+      selectedBy: 'person' as const,
+      choice: { chosenAt: '2026-11-26T10:00:00Z', newerRun: null },
+    };
+    const repo = repository({
+      loadLatestResults: jest
+        .fn()
+        .mockResolvedValue([{ ...chosen, runs: [chosen, { ...autoRun, bestRun: false }] }]),
+    });
+    repo.loadLatestResults.mockResolvedValueOnce([afterRerun]).mockResolvedValueOnce([afterRerun]);
+    await mount(repo);
+    await act(async () => context!.openResult(viewerRerun));
+    await act(async () => {
+      await mockChoiceChanged!(viewerRerun);
+    });
+    const shown = mockDrawerRenders[mockDrawerRenders.length - 1];
+    expect(shown.result).toMatchObject({ studyServiceJobId: 'job-viewer', selectedBy: 'person' });
+    expect(shown.runs.map(run => run.selectedBy)).toEqual(['person', undefined]);
+  });
 
   async function startForeground() {
     let outcome: ForegroundRunOutcome | undefined;
