@@ -98,12 +98,11 @@ describe('the ready-made examples', () => {
     }
   });
 
-  it('are offered only with the results the registry has, the exam type of the template first', () => {
+  it('are offered only when the registry has every result they name, the exam type of the template first', () => {
     const angiogram = offeredAiExamples(known, 'angiogram');
-    expect(angiogram.map(example => example.id)).toEqual([
-      'coronary-conclusion',
-      'echo-conclusion',
-    ]);
+    // This registry has no aortic stenosis subject and no ECG model: an echo conclusion that
+    // promises the aortic valve and reads only the LVEF is not offered.
+    expect(angiogram.map(example => example.id)).toEqual(['coronary-conclusion']);
     expect(angiogram[0].inputs).toEqual([
       'diseased_vessel_count',
       'deepcoro-jepa.vessel.left-main',
@@ -113,9 +112,17 @@ describe('the ready-made examples', () => {
       'syntax_band',
       'deepcoro-syntax.score',
     ]);
-    // This registry has no aortic stenosis subject and no ECG model.
-    expect(angiogram[1].inputs).toEqual(['lvef']);
-    expect(offeredAiExamples(known, 'echocardiogram')[0].id).toBe('echo-conclusion');
+    const whole = new Set(AI_FIELD_EXAMPLES.flatMap(example => example.inputs));
+    expect(offeredAiExamples(whole, 'echocardiogram').map(example => example.id)).toEqual([
+      'echo-conclusion',
+      'coronary-conclusion',
+      'ecg-summary',
+    ]);
+    whole.delete('syntax_band');
+    expect(offeredAiExamples(whole, 'angiogram').map(example => example.id)).toEqual([
+      'echo-conclusion',
+      'ecg-summary',
+    ]);
     expect(offeredAiExamples(new Set(), 'angiogram')).toEqual([]);
   });
 });

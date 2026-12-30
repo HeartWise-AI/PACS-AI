@@ -5,11 +5,14 @@ import type { ReportTemplateError } from '@pacs-ai/extension-core/src/api/report
 import { chatLanguageFor } from '@pacs-ai/extension-core/src/service/appLanguage';
 import {
   carryEdits,
+  sentenceKey,
   type ReportEdits,
 } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
 import {
   aiStateIn,
   generating,
+  withAllSeen,
+  withoutOldRefusals,
   withAiResult,
   withAiState,
   type AiFields,
@@ -59,6 +62,12 @@ export interface ReportState {
    * while editing unmounts the card, and Done must still know them.
    */
   typedAi?: string[];
+  /**
+   * The exam has other results than the report on screen: the service said so when it was asked
+   * for a field. It is of the whole report, in both languages and whatever the user wrote, until
+   * the report is filled again.
+   */
+  outOfDate?: boolean;
 }
 
 /** The basis of the line of an AI field in the report on screen. */
@@ -66,6 +75,17 @@ export const aiBasisOf = (report: FilledReport | undefined, fieldId: string): st
   report?.sections
     .flatMap(section => section.sentences)
     .find(sentence => sentence.state === 'ai_field' && sentence.aiField === fieldId)?.aiBasis ?? '';
+
+/** Whether the user wrote, or took out, the line of an AI field. */
+const isWrittenByUser = ({ report, edits }: ReportState, fieldId: string): boolean =>
+  !!report?.sections.some(section =>
+    section.sentences.some(
+      sentence =>
+        sentence.state === 'ai_field' &&
+        sentence.aiField === fieldId &&
+        edits[sentenceKey(section.id, sentence)] !== undefined
+    )
+  );
 
 /**
  * The server read the answers and refused them: the template is not the one the report was
@@ -148,27 +168,58 @@ export function useReports(getStudyInstanceUID: () => string | null) {
           state.answers
         );
         const same = !!report && report.studyInstanceUID === state.studyInstanceUID;
-        update(
-          state.id,
-          same
+        if (!same) {
+          update(state.id, { status: 'error', error: 'ErrorNetwork' });
+          return;
+        }
+        if (!mounted.current) {
+          return;
+        }
+        // From the report of now, not of when the filling started: a text of the model or words of
+        // the user may have come in between.
+        setReports(all => {
+          const current = all[state.id];
+          return current
             ? {
-                status: 'ready',
-                report,
-                edits: state.report ? carryEdits(state.report, report, state.edits) : state.edits,
-                filledWith: state.answers,
-                confirmed: false,
+                ...all,
+                [state.id]: {
+                  ...current,
+                  status: 'ready',
+                  report,
+                  ai: current.report
+                    ? withoutOldRefusals(current.ai, field => aiBasisOf(report, field))
+                    : current.ai,
+                  edits: current.report
+                    ? carryEdits(current.report, report, current.edits)
+                    : current.edits,
+                  filledWith: state.answers,
+                  confirmed: false,
+                  outOfDate: false,
+                },
               }
-            : { status: 'error', error: 'ErrorNetwork' }
-        );
+            : all;
+        });
       } catch (error: unknown) {
         if (state.report && isRefused(error as ReportTemplateError)) {
           // The draft stays, with the answers it was made from.
-          update(state.id, {
-            status: 'ready',
-            error: 'ErrorTemplateChanged',
-            answers: state.filledWith ?? {},
-            left: state.report.pending.map(question => question.id),
-          });
+          const left = state.report.pending.map(question => question.id);
+          if (mounted.current) {
+            setReports(all =>
+              all[state.id]
+                ? {
+                    ...all,
+                    [state.id]: {
+                      ...all[state.id],
+                      status: 'ready',
+                      error: 'ErrorTemplateChanged',
+                      answers: state.filledWith ?? {},
+                      left,
+                      ai: withAllSeen(all[state.id].ai),
+                    },
+                  }
+                : all
+            );
+          }
           return;
         }
         update(state.id, { status: 'error', error: renderErrorKey(error as ReportTemplateError) });
@@ -222,7 +273,8 @@ export function useReports(getStudyInstanceUID: () => string | null) {
    * Asks for the text of one AI field, in the language of the report. The caller decides
    * whether a text of the user may be replaced. Asking makes the report a draft again; the
    * answer does not: a late answer, or one under words the user wrote meanwhile, changes
-   * nothing of what was confirmed.
+   * nothing of what was confirmed. Except an answer that says that the report on screen is old:
+   * then all of it is.
    */
   const generate = useCallback(async (state: ReportState, fieldId: string) => {
     if (!reportTemplateAiFieldsEnabled() || !state.studyInstanceUID || !mounted.current) {
@@ -260,9 +312,33 @@ export function useReports(getStudyInstanceUID: () => string | null) {
     setReports(all => {
       const current = all[id] && aiStateIn(all[id].ai, fieldId, language);
       const next = withAiResult(current, request, result);
-      return !next || next === current
-        ? all
-        : { ...all, [id]: { ...all[id], ai: withAiState(all[id].ai, fieldId, language, next) } };
+      if (!next || next === current) {
+        return all;
+      }
+      if (
+        aiBasisOf(all[id].report, fieldId) !== basis ||
+        (next.status === 'written' && isWrittenByUser(all[id], fieldId))
+      ) {
+        // Asked for a report that was filled again since: it says nothing of this one, that may
+        // be confirmed by now. The field stays empty. Or the user wrote the line meanwhile: the
+        // text was never shown, and its models are not behind the words of the user.
+        return {
+          ...all,
+          [id]: { ...all[id], ai: withAiState(all[id].ai, fieldId, language, undefined) },
+        };
+      }
+      const old = next.status === 'out_of_date';
+      return {
+        ...all,
+        [id]: {
+          ...all[id],
+          ai: withAiState(all[id].ai, fieldId, language, {
+            ...next,
+            whileFilling: all[id].status !== 'ready',
+          }),
+          ...(old ? { outOfDate: true, confirmed: false } : {}),
+        },
+      };
     });
   }, []);
 

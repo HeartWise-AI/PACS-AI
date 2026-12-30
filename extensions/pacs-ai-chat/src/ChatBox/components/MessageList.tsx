@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useMemo } from 'react';
 import type { ChatActivity, Message } from '../types';
 import type { ChatFeedbackEntry } from '../hooks/useChatFeedback';
+import { useQuestionAtTop } from '../hooks/useQuestionAtTop';
 import { lastQuestion, type QuestionAnswer } from '../utils/questionCard';
 import { MessageBubble } from './MessageBubble';
 import { EmptyState } from './EmptyState';
@@ -46,22 +47,42 @@ function onlyCitationsCame(before: Message[], after: Message[]): boolean {
 // This near the end, the reader is at the end.
 const AT_END_PX = 48;
 
-/** Whether the reader just sent the last question or phrase, or these are the messages of another chat. */
-function isSentOrOtherChat(before: Message[], after: Message[]): boolean {
-  const idsOf = ({ id, backendMessageId, stoppedQuestionId }: Message) => [
-    id,
-    backendMessageId,
-    stoppedQuestionId,
-  ];
+const idsOf = ({ id, backendMessageId, stoppedQuestionId }: Message) => [
+  id,
+  backendMessageId,
+  stoppedQuestionId,
+];
+
+const lastAskedAt = (messages: Message[]) =>
+  messages.map(({ sender }) => sender === 'user').lastIndexOf(true);
+
+/**
+ * Whether the chat now has a new last question (sent here or in another tab, or moved down by
+ * messages that came before it), or is another chat.
+ */
+function whatCame(before: Message[], after: Message[]): 'question' | 'other chat' | null {
   const known = new Set(before.flatMap(idsOf).filter(Boolean));
   const isKnown = (message?: Message) => !!message && idsOf(message).some(id => known.has(id));
   const last = after[after.length - 1];
-  const asked = after[after.length - 2];
-  return (
-    !after.some(isKnown) ||
-    (!!(last.isThinking || last.reportId) && asked?.sender === 'user' && !isKnown(asked))
-  );
+  const at = lastAskedAt(after);
+  const isAnswered = at < after.length - 1 && !last.isThinking && !last.reportId;
+  if (!after.some(isKnown)) {
+    return at < 0 || isAnswered ? 'other chat' : 'question';
+  }
+  if (at < 0) {
+    return null;
+  }
+  if (!isKnown(after[at])) {
+    // A question stored since has another id, but its answer is known.
+    return isKnown(after[at + 1]) ? null : 'question';
+  }
+  const askedAt = lastAskedAt(before);
+  return at > askedAt && before[askedAt]?.id === after[at].id ? 'question' : null;
 }
+
+// The card of a message: a report above may have its own questions.
+export const OPEN_CARD =
+  '[data-sender="assistant"] [data-cy="chat-question-card"][data-open="true"]';
 
 export const MessageList: React.FC<MessageListProps> = ({
   messages,
@@ -77,13 +98,18 @@ export const MessageList: React.FC<MessageListProps> = ({
   onQuestionReply,
   renderReport,
 }) => {
+  const roomRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const floorRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const questionAtTop = useQuestionAtTop(roomRef, contentRef, floorRef);
 
   const question = useMemo(() => lastQuestion(messages), [messages]);
   const last = messages.filter(message => !message.reportId).pop();
 
   const scrolledTo = useRef<Message[]>([]);
-  // The end is followed until the reader scrolls up, and again once back at it.
+  // The end of an opened chat is followed until the reader scrolls up, and again once back at it.
+  // Once a question is sent, the reader stays at the question.
   const followsEnd = useRef(true);
   const scrollTop = useRef(0);
   const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
@@ -104,13 +130,19 @@ export const MessageList: React.FC<MessageListProps> = ({
     const before = scrolledTo.current;
     scrolledTo.current = messages;
     if (before !== messages) {
-      if (isSentOrOtherChat(before, messages)) {
+      const came = whatCame(before, messages);
+      if (came === 'question') {
+        questionAtTop.show();
+        return;
+      }
+      if (came === 'other chat') {
+        questionAtTop.release();
         followsEnd.current = true;
       } else if (onlyCitationsCame(before, messages)) {
         return;
       }
     }
-    if (!followsEnd.current) {
+    if (questionAtTop.isOn.current || !followsEnd.current) {
       return;
     }
     const end = messagesEndRef.current;
@@ -118,54 +150,79 @@ export const MessageList: React.FC<MessageListProps> = ({
       '[data-cy="chat-references"]'
     );
     // A long list of references would push the answer out of sight: stop at its title.
-    if (references && references.offsetHeight > (end?.parentElement?.clientHeight ?? 0) / 2) {
+    if (references && references.offsetHeight > (roomRef.current?.clientHeight ?? 0) / 2) {
       references.firstElementChild?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     } else {
       end?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [messages, progress?.steps.length]);
+  }, [messages, progress?.steps.length, questionAtTop]);
+
+  // A card that waits for a choice is never left out of sight.
+  const openCard = question?.open ? question.id : undefined;
+  useEffect(() => {
+    if (openCard && questionAtTop.isOn.current) {
+      contentRef.current
+        ?.querySelector(OPEN_CARD)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [openCard, questionAtTop]);
 
   return (
     <div
-      className="flex-1 space-y-4 overflow-y-auto p-4 outline-none"
+      ref={roomRef}
+      className="flex-1 scroll-py-4 overflow-y-auto p-4 outline-none"
       // Focused by a click on a message: the arrow and page keys then scroll the messages.
       tabIndex={-1}
       onScroll={handleScroll}
       data-cy="chat-messages"
     >
-      {messages.length === 0 ? (
-        <EmptyState
-          isLoading={isLoading}
-          errorDetails={errorDetails}
-          onRetry={onRetry}
+      <div className="relative h-0">
+        <div
+          ref={floorRef}
+          className="pointer-events-none absolute h-px w-px"
+          aria-hidden="true"
+          data-cy="chat-floor"
+          hidden
         />
-      ) : (
-        messages.map(message =>
-          message.reportId && message.sender === 'assistant' ? (
-            <React.Fragment key={message.id}>{renderReport?.(message.reportId)}</React.Fragment>
-          ) : (
-            <MessageBubble
-              key={message.id}
-              message={message}
-              progress={message.isThinking ? progress : null}
-              notice={message.isThinking ? notice : undefined}
-              feedback={messageFeedback[message.id]}
-              onFeedback={onFeedback}
-              onFeedbackDetails={onFeedbackDetails}
-              onRetryMessage={
-                onRetryMessage &&
-                // Once the chat went on, its place is gone.
-                (!message.retryTurnId || message === last)
-                  ? (question, mark) => onRetryMessage(question, mark, message.id)
-                  : undefined
-              }
-              openQuestionId={question?.open ? question.id : undefined}
-              onQuestionReply={onQuestionReply}
-            />
+      </div>
+      <div
+        ref={contentRef}
+        className={messages.length === 0 ? 'h-full' : 'space-y-4'}
+      >
+        {messages.length === 0 ? (
+          <EmptyState
+            isLoading={isLoading}
+            errorDetails={errorDetails}
+            onRetry={onRetry}
+          />
+        ) : (
+          messages.map(message =>
+            message.reportId && message.sender === 'assistant' ? (
+              <React.Fragment key={message.id}>{renderReport?.(message.reportId)}</React.Fragment>
+            ) : (
+              <MessageBubble
+                key={message.id}
+                message={message}
+                progress={message.isThinking ? progress : null}
+                notice={message.isThinking ? notice : undefined}
+                feedback={messageFeedback[message.id]}
+                onFeedback={onFeedback}
+                onFeedbackDetails={onFeedbackDetails}
+                onRetryMessage={
+                  onRetryMessage &&
+                  // Once the chat went on, its place is gone.
+                  (!message.retryTurnId || message === last)
+                    ? (question, mark) => onRetryMessage(question, mark, message.id)
+                    : undefined
+                }
+                openQuestionId={question?.open ? question.id : undefined}
+                onQuestionReply={onQuestionReply}
+              />
+            )
           )
-        )
-      )}
-      <div ref={messagesEndRef} />
+        )}
+        <div ref={messagesEndRef} />
+      </div>
     </div>
   );
 };

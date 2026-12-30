@@ -208,7 +208,10 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   );
   const wide = !!(structured || clinical || question);
   return (
-    <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
+    <div
+      className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
+      data-sender={message.sender}
+    >
       <div
         className={`${isUser ? 'max-w-[80%]' : 'max-w-[94%]'} rounded-lg px-4 py-2 ${
           isUser

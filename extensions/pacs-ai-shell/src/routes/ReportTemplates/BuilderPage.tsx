@@ -17,6 +17,7 @@ import { reportTemplateAiFieldsEnabled } from '@pacs-ai/extension-core/src/repor
 import { inLanguage } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
 import type {
   ReportLanguage,
+  ReportText,
   ReportTemplate,
   TemplateContent,
   TemplateItem,
@@ -26,6 +27,7 @@ import {
   addSection,
   insertItem,
   libraryEntries,
+  libraryNames,
   moveSection,
   aiFields,
   previewAiField,
@@ -36,6 +38,7 @@ import {
   toSave,
   updateSection,
   type Caret,
+  type KeptField,
   type LibraryEntry,
 } from './builderModel';
 import { InsertPopover, type Insertion } from './InsertPopover';
@@ -83,6 +86,8 @@ export default function BuilderPage() {
   const latest = useRef({ content, name, dotPhrase });
   latest.current = { content, name, dotPhrase };
   const [leaving, setLeaving] = useState(false);
+  const keptFields = useRef<KeptField[]>([]);
+  const [names, setNames] = useState<Map<string, ReportText> | null>(null);
 
   const show = useCallback((loaded: ReportTemplate) => {
     setTemplate(loaded);
@@ -101,6 +106,9 @@ export default function BuilderPage() {
 
   useEffect(() => {
     let left = false;
+    // The requests kept from switched fields are of one template, until it is saved.
+    keptFields.current = [];
+    setLibraryError(undefined);
     document.title = 'Report templates - PACS AI';
     repository.Get(templateId).then(
       loaded => {
@@ -112,7 +120,12 @@ export default function BuilderPage() {
           loaded.languages.includes(current) ? current : (loaded.languages[0] ?? current)
         );
         repository.Library().then(
-          library => !left && setEntries(libraryEntries(library, loaded.examType)),
+          library => {
+            if (!left) {
+              setEntries(libraryEntries(library, loaded.examType));
+              setNames(libraryNames(library));
+            }
+          },
           error =>
             !left &&
             setLibraryError(
@@ -210,7 +223,17 @@ export default function BuilderPage() {
         section.content.flatMap(item => (item.type === 'element' ? [item.element] : []))
       )
     ),
-  ].map(id => ({ id, label: inLanguage(byId.get(id)?.label, language) || id }));
+  ].map(id => ({ id, label: inLanguage(names?.get(id), language) || id }));
+  /** Never the id of the registry: it is not a word of the report. */
+  const nameOf = (id: string) =>
+    names
+      ? inLanguage(names.get(id), language) || words('AiFieldInputUnknown')
+      : words('FieldResultUnread');
+
+  const results = useMemo(
+    () => entries.map(({ id, label: title }) => ({ id, label: inLanguage(title, language) })),
+    [entries, language]
+  );
 
   const change = (next: TemplateContent, done?: string) => {
     setMessage(null);
@@ -250,6 +273,9 @@ export default function BuilderPage() {
     try {
       const saved = await repository.Save(templateId, { ...draft, version });
       setTemplate(saved);
+      if (latest.current.content === sent.content) {
+        keptFields.current = [];
+      }
       // What was typed since stays, and is still to be saved.
       setContent(current => (current === sent.content && saved.content ? saved.content : current));
       setName(current => (current === sent.name ? saved.name : current));
@@ -283,6 +309,7 @@ export default function BuilderPage() {
     <InsertPopover
       entries={entries}
       libraryError={libraryError}
+      nameOf={nameOf}
       questions={content.questions}
       offeredQuestions={offeredQuestions}
       sampleCase={sampleCase}
@@ -445,9 +472,13 @@ export default function BuilderPage() {
                   words={words}
                   questions={content.questions}
                   elements={elements}
-                  elementLabel={id => inLanguage(byId.get(id)?.label, language)}
+                  results={results}
+                  titleOf={id => names?.get(id)}
+                  nameOf={nameOf}
                   preview={preview}
                   aiFieldsEditable={reportTemplateAiFieldsEnabled()}
+                  aiFieldIds={aiFields(content).map(field => field.id)}
+                  keptFields={keptFields}
                   autoFocusTitle={newSection === section.id}
                   onFocus={() => setFocused(section.id)}
                   onChange={next => change(updateSection(content, section.id, () => next))}

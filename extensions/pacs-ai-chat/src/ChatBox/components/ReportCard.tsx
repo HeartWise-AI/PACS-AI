@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import i18n from 'i18next';
+import { AiSparkle } from '@pacs-ai/extension-core/src/reportTemplates/AiSparkle';
 import {
+  aiStateFor,
   aiStateIn,
   generatesByItself,
   replacesUserText,
@@ -180,10 +182,10 @@ const modelSources = (blocks: ReportBlock[], keep: (line: ReportLine) => boolean
   blocks
     .flatMap(block => block.lines)
     .filter(keep)
-    .flatMap(({ sentence, ai, edited }) =>
-      // An AI field names the runs its text was written from.
+    .flatMap(({ sentence, ai }) =>
+      // An AI field names the runs its text was written from, also when the user changed words of it.
       ai
-        ? !edited && ai.state?.status === 'written'
+        ? ai.state?.status === 'written'
           ? ai.state.sources
           : []
         : sentence.sources?.length
@@ -253,11 +255,16 @@ function sourceLine(line: ReportLine, language: ReportLanguage, words: Words) {
         )
       ),
     ].join(language === 'fr' ? ' ; ' : '; ');
+    const by = state.byRule
+      ? { from: 'RuleWrittenFrom', written: 'RuleWritten', accepted: 'RuleAccepted' }
+      : { from: 'AiWrittenFrom', written: 'AiWritten', accepted: 'AiAccepted' };
     return joinSourceParts([
-      from ? words('AiWrittenFrom', { sources: from }) : state.accepted ? '' : words('AiWritten'),
-      state.accepted ? words('AiAccepted') : '',
-      state.predicted ? words('AiPredicted') : '',
-      ...state.cautions.map(caution => modelWords(caution, language)),
+      ...new Set([
+        from ? words(by.from, { sources: from }) : state.accepted ? '' : words(by.written),
+        state.accepted ? words(by.accepted) : '',
+        state.predicted ? words('AiPredicted') : '',
+        ...state.cautions.map(caution => modelWords(caution, language)),
+      ]),
     ]);
   }
   const { source, sources, cautions = [] } = sentence;
@@ -286,6 +293,37 @@ function missingResults(state: AiFieldState | undefined, language: ReportLanguag
     : '';
 }
 
+/**
+ * What goes with a field of the copied text, as the card says it: that a value is predicted, the
+ * cautions of the results in it, the results left out of it and those the exam does not have,
+ * also of a field without a text. One line for each field.
+ */
+function aiCopyNotes(lines: ReportLine[], language: ReportLanguage, words: Words) {
+  return lines
+    .filter(line => !line.edited)
+    .flatMap(line => {
+      const state = line.ai?.state;
+      if (!state || state.status === 'generating') {
+        return [];
+      }
+      const isWritten = state.status === 'written';
+      const said = joinSourceParts([
+        ...new Set(
+          isWritten
+            ? [
+                state.predicted ? words('AiPredicted') : '',
+                ...state.cautions.map(caution => modelWords(caution, language)),
+              ]
+            : []
+        ),
+        isWritten ? notIncluded(state, language, words) : '',
+        missingResults(state, language, words),
+      ]);
+      return said ? [`${line.label || words('AiField')}${labelSeparator(language)}${said}`] : [];
+    })
+    .join('\n');
+}
+
 /** Why a field has no text, when the service gave no reason. */
 const NO_TEXT = {
   refused: 'AiRefused',
@@ -306,8 +344,8 @@ function notIncluded(state: AiFieldState | undefined, language: ReportLanguage, 
 }
 
 /**
- * What an AI field says of itself under its text, and its buttons. The text is the model's, and
- * marked so, until the user accepts it with its own button or edits it: confirming the report
+ * What an AI field says of itself under its text, and its buttons. The text says who wrote it,
+ * the model or a rule, until the user accepts it with its own button or edits it: confirming the report
  * does neither. Generating again asks first when it would replace words of the user. A button
  * that leaves the screen hands the focus to one that stays, or to the chat.
  */
@@ -315,8 +353,8 @@ function AiFieldTools({
   line,
   language,
   otherLanguageHasText,
+  reportOutOfDate,
   onGenerate,
-  onRefresh,
   onAccept,
   onButtonLeaves,
 }: {
@@ -324,9 +362,9 @@ function AiFieldTools({
   language: ReportLanguage;
   /** The field has a text in the other language: here it is asked for by the user only. */
   otherLanguageHasText: boolean;
+  /** The report on screen is old: the card says so once, and no field is written before it is filled again. */
+  reportOutOfDate: boolean;
   onGenerate?: () => void;
-  /** Fills the report again: what the service asks for before it writes a field of an old report. */
-  onRefresh: () => void;
   onAccept: () => void;
   onButtonLeaves: () => void;
 }) {
@@ -341,11 +379,11 @@ function AiFieldTools({
   const failed = !line.edited && !!state && !busy && !written;
   // The text was written from an earlier report: it is not shown, and says why.
   const stale = !line.edited && !!line.ai?.stale;
-  // The service found the report on screen older than the exam: it is filled again first.
-  const refresh = failed && !stale && state.status === 'out_of_date';
+  // Said once, for the whole report, by the card.
+  const saidByCard = reportOutOfDate && !stale && state?.status === 'out_of_date';
   const why = stale
     ? words('AiOutOfDate')
-    : failed
+    : failed && !saidByCard
       ? modelWords(state.reason, language) ||
         words(NO_TEXT[state.status as keyof typeof NO_TEXT] ?? 'AiUnavailable')
       : '';
@@ -398,7 +436,7 @@ function AiFieldTools({
           className="chat-report-ai-mark"
           data-cy="chat-report-ai-mark"
         >
-          {words('AiWritten')}
+          {words(state?.byRule ? 'RuleWritten' : 'AiWritten')}
         </span>
       )}
       {written &&
@@ -452,7 +490,8 @@ function AiFieldTools({
         </span>
       ) : (
         <>
-          {review && (
+          {/* The text of an old report is not accepted: the report is filled again first. */}
+          {review && !reportOutOfDate && (
             <button
               type="button"
               className="chat-report-link"
@@ -470,19 +509,7 @@ function AiFieldTools({
               {words('AiAccept')}
             </button>
           )}
-          {refresh && (
-            <button
-              type="button"
-              className="chat-report-link"
-              onClick={() => {
-                onButtonLeaves();
-                onRefresh();
-              }}
-            >
-              {words('AiRefreshReport')}
-            </button>
-          )}
-          {onGenerate && !busy && !refresh && (
+          {onGenerate && !busy && !reportOutOfDate && (
             <button
               ref={again}
               type="button"
@@ -533,6 +560,7 @@ function ReportCardContent({
 }: ReportCardProps) {
   const { language, report, edits, confirmed, status, editing } = state;
   const ai = state.ai ?? {};
+  const outOfDate = !!state.outOfDate;
   const words = reportWords(language);
   const [copied, setCopied] = useState<'Copied' | 'CopyFailed' | null>(null);
   // How many times Done was refused since the last change.
@@ -554,7 +582,7 @@ function ReportCardContent({
     !!report &&
     !report.pending.some(question => !state.left.includes(question.id));
   useEffect(() => {
-    if (!shown || !report || !onGenerate) {
+    if (!shown || !report || !onGenerate || outOfDate) {
       return;
     }
     reportBlocks(report, edits, language, ai)
@@ -646,17 +674,25 @@ function ReportCardContent({
   const aiOutOfDate = aiLines
     .filter(line => !line.edited && line.ai?.state?.status === 'out_of_date')
     .map(line => line.label || words('AiField'));
-  // The fields whose text is still the model's, for the copy.
-  const aiWritten = aiLines
-    .filter(line => !line.edited && line.ai?.state?.status === 'written')
-    .map(
-      line =>
-        (line.label || words('AiField')) +
-        (line.ai?.state?.accepted ? '' : ` (${words('AiNotAccepted')})`)
-    );
-  const aiNote = aiWritten.length
-    ? `${words('AiWrittenCopy')}${labelSeparator(language)}${aiWritten.join(', ')}.`
-    : '';
+  // The fields whose text is not the user's, by who wrote it, for the copy.
+  const writtenBy = (byRule: boolean) => {
+    const names = aiLines
+      .filter(
+        ({ edited, ai: field }) =>
+          !edited && field?.state?.status === 'written' && field.state.byRule === byRule
+      )
+      .map(
+        line =>
+          (line.label || words('AiField')) +
+          (line.ai?.state?.accepted ? '' : ` (${words('AiNotAccepted')})`)
+      );
+    return names.length
+      ? `${words(byRule ? 'RuleWrittenCopy' : 'AiWrittenCopy')}${labelSeparator(language)}${names.join(', ')}.`
+      : '';
+  };
+  const aiNote = [writtenBy(false), writtenBy(true), aiCopyNotes(aiLines, language, words)]
+    .filter(Boolean)
+    .join('\n');
   // A text of the model holds the confirmation until the user accepts it or edits it, each
   // with its own button: confirming the report never accepts one.
   const aiToReview = aiLines
@@ -666,7 +702,7 @@ function ReportCardContent({
   const accept = (field: string) => {
     const current = aiStateIn(ai, field, language);
     return current?.status === 'written'
-      ? withAiState(ai, field, language, { ...current, accepted: true })
+      ? withAiState(ai, field, language, { ...current, accepted: true, whileFilling: false })
       : ai;
   };
   const removed = report.sections
@@ -756,9 +792,12 @@ function ReportCardContent({
     try {
       await navigator.clipboard.writeText(
         plainReport(report, edits, language, {
-          before: confirmed ? '' : words('DraftCopy'),
+          before: [confirmed ? '' : words('DraftCopy'), outOfDate ? words('ReportOutOfDate') : '']
+            .filter(Boolean)
+            .join('\n'),
           ai,
           aiMark: words('AiNotAcceptedMark'),
+          ruleMark: words('RuleNotAcceptedMark'),
           after: [
             leftOutNote,
             newerRunNotes.join('\n'),
@@ -798,6 +837,28 @@ function ReportCardContent({
           </button>
         )}
       </header>
+      {outOfDate && (
+        <p
+          id={`${state.id}-old`}
+          className="chat-report-newer-run"
+          data-cy="chat-report-out-of-date"
+          role="alert"
+        >
+          {words('ReportOutOfDate')}{' '}
+          {!editing && (
+            <button
+              type="button"
+              className="chat-report-link"
+              onClick={() => {
+                onButtonLeaves();
+                onRetry();
+              }}
+            >
+              {words('AiRefreshReport')}
+            </button>
+          )}
+        </p>
+      )}
       {newerRunNotes.map(note => (
         <p
           key={note}
@@ -819,7 +880,11 @@ function ReportCardContent({
                 !line.edited &&
                 (!!line.sentence.predicted ||
                   (line.ai?.state?.status === 'written' && line.ai.state.predicted));
-              const kind = line.edited ? 'you' : line.sentence.source.kind;
+              const kind = line.edited
+                ? 'you'
+                : line.ai?.state?.byRule
+                  ? 'rule'
+                  : line.sentence.source.kind;
               const aiStatus = line.ai?.state?.status;
               const value = edits[line.key] ?? line.text;
               const max = maxLength(line);
@@ -863,7 +928,18 @@ function ReportCardContent({
                           <span className="sr-only">{labelSeparator(language)}</span>
                         </span>
                       )}
-                      <span className="chat-report-text">{unbroken(line.text)}</span>
+                      <span className="chat-report-text">
+                        {line.ai &&
+                          !line.edited &&
+                          aiStatus === 'written' &&
+                          !line.ai.state?.byRule && (
+                            <AiSparkle
+                              label={words('WrittenByAi')}
+                              className="mr-1.5"
+                            />
+                          )}
+                        {unbroken(line.text)}
+                      </span>
                     </div>
                   )}
                   {editing && (
@@ -880,10 +956,13 @@ function ReportCardContent({
                       line={line}
                       language={language}
                       otherLanguageHasText={
-                        aiStateIn(ai, line.ai.field, otherLanguage(language))?.status === 'written'
+                        aiStateFor(
+                          aiStateIn(ai, line.ai.field, otherLanguage(language)),
+                          line.sentence.aiBasis
+                        ).state?.status === 'written'
                       }
+                      reportOutOfDate={outOfDate}
                       onButtonLeaves={onButtonLeaves}
-                      onRefresh={onRetry}
                       onGenerate={
                         onGenerate &&
                         (() => {
@@ -951,28 +1030,38 @@ function ReportCardContent({
             {words('AiPending')}
           </p>
         )}
-        {aiOutOfDate.length > 0 && !editing && !incomplete && !aiBusy && !confirmed && (
-          <p
-            id={`${state.id}-ai-out-of-date`}
-            className="chat-report-open"
-            data-cy="chat-report-ai-out-of-date"
-          >
-            {words('AiOutOfDateToConfirm')}
-            {labelSeparator(language)}
-            {aiOutOfDate.join(', ')}
-          </p>
-        )}
-        {aiToReview.length > 0 && !editing && !incomplete && !aiBusy && !confirmed && (
-          <p
-            id={`${state.id}-ai-review`}
-            className="chat-report-open"
-            data-cy="chat-report-ai-review"
-          >
-            {words('AiToReview')}
-            {labelSeparator(language)}
-            {aiToReview.join(', ')}
-          </p>
-        )}
+        {aiOutOfDate.length > 0 &&
+          !outOfDate &&
+          !editing &&
+          !incomplete &&
+          !aiBusy &&
+          !confirmed && (
+            <p
+              id={`${state.id}-ai-out-of-date`}
+              className="chat-report-open"
+              data-cy="chat-report-ai-out-of-date"
+            >
+              {words('AiOutOfDateToConfirm')}
+              {labelSeparator(language)}
+              {aiOutOfDate.join(', ')}
+            </p>
+          )}
+        {aiToReview.length > 0 &&
+          !outOfDate &&
+          !editing &&
+          !incomplete &&
+          !aiBusy &&
+          !confirmed && (
+            <p
+              id={`${state.id}-ai-review`}
+              className="chat-report-open"
+              data-cy="chat-report-ai-review"
+            >
+              {words('AiToReview')}
+              {labelSeparator(language)}
+              {aiToReview.join(', ')}
+            </p>
+          )}
         {editing && (
           // The button can have the focus before it says that it is disabled, and why.
           <span
@@ -1020,17 +1109,25 @@ function ReportCardContent({
                 <button
                   type="button"
                   className="chat-report-button chat-report-primary"
-                  disabled={incomplete || aiBusy || aiOutOfDate.length > 0 || aiToReview.length > 0}
+                  disabled={
+                    outOfDate ||
+                    incomplete ||
+                    aiBusy ||
+                    aiOutOfDate.length > 0 ||
+                    aiToReview.length > 0
+                  }
                   aria-describedby={
-                    incomplete
-                      ? `${state.id}-open`
-                      : aiBusy
-                        ? `${state.id}-ai`
-                        : aiOutOfDate.length > 0
-                          ? `${state.id}-ai-out-of-date`
-                          : aiToReview.length > 0
-                            ? `${state.id}-ai-review`
-                            : undefined
+                    outOfDate
+                      ? `${state.id}-old`
+                      : incomplete
+                        ? `${state.id}-open`
+                        : aiBusy
+                          ? `${state.id}-ai`
+                          : aiOutOfDate.length > 0
+                            ? `${state.id}-ai-out-of-date`
+                            : aiToReview.length > 0
+                              ? `${state.id}-ai-review`
+                              : undefined
                   }
                   onClick={() => {
                     onButtonLeaves();
