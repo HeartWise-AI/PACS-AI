@@ -298,7 +298,7 @@ it('a text written from earlier results is not shown, holds the confirmation, an
   expect(screen.queryByText(FR)).toBeNull();
   expect(field().getAttribute('data-status')).toBe('out_of_date');
   expect(screen.getByRole('alert').textContent).toBe(
-    'Les résultats de cet examen ont changé après la rédaction de ce texte. Générez-le de nouveau, ou écrivez le champ.'
+    'Les résultats de cet examen ou le modèle de rapport ont changé après la rédaction de ce texte. Générez-le de nouveau, ou écrivez le champ.'
   );
   expect(mark()).not.toBe('Confirmé');
   expect(button('Tout confirmer')).toHaveProperty('disabled', true);
@@ -625,7 +625,7 @@ it('when the service finds the report on screen old, the report is filled again 
   await waitFor(() => expect(screen.getByText(FR)).toBeTruthy());
 });
 
-it('words of the user on the field go when its results changed, like those on any line', async () => {
+it('words of the user on the field stay when its results changed, and hold the confirmation', async () => {
   api.GenerateAiField.mockResolvedValue(written());
   await openWithRefresh();
   await waitFor(() => expect(screen.getByText(FR)).toBeTruthy());
@@ -636,7 +636,7 @@ it('words of the user on the field go when its results changed, like those on an
   fireEvent.click(button('Terminé'));
   await refresh(filledAgain());
   await waitFor(() => expect(screen.getByText('proximale critique ~90 %')).toBeTruthy());
-  expect(screen.queryByText('Atteinte sévère de 3 vaisseaux.')).toBeNull();
+  expect(screen.getByText('Atteinte sévère de 3 vaisseaux.')).toBeTruthy();
   expect(button('Tout confirmer')).toHaveProperty('disabled', true);
 });
 
@@ -1065,4 +1065,224 @@ it('a text that arrives while the report is filled again is kept, never left "ge
   expect(screen.getByText(FR)).toBeTruthy();
   fireEvent.click(button('Accepter le texte du champ Conclusion'));
   expect(button('Tout confirmer')).toHaveProperty('disabled', false);
+});
+
+// --- What a person wrote is never removed by filling the report again ---------------------------
+
+/** The template was saved again with one more line; the results of the exam are the same. */
+const templateChanged = (): FilledReport => ({
+  ...report,
+  template: { ...report.template, version: 2 },
+  sections: report.sections.map(section => ({
+    ...section,
+    sentences: section.sentences.flatMap(sentence =>
+      sentence.aiField
+        ? [
+            {
+              ...sentence,
+              id: 'conclusion.1',
+              label: undefined,
+              text: { fr: 'Ligne ajoutée', en: 'Added line' },
+              state: 'written' as const,
+              aiField: undefined,
+              aiBasis: undefined,
+              source: { kind: 'text' as const },
+              sources: [],
+            },
+            { ...sentence, id: 'conclusion.2', aiBasis: 'b2' },
+          ]
+        : [sentence]
+    ),
+  })),
+});
+const MINE = 'Maladie coronarienne à revoir en clinique.';
+const say = {
+  fr: {
+    edit: 'Modifier',
+    done: 'Terminé',
+    confirm: 'Tout confirmer',
+    again: 'Régénérer le champ Conclusion',
+    replace: 'Remplacer',
+    refresh: 'Actualiser le rapport',
+    keep: 'Garder mon texte : Conclusion',
+    changed:
+      'Les résultats de cet examen ou le modèle de rapport ont changé depuis que vous avez écrit ce texte.',
+    hold: 'Texte écrit avant un changement, à garder ou à remplacer : Conclusion',
+  },
+  en: {
+    edit: 'Edit',
+    done: 'Done',
+    confirm: 'Confirm all',
+    again: 'Generate the field Conclusion again',
+    replace: 'Replace',
+    refresh: 'Refresh the report',
+    keep: 'Keep my text: Conclusion',
+    changed:
+      'The results of this exam or the report template have changed since you wrote this text.',
+    hold: 'Text written before a change, to keep or replace: Conclusion',
+  },
+};
+const click = (name: string) =>
+  act(async () => {
+    fireEvent.click(button(name));
+  });
+const write = async (words: (typeof say)['fr'], line: RegExp, text: string) => {
+  await click(words.edit);
+  fireEvent.change(screen.getByRole('textbox', { name: line }), { target: { value: text } });
+  await click(words.done);
+};
+const closeAndOpen = async () => {
+  await click('toggle chat');
+  expect(screen.queryByTestId('chat-report-card')).toBeNull();
+  await click('toggle chat');
+};
+
+describe.each([
+  ['fr', 'template', templateChanged],
+  ['en', 'template', templateChanged],
+  ['fr', 'results', filledAgain],
+  ['en', 'results', filledAgain],
+] as const)('a text the user wrote (%s), another %s', (language, _what, next) => {
+  const words = say[language];
+  const isHeld = () => {
+    expect(screen.getByText(MINE)).toBeTruthy();
+    expect(screen.getByTestId('chat-report-held').textContent).toBe(words.changed);
+    expect(screen.getByTestId('chat-report-held-lines').textContent).toBe(words.hold);
+    expect(button(words.confirm)).toHaveProperty('disabled', true);
+  };
+  const NEW = 'Un nouveau texte.';
+  /** The user agrees to a new text; the report on screen is old, and is filled again. */
+  const refreshed = async () => {
+    api.GenerateAiField.mockImplementation(async (_t, _f, _s, asked) => written(asked));
+    await open();
+    await settle();
+    if (language === 'en') {
+      await click('English');
+      await click('Generate the field Conclusion');
+    }
+    await write(words, /Conclusion/, MINE);
+    api.GenerateAiField.mockImplementation(async (_t, _f, _s, asked) => outOfDate(asked));
+    await click(words.again);
+    await click(words.replace);
+    // No new text came: the words of the user are still there.
+    expect(screen.getByText(MINE)).toBeTruthy();
+    expect(button(words.confirm)).toHaveProperty('disabled', true);
+    api.Render.mockResolvedValue(next());
+    await click(words.refresh);
+  };
+
+  it('stays, is said to be of before, and is kept by the user', async () => {
+    await refreshed();
+    isHeld();
+    await closeAndOpen();
+    isHeld();
+    // Looking at it in the editor and leaving changes nothing.
+    await click(words.edit);
+    await click(words.done);
+    isHeld();
+    // Nor does filling again, nor the other language and back.
+    await click(language === 'fr' ? 'English' : 'Français');
+    expect(screen.getByText(MINE)).toBeTruthy();
+    expect(screen.getByTestId('chat-report-held')).toBeTruthy();
+    await click(language === 'fr' ? 'Français' : 'English');
+    isHeld();
+    await click(words.keep);
+    expect(screen.getByText(MINE)).toBeTruthy();
+    expect(screen.queryByTestId('chat-report-held')).toBeNull();
+    await click(words.confirm);
+    expect(mark()).toBe(language === 'fr' ? 'Confirmé' : 'Confirmed');
+  });
+
+  it('leaves only for a new text, when that text is there', async () => {
+    await refreshed();
+    let answer: (value: AiFieldResult) => void = () => undefined;
+    api.GenerateAiField.mockReturnValueOnce(new Promise(resolve => (answer = resolve)));
+    await click(words.again);
+    await click(words.replace);
+    expect(screen.getByText(MINE)).toBeTruthy();
+    expect(button(words.confirm)).toHaveProperty('disabled', true);
+    await act(async () => answer({ ...written(language), state: 'unavailable', text: '' }));
+    isHeld();
+    expect(screen.getByTestId('chat-report-ai-failed').textContent).toMatch(/indispon|unavail/i);
+    api.GenerateAiField.mockResolvedValueOnce({ ...written(language), text: NEW, basis: 'b2' });
+    await click(words.again);
+    await click(words.replace);
+    expect(screen.getByText(NEW)).toBeTruthy();
+    expect(screen.queryByText(MINE)).toBeNull();
+    expect(screen.queryByTestId('chat-report-held')).toBeNull();
+    // It is a text to accept.
+    expect(button(words.confirm)).toHaveProperty('disabled', true);
+  });
+});
+
+it.each([
+  ['template', templateChanged],
+  ['results', filledAgain],
+] as const)(
+  'a text the user accepted is never an empty field after another %s',
+  async (_what, next) => {
+    api.GenerateAiField.mockResolvedValueOnce(written());
+    await open();
+    await click('Accepter le texte du champ Conclusion');
+    api.GenerateAiField.mockResolvedValue(outOfDate());
+    await click('Régénérer le champ Conclusion');
+    await click('Remplacer');
+    expect(screen.getByText(FR)).toBeTruthy();
+    api.Render.mockResolvedValue(next());
+    await click('Actualiser le rapport');
+    await closeAndOpen();
+    expect(field().getAttribute('data-status')).toBe('out_of_date');
+    expect(field().textContent).toContain('ont changé après la rédaction de ce texte');
+    expect(button('Tout confirmer')).toHaveProperty('disabled', true);
+  }
+);
+
+it('words of the user on a line of a model stay beside what the line says now', async () => {
+  api.GenerateAiField.mockResolvedValue(written());
+  await openWithRefresh();
+  await write(say.fr, /IVA/, 'IVA revue : ~70 %.');
+  await refresh(filledAgain());
+  expect(screen.getByText('IVA revue : ~70 %.')).toBeTruthy();
+  expect(screen.getByTestId('chat-report-line-now').textContent?.replace(/\u00a0/g, ' ')).toBe(
+    'Cette ligne dit maintenant : proximale critique ~90 %'
+  );
+  expect(screen.getByTestId('chat-report-held-lines').textContent).toContain('IVA');
+  expect(button('Tout confirmer')).toHaveProperty('disabled', true);
+  await click('Prendre la nouvelle ligne : IVA');
+  expect(screen.queryByText('IVA revue : ~70 %.')).toBeNull();
+  expect(screen.getByText(/proximale critique/)).toBeTruthy();
+  expect(screen.queryByTestId('chat-report-held')).toBeNull();
+});
+
+it('words of the user stay when their line is no longer in the template, until the user removes them', async () => {
+  api.GenerateAiField.mockResolvedValue(written());
+  await openWithRefresh();
+  await write(say.fr, /Conclusion/, MINE);
+  const without = { ...report, sections: report.sections.slice(0, 1) };
+  await refresh(without);
+  await refresh(without);
+  expect(screen.getAllByText(MINE)).toHaveLength(1);
+  expect(screen.getByText("Cette ligne n'est plus dans le rapport.")).toBeTruthy();
+  expect(button('Tout confirmer')).toHaveProperty('disabled', true);
+  await click('Modifier');
+  expect(screen.getByRole('textbox', { name: /Conclusion/ })).toHaveProperty('value', MINE);
+  await click('Terminé');
+  // The field is in the template again: the words are on its line again.
+  await refresh(report);
+  expect(screen.getAllByText(MINE)).toHaveLength(1);
+  expect(screen.queryByText("Cette ligne n'est plus dans le rapport.")).toBeNull();
+  await refresh(without);
+  await click('Retirer la ligne : Conclusion');
+  expect(screen.queryByText(MINE)).toBeNull();
+  expect(button('Tout confirmer')).toHaveProperty('disabled', false);
+});
+
+it('the report stays on screen when its template is gone', async () => {
+  api.GenerateAiField.mockResolvedValue(written());
+  await openWithRefresh();
+  await write(say.fr, /Conclusion/, MINE);
+  api.Render.mockRejectedValueOnce({ status: 404 });
+  await click('fill again');
+  expect(screen.getByText(MINE)).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toContain("Ce modèle n'existe plus");
 });

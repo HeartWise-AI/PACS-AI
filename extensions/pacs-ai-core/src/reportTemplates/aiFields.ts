@@ -31,6 +31,12 @@ export interface AiFieldState {
   basis: string;
   /** It arrived while the report was filled again: the user has not seen it yet. */
   whileFilling?: boolean;
+  /** While a text is asked for: the words of the user that it may take the place of, as they agreed. */
+  replaces?: string;
+  /** While a text is asked for: the text there was. It comes back when no new one is written. */
+  before?: AiFieldState;
+  /** Why no new text took the place of the one there is. */
+  failed?: { status: AiFieldState['status']; reason?: ReportText | null };
   /** The results the model read and left out of the text. */
   notIncluded: NonNullable<AiFieldResult['notIncluded']>;
 }
@@ -87,21 +93,42 @@ export const MAX_AI_PROMPT_CHARS = 500;
 export const MAX_AI_FIELDS = 5;
 export const MAX_AI_INPUTS = 40;
 
+/** A text is being written for this line. Under words of the user, only when they agreed to it. */
+export const isBeingWritten = (state: AiFieldState | undefined, edited: boolean): boolean =>
+  state?.status === 'generating' && (!edited || state.replaces !== undefined);
+
+/**
+ * No new text came: the one there was stays, or the words of the user do, and why is said. A
+ * field that had neither shows the answer itself.
+ */
+export function withoutNewText(asked: AiFieldState, answer: AiFieldState): AiFieldState {
+  const { before, replaces } = asked;
+  const { status, reason } = answer;
+  return before || replaces !== undefined
+    ? { ...(before ?? answer), failed: { status, reason } }
+    : answer;
+}
+
 /**
  * When the report is filled again: a field whose request was refused because the report was old,
  * or whose text arrived meanwhile for the report of before (`basisOf`: the basis of its line now),
- * never had a text, and is an empty field again, asked for by the user.
+ * never had a text, and is an empty field again, asked for by the user. A text that was being
+ * replaced for the report of before is there again, and is said to be out of date.
  */
 export const withoutOldRefusals = (ai: AiFields, basisOf: (fieldId: string) => string): AiFields =>
   Object.fromEntries(
     Object.entries(ai ?? {}).map(([field, byLanguage]) => [
       field,
       Object.fromEntries(
-        Object.entries(byLanguage).flatMap(([language, state]) =>
-          state?.status === 'out_of_date' || (state?.whileFilling && state.basis !== basisOf(field))
-            ? []
-            : [[language, state && { ...state, whileFilling: false }]]
-        )
+        Object.entries(byLanguage).flatMap(([language, asked]) => {
+          const old = !!asked && asked.basis !== basisOf(field);
+          const state = old && asked.status === 'generating' ? asked.before : asked;
+          if (!state || state.status === 'out_of_date' || (state.whileFilling && old)) {
+            return [];
+          }
+          const failed = state.failed?.status === 'out_of_date' ? undefined : state.failed;
+          return [[language, { ...state, failed, whileFilling: false }]];
+        })
       ),
     ])
   );

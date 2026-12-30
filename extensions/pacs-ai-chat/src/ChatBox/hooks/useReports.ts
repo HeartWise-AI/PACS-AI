@@ -4,7 +4,7 @@ import reportTemplatesRepository from '@pacs-ai/extension-core/src/api/reportTem
 import type { ReportTemplateError } from '@pacs-ai/extension-core/src/api/reportTemplatesRepository';
 import { chatLanguageFor } from '@pacs-ai/extension-core/src/service/appLanguage';
 import {
-  carryEdits,
+  carryReport,
   sentenceKey,
   type ReportEdits,
 } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
@@ -12,6 +12,7 @@ import {
   aiStateIn,
   generating,
   withAllSeen,
+  withoutNewText,
   withoutOldRefusals,
   withAiResult,
   withAiState,
@@ -54,6 +55,11 @@ export interface ReportState {
   /** The edits are as typed, not yet tidied. Kept here: closing the chat unmounts the card. */
   editing: boolean;
   edits: ReportEdits;
+  /**
+   * The lines whose words the user wrote before the results or the template changed: each one is
+   * kept or replaced by the user before the report is confirmed.
+   */
+  held?: string[];
   confirmed: boolean;
   /** The AI fields of the report, by field id and by language. */
   ai: AiFields;
@@ -76,16 +82,17 @@ export const aiBasisOf = (report: FilledReport | undefined, fieldId: string): st
     .flatMap(section => section.sentences)
     .find(sentence => sentence.state === 'ai_field' && sentence.aiField === fieldId)?.aiBasis ?? '';
 
-/** Whether the user wrote, or took out, the line of an AI field. */
-const isWrittenByUser = ({ report, edits }: ReportState, fieldId: string): boolean =>
-  !!report?.sections.some(section =>
-    section.sentences.some(
-      sentence =>
-        sentence.state === 'ai_field' &&
-        sentence.aiField === fieldId &&
-        edits[sentenceKey(section.id, sentence)] !== undefined
-    )
-  );
+/** The key of the line of an AI field. */
+const aiKeyOf = (report: FilledReport | undefined, fieldId: string): string | undefined =>
+  report?.sections.flatMap(section =>
+    section.sentences
+      .filter(sentence => sentence.state === 'ai_field' && sentence.aiField === fieldId)
+      .map(sentence => sentenceKey(section.id, sentence))
+  )[0];
+
+/** What the user wrote in the line of an AI field: empty when they took it out. */
+const wordsOfUser = ({ report, edits }: ReportState, fieldId: string): string | undefined =>
+  edits[aiKeyOf(report, fieldId) ?? ''];
 
 /**
  * The server read the answers and refused them: the template is not the one the report was
@@ -185,13 +192,12 @@ export function useReports(getStudyInstanceUID: () => string | null) {
                 [state.id]: {
                   ...current,
                   status: 'ready',
-                  report,
+                  ...(current.report
+                    ? carryReport(current.report, report, current.edits, current.held)
+                    : { report }),
                   ai: current.report
                     ? withoutOldRefusals(current.ai, field => aiBasisOf(report, field))
                     : current.ai,
-                  edits: current.report
-                    ? carryEdits(current.report, report, current.edits)
-                    : current.edits,
                   filledWith: state.answers,
                   confirmed: false,
                   outOfDate: false,
@@ -222,7 +228,13 @@ export function useReports(getStudyInstanceUID: () => string | null) {
           }
           return;
         }
-        update(state.id, { status: 'error', error: renderErrorKey(error as ReportTemplateError) });
+        const { status } = (error ?? {}) as ReportTemplateError;
+        update(state.id, {
+          // Trying again cannot bring back a template that is gone or no longer shared: the
+          // report on screen stays, with the words the user wrote in it.
+          status: state.report && (status === 403 || status === 404) ? 'ready' : 'error',
+          error: renderErrorKey(error as ReportTemplateError),
+        });
       }
     },
     [update]
@@ -271,7 +283,8 @@ export function useReports(getStudyInstanceUID: () => string | null) {
   const requests = useRef(0);
   /**
    * Asks for the text of one AI field, in the language of the report. The caller decides
-   * whether a text of the user may be replaced. Asking makes the report a draft again; the
+   * whether a text of the user may be replaced: the text leaves the line when the new one is
+   * there, not before, and stays when none comes. Asking makes the report a draft again; the
    * answer does not: a late answer, or one under words the user wrote meanwhile, changes
    * nothing of what was confirmed. Except an answer that says that the report on screen is old:
    * then all of it is.
@@ -284,18 +297,28 @@ export function useReports(getStudyInstanceUID: () => string | null) {
     const { language, studyInstanceUID, templateId, id } = state;
     // The text is asked for the report on screen, and belongs to it.
     const basis = aiBasisOf(state.report, fieldId);
-    setReports(all =>
-      all[id]
-        ? {
-            ...all,
-            [id]: {
-              ...all[id],
-              ai: withAiState(all[id].ai, fieldId, language, generating(request, basis)),
-              confirmed: false,
-            },
-          }
-        : all
-    );
+    setReports(all => {
+      if (!all[id]) {
+        return all;
+      }
+      const now = aiStateIn(all[id].ai, fieldId, language);
+      const replaces = wordsOfUser(all[id], fieldId);
+      // A text the user accepted, or changed, is theirs: only a new text takes its place.
+      const isTheirs = now?.status === 'written' && (now.accepted || replaces !== undefined);
+      const asked = {
+        ...generating(request, basis),
+        replaces,
+        before: isTheirs ? { ...now, failed: undefined } : now?.before,
+      };
+      return {
+        ...all,
+        [id]: {
+          ...all[id],
+          ai: withAiState(all[id].ai, fieldId, language, asked),
+          confirmed: false,
+        },
+      };
+    });
     const result = await reportTemplatesRepository
       .GenerateAiField(templateId, fieldId, studyInstanceUID, language, basis, state.answers)
       .then(
@@ -312,28 +335,38 @@ export function useReports(getStudyInstanceUID: () => string | null) {
     setReports(all => {
       const current = all[id] && aiStateIn(all[id].ai, fieldId, language);
       const next = withAiResult(current, request, result);
-      if (!next || next === current) {
+      if (!current || !next || next === current) {
         return all;
       }
+      const isWritten = next.status === 'written';
+      const typed = wordsOfUser(all[id], fieldId);
       if (
         aiBasisOf(all[id].report, fieldId) !== basis ||
-        (next.status === 'written' && isWrittenByUser(all[id], fieldId))
+        (isWritten && typed !== undefined && typed !== current.replaces)
       ) {
         // Asked for a report that was filled again since: it says nothing of this one, that may
         // be confirmed by now. The field stays empty. Or the user wrote the line meanwhile: the
         // text was never shown, and its models are not behind the words of the user.
         return {
           ...all,
-          [id]: { ...all[id], ai: withAiState(all[id].ai, fieldId, language, undefined) },
+          [id]: { ...all[id], ai: withAiState(all[id].ai, fieldId, language, current.before) },
         };
       }
       const old = next.status === 'out_of_date';
+      // The new text takes the line: the words that the user agreed to replace leave it now.
+      const key = isWritten ? aiKeyOf(all[id].report, fieldId) : undefined;
+      const { [key ?? '']: _replaced, ...edits } = all[id].edits;
+      const answered = isWritten
+        ? { ...next, before: undefined, replaces: undefined }
+        : withoutNewText(current, { ...next, before: undefined, replaces: undefined });
       return {
         ...all,
         [id]: {
           ...all[id],
+          edits,
+          held: all[id].held?.filter(line => line !== key),
           ai: withAiState(all[id].ai, fieldId, language, {
-            ...next,
+            ...answered,
             whileFilling: all[id].status !== 'ready',
           }),
           ...(old ? { outOfDate: true, confirmed: false } : {}),

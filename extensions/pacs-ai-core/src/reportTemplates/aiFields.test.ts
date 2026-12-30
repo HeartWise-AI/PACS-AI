@@ -11,8 +11,10 @@ import {
   type AiFieldState,
 } from './aiFields';
 import { reportTemplateAiFieldsEnabled } from './flag';
-import { carryEdits, plainReport, reportBlocks } from './reportText';
+import { carryReport, plainReport, reportBlocks } from './reportText';
 import type { AiFieldResult, FilledReport } from './types';
+
+const carried = (...args: Parameters<typeof carryReport>) => carryReport(...args).edits;
 
 // Invented results. The report is what api-pacs renders for a template with one AI field.
 const source = { kind: 'ai' as const };
@@ -271,10 +273,11 @@ describe('a line of the service that is not what it says', () => {
     // Both fields have the same title and an empty text; the first one is no longer written.
     const before = two([line('conclusion.1', 'first'), line('conclusion.2', 'second')]);
     const after = two([line('conclusion.1', 'second')]);
-    expect(carryEdits(before, after, { 'conclusion/conclusion.1': 'Texte du premier.' })).toEqual(
-      {}
-    );
-    expect(carryEdits(before, after, { 'conclusion/conclusion.2': 'Texte du second.' })).toEqual({
+    expect(carried(before, after, { 'conclusion/conclusion.1': 'Texte du premier.' })).toEqual({
+      // On a line of its own: it is not the text of the second field.
+      'conclusion/kept.conclusion.1': 'Texte du premier.',
+    });
+    expect(carried(before, after, { 'conclusion/conclusion.2': 'Texte du second.' })).toEqual({
       'conclusion/conclusion.1': 'Texte du second.',
     });
   });
@@ -336,10 +339,13 @@ describe('a text and the report it was written from', () => {
     ).not.toContain('Maladie');
   });
 
-  it('an edit of the line of a field goes when what the field reads changed', () => {
+  it('an edit of the line of a field stays when what the field reads changed, and is held', () => {
     const edits = { 'conclusion/conclusion.1': 'Atteinte de 3 vaisseaux.' };
-    expect(carryEdits(filled('b1'), filled('b1'), edits)).toEqual(edits);
-    expect(carryEdits(filled('b1'), filled('b2'), edits)).toEqual({});
+    expect(carryReport(filled('b1'), filled('b1'), edits)).toMatchObject({ edits, held: [] });
+    expect(carryReport(filled('b1'), filled('b2'), edits)).toMatchObject({
+      edits,
+      held: Object.keys(edits),
+    });
   });
 
   it('an answer is the text of the request only when it names the basis that was asked for', () => {
