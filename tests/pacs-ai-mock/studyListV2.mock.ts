@@ -183,7 +183,7 @@ test('after the last try the user asks, from the opened study', async ({ page })
   await expect(lines(page).first().getByRole('button')).toBeFocused();
 });
 
-test('a result stays when a later read fails, and a new search asks for nothing again', async ({
+test('a result stays while it is asked for again, and not after; a new search asks for what changed', async ({
   page,
 }) => {
   const token = 'mock-3+notread-later';
@@ -202,8 +202,17 @@ test('a result stays when a later read fails, and a new search asks for nothing 
   await finish(page, token, 1);
   await expect
     .poll(async () => (await requests(page, token)).length, { timeout: 15_000 })
-    .toBe(4);
+    .toBe(3);
   await expect(result(page, 1)).toHaveText('Résultat inventé 1');
+  await expect(result(page, 1)).toHaveText('Non chargé', { timeout: 10_000 });
+  await expect(result(page, 2)).toHaveText('Résultat inventé 2');
+  await toggle(page, 'Test A');
+  await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible();
+  expect(await requests(page, token)).toHaveLength(4);
+  // It is the only one that the next search asks for.
+  await page.getByRole('button', { name: 'Recherche', exact: true }).click();
+  await expect.poll(async () => (await requests(page, token)).length).toBe(5);
+  expect((await requests(page, token))[4]).toEqual(['1.2.3.999.1']);
 });
 
 test('the exams of the drawing: quiet, provisional, white', async ({ page }) => {
@@ -226,6 +235,37 @@ test('the exams of the drawing: quiet, provisional, white', async ({ page }) => 
   await page.getByRole('checkbox', { name: 'Traitement', exact: true }).uncheck();
   await expect(cell('Bruno')).toHaveText('—Provisoire');
 });
+
+for (const scenario of ['provisional-old', 'provisional-none']) {
+  test(`provisional by its status, whatever the route says: ${scenario}`, async ({ page }) => {
+    await openWorklist(page, 12, 'fr', `+drawing+${scenario}`);
+    const cell = page.locator(ROW, { hasText: 'Bruno' }).getByTestId('study-main-result');
+    await expect(page.locator(ROW, { hasText: 'Anne' })).toContainText('Sténose sévère');
+    await expect(cell).toHaveText('—');
+    await expect(page.locator(ROW, { hasText: 'Bruno' })).toContainText('Provisoire');
+    await page.locator('summary').click();
+    await page.getByRole('checkbox', { name: 'Traitement', exact: true }).uncheck();
+    await expect(cell).toHaveText('—Provisoire');
+  });
+}
+
+for (const [scenario, text, failed] of [
+  ['failed', /^Une exécution plus récente a échoué ; résultats du 15 janv\., \d\d:\d\d\.$/, 8],
+  ['partly', /^Une exécution plus récente a échoué en partie ; certains résultats sont du /, 1],
+  ['running', /^Une exécution plus récente est en cours ; résultats du /, 0],
+] as [string, RegExp, number][]) {
+  test(`results of an earlier run than the newest: ${scenario}`, async ({ page }) => {
+    await openWorklist(page, 3, 'fr', `+newer-${scenario}`);
+    await toggle(page, 'Test A');
+    await expect(page.getByTestId('study-newer-run')).toHaveText(text);
+    await expect(lines(page)).toHaveCount(6 + failed);
+    await expect(lines(page).filter({ hasText: 'Échec' })).toHaveCount(failed);
+    await toggle(page, 'Test A');
+    await toggle(page, 'Test B');
+    await expect(lines(page).first()).toBeVisible();
+    await expect(page.getByTestId('study-newer-run')).toHaveCount(0);
+  });
+}
 
 test('a side that was not read is a line like the others, and never a normal result', async ({
   page,

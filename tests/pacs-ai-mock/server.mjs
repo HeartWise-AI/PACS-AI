@@ -21,6 +21,10 @@
  *   +notread-<n>        studies 1 and 2 are not read by the first n requests that name them;
  *                       notRead then names every study without an answer, as the server does
  *   +notread-later      study 1 is read the first time only
+ *   +newer-failed, +newer-partly, +newer-running   run 3 of study 1 failed, failed for one
+ *                       model or runs, and its (other) results are those of run 2
+ *   +provisional-old, +provisional-none   with +drawing: a result of before for the provisional
+ *                       exam, or no answer about it
  *   +unread              the right side of the coronaries was not read: a line, no main result
  *   +drawing             the invented exams of the drawing
  * GET /__mock/headlines?token=mock-25 lists the studies of each request so far.
@@ -183,6 +187,13 @@ function headlines(body, token) {
     if (/drawing/.test(token)) {
       const [, , , , , , fr, en, level, kind] = drawn(index);
       const headline = fr && { fr, en };
+      if (kind === 'provisional' && /provisional-none/.test(token)) {
+        return [uid, null];
+      }
+      if (kind === 'provisional' && /provisional-old/.test(token)) {
+        const old = { fr: 'Pas de sténose significative', en: 'No significant stenosis' };
+        return [uid, { headline: old, level: 'normal', provisional: false, modelName: 'DeepCORO-JEPA', lines: linesOf(index, 2, old, 'normal') }];
+      }
       if (kind === 'provisional') {
         return [uid, { headline: null, level: 'none', provisional: true, modelName: '', lines: [] }];
       }
@@ -192,11 +203,12 @@ function headlines(body, token) {
       const lines = linesOf(index, 3, { fr: 'Côté droit non lu', en: 'Right side not read' }, 'none');
       return [uid, { headline: null, level: 'none', provisional: false, modelName: '', lines }];
     }
+    const newer = index === 0 && newerRun(token);
     const level = index % 4 === 1 ? 'normal' : 'abnormal';
     const headline = again
       ? { fr: `Nouveau résultat ${index + 1}`, en: `New result ${index + 1}` }
       : { fr: `Résultat inventé ${index + 1}`, en: `Invented result ${index + 1}` };
-    return [uid, index % 4 === 2 && !again ? null : { headline, level, provisional: false, modelName: 'Invented model 1', lines: linesOf(index, 3, headline, level) }];
+    return [uid, index % 4 === 2 && !again ? null : { headline, level, provisional: false, modelName: 'Invented model 1', lines: linesOf(index, 3, headline, level).map((line, model) => (newer && (newer !== 'partly' || !model) ? { ...line, runId: 'run-0-2', executionId: `run-0-2-${model}` } : line)) }];
   });
   if (/notread/.test(token)) {
     const asked = uid => headlineRequests.get(token).filter(request => request.includes(uid)).length;
@@ -292,6 +304,33 @@ const runDetail = (index, runNumber) => ({
   cancellable: false,
 });
 
+const newerRun = token => /newer-(failed|partly|running)/.exec(token)?.[1];
+/** Run 3 of study 1 in these scenarios, with its executions when it has them. */
+function withNewerRun(facts, token) {
+  const kind = facts.runId === 'run-0-3' && newerRun(token);
+  if (!kind) {
+    return facts;
+  }
+  const failed = { failed: 8, partly: 1, running: 0 }[kind];
+  const running = kind === 'running' ? 8 : 0;
+  return {
+    ...facts,
+    completedModels: 8 - failed - running,
+    failedModels: failed,
+    runningModels: running,
+    activeModels: running,
+    phase: running ? 'PROCESSING' : 'TERMINAL',
+    outcome: { failed: 'FAILED', partly: 'PARTIAL_SUCCESS', running: null }[kind],
+    completedAt: running ? null : NOW,
+    ...(facts.executions && {
+      executions: facts.executions.map((execution, model) => ({
+        ...execution,
+        status: running ? 'running' : model < failed ? 'failed' : 'completed',
+      })),
+    }),
+  };
+}
+
 const streams = new Set();
 const cutOff = new Set();
 const seen = new Set();
@@ -317,7 +356,7 @@ function api(method, url, token) {
   if (runs) {
     const index = indexOf(decodeURIComponent(runs[1]));
     const detail = /drawing/.test(token) ? drawnRunDetail : runDetail;
-    return page({ runs: [3, 2, 1].map(number => detail(index, number)) });
+    return page({ runs: [3, 2, 1].map(number => withNewerRun(detail(index, number), token)) });
   }
   switch (route) {
     case '/v1/user/me':
@@ -339,7 +378,7 @@ function api(method, url, token) {
     case '/v1/orthanc/modality/studies':
       return { queryId: `mock-query-${++queries}`, studies: Array.from({ length: Number(count) }, (_, i) => (/drawing/.test(token) ? drawnStudy : study)(i)) };
     case '/v1/inference/worklist/status':
-      return page({ studies: url.searchParams.getAll('studyInstanceUID').map(uid => ({ ...status(indexOf(uid)), ...(/drawing/.test(token) ? drawnRun(indexOf(uid)) : {}) })) });
+      return page({ studies: url.searchParams.getAll('studyInstanceUID').map(uid => ({ ...status(indexOf(uid)), ...(newerRun(token) && uid === studyUID(0) ? withNewerRun(run(0, 3), token) : {}), ...(/drawing/.test(token) ? drawnRun(indexOf(uid)) : {}) })) });
     case '/v1/uploads':
       return [];
     default:

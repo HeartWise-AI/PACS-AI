@@ -165,6 +165,12 @@ for (const [width, height] of [
     await page.getByRole('button', { name: /^Test B / }).focus();
     await page.keyboard.press('End');
     await expect(page.locator(ROW).last()).toBeInViewport();
+    // At rest: what is left of a smooth scroll would be added to the next position.
+    await expect
+      .poll(() => element.evaluate(({ scrollHeight, scrollTop, clientHeight }) =>
+        Math.round(scrollHeight - scrollTop - clientHeight)
+      ))
+      .toBeLessThanOrEqual(1);
     // No study is jumped over: the one after the last in view is at the top at most.
     await element.evaluate(target => target.scrollTo(0, 0));
     const seen = await rowsInFullView(page);
