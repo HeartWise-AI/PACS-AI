@@ -1002,6 +1002,26 @@ it('the copy names the missing results of a field without a text, and what a tex
   expect(await copied()).toContain('Sans résultat : FEVG (aucun résultat)');
 });
 
+it('a text for the report of before that arrives while it is filled again leaves an empty field', async () => {
+  let answer: (value: AiFieldResult) => void = () => undefined;
+  api.GenerateAiField.mockReturnValueOnce(new Promise(resolve => (answer = resolve)));
+  await openWithRefresh();
+  await waitFor(() => expect(field().getAttribute('data-status')).toBe('generating'));
+  let filled: (value: FilledReport) => void = () => undefined;
+  api.Render.mockReturnValueOnce(new Promise(resolve => (filled = resolve)));
+  fireEvent.click(button('fill again'));
+  await act(async () => {
+    answer(written());
+  });
+  await act(async () => {
+    filled(filledAgain());
+  });
+  expect(field().getAttribute('data-status')).toBe('empty');
+  expect(screen.queryByText(FR)).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(button('Tout confirmer')).toHaveProperty('disabled', false);
+});
+
 it('a text that arrives while the report is filled again is kept, never left "generating"', async () => {
   let answer: (value: AiFieldResult) => void = () => undefined;
   api.GenerateAiField.mockReturnValueOnce(new Promise(resolve => (answer = resolve)));

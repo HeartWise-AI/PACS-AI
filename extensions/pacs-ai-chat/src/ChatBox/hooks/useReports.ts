@@ -185,7 +185,9 @@ export function useReports(getStudyInstanceUID: () => string | null) {
                   ...current,
                   status: 'ready',
                   report,
-                  ai: current.report ? withoutOldRefusals(current.ai) : current.ai,
+                  ai: current.report
+                    ? withoutOldRefusals(current.ai, field => aiBasisOf(report, field))
+                    : current.ai,
                   edits: current.report
                     ? carryEdits(current.report, report, current.edits)
                     : current.edits,
@@ -317,7 +319,10 @@ export function useReports(getStudyInstanceUID: () => string | null) {
         ...all,
         [id]: {
           ...all[id],
-          ai: withAiState(all[id].ai, fieldId, language, next),
+          ai: withAiState(all[id].ai, fieldId, language, {
+            ...next,
+            whileFilling: all[id].status === 'loading',
+          }),
           ...(old ? { outOfDate: true, confirmed: false } : {}),
         },
       };

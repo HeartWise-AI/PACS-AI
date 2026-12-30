@@ -29,6 +29,8 @@ export interface AiFieldState {
   request: number;
   /** The basis of the line the text was asked for (ReportSentence.aiBasis). */
   basis: string;
+  /** It arrived while the report was filled again: the user has not seen it yet. */
+  whileFilling?: boolean;
   /** The results the model read and left out of the text. */
   notIncluded: NonNullable<AiFieldResult['notIncluded']>;
 }
@@ -86,15 +88,20 @@ export const MAX_AI_FIELDS = 5;
 export const MAX_AI_INPUTS = 40;
 
 /**
- * When the report is filled again: a field whose request was refused because the report was old
+ * When the report is filled again: a field whose request was refused because the report was old,
+ * or whose text arrived meanwhile for the report of before (`basisOf`: the basis of its line now),
  * never had a text, and is an empty field again, asked for by the user.
  */
-export const withoutOldRefusals = (ai: AiFields): AiFields =>
+export const withoutOldRefusals = (ai: AiFields, basisOf: (fieldId: string) => string): AiFields =>
   Object.fromEntries(
     Object.entries(ai ?? {}).map(([field, byLanguage]) => [
       field,
       Object.fromEntries(
-        Object.entries(byLanguage).filter(([, state]) => state?.status !== 'out_of_date')
+        Object.entries(byLanguage).flatMap(([language, state]) =>
+          state?.status === 'out_of_date' || (state?.whileFilling && state.basis !== basisOf(field))
+            ? []
+            : [[language, state && { ...state, whileFilling: false }]]
+        )
       ),
     ])
   );
