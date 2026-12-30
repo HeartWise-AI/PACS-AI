@@ -694,6 +694,8 @@ export function UploadStudiesButton({
         size="w-[560px] max-w-full"
         isCloseable={!running}
         onClose={close}
+        // Like the X, which is not there while files are read or sent: « Cancel » stops them.
+        onEscape={running ? undefined : close}
       >
         <h1 className="mb-3 pr-8 text-xl text-white">
           {t('UploadStudiesTitle', { defaultValue: 'Upload studies' })}

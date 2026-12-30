@@ -93,6 +93,34 @@ describe('UploadStudiesButton', () => {
     expect(screen.getByText('Choose files')).toBeTruthy();
   });
 
+  it('closes with Escape as with its X, and with neither while files are sent', async () => {
+    withPermissions(['studies.upload']);
+    let sent: () => void;
+    mockStoreDicomFile.mockReturnValueOnce(new Promise<void>(resolve => (sent = resolve)));
+    render(<UploadStudiesButton appConfig={enabledConfig} />);
+    const escape = () => fireEvent.keyDown(document, { key: 'Escape' });
+    const cross = () => document.querySelector('[role="dialog"] button[aria-label="Close"]');
+
+    fireEvent.click(screen.getByText('Upload studies'));
+    expect(cross()).toBeTruthy();
+    escape();
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(screen.getByText('Upload studies'));
+    fireEvent.click(screen.getByTestId('upload-anonymize'));
+    fireEvent.change(screen.getByTestId('upload-files-input'), {
+      target: { files: [dicomFile('a.dcm')] },
+    });
+    await waitFor(() => expect(mockStoreDicomFile).toHaveBeenCalledTimes(1));
+    expect(cross()).toBeNull();
+    escape();
+    expect(screen.getByText('Cancel')).toBeTruthy();
+    await act(async () => sent());
+    await waitFor(() => expect(cross()).toBeTruthy());
+    escape();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('explains a 409 and a 403 per file, and skips files that are not DICOM', async () => {
     withPermissions(['studies.upload']);
     const onUploaded = jest.fn();
