@@ -6,6 +6,7 @@ import {
   aiStateIn,
   generatesByItself,
   isBeingWritten,
+  leftOut as leftOutByUser,
   replacesUserText,
   toReview,
   withAiState,
@@ -262,9 +263,8 @@ function sourceLine(line: ReportLine, language: ReportLanguage, words: Words) {
     return joinSourceParts([
       ...new Set([
         from ? words(by.from, { sources: from }) : state.accepted ? '' : words(by.written),
+        // The cautions are in sight under the text at any time: they are not said twice.
         state.accepted ? words(by.accepted) : '',
-        state.predicted ? words('AiPredicted') : '',
-        ...state.cautions.map(caution => modelWords(caution, language)),
       ]),
     ]);
   }
@@ -360,6 +360,7 @@ function AiFieldTools({
   onKeep,
   onGenerate,
   onAccept,
+  onLeaveOut,
   onButtonLeaves,
 }: {
   line: ReportLine;
@@ -373,6 +374,7 @@ function AiFieldTools({
   onKeep: () => void;
   onGenerate?: () => void;
   onAccept: () => void;
+  onLeaveOut: () => void;
   onButtonLeaves: () => void;
 }) {
   const words = reportWords(language);
@@ -382,7 +384,8 @@ function AiFieldTools({
   const state = line.ai?.state;
   const busy = isBeingWritten(state, line.edited);
   const written = !line.edited && state?.status === 'written';
-  const failed = !line.edited && !!state && !busy && !written;
+  const isLeftOut = !line.edited && state?.status === 'left_out';
+  const failed = !line.edited && !!state && !busy && !written && !isLeftOut;
   // The text was written from an earlier report: it is not shown, and says why.
   const stale = !line.edited && !!line.ai?.stale;
   // Said once, for the whole report, by the card.
@@ -433,6 +436,7 @@ function AiFieldTools({
       {!line.edited && !state && (
         <span>{words(otherLanguageHasText ? 'AiOtherLanguage' : 'AiEmpty')}</span>
       )}
+      {isLeftOut && <span>{words('AiLeftOut')}</span>}
       {why && (
         <span
           role="alert"
@@ -553,6 +557,24 @@ function AiFieldTools({
               onClick={generate}
             >
               {words(written || line.edited ? 'AiRegenerate' : 'AiGenerate')}
+            </button>
+          )}
+          {!line.edited && !written && !busy && !isLeftOut && !reportOutOfDate && (
+            <button
+              type="button"
+              className="chat-report-link"
+              aria-label={words('AiLeaveOutName', { name })}
+              onClick={() => {
+                // The button leaves; the one beside it stays.
+                if (again.current) {
+                  again.current.focus();
+                } else {
+                  onButtonLeaves();
+                }
+                onLeaveOut();
+              }}
+            >
+              {words('AiLeaveOut')}
             </button>
           )}
         </>
@@ -765,6 +787,14 @@ function ReportCardContent({
   const aiOutOfDate = aiLines
     .filter(line => !line.edited && line.ai?.state?.status === 'out_of_date')
     .map(line => line.label || words('AiField'));
+  // Without a text in the language on screen: it is written, or left out by the user, before the
+  // report is confirmed.
+  const aiWithoutText = aiLines.filter(line => !line.edited && !line.text);
+  const aiEmpty = aiWithoutText
+    .filter(
+      line => !['generating', 'out_of_date', 'left_out'].includes(line.ai?.state?.status ?? '')
+    )
+    .map(line => line.label || words('AiField'));
   // The fields whose text is not the user's, by who wrote it, for the copy.
   const writtenBy = (byRule: boolean) => {
     const names = aiLines
@@ -813,6 +843,9 @@ function ReportCardContent({
       ({ section, sentence }) =>
         `${inLanguage(sentence.label ?? section.title, language)} (${words('RemovedByYou')})`
     ),
+    ...aiWithoutText
+      .filter(line => line.ai?.state?.status === 'left_out')
+      .map(line => `${line.label || words('AiField')} (${words('LeftOutByYou')})`),
   ];
   const leftOutNote =
     leftOut.length > 0 ? [words('LeftOut'), leftOut.join(', ')].join(labelSeparator(language)) : '';
@@ -1103,6 +1136,17 @@ function ReportCardContent({
                       onButtonLeaves={onButtonLeaves}
                       onGenerate={onGenerate && (() => onGenerate(line.ai!.field))}
                       onAccept={() => onChange({ ai: accept(line.ai!.field) })}
+                      onLeaveOut={() =>
+                        onChange({
+                          ai: withAiState(
+                            ai,
+                            line.ai!.field,
+                            language,
+                            leftOutByUser(line.sentence.aiBasis)
+                          ),
+                          confirmed: false,
+                        })
+                      }
                     />
                   )}
                   {!editing && (
@@ -1182,6 +1226,17 @@ function ReportCardContent({
             {heldNote}
           </p>
         )}
+        {aiEmpty.length > 0 && !outOfDate && !editing && !incomplete && !aiBusy && !confirmed && (
+          <p
+            id={`${state.id}-ai-empty`}
+            className="chat-report-open"
+            data-cy="chat-report-ai-empty"
+          >
+            {words('AiEmptyToConfirm')}
+            {labelSeparator(language)}
+            {aiEmpty.join(', ')}
+          </p>
+        )}
         {aiToReview.length > 0 &&
           !outOfDate &&
           !editing &&
@@ -1251,6 +1306,7 @@ function ReportCardContent({
                     aiBusy ||
                     !!heldNote ||
                     aiOutOfDate.length > 0 ||
+                    aiEmpty.length > 0 ||
                     aiToReview.length > 0
                   }
                   aria-describedby={
@@ -1263,6 +1319,7 @@ function ReportCardContent({
                           : [
                               heldNote && `${state.id}-held`,
                               aiOutOfDate.length > 0 && `${state.id}-ai-out-of-date`,
+                              aiEmpty.length > 0 && `${state.id}-ai-empty`,
                               aiToReview.length > 0 && `${state.id}-ai-review`,
                             ]
                               .filter(Boolean)

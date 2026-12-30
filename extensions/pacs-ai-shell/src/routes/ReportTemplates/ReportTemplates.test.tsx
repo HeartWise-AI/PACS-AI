@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import repository from '@pacs-ai/extension-core/src/api/reportTemplatesRepository';
 import i18n from 'i18next';
@@ -724,6 +724,22 @@ describe('an AI field in the builder', () => {
       'a result whose name is not loaded'
     );
     expect(form().textContent).not.toContain('syntax_band');
+  });
+
+  it('opens the form of an AI field at the first click, in a section that is not selected', async () => {
+    setFlags(true);
+    conclusionOf([AI]);
+    await openPage('/report-templates/m1');
+    const section = sections()[2];
+    const edit = button('Edit the AI field Summary');
+    fireEvent.mouseDown(edit);
+    act(() => edit.focus());
+    // Selecting the section would move the button from under the pointer.
+    expect(section.getAttribute('data-focused')).toBe('false');
+    fireEvent.mouseUp(edit);
+    await click(edit);
+    expect(form()).toBeTruthy();
+    await waitFor(() => expect(section.getAttribute('data-focused')).toBe('true'));
   });
 
   it('opens a stored field without a title', async () => {

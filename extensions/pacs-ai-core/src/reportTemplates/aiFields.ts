@@ -10,7 +10,8 @@ import type { AiFieldResult, ReportLanguage, ReportText, SentenceSource } from '
  * of date; it is not shown, and the report cannot be confirmed until it is written again.
  */
 export interface AiFieldState {
-  status: 'generating' | AiFieldResult['state'];
+  /** left_out: the user wants no text here, in this language and for this report. */
+  status: 'generating' | 'left_out' | AiFieldResult['state'];
   text: string;
   /** The text was made by rule from the results: AI did not write it. */
   byRule: boolean;
@@ -211,6 +212,12 @@ export const generating = (request: number, basis = ''): AiFieldState => ({
   predicted: false,
   accepted: false,
   request,
+});
+
+/** The user wants no text in this field, which has none. */
+export const leftOut = (basis = ''): AiFieldState => ({
+  ...generating(0, basis),
+  status: 'left_out',
 });
 
 /**

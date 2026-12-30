@@ -173,6 +173,25 @@ export function SectionBlock({
   }, [editing]);
   const caret = useRef<Caret | null>(null);
   const blockRef = useRef<HTMLDivElement>(null);
+  // Selecting a section moves what is in it and below it: a button that is pressed stays under
+  // the pointer until it is released, and the section is selected after the click.
+  const pressing = useRef(false);
+  const press = (event: React.MouseEvent) => {
+    if (focused || !(event.target as Element).closest('button')) {
+      onFocus();
+      return;
+    }
+    pressing.current = true;
+    window.addEventListener(
+      'mouseup',
+      () =>
+        setTimeout(() => {
+          pressing.current = false;
+          onFocus();
+        }, 0),
+      { once: true }
+    );
+  };
   const name = inLanguage(section.title, language);
   // With the switch off, a line that holds AI fields only is not shown. An empty line is a
   // line of the template like any other: it stays, as it does without this feature.
@@ -564,8 +583,8 @@ export function SectionBlock({
       className={`relative grid grid-cols-[20px_132px_minmax(0,1fr)] gap-x-3 rounded-md px-3 py-3 text-sm ${
         focused ? 'bg-[#2B2E2C]' : ''
       } ${over ? 'ring-1 ring-[#C8F469]' : ''} ${section.hidden ? 'opacity-60' : ''}`}
-      onFocusCapture={onFocus}
-      onMouseDown={onFocus}
+      onFocusCapture={() => !pressing.current && onFocus()}
+      onMouseDown={press}
       onDragOver={event => {
         event.preventDefault();
         setOver(true);

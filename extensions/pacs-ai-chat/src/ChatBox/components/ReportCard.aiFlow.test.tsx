@@ -187,8 +187,8 @@ it('a request that fails says so on the card, and can be made again', async () =
   expect(screen.getByRole('alert').textContent).toBe(
     'Rédaction par IA indisponible. Réessayez, ou écrivez le champ.'
   );
-  // Nothing of it is in the report: it can be confirmed without the field.
-  expect(button('Tout confirmer')).toHaveProperty('disabled', false);
+  // The user writes it, asks again, or leaves it empty: the report is not confirmed before.
+  expect(button('Tout confirmer')).toHaveProperty('disabled', true);
   api.GenerateAiField.mockResolvedValueOnce(written());
   fireEvent.click(button('Générer le champ Conclusion'));
   await waitFor(() => expect(screen.getByText(FR)).toBeTruthy());
@@ -334,7 +334,7 @@ it('an answer that arrives after the report was filled again is not shown', asyn
   // It never had a text here: an empty field, that can be asked for again and holds nothing.
   expect(field().getAttribute('data-status')).toBe('empty');
   expect(button('Générer le champ Conclusion')).toBeTruthy();
-  expect(button('Tout confirmer')).toHaveProperty('disabled', false);
+  expect(button('Tout confirmer')).toHaveProperty('disabled', true);
   expect(api.GenerateAiField).toHaveBeenCalledTimes(1);
 });
 
@@ -345,6 +345,7 @@ it('a late answer for earlier results leaves a report confirmed since as it was 
   await waitFor(() => expect(field().getAttribute('data-status')).toBe('generating'));
   await refresh(filledAgain());
   await waitFor(() => expect(screen.getByText('proximale critique ~90 %')).toBeTruthy());
+  fireEvent.click(button('Laisser vide le champ Conclusion'));
   fireEvent.click(button('Tout confirmer'));
   const card = () => screen.getByTestId('chat-report-card').textContent;
   const confirmed = card();
@@ -450,9 +451,9 @@ it('a report filled again from the same results keeps its text and what was acce
 // --- The third review: the report on screen is old, whatever is on it ---------------------------
 
 const OLD_FR =
-  "Les résultats de cet examen ont changé depuis l'affichage de ce rapport. Actualisez-le avant de le confirmer.";
+  "Les résultats de cet examen ou le modèle de rapport ont changé depuis l'affichage de ce rapport. Actualisez-le avant de le confirmer.";
 const OLD_EN =
-  'The results of this exam have changed since this report was displayed. Refresh it before you confirm it.';
+  'The results of this exam or the report template have changed since this report was displayed. Refresh it before you confirm it.';
 const oldReport = () => screen.getByTestId('chat-report-out-of-date');
 const outOfDate = (language: 'fr' | 'en' = 'fr'): AiFieldResult => ({
   ...written(language),
@@ -533,9 +534,9 @@ it('an old answer says nothing of a report that was filled again meanwhile', asy
   expect(screen.queryByTestId('chat-report-out-of-date')).toBeNull();
   // The field is asked for again from the report on screen.
   expect(button('Générer le champ Conclusion')).toBeTruthy();
-  // It never had a text: nothing "changed after this text was written", nothing holds the report.
+  // It never had a text: nothing "changed after this text was written". It is an empty field.
   expect(field().textContent).not.toContain('ont changé');
-  expect(button('Tout confirmer')).toHaveProperty('disabled', false);
+  expect(screen.getByTestId('chat-report-ai-empty')).toBeTruthy();
 });
 
 it('a text of the other language written from earlier results is not said to be there', async () => {
@@ -989,7 +990,10 @@ it('the copy names the missing results of a field without a text, and what a tex
   };
   expect(await copied()).toContain('Lu, absent du texte : Score SYNTAX');
   const source = document.querySelectorAll('.chat-report-source')[1].textContent!;
-  expect(source.split('Somme non évaluée').length).toBe(2);
+  // It is in sight under the text: the line that opens on the selected field does not repeat it.
+  expect(screen.getAllByTestId('chat-report-ai-caution')).toHaveLength(1);
+  expect(source).toContain('DeepCORO-JEPA');
+  expect(source).not.toContain('Somme non évaluée');
   api.GenerateAiField.mockResolvedValueOnce({
     ...written(),
     state: 'refused',
@@ -1019,7 +1023,7 @@ it('a text for the report of before that arrives while it is filled again leaves
   expect(field().getAttribute('data-status')).toBe('empty');
   expect(screen.queryByText(FR)).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
-  expect(button('Tout confirmer')).toHaveProperty('disabled', false);
+  expect(button('Tout confirmer')).toHaveProperty('disabled', true);
 });
 
 it.each([
@@ -1414,3 +1418,40 @@ it.each([
     expect(reports!.reports[id].answers).toEqual({});
   }
 );
+
+it('a field without a text in the language on screen holds the confirmation, until it is left empty on purpose', async () => {
+  api.GenerateAiField.mockImplementation(async (_t, _f, _s, language) => written(language));
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { clipboard: { writeText } });
+  await openWithRefresh();
+  await click('Accepter le texte du champ Conclusion');
+  expect(button('Tout confirmer')).toHaveProperty('disabled', false);
+  await click('English');
+  expect(field().textContent).toContain('AI field not written in this language');
+  expect(button('Confirm all')).toHaveProperty('disabled', true);
+  expect(screen.getByTestId('chat-report-ai-empty').textContent).toBe(
+    'To generate, write or leave empty before confirming: Conclusion'
+  );
+  await click('Leave the field Conclusion empty');
+  expect(field().textContent).toContain('Field left empty by you');
+  expect(screen.getByTestId('chat-report-left-out').textContent).toContain(
+    'Conclusion (left empty by you)'
+  );
+  await click('Confirm all');
+  expect(mark()).toBe('Confirmed');
+  await click('Copy');
+  expect(writeText.mock.calls.at(-1)![0]).toContain('Conclusion (left empty by you)');
+  // The text of the other language is untouched.
+  await click('Français');
+  expect(screen.getByText(FR)).toBeTruthy();
+  expect(button('Tout confirmer')).toHaveProperty('disabled', false);
+  await click('English');
+  // Left empty for those results, not for others.
+  await refresh(filledAgain());
+  expect(button('Confirm all')).toHaveProperty('disabled', true);
+  await click('Leave the field Conclusion empty');
+  await click('Generate the field Conclusion');
+  api.GenerateAiField.mockResolvedValueOnce({ ...written('en'), basis: 'b2' });
+  await settle();
+  expect(field().getAttribute('data-status')).not.toBe('left_out');
+});
