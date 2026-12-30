@@ -29,7 +29,7 @@ export async function openWorklist(
     await expect(page.locator(ROW)).toHaveCount(Math.min(50, studies));
     // The statuses come after the studies, and make some rows higher.
     await expect(page.locator(ROW).last()).toContainText(
-      v2 ? /résultat|result|En cours|Running|échec|failed/ : /\d (modèles|models)/
+      v2 ? /Terminé|Completed|En cours|Running|échec|failed/ : /\d (modèles|models)/
     );
   } else {
     await expect(page.getByText(/^(No data found|Aucune donnée trouvée)/)).toBeVisible();

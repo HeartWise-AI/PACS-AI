@@ -63,6 +63,10 @@ function stateOf(
   }
 }
 
+/** NaN when it is not known: an imported result has the date of its import. */
+const endOf = (run: ProcessingRun | null): number =>
+  run && run.trigger !== 'LEGACY_IMPORT' ? Date.parse(run.completedAt ?? '') : NaN;
+
 /**
  * What an opened study says of its newest run beside its results. The runs come from the
  * history; the status of the list may know a newer one, and is all there is without it.
@@ -92,10 +96,12 @@ export function newestRun(
   if (!id || earlier.length === 0) {
     return { failedModels, isProvisional: provisional, newer: null };
   }
-  const ends = earlier.map(line =>
-    Date.parse(runs.find(run => run.id === line.runId)?.completedAt ?? '')
-  );
-  const since = Math.min(...ends);
+  const earlierRuns = earlier.map(line => runs.find(run => run.id === line.runId) ?? null);
+  const since = Math.min(...earlierRuns.map(endOf));
+  const newestNumber = isListNewer ? summary.runNumber : latest.runNumber;
+  const isOlderKnown = earlierRuns.some(run => run !== null && run.runNumber < newestNumber);
+  // Runs are numbered from 1, and the newest are loaded: one that is missing is an older one.
+  const areOlderMissing = runs.length > 0 && Math.min(...runs.map(run => run.runNumber)) > 1;
   const state = isListNewer
     ? stateOf(summary, provisional, false)
     : stateOf(
@@ -103,7 +109,7 @@ export function newestRun(
         provisional,
         latest.modelExecutions.some(({ status }) => status === 'completed')
       );
-  if ((state === 'ended' || state === 'other') && Number.isNaN(since)) {
+  if ((state === 'ended' || state === 'other') && !isOlderKnown && !areOlderMissing) {
     // The results may be of a run that is newer than those known here.
     return { failedModels, isProvisional: provisional, newer: null };
   }
@@ -116,4 +122,44 @@ export function newestRun(
       since: Number.isNaN(since) ? null : new Date(since),
     },
   };
+}
+
+/** When the results shown were read. */
+export interface ReadOn {
+  /** The runs they come from. */
+  count: number;
+  /** The only one, when it is known. */
+  run: ProcessingRun | null;
+  /** The first and the last end of these runs; null when one of them is not known. */
+  between: [Date, Date] | null;
+}
+
+export function readOn(lines: readonly HeadlineLine[], runs: readonly ProcessingRun[]): ReadOn {
+  const ids = [...new Set(lines.map(line => line.runId))];
+  const known = ids.map(id => runs.find(run => run.id === id) ?? null);
+  const ends = known.map(endOf);
+  return {
+    count: ids.length,
+    run: known.length === 1 ? known[0] : null,
+    between:
+      ends.length === 0 || ends.some(Number.isNaN)
+        ? null
+        : [new Date(Math.min(...ends)), new Date(Math.max(...ends))],
+  };
+}
+
+/**
+ * The lines with those of one organ together, under the place of its first: the organs with an
+ * abnormal line first, and so within each. No line is left out.
+ */
+export function byTopic(lines: readonly HeadlineLine[]): HeadlineLine[][] {
+  const groups = new Map<string, HeadlineLine[]>();
+  lines.forEach(line => {
+    const topic = JSON.stringify([line.topic.fr, line.topic.en]);
+    groups.set(topic, [...(groups.get(topic) ?? []), line]);
+  });
+  const isQuiet = (line: HeadlineLine) => Number(line.level !== 'abnormal');
+  return [...groups.values()]
+    .map(group => [...group].sort((a, b) => isQuiet(a) - isQuiet(b)))
+    .sort((a, b) => isQuiet(a[0]) - isQuiet(b[0]));
 }

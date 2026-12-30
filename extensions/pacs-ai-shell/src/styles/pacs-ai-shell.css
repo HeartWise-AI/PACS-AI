@@ -206,6 +206,14 @@
   font-size: 14px;
 }
 
+/* The upload button on the line of the controls. */
+.study-list-v2-upload > button {
+  width: auto;
+  height: 32px;
+  padding: 0 12px !important;
+  font-size: 14px;
+}
+
 .study-list-v2-filters > input::placeholder {
   font-size: 14px;
   color: rgba(255, 255, 255, 0.55);

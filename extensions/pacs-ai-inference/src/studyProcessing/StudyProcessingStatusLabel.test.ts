@@ -51,10 +51,10 @@ const partly = (seriesRead: number | null, seriesAnnounced: number | null) => ({
 });
 
 test.each<[Partial<WorklistStudyStatusDTO>, string]>([
-  [{}, 'completed: 7 résultats'],
+  [{}, 'completed: RunStatus:done'],
   [
     { completedModels: 1, skippedModels: 6, outcome: 'SUCCESS_WITH_SKIPS' },
-    'completed: 1 résultat',
+    'completed: RunStatus:done',
   ],
   [{ ...running, completedModels: 1, expectedModels: 2 }, 'processing: En cours, 1 sur 2'],
   [{ ...running, completedModels: 0, expectedModels: 0 }, 'processing: RunStatus:running'],

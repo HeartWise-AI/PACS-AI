@@ -104,6 +104,7 @@ import {
 import { viewerSearchForStudy } from '@pacs-ai/extension-core/src/utils/viewerUrl';
 import { aiAnalysisPath } from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
 import UploadStudiesButton from './uploads/UploadStudiesButton';
+import { useWideWindow } from './studyListV2/useWideWindow';
 import { useStudyUploads } from './uploads/useStudyUploads';
 import { fetchUploadedStudyRows } from './uploads/uploadedStudyRows';
 import { uploadChipLabel } from './uploads/uploadsModel';
@@ -157,6 +158,10 @@ function WorkList() {
   const [uploadRows, setUploadRows] = useState([]);
   const [isLoadingUploadRows, setIsLoadingUploadRows] = useState(false);
   const myUploadsActive = showMyUploads && studyUploads.available;
+  // The filters fill their line in a narrower window: the button then is on the next one.
+  const isWide = useWideWindow();
+  const isUploadInControls = isV2 && !isWide;
+  const [uploadSlot, setUploadSlot] = useState<HTMLElement | null>(null);
   const listSource = myUploadsActive ? uploadRows : tableDataSource;
   const [expandedStudyRows, setExpandedStudyRows] = useState<ExpandedStudyRows>({});
   const [selectedStudyInstanceUIDs, setSelectedStudyInstanceUIDs] = useState<string[]>([]);
@@ -300,7 +305,12 @@ function WorkList() {
   }, [currentPage]);
   const expandedStudyInstanceUID = Object.keys(expandedStudyRows)[0] ?? null;
   useEffect(() => {
-    const lastPage = Math.max(1, totalPages);
+    // An empty list has no last page: its studies are still to come, as on the way back from
+    // the viewer. Nor has the list of before, once the page of another search is restored.
+    if (totalPages === 0 || pendingRestoredSearchRef.current) {
+      return;
+    }
+    const lastPage = totalPages;
     if (currentPage <= lastPage) {
       return;
     }
@@ -1492,6 +1502,7 @@ function WorkList() {
                 {isStudyListDataLoading ? '...' : t('Search')}
               </Button>
               <UploadStudiesButton
+                triggerContainer={isUploadInControls ? uploadSlot : undefined}
                 onUploaded={() => void studyUploads.refresh()}
                 onAnalyse={studyInstanceUID => navigate(aiAnalysisPath(studyInstanceUID))}
               />
@@ -1533,6 +1544,12 @@ function WorkList() {
                       />
                       {t('MyUploads', { defaultValue: 'My uploads' })}
                     </label>
+                  )}
+                  {isUploadInControls && (
+                    <div
+                      ref={setUploadSlot}
+                      className="study-list-v2-upload contents"
+                    />
                   )}
                   <WorklistColumnVisibilityMenu
                     availableColumns={availableColumns}

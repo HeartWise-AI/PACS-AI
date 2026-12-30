@@ -20,8 +20,16 @@ const study = (text: string) => ({
   lines: [],
 });
 
+/** What api-pacs writes with a run: a version counted by the server, and two dates. */
+interface Written {
+  version: number;
+  completedAt: string;
+  updatedAt: string;
+}
+const OLD = '2026-01-01T00:00:00Z';
+
 /** The status of a study as the viewer has it from the status route; WAITING: no run yet. */
-const statusOf = (uid: string, lifecycle: string, updatedAt: string) => {
+const statusOf = (uid: string, lifecycle: string, { version, completedAt, updatedAt }: Written) => {
   const [state, runNumber = '1'] = lifecycle.split(' ');
   const hasRun = state !== 'WAITING';
   const completedModels = state === 'TERMINAL' || state === 'PROCESSING' ? 1 : 0;
@@ -48,9 +56,9 @@ const statusOf = (uid: string, lifecycle: string, updatedAt: string) => {
     skippedModels: 0,
     cancelledModels: 0,
     activeModels: runningModels,
-    version: 1,
+    version: hasRun ? version : null,
     startedAt: null,
-    completedAt: null,
+    completedAt: state === 'TERMINAL' ? completedAt : null,
     updatedAt,
   });
 };
@@ -78,7 +86,14 @@ function open(studyInstanceUIDs = ['a', 'b', 'c']) {
       });
     });
   const lifecycles: Record<string, string> = {};
-  const updated: Record<string, string> = {};
+  const written: Record<string, Written> = {};
+  const of = (uid: string) => written[uid] ?? { version: 5, completedAt: OLD, updatedAt: OLD };
+  /** The run is written: its version goes up by one. */
+  const write = (uid: string, dates: Partial<Written> = {}) => {
+    written[uid] = { ...of(uid), ...dates, version: of(uid).version + 1 };
+  };
+  const writeAll = (updates: Record<string, string>) =>
+    Object.entries(updates).forEach(([uid, updatedAt]) => write(uid, { updatedAt }));
   // A refusal holds for a user until the page is reloaded.
   owners += 1;
   const props = {
@@ -87,9 +102,7 @@ function open(studyInstanceUIDs = ['a', 'b', 'c']) {
     studyInstanceUIDs,
     statusesLoaded: false,
     getStudySummary: (uid: string) =>
-      lifecycles[uid]
-        ? statusOf(uid, lifecycles[uid], updated[uid] ?? '2026-01-01T00:00:00Z')
-        : null,
+      lifecycles[uid] ? statusOf(uid, lifecycles[uid], of(uid)) : null,
     load,
   };
   const hook = renderHook(useStudyHeadlines, { initialProps: props });
@@ -108,19 +121,25 @@ function open(studyInstanceUIDs = ['a', 'b', 'c']) {
     refresh: (updates: Record<string, string> = {}) => {
       hook.rerender(Object.assign(props, { studyInstanceUIDs: [...props.studyInstanceUIDs] }));
       hook.rerender(Object.assign(props, { statusesLoaded: false }));
-      Object.assign(updated, updates);
+      writeAll(updates);
       hook.rerender(Object.assign(props, { statusesLoaded: true }));
+    },
+    /** The server looks at the exam again: its run stays as it was. */
+    look: (uid: string) => {
+      written[uid] = { ...of(uid), updatedAt: new Date().toISOString() };
+      hook.rerender({ ...props });
     },
     available: () => hook.result.current.available,
     /** The first statuses of the page have come. */
     loaded: (statuses: Record<string, string>, updates: Record<string, string> = {}) => {
       Object.assign(lifecycles, statuses);
-      Object.assign(updated, updates);
+      writeAll(updates);
       hook.rerender(Object.assign(props, { statusesLoaded: true }));
     },
     set: (changes: Partial<typeof props>) => hook.rerender(Object.assign(props, changes)),
     status: (changes: Record<string, string>) => {
       Object.assign(lifecycles, changes);
+      Object.keys(changes).forEach(uid => write(uid));
       hook.rerender({ ...props });
     },
   };
@@ -297,25 +316,65 @@ test('a result stays until the server answers; "no result" does not', async () =
   expect('a' in none.texts()).toBe(false);
 });
 
-test('a list that is loaded again asks for the studies that changed', async () => {
+test('a list that is loaded again asks once for all its studies, and shows the old meanwhile', async () => {
   const list = open();
   list.loaded(ALL);
   await list.requests[0].answer('first');
   list.refresh();
   expect(list.texts()).toEqual({ a: 'first', b: 'first', c: 'first' });
   await later(60_000);
-  expect(asked(list)).toEqual(['abc']);
-
-  list.refresh({ b: '2026-01-02T00:00:00Z', c: '2026-01-02T00:00:00Z' });
-  expect(asked(list)).toEqual(['abc', 'bc']);
-  expect(list.texts().b).toBe('first');
-  // What could not be read is still another status than that of the result shown.
-  await list.requests[1].answer('second', ['b']);
-  list.refresh();
-  expect(asked(list)).toEqual(['abc', 'bc', 'b']);
-  await list.requests[2].fail(500);
+  expect(asked(list)).toEqual(['abc', 'abc']);
+  await list.requests[1].answer('second');
+  expect(list.texts()).toEqual({ a: 'second', b: 'second', c: 'second' });
+  // An error leaves the results of the studies whose status is the same.
+  list.refresh({ c: '2026-01-02T00:00:00Z' });
+  for (const request of [2, 3, 4]) {
+    await list.requests[request].fail(500);
+    await later(NOT_READ_DELAY);
+  }
   expect(list.available()).toBe(true);
-  expect(list.texts()).toEqual({ a: 'first', b: 'first', c: 'second' });
+  expect(list.texts()).toEqual({ a: 'second', b: 'second' });
+  expect(list.notLoaded()).toEqual(['c']);
+  expect(asked(list)).toHaveLength(5);
+});
+
+// The steps of the review: study-service reads an exam again, or for the first time, and the run
+// of api-pacs stays as it was, or there is none.
+test.each(['TERMINAL', 'FAILED', 'WAITING'])(
+  'another result with the same run and version is shown after a search: %s',
+  async status => {
+    const list = open(['a', 'b']);
+    list.loaded({ a: status, b: 'TERMINAL' });
+    await list.requests[0].answer(status === 'TERMINAL' ? 'old' : null);
+    const old = list.texts();
+    expect(Object.keys(old)).toEqual(['a', 'b']);
+    list.refresh();
+    // No flicker: neither "loading" nor "not loaded" before the answer, for "no result" too.
+    expect(list.texts()).toEqual(old);
+    expect(Object.keys(list.texts())).toEqual(['a', 'b']);
+    expect(list.notLoaded()).toEqual([]);
+    expect(asked(list)).toEqual(['ab', 'ab']);
+    await list.requests[1].answer('second reading');
+    expect(list.texts().a).toBe('second reading');
+    await later(60_000);
+    expect(asked(list)).toHaveLength(2);
+  }
+);
+
+test('a late write to a run that ended long ago: its result may be of before', async () => {
+  const list = open(['a']);
+  // Version 6 is written while the results are read; `completedAt` stays.
+  list.loaded({ a: 'TERMINAL' }, { a: new Date().toISOString() });
+  await list.requests[0].answer('of version 5');
+  list.refresh();
+  expect(asked(list)).toEqual(['a', 'a']);
+  for (const request of [1, 2, 3]) {
+    await list.requests[request].answer(null, ['a']);
+    await later(NOT_READ_DELAY);
+  }
+  // Never read since: not left as if it were the result.
+  expect(list.texts()).toEqual({});
+  expect(list.notLoaded()).toEqual(['a']);
 });
 
 test('a study that ended while the list was loaded is asked for again by the next one', async () => {
@@ -459,4 +518,29 @@ test('"no result" is not said while the server is asked about a newer status', a
   expect(Object.keys(list.texts())).toEqual([]);
   await list.requests[1].answer('result');
   expect(list.texts()).toEqual({ a: 'result' });
+});
+
+test('a live event without another version of the run asks for nothing', async () => {
+  const list = open(['a', 'b']);
+  list.loaded({ a: 'TERMINAL', b: 'WAITING' });
+  await list.requests[0].answer('result');
+  list.look('a');
+  list.look('b');
+  await later();
+  expect(asked(list)).toEqual(['ab']);
+  list.status({ a: 'TERMINAL' });
+  await later();
+  expect(asked(list)).toEqual(['ab', 'a']);
+});
+
+test('without statuses the user can ask again, and again', async () => {
+  const list = open(['a']);
+  await list.requests[0].answer(null, ['a']);
+  await later(NOT_READ_DELAY);
+  expect(list.notLoaded()).toEqual(['a']);
+  list.retry('a');
+  await list.requests[1].answer(null, ['a']);
+  expect(list.notLoaded()).toEqual([]);
+  await later(NOT_READ_DELAY);
+  expect(list.notLoaded()).toEqual(['a']);
 });

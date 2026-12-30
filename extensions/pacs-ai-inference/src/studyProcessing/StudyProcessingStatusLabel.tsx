@@ -1,7 +1,7 @@
 import React from 'react';
 import { Icons } from '@ohif/ui-next';
 import { useTranslation } from 'react-i18next';
-import { studyRunStatus } from '@pacs-ai/extension-core/src/runStatus';
+import { RUN_STATUS_LABELS, studyRunStatus } from '@pacs-ai/extension-core/src/runStatus';
 import type { StudyProcessingSummary } from '@pacs-ai/extension-core/src/studyProcessing/types';
 import {
   isProvisional,
@@ -53,11 +53,12 @@ export function statusWords(summary: StudyProcessingSummary): StatusWords {
               options: { defaultValue: 'Provisional' },
             };
       }
+      // Without a number: that of this run is not that of the results of the exam.
       return completed > 0
         ? {
             tone,
-            key: 'StudyLabelResults',
-            options: { count: completed, defaultValue: '{{count}} results' },
+            key: RUN_STATUS_LABELS.done.key,
+            options: { defaultValue: RUN_STATUS_LABELS.done.defaultValue },
           }
         : word;
     case 'running':
