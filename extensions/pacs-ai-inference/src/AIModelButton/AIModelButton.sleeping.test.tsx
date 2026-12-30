@@ -191,6 +191,17 @@ describe('AIModelButton sleeping models', () => {
       expect(document.body.textContent?.match(/OldModel/g)).toHaveLength(1);
     });
 
+    // A hidden model: api-pacs marks it retired and returns no result of it.
+    test('without any result is nowhere, also when the viewer had loaded it before', async () => {
+      getModels.mockResolvedValue({ data: [sleepingMedGemma, old] });
+      const { retired: _retired, registrationId: _id, ...cached } = old;
+      await mountAndOpen(provider(), [{ ...cached, state: 'running' }]);
+      expect(rows()).toHaveLength(0);
+      expect(tags()).toHaveLength(0);
+      expect(document.body.textContent).not.toContain('OldModel');
+      expect(document.body.textContent).toContain('MedGemma');
+    });
+
     test('that was the only one of the exam keeps its result, with nothing to run', async () => {
       getModels.mockResolvedValue({ data: [old] });
       await mountAndOpen(withStored());
