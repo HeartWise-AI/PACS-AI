@@ -175,22 +175,27 @@ export function SectionBlock({
   const blockRef = useRef<HTMLDivElement>(null);
   // Selecting a section moves what is in it and below it: a button that is pressed stays under
   // the pointer until it is released, and the section is selected after the click.
-  const pressing = useRef(false);
+  const pressing = useRef<(() => void) | null>(null);
+  useEffect(() => () => pressing.current?.(), []);
   const press = (event: React.MouseEvent) => {
-    if (focused || !(event.target as Element).closest('button')) {
+    pressing.current?.();
+    if (focused || event.button !== 0 || !(event.target as Element).closest('button')) {
       onFocus();
       return;
     }
-    pressing.current = true;
-    window.addEventListener(
-      'mouseup',
-      () =>
-        setTimeout(() => {
-          pressing.current = false;
-          onFocus();
-        }, 0),
-      { once: true }
-    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const release = () => {
+      timer = setTimeout(() => {
+        pressing.current = null;
+        onFocus();
+      }, 0);
+    };
+    window.addEventListener('mouseup', release, { once: true });
+    pressing.current = () => {
+      window.removeEventListener('mouseup', release);
+      clearTimeout(timer);
+      pressing.current = null;
+    };
   };
   const name = inLanguage(section.title, language);
   // With the switch off, a line that holds AI fields only is not shown. An empty line is a

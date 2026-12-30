@@ -214,10 +214,11 @@ export const generating = (request: number, basis = ''): AiFieldState => ({
   request,
 });
 
-/** The user wants no text in this field, which has none. */
-export const leftOut = (basis = ''): AiFieldState => ({
+/** The user wants no text in this field, which has none. What the exam does not have is still said. */
+export const leftOut = (basis = '', missing: AiFieldState['missing'] = []): AiFieldState => ({
   ...generating(0, basis),
   status: 'left_out',
+  missing,
 });
 
 /**

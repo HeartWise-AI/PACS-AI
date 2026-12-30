@@ -742,6 +742,19 @@ describe('an AI field in the builder', () => {
     await waitFor(() => expect(section.getAttribute('data-focused')).toBe('true'));
   });
 
+  it('a right click on a button selects its section at once, and nothing later', async () => {
+    setFlags(true);
+    conclusionOf([AI]);
+    await openPage('/report-templates/m1');
+    fireEvent.mouseDown(button('Edit the AI field Summary'), { button: 2 });
+    expect(sections()[2].getAttribute('data-focused')).toBe('true');
+    // The menu took the end of the press: the next one is of another section.
+    fireEvent.mouseDown(sections()[0]);
+    fireEvent.mouseUp(sections()[0]);
+    await act(() => new Promise(resolve => setTimeout(resolve, 5)));
+    expect(sections()[0].getAttribute('data-focused')).toBe('true');
+  });
+
   it('opens a stored field without a title', async () => {
     setFlags(true);
     conclusionOf([{ ...AI, ai: { ...AI.ai, label: undefined } }]);

@@ -1455,10 +1455,35 @@ it('a field without a text in the language on screen holds the confirmation, unt
   await refresh(filledAgain());
   expect(button('Confirm all')).toHaveProperty('disabled', true);
   await click('Leave the field Conclusion empty');
-  await click('Generate the field Conclusion');
   api.GenerateAiField.mockResolvedValueOnce({ ...written('en'), basis: 'b2' });
-  await settle();
-  expect(field().getAttribute('data-status')).not.toBe('left_out');
+  await click('Generate the field Conclusion');
+  expect(field().getAttribute('data-status')).toBe('written');
+  expect(screen.getByText(EN)).toBeTruthy();
+});
+
+it('a field left empty still says, on the card and in the copy, which result the exam does not have', async () => {
+  api.GenerateAiField.mockResolvedValueOnce({
+    ...written(),
+    state: 'missing_inputs',
+    text: '',
+    missing: [
+      {
+        element: 'syntax_band',
+        label: { fr: 'Score SYNTAX estimé', en: 'Estimated SYNTAX score' },
+        reason: { fr: 'aucun résultat pour cet examen', en: 'no result for this exam' },
+      },
+    ],
+  });
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { clipboard: { writeText } });
+  await open();
+  await click('Laisser vide le champ Conclusion');
+  const missing = 'Sans résultat : Score SYNTAX estimé (aucun résultat pour cet examen)';
+  expect(field().textContent?.replace(/\u00a0/g, ' ')).toContain(missing);
+  await click('Tout confirmer');
+  await click('Copier');
+  expect(writeText.mock.calls.at(-1)![0]).toContain(missing);
+  expect(writeText.mock.calls.at(-1)![0]).toContain('Conclusion (laissé vide par vous)');
 });
 
 it('the text of a person stays when the new one arrives while they answer a question', async () => {
@@ -1542,3 +1567,18 @@ it('leaving the question about a text of before decides nothing', async () => {
   expect(button('Tout confirmer')).toHaveProperty('disabled', false);
 });
 const isHeldInEditor = () => expect(screen.getByTestId('chat-report-held')).toBeTruthy();
+
+it('words typed before new results came into the open editor are words of before', async () => {
+  api.GenerateAiField.mockResolvedValue(written());
+  await openWithRefresh();
+  await click('Modifier');
+  const box = () => screen.getByRole('textbox', { name: /Conclusion/ });
+  fireEvent.change(box(), { target: { value: MINE } });
+  await refresh(filledAgain());
+  await click('Terminé');
+  expect(screen.getByText(MINE)).toBeTruthy();
+  expect(screen.getByTestId('chat-report-held')).toBeTruthy();
+  expect(button('Tout confirmer')).toHaveProperty('disabled', true);
+  await write(say.fr, /Conclusion/, 'Relu : sténose critique.');
+  expect(screen.queryByTestId('chat-report-held')).toBeNull();
+});

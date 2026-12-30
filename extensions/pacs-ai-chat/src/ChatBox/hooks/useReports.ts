@@ -197,15 +197,19 @@ export function useReports(getStudyInstanceUID: () => string | null) {
         // the user may have come in between.
         setReports(all => {
           const current = all[state.id];
+          const carried = current?.report
+            ? carryReport(current.report, report, current.edits, current.held)
+            : { report };
           return current
             ? {
                 ...all,
                 [state.id]: {
                   ...current,
                   status: 'ready',
-                  ...(current.report
-                    ? carryReport(current.report, report, current.edits, current.held)
-                    : { report }),
+                  ...carried,
+                  // Words typed before these results are words of before, in an open editor too.
+                  editedFrom:
+                    current.editing && 'edits' in carried ? carried.edits : current.editedFrom,
                   ai: current.report
                     ? withoutOldRefusals(current.ai, field => aiBasisOf(report, field))
                     : current.ai,

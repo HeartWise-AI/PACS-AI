@@ -913,7 +913,9 @@ function ReportCardContent({
       editedFrom: undefined,
       // Words written now are written beside the results of now. Those that are as they were are not.
       held: held.filter(
-        key => tidyLines(latestEdits.current[key] ?? '') === (state.editedFrom ?? edits)[key]
+        key =>
+          tidyLines(latestEdits.current[key] ?? '') ===
+          tidyLines((state.editedFrom ?? edits)[key] ?? '')
       ),
       edits: Object.fromEntries(
         Object.entries(latestEdits.current)
@@ -1147,7 +1149,7 @@ function ReportCardContent({
                               ai,
                               line.ai!.field,
                               language,
-                              leftOutByUser(line.sentence.aiBasis)
+                              leftOutByUser(line.sentence.aiBasis, line.ai!.state?.missing)
                             ),
                             confirmed: false,
                           },
