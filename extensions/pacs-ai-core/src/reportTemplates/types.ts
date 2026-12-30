@@ -134,6 +134,11 @@ export interface ReportSentence {
    * results the field reads and their runs. A text written from another basis is out of date.
    */
   aiBasis?: string;
+  /**
+   * Set in this browser only: the line is no longer in the report that was filled again, and
+   * stays for the words that the user wrote in it.
+   */
+  gone?: boolean;
   /** Physiology predicted by a model: always its own line. */
   predicted?: boolean;
   source: SentenceSource;

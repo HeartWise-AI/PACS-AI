@@ -717,6 +717,11 @@ export const chatBoxStyles = `
     font-size: 0.75rem;
     color: #FBBF24;
   }
+  /* In a line: under its text, not in the column of the dot. */
+  .chat-report-line > .chat-report-newer-run {
+    grid-column: 2;
+    margin-top: 0.15rem;
+  }
   .chat-report-edit span {
     display: block;
     font-size: 0.75rem;
