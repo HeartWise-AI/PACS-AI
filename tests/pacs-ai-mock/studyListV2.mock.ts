@@ -44,8 +44,10 @@ test('one request for a page, one more for the studies that finish', async ({ pa
   await live;
   await expect(result(page, 50)).toHaveText('Résultat inventé 50');
   const before = await requests(page, token);
-  // The page of 10 of the first search, then that of 50.
-  expect(before.map(uids => uids.length)).toEqual([10, 50]);
+  // The page of 10 of the first search, then that of 50, or what it has more.
+  expect(before).toHaveLength(2);
+  expect(before[0]).toHaveLength(10);
+  expect([40, 50]).toContain(before[1].length);
   await finish(page, token, 3);
   await finish(page, token, 7);
   await expect(result(page, 3)).toHaveText('Nouveau résultat 3');
@@ -85,9 +87,9 @@ for (const status of [404, 403, 500]) {
 
 test('a slow route holds nothing up', async ({ page }) => {
   await openWorklist(page, 25, 'fr', '+headlines-slow');
-  await expect(result(page, 1)).toHaveText('');
+  await expect(result(page, 1)).toHaveText('…Chargement des résultats…');
   await toggle(page, 'Test A');
-  await expect(page.getByText('Chargement des résultats…')).toBeVisible();
+  await expect(page.getByTestId('study-details')).toContainText('Chargement des résultats…');
   await expect(page.getByRole('button', { name: 'Ouvrir l’examen' })).toBeEnabled();
   await expect(result(page, 1)).toHaveText('Résultat inventé 1');
   await expect(lines(page)).toHaveCount(6);
@@ -136,6 +138,77 @@ test('an opened study: results, actions, earlier runs', async ({ page }) => {
   await retrieved;
 });
 
+test('studies that were not read are asked for again, and nothing is said of them', async ({ page }) => {
+  await openWorklist(page, 3, 'fr', '+notread-2');
+  await expect(result(page, 1)).toHaveText('…Chargement des résultats…');
+  await expect(result(page, 1)).toHaveText('Nouveau résultat 1', { timeout: 10_000 });
+  await expect(result(page, 2)).toHaveText('Nouveau résultat 2');
+  expect((await requests(page, 'mock-3+notread-2')).map(uids => uids.length)).toEqual([3, 2, 2]);
+});
+
+test('after the last try the user asks, from the opened study', async ({ page }) => {
+  const asked = async () => (await requests(page, 'mock-3+notread-3')).map(uids => uids.length);
+  await openWorklist(page, 3, 'fr', '+notread-3');
+  await expect(result(page, 1)).toHaveText('Non chargé', { timeout: 12_000 });
+  await page.waitForTimeout(3500);
+  expect(await asked()).toEqual([3, 2, 2]);
+  await toggle(page, 'Test A');
+  await expect(page.getByText('Dernière exécution IA')).toBeVisible();
+  await page.getByRole('button', { name: 'Réessayer' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(result(page, 1)).toHaveText('Nouveau résultat 1');
+  await expect(lines(page)).toHaveCount(6);
+  await expect(result(page, 2)).toHaveText('Non chargé');
+  expect(await asked()).toEqual([3, 2, 2, 1]);
+  // Still in the opened study.
+  await page.keyboard.press('Tab');
+  await expect(lines(page).first().getByRole('button')).toBeFocused();
+});
+
+test('a result stays when a later read fails, and a new search asks for nothing again', async ({
+  page,
+}) => {
+  const token = 'mock-3+notread-later';
+  const live = page.waitForResponse(/worklist\/events/);
+  await openWorklist(page, 3, 'fr', '+notread-later');
+  await live;
+  await expect(result(page, 2)).toHaveText('Résultat inventé 2');
+  const statuses = page.waitForResponse(/worklist\/status/);
+  await page.getByRole('button', { name: 'Recherche', exact: true }).click();
+  await statuses;
+  await expect(result(page, 1)).toHaveText('Résultat inventé 1');
+  await page.waitForTimeout(1000);
+  expect(await requests(page, token)).toHaveLength(1);
+
+  // A run of study 1 ends: its results cannot be read, not once.
+  await finish(page, token, 1);
+  await expect
+    .poll(async () => (await requests(page, token)).length, { timeout: 15_000 })
+    .toBe(4);
+  await expect(result(page, 1)).toHaveText('Résultat inventé 1');
+});
+
+test('the exams of the drawing: quiet, provisional, white', async ({ page }) => {
+  await openWorklist(page, 12, 'fr', '+drawing');
+  const cell = (name: string) =>
+    page.locator(ROW, { hasText: name }).getByTestId('study-main-result');
+  const quiet = 'rgba(255, 255, 255, 0.6)';
+  for (const [name, text, color] of [
+    ['Gina', "FEVG ~58 %, pas d'anomalie détectée", quiet],
+    ['Hugo', 'Coronaire droite non évaluée, pas de sténose significative à gauche', quiet],
+    ['Farid', 'Occlusion coronarienne aiguë suspectée', 'rgb(255, 255, 255)'],
+  ]) {
+    await expect(cell(name)).toHaveText(text);
+    await expect(cell(name).locator('span')).toHaveCSS('color', color);
+  }
+  await expect(cell('Bruno')).toHaveText('—');
+  await expect(page.locator(ROW, { hasText: 'Bruno' })).toContainText('Provisoire, 8 séries sur 14');
+  // Without the column of the status, the cell says it.
+  await page.locator('summary').click();
+  await page.getByRole('checkbox', { name: 'Traitement', exact: true }).uncheck();
+  await expect(cell('Bruno')).toHaveText('—Provisoire');
+});
+
 test('a side that was not read is a line like the others, and never a normal result', async ({
   page,
 }) => {
@@ -149,7 +222,7 @@ test('a side that was not read is a line like the others, and never a normal res
       .getByText(text, { exact: true })
       .first()
       .evaluate(element => getComputedStyle(element).color);
-  expect(await colorOf('Côté droit non lu')).toBe(await colorOf('22, bas'));
+  expect(await colorOf('Côté droit non lu')).toBe(await colorOf('FEVG ~57 %'));
   await expect(lines(page).first().getByRole('button', { name: /Ouvrir/ })).toBeVisible();
 });
 

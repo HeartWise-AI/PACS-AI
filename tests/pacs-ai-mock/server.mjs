@@ -18,6 +18,8 @@
  *   +headlines-404, +headlines-403, +headlines-500   the route answers with that status
  *   +headlines-slow      after 4 s
  *   +headlines-partly    study 1 is missing, study 2 is null, study 3 is not as agreed
+ *   +notread-<n>        studies 1 and 2 are in notRead of the first n requests that name them
+ *   +notread-later      study 1 is read the first time only
  *   +unread              the right side of the coronaries was not read: a line, no main result
  *   +drawing             the invented exams of the drawing
  * GET /__mock/headlines?token=mock-25 lists the studies of each request so far.
@@ -89,16 +91,16 @@ const study = index => ({
 // status, minutes since]. A status is [completed, failed, expected] or a word.
 const DRAWING = [
   ['Anne', 'Coronarographie', 'XA', 14, 0, '1202', 'Sténose sévère de l’IVA proximale (~80 %)', 'Severe proximal LAD stenosis (~80%)', 'abnormal', [6, 0, 6], 9],
-  ['Bruno', 'Coronarographie', 'XA', 14, 0, '1236', 'Sténose modérée de la CD moyenne (~60 %)', 'Moderate mid RCA stenosis (~60%)', 'abnormal', 'provisional', 1],
+  ['Bruno', 'Coronarographie', 'XA', 14, 0, '1236', null, null, 'none', 'provisional', 1],
   ['Claire', 'Échocardiographie', 'US', 62, 0, '1140', null, null, 'none', 'running', 2],
-  ['David', 'Coronarographie et ICP', 'XA', 31, 0, '1015', 'Occlusion de la CD moyenne avant l’ICP', 'Mid RCA occlusion before PCI', 'abnormal', [4, 0, 4], 48],
+  ['David', 'Coronarographie et ICP', 'XA', 31, 0, '1015', 'Occlusion de la CD moyenne', 'Occlusion of the mid RCA', 'abnormal', [4, 0, 4], 48],
   ['Élise', 'Coronarographie', 'XA', 11, 0, '0950', 'Sténose sévère de la circonflexe (~75 %)', 'Severe circumflex stenosis (~75%)', 'abnormal', [6, 1, 7], 60],
-  ['Farid', 'ECG 12 dérivations', 'ECG', 1, 0, '0931', 'Fibrillation auriculaire', 'Atrial fibrillation', 'abnormal', [4, 0, 4], 65],
-  ['Gina', 'Échocardiographie', 'US', 48, 0, '0905', 'FEVG 58 %, préservée', 'LVEF 58%, preserved', 'normal', [2, 0, 2], 120],
-  ['Hugo', 'Coronarographie', 'XA', 16, 0, '0844', 'Pas de sténose significative', 'No significant stenosis', 'normal', [7, 0, 7], 180],
+  ['Farid', 'ECG 12 dérivations', 'ECG', 1, 0, '0931', 'Occlusion coronarienne aiguë suspectée', 'Acute coronary occlusion suspected', 'abnormal', [4, 0, 4], 65],
+  ['Gina', 'Échocardiographie', 'US', 48, 0, '0905', 'FEVG ~58 %, pas d\'anomalie détectée', 'LVEF ~58%, no abnormality detected', 'none', [2, 0, 2], 120],
+  ['Hugo', 'Coronarographie', 'XA', 16, 0, '0844', 'Coronaire droite non évaluée, pas de sténose significative à gauche', 'Right coronary not assessed, no significant stenosis on the left', 'none', [7, 0, 7], 180],
   ['Inès', 'Radiographie pulmonaire', 'DX', 2, 0, '0820', null, null, 'none', 'waiting', 185],
   ['Jules', 'Coronarographie', 'XA', 12, 1, '1612', 'Pas de sténose significative', 'No significant stenosis', 'normal', [7, 0, 7], 1200],
-  ['Karine', 'Échocardiographie', 'US', 55, 1, '1530', 'FEVG 34 %, réduite', 'LVEF 34%, reduced', 'abnormal', [2, 0, 2], 1300],
+  ['Karine', 'Échocardiographie', 'US', 55, 1, '1530', 'FEVG ~34 %, réduite', 'LVEF ~34%, reduced', 'abnormal', [2, 0, 2], 1300],
   ['Louis', 'Coronarographie', 'XA', 9, 1, '1458', 'Sténose sévère du tronc commun (~55 %)', 'Severe left main stenosis (~55%)', 'abnormal', [7, 0, 7], 1320],
 ];
 const drawn = index => DRAWING[index % DRAWING.length];
@@ -144,12 +146,12 @@ function drawnRun(index, runNumber = 3) {
 }
 
 const LINES = [
-  ['Coronaires', 'Coronaries', null, null, 'none', 'DeepCORO-JEPA', '2.2.14'],
-  ['Score SYNTAX', 'SYNTAX score', '22, bas', '22, low', 'normal', 'DeepCORO-SYNTAX', '6.2.0'],
-  ['Occlusion chronique', 'Chronic occlusion', 'Non détectée', 'Not detected', 'normal', 'DeepCORO-CTO', '2.0.5'],
-  ['Dissection spontanée', 'Spontaneous dissection', 'Non détectée', 'Not detected', 'normal', 'DeepCORO-SCAD', '1.1.0'],
-  ['Ventricule gauche', 'Left ventricle', 'FEVG 57 %, préservée', 'LVEF 57%, preserved', 'normal', 'CathEF-CLIP', '1.0.7'],
-  ['Ventricule droit', 'Right ventricle', 'Normal', 'Normal', 'normal', 'DeepRV-CLIP', '1.0.6'],
+  ['Coronaires', 'Coronary arteries', null, null, 'none', 'DeepCORO-JEPA', '2.2.14'],
+  ['Score SYNTAX', 'SYNTAX score', 'Inférieur à 23, score estimé : 12,3', 'Below 23, estimated score: 12.3', 'none', 'DeepCORO-SYNTAX', '6.2.0'],
+  ['Occlusion chronique', 'Chronic occlusion', 'Non détectée', 'Not detected', 'none', 'DeepCORO-CTO', '2.0.5'],
+  ['Dissection spontanée', 'Spontaneous dissection', 'Non détectée', 'Not detected', 'none', 'DeepCORO-SCAD', '1.1.0'],
+  ['Ventricule gauche', 'Left ventricle', 'FEVG ~57 %', 'LVEF ~57%', 'none', 'CathEF-CLIP', '1.0.7'],
+  ['Ventricule droit', 'Right ventricle', 'Pas d\'anomalie détectée', 'No abnormality detected', 'normal', 'DeepRV-CLIP', '1.0.6'],
 ];
 const linesOf = (index, runNumber, headline, level) =>
   LINES.map(([topicFr, topicEn, fr, en, ownLevel, modelName, modelVersion], model) => ({
@@ -162,6 +164,8 @@ const linesOf = (index, runNumber, headline, level) =>
     executionId: `run-${index}-${runNumber}-${model}`,
   }));
 
+// Another one for each search, as Orthanc gives them.
+let queries = 0;
 const headlineRequests = new Map();
 
 /** The answer of the route for the main results: { status, data, wait }. */
@@ -178,7 +182,10 @@ function headlines(body, token) {
     if (/drawing/.test(token)) {
       const [, , , , , , fr, en, level, kind] = drawn(index);
       const headline = fr && { fr, en };
-      return [uid, headline && { headline, level, provisional: kind === 'provisional', modelName: 'DeepCORO-JEPA', lines: linesOf(index, 3, headline, level) }];
+      if (kind === 'provisional') {
+        return [uid, { headline: null, level: 'none', provisional: true, modelName: '', lines: [] }];
+      }
+      return [uid, headline && { headline, level, provisional: false, modelName: 'DeepCORO-JEPA', lines: linesOf(index, 3, headline, level) }];
     }
     if (/unread/.test(token)) {
       const lines = linesOf(index, 3, { fr: 'Côté droit non lu', en: 'Right side not read' }, 'none');
@@ -190,6 +197,14 @@ function headlines(body, token) {
       : { fr: `Résultat inventé ${index + 1}`, en: `Invented result ${index + 1}` };
     return [uid, index % 4 === 2 && !again ? null : { headline, level, provisional: false, modelName: 'Invented model 1', lines: linesOf(index, 3, headline, level) }];
   });
+  if (/notread/.test(token)) {
+    const asked = uid => headlineRequests.get(token).filter(request => request.includes(uid)).length;
+    const times = Number(/notread-(\d+)/.exec(token)?.[1] ?? 0);
+    const left = uid =>
+      times ? indexOf(uid) < 2 && asked(uid) <= times : indexOf(uid) === 0 && asked(uid) > 1;
+    const read = Object.fromEntries(studies.filter(([uid]) => !left(uid)));
+    return { status, data: { studies: read, notRead: uids.filter(left) }, wait: 0 };
+  }
   if (/headlines-partly/.test(token)) {
     const of = Object.fromEntries(studies);
     delete of[studyUID(0)];
@@ -197,7 +212,7 @@ function headlines(body, token) {
     of[studyUID(2)] = { headline: 12, lines: [{ topic: 'x' }, null], level: 'terrible' };
     return { status, data: { studies: of }, wait: 0 };
   }
-  return { status, data: { studies: Object.fromEntries(studies) }, wait: /slow/.test(token) ? 4000 : 0 };
+  return { status, data: { studies: Object.fromEntries(studies.filter(([, study]) => study)), notRead: [] }, wait: /slow/.test(token) ? 4000 : 0 };
 }
 
 /** Finished with success, with a failure, running, or never run. */
@@ -320,7 +335,7 @@ function api(method, url, token) {
     case '/v1/orthanc/modalities/list':
       return { modalities: { MOCKPACS: {} } };
     case '/v1/orthanc/modality/studies':
-      return { queryId: 'mock-query', studies: Array.from({ length: Number(count) }, (_, i) => (/drawing/.test(token) ? drawnStudy : study)(i)) };
+      return { queryId: `mock-query-${++queries}`, studies: Array.from({ length: Number(count) }, (_, i) => (/drawing/.test(token) ? drawnStudy : study)(i)) };
     case '/v1/inference/worklist/status':
       return page({ studies: url.searchParams.getAll('studyInstanceUID').map(uid => ({ ...status(indexOf(uid)), ...(/drawing/.test(token) ? drawnRun(indexOf(uid)) : {}) })) });
     case '/v1/uploads':

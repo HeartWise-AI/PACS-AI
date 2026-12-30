@@ -42,9 +42,9 @@ const EXAM_COLUMNS: readonly WorklistColumnKey[] = [
 export const headlineIn = (text: HeadlineText, language: string | undefined) =>
   language?.startsWith('fr') ? text.fr : text.en;
 
-/** White unless the server says that it is normal. */
+/** White for what the server calls abnormal, and quiet for all else. */
 export const levelClassName = (level: StudyHeadline['level']) =>
-  level === 'normal' ? 'text-white/60' : 'text-white';
+  level === 'abnormal' ? 'text-white' : 'text-white/60';
 
 const twoLines: React.CSSProperties = {
   display: '-webkit-box',
@@ -164,25 +164,37 @@ export function StudyTable({
   const mainResult = (row: StudyRow) => {
     const study = headlines.studies[row.studyInstanceUID];
     if (study === undefined) {
-      // Not known yet: not the same as no result.
-      return null;
+      // Not known: not the same as no result.
+      return headlines.notLoaded.includes(row.studyInstanceUID) ? (
+        <span className="text-[13px] text-white/60">
+          {t('StudyResultsNotLoaded', { defaultValue: 'Not loaded' })}
+        </span>
+      ) : (
+        <span className="text-white/40">
+          <span aria-hidden="true">…</span>
+          <span className="sr-only">
+            {t('StudyResultsLoading', { defaultValue: 'Loading results…' })}
+          </span>
+        </span>
+      );
     }
-    if (!study?.headline) {
-      return <span className="text-white/60">—</span>;
-    }
-    const text = headlineIn(study.headline, i18n.language);
+    const text = study?.headline ? headlineIn(study.headline, i18n.language) : null;
     const saidByStatus =
       isColumnVisible('processingStatus') && isProvisional(getStudySummary(row.studyInstanceUID));
     return (
       <>
-        <span
-          className={`text-[14px] font-medium ${levelClassName(study.level)}`}
-          style={twoLines}
-          title={text}
-        >
-          {text}
-        </span>
-        {study.provisional && !saidByStatus && (
+        {study && text ? (
+          <span
+            className={`text-[14px] font-medium ${levelClassName(study.level)}`}
+            style={twoLines}
+            title={text}
+          >
+            {text}
+          </span>
+        ) : (
+          <span className="text-white/60">—</span>
+        )}
+        {study?.provisional && !saidByStatus && (
           <span className="block text-[12px] text-[#facc15]">{provisionalWord(tProvisional)}</span>
         )}
       </>

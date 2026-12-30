@@ -574,6 +574,8 @@
   "StudyLabelFailed_one": "{{count}} failed of {{total}}",
   "StudyLabelFailed_other": "{{count}} failed of {{total}}",
   "StudyResultsLoading": "Loading results…",
+  "StudyResultsNotLoaded": "Not loaded",
+  "StudyResultsRetry": "Try again",
   "StudyResultOpen": "Open",
   "StudyOpenExam": "Open the exam",
   "StudyRunModelsAgain": "Run the models again",

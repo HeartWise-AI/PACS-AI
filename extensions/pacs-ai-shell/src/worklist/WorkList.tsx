@@ -1675,6 +1675,11 @@ function WorkList() {
                       headline={
                         headlines.available ? headlines.studies[row.studyInstanceUID] : null
                       }
+                      onRetryHeadline={
+                        headlines.available && headlines.notLoaded.includes(row.studyInstanceUID)
+                          ? () => headlines.retry(row.studyInstanceUID)
+                          : undefined
+                      }
                       showProcessing={showStudyProcessing}
                       showRunHistory={showStudyProcessingRunHistory}
                       canReprocessStudy={canReprocessStudy}

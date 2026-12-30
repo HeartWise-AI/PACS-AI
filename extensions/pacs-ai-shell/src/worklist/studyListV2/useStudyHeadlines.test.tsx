@@ -1,14 +1,14 @@
 import { act, renderHook } from '@testing-library/react';
-import type { StudyHeadlines } from '@pacs-ai/extension-core/src/studyList/headlines';
+import type { StudyHeadlinesAnswer } from '@pacs-ai/extension-core/src/studyList/headlines';
 import type { StudyProcessingSummary } from '@pacs-ai/extension-core/src/studyProcessing/types';
-import { FINISHED_STUDIES_DELAY, useStudyHeadlines } from './useStudyHeadlines';
+import { FINISHED_STUDIES_DELAY, NOT_READ_DELAY, useStudyHeadlines } from './useStudyHeadlines';
 
 jest.mock('@pacs-ai/extension-core/src/pacsAPIAxios', () => () => ({}));
 
 interface Request {
   uids: readonly string[];
   signal: AbortSignal;
-  answer: (text: string) => Promise<void>;
+  answer: (text: string | null, notRead?: string[]) => Promise<void>;
   fail: (status?: number) => Promise<void>;
 }
 
@@ -24,16 +24,26 @@ let owners = 0;
 function open(studyInstanceUIDs = ['a', 'b', 'c']) {
   const requests: Request[] = [];
   const load = (uids: readonly string[], signal: AbortSignal) =>
-    new Promise<StudyHeadlines>((resolve, reject) => {
+    new Promise<StudyHeadlinesAnswer>((resolve, reject) => {
       requests.push({
         uids,
         signal,
-        answer: text =>
-          act(async () => resolve(Object.fromEntries(uids.map(uid => [uid, study(text)])))),
+        answer: (text, notRead = []) =>
+          act(async () =>
+            resolve({
+              studies: Object.fromEntries(
+                uids
+                  .filter(uid => !notRead.includes(uid))
+                  .map(uid => [uid, text === null ? null : study(text)])
+              ),
+              notRead,
+            })
+          ),
         fail: status => act(async () => reject({ response: { status } })),
       });
     });
   const lifecycles: Record<string, string> = {};
+  const updated: Record<string, string> = {};
   // A refusal holds for a user until the page is reloaded.
   owners += 1;
   const props = {
@@ -43,7 +53,11 @@ function open(studyInstanceUIDs = ['a', 'b', 'c']) {
     statusesLoaded: false,
     getStudySummary: (uid: string) =>
       (lifecycles[uid]
-        ? { runId: `run-${uid}`, lifecycle: lifecycles[uid] }
+        ? {
+            runId: `run-${uid}`,
+            lifecycle: lifecycles[uid],
+            updatedAt: updated[uid] ?? '2026-01-01T00:00:00Z',
+          }
         : null) as StudyProcessingSummary | null,
     load,
   };
@@ -57,10 +71,20 @@ function open(studyInstanceUIDs = ['a', 'b', 'c']) {
           shown?.headline?.fr,
         ])
       ),
+    notLoaded: () => hook.result.current.notLoaded,
+    retry: (uid: string) => act(() => hook.result.current.retry(uid)),
+    /** The list is loaded again, with these studies updated since. */
+    refresh: (updates: Record<string, string> = {}) => {
+      hook.rerender(Object.assign(props, { studyInstanceUIDs: [...props.studyInstanceUIDs] }));
+      hook.rerender(Object.assign(props, { statusesLoaded: false }));
+      Object.assign(updated, updates);
+      hook.rerender(Object.assign(props, { statusesLoaded: true }));
+    },
     available: () => hook.result.current.available,
     /** The first statuses of the page have come. */
-    loaded: (statuses: Record<string, string>) => {
+    loaded: (statuses: Record<string, string>, updates: Record<string, string> = {}) => {
       Object.assign(lifecycles, statuses);
+      Object.assign(updated, updates);
       hook.rerender(Object.assign(props, { statusesLoaded: true }));
     },
     set: (changes: Partial<typeof props>) => hook.rerender(Object.assign(props, changes)),
@@ -178,4 +202,97 @@ test('a refusal is for good, a failure until the next page', async () => {
   expect(failed.available()).toBe(false);
   await failed.requests[1].answer('back');
   expect(failed.available()).toBe(true);
+});
+
+const ALL = { a: 'TERMINAL', b: 'TERMINAL', c: 'PROCESSING' };
+const asked = (list: ReturnType<typeof open>) => list.requests.map(({ uids }) => uids.join(''));
+
+test('studies that were not read are asked for twice more, then by the user', async () => {
+  const list = open();
+  list.loaded(ALL);
+  await list.requests[0].answer('first', ['a', 'b']);
+  expect(list.texts()).toEqual({ c: 'first' });
+  expect(list.notLoaded()).toEqual([]);
+  await later(NOT_READ_DELAY - 1);
+  expect(asked(list)).toEqual(['abc']);
+  await later(1);
+  await list.requests[1].answer('second', ['a']);
+  await later(NOT_READ_DELAY);
+  // An error is a try too.
+  await list.requests[2].fail(500);
+  expect(list.notLoaded()).toEqual(['a']);
+  expect(list.available()).toBe(true);
+  await later(60_000);
+  expect(asked(list)).toEqual(['abc', 'ab', 'a']);
+
+  list.retry('a');
+  expect(list.notLoaded()).toEqual([]);
+  await list.requests[3].answer(null, ['a']);
+  expect(list.notLoaded()).toEqual(['a']);
+  list.retry('a');
+  await list.requests[4].answer('at last');
+  expect(list.notLoaded()).toEqual([]);
+  expect(list.texts()).toEqual({ a: 'at last', b: 'second', c: 'first' });
+});
+
+test('nothing is asked for again after a page change', async () => {
+  const list = open();
+  list.loaded(ALL);
+  await list.requests[0].answer('first', ['a']);
+  list.set({ studyInstanceUIDs: ['d'] });
+  await later(60_000);
+  expect(asked(list)).toEqual(['abc', 'd']);
+});
+
+test('a result stays until the server answers; "no result" does not', async () => {
+  const list = open(['a']);
+  list.loaded({ a: 'PROCESSING' });
+  await list.requests[0].answer('first');
+  list.status({ a: 'TERMINAL' });
+  await later();
+  await list.requests[1].answer(null, ['a']);
+  expect(list.texts()).toEqual({ a: 'first' });
+  await later(NOT_READ_DELAY);
+  await list.requests[2].answer(null);
+  expect(list.texts()).toEqual({ a: undefined });
+
+  const none = open(['a']);
+  none.loaded({ a: 'PROCESSING' });
+  await none.requests[0].answer(null);
+  none.status({ a: 'TERMINAL' });
+  await later();
+  await none.requests[1].answer(null, ['a']);
+  // Not known any more: loading, and not "no result".
+  expect('a' in none.texts()).toBe(false);
+});
+
+test('a list that is loaded again asks for the studies that changed', async () => {
+  const list = open();
+  list.loaded(ALL);
+  await list.requests[0].answer('first');
+  list.refresh();
+  expect(list.texts()).toEqual({ a: 'first', b: 'first', c: 'first' });
+  await later(60_000);
+  expect(asked(list)).toEqual(['abc']);
+
+  list.refresh({ b: '2026-01-02T00:00:00Z', c: '2026-01-02T00:00:00Z' });
+  expect(asked(list)).toEqual(['abc', 'bc']);
+  expect(list.texts().b).toBe('first');
+  // What could not be read is still another status than that of the result shown.
+  await list.requests[1].answer('second', ['b']);
+  list.refresh();
+  expect(asked(list)).toEqual(['abc', 'bc', 'b']);
+  await list.requests[2].fail(500);
+  expect(list.available()).toBe(true);
+  expect(list.texts()).toEqual({ a: 'first', b: 'first', c: 'second' });
+});
+
+test('a study that ended while the list was loaded is asked for again by the next one', async () => {
+  const list = open(['a']);
+  // Its results may have been read just before it ended.
+  list.loaded({ a: 'TERMINAL' }, { a: new Date().toISOString() });
+  await list.requests[0].answer('first');
+  list.refresh();
+  expect(asked(list)).toEqual(['a', 'a']);
+  expect(list.texts()).toEqual({ a: 'first' });
 });

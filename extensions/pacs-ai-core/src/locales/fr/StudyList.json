@@ -602,6 +602,8 @@
   "StudyLabelFailed_one": "{{count}} échec sur {{total}}",
   "StudyLabelFailed_other": "{{count}} échecs sur {{total}}",
   "StudyResultsLoading": "Chargement des résultats…",
+  "StudyResultsNotLoaded": "Non chargé",
+  "StudyResultsRetry": "Réessayer",
   "StudyResultOpen": "Ouvrir",
   "StudyOpenExam": "Ouvrir l’examen",
   "StudyRunModelsAgain": "Relancer les modèles",

@@ -35,6 +35,12 @@ export interface StudyHeadline {
 /** Null for a study without a result. */
 export type StudyHeadlines = Record<string, StudyHeadline | null>;
 
+export interface StudyHeadlinesAnswer {
+  studies: StudyHeadlines;
+  /** The studies the server had no time to read, or could not: nothing is known of them. */
+  notRead: string[];
+}
+
 type Fields = Record<string, unknown>;
 
 const fields = (value: unknown): Fields =>
@@ -75,37 +81,46 @@ function mapStudy(value: unknown): StudyHeadline | null {
   const study = fields(value);
   const headline = mapText(study.headline);
   const lines = Array.isArray(study.lines) ? study.lines.flatMap(mapLine) : [];
-  return headline || lines.length > 0
+  const provisional = study.provisional === true;
+  return headline || lines.length > 0 || provisional
     ? {
         headline,
         level: mapLevel(study.level),
-        provisional: study.provisional === true,
+        provisional,
         modelName: string(study.modelName),
         lines,
       }
     : null;
 }
 
-/** An answer for `studyInstanceUIDs`: one entry for each of them and for no other. */
+/** An answer for `studyInstanceUIDs`: each of them is in one of its two parts, and no other. */
 export function mapStudyHeadlines(
   studyInstanceUIDs: readonly string[],
   answer: unknown
-): StudyHeadlines {
+): StudyHeadlinesAnswer {
   const body = fields(answer);
   // With or without the { success, data } around it that most routes of api-pacs have.
-  const studies = fields(body.data).studies ?? body.studies;
+  const data = 'studies' in fields(body.data) ? fields(body.data) : body;
+  const { studies } = data;
   if (typeof studies !== 'object' || studies === null || Array.isArray(studies)) {
     throw new Error('Not an answer of the headlines route.');
   }
-  return Object.fromEntries(
-    studyInstanceUIDs.map(uid => [uid, mapStudy((studies as Fields)[uid])])
-  );
+  const left = new Set(Array.isArray(data.notRead) ? data.notRead : []);
+  const isNotRead = (uid: string) => left.has(uid) && !(uid in studies);
+  return {
+    studies: Object.fromEntries(
+      studyInstanceUIDs
+        .filter(uid => !isNotRead(uid))
+        .map(uid => [uid, mapStudy((studies as Fields)[uid])])
+    ),
+    notRead: studyInstanceUIDs.filter(isNotRead),
+  };
 }
 
 export type LoadStudyHeadlines = (
   studyInstanceUIDs: readonly string[],
   signal: AbortSignal
-) => Promise<StudyHeadlines>;
+) => Promise<StudyHeadlinesAnswer>;
 
 export const loadStudyHeadlines: LoadStudyHeadlines = async (studyInstanceUIDs, signal) => {
   const asked = studyInstanceUIDs.slice(0, MAX_HEADLINE_STUDIES);

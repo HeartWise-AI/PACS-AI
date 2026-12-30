@@ -23,10 +23,30 @@ const study = {
 test('reads the answer with and without its envelope, for the studies asked for only', () => {
   const studies = { a: study, b: null, other: study };
   const read = { a: study, b: null, missing: null };
-  expect(mapStudyHeadlines(['a', 'b', 'missing'], { success: true, data: { studies } })).toEqual(
-    read
-  );
-  expect(mapStudyHeadlines(['a', 'b', 'missing'], { studies })).toEqual(read);
+  const asked = ['a', 'b', 'missing'];
+  const expected = { studies: read, notRead: [] };
+  expect(mapStudyHeadlines(asked, { success: true, data: { studies } })).toEqual(expected);
+  expect(mapStudyHeadlines(asked, { studies })).toEqual(expected);
+});
+
+test('a study that was not read has no answer; one that was, has', () => {
+  const answer = { data: { studies: { a: study }, notRead: ['a', 'b', 'other', 4] } };
+  expect(mapStudyHeadlines(['a', 'b', 'c'], answer)).toEqual({
+    studies: { a: study, c: null },
+    notRead: ['b'],
+  });
+  expect(mapStudyHeadlines(['a'], { studies: {}, notRead: null }).studies).toEqual({ a: null });
+});
+
+test('a provisional study without a result is one', () => {
+  const provisional = {
+    headline: null,
+    level: 'none',
+    provisional: true,
+    modelName: '',
+    lines: [],
+  };
+  expect(mapStudyHeadlines(['a'], { studies: { a: provisional } }).studies.a).toEqual(provisional);
 });
 
 test('never makes a level, a text or a provisional mark up', () => {
@@ -41,7 +61,7 @@ test('never makes a level, a text or a provisional mark up', () => {
       empty: { headline: { fr: 3 }, lines: 'x' },
     },
   };
-  expect(mapStudyHeadlines(['odd', 'empty'], answer)).toEqual({
+  expect(mapStudyHeadlines(['odd', 'empty'], answer).studies).toEqual({
     odd: {
       headline: { fr: 'Résultat', en: 'Résultat' },
       level: 'none',

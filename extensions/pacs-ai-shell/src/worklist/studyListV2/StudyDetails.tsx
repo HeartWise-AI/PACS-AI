@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   createModelExecutionResultSelection,
@@ -69,6 +69,8 @@ export interface StudyDetailsProps
   > {
   /** Undefined while the server is asked; null when there is nothing, or no such route. */
   headline: StudyHeadline | null | undefined;
+  /** The server could not read the results: what asks for them again. */
+  onRetryHeadline?: () => void;
   showProcessing: boolean;
   /** Also says whether results can be opened, as in today's list. */
   showRunHistory: boolean;
@@ -87,6 +89,7 @@ export interface StudyDetailsProps
 export function StudyDetails({
   studyInstanceUID,
   headline,
+  onRetryHeadline,
   showProcessing,
   showRunHistory,
   canReprocessStudy = false,
@@ -107,7 +110,8 @@ export function StudyDetails({
   const runs = getRunHistoryEntry(studyInstanceUID).history?.runs ?? [];
   const lines = headline?.lines ?? [];
   const hasRuns = showProcessing && showRunHistory;
-  const loading = headline === undefined;
+  const details = useRef<HTMLDivElement>(null);
+  const loading = headline === undefined && !onRetryHeadline;
   const runsFold = loading || lines.length > 0;
   const runsShown = !runsFold || runsToggled;
   const runsId = `study-runs-${studyInstanceUID}`;
@@ -148,7 +152,9 @@ export function StudyDetails({
 
   return (
     <div
-      className={`pb-4 pr-3 ${className}`}
+      ref={details}
+      tabIndex={-1}
+      className={`pb-4 pr-3 focus:outline-none ${className}`}
       data-testid="study-details"
     >
       {showProcessing && <StudyProcessingAttention studyInstanceUID={studyInstanceUID} />}
@@ -158,6 +164,22 @@ export function StudyDetails({
           role="status"
         >
           {t('StudyResultsLoading', { defaultValue: 'Loading results…' })}
+        </p>
+      )}
+      {onRetryHeadline && (
+        <p className="py-2 text-[14px] text-white/60">
+          {t('StudyResultsNotLoaded', { defaultValue: 'Not loaded' })}
+          <button
+            type="button"
+            className="focus-visible:ring-primary hover:text-primary ml-3 rounded text-white underline underline-offset-2 focus:outline-none focus-visible:ring-2"
+            onClick={() => {
+              // The button goes away: the focus stays in the opened study.
+              details.current?.focus({ preventScroll: true });
+              onRetryHeadline();
+            }}
+          >
+            {t('StudyResultsRetry', { defaultValue: 'Try again' })}
+          </button>
         </p>
       )}
       {provisional && <p className="pb-1 text-[13px] text-[#facc15]">{provisional}</p>}
