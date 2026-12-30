@@ -143,7 +143,7 @@
   "AiField": "AI field",
   "AiFieldLabel": "Field title",
   "AiFieldPrompt": "What the field must say",
-  "AiFieldPromptHelp": "The AI chooses, among the lines the report writes for this exam, those that answer your request, and puts them in order. It writes no value, no severity, no structure and no negation: the text is made of these lines, word for word. Recommendations and management are outside what an AI field can say. For a coronary angiogram, only the results of the diagnostic phase are read, not those after the angioplasty.",
+  "AiFieldPromptHelp": "The AI chooses, among the lines the report writes for this exam, those that answer your request, and puts them in order. It writes no value, no severity, no structure and no negation: the text is made of these lines, word for word. Recommendations and management are outside what an AI field can say. For a coronary angiogram, only the results of the diagnostic phase are read, not those after the angioplasty. Never write the name of a patient.",
   "AiFieldPromptLength": "{{used}} / {{max}} characters",
   "AiFieldAllResults": "Every result of the template",
   "AiFieldAdd": "Add the field",
@@ -197,5 +197,9 @@
   "QuestionChoicesInOther": "The choices in {{language}}, one per line, in the same order (optional)",
   "QuestionChoicesMismatch": "Write the same number of choices in both languages.",
   "ErrorTemplateChanged": "This template has changed: your last answers were not added. Type {{phrase}} again to open it.",
-  "QuestionChoicesRepeated": "Two different choices have the same translation. Correct it."
+  "QuestionChoicesRepeated": "Two different choices have the same translation. Correct it.",
+  "ReportOutOfDate": "The results of this exam have changed since this report was displayed. Refresh it before you confirm it.",
+  "ErrorAiShare": "Only an administrator can share a template that holds an AI field, or change the AI field of a shared template.",
+  "ErrorAiName": "“{{word}}” could be the name of a person. Remove it from the AI field, or write it in lower case if it is not a name.",
+  "ErrorAiIdentifier": "Remove from the AI field what identifies a person: name, date, telephone, email, postal code, record or insurance number."
 }

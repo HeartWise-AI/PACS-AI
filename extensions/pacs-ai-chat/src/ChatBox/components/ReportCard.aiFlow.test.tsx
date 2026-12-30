@@ -348,6 +348,156 @@ it('a report filled again from the same results keeps its text and what was acce
   expect(api.GenerateAiField).toHaveBeenCalledTimes(1);
 });
 
+// --- The third review: the report on screen is old, whatever is on it ---------------------------
+
+const OLD_FR =
+  "Les résultats de cet examen ont changé depuis l'affichage de ce rapport. Actualisez-le avant de le confirmer.";
+const OLD_EN =
+  'The results of this exam have changed since this report was displayed. Refresh it before you confirm it.';
+const oldReport = () => screen.getByTestId('chat-report-out-of-date');
+const outOfDate = (language: 'fr' | 'en' = 'fr'): AiFieldResult => ({
+  ...written(language),
+  state: 'out_of_date',
+  text: '',
+  basis: 'b2',
+});
+
+it('an old report stays old in the other language, after an edit, and while the chat is closed', async () => {
+  api.GenerateAiField.mockResolvedValue(outOfDate());
+  await open();
+  await waitFor(() => expect(oldReport().textContent).toContain(OLD_FR));
+  expect(button('Tout confirmer')).toHaveProperty('disabled', true);
+  expect(screen.queryByRole('button', { name: 'Générer le champ Conclusion' })).toBeNull();
+
+  // The other language shows the same old results: it cannot be confirmed either.
+  fireEvent.click(button('English'));
+  await settle();
+  expect(oldReport().textContent).toContain(OLD_EN);
+  expect(button('Confirm all')).toHaveProperty('disabled', true);
+  fireEvent.click(button('Français'));
+
+  // The user writes the field: the other lines are still those of before.
+  fireEvent.click(button('Modifier'));
+  fireEvent.change(screen.getByRole('textbox', { name: /Conclusion/ }), {
+    target: { value: 'Atteinte de 3 vaisseaux.' },
+  });
+  expect(oldReport().textContent).toContain(OLD_FR);
+  fireEvent.click(button('Terminé'));
+  expect(button('Tout confirmer')).toHaveProperty('disabled', true);
+  await closeAndReopenChat();
+  expect(oldReport().textContent).toContain(OLD_FR);
+  expect(api.GenerateAiField).toHaveBeenCalledTimes(1);
+
+  // A refresh that fails leaves it old; one that succeeds brings the results of now.
+  api.Render.mockRejectedValueOnce({ status: 503 });
+  await act(async () => {
+    fireEvent.click(button('Actualiser le rapport'));
+  });
+  api.Render.mockResolvedValue(filledAgain());
+  await act(async () => {
+    fireEvent.click(button('Réessayer'));
+  });
+  await waitFor(() => expect(screen.getByText('proximale critique ~90 %')).toBeTruthy());
+  expect(screen.queryByTestId('chat-report-out-of-date')).toBeNull();
+});
+
+it('a report that was confirmed is a draft again when it is found old', async () => {
+  let answer: (value: AiFieldResult) => void = () => undefined;
+  api.GenerateAiField.mockReturnValueOnce(new Promise(resolve => (answer = resolve)));
+  await open();
+  await waitFor(() => expect(field().getAttribute('data-status')).toBe('generating'));
+  fireEvent.click(button('Modifier'));
+  fireEvent.change(screen.getByRole('textbox', { name: /Conclusion/ }), {
+    target: { value: 'Atteinte de 3 vaisseaux.' },
+  });
+  fireEvent.click(button('Terminé'));
+  fireEvent.click(button('Tout confirmer'));
+  expect(mark()).toBe('Confirmé');
+  await act(async () => {
+    answer(outOfDate());
+  });
+  expect(mark()).not.toBe('Confirmé');
+  expect(oldReport().textContent).toContain(OLD_FR);
+  // The words of the user stay.
+  expect(screen.getByText('Atteinte de 3 vaisseaux.')).toBeTruthy();
+});
+
+it('an old answer says nothing of a report that was filled again meanwhile', async () => {
+  let answer: (value: AiFieldResult) => void = () => undefined;
+  api.GenerateAiField.mockReturnValueOnce(new Promise(resolve => (answer = resolve)));
+  await openWithRefresh();
+  await waitFor(() => expect(field().getAttribute('data-status')).toBe('generating'));
+  await refresh(filledAgain());
+  await act(async () => {
+    answer(outOfDate());
+  });
+  expect(screen.queryByTestId('chat-report-out-of-date')).toBeNull();
+  // The field is asked for again from the report on screen.
+  expect(button('Générer le champ Conclusion')).toBeTruthy();
+});
+
+it('a text of the other language written from earlier results is not said to be there', async () => {
+  api.GenerateAiField.mockResolvedValue(written());
+  await openWithRefresh();
+  await waitFor(() => expect(screen.getByText(FR)).toBeTruthy());
+  await refresh(filledAgain());
+  await waitFor(() => expect(screen.getByText('proximale critique ~90 %')).toBeTruthy());
+  fireEvent.click(button('English'));
+  await settle();
+  expect(field().textContent).toContain('Empty AI field');
+});
+
+it('the copy says that the report is old, and what goes with a text of the model', async () => {
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { clipboard: { writeText } });
+  const copied = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Copi(er|é)$/ }));
+    });
+    return (writeText.mock.calls.at(-1)[0] as string).replace(/[\u00a0\u202f]/g, ' ');
+  };
+  const caution = {
+    fr: "Résultats de la phase diagnostique seulement, sans ceux d'après l'angioplastie.",
+    en: 'Results of the diagnostic phase only, without those after angioplasty.',
+  };
+  const missing = [
+    {
+      element: 'syntax_band',
+      label: { fr: 'Score SYNTAX estimé', en: 'Estimated SYNTAX score' },
+      reason: { fr: 'aucun résultat pour cet examen', en: 'no result for this exam' },
+    },
+  ];
+  api.GenerateAiField.mockResolvedValueOnce({
+    ...written(),
+    cautions: [caution],
+    predicted: true,
+    missing,
+  });
+  await openWithRefresh();
+  await waitFor(() => expect(screen.getByText(FR)).toBeTruthy());
+  expect(await copied()).toContain(
+    "Conclusion : Contient une valeur prédite, non mesurée. Résultats de la phase diagnostique seulement, sans ceux d'après l'angioplastie. Sans résultat : Score SYNTAX estimé (aucun résultat pour cet examen)"
+  );
+  // A field without a text says what the exam does not have.
+  api.GenerateAiField.mockResolvedValueOnce({
+    ...written(),
+    state: 'missing_inputs',
+    text: '',
+    missing,
+  });
+  await act(async () => {
+    fireEvent.click(button('Régénérer le champ Conclusion'));
+  });
+  expect(await copied()).toContain(
+    'Conclusion : Sans résultat : Score SYNTAX estimé (aucun résultat pour cet examen)'
+  );
+  api.GenerateAiField.mockResolvedValueOnce(outOfDate());
+  await act(async () => {
+    fireEvent.click(button('Générer le champ Conclusion'));
+  });
+  expect(await copied()).toContain(OLD_FR);
+});
+
 it('when the service finds the report on screen old, the report is filled again first', async () => {
   api.GenerateAiField.mockResolvedValue({
     ...written(),
@@ -358,7 +508,7 @@ it('when the service finds the report on screen old, the report is filled again 
   });
   await openWithRefresh();
   await waitFor(() => expect(field().getAttribute('data-status')).toBe('out_of_date'));
-  expect(screen.getByRole('alert').textContent).toBe('Le rapport a changé depuis son affichage.');
+  expect(oldReport().textContent).toContain(OLD_FR);
   expect(button('Tout confirmer')).toHaveProperty('disabled', true);
   expect(screen.queryByRole('button', { name: 'Générer le champ Conclusion' })).toBeNull();
   api.Render.mockResolvedValue(filledAgain());

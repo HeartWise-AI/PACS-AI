@@ -143,7 +143,7 @@
   "AiField": "Champ IA",
   "AiFieldLabel": "Titre du champ",
   "AiFieldPrompt": "Ce que le champ doit dire",
-  "AiFieldPromptHelp": "L'IA choisit, parmi les lignes que le rapport écrit pour cet examen, celles qui répondent à votre demande, et les met en ordre. Elle n'écrit aucune valeur, aucun degré de sévérité, aucune structure ni aucune négation : le texte est fait de ces lignes, mot pour mot. Les recommandations et la conduite à tenir ne font pas partie de ce qu'un champ IA peut dire. Pour une coronarographie, seuls les résultats de la phase diagnostique sont lus, pas ceux d'après l'angioplastie.",
+  "AiFieldPromptHelp": "L'IA choisit, parmi les lignes que le rapport écrit pour cet examen, celles qui répondent à votre demande, et les met en ordre. Elle n'écrit aucune valeur, aucun degré de sévérité, aucune structure ni aucune négation : le texte est fait de ces lignes, mot pour mot. Les recommandations et la conduite à tenir ne font pas partie de ce qu'un champ IA peut dire. Pour une coronarographie, seuls les résultats de la phase diagnostique sont lus, pas ceux d'après l'angioplastie. N'écrivez jamais le nom d'un patient.",
   "AiFieldPromptLength": "{{used}} / {{max}} caractères",
   "AiFieldAllResults": "Tous les résultats du modèle de rapport",
   "AiFieldAdd": "Ajouter le champ",
@@ -197,5 +197,9 @@
   "QuestionChoicesInOther": "Les choix en {{language}}, un par ligne, dans le même ordre (facultatif)",
   "QuestionChoicesMismatch": "Écrivez le même nombre de choix dans les deux langues.",
   "ErrorTemplateChanged": "Ce modèle a changé : vos dernières réponses n'ont pas été ajoutées. Retapez {{phrase}} pour l'ouvrir de nouveau.",
-  "QuestionChoicesRepeated": "Deux choix différents ont la même traduction. Corrigez-la."
+  "QuestionChoicesRepeated": "Deux choix différents ont la même traduction. Corrigez-la.",
+  "ReportOutOfDate": "Les résultats de cet examen ont changé depuis l'affichage de ce rapport. Actualisez-le avant de le confirmer.",
+  "ErrorAiShare": "Seul un administrateur peut partager un modèle qui contient un champ IA, ou changer le champ IA d'un modèle partagé.",
+  "ErrorAiName": "« {{word}} » peut être le nom d'une personne. Retirez-le du champ IA, ou écrivez-le en minuscules si ce n'est pas un nom.",
+  "ErrorAiIdentifier": "Retirez du champ IA ce qui identifie une personne : nom, date, téléphone, courriel, code postal, numéro de dossier ou d'assurance."
 }

@@ -30,6 +30,12 @@ export function describeError(
     if (data?.field === 'dotPhrase') {
       return { message: words('ErrorPhrase'), field: 'dotPhrase' };
     }
+    if (data?.reason === 'name') {
+      return { message: words('ErrorAiName', { word: data.word ?? '' }) };
+    }
+    if (data?.reason === 'identifier' && /\.ai\./.test(data.field ?? '')) {
+      return { message: words('ErrorAiIdentifier') };
+    }
     return { message: words(REASONS[data?.reason ?? ''] ?? 'ErrorInvalid') };
   }
   if (errorCode === 'REPORT_ELEMENT_UNKNOWN') {
@@ -37,6 +43,9 @@ export function describeError(
   }
   if (errorCode === 'REPORT_TEMPLATE_LIMIT') {
     return { message: words('ErrorLimit', { limit: String(data?.limit ?? '') }) };
+  }
+  if (errorCode === 'REPORT_TEMPLATE_AI_SHARE') {
+    return { message: words('ErrorAiShare') };
   }
   if (errorCode === 'REPORT_TEMPLATE_CHANGED') {
     return { message: words('ErrorChanged') };

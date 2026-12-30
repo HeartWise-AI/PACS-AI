@@ -423,6 +423,26 @@ describe('the builder', () => {
         /already used by A/,
       ],
       [{ status: 409, errorCode: 'REPORT_TEMPLATE_LIMIT', data: { limit: 200 } }, /200 templates/],
+      [
+        { status: 403, errorCode: 'REPORT_TEMPLATE_AI_SHARE' },
+        /^Only an administrator can share a template that holds an AI field, or change the AI field of a shared template\.$/,
+      ],
+      [
+        {
+          status: 422,
+          errorCode: 'REPORT_TEMPLATE_INVALID',
+          data: { field: 'sections[0].content[1].ai.prompt', reason: 'name', word: 'Tremblay' },
+        },
+        /^“Tremblay” could be the name of a person\. Remove it from the AI field, or write it in lower case if it is not a name\.$/,
+      ],
+      [
+        {
+          status: 422,
+          errorCode: 'REPORT_TEMPLATE_INVALID',
+          data: { field: 'sections[0].content[1].ai.prompt', reason: 'identifier' },
+        },
+        /^Remove from the AI field what identifies a person: name, date, telephone, email, postal code, record or insurance number\.$/,
+      ],
       [{}, /did not answer/],
     ] as const) {
       api.Save.mockRejectedValueOnce(error);

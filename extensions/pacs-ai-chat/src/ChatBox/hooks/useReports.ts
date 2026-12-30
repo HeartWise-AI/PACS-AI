@@ -59,6 +59,12 @@ export interface ReportState {
    * while editing unmounts the card, and Done must still know them.
    */
   typedAi?: string[];
+  /**
+   * The exam has other results than the report on screen: the service said so when it was asked
+   * for a field. It is of the whole report, in both languages and whatever the user wrote, until
+   * the report is filled again.
+   */
+  outOfDate?: boolean;
 }
 
 /** The basis of the line of an AI field in the report on screen. */
@@ -157,6 +163,7 @@ export function useReports(getStudyInstanceUID: () => string | null) {
                 edits: state.report ? carryEdits(state.report, report, state.edits) : state.edits,
                 filledWith: state.answers,
                 confirmed: false,
+                outOfDate: false,
               }
             : { status: 'error', error: 'ErrorNetwork' }
         );
@@ -222,7 +229,8 @@ export function useReports(getStudyInstanceUID: () => string | null) {
    * Asks for the text of one AI field, in the language of the report. The caller decides
    * whether a text of the user may be replaced. Asking makes the report a draft again; the
    * answer does not: a late answer, or one under words the user wrote meanwhile, changes
-   * nothing of what was confirmed.
+   * nothing of what was confirmed. Except an answer that says that the report on screen is old:
+   * then all of it is.
    */
   const generate = useCallback(async (state: ReportState, fieldId: string) => {
     if (!reportTemplateAiFieldsEnabled() || !state.studyInstanceUID || !mounted.current) {
@@ -260,9 +268,19 @@ export function useReports(getStudyInstanceUID: () => string | null) {
     setReports(all => {
       const current = all[id] && aiStateIn(all[id].ai, fieldId, language);
       const next = withAiResult(current, request, result);
-      return !next || next === current
-        ? all
-        : { ...all, [id]: { ...all[id], ai: withAiState(all[id].ai, fieldId, language, next) } };
+      if (!next || next === current) {
+        return all;
+      }
+      // Said of the report that was asked for: not of one filled again since.
+      const old = next.status === 'out_of_date' && aiBasisOf(all[id].report, fieldId) === basis;
+      return {
+        ...all,
+        [id]: {
+          ...all[id],
+          ai: withAiState(all[id].ai, fieldId, language, next),
+          ...(old ? { outOfDate: true, confirmed: false } : {}),
+        },
+      };
     });
   }, []);
 

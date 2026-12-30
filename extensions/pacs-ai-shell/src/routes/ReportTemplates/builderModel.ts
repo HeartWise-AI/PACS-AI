@@ -390,16 +390,13 @@ export const AI_FIELD_EXAMPLES: AiFieldExample[] = [
 ];
 
 /**
- * The examples whose results the registry has, those of the template's exam type first; each
- * reads only the results that exist.
+ * The examples whose results the registry has, every one of them, those of the template's exam
+ * type first. An example that lacks one would still ask for it, and never have it.
  */
 export function offeredAiExamples(known: Set<string>, examType: string): AiFieldExample[] {
-  return AI_FIELD_EXAMPLES.map(example => ({
-    ...example,
-    inputs: example.inputs.filter(id => known.has(id)),
-  }))
-    .filter(example => example.inputs.length > 0)
-    .sort((a, b) => Number(b.examType === examType) - Number(a.examType === examType));
+  return AI_FIELD_EXAMPLES.filter(example => example.inputs.every(id => known.has(id))).sort(
+    (a, b) => Number(b.examType === examType) - Number(a.examType === examType)
+  );
 }
 
 /** What the builder shows for an AI field: its title and its request, never a sample text. */
