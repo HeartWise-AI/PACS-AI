@@ -43,9 +43,9 @@ const STATES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The state as the line with this basis may show it. A state of another basis is out of date:
+ * The state as the line with this basis may show it. A text of another basis is out of date:
  * no text, no source, nothing accepted. `stale` says that it is the report that moved on, not
- * the service that refused.
+ * the service that refused. A field that had no text for another basis is an empty field.
  */
 export function aiStateFor(
   state: AiFieldState | undefined,
@@ -53,6 +53,9 @@ export function aiStateFor(
 ): { state?: AiFieldState; stale: boolean } {
   if (!state || (state.basis ?? '') === (basis ?? '')) {
     return { state, stale: false };
+  }
+  if (state.status !== 'written') {
+    return { stale: false };
   }
   return {
     stale: true,

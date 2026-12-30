@@ -155,20 +155,35 @@ export function useReports(getStudyInstanceUID: () => string | null) {
           state.answers
         );
         const same = !!report && report.studyInstanceUID === state.studyInstanceUID;
-        update(
-          state.id,
-          same
+        if (!same) {
+          update(state.id, { status: 'error', error: 'ErrorNetwork' });
+          return;
+        }
+        if (!mounted.current) {
+          return;
+        }
+        // From the report of now, not of when the filling started: a text of the model or words of
+        // the user may have come in between.
+        setReports(all => {
+          const current = all[state.id];
+          return current
             ? {
-                status: 'ready',
-                report,
-                ai: state.report ? withoutOldRefusals(state.ai) : state.ai,
-                edits: state.report ? carryEdits(state.report, report, state.edits) : state.edits,
-                filledWith: state.answers,
-                confirmed: false,
-                outOfDate: false,
+                ...all,
+                [state.id]: {
+                  ...current,
+                  status: 'ready',
+                  report,
+                  ai: current.report ? withoutOldRefusals(current.ai) : current.ai,
+                  edits: current.report
+                    ? carryEdits(current.report, report, current.edits)
+                    : current.edits,
+                  filledWith: state.answers,
+                  confirmed: false,
+                  outOfDate: false,
+                },
               }
-            : { status: 'error', error: 'ErrorNetwork' }
-        );
+            : all;
+        });
       } catch (error: unknown) {
         if (state.report && isRefused(error as ReportTemplateError)) {
           // The draft stays, with the answers it was made from.

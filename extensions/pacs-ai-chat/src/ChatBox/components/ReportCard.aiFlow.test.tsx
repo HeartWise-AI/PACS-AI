@@ -434,6 +434,9 @@ it('an old answer says nothing of a report that was filled again meanwhile', asy
   expect(screen.queryByTestId('chat-report-out-of-date')).toBeNull();
   // The field is asked for again from the report on screen.
   expect(button('Générer le champ Conclusion')).toBeTruthy();
+  // It never had a text: nothing "changed after this text was written", nothing holds the report.
+  expect(field().textContent).not.toContain('ont changé');
+  expect(button('Tout confirmer')).toHaveProperty('disabled', false);
 });
 
 it('a text of the other language written from earlier results is not said to be there', async () => {
@@ -898,4 +901,24 @@ it('the copy names the missing results of a field without a text, and what a tex
     fireEvent.click(button('Régénérer le champ Conclusion'));
   });
   expect(await copied()).toContain('Sans résultat : FEVG (aucun résultat)');
+});
+
+it('a text that arrives while the report is filled again is kept, never left "generating"', async () => {
+  let answer: (value: AiFieldResult) => void = () => undefined;
+  api.GenerateAiField.mockReturnValueOnce(new Promise(resolve => (answer = resolve)));
+  await openWithRefresh();
+  await waitFor(() => expect(field().getAttribute('data-status')).toBe('generating'));
+  let filled: (value: FilledReport) => void = () => undefined;
+  api.Render.mockReturnValueOnce(new Promise(resolve => (filled = resolve)));
+  fireEvent.click(button('fill again'));
+  await act(async () => {
+    answer(written());
+  });
+  await act(async () => {
+    filled({ ...report, renderedAt: '2026-12-29T12:00:00Z' });
+  });
+  expect(field().getAttribute('data-status')).toBe('written');
+  expect(screen.getByText(FR)).toBeTruthy();
+  fireEvent.click(button('Accepter le texte du champ Conclusion'));
+  expect(button('Tout confirmer')).toHaveProperty('disabled', false);
 });

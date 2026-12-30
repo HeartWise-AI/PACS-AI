@@ -214,7 +214,7 @@ export function plainReport(
   // A text that the user has not accepted says so on its own line: the notes
   // around the report can be lost when it is pasted.
   const marked = (line: ReportLine) => {
-    const mark = line.ai?.state?.byRule ? ruleMark : aiMark;
+    const mark = line.ai?.state?.byRule ? ruleMark || aiMark : aiMark;
     return mark && line.ai && toReview(line.ai.state, line.edited)
       ? `${line.text} [${mark}]`
       : line.text;

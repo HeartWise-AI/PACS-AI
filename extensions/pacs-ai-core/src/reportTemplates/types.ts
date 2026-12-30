@@ -152,8 +152,8 @@ export interface FilledReport {
 }
 
 /**
- * What api-pacs answers for one AI field. `text` is empty unless `state` is written; it is made
- * of lines of the report, chosen and put in order by the model.
+ * What api-pacs answers for one AI field. `text` is empty unless `state` is written; it is a
+ * summary of results of the exam, checked against them by the service.
  */
 export interface AiFieldResult {
   field: string;
