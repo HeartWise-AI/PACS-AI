@@ -18,7 +18,8 @@
  *   +headlines-404, +headlines-403, +headlines-500   the route answers with that status
  *   +headlines-slow      after 4 s
  *   +headlines-partly    study 1 is missing, study 2 is null, study 3 is not as agreed
- *   +notread-<n>        studies 1 and 2 are in notRead of the first n requests that name them
+ *   +notread-<n>        studies 1 and 2 are not read by the first n requests that name them;
+ *                       notRead then names every study without an answer, as the server does
  *   +notread-later      study 1 is read the first time only
  *   +unread              the right side of the coronaries was not read: a line, no main result
  *   +drawing             the invented exams of the drawing
@@ -202,8 +203,9 @@ function headlines(body, token) {
     const times = Number(/notread-(\d+)/.exec(token)?.[1] ?? 0);
     const left = uid =>
       times ? indexOf(uid) < 2 && asked(uid) <= times : indexOf(uid) === 0 && asked(uid) > 1;
-    const read = Object.fromEntries(studies.filter(([uid]) => !left(uid)));
-    return { status, data: { studies: read, notRead: uids.filter(left) }, wait: 0 };
+    const read = Object.fromEntries(studies.filter(([uid, study]) => study && !left(uid)));
+    const notRead = uids.some(left) ? uids.filter(uid => !(uid in read)) : [];
+    return { status, data: { studies: read, notRead }, wait: 0 };
   }
   if (/headlines-partly/.test(token)) {
     const of = Object.fromEntries(studies);

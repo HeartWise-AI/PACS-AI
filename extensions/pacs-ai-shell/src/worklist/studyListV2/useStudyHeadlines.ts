@@ -58,13 +58,26 @@ interface Page {
   seen: Statuses | null;
   /** For the studies asked for before that: filled in when they are. */
   first: Statuses;
+  /** The studies the server has answered for. */
+  answered: Set<string>;
+  /** The statuses are there: what to do with the studies that were not read before. */
+  decide: () => void;
 }
+
+const newPage = (): Page => ({
+  ask: null,
+  seen: null,
+  first: {},
+  answered: new Set(),
+  decide: () => undefined,
+});
 
 /**
  * The main results of the page in view: one request for its studies once they are shown, and
  * one for those whose processing has finished since. When the list is loaded again, only the
  * studies with another status are asked for. A result stays until the server answers for its
- * study: a study that was not read is asked for again a few times, then left to the user. A
+ * study: one that was not read, and has a completed result by its status, is asked for again a
+ * few times, then left to the user; any other has no result. A
  * failure is silent; without any result it leaves them out until the next page.
  */
 export function useStudyHeadlines({
@@ -83,7 +96,9 @@ export function useStudyHeadlines({
   const known = useRef<Known>(shown);
   /** The status of a study when the server was asked for the result that is shown. */
   const statusOf = useRef<Statuses>({});
-  const page = useRef<Page>({ ask: null, seen: null, first: {} });
+  const page = useRef<Page>(newPage());
+  const summaryOf = useRef(getStudySummary);
+  summaryOf.current = getStudySummary;
 
   useEffect(() => {
     if (!active || studyInstanceUIDs.length === 0) {
@@ -101,13 +116,37 @@ export function useStudyHeadlines({
     let retries = NOT_READ_RETRIES;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const waiting = new Set<string>();
-    const current: Page = { ask: null, seen: null, first: {} };
+    const undecided = new Set<string>();
+    let undecidedTimer: ReturnType<typeof setTimeout> | undefined;
+    const current = newPage();
     page.current = current;
 
-    const notRead = (uids: string[]) => {
+    const notRead = (all: string[]) => {
       const studies = { ...known.current.studies };
+      if (!current.seen) {
+        // Without its status a study is not known to have a result, nor to have none.
+        all.forEach(uid => {
+          undecided.add(uid);
+          if (!studies[uid]) {
+            delete studies[uid];
+          }
+        });
+        if (all.length > 0) {
+          undecidedTimer ??= setTimeout(
+            () => show({ notLoaded: [...undecided].filter(uid => !known.current.studies[uid]) }),
+            NOT_READ_DELAY
+          );
+          show({ studies });
+        }
+        return;
+      }
+      const uids = all.filter(uid => (summaryOf.current(uid)?.completedModels ?? 0) > 0);
+      all
+        .filter(uid => !studies[uid])
+        .forEach(uid => {
+          studies[uid] = null;
+        });
       const unknown = uids.filter(uid => !studies[uid]);
-      // "No result" was said of it as it was before.
       unknown.forEach(uid => delete studies[uid]);
       if (uids.length > 0 && (timer !== undefined || retries > 0)) {
         uids.forEach(uid => waiting.add(uid));
@@ -130,6 +169,7 @@ export function useStudyHeadlines({
       uids.forEach(uid => {
         lastRequest[uid] = request;
         waiting.delete(uid);
+        undecided.delete(uid);
         if (!current.seen) {
           current.first[uid] = undefined;
         }
@@ -146,6 +186,7 @@ export function useStudyHeadlines({
           const news = Object.entries(answer.studies).filter(([uid]) => isLast(uid));
           news.forEach(([uid]) => {
             statusOf.current[uid] = statuses[uid];
+            current.answered.add(uid);
           });
           setFailedFor(null);
           show({ studies: { ...known.current.studies, ...Object.fromEntries(news) } });
@@ -170,6 +211,15 @@ export function useStudyHeadlines({
       );
     };
     current.ask = ask;
+    current.decide = () => {
+      clearTimeout(undecidedTimer);
+      const uids = [...undecided];
+      undecided.clear();
+      if (uids.length > 0) {
+        show({ notLoaded: known.current.notLoaded.filter(uid => !uids.includes(uid)) });
+        notRead(uids);
+      }
+    };
 
     // What is known of the same studies, from before the list was loaded again.
     const before = known.current.owner === owner ? known.current.studies : {};
@@ -192,7 +242,9 @@ export function useStudyHeadlines({
       stopListening();
       drop();
       clearTimeout(timer);
+      clearTimeout(undecidedTimer);
       current.ask = null;
+      current.decide = () => undefined;
     };
   }, [active, load, owner, studyInstanceUIDs, tenant]);
 
@@ -229,7 +281,7 @@ export function useStudyHeadlines({
       Object.keys(current.first).forEach(uid => {
         const status = isJustChanged(uid) ? undefined : now[uid];
         current.first[uid] = status;
-        if (uid in known.current.studies) {
+        if (current.answered.has(uid)) {
           statusOf.current[uid] = status;
         }
       });
@@ -239,6 +291,7 @@ export function useStudyHeadlines({
       if (changed.length > 0) {
         current.ask?.(changed);
       }
+      current.decide();
       return;
     }
     const batch = finished.current;

@@ -37,7 +37,10 @@ export type StudyHeadlines = Record<string, StudyHeadline | null>;
 
 export interface StudyHeadlinesAnswer {
   studies: StudyHeadlines;
-  /** The studies the server had no time to read, or could not: nothing is known of them. */
+  /**
+   * Empty when the server read all. Otherwise every study asked for that has no answer, also
+   * one that has no result: the server does not say which of the two.
+   */
   notRead: string[];
 }
 
