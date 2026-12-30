@@ -95,11 +95,12 @@ test('a slow route holds nothing up', async ({ page }) => {
   await expect(lines(page)).toHaveCount(6);
 });
 
-test('studies that are missing, null or not as agreed have no result', async ({ page }) => {
+test('studies that are missing or null have no result, one not as agreed is not loaded', async ({ page }) => {
   await openWorklist(page, 25, 'fr', '+headlines-partly');
-  for (const study of [1, 2, 3]) {
+  for (const study of [1, 2]) {
     await expect(result(page, study)).toHaveText('—');
   }
+  await expect(result(page, 3)).toHaveText('Non chargé', { timeout: 12_000 });
   await expect(result(page, 4)).toHaveText('Résultat inventé 4');
   await toggle(page, 'Test A');
   await expect(page.getByText('Dernière exécution IA')).toBeVisible();
@@ -246,6 +247,30 @@ for (const scenario of ['provisional-old', 'provisional-none']) {
     await page.locator('summary').click();
     await page.getByRole('checkbox', { name: 'Traitement', exact: true }).uncheck();
     await expect(cell).toHaveText('—Provisoire');
+    await page.getByRole('button', { name: /^Exemple, Bruno / }).click();
+    const details = page.getByTestId('study-details');
+    if (scenario === 'provisional-old') {
+      await expect(page.getByTestId('study-newer-run')).toHaveText(
+        /^Une exécution plus récente est provisoire ; résultats du /
+      );
+      await expect(details).toContainText('Pas de sténose significative');
+      await expect(details).toContainText(/8 séries sur 14/);
+    } else {
+      await expect(page.getByText('Dernière exécution IA')).toBeVisible();
+    }
+    await expect(details).not.toContainText('est terminée');
+  });
+}
+
+for (const newest of ['failed', 'running']) {
+  test(`an earlier result that was not read is not "no result": ${newest}`, async ({ page }) => {
+    await openWorklist(page, 3, 'fr', `+newer-${newest}+notread-3`);
+    await expect(result(page, 1)).toHaveText('…Chargement des résultats…');
+    await expect(result(page, 1)).toHaveText('Non chargé', { timeout: 12_000 });
+    await toggle(page, 'Test A');
+    await page.getByRole('button', { name: 'Réessayer' }).click();
+    await expect(result(page, 1)).toHaveText('Nouveau résultat 1');
+    await expect(page.getByTestId('study-newer-run')).toBeVisible();
   });
 }
 

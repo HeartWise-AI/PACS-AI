@@ -43,6 +43,11 @@ const NEWER_RUN: Record<NewerRunState, { key: string; defaultValue: string }> = 
     key: 'StudyNewerRunProvisional',
     defaultValue: 'A more recent run is provisional',
   },
+  no_result: {
+    key: 'StudyNewerRunNoResult',
+    defaultValue: 'A more recent run gave no result',
+  },
+  other: { key: 'StudyNewerRunOther', defaultValue: 'There is a more recent run' },
   ended: { key: 'StudyNewerRunEnded', defaultValue: 'A more recent run has ended' },
 };
 
@@ -139,17 +144,21 @@ export function StudyDetails({
     ? runs.find(({ id }) => id === runId)
     : null;
   // Not before the runs are there, for who may see them: they say when the results were read.
-  const { failedModels, newer } =
-    history || !hasRuns ? newestRun(lines, runs, summary) : { failedModels: [], newer: null };
-  // "Provisional" is said of the newest run: not of results that are all of an earlier one.
-  const provisional =
-    !lines.length || (newer && !newer.some)
-      ? null
-      : isProvisional(summary)
-        ? provisionalText(tProvisional, summary)
-        : headline?.provisional
-          ? provisionalText(tProvisional, { examCoverage: { kind: 'partial' } })
-          : null;
+  const {
+    failedModels,
+    newer,
+    isProvisional: isNewestProvisional,
+  } = history || !hasRuns
+    ? newestRun(lines, runs, summary)
+    : { failedModels: [], newer: null, isProvisional: false };
+  // Also beside results of an earlier run: the exam may still be arriving.
+  const provisional = !lines.length
+    ? null
+    : isProvisional(summary)
+      ? provisionalText(tProvisional, summary)
+      : isNewestProvisional || headline?.provisional
+        ? provisionalText(tProvisional, { examCoverage: { kind: 'partial' } })
+        : null;
 
   const newerRunText = () => {
     const { key, defaultValue } = NEWER_RUN[newer.state];

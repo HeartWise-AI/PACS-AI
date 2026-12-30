@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import type { StudyHeadlinesAnswer } from '@pacs-ai/extension-core/src/studyList/headlines';
-import type { StudyProcessingSummary } from '@pacs-ai/extension-core/src/studyProcessing/types';
+import { mapWorklistStudyStatus } from '@pacs-ai/extension-core/src/studyProcessing/restMapper';
 import { FINISHED_STUDIES_DELAY, NOT_READ_DELAY, useStudyHeadlines } from './useStudyHeadlines';
 
 jest.mock('@pacs-ai/extension-core/src/pacsAPIAxios', () => () => ({}));
@@ -19,6 +19,41 @@ const study = (text: string) => ({
   modelName: '',
   lines: [],
 });
+
+/** The status of a study as the viewer has it from the status route; WAITING: no run yet. */
+const statusOf = (uid: string, lifecycle: string, updatedAt: string) => {
+  const [state, runNumber = '1'] = lifecycle.split(' ');
+  const hasRun = state !== 'WAITING';
+  const completedModels = state === 'TERMINAL' || state === 'PROCESSING' ? 1 : 0;
+  const failedModels = state === 'FAILED' ? 1 : 0;
+  const runningModels = state === 'PROCESSING' || state === 'STARTED' ? 1 : 0;
+  return mapWorklistStudyStatus({
+    studyInstanceUID: uid,
+    ingestionStatus: 'RETRIEVED',
+    retrievalState: null,
+    retrievalError: null,
+    runId: hasRun ? `run-${uid}-${runNumber}` : null,
+    runNumber: hasRun ? Number(runNumber) : null,
+    trigger: hasRun ? 'AUTO' : null,
+    phase: hasRun ? (runningModels ? 'PROCESSING' : 'TERMINAL') : null,
+    outcome: !hasRun || runningModels ? null : failedModels ? 'FAILED' : 'SUCCESS',
+    attentionRequired: false,
+    attentionReasons: [],
+    expectedModels: completedModels + failedModels + runningModels,
+    pendingModels: 0,
+    queuedModels: 0,
+    runningModels,
+    completedModels,
+    failedModels,
+    skippedModels: 0,
+    cancelledModels: 0,
+    activeModels: runningModels,
+    version: 1,
+    startedAt: null,
+    completedAt: null,
+    updatedAt,
+  });
+};
 
 let owners = 0;
 function open(studyInstanceUIDs = ['a', 'b', 'c']) {
@@ -52,14 +87,9 @@ function open(studyInstanceUIDs = ['a', 'b', 'c']) {
     studyInstanceUIDs,
     statusesLoaded: false,
     getStudySummary: (uid: string) =>
-      (lifecycles[uid]
-        ? {
-            runId: `run-${uid}`,
-            lifecycle: lifecycles[uid],
-            completedModels: lifecycles[uid] === 'WAITING' ? 0 : 1,
-            updatedAt: updated[uid] ?? '2026-01-01T00:00:00Z',
-          }
-        : null) as StudyProcessingSummary | null,
+      lifecycles[uid]
+        ? statusOf(uid, lifecycles[uid], updated[uid] ?? '2026-01-01T00:00:00Z')
+        : null,
     load,
   };
   const hook = renderHook(useStudyHeadlines, { initialProps: props });
@@ -394,4 +424,39 @@ test('a result kept while it was not read is asked for by the next loading', asy
   list.refresh();
   expect(asked(list)).toEqual(['a', 'a', 'a']);
   expect(list.texts()).toEqual({ a: 'first' });
+});
+
+// The steps of the review: a fresh page, the newest run failed or runs, an earlier one has the
+// result, and the server had no time to read it.
+test.each(['FAILED 2', 'STARTED 2'])(
+  'an exam with an earlier run may have a result: %s',
+  async status => {
+    const list = open(['a', 'b']);
+    list.loaded({ a: status, b: status.replace('2', '1') });
+    await list.requests[0].answer(null, ['a', 'b']);
+    // The first run of study b has nothing yet.
+    expect(Object.keys(list.texts())).toEqual(['b']);
+    for (const request of [1, 2]) {
+      await later(NOT_READ_DELAY);
+      expect(list.requests[request].uids).toEqual(['a']);
+      await list.requests[request].answer(null, ['a']);
+    }
+    expect(list.notLoaded()).toEqual(['a']);
+    list.retry('a');
+    await list.requests[3].answer('of run 1');
+    expect(list.texts()).toEqual({ a: 'of run 1', b: undefined });
+  }
+);
+
+test('"no result" is not said while the server is asked about a newer status', async () => {
+  const list = open(['a']);
+  list.loaded({ a: 'STARTED' });
+  await list.requests[0].answer(null);
+  expect(Object.keys(list.texts())).toEqual(['a']);
+  list.status({ a: 'TERMINAL' });
+  await later();
+  expect(asked(list)).toEqual(['a', 'a']);
+  expect(Object.keys(list.texts())).toEqual([]);
+  await list.requests[1].answer('result');
+  expect(list.texts()).toEqual({ a: 'result' });
 });

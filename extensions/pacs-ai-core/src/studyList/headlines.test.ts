@@ -50,18 +50,13 @@ test('a provisional study without a result is one', () => {
 });
 
 test('never makes a level, a text or a provisional mark up', () => {
-  const answer = {
-    studies: {
-      odd: {
-        headline: { fr: ' Résultat ' },
-        level: 'fine',
-        provisional: 'yes',
-        lines: [{ ...line, level: undefined }, { ...line, text: { fr: '', en: ' ' } }, null, 4],
-      },
-      empty: { headline: { fr: 3 }, lines: 'x' },
-    },
+  const odd = {
+    headline: { fr: ' Résultat ' },
+    level: 'fine',
+    provisional: 'yes',
+    lines: [{ ...line, level: undefined }],
   };
-  expect(mapStudyHeadlines(['odd', 'empty'], answer).studies).toEqual({
+  expect(mapStudyHeadlines(['odd'], { studies: { odd } }).studies).toEqual({
     odd: {
       headline: { fr: 'Résultat', en: 'Résultat' },
       level: 'none',
@@ -69,8 +64,22 @@ test('never makes a level, a text or a provisional mark up', () => {
       modelName: '',
       lines: [line],
     },
-    empty: null,
   });
+});
+
+test('a study with a part that is not understood is not read: it may have a result', () => {
+  const odd = {
+    headline: { ...study, headline: { fr: 3 } },
+    lines: { ...study, lines: 'x' },
+    line: { ...study, lines: [line, { ...line, text: { fr: '', en: ' ' } }] },
+    text: 'x',
+    list: [],
+  };
+  const uids = Object.keys(odd);
+  expect(mapStudyHeadlines(uids, { studies: odd })).toEqual({ studies: {}, notRead: uids });
+  // Read, and nothing to say of it.
+  const none = { headline: null, level: 'none', provisional: false, modelName: '', lines: [] };
+  expect(mapStudyHeadlines(['a'], { studies: { a: none } }).studies).toEqual({ a: null });
 });
 
 test('something else is not an answer', () => {

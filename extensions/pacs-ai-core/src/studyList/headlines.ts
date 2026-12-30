@@ -2,8 +2,8 @@ import Api from '../pacsAPIAxios';
 
 /**
  * The main result of each study and one line per model result, as written by api-pacs. The
- * viewer shows these texts and never writes one of its own: whatever is not understood here
- * counts as no result.
+ * viewer shows these texts and never writes one of its own. A study with a part that is not
+ * understood here counts as not read: "no result" is said only where the server says it.
  */
 export const MAX_HEADLINE_STUDIES = 50;
 
@@ -61,29 +61,35 @@ function mapText(value: unknown): HeadlineText | null {
 const mapLevel = (value: unknown): HeadlineLevel =>
   value === 'abnormal' || value === 'normal' ? value : 'none';
 
-function mapLine(value: unknown): HeadlineLine[] {
+function mapLine(value: unknown): HeadlineLine | null {
   const line = fields(value);
   const topic = mapText(line.topic);
   const text = mapText(line.text);
   return topic && text
-    ? [
-        {
-          topic,
-          text,
-          level: mapLevel(line.level),
-          modelName: string(line.modelName),
-          modelVersion: string(line.modelVersion) || null,
-          runId: string(line.runId),
-          executionId: string(line.executionId),
-        },
-      ]
-    : [];
+    ? {
+        topic,
+        text,
+        level: mapLevel(line.level),
+        modelName: string(line.modelName),
+        modelVersion: string(line.modelVersion) || null,
+        runId: string(line.runId),
+        executionId: string(line.executionId),
+      }
+    : null;
 }
 
-function mapStudy(value: unknown): StudyHeadline | null {
+/** Null for a study without a result; undefined when it is not understood. */
+function mapStudy(value: unknown): StudyHeadline | null | undefined {
+  if (value === null || value === undefined) {
+    return null;
+  }
   const study = fields(value);
   const headline = mapText(study.headline);
-  const lines = Array.isArray(study.lines) ? study.lines.flatMap(mapLine) : [];
+  const sent = study.lines ?? [];
+  const lines = Array.isArray(sent) ? sent.map(mapLine) : [null];
+  if (study !== value || (study.headline && !headline) || lines.includes(null)) {
+    return undefined;
+  }
   const provisional = study.provisional === true;
   return headline || lines.length > 0 || provisional
     ? {
@@ -109,14 +115,15 @@ export function mapStudyHeadlines(
     throw new Error('Not an answer of the headlines route.');
   }
   const left = new Set(Array.isArray(data.notRead) ? data.notRead : []);
-  const isNotRead = (uid: string) => left.has(uid) && !(uid in studies);
+  const read = studyInstanceUIDs.flatMap(uid => {
+    const study = mapStudy((studies as Fields)[uid]);
+    const isRead = study !== undefined && (uid in studies || !left.has(uid));
+    return isRead ? [[uid, study] as const] : [];
+  });
+  const answered = Object.fromEntries(read);
   return {
-    studies: Object.fromEntries(
-      studyInstanceUIDs
-        .filter(uid => !isNotRead(uid))
-        .map(uid => [uid, mapStudy((studies as Fields)[uid])])
-    ),
-    notRead: studyInstanceUIDs.filter(isNotRead),
+    studies: answered,
+    notRead: studyInstanceUIDs.filter(uid => !(uid in answered)),
   };
 }
 

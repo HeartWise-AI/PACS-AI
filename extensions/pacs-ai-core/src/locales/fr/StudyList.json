@@ -613,6 +613,8 @@
   "StudyNewerRunRunning": "Une exécution plus récente est en cours",
   "StudyNewerRunCancelled": "Une exécution plus récente a été annulée",
   "StudyNewerRunProvisional": "Une exécution plus récente est provisoire",
+  "StudyNewerRunNoResult": "Une exécution plus récente n'a donné aucun résultat",
+  "StudyNewerRunOther": "Il y a une exécution plus récente",
   "StudyNewerRunEnded": "Une exécution plus récente est terminée",
   "StudyNewerRunResults": "{{run}} ; résultats du {{date}}, {{time}}.",
   "StudyNewerRunSomeResults": "{{run}} ; certains résultats sont du {{date}}, {{time}}.",

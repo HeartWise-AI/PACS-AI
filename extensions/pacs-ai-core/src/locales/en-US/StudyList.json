@@ -585,6 +585,8 @@
   "StudyNewerRunRunning": "A more recent run is in progress",
   "StudyNewerRunCancelled": "A more recent run was cancelled",
   "StudyNewerRunProvisional": "A more recent run is provisional",
+  "StudyNewerRunNoResult": "A more recent run gave no result",
+  "StudyNewerRunOther": "There is a more recent run",
   "StudyNewerRunEnded": "A more recent run has ended",
   "StudyNewerRunResults": "{{run}}; results from {{date}}, {{time}}.",
   "StudyNewerRunSomeResults": "{{run}}; some results are from {{date}}, {{time}}.",
