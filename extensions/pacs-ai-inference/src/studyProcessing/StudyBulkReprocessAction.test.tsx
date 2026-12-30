@@ -10,6 +10,11 @@ jest.mock('react-i18next', () => ({
   }),
 }));
 
+// jsdom has no showModal.
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true;
+};
+
 const partialResponse: BulkStudyReprocessResponse = {
   acceptedCount: 1,
   rejectedCount: 1,
@@ -95,9 +100,7 @@ describe('StudyBulkReprocessAction', () => {
     });
 
     expect(onSelectionChange).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert').textContent).toBe(
-      'ProcessingBulkReprocessRequestFailed'
-    );
+    expect(screen.getByRole('alert').textContent).toBe('ProcessingBulkReprocessRequestFailed');
   });
 
   it('clears selection without submitting', () => {

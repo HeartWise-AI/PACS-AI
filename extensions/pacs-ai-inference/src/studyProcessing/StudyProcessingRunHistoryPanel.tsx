@@ -417,7 +417,10 @@ export function StudyProcessingRunHistoryPanel({
                       <span
                         className={`font-bold text-white ${runIndex === 0 ? 'text-sm' : 'text-xs'}`}
                       >
-                        Run #{run.runNumber}
+                        {t('ProcessingRunNumber', {
+                          runNumber: run.runNumber,
+                          defaultValue: 'Run #{{runNumber}}',
+                        })}
                       </span>
                       <span
                         className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${runToneClassName(

@@ -37,11 +37,13 @@ export function StudyProcessingConnectionBanner() {
         aria-hidden="true"
       />
       <span className="font-semibold">{label}</span>
-      <span className="text-xs text-white/45">
-        {realtimeConnectionError ||
-          t('ProcessingConnectionSnapshotNotice', {
-            defaultValue: 'The last worklist snapshot remains visible.',
-          })}
+      <span className="text-white/45 text-xs">
+        {/* The English sentence of the transport is the key of its translation. */}
+        {realtimeConnectionError
+          ? t(realtimeConnectionError, { defaultValue: realtimeConnectionError })
+          : t('ProcessingConnectionSnapshotNotice', {
+              defaultValue: 'The last worklist snapshot remains visible.',
+            })}
       </span>
     </div>
   );
