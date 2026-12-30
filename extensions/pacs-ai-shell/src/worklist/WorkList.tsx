@@ -975,7 +975,8 @@ function WorkList() {
   };
 
   // Enter in a filter searches, as the button does. Only from a text field of this row: the
-  // upload dialog is a React child of it, and an open modality list uses Enter for its option.
+  // upload dialog is a React child of it. Not from the modality list while it is open or holds
+  // a text that is no option ("MRI"): that text would not be searched.
   const searchOnEnter = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const { target, currentTarget, key, repeat, nativeEvent } = event;
     if (
@@ -986,6 +987,8 @@ function WorkList() {
       isStudyListDataLoading ||
       !(target instanceof HTMLInputElement) ||
       target.type !== 'text' ||
+      target.getAttribute('aria-expanded') === 'true' ||
+      (target.getAttribute('role') === 'combobox' && target.value !== '') ||
       !currentTarget.contains(target)
     ) {
       return;

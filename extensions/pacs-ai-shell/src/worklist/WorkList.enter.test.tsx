@@ -141,6 +141,13 @@ test('Enter picks the option of an open modality list, and searches once it is c
   expect(searches()[0].modalitiesInStudy).not.toBe('');
 });
 
+test('Enter does not search while a text that is no modality is typed', async () => {
+  fireEvent.change(modality(), { target: { value: 'MRI' } });
+  await enter(modality());
+  expect(modality().value).toBe('MRI');
+  expect(searches()).toHaveLength(0);
+});
+
 test('a held key, a word being composed and a running search do not search again', async () => {
   await enter(field('MRN'), { repeat: true });
   await enter(field('MRN'), { isComposing: true });
