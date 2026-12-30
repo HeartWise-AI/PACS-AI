@@ -77,6 +77,8 @@ export function StudyReprocessAction({
     reprocessStudy,
   } = useStudyProcessing();
   const [confirmationOpen, setConfirmationOpen] = useState(false);
+  // Until the dialog closes: the request itself is over before the list is refreshed.
+  const [confirming, setConfirming] = useState(false);
   const summary = getStudySummary(studyInstanceUID);
   const requestEntry = getStudyReprocessRequestEntry(studyInstanceUID);
   const awaitingRun = awaitsRequestedRun(requestEntry, summary);
@@ -84,7 +86,7 @@ export function StudyReprocessAction({
   const createdRunIsCurrent =
     awaitingRun ||
     (summary?.runNumber === requestEntry.createdRun?.runNumber && isActiveRun(summary));
-  const submitting = requestEntry.status === 'submitting';
+  const submitting = confirming || requestEntry.status === 'submitting';
   const errorPresentation = getStudyReprocessErrorPresentation(requestEntry.error);
 
   if (!authorized) {
@@ -97,11 +99,18 @@ export function StudyReprocessAction({
     setConfirmationOpen(true);
   };
   const confirmReprocess = () => {
+    if (submitting) {
+      return;
+    }
+    setConfirming(true);
     void reprocessStudy(studyInstanceUID, refreshVisibleStudySnapshot, runHistoryTransport)
       .catch(() => {
         // The request state owns safe operator feedback; the dialog can close in either outcome.
       })
-      .finally(() => setConfirmationOpen(false));
+      .finally(() => {
+        setConfirmationOpen(false);
+        setConfirming(false);
+      });
   };
 
   return (

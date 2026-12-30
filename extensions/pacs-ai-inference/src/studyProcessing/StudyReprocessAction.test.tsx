@@ -124,6 +124,39 @@ describe('StudyReprocessAction', () => {
     });
   });
 
+  it('sends one request, even while the list is still being refreshed after it', async () => {
+    let refreshed!: () => void;
+    const reprocessStudy = jest.fn().mockResolvedValue(createdRun);
+    render(
+      <StudyProcessingProvider reprocessTransport={{ reprocessStudy }}>
+        <StudyReprocessAction
+          studyInstanceUID={studyInstanceUID}
+          authorized
+          refreshVisibleStudySnapshot={() =>
+            new Promise<void>(resolve => {
+              refreshed = resolve;
+            })
+          }
+        />
+      </StudyProcessingProvider>
+    );
+    fireEvent.click(screen.getByTestId('study-processing-reprocess-action'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('study-processing-reprocess-confirm'));
+    });
+
+    const confirm = screen.getByTestId('study-processing-reprocess-confirm') as HTMLButtonElement;
+    expect(refreshed).toBeDefined();
+    expect(confirm.disabled).toBe(true);
+    fireEvent.click(confirm);
+    expect(reprocessStudy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      refreshed();
+    });
+    expect(screen.queryAllByTestId('study-processing-reprocess-confirm')).toHaveLength(0);
+  });
+
   it('is disabled when the study already has an active run', () => {
     renderAction();
     act(() => {
