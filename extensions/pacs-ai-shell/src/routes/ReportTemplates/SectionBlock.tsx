@@ -1,10 +1,13 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@ohif/ui-next';
 import { inLanguage } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
-import { MAX_AI_PROMPT_CHARS } from '@pacs-ai/extension-core/src/reportTemplates/aiFields';
+import { AiSparkle } from '@pacs-ai/extension-core/src/reportTemplates/AiSparkle';
+import { MAX_AI_FIELDS } from '@pacs-ai/extension-core/src/reportTemplates/aiFields';
 import type {
   IfNoResult,
   ReportLanguage,
+  ReportText,
+  TemplateAiField,
   TemplateCondition,
   TemplateItem,
   TemplateQuestion,
@@ -12,12 +15,18 @@ import type {
 } from '@pacs-ai/extension-core/src/reportTemplates/types';
 import {
   editedAiField,
+  fixedItems,
+  newId,
+  runAround,
   sectionLines,
   textItem,
   tidy,
   type Caret,
+  type FieldMode,
+  type KeptField,
   type Preview,
 } from './builderModel';
+import { FieldModeChoice, FieldResults, PromptInput } from './FieldForm';
 import type { Words } from './templateErrors';
 import { BUTTON, FIELD, FOCUS, GrowingInput, MENU, PRIMARY } from './ui';
 
@@ -26,7 +35,7 @@ const DOT: Record<Preview['kind'], string> = {
   predicted: 'bg-[#FBBF24]',
   rule: 'border-[1.5px] border-white/75',
   question: 'bg-white',
-  ai: 'bg-[#C4A7FF]',
+  ai: '',
 };
 const TOOL = `rounded p-1.5 text-white/75 hover:bg-white/10 hover:text-white ${FOCUS}`;
 
@@ -67,6 +76,22 @@ const toCondition = (value: string): TemplateCondition | undefined => {
   return kind === 'element' ? { element: id, is: state as 'assessed' | 'not_assessed' } : undefined;
 };
 
+/** The field being changed, fixed or AI, with what each side holds. */
+interface FieldDraft {
+  /** An AI field by its id, a result by its name and its rank among the same ones here. */
+  target: { ai: string } | { element: string; rank: number };
+  /** The results it writes in the template, when it is fixed. */
+  written: string[];
+  /** The AI field it is, or was, or would be. */
+  field: TemplateAiField;
+  mode: FieldMode;
+  label: string;
+  prompt: string;
+  results: string[];
+  /** AI reads every result of the template; `results` stay for the other side. */
+  readAll: boolean;
+}
+
 export interface SectionBlockProps {
   section: TemplateSection;
   focused: boolean;
@@ -76,14 +101,22 @@ export interface SectionBlockProps {
   questions: TemplateQuestion[];
   /** Elements the template reads, for the condition. */
   elements: { id: string; label: string }[];
+  /** The name of a result, also of one that is not offered. */
+  nameOf: (id: string) => string;
   /**
-   * The name of an element of the registry, placed in the template or not: an AI field may read
-   * results the template does not write. Empty for an element the registry does not know.
+   * The results of the registry, placed in the template or not: a field may read, or be given,
+   * results the template does not write.
    */
-  elementLabel?: (id: string) => string;
+  results?: { id: string; label: string }[];
+  /** The title of any result of the registry, in both languages. */
+  titleOf?: (id: string) => ReportText | undefined;
   preview: (item: TemplateItem) => Preview;
-  /** AI fields are on: the title and the request of one can be changed in place. */
+  /** AI fields are on: a field can be changed in place, and made fixed or AI. */
   aiFieldsEditable?: boolean;
+  /** The ids of the AI fields of the whole template. */
+  aiFieldIds?: string[];
+  /** The other side of the fields whose type was changed on this page. */
+  keptFields?: React.MutableRefObject<KeptField[]>;
   autoFocusTitle: boolean;
   onFocus: () => void;
   onChange: (section: TemplateSection) => void;
@@ -104,9 +137,13 @@ export function SectionBlock({
   words,
   questions,
   elements,
-  elementLabel,
+  nameOf,
+  results = [],
+  titleOf,
   preview,
   aiFieldsEditable = false,
+  aiFieldIds = [],
+  keptFields,
   autoFocusTitle,
   onFocus,
   onChange,
@@ -120,16 +157,20 @@ export function SectionBlock({
 }: SectionBlockProps) {
   const [inserting, setInserting] = useState(false);
   const [over, setOver] = useState(false);
-  // The AI field being changed, by its id: lines above it can be added or removed meanwhile.
-  // What is typed is of one language: changing the language of the template ends it.
-  const [aiDraft, setAiDraft] = useState<{
-    id: string;
-    label: string;
-    prompt: string;
-    readAll: boolean;
-  } | null>(null);
-  useEffect(() => setAiDraft(null), [language]);
-  const aiHelpId = useId();
+  // Lines above the field being changed can be added or removed meanwhile: it is not known by
+  // its place. What is typed is of one language: changing that of the template ends it.
+  const [draft, setDraft] = useState<FieldDraft | null>(null);
+  useEffect(() => setDraft(null), [language]);
+  const formRef = useRef<HTMLFieldSetElement>(null);
+  const editing = draft && JSON.stringify(draft.target);
+  useEffect(() => {
+    // On opening only: changing the type leaves the focus on the choice.
+    const form = formRef.current;
+    (
+      form?.querySelector<HTMLElement>('input[type="text"]') ??
+      form?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    )?.focus();
+  }, [editing]);
   const caret = useRef<Caret | null>(null);
   const blockRef = useRef<HTMLDivElement>(null);
   const name = inLanguage(section.title, language);
@@ -192,98 +233,195 @@ export function SectionBlock({
     focusItem(index);
   };
 
-  const aiForm = (item: Extract<TemplateItem, { type: 'ai' }>) => {
-    const draft = aiDraft!;
-    const next = editedAiField(item.ai, draft.label, draft.prompt, language, draft.readAll);
-    const inputs = draft.readAll ? [] : (item.ai.inputs ?? []);
+  // Where the field being changed is, and how many items it takes.
+  const at = (() => {
+    const target = draft?.target;
+    if (!target || readOnly || !aiFieldsEditable) {
+      return null;
+    }
+    if ('ai' in target) {
+      const start = section.content.findIndex(
+        item => item.type === 'ai' && item.ai.id === target.ai
+      );
+      return start < 0 ? null : { start, length: 1 };
+    }
+    let rank = 0;
+    const place = section.content.findIndex(
+      item => item.type === 'element' && item.element === target.element && rank++ === target.rank
+    );
+    const start = place < 0 ? -1 : runAround(section.content, draft.written, place);
+    return start < 0 ? null : { start, length: fixedItems(draft.written).length };
+  })();
+
+  const openAi = (field: TemplateAiField) =>
+    setDraft({
+      target: { ai: field.id },
+      written: [],
+      field,
+      mode: 'ai',
+      // The title of this language only: the other one is never typed into this one.
+      label: field.label?.[language] ?? '',
+      prompt: field.prompt,
+      results:
+        field.inputs ?? keptFields?.current.find(kept => kept.ai.id === field.id)?.elements ?? [],
+      readAll: !field.inputs?.length,
+    });
+  const openFixed = (element: string, index: number) => {
+    // A field made fixed on this page is changed as a whole, and has its request back.
+    const mine = (keptFields?.current ?? []).filter(
+      kept => kept.sectionId === section.id && !aiFieldIds.includes(kept.ai.id)
+    );
+    // The same result can be written elsewhere in the section: it is known by its own items.
+    const kept = mine.find(one => one.items?.includes(section.content[index]));
+    const whole = kept && runAround(section.content, kept.elements, index) >= 0;
+    const written = whole ? kept.elements : [element];
+    const field = kept?.ai ?? {
+      id: '',
+      label: titleOf?.(element) ?? { fr: '', en: '' },
+      prompt: '',
+    };
+    setDraft({
+      target: {
+        element,
+        rank: section.content
+          .slice(0, index)
+          .filter(item => item.type === 'element' && item.element === element).length,
+      },
+      written,
+      field,
+      mode: 'fixed',
+      label: field.label?.[language] ?? '',
+      prompt: field.prompt,
+      results: written,
+      readAll: !!kept && !kept.ai.inputs?.length,
+    });
+  };
+
+  const fieldForm = () => {
+    if (!draft || !at) {
+      return null;
+    }
+    const isNew = !draft.field.id;
+    const typed = draft.label.trim();
+    // Over the name of a result, a title is of the language being written only.
+    const label =
+      isNew && typed !== (draft.field.label?.[language] ?? '').trim()
+        ? { fr: '', en: '' }
+        : draft.field.label;
+    const wasAi = 'ai' in draft.target;
+    const full = draft.mode === 'ai' && !wasAi && aiFieldIds.length >= MAX_AI_FIELDS;
+    const written = editedAiField(
+      { ...draft.field, label, inputs: draft.results },
+      draft.label,
+      draft.prompt,
+      language,
+      draft.readAll
+    );
+    const ready = draft.mode === 'ai' ? !!written && !full : draft.results.length > 0;
+    const done = () => {
+      let next: TemplateItem[];
+      if (draft.mode === 'ai' && written) {
+        const id =
+          !isNew && (wasAi || !aiFieldIds.includes(written.id))
+            ? written.id
+            : newId(written.label.fr || written.label.en || 'ai', aiFieldIds);
+        next = [{ type: 'ai', ai: { ...written, id } }];
+        keep({ ...written, id }, next);
+      } else {
+        next = fixedItems(draft.results);
+        keep(
+          {
+            id: draft.field.id || newId(typed || 'ai', aiFieldIds),
+            label: { ...label, [language]: draft.label },
+            prompt: draft.prompt,
+            ...(draft.readAll ? {} : { inputs: draft.results }),
+          },
+          next
+        );
+      }
+      setContent([
+        ...section.content.slice(0, at.start),
+        ...next,
+        ...section.content.slice(at.start + at.length),
+      ]);
+      setDraft(null);
+    };
+    const keep = (ai: TemplateAiField, items: TemplateItem[]) => {
+      if (keptFields && ai.prompt) {
+        keptFields.current = [
+          { sectionId: section.id, ai, elements: draft.results, items },
+          ...keptFields.current.filter(kept => kept.ai.id !== ai.id),
+        ];
+      }
+    };
     return (
       <fieldset
-        key={item.ai.id}
-        className="grid w-full gap-2 rounded border border-[#C4A7FF]/60 p-2 text-sm"
+        key="field-form"
+        ref={formRef}
+        className={`grid w-full gap-2 rounded border p-2 text-sm ${
+          draft.mode === 'ai' ? 'border-[#C4A7FF]/60' : 'border-white/25'
+        }`}
         data-cy="ai-field-edit"
       >
-        <legend className="sr-only">{words('AiField')}</legend>
-        <input
-          type="text"
-          className={FIELD}
-          aria-label={words('AiFieldLabel')}
-          maxLength={200}
-          autoFocus
-          // The title of the other language is shown, not copied: it is written only when typed.
-          placeholder={item.ai.label?.[language === 'fr' ? 'en' : 'fr'] ?? ''}
-          value={draft.label}
-          onChange={event => setAiDraft({ ...draft, label: event.target.value })}
+        <legend className="sr-only">{words('FieldMode')}</legend>
+        <FieldModeChoice
+          mode={draft.mode}
+          words={words}
+          onChange={mode => setDraft({ ...draft, mode })}
         />
-        <textarea
-          className={FIELD}
-          rows={3}
-          aria-label={words('AiFieldPrompt')}
-          aria-describedby={aiHelpId}
-          maxLength={MAX_AI_PROMPT_CHARS}
-          value={draft.prompt}
-          onChange={event => setAiDraft({ ...draft, prompt: event.target.value })}
+        {draft.mode === 'ai' && (
+          <>
+            <span className="flex items-center gap-2">
+              <AiSparkle label={words('WrittenByAi')} />
+              <input
+                type="text"
+                className={FIELD}
+                aria-label={words('AiFieldLabel')}
+                maxLength={200}
+                // The title of the other language is shown, not copied: it is written only when
+                // typed.
+                placeholder={label?.[language === 'fr' ? 'en' : 'fr'] || words('AiFieldLabel')}
+                value={draft.label}
+                onChange={event => setDraft({ ...draft, label: event.target.value })}
+              />
+            </span>
+            <PromptInput
+              value={draft.prompt}
+              words={words}
+              onChange={prompt => setDraft({ ...draft, prompt })}
+            />
+          </>
+        )}
+        <FieldResults
+          mode={draft.mode}
+          results={draft.mode === 'ai' && draft.readAll ? [] : draft.results}
+          offered={results}
+          nameOf={nameOf}
+          words={words}
+          onChange={next =>
+            setDraft({
+              ...draft,
+              results: next,
+              // AI without a chosen result reads them all.
+              readAll: draft.mode === 'ai' ? next.length === 0 : draft.readAll,
+            })
+          }
+          onReadAll={() => setDraft({ ...draft, readAll: true })}
         />
-        <p
-          id={aiHelpId}
-          className="text-white/65 text-xs"
-        >
-          {words('AiFieldPromptHelp')}{' '}
-          {words('AiFieldPromptLength', {
-            used: String(draft.prompt.length),
-            max: String(MAX_AI_PROMPT_CHARS),
-          })}
-        </p>
-        <p
-          className="text-xs text-white/80"
-          data-cy="ai-field-inputs"
-        >
-          {words('AiFieldInputsList', {
-            inputs: inputs.length
-              ? inputs
-                  .map(
-                    id =>
-                      elementLabel?.(id) ||
-                      elements.find(element => element.id === id)?.label ||
-                      // Never the id of the registry: it is not a word of the report.
-                      words('AiFieldInputUnknown')
-                  )
-                  .join(', ')
-              : words('AiFieldAllResults'),
-          })}{' '}
-          {inputs.length > 0 && (
-            <button
-              type="button"
-              className={`underline hover:text-[#C8F469] ${FOCUS}`}
-              onClick={() => setAiDraft({ ...draft, readAll: true })}
-            >
-              {words('AiFieldInputsReset')}
-            </button>
-          )}
-        </p>
+        {full && <p role="alert">{words('AiFieldLimit', { max: String(MAX_AI_FIELDS) })}</p>}
         <div className="flex gap-2">
           <button
             type="button"
             className={PRIMARY}
-            disabled={!next}
-            onClick={() => {
-              if (next) {
-                setContent(
-                  section.content.map(current =>
-                    current.type === 'ai' && current.ai.id === draft.id
-                      ? { type: 'ai', ai: next }
-                      : current
-                  )
-                );
-                setAiDraft(null);
-              }
-            }}
+            disabled={!ready}
+            onClick={done}
           >
             {words('AiFieldDone')}
           </button>
           <button
             type="button"
             className={BUTTON}
-            onClick={() => setAiDraft(null)}
+            onClick={() => setDraft(null)}
           >
             {words('AiFieldCancel')}
           </button>
@@ -298,10 +436,19 @@ export function SectionBlock({
       // template as it was stored.
       return null;
     }
-    if (item.type === 'ai' && aiDraft?.id === item.ai.id && !readOnly) {
-      return aiForm(item);
+    if (index === at?.start) {
+      return fieldForm();
     }
     const shown = preview(item);
+    const edit =
+      readOnly || !aiFieldsEditable
+        ? null
+        : item.type === 'ai'
+          ? () => openAi(item.ai)
+          : // A result inside a sentence is a word of it, not a field of its own.
+            item.type === 'element' && focused && !withLabel
+            ? () => openFixed(item.element, index)
+            : null;
     return (
       <span
         key={index}
@@ -309,10 +456,17 @@ export function SectionBlock({
         data-cy="template-chip"
         data-kind={shown.kind}
       >
-        <span
-          aria-hidden="true"
-          className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${DOT[shown.kind]}`}
-        />
+        {shown.kind === 'ai' ? (
+          <AiSparkle
+            label={words('WrittenByAi')}
+            className="shrink-0 self-baseline"
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${DOT[shown.kind]}`}
+          />
+        )}
         <span
           // Its first line is level with the dot, and with the words beside the chip.
           className={`min-w-0 self-baseline whitespace-pre-line break-words ${
@@ -322,24 +476,18 @@ export function SectionBlock({
           {withLabel && shown.label && shown.kind !== 'question' && `${shown.label} : `}
           {shown.text}
         </span>
-        {!readOnly && aiFieldsEditable && item.type === 'ai' && (
+        {edit && (
           <button
             type="button"
             className={`shrink-0 self-baseline text-xs underline hover:text-[#C8F469] ${FOCUS}`}
             aria-label={
-              shown.label
-                ? words('AiFieldEditName', { name: shown.label })
-                : words('AiFieldEditUnnamed')
+              item.type !== 'ai'
+                ? words('FieldEditName', { name: shown.label || shown.text })
+                : shown.label
+                  ? words('AiFieldEditName', { name: shown.label })
+                  : words('AiFieldEditUnnamed')
             }
-            onClick={() =>
-              setAiDraft({
-                id: item.ai.id,
-                // The title of this language only: the other one is never typed into this one.
-                label: item.ai.label?.[language] ?? '',
-                prompt: item.ai.prompt,
-                readAll: false,
-              })
-            }
+            onClick={edit}
           >
             {words('AiFieldEdit')}
           </button>
@@ -477,11 +625,16 @@ export function SectionBlock({
       </div>
       <div className="min-w-0">
         {lines.map((line, place) => {
+          const first = line.items[0]?.index ?? -1;
+          if (at && first > at.start && first < at.start + at.length) {
+            // The other results of the field being changed: its form lists them.
+            return null;
+          }
           const only =
             line.items.length === 1 &&
             ['element', 'ai'].includes(line.items[0].item.type) &&
-            // The form of an AI field has its own title field.
-            !(line.items[0].item.type === 'ai' && line.items[0].item.ai.id === aiDraft?.id);
+            // The form of a field takes the whole line.
+            line.items[0].index !== at?.start;
           const label = only ? preview(line.items[0].item).label : '';
           return (
             <div

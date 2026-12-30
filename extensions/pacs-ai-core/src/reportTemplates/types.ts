@@ -152,8 +152,8 @@ export interface FilledReport {
 }
 
 /**
- * What api-pacs answers for one AI field. `text` is empty unless `state` is written; it is made
- * of lines of the report, chosen and put in order by the model.
+ * What api-pacs answers for one AI field. `text` is empty unless `state` is written; it is a
+ * summary of results of the exam, checked against them by the service.
  */
 export interface AiFieldResult {
   field: string;
@@ -164,6 +164,8 @@ export interface AiFieldResult {
    */
   state: 'written' | 'refused' | 'missing_inputs' | 'unavailable' | 'limited' | 'out_of_date';
   text: string;
+  /** 'rule': code wrote the text from the results, because no plan of the model could be used. */
+  writtenBy?: 'ai' | 'rule';
   /** What the text is written from: that of the line it is shown in, or it is not shown. */
   basis?: string;
   /** The results the model read and left out of the text. */

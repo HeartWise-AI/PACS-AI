@@ -329,6 +329,48 @@ export function editedAiField(
   };
 }
 
+/** A field is filled by rule from the results, or written by AI from a request. */
+export type FieldMode = 'fixed' | 'ai';
+
+/** The results of a fixed field: the existing items of the template, a line each. */
+export const fixedItems = (elements: string[]): TemplateItem[] =>
+  elements.flatMap((element, index) => [
+    ...(index ? [BREAK] : []),
+    { type: 'element', element } as TemplateItem,
+  ]);
+
+/**
+ * Both sides of a field whose type was changed, while the page is open: a template stores the
+ * chosen side alone.
+ */
+export interface KeptField {
+  sectionId: string;
+  /** Without `inputs` when it reads every result of the template. */
+  ai: TemplateAiField;
+  elements: string[];
+  /** The items that were put in the section for it. */
+  items?: TemplateItem[];
+}
+
+/** Where these results are written one a line, around this place; -1 when they are not. */
+export function runAround(content: TemplateItem[], elements: string[], place: number): number {
+  const run = fixedItems(elements);
+  const holds = (start: number) =>
+    run.every((item, step) => {
+      const at = content[start + step];
+      return item.type === 'element'
+        ? at?.type === 'element' && at.element === item.element
+        : at?.type === item.type;
+    }) &&
+    [content[start - 1], content[start + run.length]].every(next => !next || next.type === 'break');
+  for (let start = Math.max(0, place - run.length + 1); run.length && start <= place; start++) {
+    if (holds(start)) {
+      return start;
+    }
+  }
+  return -1;
+}
+
 /** A ready-made AI field. Its request is general: the results it names are only where it reads. */
 export interface AiFieldExample {
   id: string;
@@ -347,8 +389,8 @@ export const AI_FIELD_EXAMPLES: AiFieldExample[] = [
     name: { fr: 'Conclusion de coronarographie', en: 'Coronary angiogram conclusion' },
     label: { fr: 'Conclusion', en: 'Conclusion' },
     prompt: {
-      fr: "Conclusion en une ou deux phrases : nombre de vaisseaux atteints, sévérité de l'atteinte, catégorie et valeur du score SYNTAX.",
-      en: 'Conclusion in one or two sentences: number of diseased vessels, severity of the disease, SYNTAX score band and value.',
+      fr: 'Résumer la maladie coronarienne en une ou deux phrases : sévérité, vaisseaux atteints, tronc commun, score SYNTAX.',
+      en: 'Summarize the coronary disease in one or two sentences: severity, diseased vessels, left main, SYNTAX score.',
     },
     inputs: [
       'diseased_vessel_count',
@@ -366,8 +408,8 @@ export const AI_FIELD_EXAMPLES: AiFieldExample[] = [
     name: { fr: "Conclusion d'échocardiographie", en: 'Echocardiogram conclusion' },
     label: { fr: 'Conclusion', en: 'Conclusion' },
     prompt: {
-      fr: 'Conclusion en une ou deux phrases : fonction systolique du ventricule gauche, puis valve aortique.',
-      en: 'Conclusion in one or two sentences: left ventricular systolic function, then the aortic valve.',
+      fr: "Résumer l'échocardiographie en une ou deux phrases : fonction du ventricule gauche, puis valve aortique.",
+      en: 'Summarize the echocardiogram in one or two sentences: left ventricular function, then the aortic valve.',
     },
     inputs: ['lvef', 'aortic_stenosis', 'av_vmax', 'av_mean_gradient', 'tapse'],
   },
@@ -377,8 +419,8 @@ export const AI_FIELD_EXAMPLES: AiFieldExample[] = [
     name: { fr: "Synthèse des dépistages de l'ECG", en: 'ECG screening summary' },
     label: { fr: 'Synthèse', en: 'Summary' },
     prompt: {
-      fr: "Une phrase qui résume les dépistages de l'ECG, les résultats anormaux d'abord.",
-      en: 'One sentence that sums up the ECG screenings, abnormal results first.',
+      fr: "Résumer les dépistages de l'ECG en une phrase, les résultats anormaux d'abord.",
+      en: 'Summarize the ECG screenings in one sentence, abnormal results first.',
     },
     inputs: [
       'deepecg-clip.acute-occlusion',
@@ -390,16 +432,13 @@ export const AI_FIELD_EXAMPLES: AiFieldExample[] = [
 ];
 
 /**
- * The examples whose results the registry has, those of the template's exam type first; each
- * reads only the results that exist.
+ * The examples whose results the registry has, every one of them, those of the template's exam
+ * type first. An example that lacks one would still ask for it, and never have it.
  */
 export function offeredAiExamples(known: Set<string>, examType: string): AiFieldExample[] {
-  return AI_FIELD_EXAMPLES.map(example => ({
-    ...example,
-    inputs: example.inputs.filter(id => known.has(id)),
-  }))
-    .filter(example => example.inputs.length > 0)
-    .sort((a, b) => Number(b.examType === examType) - Number(a.examType === examType));
+  return AI_FIELD_EXAMPLES.filter(example => example.inputs.every(id => known.has(id))).sort(
+    (a, b) => Number(b.examType === examType) - Number(a.examType === examType)
+  );
 }
 
 /** What the builder shows for an AI field: its title and its request, never a sample text. */
@@ -424,6 +463,14 @@ export interface LibraryEntry {
   sample: ElementWords | null;
   evidence: string;
 }
+
+/** The name of every result the registry knows, also of those the popover offers as a concept. */
+export const libraryNames = (library: ElementLibrary): Map<string, ReportText> =>
+  new Map(
+    [...library.models.flatMap(model => model.elements), ...library.concepts, ...library.rules].map(
+      ({ id, label }) => [id, label]
+    )
+  );
 
 /** What the popover offers, by the order of the registry; the template's exam type first. */
 export function libraryEntries(library: ElementLibrary, examType: string): LibraryEntry[] {
