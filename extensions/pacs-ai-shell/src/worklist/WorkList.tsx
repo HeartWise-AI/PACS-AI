@@ -99,6 +99,7 @@ import UploadStudiesButton from './uploads/UploadStudiesButton';
 import { useStudyUploads } from './uploads/useStudyUploads';
 import { fetchUploadedStudyRows } from './uploads/uploadedStudyRows';
 import { uploadChipLabel } from './uploads/uploadsModel';
+import { useWorklistScroll } from './useWorklistScroll';
 import {
   formatViewerDICOMDate,
   viewerMonthNames,
@@ -109,6 +110,8 @@ function WorkList() {
   const navigate = useNavigate();
   const showAlert = useContext(AlertContext);
   const studyRetrieve = useStudyRetrieve();
+  const { onFocus, onKeyDown, pageRef, filtersRef, controlsRef, bannerRef, footerRef } =
+    useWorklistScroll();
   const [isStudyListDataLoading, setIsStudyListDataLoading] = useState<boolean>(false);
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [modalityOptions, setModalityOptions] = useState<string[]>([]);
@@ -1067,6 +1070,11 @@ function WorkList() {
     processingStatus: t('Processing'),
     processingUpdated: t('ProcessingUpdated', { defaultValue: 'Updated' }),
   };
+  const noOptionsMessage = () => t('NoOptions', { defaultValue: 'No options' });
+  // Above and below the rows: as wide as the window shows, and in view when the wider
+  // table is scrolled sideways (left: the padding of the page and of the card).
+  const besideRowsClassName =
+    'sticky left-[37px] max-w-[var(--worklist-controls-width)] sm:left-[41px] lg:left-[49px]';
   const firstVisibleStudyNumber =
     sortedListSource.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1;
   const lastVisibleStudyNumber = Math.min(currentPage * itemsPerPage, sortedListSource.length);
@@ -1184,9 +1192,17 @@ function WorkList() {
   };
 
   return (
-    <div className="flex h-screen w-screen max-w-full flex-col overflow-hidden bg-[#151815]">
+    // What scrolls here is `relative`: text for screen readers (sr-only) is positioned, and
+    // is only cut off by a positioned ancestor. Else it makes the document higher.
+    <div className="relative flex h-screen w-screen max-w-full flex-col overflow-hidden bg-[#151815]">
       <WorklistTopNavigation fixturePreview={showStudyProcessingFixtures} />
-      <main className="ohif-scrollbar mx-auto flex min-h-0 w-full max-w-[1900px] grow flex-col overflow-y-auto overflow-x-hidden px-4 pb-8 sm:px-5 lg:px-7">
+      <main
+        ref={pageRef}
+        onKeyDown={onKeyDown}
+        onFocus={onFocus}
+        tabIndex={0}
+        className="ohif-scrollbar ohif-scrollbar-stable-gutter focus-visible:ring-primary relative mx-auto flex min-h-0 w-full max-w-[1900px] grow flex-col overflow-auto px-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset sm:px-5 lg:px-7"
+      >
         {showStudyProcessingFixtures && (
           <div className="flex items-baseline gap-4 pb-5 pt-6">
             <h1 className="text-2xl font-bold text-white">
@@ -1204,131 +1220,160 @@ function WorkList() {
             </span>
           </div>
         )}
-        <div className="sticky top-0 z-30 mx-auto mb-5 w-full rounded-xl border border-white/10 bg-[#1c201c]/95 shadow-lg backdrop-blur">
-          <div className="flex w-full flex-wrap items-center gap-3 bg-transparent p-5">
-            <Input
-              value={studyListFilter.patientName?.replace(/\*/g, '') || ''}
-              placeholder={t('Patient name')}
-              id="PatientName"
-              className="w-full min-w-[140px] flex-1"
-              type="text"
-              onChange={e => handleInputChange('patientName', e.target.value)}
-            />
-            <Input
-              value={studyListFilter.patientId?.replace(/\*/g, '') || ''}
-              placeholder={t('MRN')}
-              id="MRN"
-              className="w-full min-w-[140px] flex-1"
-              type="text"
-              onChange={e => handleInputChange('patientId', e.target.value)}
-            />
-            <div className="w-full flex-1 sm:flex-none md:w-[300px]">
-              <DateRangeFilter
-                startDate={startDate}
-                endDate={endDate}
-                onDatesChange={handleDateRangeChange}
-                onInvalidChange={handleDateInvalidChange}
-                showErrors={isDateErrorShown}
-                renderMonthElement={renderMonthElement}
+        <div
+          ref={filtersRef}
+          className="sticky left-0 top-[var(--worklist-filters-top)] z-30 -mx-4 shrink-0 bg-[#151815] px-4 pb-5 sm:-mx-5 sm:px-5 lg:-mx-7 lg:px-7"
+        >
+          <div className="w-full rounded-xl border border-white/10 bg-[#1c201c]/95 shadow-lg backdrop-blur">
+            <div className="flex w-full flex-wrap items-center gap-3 bg-transparent p-5">
+              <Input
+                value={studyListFilter.patientName?.replace(/\*/g, '') || ''}
+                placeholder={t('Patient name')}
+                id="PatientName"
+                className="w-full min-w-[140px] flex-1"
+                type="text"
+                onChange={e => handleInputChange('patientName', e.target.value)}
               />
-            </div>
-            <Input
-              value={studyListFilter.studyDescription?.replace(/\*/g, '') || ''}
-              placeholder={t('Description')}
-              id="Description"
-              className="w-full min-w-[140px] flex-1"
-              type="text"
-              onChange={e => handleInputChange('studyDescription', e.target.value.toUpperCase())}
-            />
-            <Select
-              isMulti
-              placeholder={t('Modality')}
-              value={selectedModalities}
-              options={studyModalityFilterOptions}
-              onChange={handleModalitiesChange}
-              styles={selectCustomStyles}
-              className="w-full bg-transparent md:w-[180px]"
-              classNamePrefix="select"
-            />
-            <Input
-              value={studyListFilter.accessionNumber?.replace(/\*/g, '') || ''}
-              id="Accession"
-              placeholder={t('Accession #')}
-              className="w-full min-w-[140px] flex-1"
-              type="text"
-              onChange={e => handleInputChange('accessionNumber', e.target.value)}
-            />
-            <Button
-              disabled={isStudyListDataLoading}
-              className="h-[51px] w-full rounded-lg !px-5 md:w-[100px]"
-              onClick={submitStudyListSearch}
-            >
-              {isStudyListDataLoading ? '...' : t('Search')}
-            </Button>
-            <UploadStudiesButton
-              onUploaded={() => void studyUploads.refresh()}
-              onAnalyse={studyInstanceUID => navigate(aiAnalysisPath(studyInstanceUID))}
-            />
-          </div>
-        </div>
-        <div className="mb-5 flex min-w-0 flex-col rounded-xl border border-white border-opacity-10 bg-white bg-opacity-[5%] p-5">
-          {showStudyProcessing && <StudyProcessingConnectionBanner />}
-          <div className="flex flex-wrap items-center gap-3">
-            {studyUploads.available && (
-              <label className="flex cursor-pointer items-center gap-2 text-[16px] text-white">
-                <input
-                  type="checkbox"
-                  className="accent-primary h-4 w-4"
-                  checked={showMyUploads}
-                  onChange={event => {
-                    setShowMyUploads(event.target.checked);
-                    setCurrentPage(1);
-                    setExpandedStudyRows({});
-                  }}
+              <Input
+                value={studyListFilter.patientId?.replace(/\*/g, '') || ''}
+                placeholder={t('MRN')}
+                id="MRN"
+                className="w-full min-w-[140px] flex-1"
+                type="text"
+                onChange={e => handleInputChange('patientId', e.target.value)}
+              />
+              <div className="w-full flex-1 sm:flex-none md:w-[300px]">
+                <DateRangeFilter
+                  startDate={startDate}
+                  endDate={endDate}
+                  onDatesChange={handleDateRangeChange}
+                  onInvalidChange={handleDateInvalidChange}
+                  showErrors={isDateErrorShown}
+                  renderMonthElement={renderMonthElement}
                 />
-                {t('MyUploads', { defaultValue: 'My uploads' })}
-              </label>
-            )}
-            <WorklistColumnVisibilityMenu
-              availableColumns={availableColumns}
-              labels={worklistColumnLabels}
-              visibleColumns={effectiveVisibleColumns}
-              onToggle={handleColumnToggle}
-              buttonLabel={t('Columns', { defaultValue: 'Columns' })}
-            />
-            <div className="ml-auto flex items-center gap-3">
-              <span className="text-[16px] text-white">{t('DICOM Modality')}</span>
+              </div>
+              <Input
+                value={studyListFilter.studyDescription?.replace(/\*/g, '') || ''}
+                placeholder={t('Description')}
+                id="Description"
+                className="w-full min-w-[140px] flex-1"
+                type="text"
+                onChange={e => handleInputChange('studyDescription', e.target.value.toUpperCase())}
+              />
               <Select
+                isMulti
                 placeholder={t('Modality')}
-                value={selectedDICOMModality}
-                options={modalityOptions.map(option => ({ value: option, label: option }))}
-                onChange={selectedOption => {
-                  handleDICOMModalityChange(selectedOption);
-                  setSelectedDICOMModality(selectedOption);
-                }}
-                styles={{
-                  ...selectCustomStyles,
-                  singleValue: provided => ({
-                    ...provided,
-                    color: 'white', // Ensure the selected value is visible
-                  }),
-                }}
-                className="min-w-[180px] bg-transparent"
+                value={selectedModalities}
+                options={studyModalityFilterOptions}
+                noOptionsMessage={noOptionsMessage}
+                onChange={handleModalitiesChange}
+                styles={selectCustomStyles}
+                className="w-full bg-transparent md:w-[180px]"
                 classNamePrefix="select"
               />
-            </div>
-          </div>
-          {canBulkReprocessStudies && (
-            <div className="min-h-10 mt-4 flex items-center border-t border-white/10 pt-4">
-              <StudyBulkReprocessAction
-                selectedStudyInstanceUIDs={selectedStudyInstanceUIDs}
-                onSelectionChange={applyLatestEligibleBulkSelection}
-                refreshVisibleStudySnapshot={retryVisibleStudyProcessingSnapshot}
-                runHistoryTransport={restRunHistoryTransport}
+              <Input
+                value={studyListFilter.accessionNumber?.replace(/\*/g, '') || ''}
+                id="Accession"
+                placeholder={t('Accession #')}
+                className="w-full min-w-[140px] flex-1"
+                type="text"
+                onChange={e => handleInputChange('accessionNumber', e.target.value)}
+              />
+              <Button
+                disabled={isStudyListDataLoading}
+                className="h-[51px] w-full rounded-lg !px-5 md:w-[100px]"
+                onClick={submitStudyListSearch}
+              >
+                {isStudyListDataLoading ? '...' : t('Search')}
+              </Button>
+              <UploadStudiesButton
+                onUploaded={() => void studyUploads.refresh()}
+                onAnalyse={studyInstanceUID => navigate(aiAnalysisPath(studyInstanceUID))}
               />
             </div>
-          )}
-          <div className="ohif-scrollbar mx-auto max-h-[calc(100vh-360px)] min-h-[260px] w-full min-w-0 max-w-full overflow-auto overscroll-contain">
+          </div>
+        </div>
+        {/* The card: controls, rows and pages each draw their part of its border, as the
+            rows pass under the two others. As wide as the table. */}
+        <div className="flex min-w-[1162px] shrink-0 grow flex-col">
+          <div
+            ref={controlsRef}
+            className="sticky top-[var(--worklist-controls-top)] z-[25] shrink-0 bg-[#151815]"
+          >
+            <div className="rounded-t-xl border border-b-0 border-white/10 bg-[#212421] px-5 pt-5">
+              <div className={besideRowsClassName}>
+                <div
+                  data-controls-row
+                  className="flex flex-wrap items-center gap-3"
+                >
+                  {studyUploads.available && (
+                    <label className="flex cursor-pointer items-center gap-2 text-[16px] text-white">
+                      <input
+                        type="checkbox"
+                        className="accent-primary h-4 w-4"
+                        checked={showMyUploads}
+                        onChange={event => {
+                          setShowMyUploads(event.target.checked);
+                          setCurrentPage(1);
+                          setExpandedStudyRows({});
+                        }}
+                      />
+                      {t('MyUploads', { defaultValue: 'My uploads' })}
+                    </label>
+                  )}
+                  <WorklistColumnVisibilityMenu
+                    availableColumns={availableColumns}
+                    labels={worklistColumnLabels}
+                    visibleColumns={effectiveVisibleColumns}
+                    onToggle={handleColumnToggle}
+                    buttonLabel={t('Columns', { defaultValue: 'Columns' })}
+                  />
+                  <div className="ml-auto flex items-center gap-3">
+                    <span className="text-[16px] text-white">{t('DICOM Modality')}</span>
+                    <Select
+                      placeholder={t('Modality')}
+                      value={selectedDICOMModality}
+                      options={modalityOptions.map(option => ({ value: option, label: option }))}
+                      noOptionsMessage={noOptionsMessage}
+                      onChange={selectedOption => {
+                        handleDICOMModalityChange(selectedOption);
+                        setSelectedDICOMModality(selectedOption);
+                      }}
+                      styles={{
+                        ...selectCustomStyles,
+                        singleValue: provided => ({
+                          ...provided,
+                          color: 'white', // Ensure the selected value is visible
+                        }),
+                      }}
+                      className="min-w-[180px] bg-transparent"
+                      classNamePrefix="select"
+                    />
+                  </div>
+                </div>
+                {canBulkReprocessStudies && (
+                  <div
+                    data-controls-row
+                    className="min-h-10 mt-4 flex items-center border-t border-white/10 pt-4"
+                  >
+                    <StudyBulkReprocessAction
+                      selectedStudyInstanceUIDs={selectedStudyInstanceUIDs}
+                      onSelectionChange={applyLatestEligibleBulkSelection}
+                      refreshVisibleStudySnapshot={retryVisibleStudyProcessingSnapshot}
+                      runHistoryTransport={restRunHistoryTransport}
+                    />
+                  </div>
+                )}
+                <div
+                  ref={bannerRef}
+                  className="flow-root [&>*]:mt-4"
+                >
+                  {showStudyProcessing && <StudyProcessingConnectionBanner />}
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="min-h-[260px] grow border-x border-white/10 bg-[#212421] px-5">
             {tutorialFoundNothing && (
               <span
                 hidden
@@ -1346,7 +1391,7 @@ function WorkList() {
               </div>
             ) : (
               <table className="mb-4 w-full min-w-[1120px] table-fixed rounded-xl border-none bg-transparent">
-                <thead className="sticky top-0 z-20 bg-[#202420] shadow-sm">
+                <thead className="sticky top-[var(--worklist-header-top)] z-20 bg-[#202420] shadow-sm">
                   <tr className="bg-[#202420]">
                     {canBulkReprocessStudies && (
                       <th className="w-[4%] px-4 py-3 text-left text-sm font-normal tracking-wider text-white text-opacity-70">
@@ -1661,10 +1706,14 @@ function WorkList() {
                             >
                               <td
                                 colSpan={tableColumnCount}
-                                className="border-primary min-w-0 overflow-hidden rounded-bl-lg rounded-br-lg border-l-[3px] px-4 py-4"
+                                className="border-primary min-w-0 overflow-clip rounded-bl-lg rounded-br-lg border-l-[3px] px-4 py-4"
                               >
-                                <div className="ohif-scrollbar max-h-[520px] overflow-y-auto overscroll-contain pr-1">
-                                  <div className="sticky top-0 z-10 mb-4 flex items-center gap-3 border-b border-white/5 bg-[#343834] pb-4">
+                                <div>
+                                  {/* Under the header row of the table, which stays at the top. */}
+                                  <div
+                                    data-study-tools
+                                    className="sticky top-[calc(var(--worklist-header-top)+44px)] z-10 -mt-4 mb-4 flex items-center gap-3 border-b border-white/5 bg-[#343834] py-4"
+                                  >
                                     <h1 className="text-lg text-white text-opacity-70">
                                       {t('Tools')}
                                     </h1>
@@ -1757,40 +1806,51 @@ function WorkList() {
               </table>
             )}
           </div>
-          {sortedListSource.length > 0 && (
-            <div className="text-white/65 mt-1 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4 text-sm">
-              <span>
-                {t('WorklistShowingRange', {
-                  from: firstVisibleStudyNumber,
-                  to: lastVisibleStudyNumber,
-                  total: sortedListSource.length,
-                  defaultValue: 'Showing {{from}}–{{to}} of {{total}} studies',
-                })}
-              </span>
-              <div className="flex flex-wrap items-center gap-4">
-                <label className="flex items-center gap-2">
-                  <span>{t('RowsPerPage', { defaultValue: 'Rows per page' })}</span>
-                  <select
-                    value={itemsPerPage}
-                    onChange={event =>
-                      handleItemsPerPageChange(Number(event.target.value) as WorklistItemsPerPage)
-                    }
-                    className="focus:ring-primary border-white/15 rounded border bg-[#202420] px-2 py-1 text-white focus:outline-none focus:ring-2"
-                  >
-                    {[10, 25, 50].map(size => (
-                      <option
-                        key={size}
-                        value={size}
+          <div
+            ref={footerRef}
+            className="sticky bottom-0 z-20 shrink-0 bg-[#151815] pb-5"
+          >
+            <div className="flow-root rounded-b-xl border border-t-0 border-white/10 bg-[#212421] px-5 pb-5">
+              {sortedListSource.length > 0 && (
+                <div
+                  className={`text-white/65 mt-1 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4 text-sm ${besideRowsClassName}`}
+                >
+                  <span>
+                    {t('WorklistShowingRange', {
+                      from: firstVisibleStudyNumber,
+                      to: lastVisibleStudyNumber,
+                      total: sortedListSource.length,
+                      defaultValue: 'Showing {{from}}–{{to}} of {{total}} studies',
+                    })}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <label className="flex items-center gap-2">
+                      <span>{t('RowsPerPage', { defaultValue: 'Rows per page' })}</span>
+                      <select
+                        value={itemsPerPage}
+                        onChange={event =>
+                          handleItemsPerPageChange(
+                            Number(event.target.value) as WorklistItemsPerPage
+                          )
+                        }
+                        className="focus:ring-primary border-white/15 rounded border bg-[#202420] px-2 py-1 text-white focus:outline-none focus:ring-2"
                       >
-                        {size}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {totalPages > 1 && <TablePagination />}
-              </div>
+                        {[10, 25, 50].map(size => (
+                          <option
+                            key={size}
+                            value={size}
+                          >
+                            {size}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {totalPages > 1 && <TablePagination />}
+                  </div>
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
       </main>
       <ModelExecutionResultDrawer
