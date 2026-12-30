@@ -610,10 +610,12 @@ function ReportCardContent({
           questions: report.pending.map(question => ({
             id: question.id,
             header: '',
-            question: [inLanguage(question.label, language), modelWords(question.reason, language)]
-              .filter(Boolean)
-              .join(labelSeparator(language)),
-            multiSelect: false,
+            question:
+              [inLanguage(question.label, language), modelWords(question.reason, language)]
+                .filter(Boolean)
+                .join(labelSeparator(language)) +
+              (question.multiple ? ` (${words('AskSeveral')})` : ''),
+            multiSelect: !!question.multiple,
             allowOther: true,
             options: question.options.map(option => ({
               label: optionLabel(option.label, language),

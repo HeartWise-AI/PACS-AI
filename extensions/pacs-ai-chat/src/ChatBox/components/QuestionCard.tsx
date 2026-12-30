@@ -12,6 +12,9 @@ import {
 const NOTHING: QuestionResponse = { selected: [], other: null };
 const MAX_OTHER_CHARS = 500;
 
+/** A label longer than this does not fit a column: the choices of its question are rows. */
+const MAX_COLUMN_CHARS = 20;
+
 interface QuestionCardProps {
   card: QuestionCardData;
   /** No reply yet: choices, "Other" and Skip are shown. */
@@ -95,7 +98,17 @@ export function QuestionCard({ card, open, onReply, onResponses, labels }: Quest
           >
             <legend>{question.question}</legend>
             {open && (
-              <div className="chat-question-options">
+              <div
+                className="chat-question-options"
+                // The choices of a report have one width in each question.
+                data-layout={
+                  !onResponses
+                    ? undefined
+                    : question.options.some(option => option.label.length > MAX_COLUMN_CHARS)
+                      ? 'rows'
+                      : 'columns'
+                }
+              >
                 {question.options.map(option => (
                   <button
                     key={option.label}

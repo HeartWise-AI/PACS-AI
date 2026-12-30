@@ -18,6 +18,8 @@ import type { SampleCase } from './samples';
 
 const BREAK: TemplateItem = { type: 'break' };
 
+const MAX_OPTIONS = 12;
+
 export const textItem = (value: string, language: ReportLanguage): TemplateItem => ({
   type: 'text',
   text: { fr: '', en: '', [language]: value } as ReportText,
@@ -39,6 +41,50 @@ export function newId(label: string, taken: string[]): string {
     id = `${slug}-${n}`;
   }
   return id;
+}
+
+/** The lines of a list of choices, as typed. */
+const choiceLines = (typed: string): string[] =>
+  typed
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean);
+
+/**
+ * A question to insert, in the language being written and, when typed, in the other one. The
+ * two lists of choices go together line by line: null when they have not the same number, since
+ * a choice would then get the words of another.
+ */
+export function newQuestion(
+  typed: { label: string; choices: string; otherLabel: string; otherChoices: string },
+  multiple: boolean,
+  language: ReportLanguage,
+  taken: string[]
+): TemplateQuestion | null {
+  const other = language === 'fr' ? 'en' : 'fr';
+  const both = (value: string, translated = ''): ReportText =>
+    ({ [language]: value, [other]: translated }) as unknown as ReportText;
+  const choices = choiceLines(typed.choices);
+  const translated = choiceLines(typed.otherChoices);
+  const label = typed.label.trim();
+  if (!label || (translated.length > 0 && translated.length !== choices.length)) {
+    return null;
+  }
+  const ids: string[] = [];
+  const options = choices
+    .map((choice, index) => ({ choice, translation: translated[index] }))
+    .filter(({ choice }, index) => choices.indexOf(choice) === index)
+    .slice(0, MAX_OPTIONS)
+    .map(({ choice, translation }) => {
+      ids.push(newId(choice, ids));
+      return { id: ids[ids.length - 1], label: both(choice, translation) };
+    });
+  return {
+    id: newId(label, taken),
+    label: both(label, typed.otherLabel.trim()),
+    options,
+    ...(multiple && options.length ? { multiple: true } : {}),
+  };
 }
 
 export interface SectionLine {

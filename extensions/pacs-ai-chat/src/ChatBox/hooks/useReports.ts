@@ -21,6 +21,7 @@ import type {
   ReportAnswer,
   ReportLanguage,
   ReportTemplate,
+  TemplateOption,
 } from '@pacs-ai/extension-core/src/reportTemplates/types';
 import type { QuestionResponse } from '../utils/questionCard';
 
@@ -85,9 +86,15 @@ export function toAnswers(
     report.pending.flatMap<[string, ReportAnswer]>(question => {
       const response = responses[question.id];
       const other = response?.other?.replace(/\s+/g, ' ').trim();
-      const chosen = question.options.find(
-        option => optionLabel(option.label, language) === response?.selected[0]
-      );
+      const isChosen = (option: TemplateOption) =>
+        !!response?.selected.includes(optionLabel(option.label, language));
+      if (question.multiple) {
+        const options = question.options.filter(isChosen).map(option => option.id);
+        if (options.length) {
+          return [[question.id, { options, ...(other ? { text: other } : {}) }]];
+        }
+      }
+      const chosen = question.options.find(isChosen);
       if (other) {
         return [[question.id, { text: other }]];
       }

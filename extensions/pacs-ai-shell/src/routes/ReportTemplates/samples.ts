@@ -67,7 +67,7 @@ export const SAMPLE_CASES: SampleCase[] = [
         'SYNTAX score 33 or more. Estimated score: 37.6 (left 26.7 + right 10.9).'
       ),
     },
-    answers: { treatment: 'cabg' },
+    answers: { treatment: 'cabg', antithrombotic: 'asa' },
   },
   {
     id: 'single-lad',
@@ -113,6 +113,12 @@ export const SAMPLE_CASES: SampleCase[] = [
         'SYNTAX score under 23. Estimated score: 17.1 (left 12.1 + right 5.0).'
       ),
     },
-    answers: { treatment: 'pci', antiplatelet: 'asa-clopidogrel' },
+    answers: {
+      treatment: 'pci-done',
+      'stented-vessels': 'lad',
+      antithrombotic: 'asa-clopidogrel-12m',
+      // Of a copy made of the first version of `.coro`.
+      antiplatelet: 'asa-clopidogrel',
+    },
   },
 ];

@@ -49,6 +49,8 @@ export interface TemplateQuestion {
   id: string;
   label: ReportText;
   options: TemplateOption[];
+  /** Several options may be chosen. Never sent by an api-pacs that takes one answer only. */
+  multiple?: boolean;
   onlyIf?: TemplateCondition;
   /** French gender and number of the label, for "voie d'abord non précisée". */
   agreement?: 'f' | 'm' | 'fp' | 'mp';
@@ -167,7 +169,12 @@ export interface AiFieldResult {
   predicted?: boolean;
 }
 
-export type ReportAnswer = { option: string } | { text: string } | { skipped: true };
+/** `options`: only for a question with `multiple`, alone or with the user's own words. */
+export type ReportAnswer =
+  | { option: string }
+  | { options: string[]; text?: string }
+  | { text: string }
+  | { skipped: true };
 
 /** The words of an element. shortText: a vessel line without the name its label says. */
 export interface ElementWords {
