@@ -70,6 +70,8 @@ export interface ReportState {
    * while editing unmounts the card, and Done must still know them.
    */
   typedAi?: string[];
+  /** The words of the user when they opened the editor. */
+  editedFrom?: ReportEdits;
   /**
    * The exam has other results than the report on screen: the service said so when it was asked
    * for a field. It is of the whole report, in both languages and whatever the user wrote, until
@@ -77,6 +79,10 @@ export interface ReportState {
    */
   outOfDate?: boolean;
 }
+
+/** The questions are on screen, not the report. */
+export const asksQuestions = ({ report, left }: ReportState): boolean =>
+  !!report?.pending.some(question => !left.includes(question.id));
 
 /** The basis of the line of an AI field in the report on screen. */
 export const aiBasisOf = (report: FilledReport | undefined, fieldId: string): string =>
@@ -158,9 +164,12 @@ export function useReports(getStudyInstanceUID: () => string | null) {
     };
   }, []);
 
-  const update = useCallback((id: string, change: Partial<ReportState>) => {
+  /** `seen`: the report the user decided on. The decision is not one on a report that changed since. */
+  const update = useCallback((id: string, change: Partial<ReportState>, seen?: ReportState) => {
     if (mounted.current) {
-      setReports(all => (all[id] ? { ...all, [id]: { ...all[id], ...change } } : all));
+      setReports(all =>
+        all[id] && (!seen || all[id] === seen) ? { ...all, [id]: { ...all[id], ...change } } : all
+      );
     }
   }, []);
 
@@ -286,8 +295,8 @@ export function useReports(getStudyInstanceUID: () => string | null) {
   /**
    * Asks for the text of one AI field, in the language of the report. The caller decides
    * whether a text of the user may be replaced: the text leaves the line when the new one is
-   * there, not before, and only in the report they agreed for: on screen, in that language, a
-   * draft, up to date, with that same text. Otherwise it stays, and the new one is not used. Asking makes the report a draft again; the
+   * there, not before, and only in the report they agreed for: on screen and not in the
+   * editor, in that language, a draft, up to date, with that same text. Otherwise it stays, and the new one is not used. Asking makes the report a draft again; the
    * answer does not: a late answer, or one under words the user wrote meanwhile, changes
    * nothing of what was confirmed. Except an answer that says that the report on screen is old:
    * then all of it is.
@@ -345,6 +354,8 @@ export function useReports(getStudyInstanceUID: () => string | null) {
       const typed = wordsOfUser(all[id], fieldId);
       const isAsAgreed =
         all[id].status === 'ready' &&
+        !all[id].editing &&
+        !asksQuestions(all[id]) &&
         !all[id].confirmed &&
         !all[id].outOfDate &&
         all[id].language === language &&
@@ -363,6 +374,18 @@ export function useReports(getStudyInstanceUID: () => string | null) {
             ...all[id],
             ai: withAiState(all[id].ai, fieldId, language, withNewTextUnused(current)),
           },
+        };
+      }
+      if (isWritten && !theirs && all[id].editing) {
+        // It would come into the editor under the hands of the user, and leave it as their words.
+        const unused = {
+          ...current,
+          status: 'unavailable',
+          failed: { status: 'not_used' },
+        } as const;
+        return {
+          ...all,
+          [id]: { ...all[id], ai: withAiState(all[id].ai, fieldId, language, unused) },
         };
       }
       const old = next.status === 'out_of_date';

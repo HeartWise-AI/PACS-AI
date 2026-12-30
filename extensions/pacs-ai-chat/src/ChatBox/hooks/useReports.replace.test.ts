@@ -163,3 +163,19 @@ it.each(cases)(
     }
   }
 );
+
+it('a decision on a report that changed since it was on screen does nothing', async () => {
+  const { result: hook } = renderHook(() => useReports(() => STUDY));
+  let id = '';
+  await act(async () => {
+    id = hook.current.start({ id: 't1', dotPhrase: '.c', languages: ['fr'] } as ReportTemplate);
+  });
+  const seen = hook.current.reports[id];
+  act(() => {
+    hook.current.update(id, { outOfDate: true });
+    hook.current.update(id, { confirmed: true }, seen);
+  });
+  expect(hook.current.reports[id]).toMatchObject({ outOfDate: true, confirmed: false });
+  act(() => hook.current.update(id, { confirmed: true }, hook.current.reports[id]));
+  expect(hook.current.reports[id].confirmed).toBe(true);
+});

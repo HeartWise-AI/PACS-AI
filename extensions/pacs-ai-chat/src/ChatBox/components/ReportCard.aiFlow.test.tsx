@@ -107,7 +107,7 @@ function Chat() {
         <ReportCard
           state={state}
           onAnswer={() => undefined}
-          onChange={change => reports.update(state.id, change)}
+          onChange={(change, seen) => reports.update(state.id, change, seen)}
           onRetry={() => reports.retry(state)}
           onGenerate={fieldId => reports.generate(state, fieldId)}
           onButtonLeaves={() => undefined}
@@ -255,7 +255,7 @@ const refresh = async (next: FilledReport) => {
   });
 };
 
-function ChatWithRefresh() {
+function ChatWithRefresh({ leavesQuestions = false }) {
   const reports = useReports(() => STUDY);
   const [id, setId] = React.useState('');
   const state = reports.reports[id];
@@ -263,11 +263,16 @@ function ChatWithRefresh() {
     <>
       <button onClick={() => setId(reports.start(template))}>open</button>
       <button onClick={() => state && reports.retry(state)}>fill again</button>
+      {leavesQuestions && (
+        <button onClick={() => reports.update(id, { left: ['access'] })}>
+          leave the questions
+        </button>
+      )}
       {state && (
         <ReportCard
           state={state}
           onAnswer={() => undefined}
-          onChange={change => reports.update(state.id, change)}
+          onChange={(change, seen) => reports.update(state.id, change, seen)}
           onRetry={() => reports.retry(state)}
           onGenerate={fieldId => reports.generate(state, fieldId)}
           onButtonLeaves={() => undefined}
@@ -793,7 +798,7 @@ describe.each([
               <ReportCard
                 state={state}
                 onAnswer={() => undefined}
-                onChange={change => reports.update(state.id, change)}
+                onChange={(change, seen) => reports.update(state.id, change, seen)}
                 onRetry={() => reports.retry(state)}
                 onGenerate={fieldId => reports.generate(state, fieldId)}
                 onButtonLeaves={() => undefined}
@@ -1387,7 +1392,7 @@ it.each([
             <ReportCard
               state={state}
               onAnswer={(responses, skip) => reports!.answer(state, responses, skip)}
-              onChange={change => reports!.update(state.id, change)}
+              onChange={(change, seen) => reports!.update(state.id, change, seen)}
               onRetry={() => reports!.retry(state)}
               onGenerate={fieldId => reports!.generate(state, fieldId)}
               onButtonLeaves={() => undefined}
@@ -1455,3 +1460,85 @@ it('a field without a text in the language on screen holds the confirmation, unt
   await settle();
   expect(field().getAttribute('data-status')).not.toBe('left_out');
 });
+
+it('the text of a person stays when the new one arrives while they answer a question', async () => {
+  api.GenerateAiField.mockResolvedValue(written());
+  api.Render.mockResolvedValue(withQuestion());
+  render(<ChatWithRefresh leavesQuestions />);
+  await click('open');
+  await click('leave the questions');
+  await write(say.fr, /Conclusion/, MINE);
+  const text = deferred<AiFieldResult>();
+  api.GenerateAiField.mockReturnValueOnce(text.promise);
+  await click('Régénérer le champ Conclusion');
+  await click('Remplacer');
+  await click('Répondre');
+  expect(screen.queryByText(MINE)).toBeNull();
+  await act(async () => text.resolve({ ...written(), text: NEW_TEXT }));
+  await refresh(filledAgain());
+  expect(screen.getByText(MINE)).toBeTruthy();
+  expect(screen.queryByText(NEW_TEXT)).toBeNull();
+  expect(screen.getByTestId('chat-report-held')).toBeTruthy();
+  expect(button('Tout confirmer')).toHaveProperty('disabled', true);
+});
+
+it.each([true, false])(
+  'no text of the AI comes into the editor (words of the user there: %s)',
+  async theirs => {
+    const text = deferred<AiFieldResult>();
+    if (theirs) {
+      api.GenerateAiField.mockResolvedValueOnce(written());
+    }
+    api.GenerateAiField.mockReturnValueOnce(text.promise);
+    await open();
+    if (theirs) {
+      await write(say.fr, /Conclusion/, MINE);
+      await click('Régénérer le champ Conclusion');
+      await click('Remplacer');
+    }
+    await click('Modifier');
+    const box = () => screen.getByRole('textbox', { name: /Conclusion/ });
+    await act(async () => text.resolve({ ...written(), text: NEW_TEXT }));
+    expect(box()).toHaveProperty('value', theirs ? MINE : '');
+    await click('Terminé');
+    expect(screen.queryByText(NEW_TEXT)).toBeNull();
+    expect(screen.queryAllByText(MINE)).toHaveLength(theirs ? 1 : 0);
+    expect(field().textContent).toMatch(NOT_USED);
+    expect(field().textContent).not.toContain('indisponible');
+    expect(button('Tout confirmer')).toHaveProperty('disabled', !theirs);
+  }
+);
+
+it('leaving the question about a text of before decides nothing', async () => {
+  api.GenerateAiField.mockResolvedValue(written());
+  await openWithRefresh();
+  await write(say.fr, /Conclusion/, MINE);
+  await refresh(filledAgain());
+  const isHeld = () => {
+    expect(screen.getByTestId('chat-report-held')).toBeTruthy();
+    expect(button('Tout confirmer')).toHaveProperty('disabled', true);
+  };
+  await click('Régénérer le champ Conclusion');
+  fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' });
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  isHeld();
+  await click('Régénérer le champ Conclusion');
+  fireEvent.mouseDown(document.body);
+  fireEvent.click(document.body);
+  isHeld();
+  await click('Annuler');
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  isHeld();
+  // A key that is taken back in the editor is not a decision either; other words are.
+  await click('Modifier');
+  isHeldInEditor();
+  const box = screen.getByRole('textbox', { name: /Conclusion/ });
+  fireEvent.change(box, { target: { value: `${MINE}x` } });
+  fireEvent.change(box, { target: { value: MINE } });
+  await click('Terminé');
+  isHeld();
+  await write(say.fr, /Conclusion/, 'Relu : sténose critique.');
+  expect(screen.queryByTestId('chat-report-held')).toBeNull();
+  expect(button('Tout confirmer')).toHaveProperty('disabled', false);
+});
+const isHeldInEditor = () => expect(screen.getByTestId('chat-report-held')).toBeTruthy();
