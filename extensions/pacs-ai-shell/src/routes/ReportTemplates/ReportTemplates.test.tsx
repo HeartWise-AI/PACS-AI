@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import repository from '@pacs-ai/extension-core/src/api/reportTemplatesRepository';
 import i18n from 'i18next';
 import { setUpReportStrings } from '@pacs-ai/extension-core/src/reportTemplates/testUtils/i18n';
@@ -724,6 +724,44 @@ describe('an AI field in the builder', () => {
       'a result whose name is not loaded'
     );
     expect(form().textContent).not.toContain('syntax_band');
+  });
+
+  it('opens a stored field without a title', async () => {
+    setFlags(true);
+    conclusionOf([{ ...AI, ai: { ...AI.ai, label: undefined } }]);
+    await openPage('/report-templates/m1');
+    await click(screen.getAllByRole('button', { name: /^Edit the AI field/ })[0]);
+    expect(within(form()).getByLabelText('Field title')).toHaveProperty('value', '');
+  });
+
+  it('forgets that the results could not be listed when another template opens', async () => {
+    setFlags(true);
+    api.Library.mockRejectedValueOnce({ status: 503, errorCode: 'REPORT_ELEMENTS_UNAVAILABLE' });
+    api.Get.mockImplementation(async id => ({ ...clone(mine), id }));
+    render(
+      <MemoryRouter initialEntries={['/report-templates/m1']}>
+        <Link to="/report-templates/m2">next</Link>
+        <Routes>
+          <Route
+            path="/report-templates/:templateId"
+            element={<BuilderPage />}
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+    await act(async () => undefined);
+    const alerts = async () => {
+      fireEvent.mouseDown(sections()[0]);
+      if (!screen.queryByRole('listbox')) {
+        await click(button('Insert'));
+      }
+      expect(screen.getByRole('listbox')).toBeTruthy();
+      return screen.queryAllByRole('alert').length;
+    };
+    expect(await alerts()).toBe(1);
+    await click(screen.getByText('next'));
+    await act(async () => undefined);
+    expect(await alerts()).toBe(0);
   });
 
   it('a field saved fixed is the results alone: nothing of the AI field is stored', async () => {

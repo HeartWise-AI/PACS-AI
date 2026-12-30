@@ -108,6 +108,7 @@ export default function BuilderPage() {
     let left = false;
     // The requests kept from switched fields are of one template, until it is saved.
     keptFields.current = [];
+    setLibraryError(undefined);
     document.title = 'Report templates - PACS AI';
     repository.Get(templateId).then(
       loaded => {

@@ -182,10 +182,10 @@ const modelSources = (blocks: ReportBlock[], keep: (line: ReportLine) => boolean
   blocks
     .flatMap(block => block.lines)
     .filter(keep)
-    .flatMap(({ sentence, ai, edited }) =>
-      // An AI field names the runs its text was written from.
+    .flatMap(({ sentence, ai }) =>
+      // An AI field names the runs its text was written from, also when the user changed words of it.
       ai
-        ? !edited && ai.state?.status === 'written'
+        ? ai.state?.status === 'written'
           ? ai.state.sources
           : []
         : sentence.sources?.length

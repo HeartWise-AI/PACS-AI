@@ -110,7 +110,7 @@ export const withAiState = (
   ai: AiFields,
   fieldId: string,
   language: ReportLanguage,
-  state: AiFieldState
+  state: AiFieldState | undefined
 ): AiFields => ({ ...ai, [fieldId]: { ...ai[fieldId], [language]: state } });
 
 /**

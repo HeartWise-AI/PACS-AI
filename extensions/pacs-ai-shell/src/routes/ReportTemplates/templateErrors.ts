@@ -31,7 +31,9 @@ export function describeError(
       return { message: words('ErrorPhrase'), field: 'dotPhrase' };
     }
     if (data?.reason === 'name') {
-      return { message: words('ErrorAiName', { word: data.word ?? '' }) };
+      return {
+        message: data.word ? words('ErrorAiName', { word: data.word }) : words('ErrorAiIdentifier'),
+      };
     }
     if (data?.reason === 'identifier' && /\.ai\./.test(data.field ?? '')) {
       return { message: words('ErrorAiIdentifier') };

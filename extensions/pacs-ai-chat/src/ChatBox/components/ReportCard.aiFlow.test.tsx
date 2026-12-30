@@ -331,8 +331,65 @@ it('an answer that arrives after the report was filled again is not shown', asyn
     answer(written());
   });
   expect(screen.queryByText(FR)).toBeNull();
-  expect(field().getAttribute('data-status')).toBe('out_of_date');
-  expect(button('Tout confirmer')).toHaveProperty('disabled', true);
+  // It never had a text here: an empty field, that can be asked for again and holds nothing.
+  expect(field().getAttribute('data-status')).toBe('empty');
+  expect(button('Générer le champ Conclusion')).toBeTruthy();
+  expect(button('Tout confirmer')).toHaveProperty('disabled', false);
+  expect(api.GenerateAiField).toHaveBeenCalledTimes(1);
+});
+
+it('a late answer for earlier results leaves a report confirmed since as it was confirmed', async () => {
+  let answer: (value: AiFieldResult) => void = () => undefined;
+  api.GenerateAiField.mockReturnValueOnce(new Promise(resolve => (answer = resolve)));
+  await openWithRefresh();
+  await waitFor(() => expect(field().getAttribute('data-status')).toBe('generating'));
+  await refresh(filledAgain());
+  await waitFor(() => expect(screen.getByText('proximale critique ~90 %')).toBeTruthy());
+  fireEvent.click(button('Tout confirmer'));
+  const card = () => screen.getByTestId('chat-report-card').textContent;
+  const confirmed = card();
+  await act(async () => {
+    answer(written());
+  });
+  // Never "confirmed" beside "the results have changed since this text was written".
+  expect(mark()).toBe('Confirmé');
+  expect(card()).toBe(confirmed);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('a text the user changed still names its model runs and the newer run that failed', async () => {
+  const syntax = {
+    ...model,
+    modelName: 'DeepCORO-SYNTAX',
+    modelVersion: '6.2.0',
+    completedAt: '2026-12-28T10:00:00Z',
+    newerRun: {
+      status: 'failed' as const,
+      modelVersion: '6.2.0',
+      completedAt: '2026-12-29T09:00:00Z',
+    },
+  };
+  api.GenerateAiField.mockResolvedValueOnce({ ...written(), sources: [syntax] });
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { clipboard: { writeText } });
+  await open();
+  await waitFor(() => expect(screen.getByText(FR)).toBeTruthy());
+  const notes = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Copi(er|é)$/ }));
+    });
+    const copied = writeText.mock.calls.at(-1)![0] as string;
+    return copied.split('\n').filter(line => line.includes('DeepCORO-SYNTAX'));
+  };
+  const before = await notes();
+  expect(before).toHaveLength(2);
+  fireEvent.click(button('Modifier'));
+  fireEvent.change(screen.getByRole('textbox', { name: /Conclusion/ }), {
+    target: { value: `${FR} Revu.` },
+  });
+  fireEvent.click(button('Terminé'));
+  expect(await notes()).toEqual(before);
+  expect(screen.getByTestId('chat-report-card').textContent).toContain('DeepCORO-SYNTAX');
 });
 
 it('a report filled again from the same results keeps its text and what was accepted', async () => {

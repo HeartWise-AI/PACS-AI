@@ -314,7 +314,7 @@ export function InsertPopover({
           data-cy="ai-field-form"
         >
           <legend className="mb-1 flex items-center gap-1.5 font-semibold">
-            <AiSparkle label={words('WrittenByAi')} />
+            <AiSparkle />
             {words('AiField')}
           </legend>
           {examples.length > 0 && (

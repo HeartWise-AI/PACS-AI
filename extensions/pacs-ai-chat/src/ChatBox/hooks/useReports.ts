@@ -288,8 +288,15 @@ export function useReports(getStudyInstanceUID: () => string | null) {
       if (!next || next === current) {
         return all;
       }
-      // Said of the report that was asked for: not of one filled again since.
-      const old = next.status === 'out_of_date' && aiBasisOf(all[id].report, fieldId) === basis;
+      if (aiBasisOf(all[id].report, fieldId) !== basis) {
+        // Asked for a report that was filled again since: it says nothing of this one, that may
+        // be confirmed by now. The field stays empty.
+        return {
+          ...all,
+          [id]: { ...all[id], ai: withAiState(all[id].ai, fieldId, language, undefined) },
+        };
+      }
+      const old = next.status === 'out_of_date';
       return {
         ...all,
         [id]: {

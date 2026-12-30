@@ -380,7 +380,7 @@ export function SectionBlock({
                 maxLength={200}
                 // The title of the other language is shown, not copied: it is written only when
                 // typed.
-                placeholder={label[language === 'fr' ? 'en' : 'fr'] || words('AiFieldLabel')}
+                placeholder={label?.[language === 'fr' ? 'en' : 'fr'] || words('AiFieldLabel')}
                 value={draft.label}
                 onChange={event => setDraft({ ...draft, label: event.target.value })}
               />
