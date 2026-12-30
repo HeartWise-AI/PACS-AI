@@ -12,7 +12,8 @@ import type {
 } from '@pacs-ai/extension-core/src/reportTemplates/types';
 import {
   aiFieldItem,
-  newId,
+  choicesProblem,
+  newQuestion,
   offeredAiExamples,
   previewElement,
   tidyPrompt,
@@ -40,8 +41,6 @@ interface Row {
   evidence?: string;
   insertion: Insertion;
 }
-
-const MAX_OPTIONS = 12;
 
 const matches = (text: string, search: string) => {
   const plain = (value: string) =>
@@ -89,6 +88,9 @@ export function InsertPopover({
   const [active, setActive] = useState(0);
   const [label, setLabel] = useState('');
   const [choices, setChoices] = useState('');
+  const [otherLabel, setOtherLabel] = useState('');
+  const [otherChoices, setOtherChoices] = useState('');
+  const [several, setSeveral] = useState(false);
   const [aiLabel, setAiLabel] = useState('');
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiInputs, setAiInputs] = useState<string[]>([]);
@@ -150,28 +152,26 @@ export function InsertPopover({
     listRef.current?.children[current]?.scrollIntoView?.({ block: 'nearest' });
   }, [current]);
 
-  const options = [...new Set(choices.split('\n').map(choice => choice.trim()))]
-    .filter(Boolean)
-    .slice(0, MAX_OPTIONS);
+  // An api-pacs that takes one answer only refuses a template with such a question. One that
+  // knows it has it in a built-in template.
+  const severalKnown = offeredQuestions.some(question => question.multiple);
+  const question = newQuestion(
+    { label, choices, otherLabel, otherChoices },
+    several && severalKnown,
+    language,
+    [...questions, ...offeredQuestions].map(item => item.id)
+  );
+  const problem = choicesProblem({ choices, otherChoices });
+  const inOther = { language: words(language === 'fr' ? 'InEnglish' : 'InFrench') };
   const text = (value: string) => ({ fr: '', en: '', [language]: value }) as ReportText;
   const addQuestion = () => {
-    const ids: string[] = [];
-    const question: TemplateQuestion = {
-      id: newId(
-        label,
-        [...questions, ...offeredQuestions].map(item => item.id)
-      ),
-      label: text(label.trim()),
-      options: options.map(choice => {
-        ids.push(newId(choice, ids));
-        return { id: ids[ids.length - 1], label: text(choice) };
-      }),
-    };
-    onInsert({
-      item: { type: 'question', question: question.id },
-      title: question.label,
-      question,
-    });
+    if (question) {
+      onInsert({
+        item: { type: 'question', question: question.id },
+        title: question.label,
+        question,
+      });
+    }
   };
 
   const known = useMemo(() => new Map(entries.map(entry => [entry.id, entry])), [entries]);
@@ -405,9 +405,41 @@ export function InsertPopover({
                 value={choices}
                 onChange={event => setChoices(event.target.value)}
               />
+              <input
+                type="text"
+                className={FIELD}
+                placeholder={words('QuestionInOther', inOther)}
+                aria-label={words('QuestionInOther', inOther)}
+                maxLength={200}
+                value={otherLabel}
+                onChange={event => setOtherLabel(event.target.value)}
+              />
+              {choices.trim() && (
+                <textarea
+                  className={FIELD}
+                  rows={3}
+                  placeholder={words('QuestionChoicesInOther', inOther)}
+                  aria-label={words('QuestionChoicesInOther', inOther)}
+                  value={otherChoices}
+                  onChange={event => setOtherChoices(event.target.value)}
+                />
+              )}
+              {problem && <p role="alert">{words(problem)}</p>}
+              {severalKnown && choices.trim() && (
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="accent-[#C8F469]"
+                    checked={several}
+                    onChange={event => setSeveral(event.target.checked)}
+                  />
+                  {words('QuestionSeveral')}
+                </label>
+              )}
               <button
                 type="button"
                 className={`${PRIMARY} justify-self-start`}
+                disabled={!question}
                 onClick={addQuestion}
               >
                 {words('AddQuestion')}

@@ -43,12 +43,22 @@ export interface TemplateSection {
 export interface TemplateOption {
   id: string;
   label: ReportText;
+  /** Of a question with `multiple`: chosen alone ("no stent"). */
+  exclusive?: boolean;
+  /** What the report says for an exclusive option, in place of `before` and the label. */
+  sentence?: ReportText;
 }
 
 export interface TemplateQuestion {
   id: string;
   label: ReportText;
   options: TemplateOption[];
+  /** Several options may be chosen. Never sent by an api-pacs that takes one answer only. */
+  multiple?: boolean;
+  /** Written before the answer: "Stent implantation: ". */
+  before?: ReportText;
+  /** Written when the user skips the question. */
+  ifSkipped?: ReportText;
   onlyIf?: TemplateCondition;
   /** French gender and number of the label, for "voie d'abord non précisée". */
   agreement?: 'f' | 'm' | 'fp' | 'mp';
@@ -167,7 +177,12 @@ export interface AiFieldResult {
   predicted?: boolean;
 }
 
-export type ReportAnswer = { option: string } | { text: string } | { skipped: true };
+/** `options`: only for a question with `multiple`, alone or with the user's own words. */
+export type ReportAnswer =
+  | { option: string }
+  | { options: string[]; text?: string }
+  | { text: string }
+  | { skipped: true };
 
 /** The words of an element. shortText: a vessel line without the name its label says. */
 export interface ElementWords {

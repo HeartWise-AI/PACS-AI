@@ -5,6 +5,7 @@ import repository from '@pacs-ai/extension-core/src/api/reportTemplatesRepositor
 import i18n from 'i18next';
 import { setUpReportStrings } from '@pacs-ai/extension-core/src/reportTemplates/testUtils/i18n';
 import coro from '@pacs-ai/extension-core/src/reportTemplates/testUtils/coro.json';
+import pci from '@pacs-ai/extension-core/src/reportTemplates/testUtils/coroPci.json';
 import library from '@pacs-ai/extension-core/src/reportTemplates/testUtils/library.json';
 import ReportTemplatesPage from './ReportTemplatesPage';
 import BuilderPage from './BuilderPage';
@@ -339,6 +340,40 @@ describe('the builder', () => {
       { id: 'one-month', label: { fr: '', en: 'One month' } },
       { id: 'six-months', label: { fr: '', en: 'Six months' } },
     ]);
+  });
+
+  it('offers several choices only when the server has them in a built-in template', async () => {
+    const openForm = async () => {
+      await openPage('/report-templates/m1');
+      fireEvent.mouseDown(sections()[2]);
+      await click(button('Insert'));
+      await click(screen.getByRole('tab', { name: 'Questions' }));
+      type('New question', 'Vessels');
+      type('Choices, one per line', 'LAD\nRCA');
+    };
+    await openForm();
+    expect(screen.queryByRole('checkbox', { name: 'Several choices possible' })).toBeNull();
+    cleanup();
+    api.Get.mockImplementation(async id => clone(id === 'builtin-coro' ? pci.template : all[id]));
+    await openForm();
+    type('The choices in French, one per line, in the same order (optional)', 'IVA');
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Write the same number of choices in both languages.'
+    );
+    expect((button('Add question') as HTMLButtonElement).disabled).toBe(true);
+    type('The choices in French, one per line, in the same order (optional)', 'IVA\nCD');
+    await click(screen.getByRole('checkbox', { name: 'Several choices possible' }));
+    await click(button('Add question'));
+    await click(button('Save'));
+    expect(saved().content.questions.slice(-1)[0]).toEqual({
+      id: 'vessels',
+      label: { fr: '', en: 'Vessels' },
+      options: [
+        { id: 'lad', label: { fr: 'IVA', en: 'LAD' } },
+        { id: 'rca', label: { fr: 'CD', en: 'RCA' } },
+      ],
+      multiple: true,
+    });
   });
 
   it('searches the results without accents, and Enter inserts the line shown', async () => {

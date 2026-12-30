@@ -414,6 +414,13 @@ export const chatBoxStyles = `
     flex-wrap: wrap;
     gap: 0.35rem;
   }
+  .chat-question-options[data-layout] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chat-question-options[data-layout='columns'] {
+    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  }
   .chat-question-option {
     background-color: rgba(0, 0, 0, 0.35);
     border: 1px solid rgba(255, 255, 255, 0.25);

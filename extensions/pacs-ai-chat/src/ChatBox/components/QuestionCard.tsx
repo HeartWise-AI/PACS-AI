@@ -3,14 +3,19 @@ import { useTranslation } from 'react-i18next';
 import {
   answerMessage,
   isAnswered,
+  optionKey,
   type CardQuestion,
   type QuestionAnswer,
   type QuestionCardData,
+  type QuestionOption,
   type QuestionResponse,
 } from '../utils/questionCard';
 
 const NOTHING: QuestionResponse = { selected: [], other: null };
 const MAX_OTHER_CHARS = 500;
+
+/** A label longer than this does not fit a column: the choices of its question are rows. */
+const MAX_COLUMN_CHARS = 20;
 
 interface QuestionCardProps {
   card: QuestionCardData;
@@ -38,21 +43,28 @@ export function QuestionCard({ card, open, onReply, onResponses, labels }: Quest
   const update = (id: string, change: (current: QuestionResponse) => QuestionResponse) =>
     setResponses(all => ({ ...all, [id]: change(all[id] ?? NOTHING) }));
 
-  const toggleOption = (question: CardQuestion, label: string) =>
+  /** The choices that can stand beside another one. */
+  const withoutExclusive = (question: CardQuestion, selected: string[]) =>
+    selected.filter(key => !question.options.some(o => o.exclusive && optionKey(o) === key));
+
+  const toggleOption = (question: CardQuestion, option: QuestionOption) =>
     update(question.id, ({ selected, other }) => {
-      const on = selected.includes(label);
-      if (question.multiSelect) {
+      const key = optionKey(option);
+      const on = selected.includes(key);
+      if (question.multiSelect && !option.exclusive) {
         return {
-          selected: on ? selected.filter(item => item !== label) : [...selected, label],
+          selected: on
+            ? selected.filter(item => item !== key)
+            : [...withoutExclusive(question, selected), key],
           other,
         };
       }
-      return { selected: on ? [] : [label], other: null };
+      return { selected: on ? [] : [key], other: null };
     });
 
   const toggleOther = (question: CardQuestion) =>
     update(question.id, ({ selected, other }) => ({
-      selected: question.multiSelect ? selected : [],
+      selected: question.multiSelect ? withoutExclusive(question, selected) : [],
       other: other === null ? '' : null,
     }));
 
@@ -95,14 +107,24 @@ export function QuestionCard({ card, open, onReply, onResponses, labels }: Quest
           >
             <legend>{question.question}</legend>
             {open && (
-              <div className="chat-question-options">
+              <div
+                className="chat-question-options"
+                // The choices of a report have one width in each question.
+                data-layout={
+                  !onResponses
+                    ? undefined
+                    : question.options.some(option => option.label.length > MAX_COLUMN_CHARS)
+                      ? 'rows'
+                      : 'columns'
+                }
+              >
                 {question.options.map(option => (
                   <button
-                    key={option.label}
+                    key={optionKey(option)}
                     type="button"
                     className="chat-question-option"
-                    aria-pressed={response.selected.includes(option.label)}
-                    onClick={() => toggleOption(question, option.label)}
+                    aria-pressed={response.selected.includes(optionKey(option))}
+                    onClick={() => toggleOption(question, option)}
                   >
                     {option.label}
                     {option.description && <small>{option.description}</small>}

@@ -188,5 +188,14 @@
   "AiRefreshReport": "Refresh the report",
   "AiOutOfDateToConfirm": "To generate again or to write before confirming",
   "AiNotIncluded": "Read, not in the text",
-  "AiFieldInputUnknown": "a result that no longer exists"
+  "AiFieldInputUnknown": "a result that no longer exists",
+  "AskSeveral": "you can choose several",
+  "QuestionSeveral": "Several choices possible",
+  "InEnglish": "English",
+  "InFrench": "French",
+  "QuestionInOther": "The question in {{language}} (optional)",
+  "QuestionChoicesInOther": "The choices in {{language}}, one per line, in the same order (optional)",
+  "QuestionChoicesMismatch": "Write the same number of choices in both languages.",
+  "ErrorTemplateChanged": "This template has changed: your last answers were not added. Type {{phrase}} again to open it.",
+  "QuestionChoicesRepeated": "Two different choices have the same translation. Correct it."
 }

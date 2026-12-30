@@ -11,8 +11,11 @@ export interface SampleCase {
   name: string;
   /** Words by element id; null: the case has no value for it. */
   words: Record<string, ElementWords | null>;
-  /** Answer by question id of the built-in templates. */
-  answers: Record<string, string>;
+  /**
+   * Answer by question id of the built-in templates. Several: the first that the question has, for
+   * a copy made of an earlier version.
+   */
+  answers: Record<string, string | string[]>;
 }
 
 /** A sentence, and the short text of a vessel line. */
@@ -67,7 +70,7 @@ export const SAMPLE_CASES: SampleCase[] = [
         'SYNTAX score 33 or more. Estimated score: 37.6 (left 26.7 + right 10.9).'
       ),
     },
-    answers: { treatment: 'cabg' },
+    answers: { treatment: 'cabg', antithrombotic: 'asa' },
   },
   {
     id: 'single-lad',
@@ -113,6 +116,12 @@ export const SAMPLE_CASES: SampleCase[] = [
         'SYNTAX score under 23. Estimated score: 17.1 (left 12.1 + right 5.0).'
       ),
     },
-    answers: { treatment: 'pci', antiplatelet: 'asa-clopidogrel' },
+    answers: {
+      treatment: ['pci-done', 'pci'],
+      'stented-vessels': 'lad',
+      antithrombotic: 'asa-clopidogrel-12m',
+      // Of a copy made of the first version of `.coro`.
+      antiplatelet: 'asa-clopidogrel',
+    },
   },
 ];
