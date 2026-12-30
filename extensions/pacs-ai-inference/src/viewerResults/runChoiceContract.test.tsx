@@ -243,4 +243,81 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     expect(shown().undo).toBe(false);
     expect(shown().chosen).not.toContain('Chosen as best');
   });
+
+  // Two changes of the label one after the other: the exam is read again after each.
+  describe('an answer that arrives after a newer one', () => {
+    const BEFORE: Case = 'choice before a label';
+    const AFTER: Case = 'choice ended by a label';
+    // Each read of the exam waits here for its answer: a case, or null for a failure.
+    let reads: Array<(answer: Case | null) => void>;
+
+    async function mountAndHold(first: Case) {
+      const client = await mount(first);
+      await open('job-chosen-then-moved');
+      reads = [];
+      const get = client.get.getMockImplementation()!;
+      client.get.mockImplementation(async (url: string) => {
+        if (!url.includes('/latest-results')) return get(url);
+        const answer = await new Promise<Case | null>(resolve => reads.push(resolve));
+        if (!answer) throw new Error('timeout');
+        return ok(answers.cases[answer][phases ? 'phases=all' : 'default']);
+      });
+    }
+    const changeLabel = async (value: string) => {
+      const input = screen.getByTestId('viewer-run-label-input');
+      fireEvent.change(input, { target: { value } });
+      await act(async () => {
+        fireEvent.submit(input);
+      });
+      await flush();
+    };
+    const answer = async (read: number, said: Case | null) => {
+      reads[read](said);
+      await flush();
+    };
+    const opened = () => {
+      const { runPhase, executionId, selectedBy } = context.openedResult!.result;
+      return { runPhase, executionId, selectedBy, thumbs: !!screen.queryByTestId('thumbs') };
+    };
+    const as = {
+      [BEFORE]: {
+        runPhase: phases ? 'diagnostic' : undefined,
+        executionId: 'exec-chosen-then-moved',
+        selectedBy: 'person',
+        thumbs: true,
+      },
+      [AFTER]: { runPhase: 'post_pci', executionId: null, selectedBy: 'rule', thumbs: false },
+    };
+
+    test.each(
+      (phases ? [BEFORE, AFTER] : [BEFORE]).flatMap(now =>
+        [now === BEFORE ? AFTER : BEFORE, null].map(late => [now, late] as const)
+      )
+    )('the run stays as "%s" when the older answer is "%s"', async (now, late) => {
+      await mountAndHold(now);
+      await changeLabel('one');
+      await changeLabel('two');
+      expect(reads).toHaveLength(2);
+      await answer(1, now);
+      expect(opened()).toEqual(as[now]);
+      await answer(0, late);
+      expect(opened()).toEqual(as[now]);
+    });
+
+    test('an older answer that arrives first changes nothing either', async () => {
+      await mountAndHold(BEFORE);
+      await act(async () => void context.refreshLatestResults());
+      await changeLabel('one');
+      await changeLabel('two');
+      await answer(0, AFTER);
+      await answer(1, null);
+      expect(opened()).toEqual(as[BEFORE]);
+      await answer(2, phases ? AFTER : BEFORE);
+      expect(opened()).toEqual(as[phases ? AFTER : BEFORE]);
+      // Later reads are used in their order, as before.
+      await act(async () => void context.refreshLatestResults());
+      await answer(3, BEFORE);
+      expect(opened()).toEqual(as[BEFORE]);
+    });
+  });
 });

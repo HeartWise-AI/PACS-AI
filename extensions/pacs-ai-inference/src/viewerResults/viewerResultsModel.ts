@@ -486,31 +486,46 @@ export function withoutChoices(results: ViewerModelResult[]): ViewerModelResult[
   });
 }
 
+// What an exam's results say of a run that a label or a choice can change.
+const saidOfRun = (run: ViewerModelResult) =>
+  JSON.stringify([
+    resultPhase(run),
+    run.phasePlan,
+    run.labels ?? [],
+    !!run.labelConflict,
+    run.runId,
+    run.executionId,
+    run.phaseRunId,
+    run.phaseExecutionId,
+    isChosenRun(run) ? run.choice : null,
+    isChosenRun(run),
+  ]);
+
 /**
- * A run kept apart from the results of its exam (opened, or completed in this session), with the
- * choice as `results`, the exam's results as last read, say it. A run they no longer list is not
- * the chosen one: its choice was undone, given to another run, or ended by a label.
+ * A run kept apart from the results of its exam (opened, or completed in this session), as
+ * `results`, the exam's results as last read, say it: its phase, labels, execution and choice are
+ * those of one read. A run they no longer list is not the chosen one: its choice was undone, given
+ * to another run, or ended by a label.
  */
-export function withCurrentChoice(
+export function withCurrentRun(
   run: ViewerModelResult,
   results: ViewerModelResult[]
 ): ViewerModelResult {
-  const listed = results
+  const sameJob = results
     .flatMap(result => [result, ...(result.phaseResults ?? [])])
     .flatMap(result => [result, ...(result.runs ?? [])])
-    .find(
+    .filter(
       item =>
         !!run.studyServiceJobId &&
         item.studyInstanceUID === run.studyInstanceUID &&
         item.studyServiceJobId === run.studyServiceJobId
     );
-  if (listed ? isChosenRun(listed) === isChosenRun(run) : !isChosenRun(run)) {
-    return run;
+  // Should two runs name one job, the one of the same execution is this run.
+  const listed = sameJob.find(item => item.executionId === run.executionId) ?? sameJob[0];
+  if (listed) {
+    return saidOfRun(listed) === saidOfRun(run) ? run : listed;
   }
-  if (listed && isChosenRun(listed)) {
-    return { ...run, bestRun: true, selectedBy: listed.selectedBy, choice: listed.choice };
-  }
-  return { ...withoutChoices([run])[0], bestRun: listed?.bestRun ?? false };
+  return isChosenRun(run) ? { ...withoutChoices([run])[0], bestRun: false } : run;
 }
 
 /**
