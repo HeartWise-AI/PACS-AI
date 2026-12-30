@@ -195,5 +195,7 @@
   "InFrench": "français",
   "QuestionInOther": "La question en {{language}} (facultatif)",
   "QuestionChoicesInOther": "Les choix en {{language}}, un par ligne, dans le même ordre (facultatif)",
-  "QuestionChoicesMismatch": "Écrivez le même nombre de choix dans les deux langues."
+  "QuestionChoicesMismatch": "Écrivez le même nombre de choix dans les deux langues.",
+  "ErrorTemplateChanged": "Ce modèle a changé : vos dernières réponses n'ont pas été ajoutées. Retapez {{phrase}} pour l'ouvrir de nouveau.",
+  "QuestionChoicesRepeated": "Deux choix différents ont la même traduction. Corrigez-la."
 }

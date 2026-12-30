@@ -9,6 +9,7 @@ import type {
   ReportTemplate,
 } from '@pacs-ai/extension-core/src/reportTemplates/types';
 import { toAnswers, useReports, type ReportState } from '../hooks/useReports';
+import { QuestionCard } from './QuestionCard';
 import { ReportCard } from './ReportCard';
 
 // The choices of a PCI report: stented vessels, several, and the antithrombotic treatment, one.
@@ -21,7 +22,7 @@ jest.mock('@pacs-ai/extension-core/src/api/reportTemplatesRepository', () => ({
 }));
 
 const reports = pci as unknown as Record<
-  'asked' | 'vesselsAsked' | 'unanswered' | 'filled',
+  'asked' | 'vesselsAsked' | 'unanswered' | 'filled' | 'noStent' | 'skipped',
   FilledReport
 >;
 const state = (report: FilledReport, change: Partial<ReportState> = {}): ReportState => ({
@@ -75,7 +76,7 @@ describe('the choices of a PCI report', () => {
     expect(pressed().map(item => item.textContent)).toEqual(['IVA', 'CD']);
     fireEvent.click(button('Continuer'));
     const [responses, skipRest] = onAnswer.mock.calls[0];
-    expect(toAnswers(reports.vesselsAsked, 'fr', responses, skipRest)).toEqual({
+    expect(toAnswers(reports.vesselsAsked, responses, skipRest)).toEqual({
       'stented-vessels': { options: ['lad', 'rca'] },
     });
   });
@@ -89,7 +90,7 @@ describe('the choices of a PCI report', () => {
     fireEvent.click(button(second));
     expect(pressed().map(item => item.textContent)).toEqual([second]);
     fireEvent.click(button('Continuer'));
-    expect(toAnswers(reports.asked, 'fr', onAnswer.mock.calls[0][0], false)).toEqual({
+    expect(toAnswers(reports.asked, onAnswer.mock.calls[0][0], false)).toEqual({
       antithrombotic: { option: 'asa-prasugrel-12m' },
     });
   });
@@ -137,18 +138,28 @@ describe('the choices of a PCI report', () => {
 
   it('sends the ticks with the own words of the user, and only to a question that takes several', () => {
     const answers = (report: FilledReport, id: string, selected: string[], other: string | null) =>
-      toAnswers(report, 'en', { [id]: { selected, other } }, false);
+      toAnswers(report, { [id]: { selected, other } }, false);
     const ask = (selected: string[], other: string | null) =>
       answers(reports.vesselsAsked, 'stented-vessels', selected, other);
-    expect(ask(['LAD'], ' septal ')).toEqual({
+    expect(ask(['lad'], ' septal ')).toEqual({
       'stented-vessels': { options: ['lad'], text: 'septal' },
     });
     expect(ask([], 'septal')).toEqual({ 'stented-vessels': { text: 'septal' } });
     expect(ask([], null)).toEqual({});
     // The questions of an api-pacs without several options are answered as before.
-    expect(
-      answers(coro.asked as unknown as FilledReport, 'treatment', ['Medical treatment'], null)
-    ).toEqual({ treatment: { option: 'medical' } });
+    expect(answers(coro.asked as unknown as FilledReport, 'treatment', ['medical'], null)).toEqual({
+      treatment: { option: 'medical' },
+    });
+    // One answer to a question that takes one: the own words, or the first choice.
+    const one = (selected: string[], other: string | null) =>
+      answers(reports.asked, 'antithrombotic', selected, other);
+    expect(one(['asa'], 'note')).toEqual({ antithrombotic: { text: 'note' } });
+    expect(one(['unchanged', 'asa'], null)).toEqual({ antithrombotic: { option: 'asa' } });
+    // Skip keeps the ticks, and skips a question without one.
+    const skip = (selected: string[]) =>
+      toAnswers(reports.vesselsAsked, { 'stented-vessels': { selected, other: null } }, true);
+    expect(skip([])).toEqual({ 'stented-vessels': { skipped: true } });
+    expect(skip(['rca'])).toEqual({ 'stented-vessels': { options: ['rca'] } });
   });
 
   it('keeps a choice nobody made to complete, and the report cannot be confirmed', () => {
@@ -194,12 +205,123 @@ describe('the choices of a PCI report', () => {
     await act(async () => {
       result.current.answer(
         { ...result.current.reports[id], report: reports.vesselsAsked },
-        { 'stented-vessels': { selected: ['CD', 'IVA'], other: null } },
+        { 'stented-vessels': { selected: ['rca', 'lad'], other: null } },
         false
       );
     });
     expect(Render).toHaveBeenLastCalledWith('builtin-coro', '2.25.1111', {
       'stented-vessels': { options: ['lad', 'rca'] },
     });
+  });
+
+  it('keeps "no stent" apart from the vessels, both ways', () => {
+    const { onAnswer } = show(state(reports.vesselsAsked));
+    const chosen = () => pressed().map(item => item.textContent);
+    ['IVA', 'CD', 'Autre…'].forEach(name => fireEvent.click(button(name)));
+    fireEvent.click(button('aucun stent'));
+    expect(chosen()).toEqual(['aucun stent']);
+    fireEvent.click(button('CD'));
+    expect(chosen()).toEqual(['CD']);
+    fireEvent.click(button('aucun stent'));
+    fireEvent.click(button('Autre…'));
+    expect(chosen()).toEqual(['Autre…']);
+    fireEvent.click(button('aucun stent'));
+    fireEvent.click(button('Continuer'));
+    expect(toAnswers(reports.vesselsAsked, onAnswer.mock.calls[0][0], false)).toEqual({
+      'stented-vessels': { options: ['no-stent'] },
+    });
+  });
+
+  it.each([
+    ['noStent', 'fr', 'ICP sans implantation de stent'],
+    ['noStent', 'en', 'PCI without stent implantation'],
+    ['skipped', 'fr', 'Implantation de stent non précisée'],
+    ['skipped', 'en', 'Stent implantation not specified'],
+  ] as const)(
+    'says no stent was implanted when none was said to be: %s, %s',
+    (of, language, said) => {
+      show(state(reports[of], { language }));
+      expect(screen.getByText(said)).toBeTruthy();
+    }
+  );
+
+  it('takes one choice when two read the same in a language', () => {
+    const report = JSON.parse(JSON.stringify(reports.vesselsAsked)) as FilledReport;
+    report.pending[0].options[2].label.en = 'LAD';
+    const { onAnswer } = show(state(report, { language: 'en' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'LAD' })[0]);
+    expect(pressed()).toHaveLength(1);
+    fireEvent.click(button('Continue'));
+    expect(toAnswers(report, onAnswer.mock.calls[0][0], false)).toEqual({
+      'stented-vessels': { options: ['lad'] },
+    });
+  });
+
+  it('gives the choices of a question one width in a report, not in the chat', () => {
+    const layouts = (container: HTMLElement) =>
+      [...container.querySelectorAll('.chat-question-options')].map(item =>
+        item.getAttribute('data-layout')
+      );
+    const first = show(state(reports.asked));
+    expect(layouts(first.container)).toEqual(['columns', 'columns', 'rows', 'rows']);
+    first.unmount();
+    const question = { id: 'q', header: '', question: 'Q', multiSelect: false, allowOther: true };
+    const chat = render(
+      <QuestionCard
+        open
+        card={{ id: 'c', questions: [{ ...question, options: [{ label: 'a' }] }] }}
+        onReply={jest.fn()}
+      />
+    );
+    expect(layouts(chat.container)).toEqual([null]);
+  });
+
+  it.each([
+    { status: 422, errorCode: 'REPORT_TEMPLATE_INVALID' },
+    { status: 400, errorCode: 'INVALID_PAYLOAD' },
+  ])('keeps the draft when the server refuses the answers ($status)', async refusal => {
+    const Render = templatesRepository.Render as jest.Mock;
+    Render.mockResolvedValueOnce(reports.vesselsAsked).mockRejectedValueOnce(refusal);
+    const { result } = renderHook(() => useReports(() => '2.25.1111'));
+    let id = '';
+    act(() => {
+      id = result.current.start(pci.template as unknown as ReportTemplate);
+    });
+    await act(async () => undefined);
+    const ticks = { 'stented-vessels': { selected: ['lad'], other: null } };
+    await act(async () => {
+      result.current.answer(result.current.reports[id], ticks, false);
+    });
+    const kept = result.current.reports[id];
+    // What was refused is not sent again.
+    expect(kept).toMatchObject({ status: 'ready', answers: {}, left: ['stented-vessels'] });
+    expect(kept.report).toBe(reports.vesselsAsked);
+    const { container } = show(kept);
+    expect(screen.getByRole('alert').textContent?.trim()).toBe(
+      "Ce modèle a changé : vos dernières réponses n'ont pas été ajoutées. Retapez .coro pour l'ouvrir de nouveau."
+    );
+    expect(container.textContent).toContain('AAS (aspirine) à vie + ticagrélor pendant 12 mois');
+    expect(container.textContent).not.toContain("Le serveur n'a pas répondu");
+    ['Réessayer', 'Répondre'].forEach(name =>
+      expect(screen.queryByRole('button', { name })).toBeNull()
+    );
+    expect(button('Tout confirmer').disabled).toBe(true);
+    expect(button('Copier').disabled).toBe(false);
+  });
+
+  it('still offers to try again when the server did not answer', async () => {
+    const Render = templatesRepository.Render as jest.Mock;
+    Render.mockResolvedValueOnce(reports.vesselsAsked).mockRejectedValueOnce({});
+    const { result } = renderHook(() => useReports(() => '2.25.1111'));
+    let id = '';
+    act(() => {
+      id = result.current.start(pci.template as unknown as ReportTemplate);
+    });
+    await act(async () => undefined);
+    await act(async () => {
+      result.current.answer(result.current.reports[id], {}, true);
+    });
+    show(result.current.reports[id]);
+    expect(button('Réessayer')).toBeTruthy();
   });
 });

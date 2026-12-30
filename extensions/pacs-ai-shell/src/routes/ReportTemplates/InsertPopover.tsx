@@ -12,6 +12,7 @@ import type {
 } from '@pacs-ai/extension-core/src/reportTemplates/types';
 import {
   aiFieldItem,
+  choicesProblem,
   newQuestion,
   offeredAiExamples,
   previewElement,
@@ -160,6 +161,7 @@ export function InsertPopover({
     language,
     [...questions, ...offeredQuestions].map(item => item.id)
   );
+  const problem = choicesProblem({ choices, otherChoices });
   const inOther = { language: words(language === 'fr' ? 'InEnglish' : 'InFrench') };
   const text = (value: string) => ({ fr: '', en: '', [language]: value }) as ReportText;
   const addQuestion = () => {
@@ -422,7 +424,7 @@ export function InsertPopover({
                   onChange={event => setOtherChoices(event.target.value)}
                 />
               )}
-              {!question && <p role="alert">{words('QuestionChoicesMismatch')}</p>}
+              {problem && <p role="alert">{words(problem)}</p>}
               {severalKnown && choices.trim() && (
                 <label className="flex items-center gap-2">
                   <input

@@ -11,7 +11,11 @@
 import type { Message } from '../types';
 
 export interface QuestionOption {
+  /** Of a report template: names the choice, since two labels can read the same. */
+  id?: string;
   label: string;
+  /** Chosen alone: it clears the other choices, and they clear it. */
+  exclusive?: boolean;
   description?: string;
 }
 
@@ -35,7 +39,10 @@ export interface QuestionAnswer {
   skipped: boolean;
 }
 
-/** What the clinician chose for one question; `other` is null while "Other" is off. */
+/** What names a choice among those of its question. */
+export const optionKey = (option: QuestionOption): string => option.id ?? option.label;
+
+/** What the clinician chose for one question, by `optionKey`; `other` is null while "Other" is off. */
 export interface QuestionResponse {
   selected: string[];
   other: string | null;
@@ -182,7 +189,9 @@ export function answerMessage(
     .map(question => {
       const { selected, other } = responses[question.id];
       const free = (other ?? '').replace(/\s+/g, ' ').trim();
-      const chosen = question.options.map(o => o.label).filter(label => selected.includes(label));
+      const chosen = question.options
+        .filter(option => selected.includes(optionKey(option)))
+        .map(option => option.label);
       const parts = [...chosen, ...(free ? [labels.other(free)] : [])];
       return `- ${question.header || question.question}: ${parts.join('; ')}`;
     });

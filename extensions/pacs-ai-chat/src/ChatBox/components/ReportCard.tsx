@@ -618,6 +618,8 @@ function ReportCardContent({
             multiSelect: !!question.multiple,
             allowOther: true,
             options: question.options.map(option => ({
+              id: option.id,
+              exclusive: question.multiple && option.exclusive,
               label: optionLabel(option.label, language),
             })),
           })),
@@ -917,13 +919,17 @@ function ReportCardContent({
         </p>
       )}
       <div className="chat-report-actions chat-report-sticky">
-        {incomplete && !editing && (
+        {(incomplete || state.error) && !editing && (
           <p
             id={`${state.id}-open`}
             className="chat-report-open"
+            role={state.error ? 'alert' : undefined}
           >
-            {words('OpenQuestions')}{' '}
-            {report.pending.length > 0 && (
+            {/* The template on the server is another one: these questions cannot be answered. */}
+            {state.error
+              ? words(state.error, { phrase: state.dotPhrase })
+              : words('OpenQuestions')}{' '}
+            {!state.error && report.pending.length > 0 && (
               <button
                 type="button"
                 className="chat-report-link"

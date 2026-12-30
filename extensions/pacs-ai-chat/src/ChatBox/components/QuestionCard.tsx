@@ -3,9 +3,11 @@ import { useTranslation } from 'react-i18next';
 import {
   answerMessage,
   isAnswered,
+  optionKey,
   type CardQuestion,
   type QuestionAnswer,
   type QuestionCardData,
+  type QuestionOption,
   type QuestionResponse,
 } from '../utils/questionCard';
 
@@ -41,21 +43,28 @@ export function QuestionCard({ card, open, onReply, onResponses, labels }: Quest
   const update = (id: string, change: (current: QuestionResponse) => QuestionResponse) =>
     setResponses(all => ({ ...all, [id]: change(all[id] ?? NOTHING) }));
 
-  const toggleOption = (question: CardQuestion, label: string) =>
+  /** The choices that can stand beside another one. */
+  const withoutExclusive = (question: CardQuestion, selected: string[]) =>
+    selected.filter(key => !question.options.some(o => o.exclusive && optionKey(o) === key));
+
+  const toggleOption = (question: CardQuestion, option: QuestionOption) =>
     update(question.id, ({ selected, other }) => {
-      const on = selected.includes(label);
-      if (question.multiSelect) {
+      const key = optionKey(option);
+      const on = selected.includes(key);
+      if (question.multiSelect && !option.exclusive) {
         return {
-          selected: on ? selected.filter(item => item !== label) : [...selected, label],
+          selected: on
+            ? selected.filter(item => item !== key)
+            : [...withoutExclusive(question, selected), key],
           other,
         };
       }
-      return { selected: on ? [] : [label], other: null };
+      return { selected: on ? [] : [key], other: null };
     });
 
   const toggleOther = (question: CardQuestion) =>
     update(question.id, ({ selected, other }) => ({
-      selected: question.multiSelect ? selected : [],
+      selected: question.multiSelect ? withoutExclusive(question, selected) : [],
       other: other === null ? '' : null,
     }));
 
@@ -111,11 +120,11 @@ export function QuestionCard({ card, open, onReply, onResponses, labels }: Quest
               >
                 {question.options.map(option => (
                   <button
-                    key={option.label}
+                    key={optionKey(option)}
                     type="button"
                     className="chat-question-option"
-                    aria-pressed={response.selected.includes(option.label)}
-                    onClick={() => toggleOption(question, option.label)}
+                    aria-pressed={response.selected.includes(optionKey(option))}
+                    onClick={() => toggleOption(question, option)}
                   >
                     {option.label}
                     {option.description && <small>{option.description}</small>}

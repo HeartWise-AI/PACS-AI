@@ -50,10 +50,36 @@ const choiceLines = (typed: string): string[] =>
     .map(line => line.trim())
     .filter(Boolean);
 
+/** The choices typed, each with its translation if there is one. A choice typed twice is one. */
+const typedChoices = (typed: { choices: string; otherChoices: string }) => {
+  const choices = choiceLines(typed.choices);
+  // Translations of no choice are not part of the question; their field is not on screen.
+  const translated = choices.length ? choiceLines(typed.otherChoices) : [];
+  const pairs = choices
+    .map((choice, index) => ({ choice, translation: translated[index] }))
+    .filter(({ choice }, index) => choices.indexOf(choice) === index)
+    .slice(0, MAX_OPTIONS);
+  return { choices, translated, pairs };
+};
+
+/** Key of the string that says why the translated choices cannot be used, or ''. */
+export function choicesProblem(typed: { choices: string; otherChoices: string }): string {
+  const { choices, translated, pairs } = typedChoices(typed);
+  if (!translated.length) {
+    return '';
+  }
+  // A choice would get the words of another.
+  if (translated.length !== choices.length) {
+    return 'QuestionChoicesMismatch';
+  }
+  // Two choices would read the same.
+  const words = pairs.map(({ translation }) => translation.toLowerCase());
+  return new Set(words).size < words.length ? 'QuestionChoicesRepeated' : '';
+}
+
 /**
  * A question to insert, in the language being written and, when typed, in the other one. The
- * two lists of choices go together line by line: null when they have not the same number, since
- * a choice would then get the words of another.
+ * two lists of choices go together line by line: null when they do not (`choicesProblem`).
  */
 export function newQuestion(
   typed: { label: string; choices: string; otherLabel: string; otherChoices: string },
@@ -64,21 +90,15 @@ export function newQuestion(
   const other = language === 'fr' ? 'en' : 'fr';
   const both = (value: string, translated = ''): ReportText =>
     ({ [language]: value, [other]: translated }) as unknown as ReportText;
-  const choices = choiceLines(typed.choices);
-  const translated = choiceLines(typed.otherChoices);
   const label = typed.label.trim();
-  if (!label || (translated.length > 0 && translated.length !== choices.length)) {
+  if (!label || choicesProblem(typed)) {
     return null;
   }
   const ids: string[] = [];
-  const options = choices
-    .map((choice, index) => ({ choice, translation: translated[index] }))
-    .filter(({ choice }, index) => choices.indexOf(choice) === index)
-    .slice(0, MAX_OPTIONS)
-    .map(({ choice, translation }) => {
-      ids.push(newId(choice, ids));
-      return { id: ids[ids.length - 1], label: both(choice, translation) };
-    });
+  const options = typedChoices(typed).pairs.map(({ choice, translation }) => {
+    ids.push(newId(choice, ids));
+    return { id: ids[ids.length - 1], label: both(choice, translation) };
+  });
   return {
     id: newId(label, taken),
     label: both(label, typed.otherLabel.trim()),
@@ -513,10 +533,15 @@ export function previewQuestion(
 ): Preview {
   const question = questions.find(item => item.id === id);
   const option =
-    question?.options.find(item => item.id === sampleCase.answers[id]) ?? question?.options[0];
+    [sampleCase.answers[id] ?? []]
+      .flat()
+      .map(answer => question?.options.find(item => item.id === answer))
+      .find(Boolean) ?? question?.options[0];
   return {
     label: inLanguage(question?.label, language) || id,
-    text: inLanguage(option?.label ?? question?.label, language) || id,
+    text:
+      (option && !option.exclusive ? inLanguage(question?.before, language) : '') +
+        inLanguage(option?.sentence ?? option?.label ?? question?.label, language) || id,
     kind: 'question',
     missing: false,
   };

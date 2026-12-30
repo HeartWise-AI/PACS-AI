@@ -43,6 +43,10 @@ export interface TemplateSection {
 export interface TemplateOption {
   id: string;
   label: ReportText;
+  /** Of a question with `multiple`: chosen alone ("no stent"). */
+  exclusive?: boolean;
+  /** What the report says for an exclusive option, in place of `before` and the label. */
+  sentence?: ReportText;
 }
 
 export interface TemplateQuestion {
@@ -51,6 +55,10 @@ export interface TemplateQuestion {
   options: TemplateOption[];
   /** Several options may be chosen. Never sent by an api-pacs that takes one answer only. */
   multiple?: boolean;
+  /** Written before the answer: "Stent implantation: ". */
+  before?: ReportText;
+  /** Written when the user skips the question. */
+  ifSkipped?: ReportText;
   onlyIf?: TemplateCondition;
   /** French gender and number of the label, for "voie d'abord non précisée". */
   agreement?: 'f' | 'm' | 'fp' | 'mp';

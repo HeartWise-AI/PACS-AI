@@ -37,9 +37,14 @@ export interface ReportState {
   studyInstanceUID: string | null;
   language: ReportLanguage;
   status: 'loading' | 'ready' | 'error';
-  /** Key of the ReportTemplates strings. */
+  /**
+   * Key of the ReportTemplates strings. With `ready`: the server refused the last answers, and
+   * the report on screen is the one before them.
+   */
   error?: string;
   answers: Record<string, ReportAnswer>;
+  /** The answers `report` was filled with. */
+  filledWith?: Record<string, ReportAnswer>;
   /** Questions the user went past without an answer: they are not asked again by themselves. */
   left: string[];
   report?: FilledReport;
@@ -62,6 +67,13 @@ export const aiBasisOf = (report: FilledReport | undefined, fieldId: string): st
     .flatMap(section => section.sentences)
     .find(sentence => sentence.state === 'ai_field' && sentence.aiField === fieldId)?.aiBasis ?? '';
 
+/**
+ * The server read the answers and refused them: the template is not the one the report was
+ * begun with. Asking again would be refused again.
+ */
+const isRefused = (error: ReportTemplateError): boolean =>
+  error?.errorCode === 'REPORT_TEMPLATE_INVALID' || error?.status === 400 || error?.status === 422;
+
 export const renderErrorKey = (error: ReportTemplateError): string => {
   switch (error?.status) {
     case 403:
@@ -75,10 +87,9 @@ export const renderErrorKey = (error: ReportTemplateError): string => {
   }
 };
 
-/** The answers of one question card. A question left empty is skipped only when the user says so. */
+/** The answers of one question card, whose choices are named by their option ids. A question left empty is skipped only when the user says so. */
 export function toAnswers(
   report: FilledReport,
-  language: ReportLanguage,
   responses: Record<string, QuestionResponse>,
   skipRest: boolean
 ): Record<string, ReportAnswer> {
@@ -86,8 +97,7 @@ export function toAnswers(
     report.pending.flatMap<[string, ReportAnswer]>(question => {
       const response = responses[question.id];
       const other = response?.other?.replace(/\s+/g, ' ').trim();
-      const isChosen = (option: TemplateOption) =>
-        !!response?.selected.includes(optionLabel(option.label, language));
+      const isChosen = (option: TemplateOption) => !!response?.selected.includes(option.id);
       if (question.multiple) {
         const options = question.options.filter(isChosen).map(option => option.id);
         if (options.length) {
@@ -145,11 +155,22 @@ export function useReports(getStudyInstanceUID: () => string | null) {
                 status: 'ready',
                 report,
                 edits: state.report ? carryEdits(state.report, report, state.edits) : state.edits,
+                filledWith: state.answers,
                 confirmed: false,
               }
             : { status: 'error', error: 'ErrorNetwork' }
         );
       } catch (error: unknown) {
+        if (state.report && isRefused(error as ReportTemplateError)) {
+          // The draft stays, with the answers it was made from.
+          update(state.id, {
+            status: 'ready',
+            error: 'ErrorTemplateChanged',
+            answers: state.filledWith ?? {},
+            left: state.report.pending.map(question => question.id),
+          });
+          return;
+        }
         update(state.id, { status: 'error', error: renderErrorKey(error as ReportTemplateError) });
       }
     },
@@ -186,7 +207,7 @@ export function useReports(getStudyInstanceUID: () => string | null) {
   const answer = useCallback(
     (state: ReportState, responses: Record<string, QuestionResponse>, skipRest: boolean) => {
       if (state.report) {
-        const given = toAnswers(state.report, state.language, responses, skipRest);
+        const given = toAnswers(state.report, responses, skipRest);
         update(state.id, {
           left: state.report.pending.map(question => question.id).filter(id => !given[id]),
         });

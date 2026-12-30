@@ -195,5 +195,7 @@
   "InFrench": "French",
   "QuestionInOther": "The question in {{language}} (optional)",
   "QuestionChoicesInOther": "The choices in {{language}}, one per line, in the same order (optional)",
-  "QuestionChoicesMismatch": "Write the same number of choices in both languages."
+  "QuestionChoicesMismatch": "Write the same number of choices in both languages.",
+  "ErrorTemplateChanged": "This template has changed: your last answers were not added. Type {{phrase}} again to open it.",
+  "QuestionChoicesRepeated": "Two different choices have the same translation. Correct it."
 }
