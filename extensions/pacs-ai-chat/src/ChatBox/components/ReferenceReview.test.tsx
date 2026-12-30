@@ -360,44 +360,105 @@ describe('the place of the reader', () => {
     scrolled.mockReset();
   }
 
-  it('is not moved by the steps of an answer once the reader scrolled up', () => {
-    const messages = [user('q'), thinking];
-    const { rerender } = render(list(messages, steps(1)));
-    at(1500);
-    rerender(list(messages, steps(2)));
-    expect(scrolled).toHaveBeenCalledTimes(1);
-    at(900);
-    rerender(list(messages, steps(3)));
-    rerender(list(messages, steps(4)));
-    // Nor by the text of the answer, as it comes.
+  // Each message is 100 px high, 16 px apart, in a room of 500 px; a question may be longer.
+  const scrollTo = jest.fn();
+  let questionHeight = 100;
+  beforeEach(() => {
+    scrollTo.mockReset();
+    questionHeight = 100;
+    (Element.prototype as { scrollTo: unknown }).scrollTo = scrollTo;
+    jest.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(500);
+    jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function height(
+      this: HTMLElement
+    ) {
+      return this.dataset.sender === 'user' ? questionHeight : 100;
+    });
+    jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect(
+      this: Element
+    ) {
+      const index = Array.from(this.parentElement?.children ?? []).indexOf(this);
+      return { top: this.hasAttribute('data-sender') ? index * 116 : 0 } as DOMRect;
+    });
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    delete (Element.prototype as { scrollTo?: unknown }).scrollTo;
+  });
+  const to = (top: number) => [[{ top, behavior: 'smooth' }]];
+  const floor = () => all('chat-floor')[0];
+
+  it('is at the question just sent, and stays there while the answer comes', () => {
+    const first = [user('q'), answer('A', [])];
+    const { rerender } = render(list([]));
+    scrolled.mockReset();
+    expect(floor().hidden).toBe(true);
+    rerender(list([user('q')]));
+    rerender(list([user('q'), thinking]));
+    expect(scrollTo.mock.calls).toEqual(to(0));
+    expect(floor().hidden).toBe(false);
+    expect(floor().style.top).toBe('499px');
+    at(1500); // the end of the messages
+    rerender(list([user('q'), thinking], steps(1)));
     rerender(list([user('q'), answer('A', [])]));
     rerender(list([user('q'), answer('A longer', [])]));
-    expect(scrolled).not.toHaveBeenCalled();
-    // Back at the end: it follows again.
-    at(1480);
-    rerender(list([user('q'), answer('A longer text', [])]));
-    expect(scrolled).toHaveBeenCalledTimes(1);
-  });
-
-  it('follows the end while the list is still on its way there', () => {
-    const messages = [user('q'), thinking];
-    const { rerender } = render(list(messages, steps(1)));
-    at(600);
-    at(900); // a smooth scroll goes down
-    rerender(list(messages, steps(2)));
-    expect(scrolled).toHaveBeenCalledTimes(1);
-  });
-
-  it('goes to a question the reader sends, and to the end of another chat', () => {
-    const first = [user('q'), answer('A', [])];
-    const { rerender } = render(list(first));
-    at(1500);
-    at(200);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    scrollTo.mockReset();
     rerender(list([...first, user('q2'), thinking]));
-    expect(scrolled).toHaveBeenCalledTimes(1);
-    at(1500);
-    at(200);
+    expect(scrollTo.mock.calls).toEqual(to(232));
+    expect(floor().style.top).toBe('731px');
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it('leaves half of the room to the answer of a long question', () => {
+    questionHeight = 400;
+    render(list([user('q'), thinking]));
+    expect(scrollTo.mock.calls).toEqual(to(150));
+    expect(floor().style.top).toBe('649px');
+  });
+
+  it('follows the question that other messages moved, and one asked in another tab', () => {
+    const { rerender } = render(list([user('q'), answer('A', []), user('q2'), thinking]));
+    scrollTo.mockReset();
+    const other = [user('o'), answer('O', [], { id: 'other-answer' })];
+    const failed = answer('Not sent', [], { id: 'failed' });
+    rerender(list([user('q'), answer('A', []), ...other, user('q2'), failed]));
+    expect(scrollTo.mock.calls).toEqual(to(464));
+    scrollTo.mockReset();
+    const more = [user('q3'), answer('B', [], { id: 'more' })];
+    rerender(list([user('q'), answer('A', []), ...other, user('q2'), failed, ...more]));
+    expect(scrollTo.mock.calls).toEqual(to(696));
+    // The same messages, as they are stored.
+    scrollTo.mockReset();
+    const stored = [user('stored-q3'), more[1]];
+    rerender(list([user('q'), answer('A', []), ...other, user('q2'), failed, ...stored]));
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it('has no floor in another chat', () => {
+    const { rerender } = render(list([user('q'), thinking]));
     rerender(list([user('other'), answer('B', [], { id: 'other-answer' })]));
+    expect(floor().hidden).toBe(true);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    rerender(list([user('other'), answer('B', [], { id: 'other-answer' }), user('q3'), thinking]));
+    expect(floor().hidden).toBe(false);
+    rerender(list([]));
+    expect(floor().hidden).toBe(true);
+  });
+
+  it('is at the end of a chat that is opened, unless the reader scrolled up', () => {
+    const { rerender } = render(list([user('q'), answer('A', [])]));
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(scrollTo).not.toHaveBeenCalled();
+    const more = (text: string) => [user('q'), answer('A', []), answer(text, [], { id: 'more' })];
+    at(1500);
+    rerender(list(more('B')));
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    at(900);
+    rerender(list(more('B longer')));
+    expect(scrolled).not.toHaveBeenCalled();
+    at(1480);
+    rerender(list(more('B longer text')));
     expect(scrolled).toHaveBeenCalledTimes(1);
   });
 
