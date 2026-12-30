@@ -144,6 +144,10 @@ function drawnRun(index, runNumber = 3) {
     outcome: running || kind === 'waiting' ? null : failed ? 'PARTIAL_SUCCESS' : 'SUCCESS',
     completedAt: running ? null : minutesAgo(minutes),
     updatedAt: minutesAgo(minutes),
+    // An exam that waits has no run yet.
+    ...(kind === 'waiting'
+      ? { runId: null, runNumber: null, trigger: null, version: null, startedAt: null, completedAt: null }
+      : {}),
     ...(kind === 'provisional'
       ? { examCoverage: { kind: 'partial', seriesRead: 8, seriesAnnounced: 14 } }
       : {}),
@@ -269,7 +273,8 @@ const status = index => ({
 });
 
 const drawnRunDetail = (index, runNumber) => {
-  const facts = drawnRun(index, runNumber);
+  // The run route says the coverage on the executions, not on the run.
+  const { examCoverage, ...facts } = drawnRun(index, runNumber);
   return {
     ...facts,
     executions: LINES.concat(facts.failedModels ? [['', '', '', '', '', 'DeepCORO-MACE', '1.0.2']] : [])
@@ -281,7 +286,7 @@ const drawnRunDetail = (index, runNumber) => {
         modelVersion,
         status: model < LINES.length ? 'completed' : 'failed',
         completedAt: facts.completedAt,
-        ...(facts.examCoverage ? { examCoverage: facts.examCoverage } : {}),
+        ...(examCoverage ? { examCoverage } : {}),
       })),
   };
 };

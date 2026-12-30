@@ -75,8 +75,8 @@ const newPage = (): Page => ({
 /**
  * The main results of the page in view: one request for its studies once they are shown, and
  * one for those whose processing has finished since. When the list is loaded again, only the
- * studies with another status are asked for. One that was not read, and has a completed result by
- * its status, is asked for again a few times, then left to the user; any other has no result. A
+ * studies with another status are asked for. One that was not read, and may have a result by its
+ * status, is asked for again a few times, then left to the user; any other has no result. A
  * result that is shown stays meanwhile; if its study has another status since, it goes with the
  * last try, for it may not be the result any more. A
  * failure is silent; without any result it leaves them out until the next page.
@@ -144,11 +144,13 @@ export function useStudyHeadlines({
       const isOld = (uid: string) =>
         Boolean(studies[uid]) &&
         (statusOf.current[uid] === undefined || statusOf.current[uid] !== current.seen[uid]);
+      // The status is that of the newest run: an earlier one may have a result.
+      const mayHaveResult = (uid: string) => {
+        const summary = summaryOf.current(uid);
+        return (summary?.completedModels ?? 0) > 0 || (summary?.runNumber ?? 0) > 1;
+      };
       const uids = all.filter(
-        uid =>
-          isOld(uid) ||
-          hadResult.current.has(uid) ||
-          (summaryOf.current(uid)?.completedModels ?? 0) > 0
+        uid => isOld(uid) || hadResult.current.has(uid) || mayHaveResult(uid)
       );
       all
         .filter(uid => !studies[uid])
@@ -196,9 +198,13 @@ export function useStudyHeadlines({
           current.first[uid] = undefined;
         }
       });
-      if (known.current.notLoaded.length > 0) {
-        show({ notLoaded: known.current.notLoaded.filter(uid => !uids.includes(uid)) });
-      }
+      // "No result" was said of the study as it was before: not while the server is asked.
+      const studies = { ...known.current.studies };
+      uids.filter(uid => !studies[uid]).forEach(uid => delete studies[uid]);
+      show({
+        studies,
+        notLoaded: known.current.notLoaded.filter(uid => !uids.includes(uid)),
+      });
       const isLast = (uid: string) => lastRequest[uid] === request;
       load(uids, controller.signal).then(
         answer => {
@@ -223,7 +229,7 @@ export function useStudyHeadlines({
           if (refused) {
             refusedFor = owner;
           }
-          if (refused || (request === 1 && Object.keys(known.current.studies).length === 0)) {
+          if (refused || (request === 1 && kept.length === 0)) {
             clearTimeout(timer);
             current.ask = null;
             setFailedFor(owner);

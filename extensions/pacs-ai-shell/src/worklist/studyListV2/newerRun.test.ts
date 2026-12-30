@@ -1,23 +1,81 @@
 import type { HeadlineLine } from '@pacs-ai/extension-core/src/studyList/headlines';
 import type {
-  ProcessingRun,
-  StudyProcessingSummary,
-} from '@pacs-ai/extension-core/src/studyProcessing/types';
+  ProcessingRunDetailDTO,
+  WorklistStudyStatusDTO,
+} from '@pacs-ai/extension-core/src/studyProcessing/restDTO';
+import {
+  mapProcessingRun,
+  mapWorklistStudyStatus,
+} from '@pacs-ai/extension-core/src/studyProcessing/restMapper';
 import { newestRun } from './newerRun';
 
-const run = (runNumber: number, outcome: string | null, failed: string[] = [], more = {}) =>
-  ({
-    id: `run-${runNumber}`,
-    runNumber,
-    phase: outcome ? 'TERMINAL' : 'PROCESSING',
-    outcome,
-    completedAt: outcome ? `2026-12-30T1${runNumber}:00:00Z` : null,
-    modelExecutions: ['DeepCORO-JEPA', 'CathEF-CLIP'].map(modelName => ({
+const MODELS = ['DeepCORO-JEPA', 'CathEF-CLIP'];
+const PARTIAL = { kind: 'partial', seriesRead: 8, seriesAnnounced: 14, reason: null };
+
+/** What the status and the run routes both send of a run. */
+const facts = (runNumber: number, outcome: ProcessingRunDetailDTO['outcome'], failed = 0) => ({
+  runId: `run-${runNumber}`,
+  studyInstanceUID: '1.2.3',
+  runNumber,
+  trigger: 'MANUAL_REPROCESS' as const,
+  phase: outcome ? ('TERMINAL' as const) : ('PROCESSING' as const),
+  outcome,
+  attentionRequired: false,
+  attentionReasons: [],
+  expectedModels: 2,
+  pendingModels: 0,
+  queuedModels: 0,
+  runningModels: outcome ? 0 : 2,
+  completedModels: outcome ? 2 - failed : 0,
+  failedModels: failed,
+  skippedModels: 0,
+  cancelledModels: 0,
+  activeModels: outcome ? 0 : 2,
+  version: 1,
+  startedAt: '2026-12-30T10:00:00Z',
+  completedAt: outcome ? `2026-12-30T1${runNumber}:00:00Z` : null,
+  createdAt: '2026-12-30T10:00:00Z',
+  updatedAt: `2026-12-30T1${runNumber}:00:00Z`,
+});
+
+/** A run as the viewer has it from the body of the run route. */
+const run = (
+  runNumber: number,
+  outcome: ProcessingRunDetailDTO['outcome'],
+  failed: string[] = [],
+  examCoverage?: typeof PARTIAL,
+  changes: Partial<ProcessingRunDetailDTO> = {}
+) =>
+  mapProcessingRun({
+    ...facts(runNumber, outcome, failed.length),
+    executions: MODELS.map((modelName, index) => ({
+      executionId: `execution-${runNumber}-${index}`,
       modelName,
-      status: failed.includes(modelName) ? 'failed' : 'completed',
+      modelVersion: '1.0.0',
+      modality: 'XA',
+      status: failed.includes(modelName) ? 'failed' : outcome ? 'completed' : 'running',
+      errorMessage: null,
+      skipReason: null,
+      startedAt: '2026-12-30T10:00:00Z',
+      completedAt: null,
+      updatedAt: '2026-12-30T10:00:00Z',
+      ...(examCoverage ? { examCoverage } : {}),
     })),
-    ...more,
-  }) as unknown as ProcessingRun;
+    ...changes,
+  });
+const status = (
+  runNumber: number,
+  outcome: WorklistStudyStatusDTO['outcome'],
+  examCoverage?: typeof PARTIAL
+) =>
+  mapWorklistStudyStatus({
+    ...facts(runNumber, outcome),
+    ingestionStatus: 'RETRIEVED',
+    retrievalState: null,
+    retrievalError: null,
+    ...(examCoverage ? { examCoverage } : {}),
+  });
+
 const linesOf = (...runIds: string[]) => runIds.map(runId => ({ runId }) as HeadlineLine);
 const failedIn = ({ failedModels }: ReturnType<typeof newestRun>) =>
   failedModels.map(({ modelName }) => modelName);
@@ -30,17 +88,17 @@ test('results of the newest run: nothing but its failed models', () => {
     null
   );
   expect(failedIn(said)).toEqual(['DeepCORO-JEPA']);
-  expect(said.newer).toBeNull();
+  expect(said).toMatchObject({ newer: null, isProvisional: false });
 });
 
 // The steps of the review: run 2 fails, whole or for one model, and run 1 has the results.
 test('results of an earlier run: the failed models of the newest, and that it failed', () => {
   const all = newestRun(
     linesOf('run-1', 'run-1'),
-    [run(2, 'FAILED', ['DeepCORO-JEPA', 'CathEF-CLIP']), run(1, 'SUCCESS')],
+    [run(2, 'FAILED', MODELS), run(1, 'SUCCESS')],
     null
   );
-  expect(failedIn(all)).toEqual(['DeepCORO-JEPA', 'CathEF-CLIP']);
+  expect(failedIn(all)).toEqual(MODELS);
   expect(all.newer).toEqual({ state: 'failed', some: false, since: FIRST });
 
   const one = newestRun(
@@ -53,20 +111,60 @@ test('results of an earlier run: the failed models of the newest, and that it fa
 });
 
 test('a newer run that the list knows and the history does not yet', () => {
-  const summary = { runId: 'run-2', runNumber: 2, phase: 'PROCESSING' } as StudyProcessingSummary;
-  expect(newestRun(linesOf('run-1'), [run(1, 'SUCCESS')], summary).newer).toEqual({
+  const first = [run(1, 'SUCCESS')];
+  expect(newestRun(linesOf('run-1'), first, status(2, null)).newer).toEqual({
     state: 'running',
     some: false,
     since: FIRST,
   });
+  // Its results are not known here: it is not said to have ended.
+  expect(newestRun(linesOf('run-1'), first, status(2, 'SUCCESS')).newer?.state).toBe('other');
+  expect(newestRun(linesOf('run-1'), first, status(2, 'SUCCESS', PARTIAL))).toMatchObject({
+    isProvisional: true,
+    newer: { state: 'provisional' },
+  });
   // Without the history the date is not known.
-  expect(newestRun(linesOf('run-1'), [], summary).newer).toMatchObject({ since: null });
+  expect(newestRun(linesOf('run-1'), [], status(2, null)).newer).toMatchObject({ since: null });
 });
 
-test('a provisional run, and what cannot be placed', () => {
-  const partial = { examCoverage: { kind: 'partial' } };
-  const runs = [run(2, 'SUCCESS', [], partial), run(1, 'SUCCESS')];
-  expect(newestRun(linesOf('run-1'), runs, null).newer?.state).toBe('provisional');
+test('a newer run is provisional by one of its models, or by the status of the list', () => {
+  const provisional = { isProvisional: true, newer: { state: 'provisional' } };
+  const byModel = run(2, 'SUCCESS', [], PARTIAL);
+  // Where the run route says it.
+  expect(byModel.examCoverage).toBeUndefined();
+  expect(newestRun(linesOf('run-1'), [byModel, run(1, 'SUCCESS')], null)).toMatchObject(
+    provisional
+  );
+  const runs = [run(2, 'SUCCESS'), run(1, 'SUCCESS')];
+  expect(newestRun(linesOf('run-1'), runs, status(2, 'SUCCESS', PARTIAL))).toMatchObject(
+    provisional
+  );
+  // The status of another run says nothing of this one.
+  expect(newestRun(linesOf('run-1'), runs, status(1, 'SUCCESS', PARTIAL))).toMatchObject({
+    isProvisional: false,
+    newer: { state: 'ended' },
+  });
+  // One that failed in part is provisional too.
+  const partly = run(2, 'PARTIAL_SUCCESS', ['DeepCORO-JEPA'], PARTIAL);
+  expect(newestRun(linesOf('run-1'), [partly, run(1, 'SUCCESS')], null)).toMatchObject({
+    isProvisional: true,
+    newer: { state: 'partly_failed' },
+  });
+});
+
+test('"has ended" is never said in doubt', () => {
+  const state = (newest: ReturnType<typeof run>) =>
+    newestRun(linesOf('run-1'), [newest, run(1, 'SUCCESS')], null).newer?.state;
+  expect(state(run(2, 'SUCCESS'))).toBe('ended');
+  expect(state(run(2, 'SUCCESS', [], undefined, { executions: [] }))).toBe('other');
+  expect(state(run(2, 'NO_RESULT'))).toBe('no_result');
+  expect(state(run(2, 'SUCCESS', [], undefined, { trigger: 'LEGACY_IMPORT' }))).toBe('other');
+  const unknown = { phase: 'PAUSED' } as unknown as Partial<ProcessingRunDetailDTO>;
+  expect(state(run(2, null, [], undefined, unknown))).toBe('other');
+});
+
+test('what cannot be placed', () => {
+  const runs = [run(2, 'SUCCESS'), run(1, 'SUCCESS')];
   // A run that api-pacs did not start, and one that nothing is known of.
   expect(newestRun(linesOf(''), runs, null).newer).toBeNull();
   expect(newestRun(linesOf('run-9'), [run(1, 'SUCCESS')], null).newer).toBeNull();
