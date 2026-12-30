@@ -189,6 +189,7 @@
   "UpstreamInputsReplaced": "Escrito (IA: {{value}})",
   "ViewerPhaseTabs": "Fase del procedimiento",
   "ViewerPhaseOther": "Otra fase",
+  "ViewerModelRetired": "Modelo retirado",
   "ViewerPhaseLessReliable": "menos fiable",
   "ViewerPhaseWarning": "Lectura después de la ICP: menos fiable. El modelo se entrenó con coronariografías diagnósticas sin stent. Este informe no sustituye al informe diagnóstico.",
   "ViewerPhaseImagesUsed": "Imágenes utilizadas",

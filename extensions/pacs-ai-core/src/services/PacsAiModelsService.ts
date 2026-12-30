@@ -15,6 +15,11 @@ export interface AvailableModelsState {
    * whole: what it says about a model is what api-pacs last said.
    */
   listedModels: GetInferenceAvailableModelsResponse[];
+  /**
+   * Read with listedModels: the models the site retired. Never offered or run,
+   * only for their stored results.
+   */
+  retiredModels: GetInferenceAvailableModelsResponse[];
 }
 
 const EMPTY_STATE: AvailableModelsState = Object.freeze({
@@ -22,6 +27,7 @@ const EMPTY_STATE: AvailableModelsState = Object.freeze({
   fetchingAvailableModels: false,
   refreshingAvailableModels: false,
   listedModels: [],
+  retiredModels: [],
 }) as AvailableModelsState;
 
 /**
@@ -37,6 +43,19 @@ export function modelKey(model: any): string {
       (model?.modelName ? `${model.modelName}@${model.version ?? ''}` : undefined) ??
       model?.id ??
       JSON.stringify(model)
+  );
+}
+
+/** Whether two lists speak of one model; the plain list has no registration id. */
+function isSameRegistration(
+  a: GetInferenceAvailableModelsResponse,
+  b: GetInferenceAvailableModelsResponse
+): boolean {
+  return (
+    !!a.modelName &&
+    a.modelName === b.modelName &&
+    (!a.version || !b.version || a.version === b.version) &&
+    (!a.modelId || !b.modelId || a.modelId === b.modelId)
   );
 }
 
@@ -172,11 +191,31 @@ export default class PacsAiModelsService {
     }
     const generation = this.listGeneration;
     const request = Promise.resolve()
-      .then(() => inferenceRepository.GetInferenceAvailableModels({ includeSleeping: true }))
+      .then(() =>
+        inferenceRepository.GetInferenceAvailableModels({
+          includeSleeping: true,
+          includeRetired: true,
+        })
+      )
       .then(response => {
         if (generation === this.listGeneration) {
           this.listFailures = 0;
-          this.store.setState({ listedModels: response?.data ?? [] });
+          const models = response?.data ?? [];
+          const retiredModels = models.filter(model => model.retired);
+          const patch: Partial<AvailableModelsState> = {
+            listedModels: models.filter(model => !model.retired),
+            retiredModels,
+          };
+          if (retiredModels.length) {
+            // Kept from before the site retired it: no longer a model to run.
+            for (const [key, model] of this.known) {
+              if (retiredModels.some(retired => isSameRegistration(retired, model))) {
+                this.known.delete(key);
+              }
+            }
+            patch.inferenceAvailableModels = Array.from(this.known.values());
+          }
+          this.store.setState(patch);
         }
       })
       .catch(error => {
