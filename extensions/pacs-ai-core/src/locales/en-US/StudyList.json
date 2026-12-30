@@ -535,5 +535,22 @@
   "WorklistDateInvalid": "Enter valid dates ({{format}}), the end not before the start, or clear both.",
   "WorklistClearDates": "Clear dates",
   "ProcessingModelResultPostPci": "Reading after PCI: less reliable. The model was trained on diagnostic angiograms without stents. This result does not replace the diagnostic result.",
-  "ProcessingModelResultOtherPhase": "Result of another procedure phase: less reliable. It does not replace the diagnostic result."
+  "ProcessingModelResultOtherPhase": "Result of another procedure phase: less reliable. It does not replace the diagnostic result.",
+  "Authentication is required for live processing updates.": "Authentication is required for live processing updates.",
+  "You do not have permission to receive live processing updates.": "You do not have permission to receive live processing updates.",
+  "The live processing update service encountered an error.": "The live processing update service encountered an error.",
+  "The live processing update service is temporarily unavailable.": "The live processing update service is temporarily unavailable.",
+  "Unable to connect to live processing updates.": "Unable to connect to live processing updates.",
+  "Live processing updates are unsupported.": "Live processing updates are unsupported.",
+  "The live processing update service returned an invalid response.": "The live processing update service returned an invalid response.",
+  "The live processing update stream was unavailable.": "The live processing update stream was unavailable.",
+  "Live processing connection was interrupted.": "Live processing connection was interrupted.",
+  "Unable to refresh visible processing status after reconnecting.": "Unable to refresh visible processing status after reconnecting.",
+  "The processing status request was invalid.": "The processing status request was invalid.",
+  "Authentication is required to load processing status.": "Authentication is required to load processing status.",
+  "You do not have permission to view processing status.": "You do not have permission to view processing status.",
+  "The requested processing information was not found.": "The requested processing information was not found.",
+  "The processing status service encountered an error.": "The processing status service encountered an error.",
+  "The processing status service is temporarily unavailable.": "The processing status service is temporarily unavailable.",
+  "Unable to load processing status.": "Unable to load processing status."
 }

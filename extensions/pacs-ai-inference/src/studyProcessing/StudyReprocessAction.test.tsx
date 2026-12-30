@@ -16,6 +16,11 @@ jest.mock('react-i18next', () => ({
   }),
 }));
 
+// jsdom has no showModal.
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true;
+};
+
 const studyInstanceUID = '1.2.3';
 const createdRun: CreatedStudyProcessingRun = {
   id: 'run-2',
@@ -67,7 +72,7 @@ describe('StudyReprocessAction', () => {
     const action = screen.getByTestId('study-processing-reprocess-action');
 
     fireEvent.click(action);
-    const dialogs = container.querySelectorAll('[role="dialog"]');
+    const dialogs = container.querySelectorAll('dialog');
     expect(dialogs).toHaveLength(1);
     expect(dialogs[0].getAttribute('aria-modal')).toBe('true');
     expect(reprocessStudy).not.toHaveBeenCalled();
@@ -87,7 +92,7 @@ describe('StudyReprocessAction', () => {
     fireEvent.click(screen.getByTestId('study-processing-reprocess-cancel'));
 
     expect(reprocessStudy).not.toHaveBeenCalled();
-    expect(container.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+    expect(container.querySelectorAll('dialog')).toHaveLength(0);
   });
 
   it('disables every submission control while the request is pending', async () => {
