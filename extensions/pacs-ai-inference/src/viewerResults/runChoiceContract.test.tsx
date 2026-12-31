@@ -1,6 +1,6 @@
 import React from 'react';
 import { TextDecoder } from 'util';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, act, fireEvent, render, screen } from '@testing-library/react';
 import { AlertContext } from '@pacs-ai/extension-core/src/providers/AlertProvider';
 import {
   useViewerModelResults,
@@ -643,6 +643,55 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
       expect(mockStoredReads).toHaveLength(3);
     }
   );
+
+  test('the labels and the list of runs held while the exam is read again are of one model', async () => {
+    const cathEF = { modelName: 'CathEF', containerId: 'container-2' };
+    const other = (number: number) => ({ ...rawRun(number), ...cathEF });
+    const labelled = listed([{ ...rawRun(11), labels: ['Review'] as never[] }, rawRun(10)]);
+    const answer = (others: ReturnType<typeof rawRun>[]) => ({
+      studyInstanceUID: STUDY,
+      results: [labelled, listed(others)],
+    });
+    const openOther = async (number: number) => {
+      const run = context.getLatestResult(
+        { ...model, ...cathEF, modelId: 'cathef' } as never,
+        STUDY
+      )!;
+      await act(async () =>
+        context.openResult((run.runs ?? [run]).find(r => r.runId === `run-${number}`)!)
+      );
+      await flush();
+    };
+    const filter = () => screen.queryByTestId('viewer-run-label-filter');
+    for (const others of [[other(21), other(20)], [other(21)]]) {
+      latest = answer(others);
+      await mount('chosen');
+      await open('job-11');
+      expect(filter()).not.toBeNull();
+      let done = () => {};
+      hold = new Promise<void>(resolve => (done = resolve));
+      await label('Seen');
+      expect(filter()).not.toBeNull();
+      await openOther(21);
+      expect(filter()).toBeNull();
+      expect(runsShown()).toHaveLength(others.length > 1 ? 2 : 0);
+      done();
+      await flush();
+      cleanup();
+    }
+  });
+
+  test('labels are below the header columns, and the filter is on the line of the title', async () => {
+    latest = listed([{ ...rawRun(11), labels: ['Review'] as never[] }, rawRun(10)]);
+    latest = { studyInstanceUID: STUDY, results: [latest] };
+    await mount('chosen');
+    await open('job-11');
+    const header = screen.getByTestId('viewer-model-result-drawer').querySelector('header')!;
+    expect(screen.getByTestId('viewer-run-labels').parentElement).toBe(header);
+    expect(screen.getByTestId('viewer-run-label-filter').parentElement).toBe(
+      document.getElementById('viewer-model-result-runs-title')!.parentElement
+    );
+  });
 
   // The exam was read before the change: a run that it does not list is marked with the change.
   test.each([

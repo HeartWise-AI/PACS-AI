@@ -327,7 +327,8 @@ describe('ViewerModelResultDrawer', () => {
     const hide = oneByTestId(renderer!, 'viewer-model-result-minimize');
     expect(hide.parentElement).toBe(close.parentElement);
     expect(close.parentElement!.classList).toContain('shrink-0');
-    expect(title.closest('header')!.classList).toContain('flex-wrap');
+    expect(title.closest('header')!.firstElementChild!.classList).toContain('flex-wrap');
+    expect(title.parentElement!.parentElement).toBe(title.closest('header')!.firstElementChild);
     expect(title.parentElement!.classList).toContain('basis-48');
   });
 
