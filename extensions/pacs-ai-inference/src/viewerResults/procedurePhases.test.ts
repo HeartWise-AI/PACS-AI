@@ -122,8 +122,7 @@ describe('latest results and the procedure phases switch', () => {
     );
     await createViewerResultsRepository(http).loadReport(sameIds, 'en');
     expect(http.get.mock.calls.at(-1)?.[0]).toBe(
-      `/v1/inference/worklist/studies/${PHASE_STUDY}/jobs/job-post/report?language=en`,
-      { timeout: 60_000 }
+      `/v1/inference/worklist/studies/${PHASE_STUDY}/jobs/job-post/report?language=en`
     );
   });
 

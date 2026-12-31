@@ -308,8 +308,7 @@ describe('procedure phases switch off: the viewer of before', () => {
       // A post-PCI job has no run and no execution: its report and result come by the job routes.
       expect(reportRoute()).toContain(`/worklist/studies/${PHASE_STUDY}/jobs/job-post/report`);
       expect(urlsOf(http)).toContain(
-        `/v1/inference/worklist/studies/${PHASE_STUDY}/jobs/job-post/report?language=en`,
-        { timeout: 60_000 }
+        `/v1/inference/worklist/studies/${PHASE_STUDY}/jobs/job-post/report?language=en`
       );
       expect(urlsOf(http)).toContain(
         `/v1/inference/worklist/studies/${PHASE_STUDY}/jobs/job-post/result`
@@ -633,8 +632,7 @@ describe('procedure phases switch off: the viewer of before', () => {
       expect(reportRoute()).not.toContain('/processing/runs/');
       // The switch of tab asks for the report of the other phase.
       expect(urlsOf(http).slice(before)).toContain(
-        `/v1/inference/worklist/studies/${PHASE_STUDY}/jobs/job-post/report?language=en`,
-        { timeout: 60_000 }
+        `/v1/inference/worklist/studies/${PHASE_STUDY}/jobs/job-post/report?language=en`
       );
       expect(all('viewer-model-result-phase-warning')).toHaveLength(1);
     });

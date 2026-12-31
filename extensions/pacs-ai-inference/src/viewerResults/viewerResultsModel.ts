@@ -521,14 +521,15 @@ function isRunOfHistory(run: ViewerModelResult, item: ViewerModelResult): boolea
  * A run kept apart from the results of its exam (opened, completed in this session, or read from
  * the run history), as `results`, the exam's results as last read, say it: its phase, labels,
  * execution and choice are those of one read. A run they do not list is not the chosen one: its
- * choice was undone, given to another run, or ended by a label. With `change` (the last change of
- * a label or a choice, 0 without one), it is not the best one either, and its phase is not
- * confirmed.
+ * choice was undone, given to another run, or ended by a label. With `unlisted`, it is not the best
+ * one either, and its phase is not confirmed. The number of that mark is `read`, the read that does
+ * not list the run: it stays while the run is not listed, but not over a later `change` of a label
+ * or a choice. A run that is listed and drops out again gets another number.
  */
 export function withCurrentRun(
   run: ViewerModelResult,
   results: ViewerModelResult[],
-  change?: number
+  unlisted?: { read: number; change?: number }
 ): ViewerModelResult {
   const sameRun = results
     .flatMap(result => [result, ...(result.phaseResults ?? [])])
@@ -545,8 +546,10 @@ export function withCurrentRun(
   if (listed) {
     return saidOfRun(listed) === saidOfRun(run) ? run : listed;
   }
-  if (change !== undefined) {
-    return run.phaseUnconfirmed === change ? run : withoutStanding([run], change)[0];
+  if (unlisted) {
+    const isMarked =
+      run.phaseUnconfirmed !== undefined && run.phaseUnconfirmed >= (unlisted.change ?? 0);
+    return isMarked ? run : withoutStanding([run], unlisted.read)[0];
   }
   if (!isChosenRun(run)) {
     return run;

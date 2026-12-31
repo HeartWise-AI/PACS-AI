@@ -121,7 +121,7 @@ function currentRun(run: ViewerModelResult, exam: ExamResults | undefined): View
   return withCurrentRun(
     run,
     [...exam.results, ...(exam.phaseOnly ?? [])],
-    runChoiceEnabled() ? (exam.change ?? 0) : undefined
+    runChoiceEnabled() ? { read: exam.request, change: exam.change } : undefined
   );
 }
 

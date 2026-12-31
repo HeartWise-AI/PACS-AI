@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { chatLanguageFor } from '@pacs-ai/extension-core/src/service/appLanguage';
 import { formatViewerDate, formatViewerDay } from '@pacs-ai/extension-core/src/utils/viewerDate';
@@ -256,6 +256,47 @@ function PhaseMissingNote({
   );
 }
 
+interface KeptPlace {
+  shownRef: (element: HTMLDivElement | null) => void;
+  size: { width: number; height: number } | null;
+}
+
+/**
+ * The place of a control that is taken away while `isAwaited`: the size it had when it was last
+ * shown for `key`, and null when it was not shown just before, or is shown.
+ */
+function useKeptPlace(key: string, isAwaited: boolean): KeptPlace {
+  const placeRef = useRef<{ key: string; width: number; height: number } | null>(null);
+  const elementRef = useRef<HTMLDivElement | null>(null);
+  const observerRef = useRef<ResizeObserver | null>(null);
+  const shownRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      observerRef.current?.disconnect();
+      elementRef.current = element;
+      if (!element) {
+        return;
+      }
+      const measure = () => {
+        const { width, height } = element.getBoundingClientRect();
+        placeRef.current = { key, width, height };
+      };
+      measure();
+      if (typeof ResizeObserver !== 'undefined') {
+        observerRef.current = new ResizeObserver(measure);
+        observerRef.current.observe(element);
+      }
+    },
+    [key]
+  );
+  useEffect(() => {
+    if (!isAwaited && !elementRef.current) {
+      placeRef.current = null;
+    }
+  });
+  const place = isAwaited && placeRef.current?.key === key ? placeRef.current : null;
+  return { shownRef, size: place && { width: place.width, height: place.height } };
+}
+
 // What the drawer last showed of the phase of a run, and the number of the check it rests on.
 interface PhaseStanding {
   key: string;
@@ -355,17 +396,12 @@ export function ViewerModelResultDrawer({
         (structuredState.status === 'idle' || structuredState.status === 'loading'));
   const isPhaseMarked =
     isPhaseUnconfirmed && (isExamReadAgain ? standing?.shown === 'marked' : !isPhaseLoading);
-  // The rating and the write to the study of a run that had them keep their place until its phase
-  // is known again, out of sight and of reach.
-  const ratedKeyRef = useRef<string | null>(null);
-  const keepsRating = isPhaseUnconfirmed && !isPhaseMarked && ratedKeyRef.current === resultKey;
-  useEffect(() => {
-    if (!isPhaseUnconfirmed) {
-      ratedKeyRef.current = resultKey;
-    } else if (!keepsRating) {
-      ratedKeyRef.current = null;
-    }
-  }, [isPhaseUnconfirmed, keepsRating, resultKey]);
+  // The controls that rest on the phase are taken away meanwhile, with the dialogs they opened. An
+  // empty place of the same size is left, so that nothing around it moves.
+  const isPhaseAwaited = isPhaseUnconfirmed && !isPhaseMarked;
+  const ratingPlace = useKeptPlace(resultKey, isPhaseAwaited);
+  const writePlace = useKeptPlace(resultKey, isPhaseAwaited);
+  const tabsPlace = useKeptPlace(result.modelName, isPhaseAwaited);
   useEffect(() => {
     if (!isExamReadAgain) {
       standingRef.current = {
@@ -376,9 +412,8 @@ export function ViewerModelResultDrawer({
     }
   }, [isExamReadAgain, resultKey, phaseCheck, isPhaseLoading, isPhaseMarked]);
   const phases = isPhaseMarked ? [] : listedPhases;
-  // What names a phase keeps its place meanwhile, so that nothing below it moves.
-  const phaseStyle =
-    isPhaseUnconfirmed && !isPhaseMarked ? { visibility: 'hidden' as const } : undefined;
+  // The text that names a phase keeps its place too, out of sight.
+  const phaseStyle = isPhaseAwaited ? { visibility: 'hidden' as const } : undefined;
   const phaseResult = useMemo(
     () => (revealedPhase ? { ...result, runPhase: revealedPhase } : result),
     [result, revealedPhase]
@@ -578,15 +613,20 @@ export function ViewerModelResultDrawer({
     if (!loadsStructured) {
       openedStructuredRef.current = null;
       openedResultKeyRef.current = null;
+      setRequestedStructuredKey(null);
       return;
     }
-    if (
-      (openedStructuredRef.current === structuredKey ||
-        // The exam lists the run now: what is stored of it is the same.
-        (phaseCheck === undefined && openedResultKeyRef.current === resultKey)) &&
-      (structuredState.status === 'loading' || structuredState.status === 'ready')
-    ) {
-      return;
+    if (structuredState.status === 'loading' || structuredState.status === 'ready') {
+      if (openedStructuredRef.current === structuredKey) {
+        return;
+      }
+      if (phaseCheck === undefined && openedResultKeyRef.current === resultKey) {
+        // The exam lists the run now: what is stored of it is the same, but the phase it said is
+        // forgotten. Should the run drop out again, it is read again.
+        openedStructuredRef.current = structuredKey;
+        setRequestedStructuredKey(null);
+        return;
+      }
     }
     openedStructuredRef.current = structuredKey;
     openedResultKeyRef.current = resultKey;
@@ -1176,10 +1216,18 @@ export function ViewerModelResultDrawer({
             />
           )}
         </div>
-        {!provisionalOf && (!isPhaseUnconfirmed || keepsRating) && (
+        {ratingPlace.size && (
+          <div
+            aria-hidden="true"
+            className="order-last shrink-0 sm:order-none"
+            style={ratingPlace.size}
+            data-testid="viewer-model-result-feedback-place"
+          />
+        )}
+        {!provisionalOf && !isPhaseUnconfirmed && (
           <ViewerModelResultFeedback
             result={phaseResult}
-            isHidden={keepsRating}
+            shownRef={ratingPlace.shownRef}
           />
         )}
         <div className="ml-auto flex shrink-0 gap-2">
@@ -1203,10 +1251,18 @@ export function ViewerModelResultDrawer({
         </div>
       </header>
 
-      {hasPhaseTabs && (
+      {tabsPlace.size && (
         <div
+          aria-hidden="true"
+          className="shrink-0 border-b border-white/10"
+          style={{ height: tabsPlace.size.height }}
+          data-testid="viewer-model-result-phases-place"
+        />
+      )}
+      {hasPhaseTabs && !isPhaseAwaited && (
+        <div
+          ref={tabsPlace.shownRef}
           className="border-b border-white/10 px-5 pt-2"
-          style={phaseStyle}
         >
           <ResultPhaseTabs
             tabs={phases}
@@ -1573,10 +1629,18 @@ export function ViewerModelResultDrawer({
             )}
             {report.status === 'pdf' && report.key === resultKey && (
               <div className="flex h-full flex-col">
-                {hasExecution && !revealedPhase && (!isPhaseUnconfirmed || keepsRating) && (
+                {writePlace.size && (
                   <div
+                    aria-hidden="true"
+                    className="shrink-0"
+                    style={{ height: writePlace.size.height }}
+                    data-testid="viewer-model-result-write-place"
+                  />
+                )}
+                {hasExecution && !revealedPhase && !isPhaseUnconfirmed && (
+                  <div
+                    ref={writePlace.shownRef}
                     className="flex justify-end px-4 py-2"
-                    style={keepsRating ? { visibility: 'hidden' } : undefined}
                   >
                     <RegisteredPdfWrite
                       key={resultKey}

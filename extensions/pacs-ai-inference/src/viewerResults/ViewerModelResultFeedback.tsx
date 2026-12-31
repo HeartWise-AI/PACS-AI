@@ -8,8 +8,8 @@ import type { ViewerModelResult } from './types';
 
 interface ViewerModelResultFeedbackProps {
   result: ViewerModelResult;
-  // Keeps its place out of sight and of reach, with the vote it has read.
-  isHidden?: boolean;
+  // Given the element shown, null when there is none.
+  shownRef?: React.Ref<HTMLDivElement>;
 }
 
 /**
@@ -19,7 +19,7 @@ interface ViewerModelResultFeedbackProps {
  */
 export default function ViewerModelResultFeedback({
   result,
-  isHidden = false,
+  shownRef,
 }: ViewerModelResultFeedbackProps) {
   const { inferenceAvailableModels, retiredModels } = useAvailableModels();
   const model = resolveFeedbackModel(result, [...inferenceAvailableModels, ...retiredModels]);
@@ -36,8 +36,8 @@ export default function ViewerModelResultFeedback({
 
   return (
     <div
+      ref={shownRef}
       className="order-last shrink-0 sm:order-none"
-      style={isHidden ? { visibility: 'hidden' } : undefined}
       data-testid="viewer-model-result-feedback"
     >
       <AddModelFeedback

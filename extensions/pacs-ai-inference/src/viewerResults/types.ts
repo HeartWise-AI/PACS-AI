@@ -66,8 +66,8 @@ export interface ViewerModelResult {
   // from a backend of before the phases: the result is then the diagnostic one.
   runPhase?: string;
   // The newest read of the exam does not say which phase the run counts as: a label or a choice was
-  // changed since, or that read does not list the run. The number is that change's (0: none), so
-  // that the stored result, which does say it, is read again after each change.
+  // changed since, or that read does not list the run. The number is that change's
+  // or read's: the stored result, which does say it, is read once for each.
   phaseUnconfirmed?: number;
   // The plan the run was made with, when the backend sends one.
   phasePlan?: PhasePlan;

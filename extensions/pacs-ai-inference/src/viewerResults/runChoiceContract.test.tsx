@@ -19,7 +19,15 @@ import answers from './__fixtures__/runChoiceAnswers.json';
 
 Object.assign(globalThis, { TextDecoder: globalThis.TextDecoder ?? TextDecoder });
 
-jest.mock('@pacs-ai/ui', () => ({ StoreFileButton: () => null }));
+// The rating and the write to the study open their dialogs in the body of the page, outside the drawer.
+const mockDialog = (name: string) =>
+  jest
+    .requireActual('react-dom')
+    .createPortal(<button data-testid={name}>OK</button>, document.body);
+jest.mock('@pacs-ai/ui', () => ({
+  StoreFileButton: () => <span data-testid="write">{mockDialog('write-dialog')}</span>,
+}));
+jest.mock('../writeToStudy/useWriteToStudy', () => ({ useWriteToStudy: () => ({}) }));
 jest.mock('@pacs-ai/extension-core/src/inferenceProcessing/InferenceProcessingProvider', () => ({
   useOptionalInferenceProcessing: () => ({
     canViewStudyProcessingRunHistory: true,
@@ -38,7 +46,10 @@ jest.mock('@pacs-ai/extension-core/src/hooks/useAvailableModels', () => ({
 jest.mock('../AddModelFeedback', () => ({
   __esModule: true,
   default: ({ reportRef }: { reportRef: { executionId: string } }) => (
-    <span data-testid="thumbs">{reportRef.executionId}</span>
+    <span>
+      <span data-testid="thumbs">{reportRef.executionId}</span>
+      {mockDialog('rating-dialog')}
+    </span>
   ),
 }));
 // The stored result of an execution, read when the drawer asks for it: the phase it says, by
@@ -142,6 +153,7 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
   // Instead of the answer of the case, when a test makes its own.
   let latest: unknown;
   let holdHistory: Promise<void> | null;
+  let report: string;
 
   function Probe() {
     context = useViewerModelResults()!;
@@ -163,7 +175,7 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
           await holdHistory;
           return ok({ runs: HISTORY, hasMore: false });
         }
-        if (url.includes('/report?')) return ok({ htmlBase64: btoa('<p>report</p>') });
+        if (url.includes('/report?')) return ok({ htmlBase64: btoa(report) });
         if (!url.includes('/latest-results')) return ok({ labels: [], results: [], reports: [] });
         await hold;
         if (down) throw new Error('timeout');
@@ -220,11 +232,7 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     });
     await flush();
   };
-  // The rating, when it can be seen and used.
-  const thumbs = () => {
-    const found = screen.queryByTestId('thumbs');
-    return found && getComputedStyle(found).visibility !== 'hidden' ? found : null;
-  };
+  const thumbs = () => screen.queryByTestId('thumbs');
   const title = () => document.getElementById('viewer-model-result-title')!.textContent!;
   const label = async (value: string) => {
     const input = screen.getByTestId('viewer-run-label-input');
@@ -257,6 +265,7 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     mockStoredReads = [];
     latest = null;
     holdHistory = null;
+    report = '<p>report</p>';
     (window as unknown as { config?: unknown }).config = {
       runChoice: { enabled: true },
       phases: { enabled: phases },
@@ -389,12 +398,13 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
       expect(shownRuns()).toEqual(rows);
       expect(screen.getByTestId('viewer-model-result-runs')).toBe(panel);
       expect(document.body.textContent).not.toContain(MARK);
-      // The tabs keep their place too, and do not say of which phase the run is.
-      expect(screen.queryByTestId('viewer-model-result-phases')).toBe(tabs);
-      if (tabs) expect(getComputedStyle(tabs).visibility).toBe('hidden');
+      // An empty place is left for the tabs, which would say of which phase the run is.
+      expect(screen.queryByTestId('viewer-model-result-phases')).toBeNull();
+      expect(!!screen.queryByTestId('viewer-model-result-phases-place')).toBe(!!tabs);
       answer();
       await flush();
-      if (tabs) expect(getComputedStyle(tabs).visibility).not.toBe('hidden');
+      expect(!!screen.queryByTestId('viewer-model-result-phases')).toBe(!!tabs);
+      expect(screen.queryByTestId('viewer-model-result-phases-place')).toBeNull();
       return rows;
     };
     expect(await check()).toEqual(range(11, 1).map(number => `run-${number}`));
@@ -504,9 +514,11 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
       const copy = header.cloneNode(true) as HTMLElement;
       copy.querySelectorAll('[style]').forEach(item => item.removeAttribute('style'));
       copy.querySelector('[data-testid="viewer-run-labels"]')!.remove();
+      copy
+        .querySelectorAll('[data-testid^="viewer-model-result-feedback"]')
+        .forEach(item => item.remove());
       return copy.innerHTML;
     };
-    const rating = screen.getByTestId('thumbs');
     const rows = runsShown().map(run => run.textContent!.replace('Best run', ''));
     const before = lines();
     const reads = mockStoredReads.length;
@@ -517,8 +529,8 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     await (button ? click(button) : label('POST-PCI'));
     expect(lines()).toBe(before);
     expect(runsShown().map(run => run.textContent!.replace('POST-PCI', ''))).toEqual(rows);
-    expect(screen.getByTestId('thumbs')).toBe(rating);
     expect(thumbs()).toBeNull();
+    expect(screen.getByTestId('viewer-model-result-feedback-place')).toBeTruthy();
     const phase = screen.queryByTestId('viewer-model-result-title-phase');
     expect(!!phase).toBe(phases);
     if (phase) expect(getComputedStyle(phase).visibility).toBe('hidden');
@@ -529,7 +541,8 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     answer();
     await flush();
     expect(lines()).toBe(before);
-    expect(thumbs()).toBe(rating);
+    expect(thumbs()).not.toBeNull();
+    expect(screen.queryByTestId('viewer-model-result-feedback-place')).toBeNull();
     expect(mockStoredReads).toHaveLength(reads);
   });
 
@@ -541,15 +554,95 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     await open('job-11');
     const input = screen.getByTestId('viewer-model-result-drawer').querySelector('header p')!;
     const before = input.textContent;
-    const rating = screen.getByTestId('thumbs');
     latest = listOf([10]);
     mockStoredPhases['exec-11'] = 'loading';
     await label('POST-PCI');
     expect(screen.getByTestId('viewer-model-result-loading')).toBeTruthy();
     expect(input.textContent).toBe(before);
-    expect(screen.getByTestId('thumbs')).toBe(rating);
     expect(thumbs()).toBeNull();
+    expect(screen.getByTestId('viewer-model-result-feedback-place')).toBeTruthy();
   });
+
+  test('a dialog opened before a label is gone while the exam is read again', async () => {
+    const sizes = jest
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ width: 93, height: 41 } as DOMRect);
+    Object.assign(URL, { createObjectURL: () => 'blob:pdf', revokeObjectURL: () => undefined });
+    report = '%PDF-1.7';
+    mockStoredPhases = { 'exec-11': null };
+    const withPDF = (numbers: number[]) => ({
+      studyInstanceUID: STUDY,
+      results: [listed(numbers.map(number => ({ ...rawRun(number), reportAvailable: true })))],
+    });
+    latest = withPDF([11, 10]);
+    await mount('chosen');
+    await open('job-11');
+    const controls = ['thumbs', 'rating-dialog', 'write', 'write-dialog'];
+    const present = () => controls.filter(name => screen.queryByTestId(name));
+    expect(present()).toEqual(controls);
+    let answer = () => {};
+    hold = new Promise<void>(resolve => (answer = resolve));
+    latest = withPDF([10]);
+    mockStoredPhases = { 'exec-11': 'loading' };
+    await label('POST-PCI');
+    expect(present()).toEqual([]);
+    const place = (name: string) => screen.queryByTestId(`viewer-model-result-${name}-place`);
+    expect(place('feedback')!.style).toMatchObject({ width: '93px', height: '41px' });
+    expect(place('write')!.style.height).toBe('41px');
+    answer();
+    await flush();
+    // The exam does not list it: its stored result is being read.
+    expect(present()).toEqual([]);
+    expect(place('feedback')).not.toBeNull();
+    // And cannot be read: nothing is kept for controls that do not come back.
+    latest = withPDF([10]);
+    mockStoredPhases = {};
+    await label('POST-PCI 2');
+    expect(title()).toContain(MARK);
+    expect(present()).toEqual([]);
+    expect(place('feedback')).toBeNull();
+    sizes.mockRestore();
+  });
+
+  test.each([
+    ['an older run', false],
+    ['a run seen after a label', true],
+  ])(
+    '%s that comes back and drops out again has its stored result read again',
+    async (_name, labelled) => {
+      if (phases) return;
+      const refresh = async (numbers: number[]) => {
+        latest = listOf(numbers);
+        await act(async () => void (await context.refreshLatestResults()));
+        await flush();
+      };
+      mockStoredPhases = { 'exec-11': null };
+      latest = listOf([11, 10]);
+      await mount('chosen');
+      await open('job-11');
+      // 1. The exam does not list it: its stored result says that it is a diagnostic one.
+      if (labelled) {
+        latest = listOf([10]);
+        await label('checked');
+      } else {
+        await refresh([10]);
+      }
+      expect(mockStoredReads).toHaveLength(2);
+      expect(thumbs()).not.toBeNull();
+      // 2. The exam lists it again.
+      await refresh([11, 10]);
+      expect(thumbs()).not.toBeNull();
+      // 3. Somebody else says that it is of after the PCI: it drops out again.
+      mockStoredPhases = { 'exec-11': 'post_pci' };
+      await refresh([10]);
+      expect(mockStoredReads).toHaveLength(3);
+      expect(title()).toContain('Post-PCI');
+      expect(thumbs()).toBeNull();
+      // Read once for that: not at each read of the exam.
+      await refresh([10]);
+      expect(mockStoredReads).toHaveLength(3);
+    }
+  );
 
   test('a run that somebody else made diagnostic again is shown as one', async () => {
     if (phases) return;
