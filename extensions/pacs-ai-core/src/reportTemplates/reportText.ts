@@ -269,47 +269,55 @@ export function reportBlocks(
     .filter(block => block.lines.length > 0);
 }
 
-/** Words that name nothing, in lower case only: "LA" is the left atrium, and "DES" a stent. */
-const SMALL_WORDS = new Set('à au aux de des du en la le les par by from in of on the'.split(' '));
 /**
- * Every word of a name, to compare it: without case and accents, but a small word as written.
- * No word is left out.
+ * The words of a name as they are written: a sign or a capital makes another word ("ST-", "e'",
+ * "LA"). Only the brackets around a word and the comma, colon or full stop after it are not of
+ * it, and the capital that a first word has as the first one.
  */
 const nameWords = (name: string): string[] =>
-  (
-    name
-      .normalize('NFC')
-      .replace(/<=/g, '≤')
-      .replace(/>=/g, '≥')
-      .replace(/(^|[^\p{L}\p{N}])[dl]['’]/giu, '$1')
-      .match(/[\p{L}\p{N}]+|[<>≤≥=+]/gu) ?? []
-  ).map(word =>
-    SMALL_WORDS.has(word.toLowerCase())
-      ? word
-      : word
-          .toLowerCase()
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-  );
+  name
+    .split(/\s+/)
+    .map(written => {
+      const word = written.replace(/[,:.]$/, '').replace(/^\(/, '');
+      return word.includes('(') ? word : word.replace(/\)$/, '');
+    })
+    .filter(Boolean)
+    .map((word, index) =>
+      index === 0 && /^\p{Lu}\p{Ll}{3,}$/u.test(word) ? word.toLowerCase() : word
+    );
+
+/** The words that are left once each of the others was taken out; null when one is not there. */
+function without(words: string[], others: string[]): string[] | null {
+  const left = [...words];
+  for (const word of others) {
+    const at = left.indexOf(word);
+    if (at < 0) {
+      return null;
+    }
+    left.splice(at, 1);
+  }
+  return left;
+}
 
 /**
- * Words that say how a value was obtained: they never make a name that of another thing. Not "IA"
- * nor "AI", which are also an aortic regurgitation.
+ * What a title may add to a label: small words, and words that say how the value was obtained.
+ * Not "IA" nor "AI", which are also an aortic regurgitation.
  */
-const HOW = new Set(
+const NO_SUBJECT = new Set(
   (
-    'estime estimee estimes estimees estimation estimate estimated mesure mesuree mesures mesurees ' +
-    'measured predit predite predits predites predicted calcule calculee calculated panecho ' +
-    'angiographie angiogram angiography coronarographie echographie echocardiographie echo ' +
-    'echocardiogram ecg'
+    'à au aux de des du en la le les par by from in of on the ' +
+    'estimé estimée estimés estimées estimation estimate estimated mesuré mesurée mesurés ' +
+    'mesurées measured prédit prédite prédits prédites predicted calculé calculée calculated ' +
+    "PanEcho angiographie l'angiographie coronarographie échographie l'échographie écho l'écho " +
+    "échocardiographie l'échocardiographie ECG l'ECG angiogram angiography echo echocardiogram"
   ).split(' ')
 );
-/** What a title may add to a label: "IVA (FFR)" is not the stenosis of the "IVA". */
+/** Also some words beside another: "IVA (FFR)" is not the stenosis of the "IVA". */
 const addsNoSubject = (word: string, label: string[]) =>
-  SMALL_WORDS.has(word) ||
-  HOW.has(word) ||
-  (/^(ffr|ifr)$/.test(word) && label.some(said => /^physiolog/.test(said))) ||
-  (word === 'syntax' && label.includes('score'));
+  NO_SUBJECT.has(word) ||
+  (['FFR', 'iFR', 'FFR/iFR'].includes(word) &&
+    label.some(said => /^physiolog(ie|y)$/.test(said))) ||
+  (word === 'SYNTAX' && label.includes('score'));
 
 /** A line as the layout sees it. */
 export interface NamedLine {
@@ -343,14 +351,14 @@ export function sectionNames(
     return { title, labels };
   }
   // The label says all of the title.
-  if (ofTitle.every(word => ofLabel.includes(word))) {
+  if (without(ofLabel, ofTitle)) {
     return { title: '', labels };
   }
   // The title says all of the label, and more of how the value was obtained only.
-  const isMoreExact =
-    ofLabel.every(word => ofTitle.includes(word)) &&
-    ofTitle.every(word => ofLabel.includes(word) || addsNoSubject(word, ofLabel));
-  return isMoreExact ? { title: '', labels: [title.replace(/[\s.:;,]+$/, '')] } : { title, labels };
+  const isMoreExact = without(ofTitle, ofLabel)?.every(word => addsNoSubject(word, ofLabel));
+  return isMoreExact
+    ? { title: '', labels: [title.trim().replace(/\s*[,:.]$/, '')] }
+    : { title, labels };
 }
 
 export interface PrintedBlock {

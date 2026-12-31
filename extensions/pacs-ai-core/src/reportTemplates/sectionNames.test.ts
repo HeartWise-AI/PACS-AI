@@ -152,9 +152,13 @@ describe('the names of a section', () => {
     return [header, labels[0]];
   };
 
-  it('are one when the line says the title, whatever the case, accents and punctuation', () => {
-    expect(names(both('TRONC COMMUN :'), both('Tronc commun'))).toEqual(['', 'Tronc commun']);
-    expect(names(both('Synthese.'), both('Synthèse'))).toEqual(['', 'Synthèse']);
+  it('are one when the line says the title, whatever the first capital and the last sign', () => {
+    expect(names(both('Tronc commun :'), both('Tronc commun'))).toEqual(['', 'Tronc commun']);
+    expect(names(both('synthèse.'), both('Synthèse'))).toEqual(['', 'Synthèse']);
+    expect(names(both('Physiologie prédite IVA'), both('Physiologie prédite (IVA)'))).toEqual([
+      '',
+      'Physiologie prédite (IVA)',
+    ]);
   });
 
   it('keep the more exact one', () => {
@@ -167,9 +171,9 @@ describe('the names of a section', () => {
     // Names of the registry beside the labels of its sentences.
     for (const [title, label, printed] of [
       [
-        both("Physiologie prédite de l'IVA (FFR/iFR)", 'LAD predicted physiology (FFR/iFR)'),
+        both('Physiologie prédite IVA (FFR/iFR)', 'LAD predicted physiology (FFR/iFR)'),
         both('Physiologie prédite (IVA)', 'Predicted physiology (LAD)'),
-        "Physiologie prédite de l'IVA (FFR/iFR)",
+        'Physiologie prédite IVA (FFR/iFR)',
       ],
       [
         both(
@@ -212,6 +216,18 @@ describe('the names of a section', () => {
       ['DES segments', 'Tableau des segments'],
       ['Stent DES', 'Stent'],
       ['Vmax IA', 'Vmax'],
+      // A sign or a capital makes another word.
+      ['ST-', 'ST+'],
+      ['ST', 'ST-'],
+      ["ST à l'ECG", 'ST-'],
+      ['Score != 23', 'Score = 23'],
+      ["E/e'", 'E'],
+      ["E/e' mesuré", 'E'],
+      ['E', "e'"],
+      ['E E mesuré', 'E/e'],
+      ['E E', 'E'],
+      ['TRONC COMMUN', 'Tronc commun'],
+      ['Synthese', 'Synthèse'],
       // No word goes with a title.
       ['Thrombus signalé', 'Thrombus'],
       ["FEVG à l'échographie (PanEcho)", "FEVG à l'échographie, estimation par IA"],
@@ -255,6 +271,10 @@ describe('the names of a section', () => {
       ['Volume', 'LA volume'],
       ['Stent', 'DES stent'],
       ['Stent', 'Stent DES'],
+      ['ST', 'ST-'],
+      ['E', "e'"],
+      ['e', 'E'],
+      ['S', "S'"],
       ["FEVG à l'angiographie", 'FEVG'],
     ]) {
       expect(names(both(title), both(label), 'fr', true)).toEqual([title, label]);
@@ -291,23 +311,44 @@ describe('any result of the registry under the name of any other', () => {
     ...library.concepts,
     ...library.rules,
   ];
-  // Every word: none is left out.
-  const split = (name: string) =>
+  // Every word as written, but for the brackets around it and the sign that ends it.
+  const wordsOf = (name: string) =>
     name
-      .replace(/<=/g, '≤')
-      .replace(/>=/g, '≥')
-      .replace(/(^|[^\p{L}\p{N}])[dl]['’]/giu, '$1')
-      .match(/[\p{L}\p{N}]+|[<>≤≥=+]/gu) ?? [];
-  const wordsOf = (name: string) => split(name).map(word => word.toLowerCase());
-  const missing = (name: string, printed: string) =>
-    wordsOf(name).filter(word => !wordsOf(printed).includes(word));
+      .split(/[ \u00a0\u202f]+/)
+      .map(word => word.replace(/^\(?(.*?)[,:.]?$/, '$1').replace(/^([^(]*)\)$/, '$1'))
+      .filter(Boolean);
+  /** A long first word without its capital; no other word changes. */
+  const uncapped = (word: string, index: number) =>
+    index === 0 && /^\p{Lu}\p{Ll}{3,}$/u.test(word) ? word.toLowerCase() : word;
+  /** The words of a name that are not printed, each counted. */
+  const missing = (name: string, ...printed: string[]) => {
+    const left = printed.flatMap(text => wordsOf(text).map(uncapped));
+    return wordsOf(name)
+      .map(uncapped)
+      .filter(word => {
+        const at = left.indexOf(word);
+        if (at >= 0) {
+          left.splice(at, 1);
+        }
+        return at < 0;
+      });
+  };
   // All that a title may add to the name of a line.
-  const HOW = wordsOf(
-    'estimé estimée mesuré mesurée prédite estimated measured predicted angiographie angiogram ' +
-      'échographie echo FFR iFR SYNTAX PanEcho'
-  );
-  const SMALL = 'à au aux de des du en la le les par by from in of on the'.split(' ');
-  const mayAdd = (word: string) => SMALL.includes(word) || HOW.includes(word.toLowerCase());
+  const MAY_ADD = (
+    'à au aux de des du en la le les par by from in of on the estimation estimate estimé estimée mesuré mesurée ' +
+    "prédite estimated measured predicted angiographie l'angiographie angiogram échographie " +
+    "l'échographie echo FFR iFR FFR/iFR SYNTAX PanEcho"
+  ).split(' ');
+  /** What is wrong with the names of a section as they are printed; nothing. */
+  const wrong = (title: string, label: string, header: string, printed: string) => {
+    const line = printed || header;
+    const lost = [...missing(title, header, printed), ...missing(label, line)];
+    const added =
+      line === label || line === header
+        ? []
+        : missing(line, label).filter(word => !MAY_ADD.includes(word));
+    return lost.length || added.length ? [{ title, label, header, printed, lost, added }] : [];
+  };
 
   it.each(['fr', 'en'] as const)('keeps its own name, and no other takes its place (%s)', on => {
     const other = on === 'fr' ? 'en' : 'fr';
@@ -351,19 +392,9 @@ describe('any result of the registry under the name of any other', () => {
                 sections: [{ id: 's', title, sentences: ['1', '2'].slice(0, count).map(sentence) }],
               };
               const [block] = printedBlocks(reportBlocks(report, {}, on));
-              const all = [block.title, ...block.lines.map(line => line.label)].join(' ');
-              const context = [shown, label, all];
-              // No word of the title is lost.
-              expect([context, missing(shown, all)]).toEqual([context, []]);
               block.lines.forEach((line, index) => {
-                const printed = line.label || (index === 0 ? block.title : '');
-                // Nor of the name of the line: it is on it, or right above it.
-                expect([context, missing(label, printed)]).toEqual([context, []]);
-                // Nothing more in its place than how the value was obtained.
-                const added = split(printed).filter(
-                  word => !wordsOf(label).includes(word.toLowerCase()) && !mayAdd(word)
-                );
-                expect([context, added]).toEqual([context, []]);
+                const above = index === 0 ? block.title : '';
+                expect(wrong(index === 0 ? shown : '', label, above, line.label)).toEqual([]);
               });
               untitled += block.title ? 0 : 1;
             })
@@ -372,5 +403,61 @@ describe('any result of the registry under the name of any other', () => {
       );
     });
     expect(untitled).toBeGreaterThan(elements.length);
+  });
+
+  it.each(['fr', 'en'] as const)('with one sign or one word changed, loses none (%s)', on => {
+    const labels = new Set(
+      elements.flatMap(({ label, sample }) => [
+        label[on],
+        ...(sample ? [labelled(sample, on).label] : []),
+      ])
+    );
+    const problems: unknown[] = [];
+    let untitled = 0;
+    let bare = 0;
+    const check = (title: string, label: string) =>
+      [false, true].forEach(paragraph => {
+        const { title: header, labels: printed } = sectionNames(title, [{ label, paragraph }]);
+        problems.push(...wrong(title, label, header, printed[0]));
+        untitled += header ? 0 : 1;
+        bare += printed[0] ? 0 : 1;
+      });
+    [...labels].filter(Boolean).forEach(label => {
+      const titles: string[] = [label];
+      const SIGNS = [..."-−+'’′/<=!≠()., :%aE1", '\u00a0'];
+      for (let at = 0; at <= label.length; at++) {
+        const [before, after] = [label.slice(0, at), label.slice(at)];
+        const swap = after[0] === after[0]?.toUpperCase() ? 'toLowerCase' : 'toUpperCase';
+        titles.push(before + after.slice(1), before + (after[0]?.[swap]() ?? '') + after.slice(1));
+        SIGNS.forEach(sign => titles.push(before + sign + after, before + sign + after.slice(1)));
+      }
+      const words = label.split(' ');
+      for (let at = 0; at <= words.length; at++) {
+        const [before, after] = [words.slice(0, at), words.slice(at)];
+        titles.push([...before, ...after.slice(1)].join(' '));
+        [
+          'LA',
+          'la',
+          'DES',
+          'IA',
+          '-',
+          'E',
+          "e'",
+          'non',
+          'pas',
+          'mesurée',
+          'echo',
+          words[0],
+        ].forEach(word => titles.push([...before, word, ...after].join(' ')));
+      }
+      // The change is in the title, or in the label.
+      titles.forEach(title => {
+        check(title, label);
+        check(label, title);
+      });
+    });
+    expect(problems.slice(0, 5)).toEqual([]);
+    expect(untitled).toBeGreaterThan(labels.size);
+    expect(bare).toBeGreaterThan(labels.size);
   });
 });
