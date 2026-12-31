@@ -7,6 +7,9 @@
  * Exception: a control clicked with the mouse around the images (toolbar, side panels, viewports:
  * inside VIEWER_CONTROLS) keeps the focus, but the next Space is meant for the image. There the
  * shortcut runs, unless the control was reached with the keyboard.
+ *
+ * A press on an image takes the focus from whatever has it: the viewport prevents the default of
+ * mousedown, so the browser would leave it on the control. A text field keeps its text.
  */
 
 /** Marks the part of the page around the images; a dialog or menu inside it is not of it. */
@@ -37,7 +40,9 @@ const CONTROLS = [
 ].join(',');
 const SURROUNDINGS = `[${VIEWER_CONTROLS}],[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]`;
 
-let isPointerLast = false;
+const IMAGE = '[data-cy="viewport-pane"]';
+
+let lastInput: 'pointer' | 'tab' | 'key' | null = null;
 let focused: EventTarget | null = null;
 let isFocusedByPointer = false;
 
@@ -45,7 +50,12 @@ if (typeof document !== 'undefined') {
   document.addEventListener(
     'pointerdown',
     event => {
-      isPointerLast = true;
+      lastInput = 'pointer';
+      const active = document.activeElement;
+      const target = event.target as Element;
+      if (active instanceof HTMLElement && target.closest?.(IMAGE) && !active.contains(target)) {
+        active.blur();
+      }
       // Already focused: no focus event will come.
       if (focused instanceof Node && focused.contains(event.target as Node)) {
         isFocusedByPointer = true;
@@ -53,14 +63,21 @@ if (typeof document !== 'undefined') {
     },
     true
   );
-  document.addEventListener('keydown', () => (isPointerLast = false), true);
+  document.addEventListener(
+    'keydown',
+    event => {
+      lastInput = event.key === 'Tab' ? 'tab' : 'key';
+    },
+    true
+  );
   document.addEventListener(
     'focusin',
     ({ target }) => {
       // The same one when the window itself gets the focus back: how it was reached has not changed.
-      if (target !== focused) {
+      // With Tab it has.
+      if (target !== focused || lastInput === 'tab') {
         focused = target;
-        isFocusedByPointer = isPointerLast;
+        isFocusedByPointer = lastInput === 'pointer';
       }
     },
     true
