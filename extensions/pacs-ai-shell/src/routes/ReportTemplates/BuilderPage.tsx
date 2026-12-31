@@ -206,17 +206,17 @@ export default function BuilderPage() {
   }, [unsaved]);
   const sampleCase = SAMPLE_CASES.find(item => item.id === sampleId) ?? SAMPLE_CASES[0];
   const byId = useMemo(() => new Map(entries.map(entry => [entry.id, entry])), [entries]);
-  const preview = (item: TemplateItem, inWords: ReportLanguage = language) =>
+  const preview = (item: TemplateItem) =>
     item.type === 'ai'
-      ? previewAiField(item.ai, inWords, prompt => words('AiFieldChip', { prompt }))
+      ? previewAiField(item.ai, language, prompt => words('AiFieldChip', { prompt }))
       : item.type === 'question'
-        ? previewQuestion(item.question, content.questions, sampleCase, inWords)
+        ? previewQuestion(item.question, content.questions, sampleCase, language)
         : previewElement(
             item.type === 'element' ? item.element : '',
             byId.get(item.type === 'element' ? item.element : ''),
             sampleCase,
-            inWords,
-            inWords === 'fr' ? 'non évalué' : 'not assessed'
+            language,
+            language === 'fr' ? 'non évalué' : 'not assessed'
           );
   const elements = [
     ...new Set(

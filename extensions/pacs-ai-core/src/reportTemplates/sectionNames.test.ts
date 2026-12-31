@@ -1,8 +1,17 @@
 import { generating, withAiResult, type AiFieldState } from './aiFields';
-import { carryReport, plainReport, printedBlocks, reportBlocks, sectionNames } from './reportText';
+import {
+  carryReport,
+  inLanguage,
+  labelled,
+  plainReport,
+  printedBlocks,
+  reportBlocks,
+  sectionNames,
+} from './reportText';
 import coro from './testUtils/coro.json';
+import library from './testUtils/library.json';
 import { oneLineReport } from './testUtils/oneLineSections';
-import type { FilledReport, ReportLanguage, ReportText } from './types';
+import type { ElementWords, FilledReport, ReportLanguage, ReportText } from './types';
 
 const CONCLUSION = { fr: 'Atteinte significative de l’IVA.', en: 'Significant LAD disease.' };
 const written = (language: ReportLanguage) =>
@@ -80,7 +89,7 @@ describe('a template of one result in each section', () => {
 
   it('keeps the title of a conclusion that has no text yet, on the card only', () => {
     const report = oneLineReport();
-    const blocks = printedBlocks(reportBlocks(report, {}, 'fr'), 'fr');
+    const blocks = printedBlocks(reportBlocks(report, {}, 'fr'));
     expect(blocks.map(({ title, joined }) => [title, joined])).toEqual([
       ['', false],
       ...Array(6).fill(['', true]),
@@ -137,7 +146,9 @@ describe('the names of a section', () => {
     language: ReportLanguage = 'fr',
     paragraph = false
   ) => {
-    const { title: header, labels } = sectionNames(title, [{ label, paragraph }], language);
+    const { title: header, labels } = sectionNames(inLanguage(title, language), [
+      { label: inLanguage(label, language), paragraph },
+    ]);
     return [header, labels[0]];
   };
 
@@ -196,53 +207,149 @@ describe('the names of a section', () => {
       ["FEVG estimée à l'angiographie", "FEVG mesurée à l'échographie"],
       ['Score < 23', 'Score ≥ 23'],
       ['De la', 'IVA'],
+      ['PanEcho', 'FEVG'],
+      ['Signalé', 'IVA'],
+      ['FEVG <= 40 %', 'FEVG < 40 %'],
+      ['Dissection de type A', 'Dissection de type B'],
+      ['Dissection de type A', 'Dissection de type'],
+      ['Segment D', 'Segment'],
     ]) {
       expect(names(both(title), both(label))).toEqual([title, label]);
     }
     expect(names(both('Tronc commun'), null)).toEqual(['Tronc commun', '']);
   });
 
-  it('are laid out the same in both languages', () => {
-    // A title written in French only, over the label of the registry.
+  it('are compared in the words on screen only', () => {
+    // A word that is the same in both languages says nothing of the other language.
+    const thrombus = { fr: 'IVA', en: 'Angiogram thrombus' };
+    expect(names(thrombus, both('Thrombus'), 'fr')).toEqual(['IVA', 'Thrombus']);
+    expect(names(thrombus, both('Thrombus'), 'en')).toEqual(['', 'Angiogram thrombus']);
+    const renamed = { fr: 'Recommandations', en: 'Conclusion' };
+    expect(names(renamed, both('Conclusion'), 'fr', true)).toEqual([
+      'Recommandations',
+      'Conclusion',
+    ]);
+    expect(names(renamed, both('Conclusion'), 'en', true)).toEqual(['Conclusion', '']);
+    // A title written in French only is compared as it is shown.
     const title = { fr: 'Tronc commun', en: '' };
     const label = both('Tronc commun', 'Left main');
     expect(names(title, label, 'fr')).toEqual(['', 'Tronc commun']);
-    expect(names(title, label, 'en')).toEqual(['', 'Left main']);
-    // The same name in one language, and another thing in the other one.
-    const other = both('Conclusion', 'Follow-up');
-    expect(names(other, both('Conclusion', 'Summary'), 'fr')[0]).toBe('Conclusion');
-    expect(names(other, both('Conclusion', 'Summary'), 'en')[0]).toBe('Follow-up');
+    expect(names(title, label, 'en')).toEqual(['Tronc commun', 'Left main']);
   });
 
-  it('of a paragraph: the title stays, a label that repeats it goes', () => {
+  it('of a paragraph: the title stays, a label that repeats it right under it goes', () => {
     expect(names(both('Conclusion'), both('conclusion'), 'fr', true)).toEqual(['Conclusion', '']);
-    expect(names(both('Résultats'), both('Synthèse'), 'fr', true)).toEqual([
-      'Résultats',
-      'Synthèse',
+    for (const [title, label] of [
+      ['Résultats', 'Synthèse'],
+      ['Thrombus', 'Thrombus signalé'],
+    ]) {
+      expect(names(both(title), both(label), 'fr', true)).toEqual([title, label]);
+    }
+    const line = (label: string) => ({ label, paragraph: true });
+    const [recommendation, followUp] = [line('Recommandation'), line('Suivi')];
+    expect(sectionNames('Recommandation', [recommendation, followUp]).labels).toEqual([
+      '',
+      'Suivi',
     ]);
-    const label = both('Recommandation', 'Recommendation');
-    expect(
-      sectionNames(
-        label,
-        [
-          { label, paragraph: true },
-          { label: both('Suivi', 'Follow-up'), paragraph: true },
-        ],
-        'fr'
-      )
-    ).toEqual({ title: 'Recommandation', labels: ['', 'Suivi'] });
+    // Further down it would read as part of the line before.
+    expect(sectionNames('Recommandation', [followUp, recommendation]).labels).toEqual([
+      'Suivi',
+      'Recommandation',
+    ]);
   });
 
   it('of several results: the title and every label stay', () => {
-    expect(
-      sectionNames(
-        both('IVA'),
-        [
-          { label: both('IVA'), paragraph: false },
-          { label: both('Physiologie prédite (IVA)'), paragraph: false },
-        ],
-        'fr'
-      )
-    ).toEqual({ title: 'IVA', labels: ['IVA', 'Physiologie prédite (IVA)'] });
+    const line = (label: string) => ({ label, paragraph: false });
+    const lines = [line('IVA'), line('Physiologie prédite (IVA)')];
+    expect(sectionNames('IVA', lines)).toEqual({
+      title: 'IVA',
+      labels: ['IVA', 'Physiologie prédite (IVA)'],
+    });
+    expect(sectionNames('IVA', [])).toEqual({ title: 'IVA', labels: [] });
+  });
+});
+
+describe('any result of the registry under the name of any other', () => {
+  const elements: { label: ReportText; sample?: ElementWords | null }[] = [
+    ...library.models.flatMap<{ label: ReportText; sample?: ElementWords | null }>(
+      model => model.elements
+    ),
+    ...library.concepts,
+    ...library.rules,
+  ];
+  const SMALL = 'a au aux d de des du en l la le les par by from in of on the'.split(' ');
+  const wordsOf = (...names: string[]) =>
+    (
+      names
+        .join(' ')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .match(/[a-z0-9]+|[<>≤≥]/g) ?? []
+    ).filter(word => !SMALL.includes(word));
+  // All that a title may add to the name of a line, and all that may go with a title.
+  const HOW = wordsOf(
+    'estimé estimée mesuré mesurée prédite estimated measured predicted IA AI angiographie',
+    'angiogram échographie echo FFR iFR SYNTAX PanEcho catégorie band'
+  );
+  const MAY_GO = wordsOf('signalé signalée flag PanEcho catégorie band');
+
+  it.each(['fr', 'en'] as const)('keeps its own name, and no other takes its place (%s)', on => {
+    const other = on === 'fr' ? 'en' : 'fr';
+    let untitled = 0;
+    elements.forEach(({ label: name, sample }) => {
+      const said = sample ? labelled(sample, on).label : '';
+      // With a value, and without one.
+      const labels = [...new Set([said, name[on]])].filter(Boolean);
+      elements.forEach((titled, at) =>
+        labels.forEach(label =>
+          [false, true].forEach(paragraph =>
+            [1, 2].forEach(count => {
+              // The title in the other language is of another element: it does not count.
+              const title = {
+                [on]: titled.label[on],
+                [other]: elements[(at + 5) % elements.length].label[other],
+              } as unknown as ReportText;
+              const kind = paragraph ? ('question' as const) : ('model' as const);
+              const sentence = (id: string) => ({
+                id,
+                label: { fr: label, en: label },
+                text: { fr: 'x', en: 'x' },
+                state: 'written' as const,
+                source: { kind },
+                sources: [],
+              });
+              const report = {
+                ...oneLineReport(),
+                sections: [{ id: 's', title, sentences: ['1', '2'].slice(0, count).map(sentence) }],
+              };
+              const [block] = printedBlocks(reportBlocks(report, {}, on));
+              block.lines.forEach((line, index) => {
+                const above = index === 0 ? block.title : '';
+                const printed = line.label || above;
+                const context = [title[on], label, block.title, line.label];
+                // The name of the line, on it or right above it.
+                expect([
+                  context,
+                  wordsOf(label).filter(w => !wordsOf(printed).includes(w)),
+                ]).toEqual([context, []]);
+                // Nothing more in its place than how the value was obtained.
+                expect([
+                  context,
+                  wordsOf(printed).filter(w => ![...wordsOf(label), ...HOW, ...MAY_GO].includes(w)),
+                ]).toEqual([context, []]);
+              });
+              if (!block.title) {
+                untitled += 1;
+                const [{ label: printed }] = block.lines;
+                const gone = wordsOf(title[on]).filter(w => !wordsOf(printed).includes(w));
+                expect(gone.filter(word => !MAY_GO.includes(word))).toEqual([]);
+              }
+            })
+          )
+        )
+      );
+    });
+    expect(untitled).toBeGreaterThan(elements.length);
   });
 });

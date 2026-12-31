@@ -131,7 +131,7 @@ export function sectionLines(section: TemplateSection): SectionLine[] {
  */
 export const namedLines = (
   lines: SectionLine[],
-  preview: (item: TemplateItem, language: ReportLanguage) => Preview
+  preview: (item: TemplateItem) => Preview
 ): (NamedLine | null)[] =>
   lines.map(({ items }) => {
     const said = items.filter(({ item }) => item.type !== 'text' || hasText(item.text));
@@ -141,9 +141,7 @@ export const namedLines = (
     const [{ item }] = said;
     const labelled = said.length === 1 && (item.type === 'element' || item.type === 'ai');
     return {
-      label: labelled
-        ? { fr: preview(item, 'fr').label, en: preview(item, 'en').label }
-        : undefined,
+      label: labelled ? preview(item).label : '',
       paragraph: item.type !== 'element',
     };
   });

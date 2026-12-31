@@ -1013,7 +1013,7 @@ function ReportCardContent({
           {unbroken(note)}
         </p>
       ))}
-      {printedBlocks(blocks, language).map(({ block, title, lines, joined }) => (
+      {printedBlocks(blocks).map(({ block, title, lines, joined }) => (
         <div
           key={block.id}
           className="chat-report-section"

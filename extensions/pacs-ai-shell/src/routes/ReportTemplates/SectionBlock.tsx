@@ -111,8 +111,7 @@ export interface SectionBlockProps {
   results?: { id: string; label: string }[];
   /** The title of any result of the registry, in both languages. */
   titleOf?: (id: string) => ReportText | undefined;
-  /** In the language of the template, or in the other one to compare names. */
-  preview: (item: TemplateItem, language?: ReportLanguage) => Preview;
+  preview: (item: TemplateItem) => Preview;
   /** AI fields are on: a field can be changed in place, and made fixed or AI. */
   aiFieldsEditable?: boolean;
   /** The ids of the AI fields of the whole template. */
@@ -212,9 +211,8 @@ export function SectionBlock({
   // Named as in the report. The title field stays, for the author, while the section is selected.
   const named = namedLines(lines, preview);
   const names = sectionNames(
-    section.title,
-    named.filter(line => !!line),
-    language
+    name,
+    named.filter(line => !!line)
   );
   const untitled = !!name && !names.title;
   const printedLabel = (place: number) => {
