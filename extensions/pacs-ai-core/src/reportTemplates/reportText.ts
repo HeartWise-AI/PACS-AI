@@ -331,24 +331,23 @@ export interface NamedLine {
  * twice: from the words on screen only. No word is dropped that is not printed beside it, and both
  * names stay when it is not sure that they are one.
  * A section of one result that says its own name has no title: it is "Tronc commun : ...", with
- * the more exact of the two names. A paragraph right under the title loses a label that repeats it.
+ * the more exact of the two names. A paragraph alone under a title loses a label that repeats it.
  */
 export function sectionNames(
   title: string,
   lines: NamedLine[]
 ): { title: string; labels: string[] } {
   const labels = lines.map(({ label }) => label);
-  const [ofTitle, ofLabel] = [nameWords(title), nameWords(labels[0] ?? '')];
+  // Beside another line, each says what it is.
+  if (lines.length !== 1) {
+    return { title, labels };
+  }
+  const [ofTitle, ofLabel] = [nameWords(title), nameWords(labels[0])];
   if (!ofTitle.length || !ofLabel.length) {
     return { title, labels };
   }
   if (lines[0].paragraph) {
-    return ofTitle.join(' ') === ofLabel.join(' ')
-      ? { title, labels: ['', ...labels.slice(1)] }
-      : { title, labels };
-  }
-  if (lines.length > 1) {
-    return { title, labels };
+    return ofTitle.join(' ') === ofLabel.join(' ') ? { title, labels: [''] } : { title, labels };
   }
   // The label says all of the title.
   if (without(ofLabel, ofTitle)) {

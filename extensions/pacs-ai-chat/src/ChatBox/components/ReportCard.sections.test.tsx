@@ -110,6 +110,22 @@ describe('a report of one result in each section', () => {
   });
 });
 
+it('a line beside another keeps its label, on the card and in the copy', async () => {
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { clipboard: { writeText } });
+  show({ report: { ...(coro.asked as unknown as FilledReport), pending: [] }, ai: {} });
+  expect(lines().slice(-2)).toEqual([
+    'Recommandation : à préciser',
+    'Traitement antiplaquettaire : à préciser',
+  ]);
+  await act(async () => {
+    fireEvent.click(button('Copier'));
+  });
+  expect(writeText.mock.calls[0][0]).toMatch(
+    /\nRecommandation\nRecommandation : .+\nTraitement antiplaquettaire : /
+  );
+});
+
 it('a report with categories keeps its titles', () => {
   show({ report: coro.filled as unknown as FilledReport, ai: {} });
   expect(headings()).toEqual(['Procédure', 'Résultats', 'Conclusion', 'Recommandation']);

@@ -833,24 +833,30 @@ export function ViewerModelResultDrawer({
   // Run labels: filtering the run list by a label also shows that label's
   // default run (best-run rule among the labelled runs).
   const runLabels = useMemo(() => collectRunLabels(runs), [runs]);
-  // The line of the filter is above the rows: it comes, changes or goes with the answer.
-  const heldLabelsRef = useRef<string[]>([]);
-  const filterLabels = isExamReadAgain ? heldLabelsRef.current : runLabels;
+  // The filter comes, changes or goes with the answer; what is held is of this exam and model.
+  const runListKey = `${result.studyInstanceUID}\n${result.modelName}`;
+  const heldLabelsRef = useRef<{ key: string; labels: string[] } | null>(null);
+  const filterLabels =
+    isExamReadAgain && heldLabelsRef.current?.key === runListKey
+      ? heldLabelsRef.current.labels
+      : runLabels;
   useEffect(() => {
-    heldLabelsRef.current = filterLabels;
-  }, [filterLabels]);
+    heldLabelsRef.current = { key: runListKey, labels: filterLabels };
+  }, [runListKey, filterLabels]);
   const [labelFilter, setLabelFilter] = useState<string | null>(null);
   const activeLabelFilter =
     labelFilter && runLabels.some(label => sameRunLabel(label, labelFilter)) ? labelFilter : null;
   // A row is as high without its badge as with it: nothing moves when the badges go.
   const rowHeight = runChoiceEnabled() ? 'min-h-8' : '';
   // A run alone in its list is shown there when it was chosen: the list stays while that is read.
-  const hadRunsRef = useRef(false);
+  const hadRunsRef = useRef<string | null>(null);
   const showsRuns =
-    runs.length > 1 || runs.some(isChosenRun) || (isExamReadAgain && hadRunsRef.current);
+    runs.length > 1 ||
+    runs.some(isChosenRun) ||
+    (isExamReadAgain && hadRunsRef.current === runListKey);
   useEffect(() => {
-    hadRunsRef.current = showsRuns;
-  }, [showsRuns]);
+    hadRunsRef.current = showsRuns ? runListKey : null;
+  }, [runListKey, showsRuns]);
   const visibleRuns = activeLabelFilter
     ? runs.filter(run => runHasLabel(run, activeLabelFilter))
     : runs;
@@ -1098,157 +1104,160 @@ export function ViewerModelResultDrawer({
       data-testid="viewer-model-result-drawer"
     >
       {/* On a narrow screen the rating, and the buttons if they have to, go below the title. */}
-      <header className="flex flex-wrap items-start gap-x-4 gap-y-3 border-b border-white/10 px-5 py-4 sm:flex-nowrap">
-        <div className="min-w-0 grow basis-48">
-          <h2
-            id="viewer-model-result-title"
-            className="text-lg font-bold"
-          >
-            {viewerResultTitle(result.modelName, t)}
-            {(isPhaseMarked || hasPhaseTabs || (revealedPhase ?? phase) !== DIAGNOSTIC_PHASE) && (
-              <span
-                style={phaseStyle}
-                data-testid="viewer-model-result-title-phase"
-              >
-                {/* The phase the stored result says, not the one the run was listed with. */}
-                {` · ${isPhaseMarked ? phaseUnconfirmedText : revealedPhase ? phaseName(revealedPhase, null) : phaseName(phase, result.phasePlan)}`}
-              </span>
-            )}
-            {result.modelVersion && (
-              <span className="ml-2 text-sm font-normal text-[#c5cbc5]">
-                v{result.modelVersion}
-              </span>
-            )}
-          </h2>
-          {inputText && (
-            <p
-              className="mt-1 text-sm text-white"
-              data-testid="viewer-model-result-input"
+      <header className="border-b border-white/10 px-5 py-4">
+        <div className="flex flex-wrap items-start gap-x-4 gap-y-3 sm:flex-nowrap">
+          <div className="min-w-0 grow basis-48">
+            <h2
+              id="viewer-model-result-title"
+              className="text-lg font-bold"
             >
-              <span className="font-semibold text-[#3ef1d1]">
-                {t('ViewerLabelColon', { label: inputLabel, defaultValue: `${inputLabel}:` })}
-              </span>{' '}
-              {inputText}
-            </p>
-          )}
-          {declaredPlan && (
-            <p
-              className="mt-1 text-sm text-[#c5cbc5]"
-              data-testid="viewer-model-result-declared-phase"
-            >
-              {(phase =>
-                t('ViewerPhaseDeclared', {
-                  phase,
-                  defaultValue: `Phase declared by the user: ${phase}`,
-                }))(phaseName(resultPhase(result), declaredPlan))}
-              {declaredPlan.declaredDisagreesWithEvidence && (
+              {viewerResultTitle(result.modelName, t)}
+              {(isPhaseMarked || hasPhaseTabs || (revealedPhase ?? phase) !== DIAGNOSTIC_PHASE) && (
                 <span
-                  className="text-[#F5C451]"
-                  data-testid="viewer-model-result-declared-differs"
+                  style={phaseStyle}
+                  data-testid="viewer-model-result-title-phase"
                 >
-                  {` · ${t('ViewerPhaseDeclaredDiffers', {
-                    defaultValue: 'the series suggested another phase',
-                  })}`}
+                  {/* The phase the stored result says, not the one the run was listed with. */}
+                  {` · ${isPhaseMarked ? phaseUnconfirmedText : revealedPhase ? phaseName(revealedPhase, null) : phaseName(phase, result.phasePlan)}`}
                 </span>
               )}
-            </p>
-          )}
-          <p className="mt-1 text-sm text-[#c5cbc5]">
-            {formatRunDateTime(result.completedAt)}
-            {` · ${trigger ? t(trigger.key, { defaultValue: trigger.defaultValue }) : result.trigger}`}
-            {shownScope && (
-              <>
-                {' · '}
-                <span
-                  className="group relative inline-block focus:outline-none"
-                  tabIndex={describedSeries.length ? 0 : undefined}
-                  aria-describedby={
-                    describedSeries.length ? 'viewer-model-result-series-list' : undefined
-                  }
-                  data-testid="viewer-model-result-series-scope"
-                  data-series-scope={shownScope.kind}
-                >
-                  <span
-                    className={
-                      shownScope.kind === 'subset'
-                        ? 'rounded border border-[#3ef1d1]/60 px-1.5 py-0.5 text-xs font-semibold text-[#3ef1d1] group-focus:border-[#3ef1d1]'
-                        : 'group-focus:underline'
-                    }
-                  >
-                    {seriesScopeLabel}
-                  </span>
-                  {describedSeries.length > 0 && (
-                    <span
-                      id="viewer-model-result-series-list"
-                      role="tooltip"
-                      className="ohif-scrollbar border-white/15 absolute left-0 top-full z-10 mt-1 hidden max-h-64 w-max max-w-xs overflow-y-auto rounded-md border bg-[#232823] px-3 py-2 text-xs text-white shadow-lg group-hover:block group-focus:block"
-                      data-testid="viewer-model-result-series-list"
-                    >
-                      <span className="mb-1 block font-semibold">
-                        {scopeIsSubmitted
-                          ? t('ViewerResultSeriesSubmittedTitle', {
-                              defaultValue: 'Series submitted for this run',
-                            })
-                          : t('ViewerResultSeriesListTitle', {
-                              defaultValue: 'Series sent to this run',
-                            })}
-                      </span>
-                      {describedSeries.map((series, index) => (
-                        <span
-                          key={series.seriesInstanceUID || `position-${index}`}
-                          className="block truncate"
-                        >
-                          {[series.seriesNumber, series.description].filter(Boolean).join(' · ')}
-                        </span>
-                      ))}
-                    </span>
-                  )}
+              {result.modelVersion && (
+                <span className="ml-2 text-sm font-normal text-[#c5cbc5]">
+                  v{result.modelVersion}
                 </span>
-              </>
+              )}
+            </h2>
+            {inputText && (
+              <p
+                className="mt-1 text-sm text-white"
+                data-testid="viewer-model-result-input"
+              >
+                <span className="font-semibold text-[#3ef1d1]">
+                  {t('ViewerLabelColon', { label: inputLabel, defaultValue: `${inputLabel}:` })}
+                </span>{' '}
+                {inputText}
+              </p>
             )}
-          </p>
-          {result.labels !== undefined && (
-            <ViewerRunLabels
-              run={result}
-              repository={repository}
-              canEdit={canEditLabels}
-              onLabelsChanged={onRunLabelsChanged}
+            {declaredPlan && (
+              <p
+                className="mt-1 text-sm text-[#c5cbc5]"
+                data-testid="viewer-model-result-declared-phase"
+              >
+                {(phase =>
+                  t('ViewerPhaseDeclared', {
+                    phase,
+                    defaultValue: `Phase declared by the user: ${phase}`,
+                  }))(phaseName(resultPhase(result), declaredPlan))}
+                {declaredPlan.declaredDisagreesWithEvidence && (
+                  <span
+                    className="text-[#F5C451]"
+                    data-testid="viewer-model-result-declared-differs"
+                  >
+                    {` · ${t('ViewerPhaseDeclaredDiffers', {
+                      defaultValue: 'the series suggested another phase',
+                    })}`}
+                  </span>
+                )}
+              </p>
+            )}
+            <p className="mt-1 text-sm text-[#c5cbc5]">
+              {formatRunDateTime(result.completedAt)}
+              {` · ${trigger ? t(trigger.key, { defaultValue: trigger.defaultValue }) : result.trigger}`}
+              {shownScope && (
+                <>
+                  {' · '}
+                  <span
+                    className="group relative inline-block focus:outline-none"
+                    tabIndex={describedSeries.length ? 0 : undefined}
+                    aria-describedby={
+                      describedSeries.length ? 'viewer-model-result-series-list' : undefined
+                    }
+                    data-testid="viewer-model-result-series-scope"
+                    data-series-scope={shownScope.kind}
+                  >
+                    <span
+                      className={
+                        shownScope.kind === 'subset'
+                          ? 'rounded border border-[#3ef1d1]/60 px-1.5 py-0.5 text-xs font-semibold text-[#3ef1d1] group-focus:border-[#3ef1d1]'
+                          : 'group-focus:underline'
+                      }
+                    >
+                      {seriesScopeLabel}
+                    </span>
+                    {describedSeries.length > 0 && (
+                      <span
+                        id="viewer-model-result-series-list"
+                        role="tooltip"
+                        className="ohif-scrollbar border-white/15 absolute left-0 top-full z-10 mt-1 hidden max-h-64 w-max max-w-xs overflow-y-auto rounded-md border bg-[#232823] px-3 py-2 text-xs text-white shadow-lg group-hover:block group-focus:block"
+                        data-testid="viewer-model-result-series-list"
+                      >
+                        <span className="mb-1 block font-semibold">
+                          {scopeIsSubmitted
+                            ? t('ViewerResultSeriesSubmittedTitle', {
+                                defaultValue: 'Series submitted for this run',
+                              })
+                            : t('ViewerResultSeriesListTitle', {
+                                defaultValue: 'Series sent to this run',
+                              })}
+                        </span>
+                        {describedSeries.map((series, index) => (
+                          <span
+                            key={series.seriesInstanceUID || `position-${index}`}
+                            className="block truncate"
+                          >
+                            {[series.seriesNumber, series.description].filter(Boolean).join(' · ')}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                </>
+              )}
+            </p>
+          </div>
+          {ratingPlace.size && (
+            <div
+              aria-hidden="true"
+              className="order-last shrink-0 sm:order-none"
+              style={ratingPlace.size}
+              data-testid="viewer-model-result-feedback-place"
             />
           )}
+          {!provisionalOf && !isPhaseUnconfirmed && (
+            <ViewerModelResultFeedback
+              result={phaseResult}
+              shownRef={ratingPlace.shownRef}
+            />
+          )}
+          <div className="ml-auto flex shrink-0 gap-2">
+            <button
+              type="button"
+              className="rounded-md border border-white/20 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10"
+              onClick={onMinimize}
+              data-testid="viewer-model-result-minimize"
+            >
+              {t('ViewerResultHide', { defaultValue: 'Hide' })}
+            </button>
+            <button
+              ref={closeButtonRef}
+              type="button"
+              className="rounded-md border border-white/20 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10"
+              onClick={onClose}
+              data-testid="viewer-model-result-close"
+            >
+              {t('ViewerResultClose', { defaultValue: 'Close' })}
+            </button>
+          </div>
         </div>
-        {ratingPlace.size && (
-          <div
-            aria-hidden="true"
-            className="order-last shrink-0 sm:order-none"
-            style={ratingPlace.size}
-            data-testid="viewer-model-result-feedback-place"
+        {/* As wide as the header: a label added next to the field does not send it to another line. */}
+        {result.labels !== undefined && (
+          <ViewerRunLabels
+            run={result}
+            repository={repository}
+            canEdit={canEditLabels}
+            onLabelsChanged={onRunLabelsChanged}
           />
         )}
-        {!provisionalOf && !isPhaseUnconfirmed && (
-          <ViewerModelResultFeedback
-            result={phaseResult}
-            shownRef={ratingPlace.shownRef}
-          />
-        )}
-        <div className="ml-auto flex shrink-0 gap-2">
-          <button
-            type="button"
-            className="rounded-md border border-white/20 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10"
-            onClick={onMinimize}
-            data-testid="viewer-model-result-minimize"
-          >
-            {t('ViewerResultHide', { defaultValue: 'Hide' })}
-          </button>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            className="rounded-md border border-white/20 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10"
-            onClick={onClose}
-            data-testid="viewer-model-result-close"
-          >
-            {t('ViewerResultClose', { defaultValue: 'Close' })}
-          </button>
-        </div>
       </header>
 
       {tabsPlace.size && (
@@ -1301,50 +1310,54 @@ export function ViewerModelResultDrawer({
             className="border-b border-white/10 px-5 py-3"
             data-testid="viewer-model-result-runs"
           >
-            <h3
-              id="viewer-model-result-runs-title"
-              className="text-sm font-semibold"
-            >
-              {t('ViewerRunsTitle', {
-                count: runs.length,
-                defaultValue: `Runs of this model (${runs.length})`,
-              })}
-            </h3>
-            {filterLabels.length > 0 && (
-              <div
-                role="group"
-                aria-label={t('ViewerRunLabelFilter', { defaultValue: 'Show runs with label' })}
-                className="mt-2 flex flex-wrap items-center gap-1.5 text-xs"
-                data-testid="viewer-run-label-filter"
+            {/* The filter is on the line of the title: the rows stay when the first label comes. */}
+            <div className="min-h-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+              <h3
+                id="viewer-model-result-runs-title"
+                className="text-sm font-semibold"
               >
-                <span className="text-[#c5cbc5]">
-                  {t('ViewerRunLabelFilter', { defaultValue: 'Show runs with label' })}
-                </span>
-                {[null, ...filterLabels].map(label => {
-                  const active =
-                    label === null
-                      ? activeLabelFilter === null
-                      : !!activeLabelFilter && sameRunLabel(label, activeLabelFilter);
-                  return (
-                    <button
-                      key={label ?? ''}
-                      type="button"
-                      aria-pressed={active}
-                      className={`rounded-full border px-2 py-0.5 font-semibold ${
-                        active
-                          ? 'border-[#3ef1d1] bg-[#3ef1d1]/20 text-white'
-                          : 'border-white/20 text-[#c5cbc5] hover:bg-white/10'
-                      }`}
-                      onClick={() => selectLabel(label)}
-                      data-testid="viewer-run-label-filter-option"
-                      data-label={label ?? ''}
-                    >
-                      {label ?? t('ViewerRunLabelFilterAll', { defaultValue: 'All' })}
-                    </button>
-                  );
+                {t('ViewerRunsTitle', {
+                  count: runs.length,
+                  defaultValue: `Runs of this model (${runs.length})`,
                 })}
-              </div>
-            )}
+              </h3>
+              {filterLabels.length > 0 && (
+                <div
+                  role="group"
+                  aria-label={t('ViewerRunLabelFilter', { defaultValue: 'Show runs with label' })}
+                  title={t('ViewerRunLabelFilter', { defaultValue: 'Show runs with label' })}
+                  className="flex flex-wrap items-center gap-1.5 text-xs"
+                  data-testid="viewer-run-label-filter"
+                >
+                  <span className="text-[#c5cbc5]">
+                    {t('ViewerRunLabels', { defaultValue: 'Labels' })}
+                  </span>
+                  {[null, ...filterLabels].map(label => {
+                    const active =
+                      label === null
+                        ? activeLabelFilter === null
+                        : !!activeLabelFilter && sameRunLabel(label, activeLabelFilter);
+                    return (
+                      <button
+                        key={label ?? ''}
+                        type="button"
+                        aria-pressed={active}
+                        className={`rounded-full border px-2 py-0.5 font-semibold ${
+                          active
+                            ? 'border-[#3ef1d1] bg-[#3ef1d1]/20 text-white'
+                            : 'border-white/20 text-[#c5cbc5] hover:bg-white/10'
+                        }`}
+                        onClick={() => selectLabel(label)}
+                        data-testid="viewer-run-label-filter-option"
+                        data-label={label ?? ''}
+                      >
+                        {label ?? t('ViewerRunLabelFilterAll', { defaultValue: 'All' })}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
             {activeLabelFilter && runs.some(run => run.labels === undefined) && (
               <p
                 className="mt-2 text-xs text-[#c5cbc5]"

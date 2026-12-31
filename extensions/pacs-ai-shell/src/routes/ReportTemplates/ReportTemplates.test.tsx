@@ -343,6 +343,25 @@ describe('the builder', () => {
     }
   });
 
+  it('keeps the label of a field that has the name of its section when another line follows', async () => {
+    (window as any).config = { reportTemplates: { enabled: true, aiFields: true } };
+    const content = oneLineContent();
+    const conclusion = content.sections[7];
+    conclusion.content.push({ type: 'break' }, content.sections[1].content[0]);
+    all.two = { ...mine, id: 'two', content: { ...content, sections: [conclusion] } };
+    try {
+      await openPage('/report-templates/two');
+      await click(button('FR'));
+      const labels = [...sections()[0].querySelectorAll('[data-cy="template-line"]')].map(line =>
+        line.classList.contains('grid') ? line.firstElementChild!.textContent : ''
+      );
+      expect(labels).toEqual(['Conclusion', 'IVA']);
+    } finally {
+      delete all.two;
+      delete (window as any).config;
+    }
+  });
+
   it('moves, hides and deletes the focused section', async () => {
     await openPage('/report-templates/m1');
     fireEvent.mouseDown(sections()[1]);
