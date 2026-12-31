@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@ohif/ui-next';
-import { inLanguage } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
+import { inLanguage, sectionNames } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
 import { AiSparkle } from '@pacs-ai/extension-core/src/reportTemplates/AiSparkle';
 import { MAX_AI_FIELDS } from '@pacs-ai/extension-core/src/reportTemplates/aiFields';
 import type {
@@ -17,6 +17,7 @@ import {
   editedAiField,
   fixedItems,
   newId,
+  namedLines,
   runAround,
   sectionLines,
   textItem,
@@ -110,7 +111,8 @@ export interface SectionBlockProps {
   results?: { id: string; label: string }[];
   /** The title of any result of the registry, in both languages. */
   titleOf?: (id: string) => ReportText | undefined;
-  preview: (item: TemplateItem) => Preview;
+  /** In the language of the template, or in the other one to compare names. */
+  preview: (item: TemplateItem, language?: ReportLanguage) => Preview;
   /** AI fields are on: a field can be changed in place, and made fixed or AI. */
   aiFieldsEditable?: boolean;
   /** The ids of the AI fields of the whole template. */
@@ -206,6 +208,19 @@ export function SectionBlock({
       line.items.length === 0 ||
       !line.items.every(({ item }) => item.type === 'ai')
   );
+
+  // Named as in the report. The title field stays, for the author, while the section is selected.
+  const named = namedLines(lines, preview);
+  const names = sectionNames(
+    section.title,
+    named.filter(line => !!line),
+    language
+  );
+  const untitled = !!name && !names.title;
+  const printedLabel = (place: number) => {
+    const line = named[place];
+    return line ? names.labels[named.filter(one => !!one).indexOf(line)] : '';
+  };
 
   const setContent = (content: TemplateItem[]) => onChange({ ...section, content });
   const setText = (index: number, value: string) =>
@@ -629,7 +644,9 @@ export function SectionBlock({
       <div>
         <textarea
           rows={Math.max(1, Math.ceil((section.title[language] || name).length / 17))}
-          className="w-full resize-none bg-transparent py-1 font-semibold leading-5 text-white placeholder:text-white/50 focus:outline-none"
+          className={`w-full resize-none bg-transparent py-1 leading-5 placeholder:text-white/50 focus:outline-none ${
+            untitled ? (focused ? 'text-white/60' : 'opacity-0') : 'font-semibold text-white'
+          }`}
           aria-label={words('SectionTitle')}
           placeholder={name || words('SectionTitle')}
           readOnly={readOnly}
@@ -659,7 +676,7 @@ export function SectionBlock({
             ['element', 'ai'].includes(line.items[0].item.type) &&
             // The form of a field takes the whole line.
             line.items[0].index !== at?.start;
-          const label = only ? preview(line.items[0].item).label : '';
+          const label = only ? printedLabel(place) : '';
           return (
             <div
               key={place}

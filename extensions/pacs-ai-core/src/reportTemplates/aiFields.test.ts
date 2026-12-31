@@ -109,7 +109,7 @@ describe('an AI field in a report', () => {
     expect(reportBlocks(report, {}, 'en', ai)[0].lines[0].text).toBe('');
     expect(aiStateIn(ai, 'conclusion', 'en')).toBeUndefined();
     expect(plainReport(report, {}, 'fr', { ai })).toBe(
-      'Coro\n\nConclusion\nConclusion : Maladie coronarienne de 3 vaisseaux, sévère. Score SYNTAX élevé (46,1 points).'
+      'Coro\n\nConclusion\nMaladie coronarienne de 3 vaisseaux, sévère. Score SYNTAX élevé (46,1 points).'
     );
   });
 

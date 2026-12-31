@@ -13,6 +13,7 @@ import type {
   TemplateSection,
 } from '@pacs-ai/extension-core/src/reportTemplates/types';
 import type { SampleCase } from './samples';
+import type { NamedLine } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
 
 /** Changes to a template, without the page: each returns new content. */
 
@@ -124,6 +125,29 @@ export function sectionLines(section: TemplateSection): SectionLine[] {
   return lines;
 }
 
+/**
+ * The lines of a section as the report names them; null for a line that is not in the report. As
+ * on the server, only an item that is alone on its line is a label and its value.
+ */
+export const namedLines = (
+  lines: SectionLine[],
+  preview: (item: TemplateItem, language: ReportLanguage) => Preview
+): (NamedLine | null)[] =>
+  lines.map(({ items }) => {
+    const said = items.filter(({ item }) => item.type !== 'text' || hasText(item.text));
+    if (!said.length) {
+      return null;
+    }
+    const [{ item }] = said;
+    const labelled = said.length === 1 && (item.type === 'element' || item.type === 'ai');
+    return {
+      label: labelled
+        ? { fr: preview(item, 'fr').label, en: preview(item, 'en').label }
+        : undefined,
+      paragraph: item.type !== 'element',
+    };
+  });
+
 export const updateSection = (
   content: TemplateContent,
   id: string,
@@ -215,6 +239,37 @@ export function insertItem(
 }
 
 const hasText = (text: ReportText) => !!(text.fr || text.en);
+
+const FINDINGS: ReportText = { fr: 'Résultats', en: 'Findings' };
+
+/**
+ * What is inserted without an open section goes on a new line at the end of the last one. Never of
+ * one that the report does not show, or shows on a condition: the line would be missing there.
+ * Only without such a section is one made. `id`: the section it went to.
+ */
+export function insertAtEnd(
+  content: TemplateContent,
+  item: TemplateItem,
+  language: ReportLanguage
+): { content: TemplateContent; id: string } {
+  const last = [...content.sections].reverse().find(section => !section.hidden && !section.showIf);
+  if (last) {
+    return {
+      content: updateSection(content, last.id, section =>
+        insertItem(section, item, null, language)
+      ),
+      id: last.id,
+    };
+  }
+  const isConclusion =
+    item.type === 'ai' && /^conclusion$/i.test(inLanguage(item.ai.label, language).trim());
+  return addSection(
+    content,
+    content.sections.length,
+    isConclusion && item.type === 'ai' ? item.ai.label : FINDINGS,
+    [item]
+  );
+}
 
 /** Drops empty texts and the line breaks that no longer separate anything. */
 export function tidy(items: TemplateItem[]): TemplateItem[] {

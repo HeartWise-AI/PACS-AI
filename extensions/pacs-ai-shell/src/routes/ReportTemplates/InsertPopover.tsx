@@ -66,7 +66,6 @@ export function InsertPopover({
   language,
   words,
   onInsert,
-  onBlank,
   examType = '',
   aiFields,
 }: {
@@ -83,8 +82,6 @@ export function InsertPopover({
   language: ReportLanguage;
   words: Words;
   onInsert: (insertion: Insertion) => void;
-  /** Absent when inserting inside a section. */
-  onBlank?: () => void;
   examType?: string;
   /** The ids of the AI fields of this template; absent while AI fields are off. */
   aiFields?: string[];
@@ -446,16 +443,6 @@ export function InsertPopover({
             </>
           )}
         </fieldset>
-      )}
-      {onBlank && (
-        <button
-          type="button"
-          className={`border-white/15 mt-2 w-full rounded border-t px-3 pb-1 pt-3 text-left text-sm hover:text-[#C8F469] ${FOCUS}`}
-          onClick={onBlank}
-        >
-          <span aria-hidden="true">+&nbsp;&nbsp;</span>
-          {words('BlankSection')}
-        </button>
       )}
     </div>
   );

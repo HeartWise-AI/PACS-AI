@@ -82,6 +82,8 @@ export interface ReportLine {
 export interface ReportBlock {
   id: string;
   title: string;
+  /** The title in both languages: the layout is the same in both. */
+  titles: ReportText;
   lines: ReportLine[];
 }
 
@@ -225,6 +227,7 @@ export function reportBlocks(
     .map(section => ({
       id: section.id,
       title: inLanguage(section.title, language),
+      titles: section.title,
       lines: section.sentences
         // A line of an AI field that does not name its field is not a line of the report.
         .filter(sentence => sentence.state !== 'ai_field' || (withAi && !!sentence.aiField))
@@ -269,6 +272,134 @@ export function reportBlocks(
     .filter(block => block.lines.length > 0);
 }
 
+/** The words two names are compared by: case, accents, punctuation and small words do not count. */
+const SMALL_WORDS = new Set(
+  (
+    'a au aux d de des du en l la le les par by from in of on the ' +
+    // Of an element that is a flag: what its line says anyway.
+    'signale signalee signales signalees flag flagged'
+  ).split(' ')
+);
+const nameWords = (name: string): string[] =>
+  (
+    name
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+|[<>≤≥]/gu) ?? []
+  ).filter(word => !SMALL_WORDS.has(word));
+
+/** What the registry adds to the name of an element, and its sentence does not repeat. */
+const NAME_ONLY = new Set(['panecho', 'categorie', 'band']);
+/** Words that say how a value was obtained: they never make a name that of another thing. */
+const HOW = new Set([
+  ...NAME_ONLY,
+  ...(
+    'estime estimee estimes estimees estimation estimate estimated mesure mesuree mesures mesurees ' +
+    'measured predit predite predits predites predicted calcule calculee calculated ia ai ' +
+    'angiographie angiogram angiography coronarographie echographie echocardiographie echo ' +
+    'echocardiogram ecg'
+  ).split(' '),
+]);
+/** Words that say how only beside another: "IVA (FFR)" is not the stenosis of the "IVA". */
+const saysHow = (word: string, label: string[]) =>
+  HOW.has(word) ||
+  (/^(ffr|ifr)$/.test(word) && label.some(said => /^physiolog/.test(said))) ||
+  (word === 'syntax' && label.includes('score'));
+
+/** Which of two names of one thing says more; null: they are not known to be of one thing. */
+type SameName = 'same' | 'title' | 'label' | null;
+
+function sameName(title: string, label: string): SameName {
+  const [ofTitle, ofLabel] = [nameWords(title), nameWords(label)];
+  if (!ofTitle.length || !ofLabel.length) {
+    return null;
+  }
+  const more = ofLabel.some(word => !ofTitle.includes(word));
+  const left = ofTitle.filter(
+    word => !ofLabel.includes(word) && !(more && NAME_ONLY.has(word) && ofTitle.length > 1)
+  );
+  if (!left.length) {
+    return more ? 'label' : 'same';
+  }
+  // "IVA proximale" over the line of the whole "IVA": the value is not that of the title.
+  return !more && left.every(word => saysHow(word, ofLabel)) ? 'title' : null;
+}
+
+/**
+ * The same for both languages, so that the layout is that of both. A name written in one language
+ * only stands in the other one too, where it cannot be compared.
+ */
+function sameNames(title: ReportText, label: ReportText, language: ReportLanguage): SameName {
+  const compare = (one: ReportLanguage) => sameName(inLanguage(title, one), inLanguage(label, one));
+  const inOneLanguage = (name: ReportText) =>
+    nameWords(inLanguage(name, 'fr')).join() === nameWords(inLanguage(name, 'en')).join();
+  const [here, there] = [compare(language), compare(otherLanguage(language))];
+  return (here && there) || inOneLanguage(title) || inOneLanguage(label) ? (here ?? there) : null;
+}
+
+/** A line as the layout sees it. */
+export interface NamedLine {
+  label?: ReportText | null;
+  /** The text of an AI field or an answer: it stands under a title, not after a label. */
+  paragraph: boolean;
+}
+
+/**
+ * The title of a section and the labels of its lines as they are printed, without saying a name
+ * twice. A section of one result that says its own name has no title: it is "Tronc commun : ...",
+ * with the more exact of the two names. A paragraph keeps the title and loses the label.
+ */
+export function sectionNames(
+  title: ReportText,
+  lines: NamedLine[],
+  language: ReportLanguage
+): { title: string; labels: string[] } {
+  const shown = inLanguage(title, language);
+  const labels = lines.map(({ label }) => inLanguage(label, language));
+  const same = lines.map(({ label }) => label && sameNames(title, label, language));
+  if (lines.length === 1 && !lines[0].paragraph && same[0]) {
+    return {
+      title: '',
+      labels: [same[0] === 'title' ? shown.replace(/[\s.:;,]+$/, '') : labels[0]],
+    };
+  }
+  return {
+    title: shown,
+    labels: labels.map((label, index) =>
+      lines[index].paragraph && same[index] === 'same' ? '' : label
+    ),
+  };
+}
+
+export interface PrintedBlock {
+  block: ReportBlock;
+  /** Empty: the line says it. */
+  title: string;
+  lines: { line: ReportLine; label: string }[];
+  /** Without a title, like the one before: the two stand together. */
+  joined: boolean;
+}
+
+/** The report as it is printed: on the card and in the copied text. */
+export function printedBlocks(blocks: ReportBlock[], language: ReportLanguage): PrintedBlock[] {
+  const printed = blocks.map(block => {
+    const { title, labels } = sectionNames(
+      block.titles,
+      block.lines.map(({ sentence: { label, aiField, source } }) => ({
+        label,
+        paragraph: !!aiField || (source?.kind === 'question' && !source.element),
+      })),
+      language
+    );
+    return { block, title, lines: block.lines.map((line, at) => ({ line, label: labels[at] })) };
+  });
+  return printed.map((block, index) => ({
+    ...block,
+    joined: index > 0 && !block.title && !printed[index - 1].title,
+  }));
+}
+
 /**
  * The report to paste elsewhere: no mark-up. `before` and `after` are said around it.
  * An empty line that the user wrote in a line is copied as written, although an empty line
@@ -288,18 +419,19 @@ export function plainReport(
       ? `${line.text} [${mark}]`
       : line.text;
   };
-  const blocks = reportBlocks(report, edits, language, ai)
+  const written = reportBlocks(report, edits, language, ai)
     // An AI field without a text is not part of the text.
     .map(block => ({ ...block, lines: block.lines.filter(line => line.text !== '') }))
-    .filter(block => block.lines.length > 0)
-    .map(block =>
-      [
-        block.title,
-        ...block.lines.map(line =>
-          line.label ? `${line.label}${labelSeparator(language)}${marked(line)}` : marked(line)
-        ),
-      ].join('\n')
-    );
+    .filter(block => block.lines.length > 0);
+  const blocks = printedBlocks(written, language).reduce<string[]>((texts, block) => {
+    const text = [
+      ...(block.title ? [block.title] : []),
+      ...block.lines.map(({ line, label }) =>
+        label ? `${label}${labelSeparator(language)}${marked(line)}` : marked(line)
+      ),
+    ].join('\n');
+    return block.joined ? [...texts.slice(0, -1), `${texts.at(-1)}\n${text}`] : [...texts, text];
+  }, []);
   return [before, inLanguage(report.template.name, language), ...blocks, after]
     .filter(Boolean)
     .join('\n\n');

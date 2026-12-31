@@ -6,6 +6,7 @@ import i18n from 'i18next';
 import { setUpReportStrings } from '@pacs-ai/extension-core/src/reportTemplates/testUtils/i18n';
 import coro from '@pacs-ai/extension-core/src/reportTemplates/testUtils/coro.json';
 import pci from '@pacs-ai/extension-core/src/reportTemplates/testUtils/coroPci.json';
+import { oneLineContent } from '@pacs-ai/extension-core/src/reportTemplates/testUtils/oneLineSections';
 import library from '@pacs-ai/extension-core/src/reportTemplates/testUtils/library.json';
 import ReportTemplatesPage from './ReportTemplatesPage';
 import BuilderPage from './BuilderPage';
@@ -252,42 +253,94 @@ describe('the builder', () => {
     }
   });
 
-  it('adds a section in two clicks, takes it back, and saves it', async () => {
+  const insert = () => click(button(/Insert at the end$/));
+
+  it('adds a result at the end of the last section, takes it back, and saves it', async () => {
     await openPage('/report-templates/m1');
-    fireEvent.mouseDown(sections()[1]);
-    await click(screen.getAllByRole('button', { name: 'Insert a section here' })[1]);
+    await insert();
     const lvef = offered()[0];
     expect(lvef.textContent).toContain('LVEFEcho, else PanEcho, CathEF-CLIP');
     await click(lvef);
-    expect(titles()).toEqual(['Procedure', 'Findings', 'LVEF', 'Conclusion', 'Recommendation']);
-    expect(chips(sections()[2])[0]).toContain('42%');
-    expect(screen.getByText('Section added')).not.toBeNull();
+    expect(titles()).toEqual(['Procedure', 'Findings', 'Conclusion', 'Recommendation']);
+    expect(sections()[3].getAttribute('data-focused')).toBe('true');
+    expect(chips(sections()[3]).slice(-1)[0]).toContain('42%');
+    expect(screen.getByText('LVEF added')).not.toBeNull();
     await click(button('Undo'));
-    expect(titles()).toHaveLength(4);
+    expect(chips(sections()[3])).toHaveLength(2);
 
-    await click(screen.getAllByRole('button', { name: 'Insert a section here' })[1]);
+    await insert();
     await click(offered()[0]);
     await click(button('Save'));
     expect(saved().version).toBe(3);
-    expect(saved().content.sections[2]).toEqual({
-      id: 'fevg',
-      title: { fr: 'FEVG', en: 'LVEF' },
-      hidden: false,
-      content: [{ type: 'element', element: 'lvef' }],
-      ifNoResult: 'not_assessed',
-    });
+    expect(saved().content.sections).toHaveLength(4);
+    expect(saved().content.sections[3].content).toEqual([
+      ...mine.content.sections[3].content,
+      { type: 'break' },
+      { type: 'element', element: 'lvef' },
+    ]);
     expect(screen.getByRole('status').textContent).toBe('Saved');
   });
 
-  it('adds a blank section at the end, with the cursor in its title', async () => {
+  it('puts the results of an empty template in one section', async () => {
+    all.empty = { ...mine, id: 'empty', content: { sections: [], questions: [] } };
+    await openPage('/report-templates/empty');
+    delete all.empty;
+    for (const name of ['Left main', 'LAD']) {
+      await insert();
+      fireEvent.change(screen.getByRole('combobox', { name: 'Search' }), {
+        target: { value: name },
+      });
+      await click(offered()[0]);
+    }
+    expect(titles()).toEqual(['Findings']);
+    await click(button('FR'));
+    expect(titles()).toEqual(['Résultats']);
+    expect(chips(sections()[0])).toHaveLength(2);
+  });
+
+  it('adds a blank section, at the end or between two, with the cursor in its title', async () => {
     await openPage('/report-templates/m1');
     await click(button('Add section'));
-    await click(button(/Blank section/));
     expect(sections()).toHaveLength(5);
     const title = within(sections()[4]).getByLabelText('Section title');
     expect(document.activeElement).toBe(title);
     fireEvent.change(title, { target: { value: 'Follow-up' } });
     expect(titles()[4]).toBe('Follow-up');
+    await click(screen.getAllByRole('button', { name: 'Insert a section here' })[1]);
+    expect(titles()).toHaveLength(6);
+    expect(document.activeElement).toBe(within(sections()[2]).getByLabelText('Section title'));
+    expect(screen.getByText('Section added')).not.toBeNull();
+    await click(button('Undo'));
+    expect(titles()).toHaveLength(5);
+  });
+
+  it('shows a section of one result as the report does: its name once', async () => {
+    (window as any).config = { reportTemplates: { enabled: true, aiFields: true } };
+    all.one = { ...mine, id: 'one', content: oneLineContent() };
+    try {
+      await openPage('/report-templates/one');
+      await click(button('FR'));
+      const labels = sections().map(section => {
+        const line = section.querySelector('[data-cy="template-line"]')!;
+        return line.classList.contains('grid') ? line.firstElementChild!.textContent : '';
+      });
+      const isSeen = (section: HTMLElement) =>
+        !within(section).getByLabelText('Section title').classList.contains('opacity-0');
+      expect(labels.slice(0, 4)).toEqual(['Tronc commun', 'IVA', 'Cx', 'CD']);
+      expect(labels[7]).toBe('');
+      expect(sections().map(isSeen)).toEqual([...Array(7).fill(false), true]);
+      // Selected, its title can be read and changed; one that says another thing is printed.
+      fireEvent.mouseDown(sections()[1]);
+      expect(isSeen(sections()[1])).toBe(true);
+      fireEvent.change(within(sections()[1]).getByLabelText('Section title'), {
+        target: { value: 'Lésion cible' },
+      });
+      fireEvent.mouseDown(sections()[0]);
+      expect(isSeen(sections()[1])).toBe(true);
+    } finally {
+      delete all.one;
+      delete (window as any).config;
+    }
   });
 
   it('moves, hides and deletes the focused section', async () => {
