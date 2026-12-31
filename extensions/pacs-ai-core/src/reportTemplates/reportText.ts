@@ -269,60 +269,47 @@ export function reportBlocks(
     .filter(block => block.lines.length > 0);
 }
 
-/** Words that name nothing. "a" is not one of them: it can be a type or a grade. */
+/** Words that name nothing, in lower case only: "LA" is the left atrium, and "DES" a stent. */
 const SMALL_WORDS = new Set('à au aux de des du en la le les par by from in of on the'.split(' '));
-/** The words two names are compared by, without their case and their accents. */
+/**
+ * Every word of a name, to compare it: without case and accents, but a small word as written.
+ * No word is left out.
+ */
 const nameWords = (name: string): string[] =>
   (
     name
       .normalize('NFC')
-      .toLowerCase()
       .replace(/<=/g, '≤')
       .replace(/>=/g, '≥')
-      .replace(/(^|[^\p{L}\p{N}])[dl]['’]/gu, '$1')
-      .match(/[\p{L}\p{N}]+|[<>≤≥]/gu) ?? []
-  )
-    .filter(word => !SMALL_WORDS.has(word))
-    .map(word => word.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+      .replace(/(^|[^\p{L}\p{N}])[dl]['’]/giu, '$1')
+      .match(/[\p{L}\p{N}]+|[<>≤≥=+]/gu) ?? []
+  ).map(word =>
+    SMALL_WORDS.has(word.toLowerCase())
+      ? word
+      : word
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+  );
 
-/** In the name of an element that is a flag: what its line says anyway. */
-const FLAG = new Set('signale signalee signales signalees flag flagged'.split(' '));
-/** What the registry adds to the name of an element, and its sentence does not repeat. */
-const NAME_ONLY = new Set(['panecho', 'categorie', 'band']);
-/** Words that say how a value was obtained: they never make a name that of another thing. */
-const HOW = new Set([
-  ...NAME_ONLY,
-  ...(
+/**
+ * Words that say how a value was obtained: they never make a name that of another thing. Not "IA"
+ * nor "AI", which are also an aortic regurgitation.
+ */
+const HOW = new Set(
+  (
     'estime estimee estimes estimees estimation estimate estimated mesure mesuree mesures mesurees ' +
-    'measured predit predite predits predites predicted calcule calculee calculated ia ai ' +
+    'measured predit predite predits predites predicted calcule calculee calculated panecho ' +
     'angiographie angiogram angiography coronarographie echographie echocardiographie echo ' +
     'echocardiogram ecg'
-  ).split(' '),
-]);
-/** Words that say how only beside another: "IVA (FFR)" is not the stenosis of the "IVA". */
-const saysHow = (word: string, label: string[]) =>
+  ).split(' ')
+);
+/** What a title may add to a label: "IVA (FFR)" is not the stenosis of the "IVA". */
+const addsNoSubject = (word: string, label: string[]) =>
+  SMALL_WORDS.has(word) ||
   HOW.has(word) ||
   (/^(ffr|ifr)$/.test(word) && label.some(said => /^physiolog/.test(said))) ||
   (word === 'syntax' && label.includes('score'));
-
-/** Which of two names of one thing says more; null: they are not known to be of one thing. */
-type SameName = 'same' | 'title' | 'label' | null;
-
-function sameName(title: string, label: string): SameName {
-  const [ofTitle, ofLabel] = [nameWords(title), nameWords(label)];
-  if (!ofTitle.some(word => ofLabel.includes(word))) {
-    return null;
-  }
-  const more = ofLabel.some(word => !ofTitle.includes(word));
-  const left = ofTitle.filter(
-    word => !ofLabel.includes(word) && !FLAG.has(word) && !(more && NAME_ONLY.has(word))
-  );
-  if (!left.length) {
-    return more ? 'label' : 'same';
-  }
-  // "IVA proximale" over the line of the whole "IVA": the value is not that of the title.
-  return !more && left.every(word => saysHow(word, ofLabel)) ? 'title' : null;
-}
 
 /** A line as the layout sees it. */
 export interface NamedLine {
@@ -333,7 +320,8 @@ export interface NamedLine {
 
 /**
  * The title of a section and the labels of its lines as they are printed, without saying a name
- * twice: from the words on screen only, and both stay when it is not sure that they are one name.
+ * twice: from the words on screen only. No word is dropped that is not printed beside it, and both
+ * names stay when it is not sure that they are one.
  * A section of one result that says its own name has no title: it is "Tronc commun : ...", with
  * the more exact of the two names. A paragraph right under the title loses a label that repeats it.
  */
@@ -342,17 +330,27 @@ export function sectionNames(
   lines: NamedLine[]
 ): { title: string; labels: string[] } {
   const labels = lines.map(({ label }) => label);
-  const same = lines.length ? sameName(title, labels[0]) : null;
-  if (same === 'same' && lines[0].paragraph) {
-    return { title, labels: ['', ...labels.slice(1)] };
+  const [ofTitle, ofLabel] = [nameWords(title), nameWords(labels[0] ?? '')];
+  if (!ofTitle.length || !ofLabel.length) {
+    return { title, labels };
   }
-  if (same && lines.length === 1 && !lines[0].paragraph) {
-    return {
-      title: '',
-      labels: [same === 'title' ? title.replace(/[\s.:;,]+$/, '') : labels[0]],
-    };
+  if (lines[0].paragraph) {
+    return ofTitle.join(' ') === ofLabel.join(' ')
+      ? { title, labels: ['', ...labels.slice(1)] }
+      : { title, labels };
   }
-  return { title, labels };
+  if (lines.length > 1) {
+    return { title, labels };
+  }
+  // The label says all of the title.
+  if (ofTitle.every(word => ofLabel.includes(word))) {
+    return { title: '', labels };
+  }
+  // The title says all of the label, and more of how the value was obtained only.
+  const isMoreExact =
+    ofLabel.every(word => ofTitle.includes(word)) &&
+    ofTitle.every(word => ofLabel.includes(word) || addsNoSubject(word, ofLabel));
+  return isMoreExact ? { title: '', labels: [title.replace(/[\s.:;,]+$/, '')] } : { title, labels };
 }
 
 export interface PrintedBlock {

@@ -171,17 +171,6 @@ describe('the names of a section', () => {
         both('Physiologie prédite (IVA)', 'Predicted physiology (LAD)'),
         "Physiologie prédite de l'IVA (FFR/iFR)",
       ],
-      [both('Thrombus signalé', 'Thrombus flag'), both('Thrombus'), 'Thrombus'],
-      [
-        both("FEVG à l'échographie (PanEcho)", 'LVEF from the echo (PanEcho)'),
-        both("FEVG à l'échographie, estimation par IA", 'LVEF from the echo, AI estimate'),
-        "FEVG à l'échographie, estimation par IA",
-      ],
-      [
-        both('Catégorie du score SYNTAX', 'SYNTAX score band'),
-        both('Score SYNTAX estimé (gauche + droite)', 'Estimated SYNTAX score (left + right)'),
-        'Score SYNTAX estimé (gauche + droite)',
-      ],
       [
         both(
           "Dépistage d'un score SYNTAX de 23 ou plus",
@@ -196,6 +185,16 @@ describe('the names of a section', () => {
     }
   });
 
+  it('keep the label whole when it says all of the title', () => {
+    for (const [title, label] of [
+      ['Thrombus', 'LA thrombus'],
+      ['Stent', 'Stent DES'],
+      ['FEVG', 'FEVG <= 40 %'],
+    ]) {
+      expect(names(both(title), both(label))).toEqual(['', label]);
+    }
+  });
+
   it('stay two when the title is another thing than the line', () => {
     for (const [title, label] of [
       ['Résultats', 'IVA'],
@@ -207,6 +206,16 @@ describe('the names of a section', () => {
       ["FEVG estimée à l'angiographie", "FEVG mesurée à l'échographie"],
       ['Score < 23', 'Score ≥ 23'],
       ['De la', 'IVA'],
+      // In capitals, a small word is a name: the left atrium, a stent.
+      ['LA thrombus on echo', 'Thrombus'],
+      ['LA', 'Fonction de la valve'],
+      ['DES segments', 'Tableau des segments'],
+      ['Stent DES', 'Stent'],
+      ['Vmax IA', 'Vmax'],
+      // No word goes with a title.
+      ['Thrombus signalé', 'Thrombus'],
+      ["FEVG à l'échographie (PanEcho)", "FEVG à l'échographie, estimation par IA"],
+      ['Catégorie du score SYNTAX', 'Score SYNTAX estimé (gauche + droite)'],
       ['PanEcho', 'FEVG'],
       ['Signalé', 'IVA'],
       ['FEVG <= 40 %', 'FEVG < 40 %'],
@@ -242,6 +251,11 @@ describe('the names of a section', () => {
     for (const [title, label] of [
       ['Résultats', 'Synthèse'],
       ['Thrombus', 'Thrombus signalé'],
+      ['Thrombus', 'LA thrombus'],
+      ['Volume', 'LA volume'],
+      ['Stent', 'DES stent'],
+      ['Stent', 'Stent DES'],
+      ["FEVG à l'angiographie", 'FEVG'],
     ]) {
       expect(names(both(title), both(label), 'fr', true)).toEqual([title, label]);
     }
@@ -277,22 +291,23 @@ describe('any result of the registry under the name of any other', () => {
     ...library.concepts,
     ...library.rules,
   ];
-  const SMALL = 'a au aux d de des du en l la le les par by from in of on the'.split(' ');
-  const wordsOf = (...names: string[]) =>
-    (
-      names
-        .join(' ')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .match(/[a-z0-9]+|[<>≤≥]/g) ?? []
-    ).filter(word => !SMALL.includes(word));
-  // All that a title may add to the name of a line, and all that may go with a title.
+  // Every word: none is left out.
+  const split = (name: string) =>
+    name
+      .replace(/<=/g, '≤')
+      .replace(/>=/g, '≥')
+      .replace(/(^|[^\p{L}\p{N}])[dl]['’]/giu, '$1')
+      .match(/[\p{L}\p{N}]+|[<>≤≥=+]/gu) ?? [];
+  const wordsOf = (name: string) => split(name).map(word => word.toLowerCase());
+  const missing = (name: string, printed: string) =>
+    wordsOf(name).filter(word => !wordsOf(printed).includes(word));
+  // All that a title may add to the name of a line.
   const HOW = wordsOf(
-    'estimé estimée mesuré mesurée prédite estimated measured predicted IA AI angiographie',
-    'angiogram échographie echo FFR iFR SYNTAX PanEcho catégorie band'
+    'estimé estimée mesuré mesurée prédite estimated measured predicted angiographie angiogram ' +
+      'échographie echo FFR iFR SYNTAX PanEcho'
   );
-  const MAY_GO = wordsOf('signalé signalée flag PanEcho catégorie band');
+  const SMALL = 'à au aux de des du en la le les par by from in of on the'.split(' ');
+  const mayAdd = (word: string) => SMALL.includes(word) || HOW.includes(word.toLowerCase());
 
   it.each(['fr', 'en'] as const)('keeps its own name, and no other takes its place (%s)', on => {
     const other = on === 'fr' ? 'en' : 'fr';
@@ -301,13 +316,25 @@ describe('any result of the registry under the name of any other', () => {
       const said = sample ? labelled(sample, on).label : '';
       // With a value, and without one.
       const labels = [...new Set([said, name[on]])].filter(Boolean);
-      elements.forEach((titled, at) =>
+      const titles = elements
+        .map(titled => titled.label[on])
+        // The same result, of another chamber or with a stent.
+        .concat(
+          labels.flatMap(label => [
+            `LA ${label}`,
+            `LA ${label} on echo`,
+            `DES ${label}`,
+            'LA',
+            'DES',
+          ])
+        );
+      titles.forEach((shown, at) =>
         labels.forEach(label =>
           [false, true].forEach(paragraph =>
             [1, 2].forEach(count => {
               // The title in the other language is of another element: it does not count.
               const title = {
-                [on]: titled.label[on],
+                [on]: shown,
                 [other]: elements[(at + 5) % elements.length].label[other],
               } as unknown as ReportText;
               const kind = paragraph ? ('question' as const) : ('model' as const);
@@ -324,27 +351,21 @@ describe('any result of the registry under the name of any other', () => {
                 sections: [{ id: 's', title, sentences: ['1', '2'].slice(0, count).map(sentence) }],
               };
               const [block] = printedBlocks(reportBlocks(report, {}, on));
+              const all = [block.title, ...block.lines.map(line => line.label)].join(' ');
+              const context = [shown, label, all];
+              // No word of the title is lost.
+              expect([context, missing(shown, all)]).toEqual([context, []]);
               block.lines.forEach((line, index) => {
-                const above = index === 0 ? block.title : '';
-                const printed = line.label || above;
-                const context = [title[on], label, block.title, line.label];
-                // The name of the line, on it or right above it.
-                expect([
-                  context,
-                  wordsOf(label).filter(w => !wordsOf(printed).includes(w)),
-                ]).toEqual([context, []]);
+                const printed = line.label || (index === 0 ? block.title : '');
+                // Nor of the name of the line: it is on it, or right above it.
+                expect([context, missing(label, printed)]).toEqual([context, []]);
                 // Nothing more in its place than how the value was obtained.
-                expect([
-                  context,
-                  wordsOf(printed).filter(w => ![...wordsOf(label), ...HOW, ...MAY_GO].includes(w)),
-                ]).toEqual([context, []]);
+                const added = split(printed).filter(
+                  word => !wordsOf(label).includes(word.toLowerCase()) && !mayAdd(word)
+                );
+                expect([context, added]).toEqual([context, []]);
               });
-              if (!block.title) {
-                untitled += 1;
-                const [{ label: printed }] = block.lines;
-                const gone = wordsOf(title[on]).filter(w => !wordsOf(printed).includes(w));
-                expect(gone.filter(word => !MAY_GO.includes(word))).toEqual([]);
-              }
+              untitled += block.title ? 0 : 1;
             })
           )
         )
