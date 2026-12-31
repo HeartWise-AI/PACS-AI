@@ -99,7 +99,7 @@ test('results of an earlier run: the failed models of the newest, and that it fa
     null
   );
   expect(failedIn(all)).toEqual(MODELS);
-  expect(all.newer).toEqual({ state: 'failed', some: false, since: FIRST });
+  expect(all.newer).toEqual({ state: 'failed', some: false, since: FIRST, undated: false });
 
   const one = newestRun(
     linesOf('run-1', 'run-2'),
@@ -107,7 +107,7 @@ test('results of an earlier run: the failed models of the newest, and that it fa
     null
   );
   expect(failedIn(one)).toEqual(['DeepCORO-JEPA']);
-  expect(one.newer).toEqual({ state: 'partly_failed', some: true, since: FIRST });
+  expect(one.newer).toEqual({ state: 'partly_failed', some: true, since: FIRST, undated: false });
 });
 
 test('a newer run that the list knows and the history does not yet', () => {
@@ -116,6 +116,7 @@ test('a newer run that the list knows and the history does not yet', () => {
     state: 'running',
     some: false,
     since: FIRST,
+    undated: false,
   });
   // Its results are not known here: it is not said to have ended.
   expect(newestRun(linesOf('run-1'), first, status(2, 'SUCCESS')).newer?.state).toBe('other');
@@ -124,7 +125,10 @@ test('a newer run that the list knows and the history does not yet', () => {
     newer: { state: 'provisional' },
   });
   // Without the history the date is not known.
-  expect(newestRun(linesOf('run-1'), [], status(2, null)).newer).toMatchObject({ since: null });
+  expect(newestRun(linesOf('run-1'), [], status(2, null)).newer).toMatchObject({
+    since: null,
+    undated: true,
+  });
 });
 
 test('a newer run is provisional by one of its models, or by the status of the list', () => {
@@ -173,7 +177,19 @@ test('what cannot be placed', () => {
 
 test('an earlier run that is older than those loaded: a notice without its date', () => {
   const said = newestRun(linesOf('run-1', 'run-9'), [run(9, 'SUCCESS'), run(8, 'SUCCESS')], null);
-  expect(said.newer).toEqual({ state: 'ended', some: true, since: null });
+  expect(said.newer).toEqual({ state: 'ended', some: true, since: null, undated: true });
+  // The date of another one is known: it is given, and that one has none.
+  const both = newestRun(
+    linesOf('run-8', 'run-1', 'run-9'),
+    [run(9, 'SUCCESS'), run(8, 'SUCCESS')],
+    null
+  );
+  expect(both.newer).toEqual({
+    state: 'ended',
+    some: true,
+    since: new Date('2026-12-30T18:00:00Z'),
+    undated: true,
+  });
 });
 
 test('when the results were read: of one run, of several, and what is not known', () => {
@@ -183,13 +199,21 @@ test('when the results were read: of one run, of several, and what is not known'
     count: 1,
     run: runs[1],
     between: [at(2), at(2)],
+    undated: 0,
   });
   expect(readOn(linesOf('run-3', 'run-1', 'run-2', 'run-1'), runs)).toEqual({
     count: 3,
     run: null,
     between: [at(1), at(3)],
+    undated: 0,
   });
-  expect(readOn(linesOf('run-3', 'run-0'), runs)).toMatchObject({ count: 2, between: null });
+  expect(readOn(linesOf('run-3', 'run-0', 'run-1'), runs)).toEqual({
+    count: 3,
+    run: null,
+    between: [at(1), at(3)],
+    undated: 1,
+  });
+  expect(readOn(linesOf('run-0', 'run-9'), runs)).toMatchObject({ between: null, undated: 2 });
   expect(readOn(linesOf(''), runs)).toMatchObject({ count: 1, run: null, between: null });
   const imported = [run(1, 'SUCCESS', [], undefined, { trigger: 'LEGACY_IMPORT' })];
   expect(readOn(linesOf('run-1'), imported).between).toBeNull();
@@ -219,14 +243,20 @@ test.each([null, '2026-12-29T08:00:00Z'])(
       state: 'ended',
       some: true,
       since: null,
+      undated: true,
     });
     // The caption says the same: no date of import.
-    expect(readOn(linesOf('run-1', 'run-2'), runs).between).toBeNull();
+    const second = new Date('2026-12-30T12:00:00Z');
+    expect(readOn(linesOf('run-1', 'run-2'), runs)).toMatchObject({
+      between: [second, second],
+      undated: 1,
+    });
     // Also when the list knows a newer run than the history.
     expect(newestRun(linesOf('run-1'), [imported], status(2, 'SUCCESS')).newer).toEqual({
       state: 'other',
       some: false,
       since: null,
+      undated: true,
     });
   }
 );

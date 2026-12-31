@@ -34,6 +34,12 @@ const OUTLINED =
 const PLAIN =
   'h-9 rounded-md px-2 text-[14px] font-medium text-white hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
+/** "du 3 au 28 déc.": French has the month and the year last, so that the first day can go without. */
+const isMonthSaidOnce = ([first, last]: [Date, Date], language: string | undefined) =>
+  Boolean(language?.startsWith('fr')) &&
+  first.getMonth() === last.getMonth() &&
+  first.getFullYear() === last.getFullYear();
+
 const NEWER_RUN: Record<NewerRunState, { key: string; defaultValue: string }> = {
   failed: { key: 'StudyNewerRunFailed', defaultValue: 'A more recent run failed' },
   partly_failed: {
@@ -179,15 +185,18 @@ export function StudyDetails({
       run: said,
       date: formatViewerDate(newer.since, shortDayOptions(newer.since)),
       time: formatViewerDate(newer.since, { hour: '2-digit', minute: '2-digit' }),
+      undated: newer.undated
+        ? t('StudyNewerRunOthersUndated', { defaultValue: ', others have no date' })
+        : '',
     };
     return newer.some
       ? t('StudyNewerRunSomeResults', {
           ...options,
-          defaultValue: '{{run}}; some results are from {{date}}, {{time}}.',
+          defaultValue: '{{run}}; some results are from {{date}}, {{time}}{{undated}}.',
         })
       : t('StudyNewerRunResults', {
           ...options,
-          defaultValue: '{{run}}; results from {{date}}, {{time}}.',
+          defaultValue: '{{run}}; results from {{date}}, {{time}}{{undated}}.',
         });
   };
 
@@ -196,23 +205,37 @@ export function StudyDetails({
     if (!history) {
       return null;
     }
-    const { count, run, between } = readOn(lines, runs);
+    const { count, run, between, undated: undatedCount } = readOn(lines, runs);
     if (count > 1) {
       if (!between) {
-        return t('StudyResultsOfRuns', { count, defaultValue: 'Results of {{count}} runs.' });
+        return t('StudyResultsOfRuns', {
+          count,
+          defaultValue: 'Results of {{count}} runs (no date).',
+        });
       }
       const [first, last] = between.map(date => formatViewerDate(date, shortDayOptions(date)));
+      const undated = undatedCount
+        ? t('StudyResultsUndatedRuns', {
+            count: undatedCount,
+            defaultValue_one: ', one without a date',
+            defaultValue_other: ', {{count}} without a date',
+          })
+        : '';
       return first === last
         ? t('StudyResultsOfRunsOn', {
             count,
             date: first,
-            defaultValue: 'Results of {{count}} runs ({{date}}).',
+            undated,
+            defaultValue: 'Results of {{count}} runs ({{date}}{{undated}}).',
           })
         : t('StudyResultsOfRunsBetween', {
             count,
-            first,
+            first: isMonthSaidOnce(between, i18n.language)
+              ? formatViewerDate(between[0], { day: 'numeric' })
+              : first,
             last,
-            defaultValue: 'Results of {{count}} runs ({{first}} to {{last}}).',
+            undated,
+            defaultValue: 'Results of {{count}} runs ({{first}} to {{last}}{{undated}}).',
           });
     }
     if (!between) {
@@ -276,7 +299,7 @@ export function StudyDetails({
       )}
       {(lines.length > 0 || (runsFold && failedModels.length > 0)) && (
         <ul data-testid="study-result-lines">
-          {byTopic(lines).flatMap(group =>
+          {byTopic(lines).flatMap((group, groupIndex) =>
             group.map((line, index) => {
               const topic = headlineIn(line.topic, i18n.language);
               const selection = hasRuns
@@ -285,7 +308,7 @@ export function StudyDetails({
               const model = [line.modelName, line.modelVersion].filter(Boolean).join(' ');
               return (
                 <li
-                  key={`${line.topic.en}-${line.executionId}-${index}`}
+                  key={`${groupIndex}-${index}`}
                   className={`${LINE} ${index ? NEXT_LINE : FIRST_LINE}`}
                 >
                   <span className="font-medium text-white">

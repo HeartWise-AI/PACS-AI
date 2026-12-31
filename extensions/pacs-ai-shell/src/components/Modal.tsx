@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { isInPopup, isTopmostModal, modalOpener, trapTab } from './modalKeyboard';
 import closeIcon from '../assets/pacs/icons/close-inactive.png';
 
@@ -11,6 +12,8 @@ type ModalProps = {
   isCloseable?: boolean;
   // When set, Escape (in the topmost dialog) and a click on the backdrop call it.
   onDismiss?: () => void;
+  // Escape alone, for a dialog that a click beside it must not close.
+  onEscape?: () => void;
 };
 
 const ModalDialog = ({
@@ -19,7 +22,9 @@ const ModalDialog = ({
   size,
   isCloseable,
   onDismiss,
+  onEscape = onDismiss,
 }: Omit<ModalProps, 'isOpen'>) => {
+  const { t } = useTranslation('Common');
   const dialogRef = useRef<HTMLDivElement>(null);
   // Read while rendering: the content may take the focus as soon as it mounts.
   const [opener] = useState(modalOpener);
@@ -60,16 +65,16 @@ const ModalDialog = ({
       }
       if (event.key === 'Tab') {
         trapTab(event, dialog);
-      } else if (onDismiss) {
+      } else if (onEscape) {
         event.preventDefault();
         // The other listeners are on the document too.
         event.stopImmediatePropagation();
-        onDismiss();
+        onEscape();
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onDismiss]);
+  }, [onEscape]);
 
   return (
     <div
@@ -102,11 +107,12 @@ const ModalDialog = ({
           {isCloseable && (
             <button
               onClick={handleClose}
+              aria-label={t('Close', { defaultValue: 'Close' })}
               className="absolute top-4 right-4 z-[999999999]"
             >
               <img
                 src={closeIcon}
-                alt="Close icon"
+                alt=""
               />
             </button>
           )}

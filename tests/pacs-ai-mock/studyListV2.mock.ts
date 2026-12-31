@@ -440,6 +440,79 @@ test('back from another page: the same page of the list, and one search', async 
   expect(searches).toBe(2);
 });
 
+test('back from the viewer: one search of the list', async ({ page }) => {
+  const value = (vr: string, ...Value: unknown[]) => ({ vr, Value });
+  const study = {
+    '0020000D': value('UI', '1.2.3.999.1'),
+    '00100020': value('LO', 'MOCK-1'),
+    '00080020': value('DA', '20261230'),
+    '00080061': value('CS', 'XA'),
+  };
+  const series = {
+    ...study,
+    '0020000E': value('UI', '1.2.3.999.1.1'),
+    '00080060': value('CS', 'XA'),
+  };
+  const instance = {
+    ...series,
+    '00080016': value('UI', '1.2.840.10008.5.1.4.1.1.12.1'),
+    '00080018': value('UI', '1.2.3.999.1.1.1'),
+  };
+  await page.route(/dicom-web/, route => {
+    const url = route.request().url();
+    const json = /metadata/.test(url) ? instance : /\/series\?/.test(url) ? series : study;
+    return route.fulfill({ json: [json] });
+  });
+  const ofList: string[] = [];
+  const ofPatient: string[] = [];
+  page.on('request', request => {
+    if (/orthanc\/modality\/studies/.test(request.url())) {
+      const { patientId } = request.postDataJSON();
+      (patientId ? ofPatient : ofList).push(patientId);
+    }
+  });
+  await openWorklist(page, 12);
+  await toggle(page, 'Test A');
+  await page.getByRole('button', { name: 'Ouvrir l’examen' }).click();
+  // The viewer asks the PACS for the other exams of the patient.
+  await expect.poll(() => ofPatient).toEqual(['MOCK-1']);
+  expect(ofList).toHaveLength(1);
+  await page.goBack();
+  await expect(page.locator(ROW)).toHaveCount(12);
+  await page.waitForTimeout(1500);
+  expect(ofList).toHaveLength(2);
+  expect(ofPatient).toHaveLength(1);
+});
+
+test('one of the runs has no known end: the dates of the others are given', async ({ page }) => {
+  await page.route(/worklist\/headlines/, async route => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(/run-(\d+)-1(-\d+)?"/g, 'run-$1-old$2"');
+    return route.fulfill({ response, body });
+  });
+  await openWorklist(page, 12, 'fr', '+drawing+mixed');
+  await toggle(page, 'Exemple, Louis');
+  await expect(page.getByTestId('study-details')).toContainText(
+    /Résultats de 3 exécutions \(du \d+ .*au \d+ [^,]+, une sans date\)\./
+  );
+  await expect(page.getByTestId('study-newer-run')).toHaveText(
+    /certains résultats sont du \d+ [^,]+, \d\d:\d\d, d’autres sans date\.$/
+  );
+});
+
+test('the upload dialog: Escape closes it, and its X has a name', async ({ page }) => {
+  await openWorklist(page, 3);
+  const upload = page.getByRole('button', { name: 'Téléverser des examens' });
+  const dialog = page.getByRole('dialog');
+  await upload.click();
+  await expect(dialog.getByRole('button', { name: 'Fermer', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await upload.click();
+  await dialog.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
 test('results without a main one are said, and not what they are', async ({ page }) => {
   await openWorklist(page, 12, 'fr', '+drawing+mixed');
   const cell = (name: string) =>

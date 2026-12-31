@@ -123,6 +123,22 @@ test('Escape and the backdrop dismiss it only with onDismiss', () => {
   expect(onDismiss).toHaveBeenCalledTimes(2);
 });
 
+test('with onEscape only, a click beside the dialog does not close it', () => {
+  const onEscape = jest.fn();
+  render(
+    <Modal
+      isOpen={true}
+      isCloseable={true}
+      onEscape={onEscape}
+    />
+  );
+  fireEvent.click(document.querySelector('[data-cy="modal-backdrop"]') as Element);
+  expect(onEscape).not.toHaveBeenCalled();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(onEscape).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+});
+
 const escape = (target: Element | Document = document) =>
   fireEvent.keyDown(target, { key: 'Escape' });
 
