@@ -8,6 +8,8 @@ import type { ViewerModelResult } from './types';
 
 interface ViewerModelResultFeedbackProps {
   result: ViewerModelResult;
+  // Keeps its place out of sight and of reach, with the vote it has read.
+  isHidden?: boolean;
 }
 
 /**
@@ -15,7 +17,10 @@ interface ViewerModelResultFeedbackProps {
  * per model version and per report (execution), and records the run the user
  * was viewing. Renders nothing when the result's model is unknown.
  */
-export default function ViewerModelResultFeedback({ result }: ViewerModelResultFeedbackProps) {
+export default function ViewerModelResultFeedback({
+  result,
+  isHidden = false,
+}: ViewerModelResultFeedbackProps) {
   const { inferenceAvailableModels, retiredModels } = useAvailableModels();
   const model = resolveFeedbackModel(result, [...inferenceAvailableModels, ...retiredModels]);
   const { runId, executionId, studyServiceJobId } = result;
@@ -32,6 +37,7 @@ export default function ViewerModelResultFeedback({ result }: ViewerModelResultF
   return (
     <div
       className="order-last shrink-0 sm:order-none"
+      style={isHidden ? { visibility: 'hidden' } : undefined}
       data-testid="viewer-model-result-feedback"
     >
       <AddModelFeedback

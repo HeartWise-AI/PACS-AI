@@ -290,7 +290,8 @@ describe('HTML report iframe sandbox', () => {
     });
 
     expect(client.get).toHaveBeenCalledWith(
-      '/v1/inference/processing/runs/run-1/executions/execution-1/report?language=en'
+      '/v1/inference/processing/runs/run-1/executions/execution-1/report?language=en',
+      { timeout: 60_000 }
     );
     const iframe = document.body.querySelector('[data-testid="viewer-model-result-report"]');
     expect(iframe).not.toBeNull();
@@ -318,7 +319,8 @@ describe('HTML report iframe sandbox', () => {
     });
 
     expect(client.get).toHaveBeenCalledWith(
-      '/v1/inference/worklist/studies/1.2.3/jobs/job-1/report?language=en'
+      '/v1/inference/worklist/studies/1.2.3/jobs/job-1/report?language=en',
+      { timeout: 60_000 }
     );
     const iframe = document.body.querySelector('[data-testid="viewer-model-result-report"]');
     expect(iframe).not.toBeNull();

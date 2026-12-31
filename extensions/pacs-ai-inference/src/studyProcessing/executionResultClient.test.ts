@@ -35,7 +35,8 @@ describe('model execution result client', () => {
     expect(backend.get).toHaveBeenCalledTimes(1);
     expect(backend.get).toHaveBeenCalledWith(
       '/v1/inference/processing/runs/run-result-1/executions/execution-result-1/result',
-      { signal: controller.signal }
+      // Without a time limit a request that gets no answer would read as loading for ever.
+      { signal: controller.signal, timeout: 30_000 }
     );
     expect(result).toEqual(modelExecutionResultFixtures.available);
     expect(backend.get.mock.calls[0][0]).not.toContain('tenant');

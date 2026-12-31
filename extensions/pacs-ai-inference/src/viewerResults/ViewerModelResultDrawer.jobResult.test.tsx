@@ -170,6 +170,16 @@ describe('ViewerModelResultDrawer stored job results', () => {
     expect(byTestId(renderer!, 'viewer-model-result-no-details')).toHaveLength(1);
   });
 
+  test.each([502, null])('a failure (%s) is said with a button that asks again', async status => {
+    const loadJobResult = jest.fn().mockRejectedValue(new ViewerResultsRequestError('no', status));
+    await render(result(), repository({ loadJobResult }));
+    expect(byTestId(renderer!, 'viewer-model-result-no-details')).toHaveLength(0);
+    const [retry] = byTestId(renderer!, 'viewer-model-result-report-retry');
+    await act(async () => retry.click());
+    expect(loadJobResult).toHaveBeenCalledTimes(2);
+    expect(byTestId(renderer!, 'viewer-model-result-report-retry')).toHaveLength(1);
+  });
+
   test.each([[{}], [[]]])(
     'says details are unavailable for an empty stored result %j',
     async empty => {

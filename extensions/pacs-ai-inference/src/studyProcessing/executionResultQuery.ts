@@ -1,6 +1,5 @@
 import {
   createModelExecutionResultClient,
-  ModelExecutionResultAbortedError,
   ModelExecutionResultClientError,
   type ModelExecutionResultClient,
 } from './executionResultClient';
@@ -190,10 +189,9 @@ export class ModelExecutionResultQueryCoordinator {
       this.abortController = null;
       this.publish({ key, selection: normalized, status: 'ready', result, failure: null });
     } catch (error: unknown) {
-      if (
-        error instanceof ModelExecutionResultAbortedError ||
-        !this.isCurrent(currentGeneration, key, normalized)
-      ) {
+      // A request this coordinator cancelled is no longer the current one. One cancelled by
+      // anything else has failed: the result would read as loading for ever.
+      if (!this.isCurrent(currentGeneration, key, normalized)) {
         return;
       }
 

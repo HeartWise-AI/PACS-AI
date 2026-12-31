@@ -44,6 +44,7 @@ jest.mock('../AddModelFeedback', () => ({
 // The stored result of an execution, read when the drawer asks for it: the phase it says, by
 // execution (null: diagnostic), or 'loading' for no answer yet. One that is not here cannot be read.
 let mockStoredPhases: Record<string, string | null> = {};
+let mockStoredReads: string[] = [];
 jest.mock('../studyProcessing/useModelExecutionResultViewer', () => {
   const React = jest.requireActual('react');
   const idle = { key: null, selection: null, status: 'idle', result: null, failure: null };
@@ -52,6 +53,7 @@ jest.mock('../studyProcessing/useModelExecutionResultViewer', () => {
       const [state, setState] = React.useState(idle);
       React.useEffect(() => setState(idle), [key]);
       const open = React.useCallback((selection: { executionId: string }) => {
+        mockStoredReads.push(selection.executionId);
         const phase = mockStoredPhases[selection.executionId];
         setState(
           phase === undefined
@@ -161,6 +163,7 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
           await holdHistory;
           return ok({ runs: HISTORY, hasMore: false });
         }
+        if (url.includes('/report?')) return ok({ htmlBase64: btoa('<p>report</p>') });
         if (!url.includes('/latest-results')) return ok({ labels: [], results: [], reports: [] });
         await hold;
         if (down) throw new Error('timeout');
@@ -217,6 +220,11 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     });
     await flush();
   };
+  // The rating, when it can be seen and used.
+  const thumbs = () => {
+    const found = screen.queryByTestId('thumbs');
+    return found && getComputedStyle(found).visibility !== 'hidden' ? found : null;
+  };
   const title = () => document.getElementById('viewer-model-result-title')!.textContent!;
   const label = async (value: string) => {
     const input = screen.getByTestId('viewer-run-label-input');
@@ -246,6 +254,7 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
 
   beforeEach(() => {
     mockStoredPhases = {};
+    mockStoredReads = [];
     latest = null;
     holdHistory = null;
     (window as unknown as { config?: unknown }).config = {
@@ -330,14 +339,14 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     expect(bestRuns()).toEqual([]);
     // Nor of which phase the run is, until the exam or the stored result has been read since.
     expect(title()).toContain(MARK);
-    expect(screen.queryByTestId('thumbs')).toBeNull();
+    expect(thumbs()).toBeNull();
     down = false;
     current = 'choice replaced';
     await act(async () => void (await context.refreshLatestResults()));
     await flush();
     expect(shown().chosen).toEqual(['Chosen as best']);
     expect(title()).not.toContain(MARK);
-    expect(screen.queryByTestId('thumbs')).not.toBeNull();
+    expect(thumbs()).not.toBeNull();
   });
 
   test('a choice that is being read again is said of no run', async () => {
@@ -350,7 +359,7 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     current = 'choice replaced';
     await click('viewer-run-choice-choose');
     expect(shown().chosen).toEqual([]);
-    expect(screen.queryByTestId('thumbs')).toBeNull();
+    expect(thumbs()).toBeNull();
     // Nothing else moves, and nothing is said to be wrong, until the answer.
     expect(shownRuns()).toEqual(rows);
     expect(screen.getByTestId('viewer-model-result-runs')).toBe(panel);
@@ -360,7 +369,7 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     expect(shown().chosen).toEqual(['Chosen as best']);
     expect(shownRuns()).toEqual(rows);
     expect(screen.getByTestId('viewer-model-result-runs')).toBe(panel);
-    expect(screen.queryByTestId('thumbs')).not.toBeNull();
+    expect(thumbs()).not.toBeNull();
   });
 
   test('the rows keep their places while the exam is read again after a label', async () => {
@@ -405,7 +414,7 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     await act(async () => void fireEvent.click(older()));
     await flush();
     expect(screen.getByTestId('viewer-model-result-loading')).toBeTruthy();
-    expect(screen.queryByTestId('thumbs')).toBeNull();
+    expect(thumbs()).toBeNull();
     expect(document.body.textContent).not.toContain(MARK);
     await open('job-11');
     mockStoredPhases['exec-1'] = null;
@@ -437,7 +446,7 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
       // It is in no list any more: what is said of it comes from its own stored result.
       expect(context.openedResult!.result.executionId).toBe('exec-11');
       expect(title()).toContain(MARK);
-      expect(screen.queryByTestId('thumbs')).toBeNull();
+      expect(thumbs()).toBeNull();
     }
     await open('job-10');
     // What was read of the history before the change is not shown any more.
@@ -456,7 +465,7 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     await act(async () => void fireEvent.click(again!));
     await flush();
     expect(context.openedResult!.result.executionId).toBe('exec-11');
-    expect(!!screen.queryByTestId('thumbs')).toBe(stored === null);
+    expect(!!thumbs()).toBe(stored === null);
     if (stored === undefined || stored === 'unknown') expect(title()).toContain(MARK);
     else expect(title()).not.toContain(MARK);
     runsShown().forEach(run => expect(run.textContent).not.toContain(MARK));
@@ -480,6 +489,97 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     runsShown().forEach(run => expect(run.textContent).not.toContain(MARK));
     expect(shown().chosen).toEqual([]);
     expect(screen.getByTestId('viewer-model-result-older-runs-load')).toBeTruthy();
+  });
+
+  test.each([
+    ['a choice', 'viewer-run-choice-choose'],
+    ['a label', null],
+  ])('%s: the header keeps its lines while the exam is read again', async (_name, button) => {
+    mockStoredPhases = { 'exec-11': null, 'exec-10': null };
+    latest = listOf(range(11, 2), [{ ...rawRun(12), runPhase: 'post_pci', executionId: null }]);
+    await mount('chosen');
+    await open('job-10');
+    const header = screen.getByTestId('viewer-model-result-drawer').querySelector('header')!;
+    const lines = () => {
+      const copy = header.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('[style]').forEach(item => item.removeAttribute('style'));
+      copy.querySelector('[data-testid="viewer-run-labels"]')!.remove();
+      return copy.innerHTML;
+    };
+    const rating = screen.getByTestId('thumbs');
+    const rows = runsShown().map(run => run.textContent!.replace('Best run', ''));
+    const before = lines();
+    const reads = mockStoredReads.length;
+    // The stored result would say at once that the run is of the other phase now.
+    mockStoredPhases['exec-10'] = 'post_pci';
+    let answer = () => {};
+    hold = new Promise<void>(resolve => (answer = resolve));
+    await (button ? click(button) : label('POST-PCI'));
+    expect(lines()).toBe(before);
+    expect(runsShown().map(run => run.textContent!.replace('POST-PCI', ''))).toEqual(rows);
+    expect(screen.getByTestId('thumbs')).toBe(rating);
+    expect(thumbs()).toBeNull();
+    const phase = screen.queryByTestId('viewer-model-result-title-phase');
+    expect(!!phase).toBe(phases);
+    if (phase) expect(getComputedStyle(phase).visibility).toBe('hidden');
+    // The filter by label is a line above the rows: it comes with the answer.
+    expect(screen.queryByTestId('viewer-run-label-filter')).toBeNull();
+    // The exam answers first: until then the stored result is not asked for.
+    expect(mockStoredReads).toHaveLength(reads);
+    answer();
+    await flush();
+    expect(lines()).toBe(before);
+    expect(thumbs()).toBe(rating);
+    expect(mockStoredReads).toHaveLength(reads);
+  });
+
+  test('the header keeps its lines while the stored result of a moved run is read', async () => {
+    if (phases) return;
+    mockStoredPhases['exec-11'] = null;
+    latest = listOf([11, 10]);
+    await mount('chosen');
+    await open('job-11');
+    const input = screen.getByTestId('viewer-model-result-drawer').querySelector('header p')!;
+    const before = input.textContent;
+    const rating = screen.getByTestId('thumbs');
+    latest = listOf([10]);
+    mockStoredPhases['exec-11'] = 'loading';
+    await label('POST-PCI');
+    expect(screen.getByTestId('viewer-model-result-loading')).toBeTruthy();
+    expect(input.textContent).toBe(before);
+    expect(screen.getByTestId('thumbs')).toBe(rating);
+    expect(thumbs()).toBeNull();
+  });
+
+  test('a run that somebody else made diagnostic again is shown as one', async () => {
+    if (phases) return;
+    const withPage = (numbers: number[]) => ({
+      studyInstanceUID: STUDY,
+      results: [
+        listed(
+          numbers.map(number => ({ ...rawRun(number), reportAvailable: true, selectedViews: [] }))
+        ),
+      ],
+    });
+    latest = withPage([11, 10]);
+    await mount('chosen');
+    await open('job-11');
+    expect(mockStoredReads).toEqual([]);
+    latest = withPage([10]);
+    mockStoredPhases['exec-11'] = 'post_pci';
+    await label('POST-PCI');
+    expect(title()).toContain('Post-PCI');
+    expect(thumbs()).toBeNull();
+    latest = withPage([11, 10]);
+    await act(async () => void (await context.refreshLatestResults()));
+    await flush();
+    expect(title()).not.toContain('Post-PCI');
+    expect(thumbs()).not.toBeNull();
+    // Moved again, its stored result is read again.
+    latest = withPage([10]);
+    await label('POST-PCI 2');
+    expect(title()).toContain('Post-PCI');
+    expect(mockStoredReads).toEqual(['exec-11', 'exec-11']);
   });
 
   // Two changes of the label one after the other: the exam is read again after each.
@@ -507,7 +607,7 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     };
     const opened = () => {
       const { runPhase, executionId, selectedBy } = context.openedResult!.result;
-      return { runPhase, executionId, selectedBy, thumbs: !!screen.queryByTestId('thumbs') };
+      return { runPhase, executionId, selectedBy, thumbs: !!thumbs() };
     };
     const as = {
       [BEFORE]: {

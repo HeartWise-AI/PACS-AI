@@ -416,11 +416,13 @@ describe('viewer results repository', () => {
 
     expect(http.get).toHaveBeenNthCalledWith(
       1,
-      '/v1/inference/processing/runs/run%2F1/executions/execution-1/report?language=fr'
+      '/v1/inference/processing/runs/run%2F1/executions/execution-1/report?language=fr',
+      { timeout: 60_000 }
     );
     expect(http.get).toHaveBeenNthCalledWith(
       2,
-      '/v1/inference/worklist/studies/1.2.3/jobs/job-1/report?language=en'
+      '/v1/inference/worklist/studies/1.2.3/jobs/job-1/report?language=en',
+      { timeout: 60_000 }
     );
   });
 
@@ -1021,7 +1023,8 @@ describe('viewer results repository', () => {
       http.get.mockResolvedValue({ data: { success: true, data: { htmlBase64: 'PGI+PC9iPg==' } } });
       await createViewerResultsRepository(http).loadReport(declared, 'fr');
       expect(http.get).toHaveBeenLastCalledWith(
-        '/v1/inference/worklist/studies/1.2.3/jobs/job-post/report?language=fr'
+        '/v1/inference/worklist/studies/1.2.3/jobs/job-post/report?language=fr',
+        { timeout: 60_000 }
       );
     } finally {
       (window as unknown as { config?: Record<string, unknown> }).config = {};

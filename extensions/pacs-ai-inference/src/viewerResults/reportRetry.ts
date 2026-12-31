@@ -1,4 +1,8 @@
-import { ViewerResultsRequestError, VIEWER_RESULTS_ERROR_CODES } from './viewerResultsRepository';
+import {
+  REPORT_TIMEOUT_MS,
+  ViewerResultsRequestError,
+  VIEWER_RESULTS_ERROR_CODES,
+} from './viewerResultsRepository';
 
 // Waits before each retry of the model report request: 1 s, 2 s, then 4 s.
 // On a large study the request can fail without a response while the image
@@ -41,19 +45,45 @@ export interface LoadReportWithRetryOptions {
   // True once the caller no longer wants the result; no further request is made.
   isCancelled: () => boolean;
   delaysMs?: readonly number[];
+  // The time all the attempts have together, one that never answers included.
+  limitMs?: number;
   isRetryable?: (error: unknown) => boolean;
 }
 
 // Calls `load`, and after a transient failure waits and calls it again, once
-// per entry of `delaysMs`. The last error is rethrown when every attempt fails.
+// per entry of `delaysMs`. The last error is rethrown when every attempt fails. After `limitMs`
+// it fails whatever it waits for, and calls no more.
 export async function loadReportWithRetry<T>(
+  load: () => Promise<T>,
+  { limitMs = REPORT_TIMEOUT_MS, isCancelled, ...options }: LoadReportWithRetryOptions
+): Promise<T> {
+  let isOver = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new ViewerResultsRequestError('The report took too long.', null)),
+      limitMs
+    );
+  });
+  try {
+    return await Promise.race([
+      attemptReport(load, { ...options, isCancelled: () => isOver || isCancelled() }),
+      limit,
+    ]);
+  } finally {
+    isOver = true;
+    clearTimeout(timer);
+  }
+}
+
+async function attemptReport<T>(
   load: () => Promise<T>,
   {
     wait,
     isCancelled,
     delaysMs = REPORT_RETRY_DELAYS_MS,
     isRetryable = isTransientReportError,
-  }: LoadReportWithRetryOptions
+  }: Omit<LoadReportWithRetryOptions, 'limitMs'>
 ): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     if (isCancelled()) {
