@@ -1438,15 +1438,15 @@
             "modelId": "registration-1",
             "artifactModelId": "deepcoro-jepa",
             "containerId": "container-1",
-            "runId": "run-post",
+            "runId": "run-moved",
             "executionId": null,
-            "studyServiceJobId": "job-post",
-            "completedAt": "2026-01-01T00:09:30-05:00",
+            "studyServiceJobId": "job-moved",
+            "completedAt": "2026-01-01T00:00:30-05:00",
             "trigger": "VIEWER_REQUEST",
             "selectedViews": null,
             "reportAvailable": true,
             "dispatchSeriesInstanceUIDs": null,
-            "eligibleVideoCount": 4,
+            "eligibleVideoCount": 9,
             "runs": [
               {
                 "modelName": "DeepCORO-JEPA",
@@ -1464,13 +1464,16 @@
                 "reportAvailable": true,
                 "dispatchSeriesInstanceUIDs": null,
                 "eligibleVideoCount": 4,
-                "bestRun": true,
+                "bestRun": false,
                 "labels": ["POST-PCI"],
-                "selectedBy": "rule",
                 "labelConflict": false,
                 "storedRunPhase": "post_pci",
                 "phaseSource": "run",
-                "runPhase": "post_pci"
+                "runPhase": "post_pci",
+                "phasePlan": {
+                  "phase": "post_pci",
+                  "planned": true
+                }
               },
               {
                 "modelName": "DeepCORO-JEPA",
@@ -1488,8 +1491,9 @@
                 "reportAvailable": true,
                 "dispatchSeriesInstanceUIDs": null,
                 "eligibleVideoCount": 9,
-                "bestRun": false,
+                "bestRun": true,
                 "labels": ["POST-PCI"],
+                "selectedBy": "rule",
                 "labelConflict": false,
                 "storedRunPhase": "diagnostic",
                 "phaseSource": "label",
@@ -1499,8 +1503,8 @@
             "labels": ["POST-PCI"],
             "selectedBy": "rule",
             "labelConflict": false,
-            "storedRunPhase": "post_pci",
-            "phaseSource": "run",
+            "storedRunPhase": "diagnostic",
+            "phaseSource": "label",
             "runPhase": "post_pci"
           }
         ],
@@ -1565,15 +1569,15 @@
             "modelId": "registration-1",
             "artifactModelId": "deepcoro-jepa",
             "containerId": "container-1",
-            "runId": "run-post",
+            "runId": "run-moved",
             "executionId": null,
-            "studyServiceJobId": "job-post",
-            "completedAt": "2026-01-01T00:09:30-05:00",
+            "studyServiceJobId": "job-moved",
+            "completedAt": "2026-01-01T00:00:30-05:00",
             "trigger": "VIEWER_REQUEST",
             "selectedViews": null,
             "reportAvailable": true,
             "dispatchSeriesInstanceUIDs": null,
-            "eligibleVideoCount": 4,
+            "eligibleVideoCount": 9,
             "runs": [
               {
                 "modelName": "DeepCORO-JEPA",
@@ -1591,13 +1595,16 @@
                 "reportAvailable": true,
                 "dispatchSeriesInstanceUIDs": null,
                 "eligibleVideoCount": 4,
-                "bestRun": true,
+                "bestRun": false,
                 "labels": ["POST-PCI"],
-                "selectedBy": "rule",
                 "labelConflict": false,
                 "storedRunPhase": "post_pci",
                 "phaseSource": "run",
-                "runPhase": "post_pci"
+                "runPhase": "post_pci",
+                "phasePlan": {
+                  "phase": "post_pci",
+                  "planned": true
+                }
               },
               {
                 "modelName": "DeepCORO-JEPA",
@@ -1615,8 +1622,9 @@
                 "reportAvailable": true,
                 "dispatchSeriesInstanceUIDs": null,
                 "eligibleVideoCount": 9,
-                "bestRun": false,
+                "bestRun": true,
                 "labels": ["POST-PCI"],
+                "selectedBy": "rule",
                 "labelConflict": false,
                 "storedRunPhase": "diagnostic",
                 "phaseSource": "label",
@@ -1626,8 +1634,8 @@
             "labels": ["POST-PCI"],
             "selectedBy": "rule",
             "labelConflict": false,
-            "storedRunPhase": "post_pci",
-            "phaseSource": "run",
+            "storedRunPhase": "diagnostic",
+            "phaseSource": "label",
             "runPhase": "post_pci"
           }
         ]
