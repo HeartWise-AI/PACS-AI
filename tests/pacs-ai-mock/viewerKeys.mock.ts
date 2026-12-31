@@ -89,7 +89,7 @@ test('Enter and Space press the focused control of the menu and of the drawer', 
 test('the viewer keeps its shortcuts on the image and on a clicked tool', async ({ page }) => {
   const errors = await openViewer(page, 'image');
   await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
-  // Reset gives back the zoom, on an image whose display curve is a sigmoid too.
+  // Reset gives back the zoom, the window and the colours, on an image with a sigmoid curve too.
   const zoom = (factor: number) =>
     page.evaluate(by => {
       const [engine] = (window as any).cornerstone.getRenderingEngines();
@@ -99,9 +99,24 @@ test('the viewer keeps its shortcuts on the image and on a clicked tool', async 
       return Math.round(parallelScale * by);
     }, factor);
   const before = await zoom(1);
+  const display = (change?: object) =>
+    page.evaluate(properties => {
+      const [engine] = (window as any).cornerstone.getRenderingEngines();
+      const [viewport] = engine.getViewports();
+      if (properties) {
+        viewport.setProperties(properties);
+      }
+      const { voiRange, invert, VOILUTFunction } = viewport.getProperties();
+      return { voiRange, invert, VOILUTFunction };
+    }, change);
+  const shown = await display();
+  expect(shown).toMatchObject({ invert: false, VOILUTFunction: 'SIGMOID' });
+  const changed = { voiRange: { lower: 10, upper: 60 }, invert: true };
+  expect(await display(changed)).toMatchObject(changed);
   expect(await zoom(0.5)).toBeLessThan(before);
   expect(await press(page, 'Space')).toBe(true);
   expect(await zoom(1)).toBe(before);
+  expect(await display()).toEqual(shown);
   expect(await press(page, 'Enter')).toBe(true);
 
   const tool = page.locator('.pacs-ai-viewer-toolbar-tools button:not([disabled])').first();
@@ -120,5 +135,44 @@ test('the viewer keeps its shortcuts on the image and on a clicked tool', async 
   await expect(tool).toBeFocused();
   expect(await press(page, 'Space')).toBe(false);
   await expect.poll(() => clicks.evaluate(seen => seen.length)).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('a click on the image takes the focus from the drawer, which stays with its text', async ({
+  page,
+}) => {
+  const errors = await openViewer(page, 'click');
+  // The mouse is on the image from the start: coming onto it takes the focus as well.
+  const box = (await page.locator('[data-cy="viewport-pane"]').first().boundingBox())!;
+  await page.mouse.move(box.x + 100, box.y + box.height / 2);
+  await menuButton(page).focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Voir le résultat' }).first().focus();
+  await page.keyboard.press('Enter');
+  const drawer = page.getByTestId('viewer-model-result-drawer');
+  const close = drawer.getByTestId('viewer-model-result-close');
+  const field = drawer.getByTestId('viewer-run-label-input');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(close).toBeFocused();
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(close).not.toBeFocused();
+  expect(await press(page, 'Space')).toBe(true);
+  await expect(drawer).toBeVisible();
+
+  await field.focus();
+  await page.keyboard.type('Relect');
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(field).not.toBeFocused();
+  expect(await press(page, 'Space')).toBe(true);
+  await expect(field).toHaveValue('Relect');
+  await field.focus();
+  await page.keyboard.type('ure');
+  await expect(field).toHaveValue('Relecture');
   expect(errors).toEqual([]);
 });

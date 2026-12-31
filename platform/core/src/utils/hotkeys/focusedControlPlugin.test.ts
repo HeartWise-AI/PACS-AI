@@ -103,6 +103,39 @@ describe('Enter and Space on the focused control', () => {
     expect(space()).toBe(false);
   });
 
+  it('are those of a clicked tool that lost the focus and got it back with Tab', () => {
+    const tool = add(`<main ${VIEWER_CONTROLS}=""><button>a</button></main>`)
+      .firstElementChild as HTMLElement;
+    click(tool);
+    expect(space()).toBe(true);
+    tool.blur();
+    tabTo(tool);
+    expect([enter(), space()]).toEqual([false, false]);
+  });
+
+  it('are those of the viewer after a press on an image, whatever had the focus', () => {
+    const image = add('<div data-cy="viewport-pane"><canvas></canvas><input></div>');
+    const press = (element: Element) =>
+      element.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    const panel = add('<aside><button>a</button><input><textarea></textarea></aside>');
+    for (const control of Array.from(panel.children) as HTMLInputElement[]) {
+      control.value = 'typed';
+      tabTo(control);
+      expect([enter(), space()]).toEqual([false, false]);
+      // Elsewhere, the focus is the browser's.
+      press(panel);
+      expect(document.activeElement).toBe(control);
+      press(image.querySelector('canvas')!);
+      expect([enter(), space()]).toEqual([true, true]);
+      expect(control.value).toBe('typed');
+    }
+    // A field on the image itself keeps the focus when it is pressed.
+    const field = image.querySelector('input')!;
+    field.focus();
+    press(field);
+    expect(document.activeElement).toBe(field);
+  });
+
   it('do nothing for the viewer while the shortcuts are paused', () => {
     hotkeys.pause();
     expect(enter()).toBe(false);
