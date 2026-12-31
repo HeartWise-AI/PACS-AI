@@ -1,0 +1,1646 @@
+{
+  "cases": {
+    "both labels": {
+      "default": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-both",
+            "executionId": "exec-both",
+            "studyServiceJobId": "job-both",
+            "completedAt": "2026-01-01T00:00:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 4,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-both",
+                "executionId": "exec-both",
+                "studyServiceJobId": "job-both",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 4,
+                "bestRun": true,
+                "labels": ["POST-PCI", "DIAGNOSTIC"],
+                "selectedBy": "rule",
+                "labelConflict": true
+              }
+            ],
+            "labels": ["POST-PCI", "DIAGNOSTIC"],
+            "selectedBy": "rule",
+            "labelConflict": true
+          }
+        ]
+      },
+      "label=POST-PCI": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-both",
+            "executionId": "exec-both",
+            "studyServiceJobId": "job-both",
+            "completedAt": "2026-01-01T00:00:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 4,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-both",
+                "executionId": "exec-both",
+                "studyServiceJobId": "job-both",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 4,
+                "bestRun": true,
+                "labels": ["POST-PCI", "DIAGNOSTIC"],
+                "selectedBy": "rule",
+                "labelConflict": true
+              }
+            ],
+            "labels": ["POST-PCI", "DIAGNOSTIC"],
+            "selectedBy": "rule",
+            "labelConflict": true
+          }
+        ],
+        "label": "POST-PCI"
+      },
+      "phases=all": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-both",
+            "executionId": "exec-both",
+            "studyServiceJobId": "job-both",
+            "completedAt": "2026-01-01T00:00:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 4,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-both",
+                "executionId": "exec-both",
+                "studyServiceJobId": "job-both",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 4,
+                "bestRun": true,
+                "labels": ["POST-PCI", "DIAGNOSTIC"],
+                "selectedBy": "rule",
+                "labelConflict": true,
+                "storedRunPhase": "diagnostic",
+                "phaseSource": "run",
+                "runPhase": "diagnostic"
+              }
+            ],
+            "labels": ["POST-PCI", "DIAGNOSTIC"],
+            "selectedBy": "rule",
+            "labelConflict": true,
+            "storedRunPhase": "diagnostic",
+            "phaseSource": "run",
+            "runPhase": "diagnostic"
+          }
+        ]
+      }
+    },
+    "choice before a label": {
+      "default": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-chosen-then-moved",
+            "executionId": "exec-chosen-then-moved",
+            "studyServiceJobId": "job-chosen-then-moved",
+            "completedAt": "2026-01-01T00:00:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 9,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-other",
+                "executionId": "exec-other",
+                "studyServiceJobId": "job-other",
+                "completedAt": "2026-01-01T00:05:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 4,
+                "bestRun": false,
+                "labels": [],
+                "labelConflict": false
+              },
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-chosen-then-moved",
+                "executionId": "exec-chosen-then-moved",
+                "studyServiceJobId": "job-chosen-then-moved",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 9,
+                "bestRun": true,
+                "labels": [],
+                "selectedBy": "person",
+                "choice": {
+                  "chosenBy": "user-1",
+                  "chosenAt": "2026-01-02T00:00:00Z",
+                  "newerRun": null
+                },
+                "labelConflict": false
+              }
+            ],
+            "labels": [],
+            "selectedBy": "person",
+            "choice": {
+              "chosenBy": "user-1",
+              "chosenAt": "2026-01-02T00:00:00Z",
+              "newerRun": null
+            },
+            "labelConflict": false
+          }
+        ]
+      },
+      "label=POST-PCI": {
+        "studyInstanceUID": "1.2.3",
+        "results": [],
+        "label": "POST-PCI"
+      },
+      "phases=all": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-chosen-then-moved",
+            "executionId": "exec-chosen-then-moved",
+            "studyServiceJobId": "job-chosen-then-moved",
+            "completedAt": "2026-01-01T00:00:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 9,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-other",
+                "executionId": "exec-other",
+                "studyServiceJobId": "job-other",
+                "completedAt": "2026-01-01T00:05:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 4,
+                "bestRun": false,
+                "labels": [],
+                "labelConflict": false,
+                "storedRunPhase": "diagnostic",
+                "phaseSource": "run",
+                "runPhase": "diagnostic"
+              },
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-chosen-then-moved",
+                "executionId": "exec-chosen-then-moved",
+                "studyServiceJobId": "job-chosen-then-moved",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 9,
+                "bestRun": true,
+                "labels": [],
+                "selectedBy": "person",
+                "choice": {
+                  "chosenBy": "user-1",
+                  "chosenAt": "2026-01-02T00:00:00Z",
+                  "newerRun": null
+                },
+                "labelConflict": false,
+                "storedRunPhase": "diagnostic",
+                "phaseSource": "run",
+                "runPhase": "diagnostic",
+                "phasePlan": {
+                  "phase": "diagnostic",
+                  "planned": true
+                }
+              }
+            ],
+            "labels": [],
+            "selectedBy": "person",
+            "choice": {
+              "chosenBy": "user-1",
+              "chosenAt": "2026-01-02T00:00:00Z",
+              "newerRun": null
+            },
+            "labelConflict": false,
+            "storedRunPhase": "diagnostic",
+            "phaseSource": "run",
+            "runPhase": "diagnostic",
+            "phasePlan": {
+              "phase": "diagnostic",
+              "planned": true
+            }
+          }
+        ]
+      }
+    },
+    "choice ended by a label": {
+      "default": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-other",
+            "executionId": "exec-other",
+            "studyServiceJobId": "job-other",
+            "completedAt": "2026-01-01T00:05:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 4,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-other",
+                "executionId": "exec-other",
+                "studyServiceJobId": "job-other",
+                "completedAt": "2026-01-01T00:05:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 4,
+                "bestRun": true,
+                "labels": [],
+                "selectedBy": "rule",
+                "labelConflict": false
+              }
+            ],
+            "labels": [],
+            "selectedBy": "rule",
+            "labelConflict": false
+          }
+        ]
+      },
+      "label=POST-PCI": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-chosen-then-moved",
+            "executionId": null,
+            "studyServiceJobId": "job-chosen-then-moved",
+            "completedAt": "2026-01-01T00:00:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 9,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-chosen-then-moved",
+                "executionId": null,
+                "studyServiceJobId": "job-chosen-then-moved",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 9,
+                "bestRun": true,
+                "labels": ["POST-PCI"],
+                "selectedBy": "rule",
+                "labelConflict": false,
+                "storedRunPhase": "diagnostic",
+                "phaseSource": "label",
+                "runPhase": "post_pci"
+              }
+            ],
+            "labels": ["POST-PCI"],
+            "selectedBy": "rule",
+            "labelConflict": false,
+            "storedRunPhase": "diagnostic",
+            "phaseSource": "label",
+            "runPhase": "post_pci"
+          }
+        ],
+        "label": "POST-PCI"
+      },
+      "phases=all": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-other",
+            "executionId": "exec-other",
+            "studyServiceJobId": "job-other",
+            "completedAt": "2026-01-01T00:05:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 4,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-other",
+                "executionId": "exec-other",
+                "studyServiceJobId": "job-other",
+                "completedAt": "2026-01-01T00:05:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 4,
+                "bestRun": true,
+                "labels": [],
+                "selectedBy": "rule",
+                "labelConflict": false,
+                "storedRunPhase": "diagnostic",
+                "phaseSource": "run",
+                "runPhase": "diagnostic"
+              }
+            ],
+            "labels": [],
+            "selectedBy": "rule",
+            "labelConflict": false,
+            "storedRunPhase": "diagnostic",
+            "phaseSource": "run",
+            "runPhase": "diagnostic"
+          },
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-chosen-then-moved",
+            "executionId": null,
+            "studyServiceJobId": "job-chosen-then-moved",
+            "completedAt": "2026-01-01T00:00:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 9,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-chosen-then-moved",
+                "executionId": null,
+                "studyServiceJobId": "job-chosen-then-moved",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 9,
+                "bestRun": true,
+                "labels": ["POST-PCI"],
+                "selectedBy": "rule",
+                "labelConflict": false,
+                "storedRunPhase": "diagnostic",
+                "phaseSource": "label",
+                "runPhase": "post_pci"
+              }
+            ],
+            "labels": ["POST-PCI"],
+            "selectedBy": "rule",
+            "labelConflict": false,
+            "storedRunPhase": "diagnostic",
+            "phaseSource": "label",
+            "runPhase": "post_pci"
+          }
+        ]
+      }
+    },
+    "choice replaced": {
+      "default": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-many",
+            "executionId": "exec-many",
+            "studyServiceJobId": "job-many",
+            "completedAt": "2030-01-01T00:00:00-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 9,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-many",
+                "executionId": "exec-many",
+                "studyServiceJobId": "job-many",
+                "completedAt": "2030-01-01T00:00:00-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 9,
+                "bestRun": true,
+                "labels": [],
+                "selectedBy": "person",
+                "choice": {
+                  "chosenBy": "user-1",
+                  "chosenAt": "2026-01-02T00:00:00Z",
+                  "newerRun": null
+                },
+                "labelConflict": false
+              },
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-few",
+                "executionId": "exec-few",
+                "studyServiceJobId": "job-few",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 2,
+                "bestRun": false,
+                "labels": [],
+                "labelConflict": false
+              }
+            ],
+            "labels": [],
+            "selectedBy": "person",
+            "choice": {
+              "chosenBy": "user-1",
+              "chosenAt": "2026-01-02T00:00:00Z",
+              "newerRun": null
+            },
+            "labelConflict": false
+          }
+        ]
+      },
+      "label=POST-PCI": {
+        "studyInstanceUID": "1.2.3",
+        "results": [],
+        "label": "POST-PCI"
+      },
+      "phases=all": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-many",
+            "executionId": "exec-many",
+            "studyServiceJobId": "job-many",
+            "completedAt": "2030-01-01T00:00:00-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 9,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-many",
+                "executionId": "exec-many",
+                "studyServiceJobId": "job-many",
+                "completedAt": "2030-01-01T00:00:00-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 9,
+                "bestRun": true,
+                "labels": [],
+                "selectedBy": "person",
+                "choice": {
+                  "chosenBy": "user-1",
+                  "chosenAt": "2026-01-02T00:00:00Z",
+                  "newerRun": null
+                },
+                "labelConflict": false,
+                "storedRunPhase": "diagnostic",
+                "phaseSource": "run",
+                "runPhase": "diagnostic"
+              },
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-few",
+                "executionId": "exec-few",
+                "studyServiceJobId": "job-few",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 2,
+                "bestRun": false,
+                "labels": [],
+                "labelConflict": false,
+                "storedRunPhase": "diagnostic",
+                "phaseSource": "run",
+                "runPhase": "diagnostic"
+              }
+            ],
+            "labels": [],
+            "selectedBy": "person",
+            "choice": {
+              "chosenBy": "user-1",
+              "chosenAt": "2026-01-02T00:00:00Z",
+              "newerRun": null
+            },
+            "labelConflict": false,
+            "storedRunPhase": "diagnostic",
+            "phaseSource": "run",
+            "runPhase": "diagnostic"
+          }
+        ]
+      }
+    },
+    "chosen": {
+      "default": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-few",
+            "executionId": "exec-few",
+            "studyServiceJobId": "job-few",
+            "completedAt": "2026-01-01T00:00:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 2,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-many",
+                "executionId": "exec-many",
+                "studyServiceJobId": "job-many",
+                "completedAt": "2030-01-01T00:00:00-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 9,
+                "bestRun": false,
+                "labels": [],
+                "labelConflict": false
+              },
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-few",
+                "executionId": "exec-few",
+                "studyServiceJobId": "job-few",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 2,
+                "bestRun": true,
+                "labels": [],
+                "selectedBy": "person",
+                "choice": {
+                  "chosenBy": "user-1",
+                  "chosenAt": "2026-01-02T00:00:00Z",
+                  "newerRun": {
+                    "jobId": "job-many",
+                    "completedAt": "2030-01-01T00:00:00-05:00"
+                  }
+                },
+                "labelConflict": false
+              }
+            ],
+            "labels": [],
+            "selectedBy": "person",
+            "choice": {
+              "chosenBy": "user-1",
+              "chosenAt": "2026-01-02T00:00:00Z",
+              "newerRun": {
+                "jobId": "job-many",
+                "completedAt": "2030-01-01T00:00:00-05:00"
+              }
+            },
+            "labelConflict": false
+          }
+        ]
+      },
+      "label=POST-PCI": {
+        "studyInstanceUID": "1.2.3",
+        "results": [],
+        "label": "POST-PCI"
+      },
+      "phases=all": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-few",
+            "executionId": "exec-few",
+            "studyServiceJobId": "job-few",
+            "completedAt": "2026-01-01T00:00:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 2,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-many",
+                "executionId": "exec-many",
+                "studyServiceJobId": "job-many",
+                "completedAt": "2030-01-01T00:00:00-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 9,
+                "bestRun": false,
+                "labels": [],
+                "labelConflict": false,
+                "storedRunPhase": "diagnostic",
+                "phaseSource": "run",
+                "runPhase": "diagnostic"
+              },
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-few",
+                "executionId": "exec-few",
+                "studyServiceJobId": "job-few",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 2,
+                "bestRun": true,
+                "labels": [],
+                "selectedBy": "person",
+                "choice": {
+                  "chosenBy": "user-1",
+                  "chosenAt": "2026-01-02T00:00:00Z",
+                  "newerRun": {
+                    "jobId": "job-many",
+                    "completedAt": "2030-01-01T00:00:00-05:00"
+                  }
+                },
+                "labelConflict": false,
+                "storedRunPhase": "diagnostic",
+                "phaseSource": "run",
+                "runPhase": "diagnostic"
+              }
+            ],
+            "labels": [],
+            "selectedBy": "person",
+            "choice": {
+              "chosenBy": "user-1",
+              "chosenAt": "2026-01-02T00:00:00Z",
+              "newerRun": {
+                "jobId": "job-many",
+                "completedAt": "2030-01-01T00:00:00-05:00"
+              }
+            },
+            "labelConflict": false,
+            "storedRunPhase": "diagnostic",
+            "phaseSource": "run",
+            "runPhase": "diagnostic"
+          }
+        ]
+      }
+    },
+    "chosen provisional": {
+      "default": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "examCoverage": {
+              "kind": "partial",
+              "reason": ""
+            },
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-part",
+            "executionId": "exec-part",
+            "studyServiceJobId": "job-part",
+            "completedAt": "2026-01-01T00:00:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 4,
+            "runs": [
+              {
+                "examCoverage": {
+                  "kind": "whole",
+                  "reason": ""
+                },
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-whole",
+                "executionId": "exec-whole",
+                "studyServiceJobId": "job-whole",
+                "completedAt": "2026-01-01T00:05:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 9,
+                "bestRun": false,
+                "labels": [],
+                "labelConflict": false
+              },
+              {
+                "examCoverage": {
+                  "kind": "partial",
+                  "reason": ""
+                },
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-part",
+                "executionId": "exec-part",
+                "studyServiceJobId": "job-part",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 4,
+                "bestRun": true,
+                "labels": [],
+                "selectedBy": "person",
+                "choice": {
+                  "chosenBy": "user-1",
+                  "chosenAt": "2026-01-02T00:00:00Z",
+                  "newerRun": null
+                },
+                "labelConflict": false
+              }
+            ],
+            "labels": [],
+            "selectedBy": "person",
+            "choice": {
+              "chosenBy": "user-1",
+              "chosenAt": "2026-01-02T00:00:00Z",
+              "newerRun": null
+            },
+            "labelConflict": false
+          }
+        ]
+      },
+      "label=POST-PCI": {
+        "studyInstanceUID": "1.2.3",
+        "results": [],
+        "label": "POST-PCI"
+      },
+      "phases=all": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "examCoverage": {
+              "kind": "partial",
+              "reason": ""
+            },
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-part",
+            "executionId": "exec-part",
+            "studyServiceJobId": "job-part",
+            "completedAt": "2026-01-01T00:00:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 4,
+            "runs": [
+              {
+                "examCoverage": {
+                  "kind": "whole",
+                  "reason": ""
+                },
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-whole",
+                "executionId": "exec-whole",
+                "studyServiceJobId": "job-whole",
+                "completedAt": "2026-01-01T00:05:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 9,
+                "bestRun": false,
+                "labels": [],
+                "labelConflict": false,
+                "storedRunPhase": "diagnostic",
+                "phaseSource": "run",
+                "runPhase": "diagnostic"
+              },
+              {
+                "examCoverage": {
+                  "kind": "partial",
+                  "reason": ""
+                },
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-part",
+                "executionId": "exec-part",
+                "studyServiceJobId": "job-part",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 4,
+                "bestRun": true,
+                "labels": [],
+                "selectedBy": "person",
+                "choice": {
+                  "chosenBy": "user-1",
+                  "chosenAt": "2026-01-02T00:00:00Z",
+                  "newerRun": null
+                },
+                "labelConflict": false,
+                "storedRunPhase": "diagnostic",
+                "phaseSource": "run",
+                "runPhase": "diagnostic"
+              }
+            ],
+            "labels": [],
+            "selectedBy": "person",
+            "choice": {
+              "chosenBy": "user-1",
+              "chosenAt": "2026-01-02T00:00:00Z",
+              "newerRun": null
+            },
+            "labelConflict": false,
+            "storedRunPhase": "diagnostic",
+            "phaseSource": "run",
+            "runPhase": "diagnostic"
+          }
+        ]
+      }
+    },
+    "dispatched post-PCI is best": {
+      "default": {
+        "studyInstanceUID": "1.2.3",
+        "results": []
+      },
+      "label=POST-PCI": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-post",
+            "executionId": null,
+            "studyServiceJobId": "job-post",
+            "completedAt": "2026-01-01T00:09:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 9,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-post",
+                "executionId": null,
+                "studyServiceJobId": "job-post",
+                "completedAt": "2026-01-01T00:09:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 9,
+                "bestRun": true,
+                "labels": ["POST-PCI"],
+                "selectedBy": "rule",
+                "labelConflict": false,
+                "storedRunPhase": "post_pci",
+                "phaseSource": "run",
+                "runPhase": "post_pci",
+                "phasePlan": {
+                  "phase": "post_pci",
+                  "planned": true
+                }
+              },
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-moved",
+                "executionId": null,
+                "studyServiceJobId": "job-moved",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 4,
+                "bestRun": false,
+                "labels": ["POST-PCI"],
+                "labelConflict": false,
+                "storedRunPhase": "diagnostic",
+                "phaseSource": "label",
+                "runPhase": "post_pci"
+              }
+            ],
+            "labels": ["POST-PCI"],
+            "selectedBy": "rule",
+            "labelConflict": false,
+            "storedRunPhase": "post_pci",
+            "phaseSource": "run",
+            "runPhase": "post_pci",
+            "phasePlan": {
+              "phase": "post_pci",
+              "planned": true
+            }
+          }
+        ],
+        "label": "POST-PCI"
+      },
+      "phases=all": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-post",
+            "executionId": null,
+            "studyServiceJobId": "job-post",
+            "completedAt": "2026-01-01T00:09:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 9,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-post",
+                "executionId": null,
+                "studyServiceJobId": "job-post",
+                "completedAt": "2026-01-01T00:09:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 9,
+                "bestRun": true,
+                "labels": ["POST-PCI"],
+                "selectedBy": "rule",
+                "labelConflict": false,
+                "storedRunPhase": "post_pci",
+                "phaseSource": "run",
+                "runPhase": "post_pci",
+                "phasePlan": {
+                  "phase": "post_pci",
+                  "planned": true
+                }
+              },
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-moved",
+                "executionId": null,
+                "studyServiceJobId": "job-moved",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 4,
+                "bestRun": false,
+                "labels": ["POST-PCI"],
+                "labelConflict": false,
+                "storedRunPhase": "diagnostic",
+                "phaseSource": "label",
+                "runPhase": "post_pci"
+              }
+            ],
+            "labels": ["POST-PCI"],
+            "selectedBy": "rule",
+            "labelConflict": false,
+            "storedRunPhase": "post_pci",
+            "phaseSource": "run",
+            "runPhase": "post_pci",
+            "phasePlan": {
+              "phase": "post_pci",
+              "planned": true
+            }
+          }
+        ]
+      }
+    },
+    "labelled diagnostic": {
+      "default": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-relabelled",
+            "executionId": "exec-relabelled",
+            "studyServiceJobId": "job-relabelled",
+            "completedAt": "2026-01-01T00:00:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 4,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-relabelled",
+                "executionId": "exec-relabelled",
+                "studyServiceJobId": "job-relabelled",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 4,
+                "bestRun": true,
+                "labels": ["DIAGNOSTIC"],
+                "selectedBy": "rule",
+                "labelConflict": false
+              }
+            ],
+            "labels": ["DIAGNOSTIC"],
+            "selectedBy": "rule",
+            "labelConflict": false
+          }
+        ]
+      },
+      "label=POST-PCI": {
+        "studyInstanceUID": "1.2.3",
+        "results": [],
+        "label": "POST-PCI"
+      },
+      "phases=all": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-relabelled",
+            "executionId": "exec-relabelled",
+            "studyServiceJobId": "job-relabelled",
+            "completedAt": "2026-01-01T00:00:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 4,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-relabelled",
+                "executionId": "exec-relabelled",
+                "studyServiceJobId": "job-relabelled",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 4,
+                "bestRun": true,
+                "labels": ["DIAGNOSTIC"],
+                "selectedBy": "rule",
+                "labelConflict": false,
+                "storedRunPhase": "post_pci",
+                "phaseSource": "label",
+                "runPhase": "diagnostic"
+              }
+            ],
+            "labels": ["DIAGNOSTIC"],
+            "selectedBy": "rule",
+            "labelConflict": false,
+            "storedRunPhase": "post_pci",
+            "phaseSource": "label",
+            "runPhase": "diagnostic"
+          }
+        ]
+      }
+    },
+    "labelled post-PCI": {
+      "default": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-diagnostic",
+            "executionId": "exec-diagnostic",
+            "studyServiceJobId": "job-diagnostic",
+            "completedAt": "2026-01-01T00:05:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 4,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-diagnostic",
+                "executionId": "exec-diagnostic",
+                "studyServiceJobId": "job-diagnostic",
+                "completedAt": "2026-01-01T00:05:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 4,
+                "bestRun": true,
+                "labels": [],
+                "selectedBy": "rule",
+                "labelConflict": false
+              }
+            ],
+            "labels": [],
+            "selectedBy": "rule",
+            "labelConflict": false
+          }
+        ]
+      },
+      "label=POST-PCI": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-moved",
+            "executionId": null,
+            "studyServiceJobId": "job-moved",
+            "completedAt": "2026-01-01T00:00:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 9,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-post",
+                "executionId": null,
+                "studyServiceJobId": "job-post",
+                "completedAt": "2026-01-01T00:09:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 4,
+                "bestRun": false,
+                "labels": ["POST-PCI"],
+                "labelConflict": false,
+                "storedRunPhase": "post_pci",
+                "phaseSource": "run",
+                "runPhase": "post_pci",
+                "phasePlan": {
+                  "phase": "post_pci",
+                  "planned": true
+                }
+              },
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-moved",
+                "executionId": null,
+                "studyServiceJobId": "job-moved",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 9,
+                "bestRun": true,
+                "labels": ["POST-PCI"],
+                "selectedBy": "rule",
+                "labelConflict": false,
+                "storedRunPhase": "diagnostic",
+                "phaseSource": "label",
+                "runPhase": "post_pci"
+              }
+            ],
+            "labels": ["POST-PCI"],
+            "selectedBy": "rule",
+            "labelConflict": false,
+            "storedRunPhase": "diagnostic",
+            "phaseSource": "label",
+            "runPhase": "post_pci"
+          }
+        ],
+        "label": "POST-PCI"
+      },
+      "phases=all": {
+        "studyInstanceUID": "1.2.3",
+        "results": [
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-diagnostic",
+            "executionId": "exec-diagnostic",
+            "studyServiceJobId": "job-diagnostic",
+            "completedAt": "2026-01-01T00:05:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 4,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-diagnostic",
+                "executionId": "exec-diagnostic",
+                "studyServiceJobId": "job-diagnostic",
+                "completedAt": "2026-01-01T00:05:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 4,
+                "bestRun": true,
+                "labels": [],
+                "selectedBy": "rule",
+                "labelConflict": false,
+                "storedRunPhase": "diagnostic",
+                "phaseSource": "run",
+                "runPhase": "diagnostic"
+              }
+            ],
+            "labels": [],
+            "selectedBy": "rule",
+            "labelConflict": false,
+            "storedRunPhase": "diagnostic",
+            "phaseSource": "run",
+            "runPhase": "diagnostic"
+          },
+          {
+            "modelName": "DeepCORO-JEPA",
+            "modelVersion": null,
+            "modality": "angiogram",
+            "modelId": "registration-1",
+            "artifactModelId": "deepcoro-jepa",
+            "containerId": "container-1",
+            "runId": "run-moved",
+            "executionId": null,
+            "studyServiceJobId": "job-moved",
+            "completedAt": "2026-01-01T00:00:30-05:00",
+            "trigger": "VIEWER_REQUEST",
+            "selectedViews": null,
+            "reportAvailable": true,
+            "dispatchSeriesInstanceUIDs": null,
+            "eligibleVideoCount": 9,
+            "runs": [
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-post",
+                "executionId": null,
+                "studyServiceJobId": "job-post",
+                "completedAt": "2026-01-01T00:09:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 4,
+                "bestRun": false,
+                "labels": ["POST-PCI"],
+                "labelConflict": false,
+                "storedRunPhase": "post_pci",
+                "phaseSource": "run",
+                "runPhase": "post_pci",
+                "phasePlan": {
+                  "phase": "post_pci",
+                  "planned": true
+                }
+              },
+              {
+                "modelName": "DeepCORO-JEPA",
+                "modelVersion": null,
+                "modality": "angiogram",
+                "modelId": "registration-1",
+                "artifactModelId": "deepcoro-jepa",
+                "containerId": "container-1",
+                "runId": "run-moved",
+                "executionId": null,
+                "studyServiceJobId": "job-moved",
+                "completedAt": "2026-01-01T00:00:30-05:00",
+                "trigger": "VIEWER_REQUEST",
+                "selectedViews": null,
+                "reportAvailable": true,
+                "dispatchSeriesInstanceUIDs": null,
+                "eligibleVideoCount": 9,
+                "bestRun": true,
+                "labels": ["POST-PCI"],
+                "selectedBy": "rule",
+                "labelConflict": false,
+                "storedRunPhase": "diagnostic",
+                "phaseSource": "label",
+                "runPhase": "post_pci"
+              }
+            ],
+            "labels": ["POST-PCI"],
+            "selectedBy": "rule",
+            "labelConflict": false,
+            "storedRunPhase": "diagnostic",
+            "phaseSource": "label",
+            "runPhase": "post_pci"
+          }
+        ]
+      }
+    }
+  },
+  "study_instance_uid": "1.2.3"
+}

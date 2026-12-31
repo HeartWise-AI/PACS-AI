@@ -32,6 +32,7 @@ export interface ViewerResultsHTTPClient {
   get<T>(url: string, options?: { timeout: number }): Promise<HTTPResponse<T>>;
   post<T>(url: string, body?: unknown): Promise<HTTPResponse<T>>;
   delete?<T>(url: string): Promise<HTTPResponse<T>>;
+  put?<T>(url: string, body?: unknown): Promise<HTTPResponse<T>>;
 }
 
 export interface ViewerModelReport {
@@ -98,6 +99,12 @@ export interface ViewerResultsRepository {
   // Optional so that older test doubles and backends keep working.
   addRunLabel?(run: ViewerModelResult, label: string): Promise<string[]>;
   removeRunLabel?(run: ViewerModelResult, label: string): Promise<string[]>;
+  // Puts `replaceWith` in the place of `label`, in one step.
+  replaceRunLabel?(run: ViewerModelResult, label: string, replaceWith: string): Promise<string[]>;
+  // Makes the run the best result of its exam, model and phase; undoing it gives the result back
+  // to the automatic rule.
+  chooseBestRun?(run: ViewerModelResult): Promise<void>;
+  undoBestRun?(run: ViewerModelResult): Promise<void>;
   // Labels used in the workspace, most recently used first, for suggestions.
   loadRunLabelSuggestions?(): Promise<string[]>;
 }
@@ -307,6 +314,28 @@ function mapCount(value: unknown): number | null | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined;
 }
 
+// What made the run the result, and the choice of a person when it was one.
+function mapSelection(
+  value: Record<string, unknown>
+): Pick<ViewerModelResult, 'selectedBy' | 'choice' | 'labelConflict'> {
+  const choice = value.selectedBy === 'person' && isRecord(value.choice) ? value.choice : null;
+  const newerRun = isRecord(choice?.newerRun) ? choice.newerRun : null;
+  return {
+    ...(value.selectedBy === 'person' || value.selectedBy === 'rule'
+      ? { selectedBy: value.selectedBy }
+      : {}),
+    ...(choice
+      ? {
+          choice: {
+            chosenAt: optionalString(choice.chosenAt),
+            newerRun: newerRun ? { completedAt: optionalString(newerRun.completedAt) } : null,
+          },
+        }
+      : {}),
+    ...(value.labelConflict === true ? { labelConflict: true } : {}),
+  };
+}
+
 export function mapViewerModelResult(
   value: unknown,
   studyInstanceUID: string,
@@ -380,6 +409,7 @@ export function mapViewerModelResult(
     ...(runs.length ? { runs } : {}),
     ...(listedRun && typeof value.bestRun === 'boolean' ? { bestRun: value.bestRun } : {}),
     ...(labels !== undefined ? { labels } : {}),
+    ...mapSelection(value),
     ...(runPhase ? { runPhase } : {}),
     ...(phasePlan ? { phasePlan } : {}),
     ...(byJobOnly && optionalString(value.runId)
@@ -392,12 +422,15 @@ export function mapViewerModelResult(
   };
 }
 
-function runLabelsPath(run: ViewerModelResult): string {
+function runJobPath(run: ViewerModelResult): string {
   return `/v1/inference/worklist/studies/${encodedIdentifier(
     run.studyInstanceUID,
     'Study Instance UID'
-  )}/jobs/${encodedIdentifier(run.studyServiceJobId, 'Study service job ID')}/labels`;
+  )}/jobs/${encodedIdentifier(run.studyServiceJobId, 'Study service job ID')}`;
 }
+
+const runLabelsPath = (run: ViewerModelResult) => `${runJobPath(run)}/labels`;
+const bestRunPath = (run: ViewerModelResult) => `${runJobPath(run)}/best-run`;
 
 function labelsOf(body: unknown): string[] {
   return mapRunLabels(isRecord(body) ? body.labels : null) ?? [];
@@ -579,6 +612,44 @@ export function createViewerResultsRepository(
         return labelsOf(unwrap(response.data));
       } catch (error: unknown) {
         throw requestError(error, 'Unable to remove the label.');
+      }
+    },
+
+    async replaceRunLabel(
+      run: ViewerModelResult,
+      label: string,
+      replaceWith: string
+    ): Promise<string[]> {
+      try {
+        if (!client.put) {
+          throw new ViewerResultsRequestError('Replacing labels is not supported.', 405);
+        }
+        const response = await client.put<unknown>(runLabelsPath(run), { label, replaceWith });
+        return labelsOf(unwrap(response.data));
+      } catch (error: unknown) {
+        throw requestError(error, 'Unable to replace the label.');
+      }
+    },
+
+    async chooseBestRun(run: ViewerModelResult): Promise<void> {
+      try {
+        if (!client.put) {
+          throw new ViewerResultsRequestError('Choosing a run is not supported.', 405);
+        }
+        unwrap((await client.put<unknown>(bestRunPath(run))).data);
+      } catch (error: unknown) {
+        throw requestError(error, 'Unable to choose the run.');
+      }
+    },
+
+    async undoBestRun(run: ViewerModelResult): Promise<void> {
+      try {
+        if (!client.delete) {
+          throw new ViewerResultsRequestError('Undoing the choice is not supported.', 405);
+        }
+        unwrap((await client.delete<unknown>(bestRunPath(run))).data);
+      } catch (error: unknown) {
+        throw requestError(error, 'Unable to undo the choice of the run.');
       }
     },
 

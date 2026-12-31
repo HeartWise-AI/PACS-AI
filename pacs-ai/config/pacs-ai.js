@@ -76,6 +76,12 @@ window.config = {
   // Needs an api-pacs that answers phases=all; an older one is shown as before.
   // Change it in the deployed app-config.js, no rebuild needed.
   phases: { enabled: false },
+  // PACS-AI: in the run list of a result, "Use as best result" (and undo): the run a
+  // person chose is the model's result before the automatic rule; and a run's label is
+  // edited in place. Needs an api-pacs and a study-service with the best-run routes
+  // (study-service migration 20261230_0033). Off: neither is offered; a choice made
+  // elsewhere is still marked. Change it in the deployed app-config.js, no rebuild needed.
+  runChoice: { enabled: false },
   // PACS-AI: the "Ingestion performance" block of Workspace Settings > Ingestion
   // Jobs: how many exams are retrieved at once and how many transfers run at
   // once, for the whole server. Off: needs an api-pacs with

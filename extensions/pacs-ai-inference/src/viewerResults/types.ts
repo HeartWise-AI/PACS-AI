@@ -51,12 +51,24 @@ export interface ViewerModelResult {
   // Free-text labels of the run as typed, oldest first ("DIAGNOSTIC",
   // "post PCI"). Undefined when the backend does not report labels.
   labels?: string[];
+  // What made the run the model's result: a person's choice, or the automatic rule. Absent on a
+  // listed run that is not the result, and from a backend of before the choice.
+  selectedBy?: 'person' | 'rule';
+  // The person's choice, with `selectedBy` 'person'. It stays when a newer run completes.
+  choice?: RunChoice;
+  // The labels people put on the run name both phases (DIAGNOSTIC and POST-PCI): its own phase
+  // then counts.
+  labelConflict?: boolean;
   // True for a result built from a run that has just completed, before the
   // backend lists it: enough to open its report, replaced once it is listed.
   provisional?: boolean;
   // Procedure phase of the run ("diagnostic", "post_pci"). Absent with the phases switch off and
   // from a backend of before the phases: the result is then the diagnostic one.
   runPhase?: string;
+  // The newest read of the exam does not say which phase the run counts as: a label or a choice was
+  // changed since, or that read does not list the run. The number is that change's (0: none), so
+  // that the stored result, which does say it, is read again after each change.
+  phaseUnconfirmed?: number;
   // The plan the run was made with, when the backend sends one.
   phasePlan?: PhasePlan;
   // The run and execution api-pacs names for a result of another phase than the diagnostic
@@ -72,6 +84,12 @@ export interface ViewerModelResult {
   // without the rule and for a result older than it. Read with isProvisional (examCoverage):
   // not to be confused with `provisional` above, which is about the listing of a run.
   examCoverage?: ExamCoverage;
+}
+
+export interface RunChoice {
+  chosenAt: string | null;
+  // A completed run made after the chosen one; null when there is none.
+  newerRun: { completedAt: string | null } | null;
 }
 
 // One coronary side of a phase plan: the videos the run was given of it.
