@@ -644,6 +644,43 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     }
   );
 
+  // The exam was read before the change: a run that it does not list is marked with the change.
+  test.each([
+    ['is held', false],
+    ['fails', true],
+  ])('a label on a run that is not listed, when the read after it %s', async (_name, fails) => {
+    if (phases) return;
+    mockStoredPhases = { 'exec-11': null };
+    latest = listOf([11, 10]);
+    await mount('chosen');
+    await open('job-11');
+    latest = listOf([10]);
+    await act(async () => void (await context.refreshLatestResults()));
+    await flush();
+    expect(thumbs()).not.toBeNull();
+    const reads = mockStoredReads.length;
+    // React only warns of an endless loop of effects: thrown here, or the test would never end.
+    const errors = jest.spyOn(console, 'error').mockImplementation(message => {
+      throw new Error(String(message));
+    });
+    let answer = () => {};
+    if (fails) down = true;
+    else hold = new Promise<void>(resolve => (answer = resolve));
+    mockStoredPhases = { 'exec-11': 'post_pci' };
+    await label('POST-PCI');
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+    if (!fails) {
+      expect(thumbs()).toBeNull();
+      expect(mockStoredReads).toHaveLength(reads);
+      answer();
+      await flush();
+    }
+    expect(mockStoredReads).toHaveLength(reads + 1);
+    expect(title()).toContain('Post-PCI');
+    expect(thumbs()).toBeNull();
+  });
+
   test('a run that somebody else made diagnostic again is shown as one', async () => {
     if (phases) return;
     const withPage = (numbers: number[]) => ({

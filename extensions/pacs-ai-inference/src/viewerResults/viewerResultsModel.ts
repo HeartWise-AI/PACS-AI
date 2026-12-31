@@ -525,6 +525,9 @@ function isRunOfHistory(run: ViewerModelResult, item: ViewerModelResult): boolea
  * one either, and its phase is not confirmed. The number of that mark is `read`, the read that does
  * not list the run: it stays while the run is not listed, but not over a later `change` of a label
  * or a choice. A run that is listed and drops out again gets another number.
+ *
+ * Given its own answer and the same exam, it returns that very object: the provider keeps the
+ * answer, and would render without end otherwise.
  */
 export function withCurrentRun(
   run: ViewerModelResult,
@@ -547,9 +550,11 @@ export function withCurrentRun(
     return saidOfRun(listed) === saidOfRun(run) ? run : listed;
   }
   if (unlisted) {
-    const isMarked =
-      run.phaseUnconfirmed !== undefined && run.phaseUnconfirmed >= (unlisted.change ?? 0);
-    return isMarked ? run : withoutStanding([run], unlisted.read)[0];
+    // The mark given is one that stays: the run returned is returned as it is the next time. While
+    // the exam is read again the change is later than the read.
+    const change = unlisted.change ?? 0;
+    const isMarked = run.phaseUnconfirmed !== undefined && run.phaseUnconfirmed >= change;
+    return isMarked ? run : withoutStanding([run], Math.max(unlisted.read, change))[0];
   }
   if (!isChosenRun(run)) {
     return run;
