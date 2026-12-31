@@ -681,6 +681,24 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     }
   });
 
+  test('what is held while the exam is read again is of one phase', async () => {
+    if (!phases) return;
+    const after = { ...rawRun(21), runPhase: 'post_pci' };
+    const labelled = listed([{ ...rawRun(11), labels: ['Review'] as never[] }, rawRun(10)]);
+    latest = { studyInstanceUID: STUDY, results: [labelled, listed([after])] };
+    await mount('chosen');
+    await open('job-11');
+    let done = () => {};
+    hold = new Promise<void>(resolve => (done = resolve));
+    await label('Seen');
+    expect(screen.queryByTestId('viewer-run-label-filter')).not.toBeNull();
+    await open('job-21');
+    expect(screen.queryByTestId('viewer-run-label-filter')).toBeNull();
+    expect(runsShown()).toHaveLength(0);
+    done();
+    await flush();
+  });
+
   test('labels are below the header columns, and the filter is on the line of the title', async () => {
     latest = listed([{ ...rawRun(11), labels: ['Review'] as never[] }, rawRun(10)]);
     latest = { studyInstanceUID: STUDY, results: [latest] };

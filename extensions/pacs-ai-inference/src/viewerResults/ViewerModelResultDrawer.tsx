@@ -833,8 +833,13 @@ export function ViewerModelResultDrawer({
   // Run labels: filtering the run list by a label also shows that label's
   // default run (best-run rule among the labelled runs).
   const runLabels = useMemo(() => collectRunLabels(runs), [runs]);
-  // The filter comes, changes or goes with the answer; what is held is of this exam and model.
-  const runListKey = `${result.studyInstanceUID}\n${result.modelName}`;
+  // The filter comes, changes or goes with the answer; what is held is of this list of runs.
+  const runListKey = JSON.stringify([
+    result.studyInstanceUID,
+    result.modelName,
+    result.modality ?? '',
+    resultPhase(result),
+  ]);
   const heldLabelsRef = useRef<{ key: string; labels: string[] } | null>(null);
   const filterLabels =
     isExamReadAgain && heldLabelsRef.current?.key === runListKey

@@ -13,7 +13,7 @@ describe('viewer top-navigation layout', () => {
 
   test('gives the clinical viewport the stable remaining flex area', () => {
     expect(source).toContain('flex h-screen w-screen flex-col overflow-hidden');
-    expect(source).toMatch(/<main className="[^"]*min-h-0[^"]*grow[^"]*overflow-hidden/);
+    expect(source).toMatch(/<main\s+className="[^"]*min-h-0[^"]*grow[^"]*overflow-hidden/);
     expect(source).toMatch(
       /className="relative flex min-h-0 w-full grow flex-row flex-nowrap items-stretch/
     );

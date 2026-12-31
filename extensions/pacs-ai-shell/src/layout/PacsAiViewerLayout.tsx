@@ -205,7 +205,11 @@ function PacsAiViewerLayout({
           commandsManager={commandsManager}
           appConfig={appConfig}
         >
-          <main className="flex min-h-0 grow flex-col overflow-hidden px-2 pb-2 sm:px-4 sm:pb-4">
+          {/* A button clicked here leaves Enter and Space to the images (focusedControlPlugin). */}
+          <main
+            className="flex min-h-0 grow flex-col overflow-hidden px-2 pb-2 sm:px-4 sm:pb-4"
+            data-viewer-controls=""
+          >
             <PacsAiViewerHeader />
             <div className="relative flex min-h-0 w-full grow flex-row flex-nowrap items-stretch gap-2 overflow-hidden rounded-lg bg-transparent">
               <React.Fragment>
