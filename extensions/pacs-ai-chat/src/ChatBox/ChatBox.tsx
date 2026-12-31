@@ -306,8 +306,9 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       const studyContext = getStudyMetadata();
       const about = getSubject();
       // A reply is of the patient of its question, whatever is open.
+      const whose = mark ? questionSubject(mark.question_id) : null;
       const turn: Turn = mark
-        ? { subject: questionSubject(mark.question_id), repliesTo: mark.question_id }
+        ? { subject: whose?.patientID ? whose : null, repliesTo: mark.question_id }
         : { subject: mayNamePatient(messages, savedInput) ? null : about };
 
       // Add user message
@@ -409,6 +410,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         // Remove thinking message and add the assistant's response
         if (responseData && responseData.content) {
           const assistantMessage = answerMessage(responseData, threadAtSend, savedInput, mark);
+          // Known only as held on another exam: with this message the backend may have changed that.
+          const waiting = lastQuestion(messages);
+          const heldOn = waiting && questionSubject(waiting.id);
+          if (heldOn && !heldOn.patientID && relation(heldOn, about) !== 'same') {
+            setQuestionSubject(waiting.id, null);
+          }
           const asked = readQuestionCard(assistantMessage.text);
           if (asked) {
             setQuestionSubject(asked.id, turn.subject);
@@ -452,9 +459,16 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           restoreFeedback.current(storedChat.feedback);
         }
         const waiting = lastQuestion(storedChat?.messages ?? messages);
-        if (questionWaiting && error.confirmed && waiting && !mark) {
-          // Refused twice for the patient of this message: the question is theirs.
-          setQuestionSubject(waiting.id, about);
+        if (
+          questionWaiting &&
+          error.confirmed &&
+          waiting &&
+          !mark &&
+          relation(questionSubject(waiting.id), about) !== 'same'
+        ) {
+          // The question holds on this exam. Whose it is was not said: it can be that of a
+          // patient named in the chat, not the exam's.
+          setQuestionSubject(waiting.id, about && { ...about, patientID: '' });
         }
         if (questionWaiting) {
           // A reply refused too: this chat service is too old to receive it.

@@ -118,9 +118,14 @@ async function explainRefusal(
     // The stored chat decides; when it cannot be read, the chat box uses the card it has.
     questionWaiting: storedChat ? !!question?.open && whose !== 'other' : true,
     storedChat,
-    unexplained: running === false && !!question && !(question.open && whose === 'same'),
+    unexplained:
+      running === false && !!question && !(question.open && question.sure && whose === 'same'),
   };
 }
+
+/** The reason of a refusal: of a turn, in the body of the gateway, or in that of the chat service. */
+const refusalCode = (failure: any): string | undefined =>
+  failure?.code ?? failure?.data?.code ?? failure?.detail?.code;
 
 /** Sends a message. A refusal (409) is thrown with its reason, see Refusal. */
 async function postMessage<T>(
@@ -134,14 +139,18 @@ async function postMessage<T>(
     send().then(
       response => ({ response, refused: null }),
       failure => {
-        if (failure?.errorCode === CHAT_TURN_IN_PROGRESS) {
-          return { response: null, refused: failure };
+        const code = refusalCode(failure);
+        if (failure?.errorCode === CHAT_TURN_IN_PROGRESS || code === 'question_pending') {
+          return {
+            response: null,
+            refused: { ...failure, errorCode: CHAT_TURN_IN_PROGRESS, code },
+          };
         }
         throw failure;
       }
     );
   const first = await attempt();
-  if (first.response || !current()) {
+  if (!first.refused || !current()) {
     return first.response;
   }
   const refusal = await explainRefusal(threadId, scope, about);
@@ -149,15 +158,19 @@ async function postMessage<T>(
     throw { ...first.refused, ...refusal, questionWaiting: true, confirmed: true };
   }
   if (!refusal.unexplained || !current()) {
-    throw { ...first.refused, ...refusal };
+    const questionWaiting = refusal.questionWaiting && !first.refused.code;
+    throw { ...first.refused, ...refusal, questionWaiting };
   }
   // Nothing was stored for a refused message, so it is sent once more. Refused
   // again with no answer being written: the backend still waits for the reply.
   const second = await attempt();
-  if (second.response) {
+  if (!second.refused) {
     return second.response;
   }
-  const waiting = (await turnRunning(threadId, scope)) === false;
+  const { code } = second.refused;
+  const waiting = code
+    ? code === 'question_pending'
+    : (await turnRunning(threadId, scope)) === false;
   throw { ...second.refused, ...refusal, questionWaiting: waiting, confirmed: waiting };
 }
 
@@ -806,10 +819,10 @@ export function useChatBox(
         if (!current()) {
           return superseded(currentThreadId);
         }
-        if (response.success) {
+        if (response?.success) {
           return toSendMessageResponse(response.data);
         } else {
-          throw new Error(response.message || 'Failed to send message');
+          throw new Error(response?.message || 'Failed to send message');
         }
       } catch (error) {
         if (!current()) {

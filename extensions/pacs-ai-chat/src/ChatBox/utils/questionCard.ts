@@ -9,6 +9,7 @@
  * a message's text and metadata only.
  */
 import type { Message } from '../types';
+import locales from '@pacs-ai/extension-core/src/locales';
 import { questionSubject, relation, turnOf, type Subject } from './turnSubject';
 
 export interface QuestionOption {
@@ -105,50 +106,84 @@ export function readQuestionCard(answer: string | null | undefined): QuestionCar
 const failed = (answer?: Message) =>
   !!answer?.stopped || (answer?.status === 'error' && !answer.replyStored);
 
-/** Whether a message, sent and answered, leaves nothing to reply to a question asked before it. */
-function closes(questionId: string, message: Message, answer?: Message): boolean {
-  const turn = turnOf(message, answer);
-  if (turn?.repliesTo) {
-    return turn.repliesTo === questionId;
-  }
-  // The question of another patient goes on waiting for its reply.
-  return relation(turn?.subject, questionSubject(questionId)) !== 'other';
+// The words of a reply made on a card (answerMessage, Skip), in each language of the viewer.
+const LOCALES = Object.values(locales).flatMap(({ ChatBox }: any) => (ChatBox ? [ChatBox] : []));
+const ANSWER_LEADS: string[] = LOCALES.map(words => words.QuestionAnswerLead).filter(Boolean);
+const SKIP_MESSAGES: string[] = LOCALES.map(words => words.QuestionSkipMessage).filter(Boolean);
+
+// What the chat backend says of a reply that it kept for nobody (open_patient.py, NOT_KEPT):
+// the question can still be replied to, on its own exam.
+const NOT_KEPT = /^(Réponse non retenue|Answer not kept)\s?:/;
+
+const label = (question: CardQuestion): string => question.header || question.question;
+
+/** Whether the text of a message is a reply made on this card, as far as its words tell. */
+function readsAsReplyTo(card: QuestionCardData, message: string): boolean {
+  const said = message.trim();
+  return (
+    SKIP_MESSAGES.includes(said) ||
+    (ANSWER_LEADS.some(lead => said.startsWith(lead)) &&
+      card.questions.some(question => said.includes(`\n- ${label(question)}: `)))
+  );
+}
+
+export interface ChatQuestion {
+  id: string;
+  /** No reply to it is known. */
+  open: boolean;
+  /** False when a message of unknown purpose came after it: the backend may not wait any more. */
+  sure: boolean;
 }
 
 /**
- * The questions asked in a chat, and whether they can still be replied to.
- * A reply that failed (not sent, or its turn ended in an error) leaves one open, and a
- * message the backend refused because of a question opens the last one again.
+ * The questions asked in a chat, and whether they can still be replied to. Only a reply made on
+ * its own card closes one, as in the chat backend: a typed message never does, whoever it is
+ * about, nor does a newer question. What is not known leaves a card open: the backend decides.
+ * A reply that failed (not sent, or its turn ended in an error) leaves it open, and a message
+ * the backend refused because of a question opens the last one again.
  */
-export function chatQuestions(all: Message[]): { id: string; open: boolean }[] {
+export function chatQuestions(all: Message[]): ChatQuestion[] {
   // A report is made in this browser: its dot phrase replies to no question.
   const messages = all.filter(message => !message.reportId);
-  const asked = messages.flatMap((message, at) => {
-    // The card of an answer that was stopped was never asked.
-    const card =
-      message.sender === 'assistant' && !message.stopped ? readQuestionCard(message.text) : null;
-    return card ? [{ id: card.id, at }] : [];
-  });
-  return asked.map(({ id, at }, i) => {
-    let open = true;
-    messages.slice(at + 1).forEach((message, j, later) => {
-      if (message.questionWaiting) {
+  const asked: (ChatQuestion & { card: QuestionCardData })[] = [];
+  messages.forEach((message, i) => {
+    if (message.sender === 'assistant') {
+      if (message.questionWaiting && asked.length) {
         // The backend waits for the last question only.
-        open = open || i === asked.length - 1;
-      } else if (
-        message.sender === 'user' &&
-        !failed(later[j + 1]) &&
-        closes(id, message, later[j + 1])
-      ) {
-        open = false;
+        Object.assign(asked[asked.length - 1], { open: true, sure: true });
       }
-    });
-    return { id, open };
+      // The card of an answer that was stopped was never asked.
+      const card = message.stopped ? null : readQuestionCard(message.text);
+      if (card) {
+        asked.push({ id: card.id, open: true, sure: true, card });
+      }
+      return;
+    }
+    const answer = messages[i + 1];
+    if (failed(answer)) {
+      return;
+    }
+    const turn = turnOf(message, answer);
+    if (turn && !turn.repliesTo) {
+      return; // typed here
+    }
+    const waiting = asked.filter(({ open }) => open);
+    const repliedTo = waiting.filter(({ id, card }) =>
+      turn ? turn.repliesTo === id : readsAsReplyTo(card, message.text)
+    );
+    if (repliedTo.length === 1 && !NOT_KEPT.test(answer?.text ?? '')) {
+      repliedTo[0].open = false;
+    } else if (!turn || repliedTo.length) {
+      (repliedTo.length ? repliedTo : waiting).forEach(question => {
+        question.sure = false;
+      });
+    }
   });
+  return asked.map(({ id, open, sure }) => ({ id, open, sure }));
 }
 
 /** The last question of a chat. */
-export const lastQuestion = (messages: Message[]): { id: string; open: boolean } | null =>
+export const lastQuestion = (messages: Message[]): ChatQuestion | null =>
   chatQuestions(messages).pop() ?? null;
 
 /**
@@ -157,7 +192,7 @@ export const lastQuestion = (messages: Message[]): { id: string; open: boolean }
  */
 export function isHeld(messages: Message[], now: Subject | null): boolean {
   const last = lastQuestion(messages);
-  return !!last?.open && relation(questionSubject(last.id), now) === 'same';
+  return !!last?.open && last.sure && relation(questionSubject(last.id), now) === 'same';
 }
 
 // The answer the chat backend stores for a turn whose client went away (chats.py,
@@ -175,34 +210,35 @@ export const isStopped = (answer: string, status?: string | null): boolean =>
 /** Whether a stored answer only says that its turn was cut short. */
 export const isInterrupted = (answer: string): boolean => INTERRUPTED.test(answer);
 
-/** How many replies made after a question the chat backend is known to have stored. */
+/** How many replies to a question the chat backend is known to have stored. */
 function storedReplies(all: Message[], questionId: string): number {
   const messages = all.filter(message => !message.reportId);
-  const asked = messages.map(message => readQuestionCard(message.text)?.id).lastIndexOf(questionId);
-  return messages.slice(asked + 1).filter((message, i, later) => {
+  const cards = messages.map(message => readQuestionCard(message.text));
+  const at = cards.map(card => card?.id).lastIndexOf(questionId);
+  const card = cards[at];
+  return messages.slice(at + 1).filter((message, i, later) => {
     const answer = later[i + 1];
+    const said = answer?.text ?? '';
     const notStored = !!answer?.stopped || (answer?.status === 'error' && !answer.backendMessageId);
-    return message.sender === 'user' && !notStored && !INTERRUPTED.test(answer?.text ?? '');
+    if (message.sender !== 'user' || notStored || INTERRUPTED.test(said) || NOT_KEPT.test(said)) {
+      return false;
+    }
+    const turn = turnOf(message, answer);
+    return turn ? turn.repliesTo === questionId : !!card && readsAsReplyTo(card, message.text);
   }).length;
 }
 
 /**
  * Whether a question was replied to without this chat box knowing it: in another tab, or
  * by its own reply whose answer was lost (gateway timeout). The backend would take one
- * more reply as an ordinary message. A stored reply already shown here does not count:
- * its turn failed, or the backend has since refused a message because of the question.
- * An older question, of another patient, can be replied to after a newer one.
+ * more reply as a new one. A stored reply already shown here does not count: its turn
+ * failed, or the backend has since refused a message because of the question.
  */
 export function repliedElsewhere(shown: Message[], stored: Message[], questionId: string): boolean {
   // A reply stopped here is stored too, sometimes without a word that it was cut short.
   const stopped = new Set(shown.map(message => message.stoppedQuestionId));
   const replies = stored.filter(message => !stopped.has(message.id));
-  const last = lastQuestion(stored);
-  return (
-    !!last &&
-    (last.id !== lastQuestion(shown)?.id ||
-      storedReplies(replies, questionId) > storedReplies(shown, questionId))
-  );
+  return storedReplies(replies, questionId) > storedReplies(shown, questionId);
 }
 
 export const isAnswered = (response?: QuestionResponse): boolean =>
@@ -223,7 +259,7 @@ export function answerMessage(
         .filter(option => selected.includes(optionKey(option)))
         .map(option => option.label);
       const parts = [...chosen, ...(free ? [labels.other(free)] : [])];
-      return `- ${question.header || question.question}: ${parts.join('; ')}`;
+      return `- ${label(question)}: ${parts.join('; ')}`;
     });
   return [labels.lead, ...lines].join('\n');
 }

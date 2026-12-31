@@ -263,12 +263,18 @@ describe('when the patient is not known, the chat backend decides', () => {
   });
 });
 
-it('takes the word of a chat backend that names the question as the reason', async () => {
+// The body of the answer, as CreateMessage throws it.
+it.each([
+  [
+    'gateway',
+    { success: false, errorCode: 'chat_turn_in_progress', data: { code: 'question_pending' } },
+  ],
+  ['chat service', { detail: { code: 'question_pending', question_id: 'c' } }],
+])('takes the word of the %s that names the question as the reason', async (_from, body) => {
   store('assistant', asking(`c${++ids}`));
   await open(B);
   repository.CreateMessage.mockRejectedValueOnce({
-    errorCode: 'chat_turn_in_progress',
-    code: 'question_pending',
+    ...body,
   });
   await type('And the LVEF?');
   expect(sent()).toHaveLength(1);
@@ -286,4 +292,108 @@ it('does not blame the question of another patient for a refusal', async () => {
   expect(sent()).toHaveLength(3);
   expect(document.body.textContent).toContain('Reading of this exam.');
   expect(document.body.textContent).not.toContain('waiting for a reply');
+});
+
+it('says that an empty answer is an error, and does not break on it', async () => {
+  await askedOn(A);
+  await open(B);
+  repository.CreateMessage.mockResolvedValueOnce('' as any);
+  await type('And the LVEF?');
+  expect(sent()).toHaveLength(2);
+  expect(document.body.textContent).toContain('Failed to send message');
+});
+
+describe('only a reply on its own card closes a question', () => {
+  const pending = {
+    success: false,
+    errorCode: 'chat_turn_in_progress',
+    data: { code: 'question_pending' },
+  };
+
+  it('not a message with a number on another patient, also with a newer question', async () => {
+    const older = await askedOn(A);
+    await open(B);
+    answers(asking(`c${++ids}`));
+    await type('72M with chest pain, analyse this patient');
+    expect(cards()).toEqual(['true', 'true']);
+    expect(document.body.textContent).not.toContain('Closed: a reply was sent.');
+    answers('Understood.');
+    await press('Skip');
+    expect(sent()[2].metadata.question_answer).toEqual({ question_id: older, skipped: true });
+    expect(cards()).toEqual(['false', 'true']);
+  });
+
+  it('not a message with a number, when the question is from before the page was loaded', async () => {
+    store('assistant', asking(`c${++ids}`));
+    await open(B);
+    answers('Reading of this exam.');
+    await type('Any stenosis > 70%?');
+    expect(cards()).toEqual(['true']);
+    await open(A);
+    expect(cards()).toEqual(['true']);
+  });
+
+  it('not a message refused on its own patient', async () => {
+    store('assistant', asking(`c${++ids}`));
+    await open(A);
+    repository.CreateMessage.mockRejectedValueOnce(pending);
+    await type('And the LVEF?');
+    expect(cards()).toEqual(['true']);
+  });
+
+  it('not a stored message that is no reply: the chat backend decides whether it still holds', async () => {
+    await askedOn(A);
+    store('user', 'Typed in another tab on another exam');
+    store('assistant', 'Invented answer.');
+    await open(A);
+    expect(cards()).toEqual(['true']);
+    answers('Reading.');
+    await type('And the LVEF?');
+    expect(hint()).toBeNull();
+    expect(sent()).toHaveLength(2);
+  });
+
+  it('a stored reply does; one that fits two cards closes none', async () => {
+    store('assistant', asking('two-1'));
+    store('user', 'Answers to your questions:\n- Why two-1?: Pain two-1');
+    store('assistant', asking('two-2'));
+    await open(A);
+    expect(cards()).toEqual(['false', 'true']);
+    store('assistant', asking('two-3'));
+    store('user', "I'd rather not answer these questions now.");
+    store('assistant', 'Understood.');
+    await open(A);
+    expect(cards()).toEqual(['false', 'true', 'true']);
+  });
+
+  it('not a reply that the chat backend did not keep', async () => {
+    store('assistant', asking(`c${++ids}`));
+    await open(B);
+    answers(
+      'Answer not kept: the patient of this question is not confirmed. Open the exam that it is about and give the answer there.'
+    );
+    await press('Skip');
+    expect(cards()).toEqual(['true']);
+    await open(A);
+    expect(cards()).toEqual(['true']);
+  });
+
+  it('a refusal ties the question to the open exam, not to its patient', async () => {
+    const NAMED = { study: '2.25.9', patient: '4711' };
+    await askedOn(A, 'Patient 4711?');
+    repository.CreateMessage.mockRejectedValueOnce(pending);
+    await type('And the LVEF?');
+    await type('And the RCA?');
+    expect(hint()).not.toBeNull();
+    // Of the patient named, and of the exam's own: neither is said nor held.
+    await open(NAMED);
+    expect(notes()).toEqual([]);
+    await open(A2);
+    expect(notes()).toEqual([]);
+    const before = sent().length;
+    answers('Reading.');
+    await type('And the LVEF?');
+    expect(sent()).toHaveLength(before + 1);
+    expect(hint()).toBeNull();
+  });
 });

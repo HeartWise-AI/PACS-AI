@@ -9,7 +9,7 @@ import type { Message } from '../types';
 
 export interface Subject {
   studyInstanceUID: string;
-  /** Empty when the images do not say it. */
+  /** Empty when it is not known: then nothing is said of the patient's other exams. */
   patientID: string;
 }
 
@@ -48,6 +48,9 @@ export function subjectOf(servicesManager: any, studyInstanceUID?: string | null
   return { studyInstanceUID, patientID: patientID ?? '' };
 }
 
+/** A Quebec health insurance number: not to be compared with a hospital's number. */
+const isHealthNumber = (patientID: string) => /^[A-Z]{4}[ -]?\d{4}[ -]?\d{4}$/i.test(patientID);
+
 const digits = (patientID: string) => patientID.replace(/\D/g, '').replace(/^0+/, '');
 
 /** Whether two turns are of one patient. Numbers that may be one written in two ways are not told apart. */
@@ -64,13 +67,16 @@ export function relation(one?: Subject | null, other?: Subject | null): Relation
   if (one.patientID.toUpperCase() === other.patientID.toUpperCase()) {
     return 'same';
   }
-  return digits(one.patientID) === digits(other.patientID) ? 'unknown' : 'other';
+  return digits(one.patientID) === digits(other.patientID) ||
+    isHealthNumber(one.patientID) !== isHealthNumber(other.patientID)
+    ? 'unknown'
+    : 'other';
 }
 
-/** A number typed in the chat may be another patient's: its turns are then not those of the open exam. */
+/** A number typed in the chat, or a record name such as ZZ-TEST, may be another patient's: its turns are then not those of the open exam. */
 export const mayNamePatient = (messages: Message[], text: string): boolean =>
   [text, ...messages.filter(({ sender }) => sender === 'user').map(message => message.text)].some(
-    typed => /\d\d/.test(typed)
+    typed => /[\d_]|[A-Z]-[A-Z]/.test(typed)
   );
 
 export const questionSubject = (questionId: string): Subject | null =>

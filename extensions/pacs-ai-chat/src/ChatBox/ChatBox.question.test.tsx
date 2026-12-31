@@ -71,6 +71,8 @@ const questions = [
 const asking = (id: string, items: unknown[] = questions) =>
   `**Summary**\nInvented summary.\n\n\`\`\`cardio-card\n${JSON.stringify({ type: 'question', id, questions: items })}\n\`\`\``;
 
+const reply = 'Answers to your questions:\n- Presentation: Dyspnea';
+const skipped = "I'd rather not answer these questions now.";
 const stored = (...messages: [role: 'user' | 'assistant', content: string][]) =>
   repository.GetChatThreadHistory.mockResolvedValue({
     success: true,
@@ -216,7 +218,10 @@ describe('question card', () => {
     await press('Dyspnea');
     repository.CreateMessage.mockRejectedValueOnce('<html>504</html>');
     await press('Envoyer les réponses');
-    stored(['assistant', asking('q-1')], ['user', 'Réponses à vos questions :']);
+    stored(
+      ['assistant', asking('q-1')],
+      ['user', 'Réponses à vos questions :\n- Presentation: Dyspnea']
+    );
     await press('Réessayer');
     expect(sent()).toHaveLength(1);
     expect(document.body.textContent).toContain("est encore en cours d'écriture");
@@ -314,7 +319,7 @@ describe('a refused or failed message', () => {
 
   it('opens a restored card again when the backend still waits for it', async () => {
     // The turn of the reply failed: the stored chat looks answered, the backend still waits.
-    stored(['assistant', asking('q-1')], ['user', 'Answers'], ['assistant', 'Server error.']);
+    stored(['assistant', asking('q-1')], ['user', reply], ['assistant', 'Server error.']);
     await openChat();
     expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
     refuses();
@@ -324,7 +329,7 @@ describe('a refused or failed message', () => {
   });
 
   it('is not blamed on the question while an answer is being written', async () => {
-    stored(['assistant', asking('q-1')], ['user', 'Answers'], ['assistant', 'Reading.']);
+    stored(['assistant', asking('q-1')], ['user', reply], ['assistant', 'Reading.']);
     await openChat();
     turnRunning(true);
     refuses();
@@ -334,7 +339,7 @@ describe('a refused or failed message', () => {
   });
 
   it('leaves an answered card closed when the other answer ended right after the refusal', async () => {
-    stored(['assistant', asking('q-1')], ['user', 'Answers'], ['assistant', 'Reading.']);
+    stored(['assistant', asking('q-1')], ['user', reply], ['assistant', 'Reading.']);
     await openChat();
     refuses(); // while another tab's answer was being written; it is over at the progress check
     answers('Next answer.');
@@ -345,7 +350,7 @@ describe('a refused or failed message', () => {
   });
 
   it('leaves an answered card closed when the progress check fails', async () => {
-    stored(['assistant', asking('q-1')], ['user', 'Answers'], ['assistant', 'Reading.']);
+    stored(['assistant', asking('q-1')], ['user', reply], ['assistant', 'Reading.']);
     await openChat();
     repository.GetChatProgress.mockRejectedValue({ status: 503 });
     refuses();
@@ -357,7 +362,7 @@ describe('a refused or failed message', () => {
   });
 
   it('opens the card it knows when the stored chat cannot be read', async () => {
-    stored(['assistant', asking('q-1')], ['user', 'Answers'], ['assistant', 'Server error.']);
+    stored(['assistant', asking('q-1')], ['user', reply], ['assistant', 'Server error.']);
     await openChat();
     repository.GetChatThreadHistory.mockRejectedValue({ status: 503 });
     refuses();
@@ -497,7 +502,6 @@ describe('the keyboard', () => {
 });
 
 describe('a reply the backend already has', () => {
-  const reply = 'Answers to your questions:\n- Presentation: Dyspnea';
   const timesOut = () => repository.CreateMessage.mockRejectedValueOnce('<html>504</html>');
 
   it('is not sent again after a gateway timeout: the stored answer is shown', async () => {
@@ -551,7 +555,7 @@ describe('a reply the backend already has', () => {
     await openChat();
     timesOut();
     await press('Skip');
-    stored(['assistant', asking('q-1')], ['user', 'skip'], ['assistant', interrupted]);
+    stored(['assistant', asking('q-1')], ['user', skipped], ['assistant', interrupted]);
     answers('Understood.');
     await press('Try again');
     expect(sent()).toHaveLength(2);
