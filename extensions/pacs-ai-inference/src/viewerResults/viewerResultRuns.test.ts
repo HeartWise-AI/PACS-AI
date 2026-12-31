@@ -11,6 +11,7 @@ import {
   mergeResultRuns,
   newestCompletedAt,
   resultFromPendingRun,
+  withCurrentRun,
 } from './viewerResultsModel';
 import { createViewerResultsRepository } from './viewerResultsRepository';
 import type { PendingViewerModelRun, ViewerModelResult } from './types';
@@ -476,5 +477,36 @@ describe('a run that was already active when it was requested', () => {
 
   it('is still running while its model is', () => {
     expect(findPendingRunEnd(run('running', 'PROCESSING') as never, requested as never)).toBeNull();
+  });
+});
+
+describe('a run kept apart, as the newest read of its exam says it', () => {
+  // The run history names a run by its execution, never by its job.
+  const fromHistory = result({ studyServiceJobId: null, bestRun: false });
+  const after = result({ runId: null, executionId: null, runPhase: 'post_pci' });
+
+  it.each([
+    ['its execution', { phaseExecutionId: 'execution-auto', phaseRunId: 'run-auto' }],
+    ['its run, without an execution', { phaseRunId: 'run-auto' }],
+  ])('is found among the results of another phase by %s', (_name, ids) => {
+    const moved = { ...after, ...ids };
+    const exam = [result({ ...viewerRerun, phaseResults: [moved] })];
+    expect(withCurrentRun(fromHistory, exam, 0)).toBe(moved);
+  });
+
+  it('is not taken for another execution of the same run', () => {
+    const other = { ...after, phaseExecutionId: 'execution-2', phaseRunId: 'run-auto' };
+    expect(withCurrentRun(fromHistory, [other], 0)).not.toBe(other);
+  });
+
+  it('is neither the best one nor of a known phase when that read does not list it', () => {
+    const best = { ...autoRun, bestRun: true, selectedBy: 'rule' as const };
+    const unlisted = withCurrentRun(best, [viewerRerun], 3);
+    expect(unlisted).toMatchObject({ bestRun: false, phaseUnconfirmed: 3 });
+    expect(unlisted.selectedBy).toBeUndefined();
+    expect(withCurrentRun(unlisted, [viewerRerun], 3)).toBe(unlisted);
+    expect(withCurrentRun(unlisted, [best], 3)).toBe(best);
+    // Without the choice of runs nothing changes.
+    expect(withCurrentRun(best, [viewerRerun])).toBe(best);
   });
 });

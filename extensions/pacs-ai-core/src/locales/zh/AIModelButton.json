@@ -93,6 +93,7 @@
   "UpstreamInputsReplaced": "已输入（AI：{{value}}）",
   "ViewerPhaseTabs": "手术阶段",
   "ViewerPhaseOther": "其他阶段",
+  "ViewerPhaseUnconfirmed": "阶段未确认",
   "ViewerResultTriggerPlanned": "自动 · 计划阶段",
   "ViewerRunTriggerPlanned": "自动 · 计划阶段",
   "ViewerPhaseDeclared": "用户声明的阶段：{{phase}}",

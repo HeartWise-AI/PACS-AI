@@ -469,6 +469,92 @@ const RUN_TRIGGERS: Record<string, ResultRunTrigger> = {
   LEGACY_IMPORT: 'imported',
 };
 
+/** Whether a person chose the run as the model's result, before the automatic rule. */
+export function isChosenRun(run: ViewerModelResult): boolean {
+  return run.selectedBy === 'person';
+}
+
+/**
+ * Results read before a label or a choice was changed (`change`: that change's number), their runs
+ * and phases included: which run is chosen or the best one, and of which phase each is, is not
+ * known until the next read.
+ */
+export function withoutStanding(results: ViewerModelResult[], change: number): ViewerModelResult[] {
+  return results.map(({ choice: _choice, selectedBy: _selectedBy, ...result }) => ({
+    ...result,
+    bestRun: false,
+    phaseUnconfirmed: change,
+    ...(result.runs ? { runs: withoutStanding(result.runs, change) } : {}),
+    ...(result.phaseResults ? { phaseResults: withoutStanding(result.phaseResults, change) } : {}),
+  }));
+}
+
+// What an exam's results say of a run that a label or a choice can change.
+const saidOfRun = (run: ViewerModelResult) =>
+  JSON.stringify([
+    resultPhase(run),
+    run.phaseUnconfirmed ?? null,
+    run.phasePlan,
+    run.labels ?? [],
+    !!run.labelConflict,
+    run.runId,
+    run.executionId,
+    run.phaseRunId,
+    run.phaseExecutionId,
+    isChosenRun(run) ? run.choice : null,
+    isChosenRun(run),
+  ]);
+
+// A run of the run history has no job: its execution, or its run, names it. The result of another
+// phase has them apart.
+function isRunOfHistory(run: ViewerModelResult, item: ViewerModelResult): boolean {
+  const executionId = item.executionId ?? item.phaseExecutionId;
+  const runId = item.runId ?? item.phaseRunId;
+  return (
+    item.modelName === run.modelName &&
+    isSameModality(item.modality, run.modality) &&
+    (executionId ? executionId === run.executionId : !!runId && runId === run.runId)
+  );
+}
+
+/**
+ * A run kept apart from the results of its exam (opened, completed in this session, or read from
+ * the run history), as `results`, the exam's results as last read, say it: its phase, labels,
+ * execution and choice are those of one read. A run they do not list is not the chosen one: its
+ * choice was undone, given to another run, or ended by a label. With `change` (the last change of
+ * a label or a choice, 0 without one), it is not the best one either, and its phase is not
+ * confirmed.
+ */
+export function withCurrentRun(
+  run: ViewerModelResult,
+  results: ViewerModelResult[],
+  change?: number
+): ViewerModelResult {
+  const sameRun = results
+    .flatMap(result => [result, ...(result.phaseResults ?? [])])
+    .flatMap(result => [result, ...(result.runs ?? [])])
+    .filter(
+      item =>
+        item.studyInstanceUID === run.studyInstanceUID &&
+        (run.studyServiceJobId
+          ? item.studyServiceJobId === run.studyServiceJobId
+          : isRunOfHistory(run, item) || isSameResultRun(item, run))
+    );
+  // Should two runs name one job, the one of the same execution is this run.
+  const listed = sameRun.find(item => item.executionId === run.executionId) ?? sameRun[0];
+  if (listed) {
+    return saidOfRun(listed) === saidOfRun(run) ? run : listed;
+  }
+  if (change !== undefined) {
+    return run.phaseUnconfirmed === change ? run : withoutStanding([run], change)[0];
+  }
+  if (!isChosenRun(run)) {
+    return run;
+  }
+  const { choice: _choice, selectedBy: _selectedBy, ...rest } = run;
+  return { ...rest, bestRun: false };
+}
+
 /**
  * What tells one run of a model from another in the run switcher. `runs` are
  * the runs it is listed with; a single run is the default one.
@@ -503,7 +589,8 @@ export function describeResultRun(
     // Without a flag, the run reported by latest-results is the default one;
     // a provisional run is one the backend has not listed yet.
     // A run on an exam that was still arriving is never called the best run.
-    best: !isProvisional(run) && (run.bestRun ?? !run.provisional),
+    // Except when a person chose it.
+    best: isChosenRun(run) || (!isProvisional(run) && (run.bestRun ?? !run.provisional)),
   };
 }
 
@@ -975,8 +1062,8 @@ export function collectRunLabels(runs: ViewerModelResult[]): string[] {
 }
 
 /**
- * The run shown by default among the runs carrying `label`, with the backend's
- * best-run rule: the most eligible videos; the newest on a tie, or when a
+ * The run shown by default among the runs carrying `label`: the one a person chose, else with
+ * the backend's best-run rule: the most eligible videos; the newest on a tie, or when a
  * labelled run recorded no count. Null when no run carries the label.
  */
 export function bestRunWithLabel(
@@ -986,6 +1073,10 @@ export function bestRunWithLabel(
   const withLabel = runs.filter(run => runHasLabel(run, label));
   if (!withLabel.length) {
     return null;
+  }
+  const chosen = withLabel.find(isChosenRun);
+  if (chosen) {
+    return chosen;
   }
   // A run on the whole exam always beats a provisional one, whatever their counts and dates.
   const whole = withLabel.filter(run => !isProvisional(run));
@@ -1019,10 +1110,19 @@ export function withRunLabels(
   });
 }
 
-/** Suggestions for a new label: the workspace's labels first, then the defaults, minus `current`. */
-export function runLabelSuggestions(workspaceLabels: string[], current: string[]): string[] {
+/** The labels that name a procedure phase, offered first where a label is edited in place. */
+export const PHASE_LABELS = ['DIAGNOSTIC', 'PRE-PCI', 'POST-PCI'];
+
+/**
+ * Suggestions for a new label: `first`, the workspace's labels, then the defaults, minus `current`.
+ */
+export function runLabelSuggestions(
+  workspaceLabels: string[],
+  current: string[],
+  first: string[] = []
+): string[] {
   const suggestions: string[] = [];
-  [...workspaceLabels, ...DEFAULT_RUN_LABEL_SUGGESTIONS].forEach(label => {
+  [...first, ...workspaceLabels, ...DEFAULT_RUN_LABEL_SUGGESTIONS].forEach(label => {
     if (
       !current.some(item => sameRunLabel(item, label)) &&
       !suggestions.some(item => sameRunLabel(item, label))
