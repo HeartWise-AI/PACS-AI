@@ -106,6 +106,8 @@ interface ExamResults {
   phaseOnly?: ViewerModelResult[];
   // The request that followed the last change of a label or a choice by the user, if any.
   change?: number;
+  // From that change until the exam has been read again, or could not be.
+  isReadAgain?: boolean;
 }
 
 /**
@@ -444,6 +446,7 @@ export function ViewerModelResultsProvider({
             ? new Map(current).set(uid, {
                 ...active,
                 change: request,
+                isReadAgain: true,
                 results: withoutStanding(active.results, request),
                 ...(active.phaseOnly
                   ? { phaseOnly: withoutStanding(active.phaseOnly, request) }
@@ -451,11 +454,17 @@ export function ViewerModelResultsProvider({
               })
             : current;
         });
-        // The run history is dropped, with the answers still to come: it is offered again.
+        // An answer of the run history still to come may be from before the change.
+        historyRequests.current.clear();
+      }
+      // The run history is dropped once the exam has been read again, or could not be: until then
+      // its rows stay where they are. It is offered again.
+      const dropHistory = () => {
+        if (source !== 'change' || isSuperseded()) return;
         setHistoryRuns([]);
         setHistoryLoads(new Map());
         historyRequests.current.clear();
-      }
+      };
       if (source === 'menu') {
         setResultsByExam(current => {
           const previous = current.get(uid);
@@ -477,7 +486,15 @@ export function ViewerModelResultsProvider({
         if (source === 'poll') return null; // Retry on the next tick.
         const known = resultsByExamRef.current.get(uid);
         if (source === 'change' && known?.status === 'ready') {
-          return null; // Shown without what the change may have made wrong, until the next read.
+          dropHistory();
+          // Shown without what the change may have made wrong, until the next read.
+          setResultsByExam(current => {
+            const active = current.get(uid);
+            return active?.change === request && active.request <= request
+              ? new Map(current).set(uid, { ...active, isReadAgain: false })
+              : current;
+          });
+          return null;
         }
         exam = {
           status: isViewerResultsEndpointMissing(error) ? 'unavailable' : 'error',
@@ -486,6 +503,7 @@ export function ViewerModelResultsProvider({
         };
       }
       if (isSuperseded()) return null;
+      dropHistory();
       setResultsByExam(current => {
         const active = current.get(uid);
         return active && active.request <= request
@@ -1300,6 +1318,7 @@ export function ViewerModelResultsProvider({
 
   // The runs offered in the open drawer: the opened result's model's runs,
   // with the opened result itself when the backend does not list it.
+  const shownRunsRef = useRef<string[]>([]);
   const openedRuns = useMemo(() => {
     const opened = openedResult?.result;
     if (!opened) {
@@ -1320,9 +1339,16 @@ export function ViewerModelResultsProvider({
       // provisional run is never first while the phase has a run on the whole exam.
       const rank = (run: ViewerModelResult) =>
         isChosenRun(run) ? 3 : isProvisional(run) ? 0 : run.bestRun ? 2 : 1;
+      // While the exam is read again after a change, no run is the best one: each keeps its place.
+      const place = (run: ViewerModelResult) => {
+        const index = shownRunsRef.current.indexOf(viewerResultKey(run));
+        return index < 0 ? shownRunsRef.current.length : index;
+      };
       const runs = listResultRuns(listed ?? opened)
         .map(current)
-        .sort((left, right) => rank(right) - rank(left));
+        .sort((left, right) =>
+          exam?.isReadAgain ? place(left) - place(right) : rank(right) - rank(left)
+        );
       return runs.some(run => isSameResultRun(run, opened)) ? runs : [opened, ...runs];
     }
     const group = findResultGroup(opened, latestResults);
@@ -1333,6 +1359,9 @@ export function ViewerModelResultsProvider({
     const runs = mergeResultRuns(group, [...unlisted, ...withoutKnownRuns(history, known)]);
     return runs.some(run => isSameResultRun(run, opened)) ? runs : [opened, ...runs];
   }, [openedResult, latestResults, resultsByExam, unlistedRuns, historyRuns]);
+  useEffect(() => {
+    shownRunsRef.current = openedRuns.map(viewerResultKey);
+  }, [openedRuns]);
 
   // Offered when the backend lists as many runs as it can: there may be more. Whether there are is
   // read only on request: the backend has no count of the runs of a model, only the whole history.
@@ -1586,6 +1615,7 @@ export function ViewerModelResultsProvider({
             getActiveDisplaySets(servicesManager.services.displaySetService)
           )}
           runs={openedRuns}
+          isExamReadAgain={!!resultsByExam.get(openedResult.result.studyInstanceUID)?.isReadAgain}
           {...(openedPhases.length ? { phases: openedPhases, onSelectPhase: openResult } : {})}
           olderRuns={olderRuns}
           onSelectRun={openResult}

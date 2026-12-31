@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { chatLanguageFor } from '@pacs-ai/extension-core/src/service/appLanguage';
 import { formatViewerDate, formatViewerDay } from '@pacs-ai/extension-core/src/utils/viewerDate';
 import { StoreFileButton } from '@pacs-ai/ui';
+import { runChoiceEnabled } from '@pacs-ai/extension-core/src/runChoice/flag';
 import { useWriteToStudy } from '../writeToStudy/useWriteToStudy';
 import {
   decodeReportBytes,
@@ -104,6 +105,8 @@ export interface ViewerModelResultDrawerProps {
   // One tab per procedure phase of the model (diagnostic, post-PCI), `result` being the one of
   // its own phase. Absent or empty when the model has one phase: the drawer is then as before.
   phases?: ResultPhaseTab[];
+  // The user changed a label or a choice, and the exam is being read again.
+  isExamReadAgain?: boolean;
   onSelectPhase?: (result: ViewerModelResult) => void;
   // Whether the user may add and remove run labels (models.use); the backend
   // also checks access to the run's model.
@@ -236,9 +239,21 @@ function RegisteredPdfWrite({
 }
 
 // One quiet line under the tabs, or the title: why the exam has no post-PCI report.
-function PhaseMissingNote(props: React.ComponentProps<typeof MissingPhaseLine>) {
+function PhaseMissingNote({
+  style,
+  ...props
+}: React.ComponentProps<typeof MissingPhaseLine> & { style?: React.CSSProperties }) {
   const line = MissingPhaseLine(props);
-  return line && <div className="border-b border-white/10 px-5 py-2">{line}</div>;
+  return (
+    line && (
+      <div
+        className="border-b border-white/10 px-5 py-2"
+        style={style}
+      >
+        {line}
+      </div>
+    )
+  );
 }
 
 export function ViewerModelResultDrawer({
@@ -249,6 +264,7 @@ export function ViewerModelResultDrawer({
   olderRuns = null,
   onSelectRun,
   phases: listedPhases = [],
+  isExamReadAgain = false,
   onSelectPhase,
   canEditLabels = false,
   onRunLabelsChanged,
@@ -307,8 +323,20 @@ export function ViewerModelResultDrawer({
   // The exam does not say of which phase the run is, and the stored result has not said it (yet):
   // the run is not shown as a diagnostic one.
   const isPhaseUnconfirmed =
-    result.phaseUnconfirmed !== undefined && !(hasExecution && structuredState.status === 'ready');
-  const phases = isPhaseUnconfirmed ? [] : listedPhases;
+    result.phaseUnconfirmed !== undefined &&
+    // "unknown": what is stored of the run contradicts itself.
+    !(hasExecution && structuredState.status === 'ready' && revealedPhase !== 'unknown');
+  // Nothing is said of it while an answer may still come: after a change the drawer stays as it is
+  // until the exam has been read again, and a run just opened reads as loading.
+  const isPhaseLoading =
+    isPhaseUnconfirmed &&
+    !isExamReadAgain &&
+    hasExecution &&
+    (structuredState.status === 'idle' || structuredState.status === 'loading');
+  const isPhaseMarked = isPhaseUnconfirmed && !isExamReadAgain && !isPhaseLoading;
+  const phases = isPhaseMarked ? [] : listedPhases;
+  // What names a phase keeps its place meanwhile, so that nothing below it moves.
+  const phaseStyle = isPhaseUnconfirmed ? { visibility: 'hidden' as const } : undefined;
   const phaseResult = useMemo(
     () => (revealedPhase ? { ...result, runPhase: revealedPhase } : result),
     [result, revealedPhase]
@@ -707,6 +735,15 @@ export function ViewerModelResultDrawer({
   const [labelFilter, setLabelFilter] = useState<string | null>(null);
   const activeLabelFilter =
     labelFilter && runLabels.some(label => sameRunLabel(label, labelFilter)) ? labelFilter : null;
+  // A row is as high without its badge as with it: nothing moves when the badges go.
+  const rowHeight = runChoiceEnabled() ? 'min-h-8' : '';
+  // A run alone in its list is shown there when it was chosen: the list stays while that is read.
+  const hadRunsRef = useRef(false);
+  const showsRuns =
+    runs.length > 1 || runs.some(isChosenRun) || (isExamReadAgain && hadRunsRef.current);
+  useEffect(() => {
+    hadRunsRef.current = showsRuns;
+  }, [showsRuns]);
   const visibleRuns = activeLabelFilter
     ? runs.filter(run => runHasLabel(run, activeLabelFilter))
     : runs;
@@ -961,12 +998,12 @@ export function ViewerModelResultDrawer({
             className="text-lg font-bold"
           >
             {viewerResultTitle(result.modelName, t)}
-            {(isPhaseUnconfirmed ||
-              hasPhaseTabs ||
-              (revealedPhase ?? phase) !== DIAGNOSTIC_PHASE) && (
+            {(isPhaseUnconfirmed
+              ? isPhaseMarked
+              : hasPhaseTabs || (revealedPhase ?? phase) !== DIAGNOSTIC_PHASE) && (
               <span data-testid="viewer-model-result-title-phase">
                 {/* The phase the stored result says, not the one the run was listed with. */}
-                {` · ${isPhaseUnconfirmed ? phaseUnconfirmedText : revealedPhase ? phaseName(revealedPhase, null) : phaseName(phase, result.phasePlan)}`}
+                {` · ${isPhaseMarked ? phaseUnconfirmedText : revealedPhase ? phaseName(revealedPhase, null) : phaseName(phase, result.phasePlan)}`}
               </span>
             )}
             {result.modelVersion && (
@@ -1096,7 +1133,10 @@ export function ViewerModelResultDrawer({
       </header>
 
       {hasPhaseTabs && (
-        <div className="border-b border-white/10 px-5 pt-2">
+        <div
+          className="border-b border-white/10 px-5 pt-2"
+          style={phaseStyle}
+        >
           <ResultPhaseTabs
             tabs={phases}
             selected={phase}
@@ -1104,10 +1144,11 @@ export function ViewerModelResultDrawer({
           />
         </div>
       )}
-      {!isPhaseUnconfirmed && (
+      {!isPhaseMarked && (
         <PhaseMissingNote
           plan={(phases[0]?.result ?? result).phasePlan}
           shownPhases={phases.length ? phases.map(tab => tab.phase) : [phase]}
+          style={phaseStyle}
         />
       )}
       <PhasePanel phase={hasPhaseTabs ? phase : null}>
@@ -1128,7 +1169,7 @@ export function ViewerModelResultDrawer({
           </section>
         )}
 
-        {(runs.length > 1 || runs.some(isChosenRun)) && (
+        {showsRuns && (
           <section
             className="border-b border-white/10 px-5 py-3"
             data-testid="viewer-model-result-runs"
@@ -1202,7 +1243,7 @@ export function ViewerModelResultDrawer({
                       type="button"
                       role="radio"
                       aria-checked={selected}
-                      className={`flex w-full items-center gap-2 rounded-md border px-2 py-1 text-left text-xs ${
+                      className={`flex ${rowHeight} w-full items-center gap-2 rounded-md border px-2 py-1 text-left text-xs ${
                         selected
                           ? 'border-[#3ef1d1] bg-[#3ef1d1]/10 text-white'
                           : 'border-white/15 text-[#c5cbc5] hover:bg-white/10'
@@ -1233,14 +1274,6 @@ export function ViewerModelResultDrawer({
                           {runLabelText}
                         </span>
                       ))}
-                      {run.phaseUnconfirmed !== undefined && (!selected || isPhaseUnconfirmed) && (
-                        <span
-                          className="shrink-0 rounded border border-white/25 px-1.5 py-0.5 text-white/80"
-                          data-testid="viewer-model-result-run-phase-unconfirmed"
-                        >
-                          {phaseUnconfirmedText}
-                        </span>
-                      )}
                       {label.provisional && (
                         <span
                           className="shrink-0 rounded border border-[#f5b942]/60 px-1.5 py-0.5 font-semibold text-[#ffd98a]"
@@ -1436,167 +1469,183 @@ export function ViewerModelResultDrawer({
           )}
         </section>
 
-        <div className="ohif-scrollbar min-h-0 grow overflow-y-auto">
-          {measuredPayload && !STRUCTURED_REPORT_MODELS.has(result.modelName) && (
-            <div className="px-5 pt-4">
-              <EchoSrCompactSummary payload={measuredPayload} />
-            </div>
-          )}
-          {(report.status === 'loading' ||
-            (showStructured &&
-              (structuredState.status === 'loading' ||
-                (structuredState.status === 'ready' && awaitsMeasured)))) && (
-            <p
-              role="status"
-              className="px-5 py-5 text-sm text-[#c5cbc5]"
-              data-testid="viewer-model-result-loading"
-            >
-              {report.status === 'loading'
-                ? t('ViewerReportLoading', { defaultValue: 'Loading report…' })
-                : t('ViewerResultLoading', { defaultValue: 'Loading result…' })}
-            </p>
-          )}
-          {report.status === 'pdf' && report.key === resultKey && (
-            <div className="flex h-full flex-col">
-              {hasExecution && !revealedPhase && !isPhaseUnconfirmed && (
-                <div className="flex justify-end px-4 py-2">
-                  <RegisteredPdfWrite
-                    key={resultKey}
-                    result={result}
-                    provisional={!!provisionalOf}
-                  />
-                </div>
-              )}
-              <iframe
-                src={`${report.url}#navpanes=0&view=Fit`}
-                className="min-h-0 w-full grow bg-white"
-                title={result.modelName}
-                data-testid="viewer-model-result-report"
-              />
-            </div>
-          )}
-          {report.status === 'ready' && (
-            <iframe
-              srcDoc={report.html}
-              className="h-full w-full bg-white"
-              title={result.modelName}
-              sandbox={HTML_REPORT_IFRAME_SANDBOX}
-              data-testid="viewer-model-result-report"
-            />
-          )}
-          {report.status === 'error' && !hasExecution && !jobResultShown && (
-            <p
-              role="alert"
-              className="px-5 py-5 text-sm text-[#ffb0b0]"
-            >
-              {t('ViewerReportUnavailable', { defaultValue: 'The report could not be loaded.' })}
-              <button
-                type="button"
-                className="ml-3 rounded-md border border-current px-3 py-1 text-xs font-bold hover:bg-white/10"
-                onClick={retryReport}
-                data-testid="viewer-model-result-report-retry"
-              >
-                {t('ViewerReportRetry', { defaultValue: 'Retry' })}
-              </button>
-            </p>
-          )}
-          {showsJobResult &&
-            (jobResult.status === 'loading' || (jobResultShown && awaitsMeasured)) && (
+        {isPhaseLoading && (
+          // Of which phase the run is comes first: a report of another phase has its warning.
+          <p
+            role="status"
+            className="px-5 py-5 text-sm text-[#c5cbc5]"
+            data-testid="viewer-model-result-loading"
+          >
+            {t('ViewerResultLoading', { defaultValue: 'Loading result…' })}
+          </p>
+        )}
+        {!isPhaseLoading && (
+          <div className="ohif-scrollbar min-h-0 grow overflow-y-auto">
+            {measuredPayload && !STRUCTURED_REPORT_MODELS.has(result.modelName) && (
+              <div className="px-5 pt-4">
+                <EchoSrCompactSummary payload={measuredPayload} />
+              </div>
+            )}
+            {(report.status === 'loading' ||
+              (showStructured &&
+                (structuredState.status === 'loading' ||
+                  (structuredState.status === 'ready' && awaitsMeasured)))) && (
               <p
                 role="status"
                 className="px-5 py-5 text-sm text-[#c5cbc5]"
                 data-testid="viewer-model-result-loading"
               >
-                {t('ViewerResultLoading', { defaultValue: 'Loading result…' })}
+                {report.status === 'loading'
+                  ? t('ViewerReportLoading', { defaultValue: 'Loading report…' })
+                  : t('ViewerResultLoading', { defaultValue: 'Loading result…' })}
               </p>
             )}
-          {showsJobResult && jobResultShown && !awaitsMeasured && jobResult.status === 'ready' && (
-            <div
-              className="px-5 py-5"
-              data-testid="viewer-model-result-job-result"
-            >
-              <ModelResultRenderer
-                result={jobResult.result}
-                measured={reportMeasured}
-                patientSex={patientSex}
+            {report.status === 'pdf' && report.key === resultKey && (
+              <div className="flex h-full flex-col">
+                {hasExecution && !revealedPhase && !isPhaseUnconfirmed && (
+                  <div className="flex justify-end px-4 py-2">
+                    <RegisteredPdfWrite
+                      key={resultKey}
+                      result={result}
+                      provisional={!!provisionalOf}
+                    />
+                  </div>
+                )}
+                <iframe
+                  src={`${report.url}#navpanes=0&view=Fit`}
+                  className="min-h-0 w-full grow bg-white"
+                  title={result.modelName}
+                  data-testid="viewer-model-result-report"
+                />
+              </div>
+            )}
+            {report.status === 'ready' && (
+              <iframe
+                srcDoc={report.html}
+                className="h-full w-full bg-white"
+                title={result.modelName}
+                sandbox={HTML_REPORT_IFRAME_SANDBOX}
+                data-testid="viewer-model-result-report"
               />
-              {modelPage}
-            </div>
-          )}
-          {showStructured &&
-            !hasExecution &&
-            report.status === 'none' &&
-            jobResult.status !== 'loading' &&
-            !jobResultShown && (
+            )}
+            {report.status === 'error' && !hasExecution && !jobResultShown && (
               <p
-                className="px-5 py-5 text-sm text-[#c5cbc5]"
-                data-testid="viewer-model-result-no-details"
+                role="alert"
+                className="px-5 py-5 text-sm text-[#ffb0b0]"
               >
-                {t('ViewerResultDetailsUnavailable', {
-                  defaultValue: 'Result details are not available for this run.',
-                })}
+                {t('ViewerReportUnavailable', { defaultValue: 'The report could not be loaded.' })}
+                <button
+                  type="button"
+                  className="ml-3 rounded-md border border-current px-3 py-1 text-xs font-bold hover:bg-white/10"
+                  onClick={retryReport}
+                  data-testid="viewer-model-result-report-retry"
+                >
+                  {t('ViewerReportRetry', { defaultValue: 'Retry' })}
+                </button>
               </p>
             )}
-          {showStructured && hasExecution && (
-            <div className="px-5 py-5">
-              {report.status === 'error' && (
+            {showsJobResult &&
+              (jobResult.status === 'loading' || (jobResultShown && awaitsMeasured)) && (
                 <p
-                  className="mb-4 flex flex-wrap items-center gap-3 text-xs text-[#c5cbc5]"
-                  data-testid="viewer-model-result-report-fallback"
+                  role="status"
+                  className="px-5 py-5 text-sm text-[#c5cbc5]"
+                  data-testid="viewer-model-result-loading"
                 >
-                  <span>
-                    {t('ViewerReportFallbackNote', {
-                      defaultValue: 'The report could not be rendered; showing the stored result.',
-                    })}
-                  </span>
-                  <button
-                    type="button"
-                    className="rounded-md border border-current px-3 py-1 font-bold hover:bg-white/10"
-                    onClick={retryReport}
-                    data-testid="viewer-model-result-report-retry"
-                  >
-                    {t('ViewerReportRetry', { defaultValue: 'Retry' })}
-                  </button>
+                  {t('ViewerResultLoading', { defaultValue: 'Loading result…' })}
                 </p>
               )}
-              {structuredState.status === 'ready' &&
-                !awaitsMeasured &&
-                structuredState.result &&
-                hasDetails(structuredState.result.result) && (
+            {showsJobResult &&
+              jobResultShown &&
+              !awaitsMeasured &&
+              jobResult.status === 'ready' && (
+                <div
+                  className="px-5 py-5"
+                  data-testid="viewer-model-result-job-result"
+                >
                   <ModelResultRenderer
-                    result={structuredState.result}
+                    result={jobResult.result}
                     measured={reportMeasured}
                     patientSex={patientSex}
                   />
-                )}
-              {modelPage}
-              {structuredState.status === 'error' && (
-                <div
-                  role="alert"
-                  className="text-sm text-[#ffb0b0]"
-                >
-                  <p>
-                    {t(`StudyList:${failurePresentation.key}`, {
-                      defaultValue: failurePresentation.defaultValue,
-                    })}
-                  </p>
-                  {structuredState.failure?.retryable && (
-                    <button
-                      type="button"
-                      className="mt-3 rounded-md border border-current px-3 py-1 text-xs font-bold hover:bg-white/10"
-                      onClick={() => {
-                        closeButtonRef.current?.focus();
-                        structured.retry();
-                      }}
-                    >
-                      {t('ViewerResultRetry', { defaultValue: 'Try again' })}
-                    </button>
-                  )}
+                  {modelPage}
                 </div>
               )}
-            </div>
-          )}
-        </div>
+            {showStructured &&
+              !hasExecution &&
+              report.status === 'none' &&
+              jobResult.status !== 'loading' &&
+              !jobResultShown && (
+                <p
+                  className="px-5 py-5 text-sm text-[#c5cbc5]"
+                  data-testid="viewer-model-result-no-details"
+                >
+                  {t('ViewerResultDetailsUnavailable', {
+                    defaultValue: 'Result details are not available for this run.',
+                  })}
+                </p>
+              )}
+            {showStructured && hasExecution && (
+              <div className="px-5 py-5">
+                {report.status === 'error' && (
+                  <p
+                    className="mb-4 flex flex-wrap items-center gap-3 text-xs text-[#c5cbc5]"
+                    data-testid="viewer-model-result-report-fallback"
+                  >
+                    <span>
+                      {t('ViewerReportFallbackNote', {
+                        defaultValue:
+                          'The report could not be rendered; showing the stored result.',
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      className="rounded-md border border-current px-3 py-1 font-bold hover:bg-white/10"
+                      onClick={retryReport}
+                      data-testid="viewer-model-result-report-retry"
+                    >
+                      {t('ViewerReportRetry', { defaultValue: 'Retry' })}
+                    </button>
+                  </p>
+                )}
+                {structuredState.status === 'ready' &&
+                  !awaitsMeasured &&
+                  structuredState.result &&
+                  hasDetails(structuredState.result.result) && (
+                    <ModelResultRenderer
+                      result={structuredState.result}
+                      measured={reportMeasured}
+                      patientSex={patientSex}
+                    />
+                  )}
+                {modelPage}
+                {structuredState.status === 'error' && (
+                  <div
+                    role="alert"
+                    className="text-sm text-[#ffb0b0]"
+                  >
+                    <p>
+                      {t(`StudyList:${failurePresentation.key}`, {
+                        defaultValue: failurePresentation.defaultValue,
+                      })}
+                    </p>
+                    {structuredState.failure?.retryable && (
+                      <button
+                        type="button"
+                        className="mt-3 rounded-md border border-current px-3 py-1 text-xs font-bold hover:bg-white/10"
+                        onClick={() => {
+                          closeButtonRef.current?.focus();
+                          structured.retry();
+                        }}
+                      >
+                        {t('ViewerResultRetry', { defaultValue: 'Try again' })}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </PhasePanel>
     </aside>
   );

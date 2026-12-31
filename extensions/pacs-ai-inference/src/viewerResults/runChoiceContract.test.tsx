@@ -42,7 +42,7 @@ jest.mock('../AddModelFeedback', () => ({
   ),
 }));
 // The stored result of an execution, read when the drawer asks for it: the phase it says, by
-// execution (null: diagnostic). One that is not here cannot be read.
+// execution (null: diagnostic), or 'loading' for no answer yet. One that is not here cannot be read.
 let mockStoredPhases: Record<string, string | null> = {};
 jest.mock('../studyProcessing/useModelExecutionResultViewer', () => {
   const React = jest.requireActual('react');
@@ -56,7 +56,9 @@ jest.mock('../studyProcessing/useModelExecutionResultViewer', () => {
         setState(
           phase === undefined
             ? { ...idle, selection, status: 'error' }
-            : { ...idle, selection, status: 'ready', result: { runPhase: phase ?? undefined } }
+            : phase === 'loading'
+              ? { ...idle, selection, status: 'loading' }
+              : { ...idle, selection, status: 'ready', result: { runPhase: phase ?? undefined } }
         );
       }, []);
       return { state, open, close: jest.fn(), retry: jest.fn() };
@@ -124,6 +126,8 @@ const HISTORY = range(11, 1).map(number => {
     executions: [{ ...execution, status: 'completed' }],
   };
 });
+
+const MARK = 'Phase not confirmed';
 
 const ok = (data: unknown) => ({ data: { success: true, data } });
 
@@ -223,8 +227,12 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     await flush();
   };
   const runsShown = () => screen.queryAllByTestId('viewer-model-result-run');
+  // Each run was made at the hour of its number.
   const shownRuns = () =>
-    runsShown().map(run => `run-${/(\d+):00/.exec(run.textContent!)![1].replace(/^0/, '')}`);
+    runsShown().map(run => {
+      const [, hour, half] = /(\d+):00\s*([AP]M)/.exec(run.textContent!)!;
+      return `run-${(Number(hour) % 12) + (half === 'PM' ? 12 : 0)}`;
+    });
   // The runs the drawer says to be the best one, by whatever rule.
   const bestRuns = () =>
     results()
@@ -321,24 +329,91 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     expect(shown()).toEqual({ undo: false, chosen: [] });
     expect(bestRuns()).toEqual([]);
     // Nor of which phase the run is, until the exam or the stored result has been read since.
-    expect(title()).toContain('Phase not confirmed');
+    expect(title()).toContain(MARK);
     expect(screen.queryByTestId('thumbs')).toBeNull();
     down = false;
     current = 'choice replaced';
     await act(async () => void (await context.refreshLatestResults()));
     await flush();
     expect(shown().chosen).toEqual(['Chosen as best']);
-    expect(title()).not.toContain('Phase not confirmed');
+    expect(title()).not.toContain(MARK);
     expect(screen.queryByTestId('thumbs')).not.toBeNull();
   });
 
   test('a choice that is being read again is said of no run', async () => {
     await mount('chosen');
     await open('job-many');
-    hold = new Promise<void>(() => undefined);
+    const rows = shownRuns();
+    const panel = screen.getByTestId('viewer-model-result-runs');
+    let answer = () => {};
+    hold = new Promise<void>(resolve => (answer = resolve));
+    current = 'choice replaced';
     await click('viewer-run-choice-choose');
     expect(shown().chosen).toEqual([]);
     expect(screen.queryByTestId('thumbs')).toBeNull();
+    // Nothing else moves, and nothing is said to be wrong, until the answer.
+    expect(shownRuns()).toEqual(rows);
+    expect(screen.getByTestId('viewer-model-result-runs')).toBe(panel);
+    expect(document.body.textContent).not.toContain(MARK);
+    answer();
+    await flush();
+    expect(shown().chosen).toEqual(['Chosen as best']);
+    expect(shownRuns()).toEqual(rows);
+    expect(screen.getByTestId('viewer-model-result-runs')).toBe(panel);
+    expect(screen.queryByTestId('thumbs')).not.toBeNull();
+  });
+
+  test('the rows keep their places while the exam is read again after a label', async () => {
+    const moved = [13, 12].map(number => ({ ...rawRun(number), runPhase: 'post_pci' }));
+    // The best run of its phase comes first, although it is the older one.
+    latest = listOf(range(11, 2), [moved[1], moved[0]]);
+    await mount('chosen');
+    await open('job-11');
+    await click('viewer-model-result-older-runs-load');
+    const check = async () => {
+      const rows = shownRuns();
+      const panel = screen.getByTestId('viewer-model-result-runs');
+      const tabs = screen.queryByTestId('viewer-model-result-phases');
+      let answer = () => {};
+      hold = new Promise<void>(resolve => (answer = resolve));
+      await label('POST-PCI');
+      expect(shownRuns()).toEqual(rows);
+      expect(screen.getByTestId('viewer-model-result-runs')).toBe(panel);
+      expect(document.body.textContent).not.toContain(MARK);
+      // The tabs keep their place too, and do not say of which phase the run is.
+      expect(screen.queryByTestId('viewer-model-result-phases')).toBe(tabs);
+      if (tabs) expect(getComputedStyle(tabs).visibility).toBe('hidden');
+      answer();
+      await flush();
+      if (tabs) expect(getComputedStyle(tabs).visibility).not.toBe('hidden');
+      return rows;
+    };
+    expect(await check()).toEqual(range(11, 1).map(number => `run-${number}`));
+    if (!phases) return;
+    await open('job-12');
+    expect(await check()).toEqual(['run-12', 'run-13']);
+  });
+
+  test('an older run is as any diagnostic one once its stored result has been read', async () => {
+    latest = listOf(range(11, 2));
+    await mount('chosen');
+    await open('job-11');
+    await click('viewer-model-result-older-runs-load');
+    const older = () => runsShown()[shownRuns().indexOf('run-1')];
+    expect(shown().chosen).toEqual(['Best run']);
+    mockStoredPhases['exec-1'] = 'loading';
+    await act(async () => void fireEvent.click(older()));
+    await flush();
+    expect(screen.getByTestId('viewer-model-result-loading')).toBeTruthy();
+    expect(screen.queryByTestId('thumbs')).toBeNull();
+    expect(document.body.textContent).not.toContain(MARK);
+    await open('job-11');
+    mockStoredPhases['exec-1'] = null;
+    await act(async () => void fireEvent.click(older()));
+    await flush();
+    expect(screen.getByTestId('thumbs').textContent).toBe('exec-1');
+    expect(screen.queryByTestId('viewer-model-result-loading')).toBeNull();
+    expect(document.body.textContent).not.toContain(MARK);
   });
 
   // Eleven runs of the model, of which the server lists ten; a label then moves the newest one.
@@ -346,6 +421,7 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     ['diagnostic', null],
     ['post-PCI', 'post_pci'],
     ['unread', undefined],
+    ['of no known phase', 'unknown'],
   ] as const)('older runs after a label, stored result: %s', async (_name, stored) => {
     latest = listOf(range(11, 2));
     await mount('chosen');
@@ -360,7 +436,7 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     if (!phases) {
       // It is in no list any more: what is said of it comes from its own stored result.
       expect(context.openedResult!.result.executionId).toBe('exec-11');
-      expect(title()).toContain('Phase not confirmed');
+      expect(title()).toContain(MARK);
       expect(screen.queryByTestId('thumbs')).toBeNull();
     }
     await open('job-10');
@@ -374,15 +450,17 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
       expect(again).toBeUndefined();
       return;
     }
-    // The history does not know the label: the phase of the run is said to be unknown there.
-    expect(again!.textContent).toContain('Phase not confirmed');
+    // The history does not know the label: the row says nothing of the phase, nor a best run.
+    expect(again!.textContent).not.toContain(MARK);
+    expect(again!.dataset.runBest).toBe('false');
     await act(async () => void fireEvent.click(again!));
     await flush();
     expect(context.openedResult!.result.executionId).toBe('exec-11');
     expect(!!screen.queryByTestId('thumbs')).toBe(stored === null);
-    if (stored === undefined) expect(title()).toContain('Phase not confirmed');
-    else expect(title()).not.toContain('Phase not confirmed');
-    if (stored) expect(title()).toContain('Post-PCI');
+    if (stored === undefined || stored === 'unknown') expect(title()).toContain(MARK);
+    else expect(title()).not.toContain(MARK);
+    runsShown().forEach(run => expect(run.textContent).not.toContain(MARK));
+    if (stored === 'post_pci') expect(title()).toContain('Post-PCI');
   });
 
   test('older runs asked for before a label, answered after it, are not shown', async () => {
@@ -398,7 +476,8 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
     await flush();
     expect(shownRuns()).toEqual(range(11, 2).map(number => `run-${number}`));
     // The exam could not be read again: no run is said to be diagnostic, or the best one.
-    expect(screen.getAllByTestId('viewer-model-result-run-phase-unconfirmed')).toHaveLength(10);
+    expect(title()).toContain(MARK);
+    runsShown().forEach(run => expect(run.textContent).not.toContain(MARK));
     expect(shown().chosen).toEqual([]);
     expect(screen.getByTestId('viewer-model-result-older-runs-load')).toBeTruthy();
   });
@@ -464,7 +543,7 @@ describe.each([false, true])('labelled and chosen runs, phases shown: %s', phase
       await answer(1, null);
       // Until the exam has been read since the last change, nothing is said of the run.
       expect(opened()).toEqual({ ...as[BEFORE], selectedBy: undefined, thumbs: false });
-      expect(title()).toContain('Phase not confirmed');
+      expect(title()).not.toContain(MARK);
       await answer(2, phases ? AFTER : BEFORE);
       expect(opened()).toEqual(as[phases ? AFTER : BEFORE]);
       // Later reads are used in their order, as before.
