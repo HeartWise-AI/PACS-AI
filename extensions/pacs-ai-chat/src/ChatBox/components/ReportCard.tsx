@@ -18,6 +18,7 @@ import {
   labelSeparator,
   otherLanguage,
   plainReport,
+  printedBlocks,
   reportBlocks,
   sameBreaks,
   type ReportBlock,
@@ -1012,14 +1013,16 @@ function ReportCardContent({
           {unbroken(note)}
         </p>
       ))}
-      {blocks.map(block => (
+      {printedBlocks(blocks).map(({ block, title, lines, joined }) => (
         <div
           key={block.id}
           className="chat-report-section"
+          data-joined={joined || undefined}
+          data-untitled={!title || undefined}
         >
-          <h4>{block.title}</h4>
+          {title && <h4>{title}</h4>}
           <ul>
-            {block.lines.map((line, index) => {
+            {lines.map(({ line, label }, index) => {
               const amber =
                 !line.edited &&
                 (!!line.sentence.predicted ||
@@ -1051,7 +1054,7 @@ function ReportCardContent({
                   />
                   {editing ? (
                     <label className="chat-report-edit">
-                      {line.label && <span>{line.label}</span>}
+                      {label && <span>{label}</span>}
                       <textarea
                         value={value}
                         // Not `maxLength`: the browser would cut a paste unnoticed.
@@ -1065,11 +1068,14 @@ function ReportCardContent({
                       />
                     </label>
                   ) : (
-                    <div className={line.label ? 'chat-report-pair' : undefined}>
-                      {line.label && (
+                    <div className={label ? 'chat-report-pair' : undefined}>
+                      {label && (
                         <span>
-                          {line.label}
-                          <span className="sr-only">{labelSeparator(language)}</span>
+                          {title ? label : unbroken(label)}
+                          {/* Without a title the line is "Tronc commun : ..." on the screen too. */}
+                          <span className={title ? 'sr-only' : undefined}>
+                            {title ? labelSeparator(language) : unbroken(labelSeparator(language))}
+                          </span>
                         </span>
                       )}
                       <span className="chat-report-text">

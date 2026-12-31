@@ -270,6 +270,125 @@ export function reportBlocks(
 }
 
 /**
+ * The words of a name as they are written: a sign or a capital makes another word ("ST-", "e'",
+ * "LA"). Only the brackets around a word and the comma, colon or full stop after it are not of
+ * it, and the capital that a first word has as the first one.
+ */
+const nameWords = (name: string): string[] =>
+  name
+    .split(/\s+/)
+    .map(written => {
+      const word = written.replace(/[,:.]$/, '').replace(/^\(/, '');
+      return word.includes('(') ? word : word.replace(/\)$/, '');
+    })
+    .filter(Boolean)
+    .map((word, index) =>
+      index === 0 && /^\p{Lu}\p{Ll}{3,}$/u.test(word) ? word.toLowerCase() : word
+    );
+
+/** The words that are left once each of the others was taken out; null when one is not there. */
+function without(words: string[], others: string[]): string[] | null {
+  const left = [...words];
+  for (const word of others) {
+    const at = left.indexOf(word);
+    if (at < 0) {
+      return null;
+    }
+    left.splice(at, 1);
+  }
+  return left;
+}
+
+/**
+ * What a title may add to a label: small words, and words that say how the value was obtained.
+ * Not "IA" nor "AI", which are also an aortic regurgitation.
+ */
+const NO_SUBJECT = new Set(
+  (
+    'à au aux de des du en la le les par by from in of on the ' +
+    'estimé estimée estimés estimées estimation estimate estimated mesuré mesurée mesurés ' +
+    'mesurées measured prédit prédite prédits prédites predicted calculé calculée calculated ' +
+    "PanEcho angiographie l'angiographie coronarographie échographie l'échographie écho l'écho " +
+    "échocardiographie l'échocardiographie ECG l'ECG angiogram angiography echo echocardiogram"
+  ).split(' ')
+);
+/** Also some words beside another: "IVA (FFR)" is not the stenosis of the "IVA". */
+const addsNoSubject = (word: string, label: string[]) =>
+  NO_SUBJECT.has(word) ||
+  (['FFR', 'iFR', 'FFR/iFR'].includes(word) &&
+    label.some(said => /^physiolog(ie|y)$/.test(said))) ||
+  (word === 'SYNTAX' && label.includes('score'));
+
+/** A line as the layout sees it. */
+export interface NamedLine {
+  label: string;
+  /** The text of an AI field or an answer: it stands under a title, not after a label. */
+  paragraph: boolean;
+}
+
+/**
+ * The title of a section and the labels of its lines as they are printed, without saying a name
+ * twice: from the words on screen only. No word is dropped that is not printed beside it, and both
+ * names stay when it is not sure that they are one.
+ * A section of one result that says its own name has no title: it is "Tronc commun : ...", with
+ * the more exact of the two names. A paragraph right under the title loses a label that repeats it.
+ */
+export function sectionNames(
+  title: string,
+  lines: NamedLine[]
+): { title: string; labels: string[] } {
+  const labels = lines.map(({ label }) => label);
+  const [ofTitle, ofLabel] = [nameWords(title), nameWords(labels[0] ?? '')];
+  if (!ofTitle.length || !ofLabel.length) {
+    return { title, labels };
+  }
+  if (lines[0].paragraph) {
+    return ofTitle.join(' ') === ofLabel.join(' ')
+      ? { title, labels: ['', ...labels.slice(1)] }
+      : { title, labels };
+  }
+  if (lines.length > 1) {
+    return { title, labels };
+  }
+  // The label says all of the title.
+  if (without(ofLabel, ofTitle)) {
+    return { title: '', labels };
+  }
+  // The title says all of the label, and more of how the value was obtained only.
+  const isMoreExact = without(ofTitle, ofLabel)?.every(word => addsNoSubject(word, ofLabel));
+  return isMoreExact
+    ? { title: '', labels: [title.trim().replace(/\s*[,:.]$/, '')] }
+    : { title, labels };
+}
+
+export interface PrintedBlock {
+  block: ReportBlock;
+  /** Empty: the line says it. */
+  title: string;
+  lines: { line: ReportLine; label: string }[];
+  /** Without a title, like the one before: the two stand together. */
+  joined: boolean;
+}
+
+/** The report as it is printed: on the card and in the copied text. */
+export function printedBlocks(blocks: ReportBlock[]): PrintedBlock[] {
+  const printed = blocks.map(block => {
+    const { title, labels } = sectionNames(
+      block.title,
+      block.lines.map(({ label, sentence: { aiField, source } }) => ({
+        label,
+        paragraph: !!aiField || (source?.kind === 'question' && !source.element),
+      }))
+    );
+    return { block, title, lines: block.lines.map((line, at) => ({ line, label: labels[at] })) };
+  });
+  return printed.map((block, index) => ({
+    ...block,
+    joined: index > 0 && !block.title && !printed[index - 1].title,
+  }));
+}
+
+/**
  * The report to paste elsewhere: no mark-up. `before` and `after` are said around it.
  * An empty line that the user wrote in a line is copied as written, although an empty line
  * also stands between sections.
@@ -288,18 +407,19 @@ export function plainReport(
       ? `${line.text} [${mark}]`
       : line.text;
   };
-  const blocks = reportBlocks(report, edits, language, ai)
+  const written = reportBlocks(report, edits, language, ai)
     // An AI field without a text is not part of the text.
     .map(block => ({ ...block, lines: block.lines.filter(line => line.text !== '') }))
-    .filter(block => block.lines.length > 0)
-    .map(block =>
-      [
-        block.title,
-        ...block.lines.map(line =>
-          line.label ? `${line.label}${labelSeparator(language)}${marked(line)}` : marked(line)
-        ),
-      ].join('\n')
-    );
+    .filter(block => block.lines.length > 0);
+  const blocks = printedBlocks(written).reduce<string[]>((texts, block) => {
+    const text = [
+      ...(block.title ? [block.title] : []),
+      ...block.lines.map(({ line, label }) =>
+        label ? `${label}${labelSeparator(language)}${marked(line)}` : marked(line)
+      ),
+    ].join('\n');
+    return block.joined ? [...texts.slice(0, -1), `${texts.at(-1)}\n${text}`] : [...texts, text];
+  }, []);
   return [before, inLanguage(report.template.name, language), ...blocks, after]
     .filter(Boolean)
     .join('\n\n');
