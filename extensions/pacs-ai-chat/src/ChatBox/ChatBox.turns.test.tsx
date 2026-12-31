@@ -6,6 +6,7 @@ import ChatBox from './ChatBox';
 import { chatBoxLocales, setTestLocale } from './testUtils/chatBoxTranslation';
 import { FakeWebSocket, installFakeWebSocket } from './testUtils/fakeWebSocket';
 import type { Message } from './types';
+import { forgetTurns } from './utils/turnSubject';
 
 // Questions sent as turns (chat.streaming). The server is played by the test: its turns,
 // its stored messages, its sockets. All content is invented.
@@ -181,6 +182,7 @@ installFakeWebSocket();
 beforeEach(() => {
   jest.useFakeTimers();
   jest.resetAllMocks();
+  forgetTurns();
   jest.spyOn(Math, 'random').mockReturnValue(0.5);
   setTestLocale('en-US');
   window.localStorage.clear();
@@ -1613,7 +1615,8 @@ describe('ends that are said as they are', () => {
     const refusal = {
       status: 409,
       errorCode: 'chat_turn_in_progress',
-      code: 'question_pending',
+      // With its reason, a refusal is not tried again.
+      ...(what === 'second' ? {} : { code: 'question_pending' }),
     };
     if (what === 'card') {
       stored['thread-1'] = [FIRST[0], CARD];

@@ -20,7 +20,7 @@ interface InputAreaProps {
   onHeld?: () => void;
   /**
    * Starts a report from a dot phrase. It is not a message and needs no chat thread. Absent
-   * while the feature is off, an answer is on its way or a question of the chat is open.
+   * while the feature is off, an answer is on its way or a question of the chat holds the messages.
    */
   onDotPhrase?: (template: ReportTemplate) => void;
   /** Stops the answer in flight. Present while it can be stopped, in place of the send button. */

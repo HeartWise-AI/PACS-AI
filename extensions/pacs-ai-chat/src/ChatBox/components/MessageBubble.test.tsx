@@ -19,7 +19,7 @@ const renderAssistantMessage = (
   return render(
     <MessageBubble
       message={message}
-      openQuestionId={openQuestionId}
+      openQuestionIds={openQuestionId ? [openQuestionId] : []}
     />
   );
 };

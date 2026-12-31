@@ -163,6 +163,7 @@
   "QuestionAnswerLead": "Answers to your questions:",
   "QuestionSkipMessage": "I'd rather not answer these questions now.",
   "QuestionClosed": "Closed: a reply was sent.",
+  "QuestionOtherPatient": "Question about another patient",
   "QuestionHint": "Your message was not sent: the assistant is waiting for the questions above. Answer or skip them, then send it. Your text is kept.",
   "QuestionWaiting": "Your message was not sent: the assistant is waiting for a reply to its questions above. Answer or skip them, then press Try again.",
   "QuestionRefused": "This server cannot receive replies to the assistant's questions, so this chat cannot continue. Start a new chat; this one stays in the history.",

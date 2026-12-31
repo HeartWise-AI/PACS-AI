@@ -5,6 +5,7 @@ import orchestratorRepository from '@pacs-ai/extension-core/src/api/orchestrator
 import ChatBox from './ChatBox';
 import { chatBoxLocales, setTestLocale } from './testUtils/chatBoxTranslation';
 import type { Message } from './types';
+import { forgetTurns } from './utils/turnSubject';
 
 // The chat asks the clinician questions (backend tool ask_user_question) and then
 // refuses every message that does not carry the card's id: 409, which the gateway
@@ -70,6 +71,8 @@ const questions = [
 const asking = (id: string, items: unknown[] = questions) =>
   `**Summary**\nInvented summary.\n\n\`\`\`cardio-card\n${JSON.stringify({ type: 'question', id, questions: items })}\n\`\`\``;
 
+const reply = 'Answers to your questions:\n- Presentation: Dyspnea';
+const skipped = "I'd rather not answer these questions now.";
 const stored = (...messages: [role: 'user' | 'assistant', content: string][]) =>
   repository.GetChatThreadHistory.mockResolvedValue({
     success: true,
@@ -135,6 +138,7 @@ const sent = () => repository.CreateMessage.mock.calls.map(([request]) => reques
 
 beforeEach(() => {
   jest.resetAllMocks();
+  forgetTurns();
   setTestLocale('en-US');
   window.localStorage.clear();
   Element.prototype.scrollIntoView = jest.fn();
@@ -214,7 +218,10 @@ describe('question card', () => {
     await press('Dyspnea');
     repository.CreateMessage.mockRejectedValueOnce('<html>504</html>');
     await press('Envoyer les réponses');
-    stored(['assistant', asking('q-1')], ['user', 'Réponses à vos questions :']);
+    stored(
+      ['assistant', asking('q-1')],
+      ['user', 'Réponses à vos questions :\n- Presentation: Dyspnea']
+    );
     await press('Réessayer');
     expect(sent()).toHaveLength(1);
     expect(document.body.textContent).toContain("est encore en cours d'écriture");
@@ -242,7 +249,12 @@ describe('question card', () => {
 
 describe('a message typed while a question waits', () => {
   it('is held with a hint, keeps its text and is sent after the reply', async () => {
+    stored(['user', 'Hello'], ['assistant', 'Hi']);
     await openChat();
+    answers(asking('q-held'));
+    await type('Analyse this patient');
+    repository.CreateMessage.mockClear();
+    stored(['user', 'Analyse this patient'], ['assistant', asking('q-held')]);
     await type('What about the LVEF?');
     expect(sent()).toEqual([]);
     expect(input().value).toBe('What about the LVEF?');
@@ -290,6 +302,7 @@ describe('a refused or failed message', () => {
       ['assistant', asking('q-7')]
     );
     refuses();
+    refuses(); // whose the question is was not known: sent once more
     await type('Next question');
     expect(card()).not.toBeNull();
     expect(document.body.textContent).toContain('waiting for a reply to its questions above');
@@ -297,16 +310,16 @@ describe('a refused or failed message', () => {
 
     answers('Understood.');
     await press('Skip');
-    expect(sent()[1].metadata.question_answer).toEqual({ question_id: 'q-7', skipped: true });
+    expect(sent()[2].metadata.question_answer).toEqual({ question_id: 'q-7', skipped: true });
     answers('Next answer.');
     await press('Try again');
-    expect(sent()[2].message).toBe('Next question');
-    expect(sent()[2].metadata).not.toHaveProperty('question_answer');
+    expect(sent()[3].message).toBe('Next question');
+    expect(sent()[3].metadata).not.toHaveProperty('question_answer');
   });
 
   it('opens a restored card again when the backend still waits for it', async () => {
     // The turn of the reply failed: the stored chat looks answered, the backend still waits.
-    stored(['assistant', asking('q-1')], ['user', 'Answers'], ['assistant', 'Server error.']);
+    stored(['assistant', asking('q-1')], ['user', reply], ['assistant', 'Server error.']);
     await openChat();
     expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
     refuses();
@@ -316,7 +329,7 @@ describe('a refused or failed message', () => {
   });
 
   it('is not blamed on the question while an answer is being written', async () => {
-    stored(['assistant', asking('q-1')], ['user', 'Answers'], ['assistant', 'Reading.']);
+    stored(['assistant', asking('q-1')], ['user', reply], ['assistant', 'Reading.']);
     await openChat();
     turnRunning(true);
     refuses();
@@ -326,7 +339,7 @@ describe('a refused or failed message', () => {
   });
 
   it('leaves an answered card closed when the other answer ended right after the refusal', async () => {
-    stored(['assistant', asking('q-1')], ['user', 'Answers'], ['assistant', 'Reading.']);
+    stored(['assistant', asking('q-1')], ['user', reply], ['assistant', 'Reading.']);
     await openChat();
     refuses(); // while another tab's answer was being written; it is over at the progress check
     answers('Next answer.');
@@ -337,7 +350,7 @@ describe('a refused or failed message', () => {
   });
 
   it('leaves an answered card closed when the progress check fails', async () => {
-    stored(['assistant', asking('q-1')], ['user', 'Answers'], ['assistant', 'Reading.']);
+    stored(['assistant', asking('q-1')], ['user', reply], ['assistant', 'Reading.']);
     await openChat();
     repository.GetChatProgress.mockRejectedValue({ status: 503 });
     refuses();
@@ -349,7 +362,7 @@ describe('a refused or failed message', () => {
   });
 
   it('opens the card it knows when the stored chat cannot be read', async () => {
-    stored(['assistant', asking('q-1')], ['user', 'Answers'], ['assistant', 'Server error.']);
+    stored(['assistant', asking('q-1')], ['user', reply], ['assistant', 'Server error.']);
     await openChat();
     repository.GetChatThreadHistory.mockRejectedValue({ status: 503 });
     refuses();
@@ -359,6 +372,7 @@ describe('a refused or failed message', () => {
 
   it('says what to do when an older chat service cannot receive the reply; a new chat works', async () => {
     await openChat();
+    refuses();
     refuses();
     await press('Skip');
     expect(document.body.textContent).toContain('This server cannot receive replies');
@@ -373,7 +387,7 @@ describe('a refused or failed message', () => {
     await waitFor(() => expect(input().getAttribute('aria-disabled')).toBeNull());
     answers('Fresh answer.');
     await type('Hello');
-    expect(sent()[1]).toMatchObject({ threadId: 'thread-2', message: 'Hello' });
+    expect(sent()[2]).toMatchObject({ threadId: 'thread-2', message: 'Hello' });
   });
 });
 
@@ -488,7 +502,6 @@ describe('the keyboard', () => {
 });
 
 describe('a reply the backend already has', () => {
-  const reply = 'Answers to your questions:\n- Presentation: Dyspnea';
   const timesOut = () => repository.CreateMessage.mockRejectedValueOnce('<html>504</html>');
 
   it('is not sent again after a gateway timeout: the stored answer is shown', async () => {
@@ -542,7 +555,7 @@ describe('a reply the backend already has', () => {
     await openChat();
     timesOut();
     await press('Skip');
-    stored(['assistant', asking('q-1')], ['user', 'skip'], ['assistant', interrupted]);
+    stored(['assistant', asking('q-1')], ['user', skipped], ['assistant', interrupted]);
     answers('Understood.');
     await press('Try again');
     expect(sent()).toHaveLength(2);

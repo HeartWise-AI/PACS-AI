@@ -8,6 +8,7 @@ import { toActivity, toSendMessageResponse } from '../utils/chatAnswer';
 import type { SendMessageResponse } from '../utils/chatAnswer';
 import { answerTo, historyToFeedback, historyToMessages } from '../utils/chatHistory';
 import { lastQuestion, repliedElsewhere } from '../utils/questionCard';
+import { questionSubject, relation, type Subject } from '../utils/turnSubject';
 import type { QuestionAnswer } from '../utils/questionCard';
 import { openStudyMetadata } from '../utils/getOpenStudyContext';
 import type { OpenStudyContext } from '../utils/getOpenStudyContext';
@@ -91,56 +92,86 @@ interface Refusal {
   // The last question of the chat waits for a reply.
   questionWaiting: boolean;
   storedChat: RestoredChat | null;
-  // No answer is being written and the question looks answered: the refusal was
-  // for an answer that has just ended, or the turn of the reply failed.
+  // No answer is being written and the question looks answered, or may be another patient's: the
+  // refusal was for an answer that has just ended, or the turn of the reply failed.
   unexplained: boolean;
+  // The backend said that the question waits, or refused the message twice.
+  confirmed?: boolean;
 }
 
 /** Why the backend refused a message: the gateway has one code for both reasons. */
-async function explainRefusal(threadId: string, scope: TurnScope): Promise<Refusal> {
+async function explainRefusal(
+  threadId: string,
+  scope: TurnScope,
+  about: Subject | null
+): Promise<Refusal> {
   const running = await turnRunning(threadId, scope);
   if (running) {
     return { questionWaiting: false, storedChat: null, unexplained: false };
   }
   const storedChat = await within(() => readStoredChat(threadId), null, scope);
   const question = storedChat ? lastQuestion(storedChat.messages) : null;
+  // Only the question of the message's own patient holds it back. When it is not known whose
+  // the question is, a second refusal tells.
+  const whose = question && relation(questionSubject(question.id), about);
   return {
     // The stored chat decides; when it cannot be read, the chat box uses the card it has.
-    questionWaiting: storedChat ? !!question?.open : true,
+    questionWaiting: storedChat ? !!question?.open && whose !== 'other' : true,
     storedChat,
-    unexplained: running === false && !!question && !question.open,
+    unexplained:
+      running === false && !!question && !(question.open && question.sure && whose === 'same'),
   };
 }
 
+/** The reason of a refusal: of a turn, in the body of the gateway, or in that of the chat service. */
+const refusalCode = (failure: any): string | undefined =>
+  failure?.code ?? failure?.data?.code ?? failure?.detail?.code;
+
 /** Sends a message. A refusal (409) is thrown with its reason, see Refusal. */
-async function postMessage<T>(threadId: string, send: () => Promise<T>, scope: TurnScope) {
+async function postMessage<T>(
+  threadId: string,
+  send: () => Promise<T>,
+  scope: TurnScope,
+  about: Subject | null
+) {
   const { current } = scope;
   const attempt = () =>
     send().then(
       response => ({ response, refused: null }),
       failure => {
-        if (failure?.errorCode === CHAT_TURN_IN_PROGRESS) {
-          return { response: null, refused: failure };
+        const code = refusalCode(failure);
+        if (failure?.errorCode === CHAT_TURN_IN_PROGRESS || code === 'question_pending') {
+          return {
+            response: null,
+            refused: { ...failure, errorCode: CHAT_TURN_IN_PROGRESS, code },
+          };
         }
         throw failure;
       }
     );
   const first = await attempt();
-  if (first.response || !current()) {
+  if (!first.refused || !current()) {
     return first.response;
   }
-  const refusal = await explainRefusal(threadId, scope);
+  const refusal = await explainRefusal(threadId, scope, about);
+  if (first.refused.code === 'question_pending') {
+    throw { ...first.refused, ...refusal, questionWaiting: true, confirmed: true };
+  }
   if (!refusal.unexplained || !current()) {
-    throw { ...first.refused, ...refusal };
+    const questionWaiting = refusal.questionWaiting && !first.refused.code;
+    throw { ...first.refused, ...refusal, questionWaiting };
   }
   // Nothing was stored for a refused message, so it is sent once more. Refused
   // again with no answer being written: the backend still waits for the reply.
   const second = await attempt();
-  if (second.response) {
+  if (!second.refused) {
     return second.response;
   }
-  const running = await turnRunning(threadId, scope);
-  throw { ...second.refused, ...refusal, questionWaiting: running === false };
+  const { code } = second.refused;
+  const waiting = code
+    ? code === 'question_pending'
+    : (await turnRunning(threadId, scope)) === false;
+  throw { ...second.refused, ...refusal, questionWaiting: waiting, confirmed: waiting };
 }
 
 /** For a message whose chat was left: its answer is in its own thread. */
@@ -225,7 +256,9 @@ interface UseChatBoxReturn {
     questionAnswer?: QuestionAnswer,
     shown?: Message[],
     // Only for a question sent again whose turn the server may have.
-    turnId?: string
+    turnId?: string,
+    // The exam the message is about, to tell why it was refused.
+    about?: Subject | null
   ) => Promise<SendMessageResponse>;
   uploadDicomPayload: (
     threadId: string,
@@ -693,7 +726,8 @@ export function useChatBox(
   const askAsTurn = useCallback(
     async (
       scope: TurnScope,
-      request: Parameters<typeof orchestratorRepository.CreateMessage>[0]
+      request: Parameters<typeof orchestratorRepository.CreateMessage>[0],
+      about: Subject | null
     ): Promise<SendMessageResponse> => {
       const { threadId: turnThreadId, turnId } = scope;
       const end = await postMessage(
@@ -705,7 +739,8 @@ export function useChatBox(
           }
           return sent;
         },
-        scope
+        scope,
+        about
       ).catch(refusal => {
         forgetTurn(turnThreadId, turnId);
         throw { ...refusal, turnId };
@@ -727,7 +762,8 @@ export function useChatBox(
       studyContext?: Record<string, string>,
       questionAnswer?: QuestionAnswer,
       shown: Message[] = [],
-      turnId?: string
+      turnId?: string,
+      about: Subject | null = null
     ): Promise<SendMessageResponse> => {
       const scope = enterTurn(currentThreadId, turnId ?? newTurnId());
       // Still the chat on screen: not replaced by New chat or another thread, not unmounted.
@@ -770,22 +806,23 @@ export function useChatBox(
           },
         };
         if (streaming) {
-          const result = await askAsTurn(scope, request);
+          const result = await askAsTurn(scope, request, about);
           return current() ? result : superseded(currentThreadId);
         }
         const response = await postMessage(
           currentThreadId,
           () => orchestratorRepository.CreateMessage(request),
-          scope
+          scope,
+          about
         );
 
         if (!current()) {
           return superseded(currentThreadId);
         }
-        if (response.success) {
+        if (response?.success) {
           return toSendMessageResponse(response.data);
         } else {
-          throw new Error(response.message || 'Failed to send message');
+          throw new Error(response?.message || 'Failed to send message');
         }
       } catch (error) {
         if (!current()) {

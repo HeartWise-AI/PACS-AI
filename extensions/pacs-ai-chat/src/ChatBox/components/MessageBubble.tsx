@@ -39,8 +39,12 @@ interface MessageBubbleProps {
   // Saves the reason and comment of a thumbs down.
   onFeedbackDetails?: (message: Message, category: string, comment: string) => void;
   onRetryMessage?: (question: string, mark?: QuestionAnswer) => void;
-  // Id of the question card that still has no reply, if any.
-  openQuestionId?: string;
+  // Ids of the question cards that can still be replied to.
+  openQuestionIds?: string[];
+  // Ids of the question cards asked for another patient than the one open now.
+  otherPatientQuestionIds?: string[];
+  // A typed message waits for the reply to a question.
+  held?: boolean;
   // Sends the reply to a question card; absent while the chat is busy.
   onQuestionReply?: (message: string, mark: QuestionAnswer) => void;
 }
@@ -174,7 +178,9 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
   onFeedback,
   onFeedbackDetails,
   onRetryMessage,
-  openQuestionId,
+  openQuestionIds = [],
+  otherPatientQuestionIds = [],
+  held = false,
   onQuestionReply,
 }) => {
   const { t, i18n } = useTranslation('ChatBox');
@@ -297,7 +303,12 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
           <div className="mt-2 text-sm">
             <QuestionCard
               card={question}
-              open={question.id === openQuestionId}
+              open={openQuestionIds.includes(question.id)}
+              note={
+                otherPatientQuestionIds.includes(question.id)
+                  ? t('QuestionOtherPatient')
+                  : undefined
+              }
               onReply={onQuestionReply}
             />
           </div>
@@ -328,8 +339,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
             message.retryText &&
             onRetryMessage &&
             (message.retryAnswer
-              ? message.replyStored || message.retryAnswer.question_id === openQuestionId
-              : !openQuestionId) && (
+              ? message.replyStored || openQuestionIds.includes(message.retryAnswer.question_id)
+              : !held) && (
               <button
                 type="button"
                 data-cy="chat-retry-button"
