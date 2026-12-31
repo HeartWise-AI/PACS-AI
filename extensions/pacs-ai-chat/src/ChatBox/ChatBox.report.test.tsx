@@ -7,6 +7,7 @@ import { setUpReportStrings } from '@pacs-ai/extension-core/src/reportTemplates/
 import coro from '@pacs-ai/extension-core/src/reportTemplates/testUtils/coro.json';
 import ChatBox from './ChatBox';
 import { setTestLocale } from './testUtils/chatBoxTranslation';
+import { setQuestionSubject } from './utils/turnSubject';
 import type { Message } from './types';
 
 // ".coro" in the chat: questions, then a report card. The report was made by api-pacs from
@@ -314,6 +315,7 @@ describe('the questions of a template', () => {
         feedback: [],
       },
     } as any);
+    setQuestionSubject('q-1', { studyInstanceUID: '2.25.4242', patientID: '' });
     render(<Chat />);
     await act(async () => {});
     // The list stays closed and the phrase is held, like any text, until the question is answered.

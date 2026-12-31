@@ -1,5 +1,6 @@
 import type { ExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import type { QuestionAnswer } from './utils/questionCard';
+import type { Turn } from './utils/turnSubject';
 import type { ViewportGrid } from '@pacs-ai/extension-core/src/hooks/useGridOnScreen';
 
 // Interface to track series information
@@ -111,6 +112,8 @@ export interface Message {
   retryText?: string;
   // Set when that message was a reply to the chat's questions: sent again with the same mark.
   retryAnswer?: QuestionAnswer;
+  // Of a message sent from this chat box: the exam it was about, and the question it replies to.
+  turn?: Turn;
   // The chat backend refused a message because the last question of the chat waits for a reply.
   questionWaiting?: boolean;
   // A report made in this browser from a dot phrase (hooks/useReports.ts), or the phrase

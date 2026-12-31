@@ -5,6 +5,7 @@ import orchestratorRepository from '@pacs-ai/extension-core/src/api/orchestrator
 import ChatBox from './ChatBox';
 import { chatBoxLocales, setTestLocale } from './testUtils/chatBoxTranslation';
 import type { Message } from './types';
+import { forgetTurns } from './utils/turnSubject';
 
 // The chat asks the clinician questions (backend tool ask_user_question) and then
 // refuses every message that does not carry the card's id: 409, which the gateway
@@ -135,6 +136,7 @@ const sent = () => repository.CreateMessage.mock.calls.map(([request]) => reques
 
 beforeEach(() => {
   jest.resetAllMocks();
+  forgetTurns();
   setTestLocale('en-US');
   window.localStorage.clear();
   Element.prototype.scrollIntoView = jest.fn();
@@ -242,7 +244,12 @@ describe('question card', () => {
 
 describe('a message typed while a question waits', () => {
   it('is held with a hint, keeps its text and is sent after the reply', async () => {
+    stored(['user', 'Hello'], ['assistant', 'Hi']);
     await openChat();
+    answers(asking('q-held'));
+    await type('Analyse this patient');
+    repository.CreateMessage.mockClear();
+    stored(['user', 'Analyse this patient'], ['assistant', asking('q-held')]);
     await type('What about the LVEF?');
     expect(sent()).toEqual([]);
     expect(input().value).toBe('What about the LVEF?');
@@ -290,6 +297,7 @@ describe('a refused or failed message', () => {
       ['assistant', asking('q-7')]
     );
     refuses();
+    refuses(); // whose the question is was not known: sent once more
     await type('Next question');
     expect(card()).not.toBeNull();
     expect(document.body.textContent).toContain('waiting for a reply to its questions above');
@@ -297,11 +305,11 @@ describe('a refused or failed message', () => {
 
     answers('Understood.');
     await press('Skip');
-    expect(sent()[1].metadata.question_answer).toEqual({ question_id: 'q-7', skipped: true });
+    expect(sent()[2].metadata.question_answer).toEqual({ question_id: 'q-7', skipped: true });
     answers('Next answer.');
     await press('Try again');
-    expect(sent()[2].message).toBe('Next question');
-    expect(sent()[2].metadata).not.toHaveProperty('question_answer');
+    expect(sent()[3].message).toBe('Next question');
+    expect(sent()[3].metadata).not.toHaveProperty('question_answer');
   });
 
   it('opens a restored card again when the backend still waits for it', async () => {
@@ -360,6 +368,7 @@ describe('a refused or failed message', () => {
   it('says what to do when an older chat service cannot receive the reply; a new chat works', async () => {
     await openChat();
     refuses();
+    refuses();
     await press('Skip');
     expect(document.body.textContent).toContain('This server cannot receive replies');
 
@@ -373,7 +382,7 @@ describe('a refused or failed message', () => {
     await waitFor(() => expect(input().getAttribute('aria-disabled')).toBeNull());
     answers('Fresh answer.');
     await type('Hello');
-    expect(sent()[1]).toMatchObject({ threadId: 'thread-2', message: 'Hello' });
+    expect(sent()[2]).toMatchObject({ threadId: 'thread-2', message: 'Hello' });
   });
 });
 

@@ -21,6 +21,8 @@ interface QuestionCardProps {
   card: QuestionCardData;
   /** No reply yet: choices, "Other" and Skip are shown. */
   open: boolean;
+  /** Said under the title. */
+  note?: string;
   /** Sends the reply; absent while the chat cannot send. */
   onReply?: (message: string, mark: QuestionAnswer) => void;
   /**
@@ -33,7 +35,14 @@ interface QuestionCardProps {
 }
 
 /** The questions of the chat to the clinician. Nothing is preselected. */
-export function QuestionCard({ card, open, onReply, onResponses, labels }: QuestionCardProps) {
+export function QuestionCard({
+  card,
+  open,
+  note,
+  onReply,
+  onResponses,
+  labels,
+}: QuestionCardProps) {
   const { t } = useTranslation('ChatBox');
   const canReply = !!(onReply || onResponses);
   const title = labels?.title ?? t('QuestionTitle');
@@ -97,6 +106,14 @@ export function QuestionCard({ card, open, onReply, onResponses, labels }: Quest
       <div className="chat-summary-header">
         <span className="chat-summary-badge">{title}</span>
       </div>
+      {note && (
+        <div
+          className="chat-dictation-footer"
+          data-cy="chat-question-note"
+        >
+          {note}
+        </div>
+      )}
       {card.questions.map(question => {
         const response = responses[question.id] ?? NOTHING;
         return (

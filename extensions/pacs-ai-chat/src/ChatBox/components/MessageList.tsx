@@ -2,7 +2,8 @@ import React, { useRef, useEffect, useMemo } from 'react';
 import type { ChatActivity, Message } from '../types';
 import type { ChatFeedbackEntry } from '../hooks/useChatFeedback';
 import { useQuestionAtTop } from '../hooks/useQuestionAtTop';
-import { lastQuestion, type QuestionAnswer } from '../utils/questionCard';
+import { chatQuestions, isHeld, type QuestionAnswer } from '../utils/questionCard';
+import { questionSubject, relation, type Subject } from '../utils/turnSubject';
 import { MessageBubble } from './MessageBubble';
 import { EmptyState } from './EmptyState';
 
@@ -22,6 +23,8 @@ interface MessageListProps {
   onRetryMessage?: (question: string, mark: QuestionAnswer | undefined, failedId: string) => void;
   // Sends the reply to a question card; absent while the chat is busy.
   onQuestionReply?: (message: string, mark: QuestionAnswer) => void;
+  // The exam the next message is about: a question asked for another patient says so.
+  subject?: Subject | null;
   // The report of a message made from a dot phrase.
   renderReport?: (reportId: string) => React.ReactNode;
 }
@@ -96,6 +99,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   onFeedbackDetails,
   onRetryMessage,
   onQuestionReply,
+  subject = null,
   renderReport,
 }) => {
   const roomRef = useRef<HTMLDivElement>(null);
@@ -104,7 +108,13 @@ export const MessageList: React.FC<MessageListProps> = ({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const questionAtTop = useQuestionAtTop(roomRef, contentRef, floorRef);
 
-  const question = useMemo(() => lastQuestion(messages), [messages]);
+  const questions = useMemo(() => chatQuestions(messages), [messages]);
+  const question = questions[questions.length - 1];
+  const openQuestionIds = questions.filter(({ open }) => open).map(({ id }) => id);
+  const otherPatientQuestionIds = questions
+    .filter(({ id }) => relation(questionSubject(id), subject) === 'other')
+    .map(({ id }) => id);
+  const held = isHeld(messages, subject);
   const last = messages.filter(message => !message.reportId).pop();
 
   const scrolledTo = useRef<Message[]>([]);
@@ -161,9 +171,8 @@ export const MessageList: React.FC<MessageListProps> = ({
   const openCard = question?.open ? question.id : undefined;
   useEffect(() => {
     if (openCard && questionAtTop.isOn.current) {
-      contentRef.current
-        ?.querySelector(OPEN_CARD)
-        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      const cards = contentRef.current?.querySelectorAll(OPEN_CARD);
+      cards?.[cards.length - 1]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }, [openCard, questionAtTop]);
 
@@ -215,7 +224,9 @@ export const MessageList: React.FC<MessageListProps> = ({
                     ? (question, mark) => onRetryMessage(question, mark, message.id)
                     : undefined
                 }
-                openQuestionId={question?.open ? question.id : undefined}
+                openQuestionIds={openQuestionIds}
+                otherPatientQuestionIds={otherPatientQuestionIds}
+                held={held}
                 onQuestionReply={onQuestionReply}
               />
             )

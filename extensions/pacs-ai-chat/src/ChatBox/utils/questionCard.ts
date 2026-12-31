@@ -9,6 +9,7 @@
  * a message's text and metadata only.
  */
 import type { Message } from '../types';
+import { questionSubject, relation, turnOf, type Subject } from './turnSubject';
 
 export interface QuestionOption {
   /** Of a report template: names the choice, since two labels can read the same. */
@@ -104,31 +105,59 @@ export function readQuestionCard(answer: string | null | undefined): QuestionCar
 const failed = (answer?: Message) =>
   !!answer?.stopped || (answer?.status === 'error' && !answer.replyStored);
 
+/** Whether a message, sent and answered, leaves nothing to reply to a question asked before it. */
+function closes(questionId: string, message: Message, answer?: Message): boolean {
+  const turn = turnOf(message, answer);
+  if (turn?.repliesTo) {
+    return turn.repliesTo === questionId;
+  }
+  // The question of another patient goes on waiting for its reply.
+  return relation(turn?.subject, questionSubject(questionId)) !== 'other';
+}
+
 /**
- * The last question asked in a chat, and whether it still waits for a reply.
- * A reply that failed (not sent, or its turn ended in an error) leaves it open, and a
- * message the backend refused because of the question opens it again.
+ * The questions asked in a chat, and whether they can still be replied to.
+ * A reply that failed (not sent, or its turn ended in an error) leaves one open, and a
+ * message the backend refused because of a question opens the last one again.
  */
-export function lastQuestion(all: Message[]): { id: string; open: boolean } | null {
+export function chatQuestions(all: Message[]): { id: string; open: boolean }[] {
   // A report is made in this browser: its dot phrase replies to no question.
   const messages = all.filter(message => !message.reportId);
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const { sender, stopped, text: answer } = messages[i];
+  const asked = messages.flatMap((message, at) => {
     // The card of an answer that was stopped was never asked.
-    const card = sender === 'assistant' && !stopped ? readQuestionCard(answer) : null;
-    if (card) {
-      let open = true;
-      messages.slice(i + 1).forEach((message, j, later) => {
-        if (message.questionWaiting) {
-          open = true;
-        } else if (message.sender === 'user' && !failed(later[j + 1])) {
-          open = false;
-        }
-      });
-      return { id: card.id, open };
-    }
-  }
-  return null;
+    const card =
+      message.sender === 'assistant' && !message.stopped ? readQuestionCard(message.text) : null;
+    return card ? [{ id: card.id, at }] : [];
+  });
+  return asked.map(({ id, at }, i) => {
+    let open = true;
+    messages.slice(at + 1).forEach((message, j, later) => {
+      if (message.questionWaiting) {
+        // The backend waits for the last question only.
+        open = open || i === asked.length - 1;
+      } else if (
+        message.sender === 'user' &&
+        !failed(later[j + 1]) &&
+        closes(id, message, later[j + 1])
+      ) {
+        open = false;
+      }
+    });
+    return { id, open };
+  });
+}
+
+/** The last question of a chat. */
+export const lastQuestion = (messages: Message[]): { id: string; open: boolean } | null =>
+  chatQuestions(messages).pop() ?? null;
+
+/**
+ * Whether a typed message has to wait for the reply to the last question: only when that one
+ * was asked for the patient open now. When it is not known, the chat backend decides.
+ */
+export function isHeld(messages: Message[], now: Subject | null): boolean {
+  const last = lastQuestion(messages);
+  return !!last?.open && relation(questionSubject(last.id), now) === 'same';
 }
 
 // The answer the chat backend stores for a turn whose client went away (chats.py,
@@ -162,6 +191,7 @@ function storedReplies(all: Message[], questionId: string): number {
  * by its own reply whose answer was lost (gateway timeout). The backend would take one
  * more reply as an ordinary message. A stored reply already shown here does not count:
  * its turn failed, or the backend has since refused a message because of the question.
+ * An older question, of another patient, can be replied to after a newer one.
  */
 export function repliedElsewhere(shown: Message[], stored: Message[], questionId: string): boolean {
   // A reply stopped here is stored too, sometimes without a word that it was cut short.
@@ -170,7 +200,7 @@ export function repliedElsewhere(shown: Message[], stored: Message[], questionId
   const last = lastQuestion(stored);
   return (
     !!last &&
-    (last.id !== questionId ||
+    (last.id !== lastQuestion(shown)?.id ||
       storedReplies(replies, questionId) > storedReplies(shown, questionId))
   );
 }

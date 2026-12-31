@@ -17,9 +17,18 @@ import { useReports } from './hooks/useReports';
 import { chatStreamingEnabled } from '@pacs-ai/extension-core/src/api/chatStream';
 import { reportTemplatesEnabled } from '@pacs-ai/extension-core/src/reportTemplates/flag';
 import type { ReportTemplate } from '@pacs-ai/extension-core/src/reportTemplates/types';
-import { isInterrupted, lastQuestion } from './utils/questionCard';
+import { isHeld, isInterrupted, lastQuestion, readQuestionCard } from './utils/questionCard';
 import type { QuestionAnswer } from './utils/questionCard';
 import { getOpenStudyContext, openStudyMetadata } from './utils/getOpenStudyContext';
+import {
+  mayNamePatient,
+  questionSubject,
+  relation,
+  rememberTurn,
+  setQuestionSubject,
+  subjectOf,
+  type Turn,
+} from './utils/turnSubject';
 
 // Components
 import { ChatHeader } from './components/ChatHeader';
@@ -252,6 +261,20 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     defaultHeight: 650,
   });
 
+  // The exam a message is about. Explicitly selected series define it; otherwise the open one.
+  const { selectedSeries, currentStudyInstanceUID } = series;
+  const getStudyMetadata = useCallback(
+    () =>
+      selectedSeries.length > 0 && currentStudyInstanceUID
+        ? { studyInstanceUID: currentStudyInstanceUID }
+        : openStudyMetadata(getOpenStudy()),
+    [selectedSeries, currentStudyInstanceUID, getOpenStudy]
+  );
+  const getSubject = useCallback(
+    () => subjectOf(servicesManager, getStudyMetadata()?.studyInstanceUID),
+    [servicesManager, getStudyMetadata]
+  );
+
   // Handle message submission
   const shownBefore = messages;
   const handleSubmit = useCallback(
@@ -280,12 +303,20 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       // The stored chat has no report: they stay when it replaces the messages shown.
       const reportMessages = messages.filter(message => message.reportId);
 
+      const studyContext = getStudyMetadata();
+      const about = getSubject();
+      // A reply is of the patient of its question, whatever is open.
+      const turn: Turn = mark
+        ? { subject: questionSubject(mark.question_id), repliesTo: mark.question_id }
+        : { subject: mayNamePatient(messages, savedInput) ? null : about };
+
       // Add user message
       const userMessage: Message = {
         id: Date.now().toString(),
         text: savedInput,
         sender: 'user',
         timestamp: new Date(),
+        turn,
       };
 
       // Create a thinking message
@@ -305,12 +336,6 @@ const ChatBox: React.FC<ChatBoxProps> = ({
       const threadAtSend = chat.threadId;
       let scope: TurnScope | null = null;
       try {
-        // Explicitly selected series define the study; otherwise the open study.
-        const studyContext =
-          series.selectedSeries.length > 0 && series.currentStudyInstanceUID
-            ? { studyInstanceUID: series.currentStudyInstanceUID }
-            : openStudyMetadata(getOpenStudy());
-
         // Send the message to the backend
         const sending = chat.sendMessage(
           threadAtSend,
@@ -319,7 +344,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
           studyContext,
           mark,
           messages,
-          again?.retryTurnId
+          again?.retryTurnId,
+          about
         );
 
         scope = chat.turnInFlight();
@@ -339,7 +365,8 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             restoreFeedback.current(storedChat.feedback);
           }
           // Held up by a card, it is sent again after the reply: a new question by then.
-          const held = !!storedChat && !!lastQuestion(storedChat.messages)?.open;
+          const waiting = storedChat && lastQuestion(storedChat.messages);
+          const held = !!waiting?.open && relation(questionSubject(waiting.id), about) !== 'other';
           onMessagesChange([
             ...(storedChat ? [...storedChat.messages, ...reportMessages] : messages),
             userMessage,
@@ -382,6 +409,13 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         // Remove thinking message and add the assistant's response
         if (responseData && responseData.content) {
           const assistantMessage = answerMessage(responseData, threadAtSend, savedInput, mark);
+          const asked = readQuestionCard(assistantMessage.text);
+          if (asked) {
+            setQuestionSubject(asked.id, turn.subject);
+          }
+          if (assistantMessage.backendMessageId && assistantMessage.status !== 'error') {
+            rememberTurn(assistantMessage.backendMessageId, turn);
+          }
 
           // Filter out the thinking message and add the real response
           const updatedMessages = messages
@@ -416,6 +450,11 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         const questionWaiting = !!error?.questionWaiting && !!(known || storedChat);
         if (storedChat) {
           restoreFeedback.current(storedChat.feedback);
+        }
+        const waiting = lastQuestion(storedChat?.messages ?? messages);
+        if (questionWaiting && error.confirmed && waiting && !mark) {
+          // Refused twice for the patient of this message: the question is theirs.
+          setQuestionSubject(waiting.id, about);
         }
         if (questionWaiting) {
           // A reply refused too: this chat service is too old to receive it.
@@ -471,15 +510,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
         onMessagesChange(updatedMessages);
       }
     },
-    [
-      chat,
-      shownBefore,
-      onMessagesChange,
-      series.selectedSeries,
-      series.currentStudyInstanceUID,
-      getOpenStudy,
-      t,
-    ]
+    [chat, shownBefore, onMessagesChange, series.selectedSeries, getStudyMetadata, getSubject, t]
   );
   const handleSubmitRef = useRef(handleSubmit);
   handleSubmitRef.current = handleSubmit;
@@ -605,10 +636,12 @@ const ChatBox: React.FC<ChatBoxProps> = ({
     });
 
   // A typed message is held while a question waits: bring its card into view.
-  const showQuestion = () =>
-    chatboxRef.current
-      ?.querySelector(OPEN_CARD)
-      ?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  const showQuestion = () => {
+    const cards = chatboxRef.current?.querySelectorAll(OPEN_CARD);
+    cards?.[cards.length - 1]?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  };
+  const subject = getSubject();
+  const held = isHeld(messages, subject);
 
   // New chat: the current one stays stored and listed in the history.
   const handleClearChat = useCallback(async () => {
@@ -800,6 +833,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             onFeedbackDetails={chatFeedback.saveDetails}
             onRetryMessage={retryMessage}
             onQuestionReply={sendFromButton}
+            subject={subject}
             renderReport={renderReport}
           />
 
@@ -835,7 +869,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
             isProcessing={chat.isProcessing || chat.resuming}
             threadId={chat.threadId}
             threadCreationPending={chat.threadCreationPending}
-            heldHint={lastQuestion(messages)?.open ? t('QuestionHint') : undefined}
+            heldHint={held ? t('QuestionHint') : undefined}
             onHeld={showQuestion}
             onDotPhrase={
               reportTemplatesEnabled() &&
@@ -843,7 +877,7 @@ const ChatBox: React.FC<ChatBoxProps> = ({
               !chat.resuming &&
               !chat.historyLoading &&
               unanswered?.phase !== 'checking' &&
-              !lastQuestion(messages)?.open
+              !held
                 ? startReport
                 : undefined
             }
