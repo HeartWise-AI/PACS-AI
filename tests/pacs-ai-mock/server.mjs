@@ -30,6 +30,7 @@
  *   +mixed              with +drawing: Hugo has results and no main one, Jules results without
  *                       a line, Louis lines of three runs, Karine a long echo report
  *   +runs-500           the run history cannot be read
+ *   +viewer             study 1 opens in the viewer, with two results (viewerExam.mjs)
  * GET /__mock/headlines?token=mock-25 lists the studies of each request so far.
  * POST /__mock/connection?token=mock-25&up=false cuts the live updates of that scenario.
  * With &finished=1 it says that the study has just finished.
@@ -40,6 +41,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
+import { changeLabel, dicomweb, latestResults, model } from './viewerExam.mjs';
 
 const root = path.resolve(process.argv[2] ?? 'dist');
 const port = Number(process.argv[3] ?? 4173);
@@ -428,6 +430,10 @@ function api(method, url, token) {
     const detail = /drawing/.test(token) ? drawnRunDetail : runDetail;
     return page({ runs: [3, 2, 1].map(number => withNewerRun(detail(index, number), token)) });
   }
+  const results = /^\/v1\/inference\/worklist\/studies\/([^/]+)\/latest-results$/.exec(route);
+  if (results && /viewer/.test(token)) {
+    return latestResults(results[1], token);
+  }
   switch (route) {
     case '/v1/user/me':
       return user;
@@ -442,13 +448,15 @@ function api(method, url, token) {
     case '/':
       return { version: 'mock' };
     case '/v1/inference/model/proxy/available':
-      return [];
+      return /viewer/.test(token) ? [model] : [];
     case '/v1/orthanc/modalities/list':
       return { modalities: { MOCKPACS: {} } };
     case '/v1/orthanc/modality/studies':
       return { queryId: `mock-query-${++queries}`, studies: Array.from({ length: Number(count) }, (_, i) => (/drawing/.test(token) ? drawnStudy : study)(i)) };
     case '/v1/inference/worklist/status':
       return page({ studies: url.searchParams.getAll('studyInstanceUID').map(uid => ({ ...status(indexOf(uid)), ...(newerRun(token) && uid === studyUID(0) ? withNewerRun(run(0, 3), token) : {}), ...(/drawing/.test(token) ? drawnRun(indexOf(uid)) : {}) })) });
+    case '/v1/user/viewer-tour':
+      return { userId: user.id, viewerTourCompletedAt: 1 };
     case '/v1/uploads':
       return [];
     default:
@@ -538,6 +546,21 @@ createServer(async (request, response) => {
     const { status: code, data, wait } = headlines(body, token);
     await new Promise(done => setTimeout(done, wait));
     return json({ success: code === 200, message: 'mock', data: data ?? null }, code);
+  }
+  if (/viewer/.test(token) && /\/dicom-web\//.test(`${url.pathname}/`)) {
+    const [type, body] = dicomweb(url.pathname);
+    response.writeHead(200, { 'content-type': type });
+    return response.end(body);
+  }
+  const label = /\/jobs\/([^/]+)\/labels(?:\/([^/]+))?$/.exec(url.pathname);
+  if (label && request.method !== 'GET') {
+    let body = '';
+    for await (const part of request) {
+      body += part;
+    }
+    const name = JSON.parse(body || '{}').label ?? url.searchParams.get('label') ?? decodeURIComponent(label[2] ?? '');
+    const change = request.method === 'DELETE' ? all => all.filter(item => item !== name) : all => [...all, name];
+    return json({ success: true, message: 'mock', data: changeLabel(token, label[1], change) });
   }
   if (url.pathname.startsWith('/api/')) {
     request.resume();

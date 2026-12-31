@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ViewerResultsRepository } from './viewerResultsRepository';
 import { runChoiceEnabled } from '@pacs-ai/extension-core/src/runChoice/flag';
@@ -39,6 +39,7 @@ export function ViewerRunLabels({
   const inPlace = runChoiceEnabled();
   const replaceable = editable && inPlace && !!repository.replaceRunLabel;
   const [draft, setDraft] = useState('');
+  const fieldRef = useRef<HTMLInputElement | null>(null);
   // The label being replaced, and the text typed for it.
   const [editing, setEditing] = useState<{ label: string; draft: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -106,7 +107,17 @@ export function ViewerRunLabels({
     }
   };
 
+  // Pressed with the keyboard, a button that is disabled or goes away would lose the focus.
+  const keepFocus = (event: React.MouseEvent) => {
+    if (event.detail === 0) {
+      fieldRef.current?.focus();
+    }
+  };
+
   const add = async () => {
+    if (busy) {
+      return;
+    }
     const label = normalizeRunLabel(draft);
     if (!label) {
       refuseLabel();
@@ -202,7 +213,10 @@ export function ViewerRunLabels({
                 defaultValue: `Remove label ${label}`,
               })}
               title={t('ViewerRunLabelRemove', { label, defaultValue: `Remove label ${label}` })}
-              onClick={() => void change(() => repository.removeRunLabel!(run, label))}
+              onClick={event => {
+                keepFocus(event);
+                void change(() => repository.removeRunLabel!(run, label));
+              }}
               data-testid="viewer-run-label-remove"
             >
               ×
@@ -222,11 +236,13 @@ export function ViewerRunLabels({
           }}
         >
           <input
+            ref={fieldRef}
             type="text"
             value={draft}
             maxLength={RUN_LABEL_MAX_LENGTH + 20}
             list={listId}
-            disabled={busy}
+            // Not disabled: the field keeps the focus for the next label.
+            readOnly={busy}
             placeholder={t('ViewerRunLabelAdd', { defaultValue: 'Add label' })}
             aria-label={t('ViewerRunLabelAdd', { defaultValue: 'Add label' })}
             className="w-32 rounded border border-white/20 bg-black/30 px-2 py-0.5 text-white placeholder:text-white/40 focus:border-[#3ef1d1] focus:outline-none"
@@ -249,6 +265,7 @@ export function ViewerRunLabels({
           <button
             type="submit"
             disabled={busy || !draft.trim()}
+            onClick={keepFocus}
             className="rounded border border-white/20 px-2 py-0.5 font-semibold text-white/80 hover:bg-white/10 disabled:opacity-40"
             data-testid="viewer-run-label-submit"
           >

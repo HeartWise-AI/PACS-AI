@@ -261,6 +261,34 @@ describe('run labels in the result drawer', () => {
     expect(onRunLabelsChanged).toHaveBeenCalledWith(autoRun, ['DIAGNOSTIC', 'left main']);
   });
 
+  test('the field keeps the focus for the next label, and gets it from a button pressed with a key', async () => {
+    let saved = () => {};
+    const addRunLabel = jest.fn(
+      (_run: ViewerModelResult, label: string) =>
+        new Promise<string[]>(resolve => (saved = () => resolve(['DIAGNOSTIC', label])))
+    );
+    renderDrawer({ repository: repository({ addRunLabel }) });
+    const field = screen.getByTestId('viewer-run-label-input') as HTMLInputElement;
+    field.focus();
+    fireEvent.change(field, { target: { value: 'Seen' } });
+    fireEvent.submit(field);
+    // A disabled field would lose the focus.
+    expect([field.disabled, field.readOnly]).toEqual([false, true]);
+    fireEvent.submit(field);
+    expect(addRunLabel).toHaveBeenCalledTimes(1);
+    await act(async () => saved());
+    expect([field.readOnly, field.value]).toEqual([false, '']);
+    expect(document.activeElement).toBe(field);
+
+    const remove = screen.getByTestId('viewer-run-label-remove');
+    remove.focus();
+    // A click of the mouse has a count; Enter and Space have none.
+    await act(async () => void fireEvent.click(remove, { detail: 1 }));
+    expect(document.activeElement).toBe(remove);
+    await act(async () => void fireEvent.click(remove, { detail: 0 }));
+    expect(document.activeElement).toBe(field);
+  });
+
   test('refuses a label that is too long without calling the backend', async () => {
     const { repo } = renderDrawer();
     fireEvent.change(screen.getByTestId('viewer-run-label-input'), {
