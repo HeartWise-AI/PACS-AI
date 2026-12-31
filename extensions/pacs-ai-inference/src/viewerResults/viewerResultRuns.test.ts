@@ -491,22 +491,64 @@ describe('a run kept apart, as the newest read of its exam says it', () => {
   ])('is found among the results of another phase by %s', (_name, ids) => {
     const moved = { ...after, ...ids };
     const exam = [result({ ...viewerRerun, phaseResults: [moved] })];
-    expect(withCurrentRun(fromHistory, exam, 0)).toBe(moved);
+    expect(withCurrentRun(fromHistory, exam, { read: 0 })).toBe(moved);
   });
 
   it('is not taken for another execution of the same run', () => {
     const other = { ...after, phaseExecutionId: 'execution-2', phaseRunId: 'run-auto' };
-    expect(withCurrentRun(fromHistory, [other], 0)).not.toBe(other);
+    expect(withCurrentRun(fromHistory, [other], { read: 0 })).not.toBe(other);
   });
 
   it('is neither the best one nor of a known phase when that read does not list it', () => {
     const best = { ...autoRun, bestRun: true, selectedBy: 'rule' as const };
-    const unlisted = withCurrentRun(best, [viewerRerun], 3);
+    const unlisted = withCurrentRun(best, [viewerRerun], { read: 3 });
     expect(unlisted).toMatchObject({ bestRun: false, phaseUnconfirmed: 3 });
     expect(unlisted.selectedBy).toBeUndefined();
-    expect(withCurrentRun(unlisted, [viewerRerun], 3)).toBe(unlisted);
-    expect(withCurrentRun(unlisted, [best], 3)).toBe(best);
+    expect(withCurrentRun(unlisted, [viewerRerun], { read: 3 })).toBe(unlisted);
+    expect(withCurrentRun(unlisted, [best], { read: 3 })).toBe(best);
+    // The mark stays while the run is not listed, but not over a later change.
+    expect(withCurrentRun(unlisted, [viewerRerun], { read: 5, change: 2 })).toBe(unlisted);
+    expect(withCurrentRun(unlisted, [viewerRerun], { read: 6, change: 4 }).phaseUnconfirmed).toBe(
+      6
+    );
     // Without the choice of runs nothing changes.
     expect(withCurrentRun(best, [viewerRerun])).toBe(best);
+  });
+
+  it('is the same object when its own answer is given again, whatever the numbers', () => {
+    const numbers = [undefined, 0, 1, 2, 3];
+    const standing = { bestRun: true, selectedBy: 'person' as const };
+    const runs = [autoRun, fromHistory, { ...autoRun, ...standing }, { ...after, ...standing }];
+    const phaseIds = { phaseExecutionId: 'execution-auto', phaseRunId: 'run-auto' };
+    const exams = (mark: number | undefined) => [
+      // Not listed; listed; listed as a run; listed in another phase, with and without its execution.
+      [viewerRerun],
+      [{ ...autoRun, phaseUnconfirmed: mark }],
+      [{ ...viewerRerun, runs: [viewerRerun, { ...autoRun, phaseUnconfirmed: mark }] }],
+      [{ ...viewerRerun, phaseResults: [{ ...after, ...phaseIds, phaseUnconfirmed: mark }] }],
+      [{ ...viewerRerun, phaseResults: [{ ...after, phaseRunId: 'run-auto' }] }],
+    ];
+    const moving: unknown[] = [];
+    let checked = 0;
+    for (const read of numbers) {
+      for (const change of numbers) {
+        for (const phaseUnconfirmed of numbers) {
+          for (const listedMark of numbers) {
+            exams(listedMark).forEach((exam, listing) =>
+              runs.forEach((run, kind) => {
+                const unlisted = read === undefined ? undefined : { read, change };
+                const once = withCurrentRun({ ...run, phaseUnconfirmed }, exam, unlisted);
+                checked += 1;
+                if (withCurrentRun(once, exam, unlisted) !== once) {
+                  moving.push({ read, change, phaseUnconfirmed, listedMark, listing, kind });
+                }
+              })
+            );
+          }
+        }
+      }
+    }
+    expect(moving).toEqual([]);
+    expect(checked).toBe(5 ** 4 * 5 * 4);
   });
 });

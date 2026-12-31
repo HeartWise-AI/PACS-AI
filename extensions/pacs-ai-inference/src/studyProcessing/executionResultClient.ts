@@ -14,12 +14,18 @@ import type {
   ModelExecutionResultFailure,
 } from '@pacs-ai/extension-core/src/studyProcessing/types';
 
+// A request without an answer ends as a failure that can be tried again.
+export const RESULT_TIMEOUT_MS = 30_000;
+
 interface HTTPResponse<T> {
   data: T;
 }
 
 export interface ExecutionResultHTTPClient {
-  get<T>(url: string, config?: { signal?: AbortSignal }): Promise<HTTPResponse<T>>;
+  get<T>(
+    url: string,
+    config?: { signal?: AbortSignal; timeout?: number }
+  ): Promise<HTTPResponse<T>>;
 }
 
 export interface LoadModelExecutionResultRequest {
@@ -230,7 +236,7 @@ export function createModelExecutionResultClient(
       try {
         const response = await client.get<ProcessingRunExecutionResultResponseDTO>(
           buildModelExecutionResultPath(encodedRunId, encodedExecutionId),
-          request.signal ? { signal: request.signal } : undefined
+          { ...(request.signal ? { signal: request.signal } : {}), timeout: RESULT_TIMEOUT_MS }
         );
 
         if (!response.data.success) {

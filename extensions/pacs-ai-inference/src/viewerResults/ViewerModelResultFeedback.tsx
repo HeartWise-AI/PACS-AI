@@ -8,6 +8,8 @@ import type { ViewerModelResult } from './types';
 
 interface ViewerModelResultFeedbackProps {
   result: ViewerModelResult;
+  // Given the element shown, null when there is none.
+  shownRef?: React.Ref<HTMLDivElement>;
 }
 
 /**
@@ -15,7 +17,10 @@ interface ViewerModelResultFeedbackProps {
  * per model version and per report (execution), and records the run the user
  * was viewing. Renders nothing when the result's model is unknown.
  */
-export default function ViewerModelResultFeedback({ result }: ViewerModelResultFeedbackProps) {
+export default function ViewerModelResultFeedback({
+  result,
+  shownRef,
+}: ViewerModelResultFeedbackProps) {
   const { inferenceAvailableModels, retiredModels } = useAvailableModels();
   const model = resolveFeedbackModel(result, [...inferenceAvailableModels, ...retiredModels]);
   const { runId, executionId, studyServiceJobId } = result;
@@ -31,6 +36,7 @@ export default function ViewerModelResultFeedback({ result }: ViewerModelResultF
 
   return (
     <div
+      ref={shownRef}
       className="order-last shrink-0 sm:order-none"
       data-testid="viewer-model-result-feedback"
     >

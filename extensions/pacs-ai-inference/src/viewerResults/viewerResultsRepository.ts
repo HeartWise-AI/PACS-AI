@@ -24,6 +24,10 @@ interface HTTPResponse<T> {
 // A stalled GET must release the shared poll so other exams can progress.
 const pollOptions = { timeout: 30_000 };
 
+// How long the report of a run is waited for, all its attempts together: api-pacs gives the model
+// as long to draw it.
+export const REPORT_TIMEOUT_MS = 60_000;
+
 // The largest page of the run history that api-pacs serves, and how many are read at most.
 const RUN_HISTORY_PAGE_SIZE = 100;
 const RUN_HISTORY_MAX_PAGES = 20;
@@ -522,7 +526,9 @@ export function createViewerResultsRepository(
 
       let body: unknown;
       try {
-        const response = await client.get<unknown>(`${path}?language=${language}`);
+        const response = await client.get<unknown>(`${path}?language=${language}`, {
+          timeout: REPORT_TIMEOUT_MS,
+        });
         body = unwrap(response.data);
       } catch (error: unknown) {
         throw requestError(error, 'Unable to load the model report.');

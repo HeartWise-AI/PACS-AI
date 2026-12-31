@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { chatLanguageFor } from '@pacs-ai/extension-core/src/service/appLanguage';
 import { formatViewerDate, formatViewerDay } from '@pacs-ai/extension-core/src/utils/viewerDate';
@@ -256,6 +256,54 @@ function PhaseMissingNote({
   );
 }
 
+interface KeptPlace {
+  shownRef: (element: HTMLDivElement | null) => void;
+  size: { width: number; height: number } | null;
+}
+
+/**
+ * The place of a control that is taken away while `isAwaited`: the size it had when it was last
+ * shown for `key`, and null when it was not shown just before, or is shown.
+ */
+function useKeptPlace(key: string, isAwaited: boolean): KeptPlace {
+  const placeRef = useRef<{ key: string; width: number; height: number } | null>(null);
+  const elementRef = useRef<HTMLDivElement | null>(null);
+  const observerRef = useRef<ResizeObserver | null>(null);
+  const shownRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      observerRef.current?.disconnect();
+      elementRef.current = element;
+      if (!element) {
+        return;
+      }
+      const measure = () => {
+        const { width, height } = element.getBoundingClientRect();
+        placeRef.current = { key, width, height };
+      };
+      measure();
+      if (typeof ResizeObserver !== 'undefined') {
+        observerRef.current = new ResizeObserver(measure);
+        observerRef.current.observe(element);
+      }
+    },
+    [key]
+  );
+  useEffect(() => {
+    if (!isAwaited && !elementRef.current) {
+      placeRef.current = null;
+    }
+  });
+  const place = isAwaited && placeRef.current?.key === key ? placeRef.current : null;
+  return { shownRef, size: place && { width: place.width, height: place.height } };
+}
+
+// What the drawer last showed of the phase of a run, and the number of the check it rests on.
+interface PhaseStanding {
+  key: string;
+  check: number | undefined;
+  shown: 'loading' | 'marked' | 'confirmed';
+}
+
 export function ViewerModelResultDrawer({
   result,
   seriesScope = null,
@@ -303,8 +351,18 @@ export function ViewerModelResultDrawer({
   // Right after a switch of run the state is still the previous run's: as for the report and the
   // job result, it then reads as loading.
   const { selection: storedSelection } = structured.state;
-  // A result of before the last change of a label does not say the phase the run has now.
-  const phaseCheck = hasExecution ? result.phaseUnconfirmed : undefined;
+  // How the run was shown before the exam is read again: kept until that has ended, so that no
+  // line of the drawer comes or goes meanwhile. Null for a run opened since.
+  const standingRef = useRef<PhaseStanding | null>(null);
+  const standing =
+    isExamReadAgain && standingRef.current?.key === resultKey ? standingRef.current : null;
+  // The stored result says the phase of a run that the exam does not list. It is read for that once
+  // the exam has been read, and again after each change: one of before does not say the phase now.
+  const phaseCheck = !hasExecution
+    ? undefined
+    : isExamReadAgain
+      ? standing?.check
+      : result.phaseUnconfirmed;
   const structuredKey = JSON.stringify([resultKey, phaseCheck ?? null]);
   const [requestedStructuredKey, setRequestedStructuredKey] = useState<string | null>(null);
   const structuredState: ModelExecutionResultQueryState =
@@ -316,27 +374,46 @@ export function ViewerModelResultDrawer({
   // A run listed as diagnostic whose stored result says another phase (reclassified after it
   // ran): shown with that phase's warning, and without what is the diagnostic report's alone
   // (vote, write to the study).
+  // One asked for before the exam listed the run says no more than that list does.
   const revealedPhase =
-    hasExecution && structuredState.status === 'ready'
+    hasExecution && structuredState.status === 'ready' && requestedStructuredKey === structuredKey
       ? otherRunPhaseOfExecutionResult(structuredState.result)
       : null;
   // The exam does not say of which phase the run is, and the stored result has not said it (yet):
   // the run is not shown as a diagnostic one.
   const isPhaseUnconfirmed =
     result.phaseUnconfirmed !== undefined &&
-    // "unknown": what is stored of the run contradicts itself.
-    !(hasExecution && structuredState.status === 'ready' && revealedPhase !== 'unknown');
+    (isExamReadAgain ||
+      // "unknown": what is stored of the run contradicts itself.
+      !(hasExecution && structuredState.status === 'ready' && revealedPhase !== 'unknown'));
   // Nothing is said of it while an answer may still come: after a change the drawer stays as it is
   // until the exam has been read again, and a run just opened reads as loading.
   const isPhaseLoading =
     isPhaseUnconfirmed &&
-    !isExamReadAgain &&
-    hasExecution &&
-    (structuredState.status === 'idle' || structuredState.status === 'loading');
-  const isPhaseMarked = isPhaseUnconfirmed && !isExamReadAgain && !isPhaseLoading;
+    (isExamReadAgain
+      ? !standing || standing.shown === 'loading'
+      : hasExecution &&
+        (structuredState.status === 'idle' || structuredState.status === 'loading'));
+  const isPhaseMarked =
+    isPhaseUnconfirmed && (isExamReadAgain ? standing?.shown === 'marked' : !isPhaseLoading);
+  // The controls that rest on the phase are taken away meanwhile, with the dialogs they opened. An
+  // empty place of the same size is left, so that nothing around it moves.
+  const isPhaseAwaited = isPhaseUnconfirmed && !isPhaseMarked;
+  const ratingPlace = useKeptPlace(resultKey, isPhaseAwaited);
+  const writePlace = useKeptPlace(resultKey, isPhaseAwaited);
+  const tabsPlace = useKeptPlace(result.modelName, isPhaseAwaited);
+  useEffect(() => {
+    if (!isExamReadAgain) {
+      standingRef.current = {
+        key: resultKey,
+        check: phaseCheck,
+        shown: isPhaseLoading ? 'loading' : isPhaseMarked ? 'marked' : 'confirmed',
+      };
+    }
+  }, [isExamReadAgain, resultKey, phaseCheck, isPhaseLoading, isPhaseMarked]);
   const phases = isPhaseMarked ? [] : listedPhases;
-  // What names a phase keeps its place meanwhile, so that nothing below it moves.
-  const phaseStyle = isPhaseUnconfirmed ? { visibility: 'hidden' as const } : undefined;
+  // The text that names a phase keeps its place too, out of sight.
+  const phaseStyle = isPhaseAwaited ? { visibility: 'hidden' as const } : undefined;
   const phaseResult = useMemo(
     () => (revealedPhase ? { ...result, runPhase: revealedPhase } : result),
     [result, revealedPhase]
@@ -445,6 +522,9 @@ export function ViewerModelResultDrawer({
   // says that it could not be read, and an echo report that it is not assessed.
   const hasDetails = (stored: unknown) =>
     isSyntax || usesMeasured || !isEmptyModelExecutionResult(stored);
+  // Without a report the stored result is all there is: when it could not be read, that is said, and
+  // not that the run has no details.
+  const jobResultFailed = isJobOnly && report.status === 'none' && jobResult.status === 'error';
   const jobResultShown = jobResult.status === 'ready' && hasDetails(jobResult.result.result);
 
   // Procedure phases: tabs when the model has several, and the phase in the title.
@@ -528,18 +608,28 @@ export function ViewerModelResultDrawer({
 
   const { open: openStructured } = structured;
   const openedStructuredRef = useRef<string | null>(null);
+  const openedResultKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (!loadsStructured) {
       openedStructuredRef.current = null;
+      openedResultKeyRef.current = null;
+      setRequestedStructuredKey(null);
       return;
     }
-    if (
-      openedStructuredRef.current === structuredKey &&
-      (structuredState.status === 'loading' || structuredState.status === 'ready')
-    ) {
-      return;
+    if (structuredState.status === 'loading' || structuredState.status === 'ready') {
+      if (openedStructuredRef.current === structuredKey) {
+        return;
+      }
+      if (phaseCheck === undefined && openedResultKeyRef.current === resultKey) {
+        // The exam lists the run now: what is stored of it is the same, but the phase it said is
+        // forgotten. Should the run drop out again, it is read again.
+        openedStructuredRef.current = structuredKey;
+        setRequestedStructuredKey(null);
+        return;
+      }
     }
     openedStructuredRef.current = structuredKey;
+    openedResultKeyRef.current = resultKey;
     setRequestedStructuredKey(structuredKey);
     if (hasExecution && result.runId && result.executionId) {
       openStructured({
@@ -578,7 +668,7 @@ export function ViewerModelResultDrawer({
     return numbers;
   }, [seriesScope, input]);
 
-  const inputRecord = useMemo((): InputRecord => {
+  const readRecord = useMemo((): InputRecord => {
     if (!needsInputRecord) {
       return { status: 'not_needed' };
     }
@@ -604,6 +694,17 @@ export function ViewerModelResultDrawer({
         return { status: 'loading' };
     }
   }, [needsInputRecord, hasExecution, isJobOnly, result, structuredState, jobResult]);
+  // The input of a run does not change: while its stored result is read again, be it as a run of
+  // another phase, what was read of it before stays.
+  const recordKey = result.studyServiceJobId ?? resultKey;
+  const lastRecordRef = useRef<{ key: string; record: InputRecord } | null>(null);
+  const inputRecord =
+    readRecord.status === 'loading' && lastRecordRef.current?.key === recordKey
+      ? lastRecordRef.current.record
+      : readRecord;
+  useEffect(() => {
+    lastRecordRef.current = { key: recordKey, record: inputRecord };
+  }, [recordKey, inputRecord]);
   const inputSelection = inputRecord.status === 'known' ? inputRecord.selection : null;
   const usedInput = useMemo(
     () =>
@@ -732,6 +833,12 @@ export function ViewerModelResultDrawer({
   // Run labels: filtering the run list by a label also shows that label's
   // default run (best-run rule among the labelled runs).
   const runLabels = useMemo(() => collectRunLabels(runs), [runs]);
+  // The line of the filter is above the rows: it comes, changes or goes with the answer.
+  const heldLabelsRef = useRef<string[]>([]);
+  const filterLabels = isExamReadAgain ? heldLabelsRef.current : runLabels;
+  useEffect(() => {
+    heldLabelsRef.current = filterLabels;
+  }, [filterLabels]);
   const [labelFilter, setLabelFilter] = useState<string | null>(null);
   const activeLabelFilter =
     labelFilter && runLabels.some(label => sameRunLabel(label, labelFilter)) ? labelFilter : null;
@@ -998,10 +1105,11 @@ export function ViewerModelResultDrawer({
             className="text-lg font-bold"
           >
             {viewerResultTitle(result.modelName, t)}
-            {(isPhaseUnconfirmed
-              ? isPhaseMarked
-              : hasPhaseTabs || (revealedPhase ?? phase) !== DIAGNOSTIC_PHASE) && (
-              <span data-testid="viewer-model-result-title-phase">
+            {(isPhaseMarked || hasPhaseTabs || (revealedPhase ?? phase) !== DIAGNOSTIC_PHASE) && (
+              <span
+                style={phaseStyle}
+                data-testid="viewer-model-result-title-phase"
+              >
                 {/* The phase the stored result says, not the one the run was listed with. */}
                 {` · ${isPhaseMarked ? phaseUnconfirmedText : revealedPhase ? phaseName(revealedPhase, null) : phaseName(phase, result.phasePlan)}`}
               </span>
@@ -1108,8 +1216,19 @@ export function ViewerModelResultDrawer({
             />
           )}
         </div>
+        {ratingPlace.size && (
+          <div
+            aria-hidden="true"
+            className="order-last shrink-0 sm:order-none"
+            style={ratingPlace.size}
+            data-testid="viewer-model-result-feedback-place"
+          />
+        )}
         {!provisionalOf && !isPhaseUnconfirmed && (
-          <ViewerModelResultFeedback result={phaseResult} />
+          <ViewerModelResultFeedback
+            result={phaseResult}
+            shownRef={ratingPlace.shownRef}
+          />
         )}
         <div className="ml-auto flex shrink-0 gap-2">
           <button
@@ -1132,10 +1251,18 @@ export function ViewerModelResultDrawer({
         </div>
       </header>
 
-      {hasPhaseTabs && (
+      {tabsPlace.size && (
         <div
+          aria-hidden="true"
+          className="shrink-0 border-b border-white/10"
+          style={{ height: tabsPlace.size.height }}
+          data-testid="viewer-model-result-phases-place"
+        />
+      )}
+      {hasPhaseTabs && !isPhaseAwaited && (
+        <div
+          ref={tabsPlace.shownRef}
           className="border-b border-white/10 px-5 pt-2"
-          style={phaseStyle}
         >
           <ResultPhaseTabs
             tabs={phases}
@@ -1183,7 +1310,7 @@ export function ViewerModelResultDrawer({
                 defaultValue: `Runs of this model (${runs.length})`,
               })}
             </h3>
-            {runLabels.length > 0 && (
+            {filterLabels.length > 0 && (
               <div
                 role="group"
                 aria-label={t('ViewerRunLabelFilter', { defaultValue: 'Show runs with label' })}
@@ -1193,7 +1320,7 @@ export function ViewerModelResultDrawer({
                 <span className="text-[#c5cbc5]">
                   {t('ViewerRunLabelFilter', { defaultValue: 'Show runs with label' })}
                 </span>
-                {[null, ...runLabels].map(label => {
+                {[null, ...filterLabels].map(label => {
                   const active =
                     label === null
                       ? activeLabelFilter === null
@@ -1502,8 +1629,19 @@ export function ViewerModelResultDrawer({
             )}
             {report.status === 'pdf' && report.key === resultKey && (
               <div className="flex h-full flex-col">
+                {writePlace.size && (
+                  <div
+                    aria-hidden="true"
+                    className="shrink-0"
+                    style={{ height: writePlace.size.height }}
+                    data-testid="viewer-model-result-write-place"
+                  />
+                )}
                 {hasExecution && !revealedPhase && !isPhaseUnconfirmed && (
-                  <div className="flex justify-end px-4 py-2">
+                  <div
+                    ref={writePlace.shownRef}
+                    className="flex justify-end px-4 py-2"
+                  >
                     <RegisteredPdfWrite
                       key={resultKey}
                       result={result}
@@ -1528,7 +1666,7 @@ export function ViewerModelResultDrawer({
                 data-testid="viewer-model-result-report"
               />
             )}
-            {report.status === 'error' && !hasExecution && !jobResultShown && (
+            {!hasExecution && !jobResultShown && (report.status === 'error' || jobResultFailed) && (
               <p
                 role="alert"
                 className="px-5 py-5 text-sm text-[#ffb0b0]"
@@ -1574,6 +1712,7 @@ export function ViewerModelResultDrawer({
               !hasExecution &&
               report.status === 'none' &&
               jobResult.status !== 'loading' &&
+              !jobResultFailed &&
               !jobResultShown && (
                 <p
                   className="px-5 py-5 text-sm text-[#c5cbc5]"

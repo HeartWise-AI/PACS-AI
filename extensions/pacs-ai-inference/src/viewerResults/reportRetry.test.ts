@@ -98,4 +98,32 @@ describe('loadReportWithRetry', () => {
     ).rejects.toBeInstanceOf(ReportLoadCancelledError);
     expect(never).not.toHaveBeenCalled();
   });
+
+  test.each([
+    ['a request that never answers', () => new Promise<string>(() => undefined)],
+    [
+      'requests that fail slowly',
+      () =>
+        new Promise<string>((_resolve, reject) => setTimeout(() => reject(networkError()), 25_000)),
+    ],
+  ])('%s ends as a failure after a minute, and is not sent again', async (_name, request) => {
+    jest.useFakeTimers();
+    try {
+      const load = jest.fn(request);
+      const ended = jest.fn();
+      loadReportWithRetry(load, {
+        wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
+        isCancelled: () => false,
+      }).catch(ended);
+      await jest.advanceTimersByTimeAsync(59_000);
+      expect(ended).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(1_000);
+      expect(ended).toHaveBeenCalledTimes(1);
+      const calls = load.mock.calls.length;
+      await jest.advanceTimersByTimeAsync(120_000);
+      expect(load).toHaveBeenCalledTimes(calls);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
