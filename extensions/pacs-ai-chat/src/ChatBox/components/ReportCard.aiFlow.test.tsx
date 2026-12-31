@@ -869,7 +869,7 @@ it('a sparkle stands beside the text AI wrote, never beside a fixed line, and is
     fireEvent.click(button('Copier'));
   });
   const copied = writeText.mock.calls[0][0] as string;
-  expect(copied).toContain(`Conclusion : ${FR}\n`);
+  expect(copied).toContain(`Conclusion\n${FR}\n`);
   expect(copied).toContain('Rédigé par IA : Conclusion.');
   expect(copied).not.toMatch(/✨|Rédigé par l'IA/);
   // The words of the user are not AI's.

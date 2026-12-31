@@ -612,6 +612,9 @@ export const chatBoxStyles = `
   .chat-report-section {
     margin-top: 0.9rem;
   }
+  .chat-report-section[data-joined] {
+    margin-top: 0;
+  }
   .chat-report-section h4 {
     font-weight: 600;
     margin-bottom: 0.15rem;
@@ -640,6 +643,12 @@ export const chatBoxStyles = `
     font-size: 0.75rem;
     line-height: 1.2;
     color: rgba(255, 255, 255, 0.7);
+  }
+  /* A line that stands without a title: "Tronc commun : ...". */
+  .chat-report-section[data-untitled] .chat-report-pair > span {
+    display: inline;
+    font-size: inherit;
+    line-height: inherit;
   }
   .chat-report-line[data-kind='predicted'] .chat-report-pair > span:first-child {
     color: inherit;

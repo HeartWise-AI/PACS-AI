@@ -25,6 +25,7 @@ import type {
 } from '@pacs-ai/extension-core/src/reportTemplates/types';
 import {
   addSection,
+  insertAtEnd,
   insertItem,
   libraryEntries,
   libraryNames,
@@ -74,7 +75,7 @@ export default function BuilderPage() {
   const [offeredQuestions, setOfferedQuestions] = useState<TemplateQuestion[]>([]);
   const [focused, setFocused] = useState<string | null>(null);
   const [newSection, setNewSection] = useState<string | null>(null);
-  const [insertAt, setInsertAt] = useState<string | null>(null);
+  const [inserting, setInserting] = useState(false);
   const [dragged, setDragged] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; undo: TemplateContent } | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
@@ -243,17 +244,17 @@ export default function BuilderPage() {
   };
   const withQuestion = (current: TemplateContent, question?: TemplateQuestion) =>
     question ? { ...current, questions: [...current.questions, question] } : current;
-  const insertSection = (index: number, insertion?: Insertion) => {
-    const added = addSection(
-      withQuestion(content, insertion?.question),
-      index,
-      insertion?.title ?? { fr: '', en: '' },
-      insertion ? [insertion.item] : []
-    );
+  const insertSection = (index: number) => {
+    const added = addSection(content, index, { fr: '', en: '' }, []);
     change(added.content, words('SectionAdded'));
     setFocused(added.id);
     setNewSection(added.id);
-    setInsertAt(null);
+  };
+  const insertLast = ({ item, title, question }: Insertion) => {
+    const added = insertAtEnd(withQuestion(content, question), item, language);
+    change(added.content, words('ItemAdded', { name: inLanguage(title, language) }));
+    setFocused(added.id);
+    setInserting(false);
   };
   const insertInto = (sectionId: string, insertion: Insertion, caret: Caret | null) =>
     change(
@@ -305,7 +306,7 @@ export default function BuilderPage() {
     }
   };
 
-  const popover = (onInsert: (insertion: Insertion) => void, onBlank?: () => void) => (
+  const popover = (onInsert: (insertion: Insertion) => void) => (
     <InsertPopover
       entries={entries}
       libraryError={libraryError}
@@ -316,29 +317,11 @@ export default function BuilderPage() {
       language={language}
       words={words}
       onInsert={onInsert}
-      onBlank={onBlank}
       examType={template?.examType ?? ''}
       aiFields={
         reportTemplateAiFieldsEnabled() ? aiFields(content).map(field => field.id) : undefined
       }
     />
-  );
-  const inserter = (place: string, index: number, trigger: React.ReactElement) => (
-    <Popover
-      open={insertAt === place}
-      onOpenChange={open => setInsertAt(open ? place : null)}
-    >
-      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent
-        align="center"
-        className={`w-[520px] p-3 ${MENU}`}
-      >
-        {popover(
-          insertion => insertSection(index, insertion),
-          () => insertSection(index)
-        )}
-      </PopoverContent>
-    </Popover>
   );
 
   return (
@@ -517,21 +500,18 @@ export default function BuilderPage() {
                 {!readOnly && index < content.sections.length - 1 ? (
                   <div
                     className={`flex h-5 items-center gap-3 transition-opacity focus-within:opacity-100 hover:opacity-100 ${
-                      focused === section.id || insertAt === section.id ? '' : 'opacity-0'
+                      focused === section.id ? '' : 'opacity-0'
                     }`}
                   >
                     <span className="h-px grow bg-white/20" />
-                    {inserter(
-                      section.id,
-                      index + 1,
-                      <button
-                        type="button"
-                        aria-label={words('InsertHere')}
-                        className={`rounded px-1.5 text-lg leading-none hover:text-[#C8F469] ${FOCUS}`}
-                      >
-                        +
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      aria-label={words('InsertHere')}
+                      className={`rounded px-1.5 text-lg leading-none hover:text-[#C8F469] ${FOCUS}`}
+                      onClick={() => insertSection(index + 1)}
+                    >
+                      +
+                    </button>
                     <span className="h-px grow bg-white/20" />
                   </div>
                 ) : (
@@ -540,18 +520,35 @@ export default function BuilderPage() {
               </React.Fragment>
             ))}
             {!readOnly && (
-              <div className="pl-8">
-                {inserter(
-                  'end',
-                  content.sections.length,
-                  <button
-                    type="button"
-                    className={`rounded py-1 pr-2 text-sm hover:text-[#C8F469] ${FOCUS}`}
+              <div className="flex gap-6 pl-8">
+                <Popover
+                  open={inserting}
+                  onOpenChange={setInserting}
+                >
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className={`rounded py-1 pr-2 text-sm hover:text-[#C8F469] ${FOCUS}`}
+                    >
+                      <span aria-hidden="true">+&nbsp;&nbsp;</span>
+                      {words('InsertAtEnd')}
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="start"
+                    className={`w-[520px] p-3 ${MENU}`}
                   >
-                    <span aria-hidden="true">+&nbsp;&nbsp;</span>
-                    {words('AddSection')}
-                  </button>
-                )}
+                    {popover(insertLast)}
+                  </PopoverContent>
+                </Popover>
+                <button
+                  type="button"
+                  className={`rounded py-1 pr-2 text-sm hover:text-[#C8F469] ${FOCUS}`}
+                  onClick={() => insertSection(content.sections.length)}
+                >
+                  <span aria-hidden="true">+&nbsp;&nbsp;</span>
+                  {words('AddSection')}
+                </button>
               </div>
             )}
           </div>

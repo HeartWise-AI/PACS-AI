@@ -582,7 +582,7 @@ describe('the copied text', () => {
     const text = await copied();
     expect(text.startsWith('BROUILLON, non confirmé')).toBe(true);
     // On its own line, where a paste keeps it.
-    expect(text).toContain(`Conclusion : ${FR} [rédigé par IA, non accepté]`);
+    expect(text).toContain(`Conclusion\n${FR} [rédigé par IA, non accepté]`);
     expect(text).toContain('Rédigé par IA : Conclusion (non accepté).');
     expect(text).toContain('DeepCORO-SYNTAX 6.2.0');
   });
