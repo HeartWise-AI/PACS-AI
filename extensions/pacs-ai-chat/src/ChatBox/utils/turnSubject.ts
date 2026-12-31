@@ -1,10 +1,12 @@
 /**
  * Whose a turn of the chat is: the exam open in the viewer when it was sent, and its patient.
  * The stored chat does not say it, and the chat box is mounted again with each exam, so it is
- * kept here until the page is reloaded. After that it is not known, and the chat backend, which
- * keeps the patient of each question, decides alone. Never shown, stored or sent.
+ * kept here until the page is reloaded or the session is cleared. After that it is not known, and
+ * the chat backend, which keeps the patient of each question, decides alone. Never shown, stored
+ * or sent.
  */
 import { getActiveDisplaySets } from '@pacs-ai/extension-core/src/ohifCompat/displaySets';
+import { onAuthenticatedSessionCleared } from '@pacs-ai/extension-core/src/utils/authenticatedSession';
 import type { Message } from '../types';
 
 export interface Subject {
@@ -42,7 +44,9 @@ export function subjectOf(servicesManager: any, studyInstanceUID?: string | null
   )
     .filter(displaySet => displaySet?.StudyInstanceUID === studyInstanceUID)
     .map(({ PatientID, instance, instances }) =>
-      String(PatientID ?? instance?.PatientID ?? instances?.[0]?.PatientID ?? '').trim()
+      [PatientID, instance?.PatientID, instances?.[0]?.PatientID]
+        .map(value => String(value ?? '').trim())
+        .find(Boolean)
     )
     .find(Boolean);
   return { studyInstanceUID, patientID: patientID ?? '' };
@@ -85,11 +89,12 @@ export const questionSubject = (questionId: string): Subject | null =>
 export const setQuestionSubject = (questionId: string, subject: Subject | null) =>
   subjects.set(questionId, subject);
 
-/** For tests: as after a reload of the page. */
+/** As after a reload of the page. */
 export function forgetTurns() {
   turns.clear();
   subjects.clear();
 }
+onAuthenticatedSessionCleared(forgetTurns);
 
 export const rememberTurn = (answerId: string, turn: Turn) => turns.set(answerId, turn);
 
