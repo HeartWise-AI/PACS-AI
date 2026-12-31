@@ -65,6 +65,10 @@ export interface ViewerModelResult {
   // Procedure phase of the run ("diagnostic", "post_pci"). Absent with the phases switch off and
   // from a backend of before the phases: the result is then the diagnostic one.
   runPhase?: string;
+  // The newest read of the exam does not say which phase the run counts as: a label or a choice was
+  // changed since, or that read does not list the run. The number is that change's (0: none), so
+  // that the stored result, which does say it, is read again after each change.
+  phaseUnconfirmed?: number;
   // The plan the run was made with, when the backend sends one.
   phasePlan?: PhasePlan;
   // The run and execution api-pacs names for a result of another phase than the diagnostic

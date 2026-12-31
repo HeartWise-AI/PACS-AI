@@ -43,7 +43,7 @@ import {
   withRunLabels,
   isChosenRun,
   withCurrentRun,
-  withoutChoices,
+  withoutStanding,
   newestCompletedAt,
   resolveResultInput,
   resolveResultSeriesScope,
@@ -104,6 +104,23 @@ interface ExamResults {
   // Results of another procedure phase whose model has no diagnostic result: never among
   // `results`, so no reader takes one for the result of its model.
   phaseOnly?: ViewerModelResult[];
+  // The request that followed the last change of a label or a choice by the user, if any.
+  change?: number;
+}
+
+/**
+ * A run kept apart from the results of its exam, as those say it now. When runs can be chosen and
+ * moved by a label, the phase of a run they do not list is not confirmed.
+ */
+function currentRun(run: ViewerModelResult, exam: ExamResults | undefined): ViewerModelResult {
+  if (!exam || (exam.status !== 'ready' && exam.change === undefined)) {
+    return run;
+  }
+  return withCurrentRun(
+    run,
+    [...exam.results, ...(exam.phaseOnly ?? [])],
+    runChoiceEnabled() ? (exam.change ?? 0) : undefined
+  );
 }
 
 export type ManagedRunOutcome = 'queued' | 'fallback';
@@ -333,13 +350,10 @@ export function ViewerModelResultsProvider({
   const openedResult = useMemo(() => {
     const exam =
       storedOpenedResult && resultsByExam.get(storedOpenedResult.result.studyInstanceUID);
-    if (!storedOpenedResult || exam?.status !== 'ready') {
+    if (!storedOpenedResult || !exam) {
       return storedOpenedResult;
     }
-    const result = withCurrentRun(storedOpenedResult.result, [
-      ...exam.results,
-      ...(exam.phaseOnly ?? []),
-    ]);
+    const result = currentRun(storedOpenedResult.result, exam);
     return result === storedOpenedResult.result
       ? storedOpenedResult
       : { ...storedOpenedResult, result };
@@ -420,7 +434,28 @@ export function ViewerModelResultsProvider({
     async (uid: string, source: 'menu' | 'poll' | 'change') => {
       const request = ++nextRequest.current;
       const isSuperseded = () => request < (changeRequestRef.current.get(uid) ?? 0);
-      if (source === 'change') changeRequestRef.current.set(uid, request);
+      if (source === 'change') {
+        changeRequestRef.current.set(uid, request);
+        // Nothing read before the change says any more which run is chosen or the best one, or of
+        // which phase a run is: not while the exam is read again, nor when that fails.
+        setResultsByExam(current => {
+          const active = current.get(uid);
+          return active
+            ? new Map(current).set(uid, {
+                ...active,
+                change: request,
+                results: withoutStanding(active.results, request),
+                ...(active.phaseOnly
+                  ? { phaseOnly: withoutStanding(active.phaseOnly, request) }
+                  : {}),
+              })
+            : current;
+        });
+        // The run history is dropped, with the answers still to come: it is offered again.
+        setHistoryRuns([]);
+        setHistoryLoads(new Map());
+        historyRequests.current.clear();
+      }
       if (source === 'menu') {
         setResultsByExam(current => {
           const previous = current.get(uid);
@@ -428,7 +463,7 @@ export function ViewerModelResultsProvider({
             uid,
             previous?.status === 'ready'
               ? { ...previous, request }
-              : { status: 'loading', results: [], request }
+              : { status: 'loading', results: [], request, change: previous?.change }
           );
         });
       }
@@ -442,19 +477,7 @@ export function ViewerModelResultsProvider({
         if (source === 'poll') return null; // Retry on the next tick.
         const known = resultsByExamRef.current.get(uid);
         if (source === 'change' && known?.status === 'ready') {
-          if (isSuperseded()) return null;
-          // What is chosen now is not known: no run is said to be, until the next read.
-          setResultsByExam(current => {
-            const active = current.get(uid);
-            return active && active.request <= request
-              ? new Map(current).set(uid, {
-                  ...active,
-                  results: withoutChoices(active.results),
-                  ...(active.phaseOnly ? { phaseOnly: withoutChoices(active.phaseOnly) } : {}),
-                })
-              : current;
-          });
-          return null;
+          return null; // Shown without what the change may have made wrong, until the next read.
         }
         exam = {
           status: isViewerResultsEndpointMissing(error) ? 'unavailable' : 'error',
@@ -465,7 +488,9 @@ export function ViewerModelResultsProvider({
       if (isSuperseded()) return null;
       setResultsByExam(current => {
         const active = current.get(uid);
-        return active && active.request <= request ? new Map(current).set(uid, exam) : current;
+        return active && active.request <= request
+          ? new Map(current).set(uid, { ...exam, change: active.change })
+          : current;
       });
       // As the results: an earlier read that answers late does not replace a later one.
       if (exam.status === 'ready' && request >= (phaseOnlyRequestRef.current.get(uid) ?? 0)) {
@@ -545,8 +570,14 @@ export function ViewerModelResultsProvider({
 
   const getResultRuns = useCallback(
     (model: ViewerResultModelIdentity, forStudyInstanceUID?: string | null) =>
-      mergeResultRuns(getLatestResult(model, forStudyInstanceUID), unlistedRuns),
-    [getLatestResult, unlistedRuns]
+      mergeResultRuns(
+        getLatestResult(model, forStudyInstanceUID),
+        // A label may have moved one of them to another phase since.
+        unlistedRuns
+          .map(run => currentRun(run, resultsByExam.get(run.studyInstanceUID)))
+          .filter(isDiagnosticResult)
+      ),
+    [getLatestResult, unlistedRuns, resultsByExam]
   );
 
   const getPendingRun = useCallback(
@@ -1277,9 +1308,8 @@ export function ViewerModelResultsProvider({
     // A run that was read earlier (completed in this session, or listed by the result when it was
     // opened) may have been the chosen one then.
     const exam = resultsByExam.get(opened.studyInstanceUID);
-    const examResults = [...(exam?.results ?? []), ...(exam?.phaseOnly ?? [])];
     const current = (run: ViewerModelResult) =>
-      exam?.status === 'ready' ? withCurrentRun(run, examResults) : run;
+      currentRun(run, resultsByExam.get(run.studyInstanceUID));
     // The result of another procedure phase: the runs of that phase, never the diagnostic ones.
     const phase = findPhaseOwner(opened, latestResults);
     if (phase || !isDiagnosticResult(opened)) {

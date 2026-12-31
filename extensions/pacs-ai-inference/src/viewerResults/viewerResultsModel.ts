@@ -474,22 +474,26 @@ export function isChosenRun(run: ViewerModelResult): boolean {
   return run.selectedBy === 'person';
 }
 
-/** The results without what they say of a person's choice, their runs and phases included. */
-export function withoutChoices(results: ViewerModelResult[]): ViewerModelResult[] {
-  return results.map(({ choice: _choice, ...result }) => {
-    if (isChosenRun(result)) delete result.selectedBy;
-    return {
-      ...result,
-      ...(result.runs ? { runs: withoutChoices(result.runs) } : {}),
-      ...(result.phaseResults ? { phaseResults: withoutChoices(result.phaseResults) } : {}),
-    };
-  });
+/**
+ * Results read before a label or a choice was changed (`change`: that change's number), their runs
+ * and phases included: which run is chosen or the best one, and of which phase each is, is not
+ * known until the next read.
+ */
+export function withoutStanding(results: ViewerModelResult[], change: number): ViewerModelResult[] {
+  return results.map(({ choice: _choice, selectedBy: _selectedBy, ...result }) => ({
+    ...result,
+    bestRun: false,
+    phaseUnconfirmed: change,
+    ...(result.runs ? { runs: withoutStanding(result.runs, change) } : {}),
+    ...(result.phaseResults ? { phaseResults: withoutStanding(result.phaseResults, change) } : {}),
+  }));
 }
 
 // What an exam's results say of a run that a label or a choice can change.
 const saidOfRun = (run: ViewerModelResult) =>
   JSON.stringify([
     resultPhase(run),
+    run.phaseUnconfirmed ?? null,
     run.phasePlan,
     run.labels ?? [],
     !!run.labelConflict,
@@ -501,31 +505,54 @@ const saidOfRun = (run: ViewerModelResult) =>
     isChosenRun(run),
   ]);
 
+// A run of the run history has no job: its execution, or its run, names it. The result of another
+// phase has them apart.
+function isRunOfHistory(run: ViewerModelResult, item: ViewerModelResult): boolean {
+  const executionId = item.executionId ?? item.phaseExecutionId;
+  const runId = item.runId ?? item.phaseRunId;
+  return (
+    item.modelName === run.modelName &&
+    isSameModality(item.modality, run.modality) &&
+    (executionId ? executionId === run.executionId : !!runId && runId === run.runId)
+  );
+}
+
 /**
- * A run kept apart from the results of its exam (opened, or completed in this session), as
- * `results`, the exam's results as last read, say it: its phase, labels, execution and choice are
- * those of one read. A run they no longer list is not the chosen one: its choice was undone, given
- * to another run, or ended by a label.
+ * A run kept apart from the results of its exam (opened, completed in this session, or read from
+ * the run history), as `results`, the exam's results as last read, say it: its phase, labels,
+ * execution and choice are those of one read. A run they do not list is not the chosen one: its
+ * choice was undone, given to another run, or ended by a label. With `change` (the last change of
+ * a label or a choice, 0 without one), it is not the best one either, and its phase is not
+ * confirmed.
  */
 export function withCurrentRun(
   run: ViewerModelResult,
-  results: ViewerModelResult[]
+  results: ViewerModelResult[],
+  change?: number
 ): ViewerModelResult {
-  const sameJob = results
+  const sameRun = results
     .flatMap(result => [result, ...(result.phaseResults ?? [])])
     .flatMap(result => [result, ...(result.runs ?? [])])
     .filter(
       item =>
-        !!run.studyServiceJobId &&
         item.studyInstanceUID === run.studyInstanceUID &&
-        item.studyServiceJobId === run.studyServiceJobId
+        (run.studyServiceJobId
+          ? item.studyServiceJobId === run.studyServiceJobId
+          : isRunOfHistory(run, item) || isSameResultRun(item, run))
     );
   // Should two runs name one job, the one of the same execution is this run.
-  const listed = sameJob.find(item => item.executionId === run.executionId) ?? sameJob[0];
+  const listed = sameRun.find(item => item.executionId === run.executionId) ?? sameRun[0];
   if (listed) {
     return saidOfRun(listed) === saidOfRun(run) ? run : listed;
   }
-  return isChosenRun(run) ? { ...withoutChoices([run])[0], bestRun: false } : run;
+  if (change !== undefined) {
+    return run.phaseUnconfirmed === change ? run : withoutStanding([run], change)[0];
+  }
+  if (!isChosenRun(run)) {
+    return run;
+  }
+  const { choice: _choice, selectedBy: _selectedBy, ...rest } = run;
+  return { ...rest, bestRun: false };
 }
 
 /**

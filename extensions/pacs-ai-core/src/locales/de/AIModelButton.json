@@ -197,6 +197,7 @@
   "UpstreamInputsReplaced": "Eingegeben (KI: {{value}})",
   "ViewerPhaseTabs": "Phase der Prozedur",
   "ViewerPhaseOther": "Andere Phase",
+  "ViewerPhaseUnconfirmed": "Phase nicht bestätigt",
   "ViewerModelRetired": "Eingestelltes Modell",
   "ViewerPhaseLessReliable": "weniger zuverlässig",
   "ViewerPhaseWarning": "Befundung nach PCI: weniger zuverlässig. Das Modell wurde mit diagnostischen Koronarangiographien ohne Stent trainiert. Dieser Bericht ersetzt den diagnostischen Bericht nicht.",

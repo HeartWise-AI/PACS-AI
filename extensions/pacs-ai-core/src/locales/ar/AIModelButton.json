@@ -201,6 +201,7 @@
   "UpstreamInputsReplaced": "مكتوب (الذكاء الاصطناعي: {{value}})",
   "ViewerPhaseTabs": "مرحلة الإجراء",
   "ViewerPhaseOther": "مرحلة أخرى",
+  "ViewerPhaseUnconfirmed": "المرحلة غير مؤكدة",
   "ViewerModelRetired": "نموذج متوقف",
   "ViewerPhaseLessReliable": "أقل موثوقية",
   "ViewerPhaseWarning": "قراءة بعد PCI: أقل موثوقية. تم تدريب النموذج على تصوير الشرايين التاجية التشخيصي بدون دعامات. هذا التقرير لا يغني عن التقرير التشخيصي.",

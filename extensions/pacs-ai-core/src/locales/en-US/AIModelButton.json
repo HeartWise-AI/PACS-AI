@@ -293,6 +293,7 @@
   "UpstreamInputsReplaced": "Typed (AI: {{value}})",
   "ViewerPhaseTabs": "Procedure phase",
   "ViewerPhaseOther": "Other phase",
+  "ViewerPhaseUnconfirmed": "Phase not confirmed",
   "ViewerModelRetired": "Retired model",
   "ViewerPhaseLessReliable": "less reliable",
   "ViewerPhaseWarning": "Reading after PCI: less reliable. The model was trained on diagnostic angiograms without stents. This report does not replace the diagnostic report.",

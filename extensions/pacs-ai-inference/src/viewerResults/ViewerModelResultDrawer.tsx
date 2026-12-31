@@ -248,7 +248,7 @@ export function ViewerModelResultDrawer({
   runs = [],
   olderRuns = null,
   onSelectRun,
-  phases = [],
+  phases: listedPhases = [],
   onSelectPhase,
   canEditLabels = false,
   onRunLabelsChanged,
@@ -287,8 +287,14 @@ export function ViewerModelResultDrawer({
   // Right after a switch of run the state is still the previous run's: as for the report and the
   // job result, it then reads as loading.
   const { selection: storedSelection } = structured.state;
+  // A result of before the last change of a label does not say the phase the run has now.
+  const phaseCheck = hasExecution ? result.phaseUnconfirmed : undefined;
+  const structuredKey = JSON.stringify([resultKey, phaseCheck ?? null]);
+  const [requestedStructuredKey, setRequestedStructuredKey] = useState<string | null>(null);
   const structuredState: ModelExecutionResultQueryState =
-    storedSelection && storedSelection.executionId !== result.executionId
+    storedSelection &&
+    (storedSelection.executionId !== result.executionId ||
+      (phaseCheck !== undefined && requestedStructuredKey !== structuredKey))
       ? { ...initialModelExecutionResultQueryState, status: hasExecution ? 'loading' : 'idle' }
       : structured.state;
   // A run listed as diagnostic whose stored result says another phase (reclassified after it
@@ -298,6 +304,11 @@ export function ViewerModelResultDrawer({
     hasExecution && structuredState.status === 'ready'
       ? otherRunPhaseOfExecutionResult(structuredState.result)
       : null;
+  // The exam does not say of which phase the run is, and the stored result has not said it (yet):
+  // the run is not shown as a diagnostic one.
+  const isPhaseUnconfirmed =
+    result.phaseUnconfirmed !== undefined && !(hasExecution && structuredState.status === 'ready');
+  const phases = isPhaseUnconfirmed ? [] : listedPhases;
   const phaseResult = useMemo(
     () => (revealedPhase ? { ...result, runPhase: revealedPhase } : result),
     [result, revealedPhase]
@@ -399,7 +410,8 @@ export function ViewerModelResultDrawer({
   // The page of a 6.2.x result that was read stays one click away, under the card.
   const showsModelPage = syntaxReading?.kind === 'scaled';
   const showStructured = report.status === 'none' || (report.status === 'error' && hasExecution);
-  const loadsStructured = showStructured || needsInputRecord || checksSyntaxCall;
+  const loadsStructured =
+    showStructured || needsInputRecord || checksSyntaxCall || phaseCheck !== undefined;
   const showsJobResult = isJobOnly && (report.status === 'none' || report.status === 'error');
   // A stored result that is empty ({} or []) has no details to show. The card of DeepCORO-SYNTAX
   // says that it could not be read, and an echo report that it is not assessed.
@@ -410,6 +422,9 @@ export function ViewerModelResultDrawer({
   // Procedure phases: tabs when the model has several, and the phase in the title.
   const phase = resultPhase(result);
   const phaseName = usePhaseLabel();
+  const phaseUnconfirmedText = t('ViewerPhaseUnconfirmed', {
+    defaultValue: 'Phase not confirmed',
+  });
   // One tab alone: the phase of an exam without a diagnostic report.
   const hasPhaseTabs = phases.length > 1 || (phases.length === 1 && phase !== DIAGNOSTIC_PHASE);
   // Set when a tab opens another phase: the focus then stays on the tabs.
@@ -491,12 +506,13 @@ export function ViewerModelResultDrawer({
       return;
     }
     if (
-      openedStructuredRef.current === resultKey &&
+      openedStructuredRef.current === structuredKey &&
       (structuredState.status === 'loading' || structuredState.status === 'ready')
     ) {
       return;
     }
-    openedStructuredRef.current = resultKey;
+    openedStructuredRef.current = structuredKey;
+    setRequestedStructuredKey(structuredKey);
     if (hasExecution && result.runId && result.executionId) {
       openStructured({
         studyInstanceUID: result.studyInstanceUID,
@@ -508,7 +524,7 @@ export function ViewerModelResultDrawer({
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadsStructured, resultKey, openStructured, storedResultReload]);
+  }, [loadsStructured, structuredKey, openStructured, storedResultReload]);
 
   // A null trigger means study-service ran the model without an api-pacs run.
   // The job of another procedure phase has none either: it ran automatically, and is not old.
@@ -945,10 +961,12 @@ export function ViewerModelResultDrawer({
             className="text-lg font-bold"
           >
             {viewerResultTitle(result.modelName, t)}
-            {(hasPhaseTabs || (revealedPhase ?? phase) !== DIAGNOSTIC_PHASE) && (
+            {(isPhaseUnconfirmed ||
+              hasPhaseTabs ||
+              (revealedPhase ?? phase) !== DIAGNOSTIC_PHASE) && (
               <span data-testid="viewer-model-result-title-phase">
                 {/* The phase the stored result says, not the one the run was listed with. */}
-                {` · ${revealedPhase ? phaseName(revealedPhase, null) : phaseName(phase, result.phasePlan)}`}
+                {` · ${isPhaseUnconfirmed ? phaseUnconfirmedText : revealedPhase ? phaseName(revealedPhase, null) : phaseName(phase, result.phasePlan)}`}
               </span>
             )}
             {result.modelVersion && (
@@ -1053,7 +1071,9 @@ export function ViewerModelResultDrawer({
             />
           )}
         </div>
-        {!provisionalOf && <ViewerModelResultFeedback result={phaseResult} />}
+        {!provisionalOf && !isPhaseUnconfirmed && (
+          <ViewerModelResultFeedback result={phaseResult} />
+        )}
         <div className="ml-auto flex shrink-0 gap-2">
           <button
             type="button"
@@ -1084,10 +1104,12 @@ export function ViewerModelResultDrawer({
           />
         </div>
       )}
-      <PhaseMissingNote
-        plan={(phases[0]?.result ?? result).phasePlan}
-        shownPhases={phases.length ? phases.map(tab => tab.phase) : [phase]}
-      />
+      {!isPhaseUnconfirmed && (
+        <PhaseMissingNote
+          plan={(phases[0]?.result ?? result).phasePlan}
+          shownPhases={phases.length ? phases.map(tab => tab.phase) : [phase]}
+        />
+      )}
       <PhasePanel phase={hasPhaseTabs ? phase : null}>
         <PhaseReportNotice result={phaseResult} />
         {provisionalLine && (
@@ -1211,6 +1233,14 @@ export function ViewerModelResultDrawer({
                           {runLabelText}
                         </span>
                       ))}
+                      {run.phaseUnconfirmed !== undefined && (!selected || isPhaseUnconfirmed) && (
+                        <span
+                          className="shrink-0 rounded border border-white/25 px-1.5 py-0.5 text-white/80"
+                          data-testid="viewer-model-result-run-phase-unconfirmed"
+                        >
+                          {phaseUnconfirmedText}
+                        </span>
+                      )}
                       {label.provisional && (
                         <span
                           className="shrink-0 rounded border border-[#f5b942]/60 px-1.5 py-0.5 font-semibold text-[#ffd98a]"
@@ -1428,7 +1458,7 @@ export function ViewerModelResultDrawer({
           )}
           {report.status === 'pdf' && report.key === resultKey && (
             <div className="flex h-full flex-col">
-              {hasExecution && !revealedPhase && (
+              {hasExecution && !revealedPhase && !isPhaseUnconfirmed && (
                 <div className="flex justify-end px-4 py-2">
                   <RegisteredPdfWrite
                     key={resultKey}
