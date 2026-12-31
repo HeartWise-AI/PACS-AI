@@ -128,14 +128,12 @@ describe('a template with real categories', () => {
     );
   });
 
-  it('does not repeat its title before an answer that is still to be given', () => {
+  it('names every answer that is still to be given, also the one with the name of the section', () => {
     const said = plainReport(report('asked'), {}, 'fr');
     expect(said).toContain(
-      '\n\nRecommandation\nà préciser\nTraitement antiplaquettaire : à préciser'
+      '\n\nRecommandation\nRecommandation : à préciser\nTraitement antiplaquettaire : à préciser'
     );
-    expect(said).toBe(
-      inFull(report('asked'), 'fr').replace('\nRecommandation : à préciser', '\nà préciser')
-    );
+    expect(said).toBe(inFull(report('asked'), 'fr'));
   });
 });
 
@@ -279,13 +277,13 @@ describe('the names of a section', () => {
     ]) {
       expect(names(both(title), both(label), 'fr', true)).toEqual([title, label]);
     }
+    // Beside another line, each says what it is: one of them is not left without a name.
     const line = (label: string) => ({ label, paragraph: true });
     const [recommendation, followUp] = [line('Recommandation'), line('Suivi')];
     expect(sectionNames('Recommandation', [recommendation, followUp]).labels).toEqual([
-      '',
+      'Recommandation',
       'Suivi',
     ]);
-    // Further down it would read as part of the line before.
     expect(sectionNames('Recommandation', [followUp, recommendation]).labels).toEqual([
       'Suivi',
       'Recommandation',
