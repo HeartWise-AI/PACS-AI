@@ -86,6 +86,7 @@
   "ViewerInputEarliestKept": "يُحتفظ بالأقدم",
   "ViewerInputEarliestKept_one": "يُحتفظ بالأقدم",
   "ViewerInputEarliestKept_other": "يُحتفظ بالأقدم",
+  "ViewerInputEarliestPerArteryKept": "يُحتفظ بالأقدم من كل شريان",
   "ViewerInputReasonSeparator": "؛ ",
   "ViewerInputLeftOut": "استُبعد {{count}}: {{reason}}",
   "ViewerInputLeftOut_one": "استُبعد {{count}}: {{reason}}",

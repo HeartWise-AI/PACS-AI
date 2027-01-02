@@ -18,6 +18,7 @@
   "ViewerInputUsedSeries": "所用序列（{{count}}）",
   "ViewerInputLimit": "模型上限：{{max}}",
   "ViewerInputEarliestKept": "保留最早的序列",
+  "ViewerInputEarliestPerArteryKept": "保留每条动脉最早的序列",
   "ViewerInputEarliestKept_one": "保留最早的序列",
   "ViewerInputEarliestKept_other": "保留最早的序列",
   "ViewerInputReasonSeparator": "；",

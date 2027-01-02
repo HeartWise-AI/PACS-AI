@@ -40,6 +40,9 @@ export interface InputSelection {
   maxSeries: number | null;
   overLimit: number;
   earliestKept: boolean;
+  // The limit is a number of series of each artery (viewsSent), and both were
+  // sent: the earliest of each, not of all.
+  keptPerArtery: boolean;
   // Series left out by the other checks, by the first check each one failed.
   leftOut: Partial<Record<InputCheck, number>>;
 }
@@ -163,6 +166,9 @@ export function parseInputSelection(
       isRecord(qc.selection) &&
       qc.selection.order === 'acquisition_time' &&
       qc.selection.withoutTime === 0,
+    keptPerArtery:
+      isRecord(policy.viewsSent) &&
+      new Set(series.filter(item => item.passed).map(item => item.viewLabel)).size > 1,
     leftOut,
   };
 }

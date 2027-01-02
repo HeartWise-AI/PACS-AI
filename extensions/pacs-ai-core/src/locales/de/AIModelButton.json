@@ -82,6 +82,7 @@
   "ViewerInputEarliestKept": "die frühesten werden behalten",
   "ViewerInputEarliestKept_one": "die früheste wird behalten",
   "ViewerInputEarliestKept_other": "die frühesten werden behalten",
+  "ViewerInputEarliestPerArteryKept": "die frühesten jeder Arterie werden behalten",
   "ViewerInputReasonSeparator": "; ",
   "ViewerInputLeftOut": "{{count}} ausgeschlossen: {{reason}}",
   "ViewerInputLeftOut_one": "{{count}} ausgeschlossen: {{reason}}",
