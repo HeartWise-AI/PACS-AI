@@ -439,6 +439,8 @@ export function ViewerModelResultsProvider({
   // response cannot replace a newer read or bring back a closed exam.
   // The phase-only results last read per exam, for the poll of the pending runs.
   const phaseOnlyRef = useRef(new Map<string, ViewerModelResult[]>());
+  // The models without a result to show, read with them.
+  const notShownRef = useRef(new Map<string, NotShownModel[]>());
   const phaseOnlyRequestRef = useRef(new Map<string, number>());
   // The last read asked for because the user changed a label or a choice, per exam: the answer to
   // a read asked for before it may be from before the change, and is not used.
@@ -532,6 +534,7 @@ export function ViewerModelResultsProvider({
       if (exam.status === 'ready' && request >= (phaseOnlyRequestRef.current.get(uid) ?? 0)) {
         phaseOnlyRequestRef.current.set(uid, request);
         phaseOnlyRef.current.set(uid, exam.phaseOnly ?? []);
+        notShownRef.current.set(uid, exam.notShown ?? []);
       }
       return exam.results;
     },
@@ -547,6 +550,7 @@ export function ViewerModelResultsProvider({
     // the new exams' results right away instead of on the first menu open.
     setResultsByExam(new Map());
     phaseOnlyRef.current = new Map();
+    notShownRef.current = new Map();
     phaseOnlyRequestRef.current = new Map();
     setOpenedResult(null);
     setReadyResults([]);
@@ -1030,6 +1034,18 @@ export function ViewerModelResultsProvider({
         const stored = storedResult(run);
         if (stored) {
           completed.set(run, stored);
+          return false;
+        }
+        // An automatic run that was already active when the user asked for one: it completed, and
+        // its result is withheld. There is nothing to open or announce; the menu says why.
+        if (
+          end?.kind === 'completed' &&
+          run.adopted &&
+          entriesOfModel(
+            { ...run, version: run.modelVersion },
+            notShownRef.current.get(run.studyInstanceUID) ?? []
+          ).some(entry => entry.kind === 'withheld' && entry.runPhase === pendingPhase(run))
+        ) {
           return false;
         }
         if (end?.kind === 'completed' && !declaredPhase(run)) {

@@ -114,11 +114,21 @@ const models = [model(CTO, 'cto'), model('DeepCORO-SYNTAX', 'syntax')];
 describe('a model without a result to show in the AI menu', () => {
   const showAlert = jest.fn();
   let answer: Record<string, unknown>;
+  // The run of the exam, as its history and its own route give it.
+  let detail: Record<string, unknown> | null;
+  const post = jest.fn();
 
   const openMenu = async () => {
     const client = {
-      get: jest.fn(async () => ({ data: { success: true, message: '', data: answer } })),
-      post: jest.fn(),
+      get: jest.fn(async (url: string) => {
+        const data = url.includes('latest-results')
+          ? answer
+          : url.includes('/processing/runs/')
+            ? detail
+            : { runs: detail ? [detail] : [] };
+        return { data: { success: true, message: '', data } };
+      }),
+      post,
     };
     const view = render(
       <AlertContext.Provider value={showAlert as never}>
@@ -152,6 +162,8 @@ describe('a model without a result to show in the AI menu', () => {
     setPhasesSwitch(undefined);
     publishServerRuns([]);
     showAlert.mockClear();
+    post.mockReset();
+    detail = null;
     answer = { studyInstanceUID: STUDY, results: [] };
   });
   afterEach(() => setPhasesSwitch(undefined));
@@ -216,6 +228,52 @@ describe('a model without a result to show in the AI menu', () => {
     });
     expect(row().dataset.state).toBe('runnable');
     expect(lines()).toEqual([`Non affiché : ${reason.fr}`]);
+  });
+
+  test.each([
+    ['withheld: nothing is opened or announced', true],
+    ['listed nowhere: it is offered, as before', false],
+  ])('an automatic run joined from the menu completes, %s', async (_, withheld) => {
+    jest.useFakeTimers();
+    try {
+      const settle = () =>
+        act(async () => {
+          for (let i = 0; i < 60; i++) {
+            await Promise.resolve();
+          }
+        });
+      const execution = { executionId: 'execution-1', modelName: CTO, modelVersion: '1.0.0' };
+      const run = { runId: 'run-1', runNumber: 1, studyInstanceUID: STUDY };
+      post.mockRejectedValue({
+        response: { status: 409, data: { errorCode: 'RUN_ALREADY_ACTIVE', message: 'active' } },
+      });
+      detail = {
+        ...run,
+        phase: 'TERMINAL',
+        outcome: 'SUCCESS',
+        executions: [{ ...execution, status: 'completed' }],
+      };
+      await openMenu();
+      fireEvent.click(within(row()).getByRole('checkbox'));
+      await act(async () => {
+        fireEvent.click(screen.getByText('Lancer 1 modèle'));
+      });
+      await settle();
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(row().dataset.state).toBe('running');
+
+      answer.notShown = withheld ? [notShown()] : undefined;
+      act(() => {
+        jest.advanceTimersByTime(10_000);
+      });
+      await settle();
+      expect(row().dataset.state).toBe(withheld ? 'runnable' : 'done');
+      expect(lines()).toEqual(withheld ? [`Non affiché : ${reason.fr}`] : []);
+      expect(!!within(row()).queryByText(/Voir le résultat/)).toBe(!withheld);
+      expect(screen.queryAllByTestId('viewer-model-result-ready')).toHaveLength(withheld ? 0 : 1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test('the line of another procedure phase says its phase, beside the diagnostic result', async () => {
