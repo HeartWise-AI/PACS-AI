@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render as rtlRender, screen } from '@testing-l
 import english from '@pacs-ai/extension-core/src/locales/en-US/AIModelButton.json';
 import french from '@pacs-ai/extension-core/src/locales/fr/AIModelButton.json';
 import { ViewerModelResultDrawer } from './ViewerModelResultDrawer';
-import { cathEfRecord, deepRvRecord } from './inputSelectionFixtures';
+import { cathEfRecord, deepRvRecord, maceRecord } from './inputSelectionFixtures';
 import { resolveResultInput, resolveResultSeriesScope } from './viewerResultsModel';
 import { ViewerResultsRequestError, type ViewerResultsRepository } from './viewerResultsRepository';
 import type { ViewerModelResult } from './types';
@@ -171,6 +171,15 @@ describe('which series the drawer says were sent to the model', () => {
       'Envoyé au modèle : 6 séries sur 9 (limite du modèle : 6 ; les plus précoces sont conservées) · ' +
         'Séries 1, 2, 3, 4, 5, 6 ·'
     );
+  });
+
+  test.each([
+    ['fr', 'limite du modèle : 3 ; les plus précoces de chaque artère sont conservées'],
+    ['en-US', 'model limit: 3; the earliest of each artery are kept'],
+  ])('a number of series of each artery (%s)', async (language, sentence) => {
+    mockState = stored({ qc: maceRecord });
+    await render(language, { ...run, modelName: 'DeepCORO-MACE' });
+    expect(inputLine()).toContain(sentence);
   });
 
   test('a single series kept is singular in French', async () => {

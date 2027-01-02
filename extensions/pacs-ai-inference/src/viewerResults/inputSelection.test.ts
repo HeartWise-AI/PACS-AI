@@ -1,5 +1,5 @@
 import { describeInputSelection, parseInputSelection } from './inputSelection';
-import { cathEfRecord, deepRvRecord } from './inputSelectionFixtures';
+import { cathEfRecord, deepRvRecord, maceRecord } from './inputSelectionFixtures';
 import type { ResultInputSeries } from './types';
 
 const uids = Array.from({ length: 9 }, (_, index) => `1.2.3.${index + 1}`);
@@ -18,8 +18,20 @@ describe('parseInputSelection', () => {
       maxSeries: 4,
       overLimit: 3,
       earliestKept: true,
+      keptPerArtery: false,
       leftOut: { requiredViews: 2 },
     });
+  });
+
+  test('a number of series of each artery is the earliest of each, unless one artery only was sent', () => {
+    expect(parseInputSelection({ qc: maceRecord })).toMatchObject({
+      used: 3,
+      overLimit: 6,
+      earliestKept: true,
+      keptPerArtery: true,
+    });
+    const series = maceRecord.series.map(item => ({ ...item, viewLabel: 'Left Coronary' }));
+    expect(parseInputSelection({ qc: { ...maceRecord, series } })?.keptPerArtery).toBe(false);
   });
 
   test('does not say that the earliest were kept when the record does not', () => {

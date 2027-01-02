@@ -83,6 +83,7 @@
   "ViewerInputEarliestKept": "se conservan las más tempranas",
   "ViewerInputEarliestKept_one": "se conserva la más temprana",
   "ViewerInputEarliestKept_other": "se conservan las más tempranas",
+  "ViewerInputEarliestPerArteryKept": "se conservan las más tempranas de cada arteria",
   "ViewerInputReasonSeparator": "; ",
   "ViewerInputLeftOut": "{{count}} excluidas: {{reason}}",
   "ViewerInputLeftOut_one": "{{count}} excluida: {{reason}}",

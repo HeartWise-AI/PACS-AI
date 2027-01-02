@@ -943,10 +943,14 @@ export function ViewerModelResultDrawer({
         ? t('ViewerInputLimit', { max: maxSeries, defaultValue: `model limit: ${maxSeries}` })
         : null,
       overLimit && maxSeries && selection.earliestKept
-        ? t('ViewerInputEarliestKept', {
-            count: maxSeries,
-            defaultValue: 'the earliest are kept',
-          })
+        ? selection.keptPerArtery
+          ? t('ViewerInputEarliestPerArteryKept', {
+              defaultValue: 'the earliest of each artery are kept',
+            })
+          : t('ViewerInputEarliestKept', {
+              count: maxSeries,
+              defaultValue: 'the earliest are kept',
+            })
         : null,
       ...LEFT_OUT_REASONS.map(([check, reason]) =>
         leftOut[check]
