@@ -15,6 +15,7 @@ import { isModelWaking, type WakingModel } from '../runningJobs/wakingModelsStor
 import type { ViewerModelResultsContextValue } from '../viewerResults/ViewerModelResultsProvider';
 import type {
   EndedViewerModelRun,
+  NotShownModel,
   ViewerModelResult,
   ViewerResultModelIdentity,
 } from '../viewerResults/types';
@@ -43,7 +44,7 @@ export interface ModelRowSources {
         | 'getPendingRunStatus'
         | 'getLastRunEnd'
       > &
-        Partial<Pick<ViewerModelResultsContextValue, 'canViewResults'>>)
+        Partial<Pick<ViewerModelResultsContextValue, 'canViewResults' | 'getNotShown'>>)
     | null;
   waking: WakingModel[];
   serverRuns: ServerRuns;
@@ -59,6 +60,8 @@ export interface ModelRow<Model> {
   latest: ViewerModelResult | null;
   // The newest run, when it is not the default one.
   newer: ViewerModelResult | null;
+  // Why the model has no result to show: for the exam, or for another procedure phase of it.
+  notShown: NotShownModel[];
 }
 
 export function modelRowKey(model: ViewerResultModelIdentity, studyUID: string | null): string {
@@ -156,13 +159,23 @@ export function describeModelRow<Model extends MenuModel>(
       : null);
   const newest = viewerResults?.getResultRuns?.(model, studyUID)?.[0] ?? null;
 
-  const server = serverRunOf(
+  const notShown = (viewerResults?.getNotShown?.(model, studyUID) ?? []).filter(
+    entry => !latest || entry.runPhase !== DIAGNOSTIC_PHASE
+  );
+
+  const serverRun = serverRunOf(
     model,
     (studyUID && serverRuns.get(studyUID)) || null,
     ended,
     stored,
     viewerResults?.canViewResults !== false
   );
+  // A completed run whose result is withheld leaves nothing to open and nothing to wait for:
+  // the model can be run, and the row says why there is no result.
+  const withheld = notShown.some(
+    entry => entry.kind === 'withheld' && entry.runPhase === DIAGNOSTIC_PHASE
+  );
+  const server = withheld && serverRun?.status === 'done' ? null : serverRun;
   let viewerRun = viewerRunOf(ended, newestCompletedAt(stored));
   if (pending) {
     // Until a run that was already active (409) is identified, the exam's
@@ -188,5 +201,6 @@ export function describeModelRow<Model extends MenuModel>(
     section: modelRowSection(state, !!latest),
     latest,
     newer: latest && newest && !isSameResultRun(newest, latest) ? newest : null,
+    notShown,
   };
 }

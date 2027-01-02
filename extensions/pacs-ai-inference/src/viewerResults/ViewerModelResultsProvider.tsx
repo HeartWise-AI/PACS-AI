@@ -20,12 +20,14 @@ import {
   isViewerResultsEndpointMissing,
   VIEWER_RESULTS_ERROR_CODES,
   ViewerResultsRequestError,
+  type LatestResultsByPhase,
   type ViewerResultsRepository,
 } from './viewerResultsRepository';
 import { procedurePhasesEnabled } from '@pacs-ai/extension-core/src/procedurePhases/flag';
 import { runChoiceEnabled } from '@pacs-ai/extension-core/src/runChoice/flag';
 import { phasesOfRefusal } from '../runPhases/runPhaseSource';
 import {
+  entriesOfModel,
   findDisplaySetsForSelectedView,
   findLatestResultForModel,
   findPendingRunEnd,
@@ -54,6 +56,7 @@ import {
 } from './viewerResultsModel';
 import type {
   EndedViewerModelRun,
+  NotShownModel,
   OlderRuns,
   PendingRunEnd,
   PendingRunFailure,
@@ -104,6 +107,8 @@ interface ExamResults {
   // Results of another procedure phase whose model has no diagnostic result: never among
   // `results`, so no reader takes one for the result of its model.
   phaseOnly?: ViewerModelResult[];
+  // The models without a result to show, and why: only the menu reads them.
+  notShown?: NotShownModel[];
   // The request that followed the last change of a label or a choice by the user, if any.
   change?: number;
   // From that change until the exam has been read again, or could not be.
@@ -224,6 +229,12 @@ export interface ViewerModelResultsContextValue {
     model: ViewerResultModelIdentity,
     studyInstanceUID?: string | null
   ) => ViewerModelResult[];
+  // Why the model has no result to show for the exam: at most one entry per procedure phase.
+  // Optional so that test doubles of the context keep working.
+  getNotShown?: (
+    model: ViewerResultModelIdentity,
+    studyInstanceUID?: string | null
+  ) => NotShownModel[];
 }
 
 const ViewerModelResultsContext = createContext<ViewerModelResultsContextValue | null>(null);
@@ -478,10 +489,17 @@ export function ViewerModelResultsProvider({
       }
       let exam: ExamResults;
       try {
-        const { results, phaseOnly } = repository.loadLatestResultsByPhase
-          ? await repository.loadLatestResultsByPhase(uid)
-          : { results: await repository.loadLatestResults(uid), phaseOnly: [] };
-        exam = { status: 'ready', results, request, ...(phaseOnly.length ? { phaseOnly } : {}) };
+        const { results, phaseOnly, notShown }: LatestResultsByPhase =
+          repository.loadLatestResultsByPhase
+            ? await repository.loadLatestResultsByPhase(uid)
+            : { results: await repository.loadLatestResults(uid), phaseOnly: [] };
+        exam = {
+          status: 'ready',
+          results,
+          request,
+          ...(phaseOnly.length ? { phaseOnly } : {}),
+          ...(notShown?.length ? { notShown } : {}),
+        };
       } catch (error) {
         if (source === 'poll') return null; // Retry on the next tick.
         const known = resultsByExamRef.current.get(uid);
@@ -560,6 +578,17 @@ export function ViewerModelResultsProvider({
       return (resultsByExam.get(study)?.phaseOnly ?? []).filter(
         result => findLatestResultForModel(model, [result]) !== null
       );
+    },
+    [canViewResults, resultsByExam, studyInstanceUID]
+  );
+
+  const getNotShown = useCallback(
+    (model: ViewerResultModelIdentity, forStudyInstanceUID?: string | null) => {
+      if (!canViewResults) {
+        return [];
+      }
+      const study = forStudyInstanceUID?.trim() || studyInstanceUID?.trim();
+      return entriesOfModel(model, resultsByExam.get(study)?.notShown ?? []);
     },
     [canViewResults, resultsByExam, studyInstanceUID]
   );
@@ -1573,6 +1602,7 @@ export function ViewerModelResultsProvider({
       getStudyServiceResults,
       getOpenStudyServiceResults,
       getPhaseOnlyResults,
+      getNotShown,
     }),
     [
       canViewResults,
@@ -1598,6 +1628,7 @@ export function ViewerModelResultsProvider({
       getStudyServiceResults,
       getOpenStudyServiceResults,
       getPhaseOnlyResults,
+      getNotShown,
     ]
   );
 

@@ -902,7 +902,7 @@ const AIModelButton = ({
   );
 
   const renderRow = (row: MenuModelRow) => {
-    const { model, latest, newer } = row;
+    const { model, latest, newer, notShown } = row;
     const scope = latest ? (viewerResults?.getResultSeriesScope?.(latest) ?? null) : null;
     return (
       <AIModelMenuRow
@@ -925,6 +925,7 @@ const AIModelButton = ({
         newerProvisional={!!newer && isProvisional(newer)}
         phaseLines={menuPhaseLines(latest)}
         provisional={provisionalText(t, latest)}
+        notShown={notShown.length ? JSON.stringify(notShown) : null}
         rerunsDeclared={!!declaredRunOf(latest)}
         actions={rowActions}
       />

@@ -216,6 +216,8 @@
   "AIMenuWake": "Réveiller",
   "AIMenuWaking": "Démarrage…",
   "AIMenuLastRunFailed": "La dernière exécution a échoué",
+  "AIMenuNotShown": "Non affiché : {{reason}}",
+  "AIMenuNotRun": "Non exécuté : {{reason}}",
   "AIMenuGoingToSleep": "Mise en veille… réessayez dans un instant",
   "AIMenuUnavailable": "Indisponible",
   "AIMenuResultPending": "Terminé · résultat pas encore disponible",

@@ -57,17 +57,19 @@ function newest(results: ViewerModelResult[]): ViewerModelResult | null {
 }
 
 /**
- * Finds the latest stored result for an available model: by container id,
- * then by the model's id against the result's model-info or registration id,
- * then by model name and version, then by model name alone.
+ * What is stored of an available model: by container id, then by the model's
+ * id against the model-info or registration id, then by model name and
+ * version, then by model name alone.
  */
-export function findLatestResultForModel(
-  model: ViewerResultModelIdentity,
-  results: ViewerModelResult[]
-): ViewerModelResult | null {
+export function entriesOfModel<
+  Entry extends Pick<
+    ViewerModelResult,
+    'containerId' | 'artifactModelId' | 'modelId' | 'modelName'
+  > & { modelVersion?: string | null },
+>(model: ViewerResultModelIdentity, results: Entry[]): Entry[] {
   const byContainer = results.filter(result => sameText(model.containerId, result.containerId));
   if (byContainer.length) {
-    return newest(byContainer);
+    return byContainer;
   }
 
   const byId = results.filter(
@@ -75,12 +77,20 @@ export function findLatestResultForModel(
       sameText(model.modelId, result.artifactModelId) || sameText(model.modelId, result.modelId)
   );
   if (byId.length) {
-    return newest(byId);
+    return byId;
   }
 
   const byName = results.filter(result => sameText(model.modelName, result.modelName));
   const byNameAndVersion = byName.filter(result => sameText(model.version, result.modelVersion));
-  return newest(byNameAndVersion.length ? byNameAndVersion : byName);
+  return byNameAndVersion.length ? byNameAndVersion : byName;
+}
+
+/** Finds the latest stored result for an available model (entriesOfModel). */
+export function findLatestResultForModel(
+  model: ViewerResultModelIdentity,
+  results: ViewerModelResult[]
+): ViewerModelResult | null {
+  return newest(entriesOfModel(model, results));
 }
 
 export function viewerModelKey(model: ViewerResultModelIdentity): string {

@@ -215,6 +215,8 @@
   "AIMenuWake": "Wake",
   "AIMenuWaking": "Starting…",
   "AIMenuLastRunFailed": "The last run failed",
+  "AIMenuNotShown": "Not shown: {{reason}}",
+  "AIMenuNotRun": "Not run: {{reason}}",
   "AIMenuGoingToSleep": "Going to sleep… try again in a moment",
   "AIMenuUnavailable": "Unavailable",
   "AIMenuResultPending": "Done · result not available yet",

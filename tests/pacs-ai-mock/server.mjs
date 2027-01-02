@@ -31,6 +31,7 @@
  *                       a line, Louis lines of three runs, Karine a long echo report
  *   +runs-500           the run history cannot be read
  *   +viewer             study 1 opens in the viewer, with two results (viewerExam.mjs)
+ *   +notshown           with +viewer: two more models, without a result to show
  * GET /__mock/headlines?token=mock-25 lists the studies of each request so far.
  * POST /__mock/connection?token=mock-25&up=false cuts the live updates of that scenario.
  * With &finished=1 it says that the study has just finished.
@@ -41,7 +42,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { changeLabel, dicomweb, latestResults, model } from './viewerExam.mjs';
+import { changeLabel, dicomweb, latestResults, models } from './viewerExam.mjs';
 
 const root = path.resolve(process.argv[2] ?? 'dist');
 const port = Number(process.argv[3] ?? 4173);
@@ -448,7 +449,7 @@ function api(method, url, token) {
     case '/':
       return { version: 'mock' };
     case '/v1/inference/model/proxy/available':
-      return /viewer/.test(token) ? [model] : [];
+      return /viewer/.test(token) ? models(token) : [];
     case '/v1/orthanc/modalities/list':
       return { modalities: { MOCKPACS: {} } };
     case '/v1/orthanc/modality/studies':

@@ -11,6 +11,7 @@ import { groupPhaseResults, mapPhasePlan, phaseOnlyResults } from './procedurePh
 import { DIAGNOSTIC_PHASE, isDiagnosticResult, rawStatedPhase } from './resultPhase';
 import { isSameModality } from './viewerResultsModel';
 import type {
+  NotShownModel,
   SelectedView,
   ViewerModelResult,
   ViewerModelRun,
@@ -73,6 +74,8 @@ export interface ModelRunHistory {
 export interface LatestResultsByPhase {
   results: ViewerModelResult[];
   phaseOnly: ViewerModelResult[];
+  // The models without a result to show, and why. Absent from a backend that does not say it.
+  notShown?: NotShownModel[];
 }
 
 export interface ViewerResultsRepository {
@@ -426,6 +429,40 @@ export function mapViewerModelResult(
   };
 }
 
+/**
+ * The models that latest-results lists as not shown. An entry that cannot be read is left out: it
+ * never costs the exam its results.
+ */
+function mapNotShown(value: unknown, phases: boolean): NotShownModel[] {
+  return (Array.isArray(value) ? value : []).filter(isRecord).flatMap((entry): NotShownModel[] => {
+    const modelName = optionalString(entry.modelName);
+    const runPhase = rawStatedPhase(entry) ?? DIAGNOSTIC_PHASE;
+    const sentence = isRecord(entry.reason) ? entry.reason : {};
+    const reason = { fr: optionalString(sentence.fr), en: optionalString(sentence.en) };
+    if (
+      !modelName ||
+      (entry.kind !== 'withheld' && entry.kind !== 'skipped') ||
+      (!reason.fr && !reason.en) ||
+      // Not asked for, as the results of another phase.
+      (!phases && runPhase !== DIAGNOSTIC_PHASE)
+    ) {
+      return [];
+    }
+    return [
+      {
+        modelName,
+        modelId: optionalString(entry.modelId),
+        artifactModelId: optionalString(entry.artifactModelId),
+        containerId: optionalString(entry.containerId),
+        modality: optionalString(entry.modality),
+        runPhase,
+        kind: entry.kind,
+        reason,
+      },
+    ];
+  });
+}
+
 function runJobPath(run: ViewerModelResult): string {
   return `/v1/inference/worklist/studies/${encodedIdentifier(
     run.studyInstanceUID,
@@ -497,9 +534,13 @@ export function createViewerResultsRepository(
     });
     // The diagnostic results only: the result of another phase stays on the diagnostic
     // result of its model, so no reader takes it for the reading of the exam.
-    return phases
-      ? { results: groupPhaseResults(results), phaseOnly: phaseOnlyResults(results) }
-      : { results, phaseOnly: [] };
+    const notShown = mapNotShown(body.notShown, phases);
+    return {
+      ...(phases
+        ? { results: groupPhaseResults(results), phaseOnly: phaseOnlyResults(results) }
+        : { results, phaseOnly: [] }),
+      ...(notShown.length ? { notShown } : {}),
+    };
   }
 
   return {

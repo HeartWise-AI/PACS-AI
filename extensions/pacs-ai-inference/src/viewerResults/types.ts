@@ -86,6 +86,21 @@ export interface ViewerModelResult {
   examCoverage?: ExamCoverage;
 }
 
+// A model that gave no result to show for one procedure phase of the exam, as latest-results says
+// it: its result is withheld, or its last run was skipped.
+export interface NotShownModel {
+  modelName: string;
+  // The registration of the model, named as on a result.
+  modelId: string | null;
+  artifactModelId: string | null;
+  containerId: string | null;
+  modality: string | null;
+  runPhase: string;
+  kind: 'withheld' | 'skipped';
+  // study-service's sentence, shown as written.
+  reason: { fr: string | null; en: string | null };
+}
+
 export interface RunChoice {
   chosenAt: string | null;
   // A completed run made after the chosen one; null when there is none.
