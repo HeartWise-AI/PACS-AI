@@ -144,18 +144,33 @@ describe('ViewerModelResultsProvider as the host of the chat citations', () => {
   });
 
   it('reads the raw data of the cited result from its model execution', async () => {
-    mockLoadExecutionResult.mockResolvedValue({ runId: 'run-1', result: { syntax_score: 8 } });
+    const examCoverage = { kind: 'partial', seriesRead: 6, seriesAnnounced: 14, reason: 'viewer' };
+    mockLoadExecutionResult.mockResolvedValue({
+      runId: 'run-1',
+      result: { syntax_score: 8 },
+      examCoverage,
+    });
     await render([result()]);
     act(() => host!.onModelResultShown?.(CITATION));
     await settle();
 
     await expect(host!.resolveModelResult(CITATION).loadRawResult?.()).resolves.toEqual({
-      syntax_score: 8,
+      result: { syntax_score: 8 },
+      examCoverage, // said beside a result that does not say it itself
     });
     expect(mockLoadExecutionResult).toHaveBeenCalledWith({
       runId: 'run-1',
       executionId: 'execution-1',
     });
+  });
+
+  it('opens the cited run when it is not the default one', async () => {
+    const second = result({ studyServiceJobId: 'job-2', executionId: 'execution-2' });
+    await render([result({ runs: [result(), second] })]);
+    await settle();
+    const actions = host!.resolveModelResult({ ...CITATION, studyServiceJobId: 'job-2' });
+    act(() => actions.open?.());
+    expect(drawers()[0].textContent).toBe('DeepCORO-JEPA:job-2');
   });
 
   it('cannot open a result the viewer does not hold', async () => {

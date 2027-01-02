@@ -1,9 +1,11 @@
 import { inLanguage, labelled } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
+import { MAX_AI_PROMPT_CHARS } from '@pacs-ai/extension-core/src/reportTemplates/aiFields';
 import type {
   ElementLibrary,
   ElementWords,
   ReportLanguage,
   ReportText,
+  TemplateAiField,
   TemplateCondition,
   TemplateContent,
   TemplateItem,
@@ -11,10 +13,13 @@ import type {
   TemplateSection,
 } from '@pacs-ai/extension-core/src/reportTemplates/types';
 import type { SampleCase } from './samples';
+import type { NamedLine } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
 
 /** Changes to a template, without the page: each returns new content. */
 
 const BREAK: TemplateItem = { type: 'break' };
+
+const MAX_OPTIONS = 12;
 
 export const textItem = (value: string, language: ReportLanguage): TemplateItem => ({
   type: 'text',
@@ -39,6 +44,70 @@ export function newId(label: string, taken: string[]): string {
   return id;
 }
 
+/** The lines of a list of choices, as typed. */
+const choiceLines = (typed: string): string[] =>
+  typed
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean);
+
+/** The choices typed, each with its translation if there is one. A choice typed twice is one. */
+const typedChoices = (typed: { choices: string; otherChoices: string }) => {
+  const choices = choiceLines(typed.choices);
+  // Translations of no choice are not part of the question; their field is not on screen.
+  const translated = choices.length ? choiceLines(typed.otherChoices) : [];
+  const pairs = choices
+    .map((choice, index) => ({ choice, translation: translated[index] }))
+    .filter(({ choice }, index) => choices.indexOf(choice) === index)
+    .slice(0, MAX_OPTIONS);
+  return { choices, translated, pairs };
+};
+
+/** Key of the string that says why the translated choices cannot be used, or ''. */
+export function choicesProblem(typed: { choices: string; otherChoices: string }): string {
+  const { choices, translated, pairs } = typedChoices(typed);
+  if (!translated.length) {
+    return '';
+  }
+  // A choice would get the words of another.
+  if (translated.length !== choices.length) {
+    return 'QuestionChoicesMismatch';
+  }
+  // Two choices would read the same.
+  const words = pairs.map(({ translation }) => translation.toLowerCase());
+  return new Set(words).size < words.length ? 'QuestionChoicesRepeated' : '';
+}
+
+/**
+ * A question to insert, in the language being written and, when typed, in the other one. The
+ * two lists of choices go together line by line: null when they do not (`choicesProblem`).
+ */
+export function newQuestion(
+  typed: { label: string; choices: string; otherLabel: string; otherChoices: string },
+  multiple: boolean,
+  language: ReportLanguage,
+  taken: string[]
+): TemplateQuestion | null {
+  const other = language === 'fr' ? 'en' : 'fr';
+  const both = (value: string, translated = ''): ReportText =>
+    ({ [language]: value, [other]: translated }) as unknown as ReportText;
+  const label = typed.label.trim();
+  if (!label || choicesProblem(typed)) {
+    return null;
+  }
+  const ids: string[] = [];
+  const options = typedChoices(typed).pairs.map(({ choice, translation }) => {
+    ids.push(newId(choice, ids));
+    return { id: ids[ids.length - 1], label: both(choice, translation) };
+  });
+  return {
+    id: newId(label, taken),
+    label: both(label, typed.otherLabel.trim()),
+    options,
+    ...(multiple && options.length ? { multiple: true } : {}),
+  };
+}
+
 export interface SectionLine {
   /** Index in the content of the section, and the item. */
   items: { index: number; item: Exclude<TemplateItem, { type: 'break' }> }[];
@@ -55,6 +124,27 @@ export function sectionLines(section: TemplateSection): SectionLine[] {
   });
   return lines;
 }
+
+/**
+ * The lines of a section as the report names them; null for a line that is not in the report. As
+ * on the server, only an item that is alone on its line is a label and its value.
+ */
+export const namedLines = (
+  lines: SectionLine[],
+  preview: (item: TemplateItem) => Preview
+): (NamedLine | null)[] =>
+  lines.map(({ items }) => {
+    const said = items.filter(({ item }) => item.type !== 'text' || hasText(item.text));
+    if (!said.length) {
+      return null;
+    }
+    const [{ item }] = said;
+    const labelled = said.length === 1 && (item.type === 'element' || item.type === 'ai');
+    return {
+      label: labelled ? preview(item).label : '',
+      paragraph: item.type !== 'element',
+    };
+  });
 
 export const updateSection = (
   content: TemplateContent,
@@ -148,6 +238,37 @@ export function insertItem(
 
 const hasText = (text: ReportText) => !!(text.fr || text.en);
 
+const FINDINGS: ReportText = { fr: 'Résultats', en: 'Findings' };
+
+/**
+ * What is inserted without an open section goes on a new line at the end of the last one. Never of
+ * one that the report does not show, or shows on a condition: the line would be missing there.
+ * Only without such a section is one made. `id`: the section it went to.
+ */
+export function insertAtEnd(
+  content: TemplateContent,
+  item: TemplateItem,
+  language: ReportLanguage
+): { content: TemplateContent; id: string } {
+  const last = [...content.sections].reverse().find(section => !section.hidden && !section.showIf);
+  if (last) {
+    return {
+      content: updateSection(content, last.id, section =>
+        insertItem(section, item, null, language)
+      ),
+      id: last.id,
+    };
+  }
+  const isConclusion =
+    item.type === 'ai' && /^conclusion$/i.test(inLanguage(item.ai.label, language).trim());
+  return addSection(
+    content,
+    content.sections.length,
+    isConclusion && item.type === 'ai' ? item.ai.label : FINDINGS,
+    [item]
+  );
+}
+
 /** Drops empty texts and the line breaks that no longer separate anything. */
 export function tidy(items: TemplateItem[]): TemplateItem[] {
   const kept = items.filter(item => item.type !== 'text' || hasText(item.text));
@@ -184,12 +305,206 @@ export function toSave(content: TemplateContent): TemplateContent {
   return { sections, questions: content.questions.filter(question => used.has(question.id)) };
 }
 
+const MAX_AI_LABEL_CHARS = 200;
+
 export interface Preview {
   label: string;
   text: string;
-  kind: 'model' | 'predicted' | 'rule' | 'question';
+  kind: 'model' | 'predicted' | 'rule' | 'question' | 'ai';
   missing: boolean;
 }
+
+/** The AI fields of a template, in order. */
+export const aiFields = (content: TemplateContent): TemplateAiField[] =>
+  content.sections.flatMap(section =>
+    section.content.flatMap(item => (item.type === 'ai' ? [item.ai] : []))
+  );
+
+/** One line, without the characters a request may not hold. */
+export const tidyPrompt = (prompt: string): string =>
+  prompt
+    // What is not printed (zero-width, direction marks, soft hyphen) is removed, not spaced:
+    // the server refuses it, and a space would split a word in two.
+    .replace(/[\p{Cf}\p{Co}]+/gu, '')
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/**
+ * An AI field to insert: a title, the author's request and the results the model reads. Without
+ * inputs it reads every result the template writes.
+ */
+export function aiFieldItem(
+  label: ReportText,
+  prompt: string,
+  inputs: string[],
+  taken: string[]
+): TemplateItem {
+  const chosen = [...new Set(inputs)];
+  return {
+    type: 'ai',
+    ai: {
+      id: newId(label.fr || label.en || 'ai', taken),
+      label,
+      prompt: tidyPrompt(prompt),
+      ...(chosen.length ? { inputs: chosen } : {}),
+    },
+  };
+}
+
+/**
+ * An AI field with another title or request. Its id stays; the title is that of the language
+ * being written, the other one stays as it is, letter for letter. A title left empty in this
+ * language stays empty when the other language has one: the report then shows that one, and
+ * nothing is copied from one language into the other. `readAll` drops the results it was set
+ * to read: it then reads every result the template writes. Null when the field would have no
+ * title at all, or no request.
+ */
+export function editedAiField(
+  field: TemplateAiField,
+  label: string,
+  prompt: string,
+  language: ReportLanguage,
+  readAll = false
+): TemplateAiField | null {
+  const title = label.trim().slice(0, MAX_AI_LABEL_CHARS);
+  const request = tidyPrompt(prompt.slice(0, MAX_AI_PROMPT_CHARS));
+  const other = language === 'fr' ? 'en' : 'fr';
+  if ((!title && !(field.label?.[other] ?? '').trim()) || !request) {
+    return null;
+  }
+  const { inputs, ...rest } = field;
+  return {
+    ...rest,
+    label: { ...field.label, [language]: title },
+    prompt: request,
+    ...(inputs?.length && !readAll ? { inputs } : {}),
+  };
+}
+
+/** A field is filled by rule from the results, or written by AI from a request. */
+export type FieldMode = 'fixed' | 'ai';
+
+/** The results of a fixed field: the existing items of the template, a line each. */
+export const fixedItems = (elements: string[]): TemplateItem[] =>
+  elements.flatMap((element, index) => [
+    ...(index ? [BREAK] : []),
+    { type: 'element', element } as TemplateItem,
+  ]);
+
+/**
+ * Both sides of a field whose type was changed, while the page is open: a template stores the
+ * chosen side alone.
+ */
+export interface KeptField {
+  sectionId: string;
+  /** Without `inputs` when it reads every result of the template. */
+  ai: TemplateAiField;
+  elements: string[];
+  /** The items that were put in the section for it. */
+  items?: TemplateItem[];
+}
+
+/** Where these results are written one a line, around this place; -1 when they are not. */
+export function runAround(content: TemplateItem[], elements: string[], place: number): number {
+  const run = fixedItems(elements);
+  const holds = (start: number) =>
+    run.every((item, step) => {
+      const at = content[start + step];
+      return item.type === 'element'
+        ? at?.type === 'element' && at.element === item.element
+        : at?.type === item.type;
+    }) &&
+    [content[start - 1], content[start + run.length]].every(next => !next || next.type === 'break');
+  for (let start = Math.max(0, place - run.length + 1); run.length && start <= place; start++) {
+    if (holds(start)) {
+      return start;
+    }
+  }
+  return -1;
+}
+
+/** A ready-made AI field. Its request is general: the results it names are only where it reads. */
+export interface AiFieldExample {
+  id: string;
+  /** The exam type it is offered first for. */
+  examType: string;
+  name: ReportText;
+  label: ReportText;
+  prompt: ReportText;
+  inputs: string[];
+}
+
+export const AI_FIELD_EXAMPLES: AiFieldExample[] = [
+  {
+    id: 'coronary-conclusion',
+    examType: 'angiogram',
+    name: { fr: 'Conclusion de coronarographie', en: 'Coronary angiogram conclusion' },
+    label: { fr: 'Conclusion', en: 'Conclusion' },
+    prompt: {
+      fr: 'Résumer la maladie coronarienne en une ou deux phrases : sévérité, vaisseaux atteints, tronc commun, score SYNTAX.',
+      en: 'Summarize the coronary disease in one or two sentences: severity, diseased vessels, left main, SYNTAX score.',
+    },
+    inputs: [
+      'diseased_vessel_count',
+      'deepcoro-jepa.vessel.left-main',
+      'deepcoro-jepa.vessel.lad',
+      'deepcoro-jepa.vessel.lcx',
+      'deepcoro-jepa.vessel.rca',
+      'syntax_band',
+      'deepcoro-syntax.score',
+    ],
+  },
+  {
+    id: 'echo-conclusion',
+    examType: 'echocardiogram',
+    name: { fr: "Conclusion d'échocardiographie", en: 'Echocardiogram conclusion' },
+    label: { fr: 'Conclusion', en: 'Conclusion' },
+    prompt: {
+      fr: "Résumer l'échocardiographie en une ou deux phrases : fonction du ventricule gauche, puis valve aortique.",
+      en: 'Summarize the echocardiogram in one or two sentences: left ventricular function, then the aortic valve.',
+    },
+    inputs: ['lvef', 'aortic_stenosis', 'av_vmax', 'av_mean_gradient', 'tapse'],
+  },
+  {
+    id: 'ecg-summary',
+    examType: 'ecg',
+    name: { fr: "Synthèse des dépistages de l'ECG", en: 'ECG screening summary' },
+    label: { fr: 'Synthèse', en: 'Summary' },
+    prompt: {
+      fr: "Résumer les dépistages de l'ECG en une phrase, les résultats anormaux d'abord.",
+      en: 'Summarize the ECG screenings in one sentence, abnormal results first.',
+    },
+    inputs: [
+      'deepecg-clip.acute-occlusion',
+      'deepecg-clip.structural-disease',
+      'deepecg-clip.lvef-40-or-less',
+      'deepecg-clip.af-5-years',
+    ],
+  },
+];
+
+/**
+ * The examples whose results the registry has, every one of them, those of the template's exam
+ * type first. An example that lacks one would still ask for it, and never have it.
+ */
+export function offeredAiExamples(known: Set<string>, examType: string): AiFieldExample[] {
+  return AI_FIELD_EXAMPLES.filter(example => example.inputs.every(id => known.has(id))).sort(
+    (a, b) => Number(b.examType === examType) - Number(a.examType === examType)
+  );
+}
+
+/** What the builder shows for an AI field: its title and its request, never a sample text. */
+export const previewAiField = (
+  field: TemplateAiField,
+  language: ReportLanguage,
+  chip: (prompt: string) => string
+): Preview => ({
+  label: inLanguage(field.label, language),
+  text: chip(field.prompt),
+  kind: 'ai',
+  missing: true,
+});
 
 export interface LibraryEntry {
   id: string;
@@ -201,6 +516,14 @@ export interface LibraryEntry {
   sample: ElementWords | null;
   evidence: string;
 }
+
+/** The name of every result the registry knows, also of those the popover offers as a concept. */
+export const libraryNames = (library: ElementLibrary): Map<string, ReportText> =>
+  new Map(
+    [...library.models.flatMap(model => model.elements), ...library.concepts, ...library.rules].map(
+      ({ id, label }) => [id, label]
+    )
+  );
 
 /** What the popover offers, by the order of the registry; the template's exam type first. */
 export function libraryEntries(library: ElementLibrary, examType: string): LibraryEntry[] {
@@ -310,10 +633,15 @@ export function previewQuestion(
 ): Preview {
   const question = questions.find(item => item.id === id);
   const option =
-    question?.options.find(item => item.id === sampleCase.answers[id]) ?? question?.options[0];
+    [sampleCase.answers[id] ?? []]
+      .flat()
+      .map(answer => question?.options.find(item => item.id === answer))
+      .find(Boolean) ?? question?.options[0];
   return {
     label: inLanguage(question?.label, language) || id,
-    text: inLanguage(option?.label ?? question?.label, language) || id,
+    text:
+      (option && !option.exclusive ? inLanguage(question?.before, language) : '') +
+        inLanguage(option?.sentence ?? option?.label ?? question?.label, language) || id,
     kind: 'question',
     missing: false,
   };

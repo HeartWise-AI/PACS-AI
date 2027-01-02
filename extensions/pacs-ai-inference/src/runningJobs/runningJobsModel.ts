@@ -1,8 +1,14 @@
+import {
+  isProvisional,
+  type ExamCoverage,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import type {
   EndedViewerModelRun,
   PendingViewerModelRun,
+  ViewerModelResult,
   ViewerModelRunStatus,
 } from '../viewerResults/types';
+import { DIAGNOSTIC_PHASE, isDiagnosticResult, resultPhase } from '../viewerResults/resultPhase';
 import {
   ENDED_RUN_STATUSES_WORST_FIRST,
   isActiveRun,
@@ -206,7 +212,43 @@ export interface SelectRunningJobsInput {
 }
 
 export function pendingRunRowId(run: PendingViewerModelRun): string {
-  return `model:${run.runId ?? 'active'}:${run.key}:${run.requestedAt}`;
+  const phase = run.runPhase && run.runPhase !== DIAGNOSTIC_PHASE ? `:${run.runPhase}` : '';
+  return `model:${run.runId ?? 'active'}:${run.key}:${run.requestedAt}${phase}`;
+}
+
+// The phase of a run of another procedure phase, from its request or from its result.
+function otherPhaseOf(
+  run: PendingViewerModelRun,
+  result: ViewerModelResult | null
+): { runPhase?: string } {
+  const phase =
+    run.runPhase && run.runPhase !== DIAGNOSTIC_PHASE
+      ? run.runPhase
+      : result && !isDiagnosticResult(result)
+        ? resultPhase(result)
+        : null;
+  return phase ? { runPhase: phase } : {};
+}
+
+// The coverage a finished processing run is shown with: that of its one provisional result,
+// or "partial" without numbers when several of its results are provisional. None otherwise.
+function provisionalCoverageOf(
+  executions: ReadonlyArray<{ status: string; examCoverage?: ExamCoverage }>,
+  // What the work list said of the run, when its executions could not be read at its end.
+  run: { examCoverage?: ExamCoverage } = {}
+): { examCoverage?: ExamCoverage } {
+  const provisional = executions.filter(
+    execution => execution.status === 'completed' && isProvisional(execution)
+  );
+  if (!provisional.length) {
+    return isProvisional(run) && run.examCoverage ? { examCoverage: run.examCoverage } : {};
+  }
+  return {
+    examCoverage:
+      provisional.length === 1 && provisional[0].examCoverage
+        ? provisional[0].examCoverage
+        : { kind: 'partial', seriesRead: null, seriesAnnounced: null, reason: null },
+  };
 }
 
 /**
@@ -239,8 +281,14 @@ export function selectRunningJobs({
         // The pop-up already showed how a run the user waited on ended.
         !ended.foreground &&
         now - ended.endedAt < lingerMs &&
-        // A newer run of the same model replaces the finished row.
-        !studyPendingRuns.some(run => run.key === ended.run.key)
+        // A newer run of the same model, exam and phase replaces the finished row.
+        !studyPendingRuns.some(
+          run =>
+            run.key === ended.run.key &&
+            run.studyInstanceUID === ended.run.studyInstanceUID &&
+            (run.runPhase?.trim() || DIAGNOSTIC_PHASE) ===
+              (ended.run.runPhase?.trim() || DIAGNOSTIC_PHASE)
+        )
     )
     .forEach(ended => {
       rows.push({
@@ -255,6 +303,10 @@ export function selectRunningJobs({
         progress: null,
         runningModelNames: [],
         result: ended.outcome === 'completed' ? ended.result : null,
+        ...otherPhaseOf(ended.run, ended.result),
+        ...(ended.outcome === 'completed' && isProvisional(ended.result) && ended.result
+          ? { examCoverage: ended.result.examCoverage }
+          : {}),
       });
     });
 
@@ -276,6 +328,7 @@ export function selectRunningJobs({
         progress: null,
         runningModelNames: [],
         result: null,
+        ...otherPhaseOf(run, null),
         // Never offered once the model is computing, whatever is reported.
         // An adopted run is someone else's and may compute other models too.
         ...(run.runId && !run.adopted && state === 'queued' && status?.cancellable === true
@@ -330,6 +383,7 @@ export function selectRunningJobs({
               .map(execution => execution.modelName),
         result: null,
         ...(waiting ? { waiting } : {}),
+        ...(!active ? provisionalCoverageOf(executions, processingRun) : {}),
         ...(active && processingRun.cancellable === true ? { cancelRunId: processingRun.id } : {}),
       });
     }

@@ -11,7 +11,19 @@ export type TemplateItem =
   | { type: 'text'; text: ReportText }
   | { type: 'element'; element: string }
   | { type: 'question'; question: string }
+  | { type: 'ai'; ai: TemplateAiField }
   | { type: 'break' };
+
+/**
+ * A line written by the chat model from results of the exam. `prompt` is the author's request;
+ * `inputs` are the elements the model reads, or every element the template writes.
+ */
+export interface TemplateAiField {
+  id: string;
+  label: ReportText;
+  prompt: string;
+  inputs?: string[];
+}
 
 export type TemplateCondition =
   | { question: string; in: string[] }
@@ -31,12 +43,22 @@ export interface TemplateSection {
 export interface TemplateOption {
   id: string;
   label: ReportText;
+  /** Of a question with `multiple`: chosen alone ("no stent"). */
+  exclusive?: boolean;
+  /** What the report says for an exclusive option, in place of `before` and the label. */
+  sentence?: ReportText;
 }
 
 export interface TemplateQuestion {
   id: string;
   label: ReportText;
   options: TemplateOption[];
+  /** Several options may be chosen. Never sent by an api-pacs that takes one answer only. */
+  multiple?: boolean;
+  /** Written before the answer: "Stent implantation: ". */
+  before?: ReportText;
+  /** Written when the user skips the question. */
+  ifSkipped?: ReportText;
   onlyIf?: TemplateCondition;
   /** French gender and number of the label, for "voie d'abord non précisée". */
   agreement?: 'f' | 'm' | 'fp' | 'mp';
@@ -73,7 +95,7 @@ export interface TemplateDraft {
   version?: number;
 }
 
-export type SourceKind = 'model' | 'measured' | 'rule' | 'question' | 'text';
+export type SourceKind = 'model' | 'measured' | 'rule' | 'question' | 'text' | 'ai';
 
 export interface SentenceSource {
   kind: SourceKind;
@@ -100,8 +122,23 @@ export interface ReportSentence {
   id: string;
   label?: ReportText;
   text: ReportText;
-  /** to_complete: a question without an answer. not_specified: only questions the user skipped. */
-  state: 'written' | 'not_assessed' | 'to_complete' | 'not_specified';
+  /**
+   * to_complete: a question without an answer. not_specified: only questions the user skipped.
+   * ai_field: the place of an AI field, empty; its text is asked for apart.
+   */
+  state: 'written' | 'not_assessed' | 'to_complete' | 'not_specified' | 'ai_field';
+  /** The id of the AI field of an `ai_field` line. */
+  aiField?: string;
+  /**
+   * What a text of that field is written from in this report: the version of the template, the
+   * results the field reads and their runs. A text written from another basis is out of date.
+   */
+  aiBasis?: string;
+  /**
+   * Set in this browser only: the line is no longer in the report that was filled again, and
+   * stays for the words that the user wrote in it.
+   */
+  gone?: boolean;
   /** Physiology predicted by a model: always its own line. */
   predicted?: boolean;
   source: SentenceSource;
@@ -119,7 +156,40 @@ export interface FilledReport {
   omitted: { element: string; label: ReportText; reason: ReportText }[];
 }
 
-export type ReportAnswer = { option: string } | { text: string } | { skipped: true };
+/**
+ * What api-pacs answers for one AI field. `text` is empty unless `state` is written; it is a
+ * summary of results of the exam, checked against them by the service.
+ */
+export interface AiFieldResult {
+  field: string;
+  language: ReportLanguage;
+  /**
+   * limited: too many requests of this user or of this workspace. out_of_date: the report on
+   * screen is no longer that of the exam; it is filled again before the field is asked for.
+   */
+  state: 'written' | 'refused' | 'missing_inputs' | 'unavailable' | 'limited' | 'out_of_date';
+  text: string;
+  /** 'rule': code wrote the text from the results, because no plan of the model could be used. */
+  writtenBy?: 'ai' | 'rule';
+  /** What the text is written from: that of the line it is shown in, or it is not shown. */
+  basis?: string;
+  /** The results the model read and left out of the text. */
+  notIncluded?: { element: string; label: ReportText; reason: ReportText }[];
+  reason?: ReportText | null;
+  missing: { element: string; label: ReportText; reason: ReportText }[];
+  sources: SentenceSource[];
+  /** Of the results in the text: shown with it. */
+  cautions?: ReportText[];
+  /** One of the results in the text is a prediction of a measurement. */
+  predicted?: boolean;
+}
+
+/** `options`: only for a question with `multiple`, alone or with the user's own words. */
+export type ReportAnswer =
+  | { option: string }
+  | { options: string[]; text?: string }
+  | { text: string }
+  | { skipped: true };
 
 /** The words of an element. shortText: a vessel line without the name its label says. */
 export interface ElementWords {

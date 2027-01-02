@@ -9,14 +9,17 @@ import { useTranslation } from 'react-i18next';
 
 export type StoreDestination = { modalityId: string; aet: string };
 
-// Why the button is greyed out: still checking, no permission to write, or no
-// PACS to write to. null when the user can write.
-export type StoreBlockedBy = 'loading' | 'permission' | 'destination' | null;
+// Why the button is greyed out: still checking, no permission to write, no
+// PACS to write to, or a result made while its exam was still arriving (never
+// archived: the result of the whole exam replaces it). null when the user can write.
+export type StoreBlockedBy = 'loading' | 'permission' | 'destination' | 'provisional' | null;
 
 const BLOCKED_MESSAGES: Record<Exclude<StoreBlockedBy, null>, string> = {
   loading: 'Checking where the result can be written',
   permission: 'You do not have permission to write to the study',
   destination: 'No verified PACS destination for this study',
+  provisional:
+    'A provisional result cannot be written to the study while the exam is still arriving',
 };
 
 interface StoreFileButtonProps {
@@ -166,6 +169,16 @@ const StoreFileButton = ({ target, destinations: choices, blockedBy }: StoreFile
           <span>{t('Write to Study')}</span>
         </Button>
       </span>
+      {blockedBy === 'provisional' && (
+        // Said in full, not only on hover: the user has to know why the report is not archived.
+        <p
+          role="note"
+          className="mt-1 max-w-xs text-xs text-[#ffd98a]"
+          data-testid="store-file-provisional"
+        >
+          {disabledReason}
+        </p>
+      )}
       {isModalOpen && !disabledReason && createPortal(confirmationModal, document.body)}
     </div>
   );

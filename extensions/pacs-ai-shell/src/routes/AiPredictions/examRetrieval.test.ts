@@ -1,4 +1,14 @@
 import { createExamRetriever, ExamRetrievalError } from './examRetrieval';
+import type { PacsRetrieveFailure } from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure';
+import {
+  arrivedJob,
+  expectNoIdentifiers,
+  PARTIAL,
+  REFUSED,
+  refusedJob,
+  UNREACHABLE,
+  unreachableJob,
+} from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure.testSupport';
 import {
   SELECTED_DICOM_MODALITY_STORAGE_KEY,
   STUDY_SOURCE_MODALITY_STORAGE_KEY,
@@ -27,6 +37,34 @@ function repository(overrides = {}) {
 }
 
 describe('AI predictions exam retrieval', () => {
+  test.each<[string, unknown[], PacsRetrieveFailure]>([
+    ['every job is Failure', [refusedJob('a'), refusedJob('b'), refusedJob('c')], REFUSED],
+    [
+      'the PACS refuses the connection',
+      [unreachableJob('a'), unreachableJob('b'), unreachableJob('c')],
+      UNREACHABLE,
+    ],
+    [
+      'some arrived, some were refused',
+      [arrivedJob('a'), refusedJob('b'), arrivedJob('c'), refusedJob('d'), refusedJob('e')],
+      PARTIAL,
+    ],
+  ])('says why the retrieval failed: %s', async (_name, jobs, expected) => {
+    const retriever = createExamRetriever(repository({ loadJobs: jest.fn(async () => jobs) }), {
+      wait: async () => undefined,
+      sessionStorage: memoryStorage(),
+    });
+    const error = await retriever.retrieve(STUDY, 'PACS1', () => undefined).catch(caught => caught);
+    expect(error).toBeInstanceOf(ExamRetrievalError);
+    expect(error.failure).toEqual(expected);
+    expectNoIdentifiers(JSON.stringify({ ...error, message: error.message }));
+  });
+
+  test('an error made without a cause goes by its reason', () => {
+    expect(new ExamRetrievalError('timedOut').failure.reason).toBe('timedOut');
+    expect(new ExamRetrievalError('startFailed').failure.reason).toBe('unknown');
+  });
+
   test('resolves the PACS source once per page and retrieves with progress', async () => {
     const api = repository();
     const session = memoryStorage();
@@ -154,6 +192,7 @@ describe('AI predictions exam retrieval', () => {
     );
     await expect(notStarted.retrieve(STUDY, 'PACS1', () => undefined)).rejects.toMatchObject({
       reason: 'startFailed',
+      failure: { reason: 'unknown' },
     });
 
     const failed = createExamRetriever(
@@ -163,6 +202,13 @@ describe('AI predictions exam retrieval', () => {
     const failure = await failed.retrieve(STUDY, 'PACS1', () => undefined).catch(error => error);
     expect(failure).toBeInstanceOf(ExamRetrievalError);
     expect(failure.reason).toBe('failed');
+    expect(failure.failure).toEqual({
+      reason: 'unknown',
+      arrived: 0,
+      total: 1,
+      detail: null,
+      status: null,
+    });
 
     let clock = 0;
     const slow = createExamRetriever(
@@ -180,6 +226,7 @@ describe('AI predictions exam retrieval', () => {
     try {
       await expect(slow.retrieve(STUDY, 'PACS1', () => undefined)).rejects.toMatchObject({
         reason: 'timedOut',
+        failure: { reason: 'timedOut', arrived: 0, total: 1 },
       });
     } finally {
       Date.now = originalNow;

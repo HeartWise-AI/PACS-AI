@@ -5,7 +5,29 @@ import french from '@pacs-ai/extension-core/src/locales/fr/StudyBrowser.json';
 import { StudyRefreshButton, type StudyRefreshButtonProps } from './StudyRefreshButton';
 import type { StudyRefreshState } from './useStudyRefresh';
 
-let mockStrings: Record<string, string> = english;
+import englishCommon from '@pacs-ai/extension-core/src/locales/en-US/Common.json';
+import frenchCommon from '@pacs-ai/extension-core/src/locales/fr/Common.json';
+import {
+  expectNoIdentifiers,
+  MESSAGE_CASES,
+  PARTIAL,
+  REFUSED,
+  STATUS_DETAIL_EN,
+  TIMED_OUT,
+  UNKNOWN,
+  UNREACHABLE,
+} from './pacsRetrieveFailure.testSupport';
+import type { PacsRetrieveFailure } from './pacsRetrieveFailure';
+
+// The shared strings are asked as "Common:Key".
+const withCommon = (own: Record<string, string>, common: Record<string, string>) => ({
+  ...own,
+  ...Object.fromEntries(Object.entries(common).map(([key, text]) => [`Common:${key}`, text])),
+});
+const ENGLISH = withCommon(english, englishCommon);
+const FRENCH = withCommon(french, frenchCommon);
+
+let mockStrings: Record<string, string> = ENGLISH;
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -54,7 +76,7 @@ describe('StudyRefreshButton', () => {
   const status = (root: HTMLElement) => byTestId(root, 'study-refresh-status')[0] ?? null;
 
   beforeEach(() => {
-    mockStrings = english;
+    mockStrings = ENGLISH;
     onRefresh.mockReset();
   });
 
@@ -110,7 +132,7 @@ describe('StudyRefreshButton', () => {
   it('shows a clear error when the retrieval or the reload fails', () => {
     let root = render({ phase: 'error', error: 'retrieveFailed' });
     expect(status(root).getAttribute('role')).toBe('alert');
-    expect(text(status(root))).toBe('Retrieval from the PACS failed');
+    expect(text(status(root))).toBe('The exam could not be retrieved from the PACS');
     expect(button(root).disabled).toBe(false);
 
     root = render({
@@ -118,12 +140,120 @@ describe('StudyRefreshButton', () => {
       error: 'retrieveFailed',
       result: { newSeries: 2, newImages: 2, retrievedFromPACS: false },
     });
-    expect(text(status(root))).toBe('Retrieval from the PACS failed · 2 new series');
+    expect(text(status(root))).toBe('The exam could not be retrieved from the PACS · 2 new series');
 
     root = render({ phase: 'error', error: 'retrieveTimedOut' });
-    expect(text(status(root))).toBe('Retrieval from the PACS is taking too long');
+    expect(text(status(root))).toBe('The transfer from the PACS is taking too long');
     root = render({ phase: 'error', error: 'reloadFailed' });
     expect(text(status(root))).toBe('The series could not be reloaded');
+  });
+
+  const ADVICE_EN = 'Try again later. If it persists, contact the PACS team.';
+  const ADVICE_FR = "Réessayez plus tard. Si le problème persiste, contactez l'équipe PACS.";
+  const SHOWN_EN = 'The exam on screen was not updated.';
+  const SHOWN_FR = "L'examen affiché n'a pas été mis à jour.";
+
+  it.each<
+    [string, 'retrieveFailed' | 'retrieveTimedOut', PacsRetrieveFailure | undefined, string, string]
+  >([
+    [
+      'refused',
+      'retrieveFailed',
+      REFUSED,
+      'The PACS refused the transfer',
+      'Le PACS a refusé le transfert',
+    ],
+    [
+      'unreachable',
+      'retrieveFailed',
+      UNREACHABLE,
+      'The PACS is not responding',
+      'Le PACS ne répond pas',
+    ],
+    [
+      'partial',
+      'retrieveFailed',
+      PARTIAL,
+      'Only 2 of 5 series were retrieved from the PACS',
+      'Seules 2 des 5 séries ont été récupérées depuis le PACS',
+    ],
+    [
+      'timed out',
+      'retrieveTimedOut',
+      TIMED_OUT,
+      'The transfer from the PACS is taking too long',
+      'Le transfert depuis le PACS prend trop de temps',
+    ],
+    [
+      'timed out, not said why',
+      'retrieveTimedOut',
+      undefined,
+      'The transfer from the PACS is taking too long',
+      'Le transfert depuis le PACS prend trop de temps',
+    ],
+    [
+      'unknown',
+      'retrieveFailed',
+      UNKNOWN,
+      'The exam could not be retrieved from the PACS',
+      "L'examen n'a pas pu être récupéré depuis le PACS",
+    ],
+  ])(
+    'says why the retrieval failed, the whole message in the title: %s',
+    (_name, error, failure, english_, french_) => {
+      const state = { phase: 'error' as const, error, ...(failure ? { failure } : {}) };
+      const [, , , , detailEnglish, detailFrench] = MESSAGE_CASES.find(
+        ([, known]) => known === failure
+      ) as (typeof MESSAGE_CASES)[number];
+
+      let root = render(state);
+      expect(status(root).getAttribute('role')).toBe('alert');
+      expect(text(status(root))).toBe(english_);
+      expect(status(root).getAttribute('title')).toBe(
+        `${english_}. ${SHOWN_EN} ${ADVICE_EN}${detailEnglish ? `\n${detailEnglish}` : ''}`
+      );
+      expectNoIdentifiers(root);
+      // Still a button to try again.
+      expect(button(root).disabled).toBe(false);
+      renderer?.unmount();
+
+      mockStrings = FRENCH;
+      root = render(state);
+      expect(text(status(root))).toBe(french_);
+      expect(status(root).getAttribute('title')).toBe(
+        `${french_}. ${SHOWN_FR} ${ADVICE_FR}${detailFrench ? `\n${detailFrench}` : ''}`
+      );
+    }
+  );
+
+  it('a failed retrieval whose reload still brought series says so in the title too', () => {
+    const state = {
+      phase: 'error' as const,
+      error: 'retrieveFailed' as const,
+      failure: REFUSED,
+      result: { newSeries: 2, newImages: 2, retrievedFromPACS: false },
+    };
+    let root = render(state);
+    expect(text(status(root))).toBe('The PACS refused the transfer · 2 new series');
+    expect(status(root).getAttribute('title')).toBe(
+      `The PACS refused the transfer · 2 new series. ${ADVICE_EN}\n${STATUS_DETAIL_EN}`
+    );
+    expect(status(root).getAttribute('title')).not.toContain(SHOWN_EN);
+    renderer?.unmount();
+
+    mockStrings = FRENCH;
+    root = render({ ...state, failure: TIMED_OUT, error: 'retrieveTimedOut' });
+    expect(text(status(root))).toBe(
+      'Le transfert depuis le PACS prend trop de temps · 2 nouvelles séries'
+    );
+    expect(status(root).getAttribute('title')).toBe(
+      `Le transfert depuis le PACS prend trop de temps · 2 nouvelles séries. ${ADVICE_FR}`
+    );
+    renderer?.unmount();
+
+    // Nothing new: the exam on screen was indeed not updated.
+    root = render({ ...state, result: { newSeries: 0, newImages: 0, retrievedFromPACS: false } });
+    expect(status(root).getAttribute('title')).toContain(SHOWN_FR);
   });
 
   it('hints that the exam is still in progress', () => {
@@ -141,7 +271,7 @@ describe('StudyRefreshButton', () => {
   });
 
   it('is translated to French', () => {
-    mockStrings = french;
+    mockStrings = FRENCH;
 
     let root = render({}, { growing: true });
     expect(button(root).getAttribute('aria-label')).toBe("Actualiser l'examen depuis le PACS");
@@ -161,7 +291,7 @@ describe('StudyRefreshButton', () => {
     });
     expect(text(status(root))).toBe('À jour');
     root = render({ phase: 'error', error: 'retrieveFailed' });
-    expect(text(status(root))).toBe('Échec de la récupération depuis le PACS');
+    expect(text(status(root))).toBe("L'examen n'a pas pu être récupéré depuis le PACS");
   });
 
   it('has every string in English and French', () => {

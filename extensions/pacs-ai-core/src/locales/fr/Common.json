@@ -88,5 +88,19 @@
   "LogsEmptyHint": "Sélectionnez un type de journal et une période, puis lancez la recherche. Essayez une période plus large ou supprimez le terme recherché.",
   "LogPagination": "Pagination des journaux",
   "Previous": "Précédent",
-  "Next": "Suivant"
+  "Next": "Suivant",
+  "StartDate": "Date de début",
+  "EndDate": "Date de fin",
+  "PacsRetrieveRefused": "Le PACS a refusé le transfert.",
+  "PacsRetrieveUnreachable": "Le PACS ne répond pas.",
+  "PacsRetrievePartial": "Seules {{arrived}} des {{total}} séries ont été récupérées depuis le PACS.",
+  "PacsRetrieveTimedOut": "Le transfert depuis le PACS prend trop de temps.",
+  "PacsRetrieveUnknown": "L'examen n'a pas pu être récupéré depuis le PACS.",
+  "PacsRetrieveNotStored": "Les images de cet examen ne sont pas sur le serveur local ; les résultats d'IA déjà calculés restent consultables.",
+  "PacsRetrieveResultsKept": "Les résultats d'IA déjà calculés restent consultables.",
+  "PacsRetrieveViewerUnchanged": "L'examen affiché n'a pas été mis à jour.",
+  "PacsRetrieveAdvice": "Réessayez plus tard. Si le problème persiste, contactez l'équipe PACS.",
+  "PacsRetrieveDetailStatus": "Détail technique : le PACS a répondu avec le statut DICOM {{status}}.",
+  "PacsRetrieveDetailAssociation": "Détail technique : le PACS a rejeté l'association DICOM.",
+  "PacsRetrieveDetailConnection": "Détail technique : aucune connexion réseau au PACS."
 }

@@ -1,4 +1,7 @@
+import type { ExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import type { QuestionAnswer } from './utils/questionCard';
+import type { Turn } from './utils/turnSubject';
+import type { ViewportGrid } from '@pacs-ai/extension-core/src/hooks/useGridOnScreen';
 
 // Interface to track series information
 export interface SeriesInfo {
@@ -40,6 +43,8 @@ export interface ChatModelResultCitation {
   kind: 'model_result';
   modelName: string;
   modelVersion?: string | null;
+  // Which run it is when it is not the default one of its model ("run 1 of 3").
+  runNumber?: number | null;
   completedAt?: string | null;
   studyInstanceUID?: string | null;
   // The study-service job that produced the result.
@@ -48,14 +53,34 @@ export interface ChatModelResultCitation {
   // One line of what the result contributed to the answer.
   summary?: string | null;
   outputMode?: string | null;
+  // The stored read (`output_id`) the result was taken from.
+  outputId?: string | null;
+  // Date of the study the result belongs to.
+  studyDate?: string | null;
+  // What the result was read on, when the chat says it (see examCoverage.ts).
+  examCoverage?: ExamCoverage;
 }
 
-// ...or a published source.
+// ...or a published source. Every field but index and kind may be missing.
 export interface ChatWebSourceCitation {
   index: number;
   kind: 'web_source';
   title?: string | null;
   url?: string | null;
+  authors?: string[] | null;
+  // The journal, or the organisation that published it.
+  publisher?: string | null;
+  siteName?: string | null;
+  year?: string | number | null;
+  // Free text: "02/23/2013", "2024-03-01".
+  publishedDate?: string | null;
+  doi?: string | null;
+  pmid?: string | null;
+  // rct, meta_analysis, guideline… (CITATION_TYPES in utils/citations.ts).
+  docType?: string | null;
+  excerpt?: string | null;
+  // "read", "listed" or "not_retrieved".
+  verification?: string | null;
 }
 
 export type ChatCitation = ChatModelResultCitation | ChatWebSourceCitation;
@@ -87,6 +112,8 @@ export interface Message {
   retryText?: string;
   // Set when that message was a reply to the chat's questions: sent again with the same mark.
   retryAnswer?: QuestionAnswer;
+  // Of a message sent from this chat box: the exam it was about, and the question it replies to.
+  turn?: Turn;
   // The chat backend refused a message because the last question of the chat waits for a reply.
   questionWaiting?: boolean;
   // A report made in this browser from a dot phrase (hooks/useReports.ts), or the phrase
@@ -94,6 +121,13 @@ export interface Message {
   reportId?: string;
   // The reply above is stored in the chat backend, which is still writing its answer.
   replyStored?: boolean;
+  // The turn of the question above was stopped: by the user, or by the server, whose text says why.
+  stopped?: boolean;
+  // Id in the chat backend of the question above, whose turn was stopped here or elsewhere.
+  stoppedQuestionId?: string;
+  // The server did not say that the turn of the question above ended: "Try again" sends the
+  // same turn, which never runs twice.
+  retryTurnId?: string;
 }
 
 // Interface for the initial series selection prop for the modal
@@ -104,6 +138,8 @@ export interface InitialSeriesSelection {
 
 export interface ChatBoxProps {
   servicesManager: any;
+  /** The viewport grid on screen, which the grid service has a moment later. */
+  getViewportGrid?: () => ViewportGrid;
   isOpen: boolean;
   onClose: () => void;
   messages: Message[];

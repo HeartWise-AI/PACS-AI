@@ -1,3 +1,7 @@
+import {
+  isProvisional,
+  type ExamCoverage,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import type { FeedbackQuestionnaire } from '@pacs-ai/extension-core/src/feedback/defaultRejectQuestionnaire';
 import { isInferenceSeriesEligible } from '@pacs-ai/ui/src/components/SelectSeriesModal/isInferenceSeriesEligible';
 import {
@@ -5,6 +9,7 @@ import {
   runStatusFromExecution,
   type ExecutionRunStatus,
 } from '@pacs-ai/extension-core/src/runStatus';
+import { knownErrorKey, skipReasonKey } from '@pacs-ai/extension-core/src/utils/runEndReason';
 import type {
   EndedViewerModelRun,
   PendingRunEnd,
@@ -20,6 +25,8 @@ import type {
   ViewerModelRunStatus,
   ViewerResultModelIdentity,
 } from './types';
+import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
+import { isDiagnosticResult, resultPhase } from './resultPhase';
 
 function sameText(left: string | null | undefined, right: string | null | undefined): boolean {
   const normalizedLeft = left?.trim();
@@ -31,10 +38,20 @@ function completedTime(result: ViewerModelResult): number {
   return Number.isNaN(time) ? 0 : time;
 }
 
+/**
+ * Whether `candidate` is kept in place of `kept` as the result of a model: a result of the
+ * whole exam always beats a provisional one, whichever finished last; then the newest.
+ */
+export function isBetterResult(candidate: ViewerModelResult, kept: ViewerModelResult): boolean {
+  const provisional = isProvisional(candidate);
+  return provisional !== isProvisional(kept)
+    ? !provisional
+    : completedTime(candidate) > completedTime(kept);
+}
+
 function newest(results: ViewerModelResult[]): ViewerModelResult | null {
   return results.reduce<ViewerModelResult | null>(
-    (latest, result) =>
-      !latest || completedTime(result) > completedTime(latest) ? result : latest,
+    (latest, result) => (!latest || isBetterResult(result, latest) ? result : latest),
     null
   );
 }
@@ -82,6 +99,8 @@ export function viewerResultKey(result: ViewerModelResult): string {
     result.executionId,
     result.studyServiceJobId,
     result.completedAt,
+    // A result of another procedure phase is never the diagnostic one, whatever its ids.
+    ...(isDiagnosticResult(result) ? [] : [resultPhase(result)]),
   ]);
 }
 
@@ -116,6 +135,7 @@ export function mergeResultRuns(
     run =>
       run.studyInstanceUID === reported.studyInstanceUID &&
       run.modelName === reported.modelName &&
+      isSameModality(run.modality, reported.modality) &&
       !runs.some(listed => isSameResultRun(listed, run))
   );
   return extra.length
@@ -123,10 +143,42 @@ export function mergeResultRuns(
     : runs;
 }
 
+// How many runs of a model latest-results lists at most: MAX_REPORTED_RUNS_PER_MODEL of
+// study-service (best_run.py). A full list may leave runs out.
+export const LISTED_RUNS_LIMIT = 10;
+
+/** The runs of the history that are neither listed with the result nor completed in this session. */
+export function withoutKnownRuns(
+  history: ViewerModelResult[],
+  known: ViewerModelResult[]
+): ViewerModelResult[] {
+  return history.filter(
+    run =>
+      !known.some(
+        item =>
+          isSameResultRun(item, run) ||
+          // Listed without its execution.
+          (!item.executionId &&
+            !!item.runId &&
+            item.runId === run.runId &&
+            item.studyInstanceUID === run.studyInstanceUID &&
+            item.modelName === run.modelName)
+      )
+  );
+}
+
 /** True when both results are the same run of the same study and model. */
 export function isSameResultRun(left: ViewerModelResult, right: ViewerModelResult): boolean {
   if (left.studyInstanceUID !== right.studyInstanceUID || left.modelName !== right.modelName) {
     return false;
+  }
+  // Two procedure phases are two runs, also when a backend gives them one execution; a run of
+  // another phase than the diagnostic one is its study-service job.
+  if (resultPhase(left) !== resultPhase(right)) {
+    return false;
+  }
+  if (!isDiagnosticResult(left) && (left.studyServiceJobId || right.studyServiceJobId)) {
+    return left.studyServiceJobId === right.studyServiceJobId;
   }
   if (left.executionId && right.executionId) {
     return left.executionId === right.executionId;
@@ -257,15 +309,6 @@ export function isModelNotConfiguredReason(reason: string | null | undefined): b
   return !!reason && /is not configured/i.test(reason);
 }
 
-function reasonText(value: string | null | undefined): string | null {
-  const text = value?.trim();
-  if (!text) {
-    return null;
-  }
-  // Backend error messages can carry a whole response body.
-  return text.length > 240 ? `${text.slice(0, 239)}…` : text;
-}
-
 /**
  * The execution of the pending run's model. A run that was already active when
  * it was requested has no execution id: its model's name finds it, if unique.
@@ -305,10 +348,14 @@ export function findPendingRunEnd(
     case 'skipped':
       return {
         kind: 'skipped',
-        reason: reasonText(execution?.skipReasonMessage) ?? reasonText(execution?.skipReasonCode),
+        reason: skipReasonKey(execution?.skipReasonCode, execution?.modelName ?? pending.modelName),
       };
     case 'failed':
-      return { kind: 'failed', reason: reasonText(execution?.errorMessage) };
+      return {
+        kind: 'failed',
+        reason: knownErrorKey(execution?.errorMessage),
+        ...(isModelNotConfiguredReason(execution?.errorMessage) && { notConfigured: true }),
+      };
     case 'cancelled':
       return { kind: 'cancelled', reason: null };
     default:
@@ -358,7 +405,9 @@ export function findPendingRunFailure(
 export function resultFromPendingRun(
   pending: PendingViewerModelRun,
   completedAt: string | null,
-  reported: ViewerModelResult | null
+  reported: ViewerModelResult | null,
+  // What the run detail says of the execution's exam coverage, when it says it.
+  examCoverage?: ExamCoverage
 ): ViewerModelResult | null {
   if (!pending.runId || !pending.executionId) {
     return null;
@@ -385,10 +434,19 @@ export function resultFromPendingRun(
       ? { dispatchSeriesInstanceUIDs: pending.seriesInstanceUIDs }
       : {}),
     provisional: true,
+    ...(examCoverage ? { examCoverage } : {}),
   };
 }
 
-export type ResultRunTrigger = 'auto' | 'viewer' | 'manual' | 'imported' | 'legacy';
+export type ResultRunTrigger = 'auto' | 'viewer' | 'manual' | 'imported' | 'legacy' | 'planned';
+
+/**
+ * A diagnostic run study-service planned itself for a procedure phase: it has a phase plan and
+ * no api-pacs run. It is an automatic run of today, not one from before the runs existed.
+ */
+export function isPhasePlannedRun(run: ViewerModelResult): boolean {
+  return !run.trigger && !!run.phasePlan && !run.phasePlan.declared;
+}
 
 export interface ResultRunDescription {
   // Epoch milliseconds of the run's completion; null when unknown.
@@ -411,6 +469,100 @@ const RUN_TRIGGERS: Record<string, ResultRunTrigger> = {
   LEGACY_IMPORT: 'imported',
 };
 
+/** Whether a person chose the run as the model's result, before the automatic rule. */
+export function isChosenRun(run: ViewerModelResult): boolean {
+  return run.selectedBy === 'person';
+}
+
+/**
+ * Results read before a label or a choice was changed (`change`: that change's number), their runs
+ * and phases included: which run is chosen or the best one, and of which phase each is, is not
+ * known until the next read.
+ */
+export function withoutStanding(results: ViewerModelResult[], change: number): ViewerModelResult[] {
+  return results.map(({ choice: _choice, selectedBy: _selectedBy, ...result }) => ({
+    ...result,
+    bestRun: false,
+    phaseUnconfirmed: change,
+    ...(result.runs ? { runs: withoutStanding(result.runs, change) } : {}),
+    ...(result.phaseResults ? { phaseResults: withoutStanding(result.phaseResults, change) } : {}),
+  }));
+}
+
+// What an exam's results say of a run that a label or a choice can change.
+const saidOfRun = (run: ViewerModelResult) =>
+  JSON.stringify([
+    resultPhase(run),
+    run.phaseUnconfirmed ?? null,
+    run.phasePlan,
+    run.labels ?? [],
+    !!run.labelConflict,
+    run.runId,
+    run.executionId,
+    run.phaseRunId,
+    run.phaseExecutionId,
+    isChosenRun(run) ? run.choice : null,
+    isChosenRun(run),
+  ]);
+
+// A run of the run history has no job: its execution, or its run, names it. The result of another
+// phase has them apart.
+function isRunOfHistory(run: ViewerModelResult, item: ViewerModelResult): boolean {
+  const executionId = item.executionId ?? item.phaseExecutionId;
+  const runId = item.runId ?? item.phaseRunId;
+  return (
+    item.modelName === run.modelName &&
+    isSameModality(item.modality, run.modality) &&
+    (executionId ? executionId === run.executionId : !!runId && runId === run.runId)
+  );
+}
+
+/**
+ * A run kept apart from the results of its exam (opened, completed in this session, or read from
+ * the run history), as `results`, the exam's results as last read, say it: its phase, labels,
+ * execution and choice are those of one read. A run they do not list is not the chosen one: its
+ * choice was undone, given to another run, or ended by a label. With `unlisted`, it is not the best
+ * one either, and its phase is not confirmed. The number of that mark is `read`, the read that does
+ * not list the run: it stays while the run is not listed, but not over a later `change` of a label
+ * or a choice. A run that is listed and drops out again gets another number.
+ *
+ * Given its own answer and the same exam, it returns that very object: the provider keeps the
+ * answer, and would render without end otherwise.
+ */
+export function withCurrentRun(
+  run: ViewerModelResult,
+  results: ViewerModelResult[],
+  unlisted?: { read: number; change?: number }
+): ViewerModelResult {
+  const sameRun = results
+    .flatMap(result => [result, ...(result.phaseResults ?? [])])
+    .flatMap(result => [result, ...(result.runs ?? [])])
+    .filter(
+      item =>
+        item.studyInstanceUID === run.studyInstanceUID &&
+        (run.studyServiceJobId
+          ? item.studyServiceJobId === run.studyServiceJobId
+          : isRunOfHistory(run, item) || isSameResultRun(item, run))
+    );
+  // Should two runs name one job, the one of the same execution is this run.
+  const listed = sameRun.find(item => item.executionId === run.executionId) ?? sameRun[0];
+  if (listed) {
+    return saidOfRun(listed) === saidOfRun(run) ? run : listed;
+  }
+  if (unlisted) {
+    // The mark given is one that stays: the run returned is returned as it is the next time. While
+    // the exam is read again the change is later than the read.
+    const change = unlisted.change ?? 0;
+    const isMarked = run.phaseUnconfirmed !== undefined && run.phaseUnconfirmed >= change;
+    return isMarked ? run : withoutStanding([run], Math.max(unlisted.read, change))[0];
+  }
+  if (!isChosenRun(run)) {
+    return run;
+  }
+  const { choice: _choice, selectedBy: _selectedBy, ...rest } = run;
+  return { ...rest, bestRun: false };
+}
+
 /**
  * What tells one run of a model from another in the run switcher. `runs` are
  * the runs it is listed with; a single run is the default one.
@@ -425,7 +577,14 @@ export function describeResultRun(
   return {
     completedTime: time || null,
     // A null trigger means study-service ran the model without an api-pacs run.
-    trigger: run.trigger ? (RUN_TRIGGERS[run.trigger] ?? 'legacy') : 'legacy',
+    // The job of another procedure phase never has one: it is an automatic run, not an old one.
+    trigger: run.trigger
+      ? (RUN_TRIGGERS[run.trigger] ?? 'legacy')
+      : !isDiagnosticResult(run)
+        ? 'auto'
+        : isPhasePlannedRun(run)
+          ? 'planned'
+          : 'legacy',
     series:
       series === undefined
         ? null
@@ -437,17 +596,19 @@ export function describeResultRun(
     version: versions.size > 1 ? run.modelVersion : null,
     // Without a flag, the run reported by latest-results is the default one;
     // a provisional run is one the backend has not listed yet.
-    best: run.bestRun ?? !run.provisional,
+    // A run on an exam that was still arriving is never called the best run.
+    // Except when a person chose it.
+    best: isChosenRun(run) || (!isProvisional(run) && (run.bestRun ?? !run.provisional)),
   };
 }
 
-/** Date and time of a run in the browser's locale and time zone. */
+/** Date and time of a run, in the language of the viewer and the time zone of the browser. */
 export function formatRunDateTime(time: number | string | null | undefined): string {
   const value = typeof time === 'string' ? Date.parse(time) : time;
   if (value === null || value === undefined || Number.isNaN(value)) {
     return '';
   }
-  return new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return formatViewerDate(value);
 }
 
 interface SelectedViewDisplaySet {
@@ -624,6 +785,31 @@ export function resultDicomModalities(modality: string | null | undefined): stri
   return RESULT_DICOM_MODALITIES[modality?.trim().toLowerCase() ?? ''] ?? null;
 }
 
+// What else study-service (modality.py) and api-pacs (study_service_modality.go) call them: one
+// name for CR and DX, and "unknown" for the modalities that have no name of their own.
+const STORED_DICOM_MODALITIES = new Map([
+  ['chest_xray', ['CR', 'DX']],
+  ['cr', ['CR', 'DX']],
+  ['dx', ['CR', 'DX']],
+  ['unknown', ['CT', 'MR', 'PT', 'NM', 'OT', 'SR']],
+]);
+
+/** False when two runs read different modalities, by a stored name or a DICOM one; true when one is not known. */
+export function isSameModality(
+  left: string | null | undefined,
+  right: string | null | undefined
+): boolean {
+  const [ofLeft, ofRight] = [left, right].map(value => {
+    const name = value?.trim() ?? '';
+    return (
+      STORED_DICOM_MODALITIES.get(name.toLowerCase()) ??
+      resultDicomModalities(name) ??
+      (name ? [name.toUpperCase()] : null)
+    );
+  });
+  return !ofLeft || !ofRight || ofLeft.some(modality => ofRight.includes(modality));
+}
+
 interface InputInstance {
   StudyDate?: unknown;
   SeriesDate?: unknown;
@@ -635,7 +821,7 @@ interface InputInstance {
   ContentTime?: unknown;
 }
 
-interface InputDisplaySet extends SeriesScopeDisplaySet, InputInstance {
+export interface InputDisplaySet extends SeriesScopeDisplaySet, InputInstance {
   instance?: InputInstance;
   instances?: Array<InputInstance | undefined>;
 }
@@ -669,7 +855,7 @@ function dicomDateTime(date: unknown, time: unknown): string | null {
 
 // Acquisition date and time of a series: its acquisition, else its content,
 // else the series date and time.
-function seriesAcquiredAt(displaySet: InputDisplaySet): string | null {
+export function seriesAcquiredAt(displaySet: InputDisplaySet): string | null {
   const instance = displaySet.instance ?? displaySet.instances?.[0] ?? {};
   const pick = (key: keyof InputInstance) => instance[key] ?? displaySet[key];
   const combined = firstText(pick('AcquisitionDateTime'));
@@ -884,18 +1070,25 @@ export function collectRunLabels(runs: ViewerModelResult[]): string[] {
 }
 
 /**
- * The run shown by default among the runs carrying `label`, with the backend's
- * best-run rule: the most eligible videos; the newest on a tie, or when a
+ * The run shown by default among the runs carrying `label`: the one a person chose, else with
+ * the backend's best-run rule: the most eligible videos; the newest on a tie, or when a
  * labelled run recorded no count. Null when no run carries the label.
  */
 export function bestRunWithLabel(
   runs: ViewerModelResult[],
   label: string
 ): ViewerModelResult | null {
-  const labelled = runs.filter(run => runHasLabel(run, label));
-  if (!labelled.length) {
+  const withLabel = runs.filter(run => runHasLabel(run, label));
+  if (!withLabel.length) {
     return null;
   }
+  const chosen = withLabel.find(isChosenRun);
+  if (chosen) {
+    return chosen;
+  }
+  // A run on the whole exam always beats a provisional one, whatever their counts and dates.
+  const whole = withLabel.filter(run => !isProvisional(run));
+  const labelled = whole.length ? whole : withLabel;
   const counts = labelled.map(run => run.eligibleVideoCount);
   if (counts.some(count => typeof count !== 'number')) {
     return newest(labelled);
@@ -914,14 +1107,30 @@ export function withRunLabels(
     isSameResultRun(item, run) ? { ...item, labels } : item;
   return results.map(result => {
     const updated = relabel(result);
-    return result.runs ? { ...updated, runs: result.runs.map(relabel) } : updated;
+    return {
+      ...updated,
+      ...(result.runs ? { runs: result.runs.map(relabel) } : {}),
+      // The results of the model's other procedure phases, and their runs.
+      ...(result.phaseResults
+        ? { phaseResults: withRunLabels(result.phaseResults, run, labels) }
+        : {}),
+    };
   });
 }
 
-/** Suggestions for a new label: the workspace's labels first, then the defaults, minus `current`. */
-export function runLabelSuggestions(workspaceLabels: string[], current: string[]): string[] {
+/** The labels that name a procedure phase, offered first where a label is edited in place. */
+export const PHASE_LABELS = ['DIAGNOSTIC', 'PRE-PCI', 'POST-PCI'];
+
+/**
+ * Suggestions for a new label: `first`, the workspace's labels, then the defaults, minus `current`.
+ */
+export function runLabelSuggestions(
+  workspaceLabels: string[],
+  current: string[],
+  first: string[] = []
+): string[] {
   const suggestions: string[] = [];
-  [...workspaceLabels, ...DEFAULT_RUN_LABEL_SUGGESTIONS].forEach(label => {
+  [...first, ...workspaceLabels, ...DEFAULT_RUN_LABEL_SUGGESTIONS].forEach(label => {
     if (
       !current.some(item => sameRunLabel(item, label)) &&
       !suggestions.some(item => sameRunLabel(item, label))
@@ -930,4 +1139,68 @@ export function runLabelSuggestions(workspaceLabels: string[], current: string[]
     }
   });
   return suggestions;
+}
+
+/**
+ * The place of a result among the results of an exam: its study, model, modality and
+ * procedure phase. The result of the whole exam takes the place of a provisional one.
+ */
+export function isSameResultPlace(left: ViewerModelResult, right: ViewerModelResult): boolean {
+  return (
+    left.studyInstanceUID === right.studyInstanceUID &&
+    left.modelName === right.modelName &&
+    isSameModality(left.modality, right.modality) &&
+    resultPhase(left) === resultPhase(right)
+  );
+}
+
+/**
+ * The result of the whole exam that replaces a provisional one, among the results read for
+ * the exam. The result api-pacs reports for the place, when it is not provisional: the whole
+ * exam beats a part of it whichever run finished last (two runs may overlap, and the one on
+ * the whole exam end first). Otherwise a run listed with it that is not provisional and was
+ * not made before the provisional one. Null while there is none, and for a result that is
+ * not provisional.
+ */
+export function findFinalResultFor(
+  shown: ViewerModelResult,
+  results: ViewerModelResult[],
+  phaseOnly: ViewerModelResult[] = []
+): ViewerModelResult | null {
+  if (!isProvisional(shown)) {
+    return null;
+  }
+  const since = completedTime(shown);
+  const replaces = (result: ViewerModelResult) =>
+    isSameResultPlace(result, shown) && !isProvisional(result) && !isSameResultRun(result, shown);
+  const notOlder = (result: ViewerModelResult) =>
+    !since || !completedTime(result) || completedTime(result) >= since;
+  const reported = [
+    ...results,
+    ...results.flatMap(result => result.phaseResults ?? []),
+    ...phaseOnly,
+  ].filter(result => isSameResultPlace(result, shown));
+  return (
+    reported.find(replaces) ??
+    reported
+      .flatMap(result => listResultRuns(result))
+      .find(result => replaces(result) && notOlder(result)) ??
+    null
+  );
+}
+
+/** One notice per place once a provisional one is shown: what `incoming` leaves of `shown`. */
+export function withoutReplacedNotices(
+  shown: ViewerModelResult[],
+  incoming: ViewerModelResult[]
+): ViewerModelResult[] {
+  return shown.filter(
+    item =>
+      !incoming.some(
+        result =>
+          viewerResultKey(result) === viewerResultKey(item) ||
+          // The newer result of the place evicts the provisional notice, whatever it is.
+          (isProvisional(item) && isSameResultPlace(result, item))
+      )
+  );
 }

@@ -1,16 +1,17 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DateRangePicker } from 'react-dates';
 import { useNavigate } from 'react-router';
 import moment from 'moment';
 import { Button, Input } from '@pacs-ai/ui';
 import TopNavigation from '../../components/TopNavigation';
 import Table from '../../components/Table';
+import DateRangeFilter from '../../components/DateRangeFilter';
 import { LogsType } from '@pacs-ai/extension-core/src/api/ecsDTO';
 import ecsRepository from '@pacs-ai/extension-core/src/api/ecsRepository';
 import { Error } from '@pacs-ai/extension-core/src/api/dto';
 import { AlertContext } from '../../alerts';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
+import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 /** Keep raw event fields, including run origin, visible in the audit record. */
 export function formatLogCell(value: unknown): React.ReactNode {
@@ -26,6 +27,14 @@ export function formatLogCell(value: unknown): React.ReactNode {
   return String(value);
 }
 
+const LOG_TIME_FORMAT: Intl.DateTimeFormatOptions = {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+};
 const PAGE_SIZE = 20;
 const MEDLOG_PRIMARY = [
   'timestamp',
@@ -45,19 +54,26 @@ const KibanaLogsPage = () => {
   const [selectedIndexType, setSelectedIndexType] = useState<LogsType>(LogsType.LOGINS);
   const [searchQuery, setSearchQuery] = useState('');
   const [columnData, setColumnData] = useState<Record<string, unknown>[]>([]);
-  const [focusedInput, setFocusedInput] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [startDate, setStartDate] = useState(() => moment().subtract(30, 'days'));
   const [endDate, setEndDate] = useState(() => moment());
+  const [isDateInvalid, setIsDateInvalid] = useState(false);
   const requestVersion = useRef(0);
   const previousSearchQuery = useRef(searchQuery);
   const totalPages = Math.ceil(columnData.length / PAGE_SIZE);
-  const currentItems = columnData.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  // The times are written at each render: they follow a change of language.
+  const currentItems = columnData
+    .slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+    .map(row =>
+      typeof row?.timestamp === 'number'
+        ? { ...row, timestamp: formatViewerDate(row.timestamp * 1000, LOG_TIME_FORMAT) }
+        : row
+    );
   const isMedLog = selectedIndexType === LogsType.MEDLOG_EVENTS;
-  const hasDates = Boolean(startDate && endDate);
+  const hasDates = Boolean(startDate && endDate) && !isDateInvalid;
   const fields = new Set(columnData.flatMap(item => Object.keys(item)));
   // Keep run origin beside the model on narrower displays, without dropping any audit fields.
   const columns = isMedLog
@@ -85,8 +101,12 @@ const KibanaLogsPage = () => {
 
   // Keep index/date filtering responsive and restore workspace results when a query is cleared.
   useEffect(() => {
-    getECSLogs();
-  }, [selectedIndexType, startDate, endDate]);
+    if (hasDates) {
+      getECSLogs();
+    } else {
+      clearResults();
+    }
+  }, [selectedIndexType, startDate, endDate, hasDates]);
 
   useEffect(() => {
     const wasSearching = Boolean(previousSearchQuery.current);
@@ -127,25 +147,7 @@ const KibanaLogsPage = () => {
         endDate: endDate.format('YYYY-MM-DD'),
       });
       if (version !== requestVersion.current) return;
-      setColumnData(
-        response.data.map(item => {
-          const row = item as Record<string, unknown>;
-          if (row && typeof row.timestamp === 'number') {
-            return {
-              ...row,
-              timestamp: new Date(row.timestamp * 1000).toLocaleString(undefined, {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-                hour12: false,
-              }),
-            };
-          }
-          return row;
-        })
-      );
+      setColumnData(response.data as unknown as Record<string, unknown>[]);
     } catch (error) {
       if (version !== requestVersion.current) return;
       setLoadError(true);
@@ -252,23 +254,15 @@ const KibanaLogsPage = () => {
           </label>
           <div className="min-w-0 text-sm text-white/80">
             <span className="mb-2 block">{label('DateRange', 'Date range')}</span>
-            <div className="pacs-date-range">
-              <DateRangePicker
-                startDate={startDate}
-                startDateId="FilterStartDate"
-                endDate={endDate}
-                endDateId="FilterEndDate"
-                onDatesChange={({ startDate, endDate }) => {
-                  clearResults();
-                  setStartDate(startDate);
-                  setEndDate(endDate);
-                }}
-                focusedInput={focusedInput}
-                onFocusChange={setFocusedInput}
-                showClearDates
-                isOutsideRange={() => false}
-              />
-            </div>
+            <DateRangeFilter
+              startDate={startDate}
+              endDate={endDate}
+              onDatesChange={({ startDate, endDate }) => {
+                setStartDate(startDate);
+                setEndDate(endDate);
+              }}
+              onInvalidChange={setIsDateInvalid}
+            />
           </div>
           <div className="flex items-end gap-2">
             <Button disabled={!hasDates || isLoading}>

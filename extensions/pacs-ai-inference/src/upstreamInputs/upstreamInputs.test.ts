@@ -45,6 +45,32 @@ const model = (upstreamInputs: unknown) =>
   }) as unknown as GetInferenceAvailableModelsResponse;
 
 describe('upstream model inputs', () => {
+  it('never offers a provisional run as an upstream input', () => {
+    const runs = upstreamRunsByRole(declaration, [
+      result({
+        studyServiceJobId: 'job-early',
+        examCoverage: { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' },
+      }),
+      result({
+        studyServiceJobId: 'job-unknown',
+        examCoverage: {
+          kind: 'partial',
+          seriesRead: null,
+          seriesAnnounced: null,
+          reason: 'unknown',
+        },
+      }),
+      result({
+        studyServiceJobId: 'job-whole',
+        completedAt: '2026-12-14T11:00:00Z',
+        examCoverage: { kind: 'whole', seriesRead: 6, seriesAnnounced: 6, reason: 'complete_exam' },
+      }),
+      result({ studyServiceJobId: 'job-before', completedAt: '2026-12-14T10:00:00Z' }),
+    ]);
+    // The provisional runs are the newest: they are not the default either.
+    expect(runs.cathef.map(run => run.jobId)).toEqual(['job-whole', 'job-before']);
+  });
+
   it('reads a declaration and ignores a missing or malformed one', () => {
     expect(upstreamInputsOf(model(declaration))?.roles).toHaveLength(2);
     expect(upstreamInputsOf(model(undefined))).toBeNull();
@@ -98,7 +124,16 @@ describe('upstream model inputs', () => {
           source: 'jepa',
           display: { en: 'Yes (probability 0.63)', fr: 'Oui (probabilité 0.63)', de: 'x' },
         },
-        ai_mi: { value: 0, source: 'jepa', display: { en: 'No', fr: '' } },
+        ai_mi: {
+          value: 0,
+          source: 'jepa',
+          display: { en: 'D1 mild ~20% (flagged by the model, to verify)', fr: '' },
+        },
+        ai_flag_only: {
+          value: 1,
+          source: 'jepa',
+          display: { en: '(flagged by the model, to verify)', fr: '' },
+        },
         broken: 'x',
         nested: { value: { a: 1 }, display: 'text' },
       },
@@ -106,6 +141,14 @@ describe('upstream model inputs', () => {
     };
     const expected = {
       fields: {
+        // Not a line of the models: as it is stored.
+        ai_flag_only: {
+          value: 1,
+          source: 'jepa',
+          sameForAllModels: true,
+          columns: {},
+          display: { en: '(flagged by the model, to verify)' },
+        },
         ai_lvef_pct: { value: 54.2, source: 'cathef', sameForAllModels: true, columns: {} },
         ai_calcif_burden: {
           value: 0.0401,
@@ -125,7 +168,7 @@ describe('upstream model inputs', () => {
           source: 'jepa',
           sameForAllModels: true,
           columns: {},
-          display: { en: 'No' },
+          display: { en: 'D1 mild ~20%' },
         },
         nested: { value: null, source: null, sameForAllModels: true, columns: {} },
       },

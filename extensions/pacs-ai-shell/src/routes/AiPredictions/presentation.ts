@@ -1,3 +1,11 @@
+import { knownErrorKey, skipReasonKey } from '@pacs-ai/extension-core/src/utils/runEndReason';
+import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
+import {
+  type ExamCoverage,
+  isProvisional,
+  provisionalText,
+  provisionalWord,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import type { Translate } from './keyResults';
 import type {
   PredictionCounts,
@@ -44,6 +52,45 @@ export const STATE_CLASSES: Record<PredictionState, string> = {
   expired: 'bg-[#2A2A2A] text-[#BDBDBD]',
 };
 
+// A provisional result is never the green of a completed one.
+export const PROVISIONAL_CLASS = 'bg-[#3A3320] text-[#F3C988]';
+
+/**
+ * True for an execution whose result was made while its exam was still arriving. Only an
+ * execution that has a result (completed) can be provisional.
+ */
+export function isProvisionalExecution(
+  execution: Pick<PredictionExecution, 'state' | 'examCoverage'>
+): boolean {
+  return execution.state === 'completed' && isProvisional(execution);
+}
+
+/**
+ * The execution as it is shown: provisional when the list says so, or when its stored result,
+ * once read, says so. The list may be older than the result, or say nothing.
+ */
+export function withStoredCoverage<T extends Pick<PredictionExecution, 'state' | 'examCoverage'>>(
+  execution: T,
+  stored: ExamCoverage | null | undefined
+): T {
+  return stored && !isProvisionalExecution(execution) && isProvisional({ examCoverage: stored })
+    ? { ...execution, examCoverage: stored }
+    : execution;
+}
+
+/** The key result of a provisional execution says so first; any other is unchanged. */
+export function withProvisionalMark(
+  execution: Pick<PredictionExecution, 'state' | 'examCoverage'>,
+  text: string | null,
+  tProvisional: Translate
+): string | null {
+  if (!isProvisionalExecution(execution)) {
+    return text;
+  }
+  const mark = provisionalText(tProvisional, execution) as string;
+  return text ? `${mark} · ${text}` : mark;
+}
+
 /** States of a model that may still produce a result. */
 export const IN_PROGRESS_STATES: readonly PredictionState[] = ['waiting', 'queued', 'running'];
 
@@ -54,6 +101,29 @@ export const IN_PROGRESS_STATES: readonly PredictionState[] = ['waiting', 'queue
  */
 export function examInProgress(exam: PredictionExam): boolean {
   return exam.active && exam.models.some(model => IN_PROGRESS_STATES.includes(model.state));
+}
+
+// How long after a provisional result the page keeps looking for the one of the whole exam.
+// A bound on the page's own polling, not the wait of any model: that one comes from the
+// model's facts, on the server, and the page never reads it.
+export const PROVISIONAL_REFRESH_MS = 30 * 60_000;
+
+/**
+ * Whether the page keeps reading the exam again: a model may still produce a result, or a
+ * result shown is provisional and the one of the whole exam is to come.
+ */
+export function examAwaitsResults(exam: PredictionExam, now: number = Date.now()): boolean {
+  return (
+    examInProgress(exam) ||
+    exam.models.some(model => {
+      if (!isProvisionalExecution(model)) {
+        return false;
+      }
+      // An exam that never completes is not read again for ever.
+      const completedAt = model.completedAt ? Date.parse(model.completedAt) : NaN;
+      return Number.isNaN(completedAt) || now - completedAt < PROVISIONAL_REFRESH_MS;
+    })
+  );
 }
 
 export function stateLabel(state: PredictionState, t: Translate): string {
@@ -96,12 +166,24 @@ export interface ModelChip {
   state: PredictionState;
   text: string;
   label: string;
+  // The result is provisional: shown as such, never as completed.
+  provisional?: boolean;
 }
 
 /** One chip per model, or a single "N of N ✓" chip when every model completed. */
-export function examChips(exam: PredictionExam, now: number, t: Translate): ModelChip[] {
+export function examChips(
+  exam: PredictionExam,
+  now: number,
+  t: Translate,
+  // A `t` of the AIModelButton namespace, for the word of a provisional result.
+  tProvisional: Translate = (key, options) => String(options?.defaultValue ?? key)
+): ModelChip[] {
   const { models } = exam;
-  if (models.length > 1 && models.every(model => model.state === 'completed')) {
+  // A provisional result never counts among "N of N" completed.
+  if (
+    models.length > 1 &&
+    models.every(model => model.state === 'completed' && !isProvisionalExecution(model))
+  ) {
     return [
       {
         key: 'all-completed',
@@ -113,6 +195,16 @@ export function examChips(exam: PredictionExam, now: number, t: Translate): Mode
   }
   return models.map(model => {
     const short = shortModelLabel(model.modelName);
+    if (isProvisionalExecution(model)) {
+      const word = provisionalWord(tProvisional);
+      return {
+        key: model.executionId,
+        state: model.state,
+        text: `${short} ${word.toLocaleLowerCase()}`,
+        label: t('{{model}} state {{state}}', { model: model.modelName, state: word }),
+        provisional: true,
+      };
+    }
     let suffix: string;
     switch (model.state) {
       case 'completed':
@@ -157,14 +249,22 @@ export function examChips(exam: PredictionExam, now: number, t: Translate): Mode
 }
 
 /** "4 completed · 1 waiting · 1 failed" (queued models count as waiting). */
-export function countsLine(counts: PredictionCounts, t: Translate): string {
+export function countsLine(
+  counts: PredictionCounts,
+  t: Translate,
+  // How many of the completed models have a provisional result, and the word for them.
+  provisional: { count: number; word: string } = { count: 0, word: '' }
+): string {
   const parts: string[] = [];
   const push = (value: number, key: string) => {
     if (value > 0) {
       parts.push(t(key, { count: value }));
     }
   };
-  push(counts.completed, '{{count}} completed');
+  push(Math.max(counts.completed - provisional.count, 0), '{{count}} completed');
+  if (provisional.count > 0) {
+    parts.push(`${provisional.word} (${provisional.count})`);
+  }
   push(counts.running, '{{count}} running');
   push(counts.waiting + counts.queued, '{{count}} waiting');
   push(counts.failed, '{{count}} failed');
@@ -247,33 +347,26 @@ export function launchedBySummary(
 export function failureReason(execution: PredictionExecution, t: Translate): string | null {
   const parts: string[] = [];
   if (execution.skipReason) {
-    parts.push(execution.skipReason.message ?? skipReasonLabel(execution.skipReason.code, t));
+    const label = skipReasonLabel(execution.skipReason.code, t, execution.modelName);
+    if (label) {
+      parts.push(label);
+    }
   }
-  if (execution.errorMessage && execution.state !== 'completed') {
-    parts.push(execution.errorMessage);
+  const error = knownErrorKey(execution.errorMessage);
+  if (error && execution.state !== 'completed') {
+    parts.push(t(error));
   }
   return parts.length ? parts.join(' — ') : null;
 }
 
-export function skipReasonLabel(code: string, t: Translate): string {
-  switch (code) {
-    case 'NO_USABLE_DICOM':
-      return t('No usable images in the exam');
-    case 'UNSUPPORTED_MODALITY':
-      return t('The exam modality is not supported by this model');
-    case 'REQUIRED_SERIES_MISSING':
-      return t('The images this model needs are missing');
-    case 'MODEL_NOT_APPLICABLE':
-      return t('The model does not apply to this exam');
-    case 'PREREQUISITE_NOT_MET':
-      return t('A prerequisite of this model was not met');
-    case 'MODEL_DISABLED':
-      return t('The model is disabled');
-    case 'EXPIRED_NEVER_RAN':
-      return t('Closed automatically because it did not complete in time');
-    default:
-      return code;
-  }
+/** Null for a code this page does not know. */
+export function skipReasonLabel(
+  code: string,
+  t: Translate,
+  modelName?: string | null
+): string | null {
+  const key = skipReasonKey(code, modelName);
+  return key && t(key);
 }
 
 /** What the key result column says when a run has no result. */
@@ -291,6 +384,9 @@ export function noResultText(execution: PredictionExecution, t: Translate): stri
       return t('No result. It never ran');
     default: {
       const reason = failureReason(execution, t);
+      if (execution.state === 'failed') {
+        return reason ? t('The run failed. {{reason}}', { reason }) : t('The run failed.');
+      }
       return reason ? t('No result. {{reason}}', { reason }) : t('No result.');
     }
   }
@@ -300,14 +396,10 @@ export function canRunAgain(model: PredictionModel): boolean {
   return model.state === 'failed' || model.state === 'skipped' || model.state === 'cancelled';
 }
 
-export function formatDateTime(value: string, locale?: string): { time: string; date: string } {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return { time: '—', date: '' };
-  }
+export function formatDateTime(value: string): { time: string; date: string } {
   return {
-    time: date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }),
-    date: date.toLocaleDateString(locale),
+    time: formatViewerDate(value, { hour: '2-digit', minute: '2-digit' }) || '—',
+    date: formatViewerDate(value, {}),
   };
 }
 

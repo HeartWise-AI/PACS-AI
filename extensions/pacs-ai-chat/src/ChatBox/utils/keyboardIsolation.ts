@@ -5,10 +5,10 @@
  * other `document`/`window` key listeners) must never react to keys typed in a
  * chat field. Mousetrap already ignores inputs and textareas, but other
  * listeners do not, so key events whose target is an editable field inside the
- * chat box are stopped before they leave it. So are Enter and Space on the chat's
- * buttons and links: the viewer binds both keys and prevents their default, so the
- * button would do nothing and the image would change. Other keys on the buttons, and
- * the chat toggle shortcut (Ctrl+/), still propagate.
+ * chat box are stopped before they leave it. So are Enter, Space, the arrow and page keys, Home and
+ * End anywhere in the chat box: they scroll what has the focus there, the messages after a click on
+ * one, or a wide table. (On a button, the viewer leaves it Enter and Space: focusedControlPlugin.)
+ * Other keys on the buttons, and the chat toggle shortcut (Ctrl+/), still propagate.
  */
 
 const NON_TEXT_INPUT_TYPES = new Set([
@@ -43,14 +43,19 @@ export function isEditableTarget(target: EventTarget | null | undefined): boolea
   return editable === '' || editable === 'true' || el.getAttribute?.('role') === 'textbox';
 }
 
-/** Enter or Space on a control these keys activate (a button, a link, a "details" heading). */
-export function isActivationKey(target: EventTarget | null | undefined, key: string): boolean {
-  return (
-    (key === 'Enter' || key === ' ') &&
-    typeof (target as Element)?.closest === 'function' &&
-    !!(target as Element).closest('button, a[href], summary, input, [role="button"]')
-  );
-}
+// The viewer binds all of them to the images.
+const SCROLL_KEYS = new Set([
+  ' ',
+  'Enter',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'PageUp',
+  'PageDown',
+  'Home',
+  'End',
+]);
 
 /** Ctrl+/ (or Cmd+/) toggles the chat from anywhere, the chat input included. */
 export function isChatToggleShortcut(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey'>) {
@@ -62,16 +67,12 @@ type AnyKeyboardEvent =
   | { nativeEvent: KeyboardEvent; stopPropagation: () => void; target: EventTarget | null };
 
 /**
- * Stops a key event typed in an editable chat field, or activating a chat button,
- * from reaching the viewer's document/window listeners. Returns true when the event was stopped.
+ * Stops a key event typed in an editable chat field, or scrolling the chat, from reaching the viewer's document/window listeners. Returns true when the event was stopped.
  */
 export function isolateChatKeyEvent(event: AnyKeyboardEvent): boolean {
   const native: KeyboardEvent = 'nativeEvent' in event ? event.nativeEvent : event;
   const target = (native.composedPath?.()[0] as EventTarget) || native.target || event.target;
-  if (
-    isChatToggleShortcut(native) ||
-    !(isEditableTarget(target) || isActivationKey(target, native.key))
-  ) {
+  if (isChatToggleShortcut(native) || !(isEditableTarget(target) || SCROLL_KEYS.has(native.key))) {
     return false;
   }
   event.stopPropagation();

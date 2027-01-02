@@ -1,3 +1,7 @@
+import { escapeRegExp } from '../utils/escapeRegExp';
+import { withoutModelFlag, withoutSyntaxFlag } from '../utils/modelFlag';
+import { aiStateFor, aiStateIn, toReview, type AiFields, type AiFieldState } from './aiFields';
+import { reportTemplateAiFieldsEnabled } from './flag';
 import type {
   ElementWords,
   FilledReport,
@@ -9,9 +13,46 @@ import type {
 export const otherLanguage = (language: ReportLanguage): ReportLanguage =>
   language === 'fr' ? 'en' : 'fr';
 
-/** The text in a language, or in the other one when it was not written. */
+/** The text in a language, or in the other one when it was not written, as written. */
 export const inLanguage = (text: ReportText | null | undefined, language: ReportLanguage): string =>
   text?.[language] || text?.[otherLanguage(language)] || '';
+
+/**
+ * The same for the words of a model or a rule, which are shown without the flag of the model.
+ * `ofSyntax`: they are the value of a SYNTAX label.
+ */
+export const modelWords = (
+  text: ReportText | null | undefined,
+  language: ReportLanguage,
+  ofSyntax = false
+): string => withoutModelFlag(inLanguage(text, language), ofSyntax);
+
+/** Whether a source is DeepCORO-SYNTAX, or its line in a report. */
+const isSyntaxSource = (source: ReportSentence['source'] | undefined): boolean =>
+  source?.modelName === 'DeepCORO-SYNTAX' ||
+  /^(?:deepcoro-syntax\.|syntax_)/.test(source?.element ?? '');
+
+/**
+ * The words of a line. Those of the user stay as written: an answer, and the text of a template,
+ * which can stand beside a value in a line that has no label.
+ */
+function sentenceWords(sentence: ReportSentence, language: ReportLanguage): string {
+  const { source, sources, label, text } = sentence;
+  const all = sources?.length ? [source, ...sources] : [source];
+  if (all.some(item => item?.kind === 'question' || item?.kind === 'text')) {
+    return inLanguage(text, language);
+  }
+  // Every source of the line is the SYNTAX score.
+  const ofSyntax = all.every(isSyntaxSource);
+  const said = inLanguage(label, language);
+  if (said) {
+    return modelWords(text, language, ofSyntax || /SYNTAX/i.test(said));
+  }
+  // A line without a label can hold words of the user beside those of a model, so it stays as
+  // written; in a line of the SYNTAX score alone, which a report filled before 2026-12-29 has
+  // with the flag, only the flag right after the score goes.
+  return ofSyntax ? withoutSyntaxFlag(inLanguage(text, language)) : inLanguage(text, language);
+}
 
 export const labelSeparator = (language: ReportLanguage): string =>
   language === 'fr' ? ' : ' : ': ';
@@ -26,8 +67,16 @@ export interface ReportLine {
   key: string;
   label: string;
   text: string;
+  /** What the line says without the words of the user. */
+  unedited: string;
   sentence: ReportSentence;
   edited: boolean;
+  /**
+   * Of an AI field: its id, and what the model answered for the language on screen. `stale`: the
+   * answer is of an earlier report (other results, another run, other answers): it is not shown.
+   * Under words of the user, the state is as it is: it names the runs behind them.
+   */
+  ai?: { field: string; state?: AiFieldState; stale: boolean };
 }
 
 export interface ReportBlock {
@@ -36,7 +85,8 @@ export interface ReportBlock {
   lines: ReportLine[];
 }
 
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** The service, a word processor or a PDF can write line breaks other than "\n". */
+export const sameBreaks = (text: string): string => text.replace(/\r\n?|[\v\f\u2028\u2029]/g, '\n');
 
 /**
  * "IVA | IVA proximale..., puis IVA moyenne..." without the name that the label already
@@ -45,90 +95,330 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * with its label and is left as it is.
  */
 export function withoutLabel(label: string, text: string): string {
-  const name = label && `${escaped(label)} (?=\\S)`;
-  if (!name || !new RegExp(`^${name}`, 'i').test(text)) {
+  const name = label && `${escapeRegExp(label)} (?=\\S)`;
+  // "tronc commun : sténose signalée": the line has one colon, that of its label.
+  const start = new RegExp(`^${escapeRegExp(label)}(?:\\s*:\\s*| )(?=\\S)`, 'i');
+  if (!name || !start.test(text)) {
     return text;
   }
-  return text
-    .replace(new RegExp(`^${name}`, 'i'), '')
-    .replace(new RegExp(`((?:[;,]|puis|then) )${name}`, 'gi'), '$1');
+  return text.replace(start, '').replace(new RegExp(`((?:[;,]|puis|then) )${name}`, 'gi'), '$1');
+}
+
+/** What a line is about, whatever it says: of its AI field, its results, its question, or its label. */
+function subject({ aiField, label, source, sources }: ReportSentence): string {
+  const all = sources?.length ? sources : [source];
+  const of = (key: 'element' | 'question') => all.map(item => item?.[key]).filter(Boolean);
+  const about = [aiField ? [aiField] : [], of('element'), of('question')];
+  const found = about.findIndex(ids => ids.length > 0);
+  return found >= 0
+    ? JSON.stringify([found, about[found]])
+    : label?.fr || label?.en
+      ? JSON.stringify([label.fr, label.en])
+      : '';
 }
 
 /**
- * The edits for a report filled again after more answers. Lines are numbered: an edit
- * follows its line, and goes when the line itself changed.
+ * A report filled again, with the words the user wrote in the one before. They are never dropped:
+ * they stay on their line, also when the line changed; when the line is no longer there, it stays
+ * for them (`gone`). `held`: the lines whose words were written before such a change, which the
+ * user keeps or replaces before the report is confirmed. A line the user took out has no words to
+ * keep: it is there again once it changed.
  */
-export function carryEdits(
+export function carryReport(
   before: FilledReport,
   after: FilledReport,
-  edits: ReportEdits
-): ReportEdits {
-  const same = (a: ReportSentence, b: ReportSentence) =>
-    JSON.stringify([a.label, a.text]) === JSON.stringify([b.label, b.text]);
-  const kept: ReportEdits = {};
+  edits: ReportEdits,
+  held: string[] = []
+): { report: FilledReport; edits: ReportEdits; held: string[] } {
+  // The lines of AI fields all have an empty text: such a line is itself by its field and by
+  // what its text is written from.
+  const said = (line: ReportSentence) =>
+    JSON.stringify([line.label, line.text, line.state, line.aiField ?? '', line.aiBasis ?? '']);
+  const lines = (report: FilledReport) =>
+    report.sections.flatMap(section =>
+      section.sentences.map(sentence => ({
+        section,
+        sentence,
+        key: sentenceKey(section.id, sentence),
+      }))
+    );
+  const now = lines(after);
   // Two lines may read the same: each one is matched once.
-  const taken = new Set<ReportSentence>();
-  before.sections.forEach(section =>
-    section.sentences.forEach(sentence => {
-      const key = sentenceKey(section.id, sentence);
-      const line = after.sections
-        .find(({ id }) => id === section.id)
-        ?.sentences.find(candidate => !taken.has(candidate) && same(sentence, candidate));
-      if (line) {
-        taken.add(line);
+  const free = new Set(now);
+  const take = (match: (line: (typeof now)[number]) => boolean) => {
+    const line = now.find(candidate => free.has(candidate) && match(candidate));
+    if (line) {
+      free.delete(line);
+    }
+    return line;
+  };
+  const kept: ReportEdits = {};
+  const keptHeld: string[] = [];
+  const changed = lines(before).filter(({ section, sentence, key }) => {
+    const line =
+      !sentence.gone &&
+      take(other => other.section.id === section.id && said(other.sentence) === said(sentence));
+    if (line && edits[key] !== undefined) {
+      kept[line.key] = edits[key];
+      if (held.includes(key)) {
+        keptHeld.push(line.key);
       }
-      if (line && Object.prototype.hasOwnProperty.call(edits, key)) {
-        kept[sentenceKey(section.id, line)] = edits[key];
+    }
+    return !line && !!edits[key]?.trim();
+  });
+
+  const sections = after.sections.map(section => ({
+    ...section,
+    sentences: [...section.sentences],
+  }));
+  changed.forEach(({ section, sentence, key }) => {
+    const about = subject(sentence);
+    const same = (other: ReportSentence) => !!about && subject(other) === about;
+    const line =
+      take(other => other.section.id === section.id && same(other.sentence)) ??
+      take(other => same(other.sentence));
+    let place = line?.key;
+    if (!place) {
+      let home = sections.find(({ id }) => id === section.id);
+      if (!home) {
+        home = { ...section, sentences: [] };
+        sections.push(home);
       }
-    })
-  );
-  return kept;
+      let id = sentence.id;
+      while (home.sentences.some(other => other.id === id)) {
+        id = `kept.${id}`;
+      }
+      const stays: ReportSentence = {
+        ...sentence,
+        id,
+        text: { fr: '', en: '' },
+        // Not a question to answer, nor a field to generate.
+        state: 'written',
+        gone: true,
+      };
+      home.sentences.push(stays);
+      place = sentenceKey(home.id, stays);
+    }
+    kept[place] = edits[key];
+    keptHeld.push(place);
+  });
+  return { report: { ...after, sections }, edits: kept, held: keptHeld };
 }
 
-/** The lines to show or copy. A section with no line left is not shown. */
+/** Whether a line is the place of an AI field. */
+export const isAiLine = (sentence: ReportSentence): boolean =>
+  sentence.state === 'ai_field' && !!sentence.aiField;
+
+/**
+ * The lines to show or copy. A section with no line left is not shown. The line of an AI field
+ * stays while it is empty, to say why or to ask for its text; with the switch off it is not a
+ * line at all. Its text is the model's, in the language it was asked in, or the user's edit.
+ */
 export function reportBlocks(
   report: FilledReport,
   edits: ReportEdits,
-  language: ReportLanguage
+  language: ReportLanguage,
+  ai: AiFields = {}
 ): ReportBlock[] {
+  const withAi = reportTemplateAiFieldsEnabled();
   return report.sections
     .map(section => ({
       id: section.id,
       title: inLanguage(section.title, language),
       lines: section.sentences
+        // A line of an AI field that does not name its field is not a line of the report.
+        .filter(sentence => sentence.state !== 'ai_field' || (withAi && !!sentence.aiField))
         .map(sentence => {
           const key = sentenceKey(section.id, sentence);
           const edited = Object.prototype.hasOwnProperty.call(edits, key);
           const label = inLanguage(sentence.label, language);
+          if (isAiLine(sentence)) {
+            // Only the text written from the results of this report is its text.
+            const own = aiStateIn(ai, sentence.aiField, language);
+            const { state, stale } = edited
+              ? { state: own, stale: false }
+              : aiStateFor(own, sentence.aiBasis);
+            // The lines it is made of are a model's: shown as every line of a model is.
+            const unedited =
+              state?.status === 'written' ? withoutModelFlag(sameBreaks(state.text)) : '';
+            return {
+              key,
+              label,
+              text: edited ? edits[key] : unedited,
+              unedited,
+              sentence,
+              edited,
+              ai: { field: sentence.aiField as string, state, stale },
+            };
+          }
+          // That of the service has the line breaks that a field, a count and a copy have.
+          const unedited = withoutLabel(label, sameBreaks(sentenceWords(sentence, language)));
           return {
             key,
             label,
             // The user's words stay as written in both languages.
-            text: edited ? edits[key] : withoutLabel(label, inLanguage(sentence.text, language)),
+            text: edited ? edits[key] : unedited,
+            unedited,
             sentence,
             edited,
           };
         })
-        .filter(line => line.text !== ''),
+        // A line the user emptied is removed, also that of an AI field.
+        .filter(line => line.text !== '' || ((!!line.ai || !!line.sentence.gone) && !line.edited)),
     }))
     .filter(block => block.lines.length > 0);
 }
 
-/** The report to paste elsewhere: no mark-up. `before` and `after` are said around it. */
+/**
+ * The words of a name as they are written: a sign or a capital makes another word ("ST-", "e'",
+ * "LA"). Only the brackets around a word and the comma, colon or full stop after it are not of
+ * it, and the capital that a first word has as the first one.
+ */
+const nameWords = (name: string): string[] =>
+  name
+    .split(/\s+/)
+    .map(written => {
+      const word = written.replace(/[,:.]$/, '').replace(/^\(/, '');
+      return word.includes('(') ? word : word.replace(/\)$/, '');
+    })
+    .filter(Boolean)
+    .map((word, index) =>
+      index === 0 && /^\p{Lu}\p{Ll}{3,}$/u.test(word) ? word.toLowerCase() : word
+    );
+
+/** The words that are left once each of the others was taken out; null when one is not there. */
+function without(words: string[], others: string[]): string[] | null {
+  const left = [...words];
+  for (const word of others) {
+    const at = left.indexOf(word);
+    if (at < 0) {
+      return null;
+    }
+    left.splice(at, 1);
+  }
+  return left;
+}
+
+/**
+ * What a title may add to a label: small words, and words that say how the value was obtained.
+ * Not "IA" nor "AI", which are also an aortic regurgitation.
+ */
+const NO_SUBJECT = new Set(
+  (
+    'à au aux de des du en la le les par by from in of on the ' +
+    'estimé estimée estimés estimées estimation estimate estimated mesuré mesurée mesurés ' +
+    'mesurées measured prédit prédite prédits prédites predicted calculé calculée calculated ' +
+    "PanEcho angiographie l'angiographie coronarographie échographie l'échographie écho l'écho " +
+    "échocardiographie l'échocardiographie ECG l'ECG angiogram angiography echo echocardiogram"
+  ).split(' ')
+);
+/** Also some words beside another: "IVA (FFR)" is not the stenosis of the "IVA". */
+const addsNoSubject = (word: string, label: string[]) =>
+  NO_SUBJECT.has(word) ||
+  (['FFR', 'iFR', 'FFR/iFR'].includes(word) &&
+    label.some(said => /^physiolog(ie|y)$/.test(said))) ||
+  (word === 'SYNTAX' && label.includes('score'));
+
+/** A line as the layout sees it. */
+export interface NamedLine {
+  label: string;
+  /** The text of an AI field or an answer: it stands under a title, not after a label. */
+  paragraph: boolean;
+}
+
+/**
+ * The title of a section and the labels of its lines as they are printed, without saying a name
+ * twice: from the words on screen only. No word is dropped that is not printed beside it, and both
+ * names stay when it is not sure that they are one.
+ * A section of one result that says its own name has no title: it is "Tronc commun : ...", with
+ * the more exact of the two names. A paragraph alone under a title loses a label that repeats it.
+ */
+export function sectionNames(
+  title: string,
+  lines: NamedLine[]
+): { title: string; labels: string[] } {
+  const labels = lines.map(({ label }) => label);
+  // Beside another line, each says what it is.
+  if (lines.length !== 1) {
+    return { title, labels };
+  }
+  const [ofTitle, ofLabel] = [nameWords(title), nameWords(labels[0])];
+  if (!ofTitle.length || !ofLabel.length) {
+    return { title, labels };
+  }
+  if (lines[0].paragraph) {
+    return ofTitle.join(' ') === ofLabel.join(' ') ? { title, labels: [''] } : { title, labels };
+  }
+  // The label says all of the title.
+  if (without(ofLabel, ofTitle)) {
+    return { title: '', labels };
+  }
+  // The title says all of the label, and more of how the value was obtained only.
+  const isMoreExact = without(ofTitle, ofLabel)?.every(word => addsNoSubject(word, ofLabel));
+  return isMoreExact
+    ? { title: '', labels: [title.trim().replace(/\s*[,:.]$/, '')] }
+    : { title, labels };
+}
+
+export interface PrintedBlock {
+  block: ReportBlock;
+  /** Empty: the line says it. */
+  title: string;
+  lines: { line: ReportLine; label: string }[];
+  /** Without a title, like the one before: the two stand together. */
+  joined: boolean;
+}
+
+/** The report as it is printed: on the card and in the copied text. */
+export function printedBlocks(blocks: ReportBlock[]): PrintedBlock[] {
+  const printed = blocks.map(block => {
+    const { title, labels } = sectionNames(
+      block.title,
+      block.lines.map(({ label, sentence: { aiField, source } }) => ({
+        label,
+        paragraph: !!aiField || (source?.kind === 'question' && !source.element),
+      }))
+    );
+    return { block, title, lines: block.lines.map((line, at) => ({ line, label: labels[at] })) };
+  });
+  return printed.map((block, index) => ({
+    ...block,
+    joined: index > 0 && !block.title && !printed[index - 1].title,
+  }));
+}
+
+/**
+ * The report to paste elsewhere: no mark-up. `before` and `after` are said around it.
+ * An empty line that the user wrote in a line is copied as written, although an empty line
+ * also stands between sections.
+ */
 export function plainReport(
   report: FilledReport,
   edits: ReportEdits,
   language: ReportLanguage,
-  { before = '', after = '' } = {}
+  { before = '', after = '', ai = {} as AiFields, aiMark = '', ruleMark = '' } = {}
 ): string {
-  const blocks = reportBlocks(report, edits, language).map(block =>
-    [
-      block.title,
-      ...block.lines.map(line =>
-        line.label ? `${line.label}${labelSeparator(language)}${line.text}` : line.text
+  // A text that the user has not accepted says so on its own line: the notes
+  // around the report can be lost when it is pasted.
+  const marked = (line: ReportLine) => {
+    const mark = line.ai?.state?.byRule ? ruleMark || aiMark : aiMark;
+    return mark && line.ai && toReview(line.ai.state, line.edited)
+      ? `${line.text} [${mark}]`
+      : line.text;
+  };
+  const written = reportBlocks(report, edits, language, ai)
+    // An AI field without a text is not part of the text.
+    .map(block => ({ ...block, lines: block.lines.filter(line => line.text !== '') }))
+    .filter(block => block.lines.length > 0);
+  const blocks = printedBlocks(written).reduce<string[]>((texts, block) => {
+    const text = [
+      ...(block.title ? [block.title] : []),
+      ...block.lines.map(({ line, label }) =>
+        label ? `${label}${labelSeparator(language)}${marked(line)}` : marked(line)
       ),
-    ].join('\n')
-  );
+    ].join('\n');
+    return block.joined ? [...texts.slice(0, -1), `${texts.at(-1)}\n${text}`] : [...texts, text];
+  }, []);
   return [before, inLanguage(report.template.name, language), ...blocks, after]
     .filter(Boolean)
     .join('\n\n');
@@ -158,12 +448,13 @@ export function labelled(
   language: ReportLanguage
 ): { label: string; text: string } {
   const split = splitLabel(sentence);
-  const label = inLanguage(split.label, language);
+  const label = modelWords(split.label, language);
+  const ofSyntax = /SYNTAX/i.test(label);
   return {
     label,
     text:
       label && shortText?.fr && shortText.en
-        ? shortText[language]
-        : withoutLabel(label, inLanguage(split.text, language)),
+        ? modelWords(shortText, language, ofSyntax)
+        : withoutLabel(label, modelWords(split.text, language, ofSyntax)),
   };
 }

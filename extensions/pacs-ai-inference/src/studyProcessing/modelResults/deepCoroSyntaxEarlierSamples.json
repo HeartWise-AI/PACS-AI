@@ -1,0 +1,143 @@
+{
+  "v606": {
+    "result": {
+      "diagnosis": "DeepCORO-SYNTAX: modified SYNTAX = 18.3 points (Low (1-22)) | left 12.1, right 4.0",
+      "predictions": {
+        "syntax": {
+          "value": 18.3,
+          "unit": "points",
+          "band": "Low (1-22)",
+          "bandIndex": 1
+        },
+        "territory": {
+          "left": 12.1,
+          "right": 4.0,
+          "unit": "points"
+        },
+        "severityHead": {
+          "class": "23-32",
+          "probabilities": {
+            "0": 0.0,
+            "1-22": 0.25,
+            "23-32": 0.568,
+            ">=33": 0.182
+          }
+        },
+        "intermediateToHigh": {
+          "positive": true,
+          "threshold": 16.979706,
+          "note": "Rule-out use. High NPV at modest PPV; a positive result is not confirmatory."
+        }
+      },
+      "modelRecommendations": {
+        "en": "<strong>Estimated modified SYNTAX 18.3 points (Low (1-22)).</strong> In the low category. Confirm the score against the images before it informs any decision, and refer to the Heart Team for PCI-versus-CABG discussion if confirmed. This estimate is a triage aid: its positive predictive value is modest, and it is biased downward in occlusive and multivessel disease.",
+        "fr": "<strong>Score SYNTAX modifié estimé à 18.3 points (Low (1-22)).</strong> Dans la catégorie faible. Confirmer le score sur les images avant toute décision et référer à l'équipe cardiaque pour la discussion ICP-versus-PAC si confirmé. Cette estimation est une aide au triage : sa valeur prédictive positive est modeste et le score est sous-estimé en cas de maladie occlusive ou pluritronculaire.",
+        "presentable": null
+      }
+    },
+    "page": {
+      "en": "DeepCORO-SYNTAX Report DeepCORO-SYNTAX Modified SYNTAX score (16-segment) estimated from the whole angiographic study 18.3 Modified SYNTAX, points Low (1-22) At or above the screening threshold for a score of 23 or more 12.1 Left territory 4.0 Right territory Estimated modified SYNTAX 18.3 points (Low (1-22)). In the low category. Confirm the score against the images before it informs any decision, and refer to the Heart Team for PCI-versus-CABG discussion if confirmed. This estimate is a triage aid: its positive predictive value is modest, and it is biased downward in occlusive and multivessel disease. Research use only — not for clinical decision-making. The reference standard is a modified 16-segment SYNTAX score, not a core-laboratory score: it omits severe tortuosity and the total-occlusion sub-modifiers, so it is biased downward, most in occlusive and multivessel disease. The model does not localise the points it assigns. Manuscript under peer review; no regulatory clearance.",
+      "fr": "Rapport DeepCORO-SYNTAX DeepCORO-SYNTAX Score SYNTAX modifié (16 segments) estimé à partir de l'examen angiographique complet 18,3 SYNTAX modifié, points Faible (1-22) Au niveau ou au-dessus du seuil de dépistage d'un score de 23 ou plus 12,1 Territoire gauche 4,0 Territoire droit Score SYNTAX modifié estimé à 18,3 points (faible (1-22)). Dans la catégorie faible. Confirmer le score sur les images avant toute décision et référer à l'équipe cardiaque pour la discussion ICP-versus-PAC si confirmé. Cette estimation est une aide au triage : sa valeur prédictive positive est modeste et le score est sous-estimé en cas de maladie occlusive ou pluritronculaire. Recherche uniquement — ne pas utiliser pour la décision clinique. L'étalon de référence est un score SYNTAX modifié à 16 segments, et non un score de laboratoire central : il omet la tortuosité sévère et les sous-modificateurs d'occlusion totale ; il est donc biaisé vers le bas, surtout en cas de maladie occlusive ou pluritronculaire. Le modèle ne localise pas les points qu'il attribue. Manuscrit en cours d'évaluation par les pairs ; aucune autorisation réglementaire."
+    }
+  },
+  "v607SeparateTotal": {
+    "result": {
+      "diagnosis": "DeepCORO-SYNTAX: modified SYNTAX = 16.5 points (Low (1-22)) | total = left 9.0 + right 7.5 | Screening for a score of 23 or more: positive (model's separate total 18.2, cut-off 16.98)",
+      "predictions": {
+        "syntax": {
+          "value": 16.5,
+          "unit": "points",
+          "band": "Low (1-22)",
+          "bandIndex": 1
+        },
+        "territory": {
+          "left": 9.0,
+          "right": 7.5,
+          "unit": "points"
+        },
+        "severityHead": {
+          "class": "0",
+          "probabilities": {
+            "0": 0.25,
+            "1-22": 0.25,
+            "23-32": 0.25,
+            ">=33": 0.25
+          }
+        },
+        "intermediateToHigh": {
+          "positive": true,
+          "threshold": 16.979706,
+          "note": "Rule-out use. High NPV at modest PPV; a positive result is not confirmatory."
+        },
+        "totalSource": {
+          "method": "left + right",
+          "note": "The total and its category are the sum of the two territory scores. modelHeads.syntax is the total the network predicts separately: it counts only for the screening threshold, and is shown only when it alone reaches it. The sum has not been evaluated against the reference score.",
+          "modelHeads": {
+            "syntax": 18.2,
+            "syntax_left": 9.0,
+            "syntax_right": 7.5
+          }
+        }
+      },
+      "modelRecommendations": {
+        "en": "<strong>Estimated modified SYNTAX = left + right = 16.5 points (Low (1-22)).</strong> In the low category. Screening for a score of 23 or more: positive (model's separate total 18.2, cut-off 16.98). Confirm the score against the images before any decision, and refer to the Heart Team if confirmed. Triage aid: modest positive predictive value, biased downward in occlusive and multivessel disease.",
+        "fr": "<strong>SYNTAX modifié = gauche + droite = 16.5 points (Low (1-22)).</strong> Dans la catégorie faible. Dépistage d'un score de 23 ou plus : positif (total distinct du modèle : 18,2 ; seuil 16,98). Confirmer sur les images avant toute décision ; si confirmé, référer à l'équipe cardiaque. Aide au triage : valeur prédictive positive modeste, score sous-estimé si maladie occlusive ou pluritronculaire.",
+        "presentable": null
+      }
+    },
+    "page": {
+      "en": "DeepCORO-SYNTAX Report DeepCORO-SYNTAX Modified SYNTAX score (16-segment) estimated from the whole angiographic study 16.5 Modified SYNTAX, points Low (1-22) Screening for a score of 23 or more: positive (model's separate total 18.2, cut-off 16.98) 9.0 Left territory 7.5 Right territory Total = left + right: 9.0 + 7.5 = 16.5 This sum has not been evaluated against the reference score. The model does not check that both coronary arteries were filmed. If one was not, its score is not based on images of it, and the total is not reliable. Estimated modified SYNTAX = left + right = 16.5 points (Low (1-22)). In the low category. Screening for a score of 23 or more: positive (model's separate total 18.2, cut-off 16.98). Confirm the score against the images before any decision, and refer to the Heart Team if confirmed. Triage aid: modest positive predictive value, biased downward in occlusive and multivessel disease. Research use only — not for clinical decision-making. The reference standard is a modified 16-segment SYNTAX score, not a core-laboratory score: it omits severe tortuosity and the total-occlusion sub-modifiers, so it is biased downward, most in occlusive and multivessel disease. The model does not localise the points it assigns. Manuscript under peer review; no regulatory clearance.",
+      "fr": "Rapport DeepCORO-SYNTAX DeepCORO-SYNTAX Score SYNTAX modifié (16 segments) estimé à partir de l'examen angiographique complet 16,5 SYNTAX modifié, points Faible (1-22) Dépistage d'un score de 23 ou plus : positif (total distinct du modèle : 18,2 ; seuil 16,98) 9,0 Territoire gauche 7,5 Territoire droit Total = gauche + droite : 9,0 + 7,5 = 16,5 Cette somme n'a pas été évaluée par rapport au score de référence. Le modèle ne vérifie pas que les deux artères coronaires ont été filmées. Si l'une ne l'a pas été, son score ne repose pas sur ses images et le total n'est pas fiable. SYNTAX modifié = gauche + droite = 16,5 points (faible (1-22)). Dans la catégorie faible. Dépistage d'un score de 23 ou plus : positif (total distinct du modèle : 18,2 ; seuil 16,98). Confirmer sur les images avant toute décision ; si confirmé, référer à l'équipe cardiaque. Aide au triage : valeur prédictive positive modeste, score sous-estimé si maladie occlusive ou pluritronculaire. Recherche uniquement — ne pas utiliser pour la décision clinique. L'étalon de référence est un score SYNTAX modifié à 16 segments, et non un score de laboratoire central : il omet la tortuosité sévère et les sous-modificateurs d'occlusion totale ; il est donc biaisé vers le bas, surtout en cas de maladie occlusive ou pluritronculaire. Le modèle ne localise pas les points qu'il attribue. Manuscrit en cours d'évaluation par les pairs ; aucune autorisation réglementaire."
+    }
+  },
+  "v607Sum": {
+    "result": {
+      "diagnosis": "DeepCORO-SYNTAX: modified SYNTAX = 22.0 points (Low (1-22)) | total = left 20.0 + right 2.0 | Screening for a score of 23 or more: positive (cut-off 16.98, set below 23 on the validation set)",
+      "predictions": {
+        "syntax": {
+          "value": 22.0,
+          "unit": "points",
+          "band": "Low (1-22)",
+          "bandIndex": 1
+        },
+        "territory": {
+          "left": 20.0,
+          "right": 2.0,
+          "unit": "points"
+        },
+        "severityHead": {
+          "class": "0",
+          "probabilities": {
+            "0": 1.0,
+            "1-22": 0.0,
+            "23-32": 0.0,
+            ">=33": 0.0
+          }
+        },
+        "intermediateToHigh": {
+          "positive": true,
+          "threshold": 16.979706,
+          "note": "Rule-out use. High NPV at modest PPV; a positive result is not confirmatory."
+        },
+        "totalSource": {
+          "method": "left + right",
+          "note": "The total and its category are the sum of the two territory scores. modelHeads.syntax is the total the network predicts separately: it counts only for the screening threshold, and is shown only when it alone reaches it. The sum has not been evaluated against the reference score.",
+          "modelHeads": {
+            "syntax": 5.0,
+            "syntax_left": 20.0,
+            "syntax_right": 2.0
+          }
+        }
+      },
+      "modelRecommendations": {
+        "en": "<strong>Estimated modified SYNTAX = left + right = 22.0 points (Low (1-22)).</strong> In the low category. Screening for a score of 23 or more: positive (cut-off 16.98, set below 23 on the validation set). Confirm the score against the images before any decision, and refer to the Heart Team if confirmed. Triage aid: modest positive predictive value, biased downward in occlusive and multivessel disease.",
+        "fr": "<strong>SYNTAX modifié = gauche + droite = 22.0 points (Low (1-22)).</strong> Dans la catégorie faible. Dépistage d'un score de 23 ou plus : positif (seuil 16,98, fixé sous 23 sur l'ensemble de validation). Confirmer sur les images avant toute décision ; si confirmé, référer à l'équipe cardiaque. Aide au triage : valeur prédictive positive modeste, score sous-estimé si maladie occlusive ou pluritronculaire.",
+        "presentable": null
+      }
+    },
+    "page": {
+      "en": "DeepCORO-SYNTAX Report DeepCORO-SYNTAX Modified SYNTAX score (16-segment) estimated from the whole angiographic study 22.0 Modified SYNTAX, points Low (1-22) Screening for a score of 23 or more: positive (cut-off 16.98, set below 23 on the validation set) 20.0 Left territory 2.0 Right territory Total = left + right: 20.0 + 2.0 = 22.0 This sum has not been evaluated against the reference score. The model does not check that both coronary arteries were filmed. If one was not, its score is not based on images of it, and the total is not reliable. Estimated modified SYNTAX = left + right = 22.0 points (Low (1-22)). In the low category. Screening for a score of 23 or more: positive (cut-off 16.98, set below 23 on the validation set). Confirm the score against the images before any decision, and refer to the Heart Team if confirmed. Triage aid: modest positive predictive value, biased downward in occlusive and multivessel disease. Research use only — not for clinical decision-making. The reference standard is a modified 16-segment SYNTAX score, not a core-laboratory score: it omits severe tortuosity and the total-occlusion sub-modifiers, so it is biased downward, most in occlusive and multivessel disease. The model does not localise the points it assigns. Manuscript under peer review; no regulatory clearance.",
+      "fr": "Rapport DeepCORO-SYNTAX DeepCORO-SYNTAX Score SYNTAX modifié (16 segments) estimé à partir de l'examen angiographique complet 22,0 SYNTAX modifié, points Faible (1-22) Dépistage d'un score de 23 ou plus : positif (seuil 16,98, fixé sous 23 sur l'ensemble de validation) 20,0 Territoire gauche 2,0 Territoire droit Total = gauche + droite : 20,0 + 2,0 = 22,0 Cette somme n'a pas été évaluée par rapport au score de référence. Le modèle ne vérifie pas que les deux artères coronaires ont été filmées. Si l'une ne l'a pas été, son score ne repose pas sur ses images et le total n'est pas fiable. SYNTAX modifié = gauche + droite = 22,0 points (faible (1-22)). Dans la catégorie faible. Dépistage d'un score de 23 ou plus : positif (seuil 16,98, fixé sous 23 sur l'ensemble de validation). Confirmer sur les images avant toute décision ; si confirmé, référer à l'équipe cardiaque. Aide au triage : valeur prédictive positive modeste, score sous-estimé si maladie occlusive ou pluritronculaire. Recherche uniquement — ne pas utiliser pour la décision clinique. L'étalon de référence est un score SYNTAX modifié à 16 segments, et non un score de laboratoire central : il omet la tortuosité sévère et les sous-modificateurs d'occlusion totale ; il est donc biaisé vers le bas, surtout en cas de maladie occlusive ou pluritronculaire. Le modèle ne localise pas les points qu'il attribue. Manuscrit en cours d'évaluation par les pairs ; aucune autorisation réglementaire."
+    }
+  }
+}

@@ -16,6 +16,7 @@ import {
   TooltipTrigger,
 } from '@ohif/ui-next';
 import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
+import { formatViewerDay } from '@pacs-ai/extension-core/src/utils/viewerDate';
 import { PacsAiThumbnailList as ThumbnailList } from './PacsAiThumbnailList';
 
 const PacsAiStudyItem = ({
@@ -38,6 +39,9 @@ const PacsAiStudyItem = ({
 }: Record<string, any>) => {
   // PACS-AI
   const { setModalitiesInStudy } = useStudyContext();
+
+  // PACS-AI: OHIF writes the months in English in every language.
+  const day = formatViewerDay(date);
 
   useEffect(() => {
     if (modalities) {
@@ -66,14 +70,14 @@ const PacsAiStudyItem = ({
             <div className="flex w-full flex-row items-center justify-between">
               <div className="flex min-w-0 flex-col items-start text-[13px]">
                 <Tooltip>
-                  <TooltipContent>{date}</TooltipContent>
+                  <TooltipContent>{day}</TooltipContent>
                   <TooltipTrigger
                     className="w-full"
                     asChild
                   >
                     {/* PACS-AI */}
                     <div className="h-[18px] w-full max-w-[160px] overflow-hidden truncate whitespace-nowrap text-left text-white/70">
-                      {date}
+                      {day}
                     </div>
                   </TooltipTrigger>
                 </Tooltip>

@@ -11,6 +11,7 @@ import { replaceDefaultViewerLayout } from './layout/replaceDefaultViewerLayout'
 import PacsAiShellProviders from './providers/PacsAiShellProviders';
 import { getPacsAiNotFoundRoute, getPacsAiRoutes } from './routes/pacsAiRoutes';
 import getToolbarModule from './toolbar/getToolbarModule';
+import { withViewerStudyDate } from './viewerBehaviour/viewportOverlayDates';
 import { enterPacsAiViewerBehaviour, exitPacsAiViewerBehaviour } from './viewerBehaviour';
 import { getExportVideoCommands, registerExportVideoIcon } from './exportVideo';
 import { installViewerStudyRequestTracking } from '@pacs-ai/extension-core/src/utils/viewerUrl';
@@ -128,6 +129,13 @@ const pacsAiShellExtension = {
             routes: getPacsAiRoutes(),
             notFoundRoute: getPacsAiNotFoundRoute(),
           },
+        },
+      },
+      {
+        // Default scope: a mode with its own overlay (usAnnotation) keeps it.
+        name: 'default',
+        value: {
+          'viewportOverlay.topLeft': { $apply: withViewerStudyDate },
         },
       },
     ];

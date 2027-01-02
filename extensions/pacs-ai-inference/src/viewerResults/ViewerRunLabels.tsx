@@ -1,7 +1,9 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ViewerResultsRepository } from './viewerResultsRepository';
+import { runChoiceEnabled } from '@pacs-ai/extension-core/src/runChoice/flag';
 import {
+  PHASE_LABELS,
   RUN_LABEL_MAX_LENGTH,
   normalizeRunLabel,
   runLabelSuggestions,
@@ -20,6 +22,8 @@ export interface ViewerRunLabelsProps {
  * The labels of the run shown in the result drawer (PACS-447): chips, with a
  * remove button and an "Add label" field when the user may change them.
  * Labels are free text; the workspace's labels are offered as suggestions.
+ * With the run choice switched on, a label is edited in place: click it, type
+ * or pick the new one, Enter.
  */
 export function ViewerRunLabels({
   run,
@@ -32,7 +36,12 @@ export function ViewerRunLabels({
   const labels = run.labels ?? [];
   const editable =
     canEdit && !!run.studyServiceJobId && !!repository.addRunLabel && !!repository.removeRunLabel;
+  const inPlace = runChoiceEnabled();
+  const replaceable = editable && inPlace && !!repository.replaceRunLabel;
   const [draft, setDraft] = useState('');
+  const fieldRef = useRef<HTMLInputElement | null>(null);
+  // The label being replaced, and the text typed for it.
+  const [editing, setEditing] = useState<{ label: string; draft: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [workspaceLabels, setWorkspaceLabels] = useState<string[]>([]);
@@ -57,6 +66,7 @@ export function ViewerRunLabels({
 
   useEffect(() => {
     setDraft('');
+    setEditing(null);
     setError(null);
   }, [run.studyServiceJobId]);
 
@@ -75,15 +85,42 @@ export function ViewerRunLabels({
     }
   };
 
+  const refuseLabel = () =>
+    setError(
+      t('ViewerRunLabelInvalid', {
+        max: RUN_LABEL_MAX_LENGTH,
+        defaultValue: `A label has 1 to ${RUN_LABEL_MAX_LENGTH} characters.`,
+      })
+    );
+
+  const replace = async () => {
+    const label = normalizeRunLabel(editing?.draft);
+    if (!editing || !label) {
+      refuseLabel();
+      return;
+    }
+    if (
+      label === editing.label ||
+      (await change(() => repository.replaceRunLabel!(run, editing.label, label)))
+    ) {
+      setEditing(null);
+    }
+  };
+
+  // Pressed with the keyboard, a button that is disabled or goes away would lose the focus.
+  const keepFocus = (event: React.MouseEvent) => {
+    if (event.detail === 0) {
+      fieldRef.current?.focus();
+    }
+  };
+
   const add = async () => {
+    if (busy) {
+      return;
+    }
     const label = normalizeRunLabel(draft);
     if (!label) {
-      setError(
-        t('ViewerRunLabelInvalid', {
-          max: RUN_LABEL_MAX_LENGTH,
-          defaultValue: `A label has 1 to ${RUN_LABEL_MAX_LENGTH} characters.`,
-        })
-      );
+      refuseLabel();
       return;
     }
     if (labels.some(item => sameRunLabel(item, label))) {
@@ -114,7 +151,58 @@ export function ViewerRunLabels({
           className="flex items-center gap-1 rounded-full border border-[#3ef1d1]/50 bg-[#3ef1d1]/10 px-2 py-0.5 font-semibold text-[#3ef1d1]"
           data-testid="viewer-run-label"
         >
-          {label}
+          {editing?.label === label ? (
+            <form
+              onSubmit={event => {
+                event.preventDefault();
+                void replace();
+              }}
+            >
+              <input
+                type="text"
+                autoFocus
+                value={editing.draft}
+                maxLength={RUN_LABEL_MAX_LENGTH + 20}
+                list={listId}
+                disabled={busy}
+                placeholder={label}
+                aria-label={t('ViewerRunLabelReplace', {
+                  label,
+                  defaultValue: `Replace label ${label}`,
+                })}
+                className="w-28 bg-transparent text-white placeholder:text-white/40 focus:outline-none"
+                onChange={event => {
+                  setEditing({ label, draft: event.target.value });
+                  setError(null);
+                }}
+                onKeyDown={event => {
+                  if (event.key === 'Escape') {
+                    // Leaves the label as it was; the drawer stays open.
+                    event.stopPropagation();
+                    setEditing(null);
+                    setError(null);
+                  }
+                }}
+                data-testid="viewer-run-label-replace-input"
+              />
+            </form>
+          ) : replaceable ? (
+            <button
+              type="button"
+              className="hover:underline disabled:opacity-50"
+              disabled={busy}
+              title={t('ViewerRunLabelReplace', { label, defaultValue: `Replace label ${label}` })}
+              onClick={() => {
+                setEditing({ label, draft: '' });
+                setError(null);
+              }}
+              data-testid="viewer-run-label-replace"
+            >
+              {label}
+            </button>
+          ) : (
+            label
+          )}
           {editable && (
             <button
               type="button"
@@ -125,7 +213,10 @@ export function ViewerRunLabels({
                 defaultValue: `Remove label ${label}`,
               })}
               title={t('ViewerRunLabelRemove', { label, defaultValue: `Remove label ${label}` })}
-              onClick={() => void change(() => repository.removeRunLabel!(run, label))}
+              onClick={event => {
+                keepFocus(event);
+                void change(() => repository.removeRunLabel!(run, label));
+              }}
               data-testid="viewer-run-label-remove"
             >
               ×
@@ -145,11 +236,13 @@ export function ViewerRunLabels({
           }}
         >
           <input
+            ref={fieldRef}
             type="text"
             value={draft}
             maxLength={RUN_LABEL_MAX_LENGTH + 20}
             list={listId}
-            disabled={busy}
+            // Not disabled: the field keeps the focus for the next label.
+            readOnly={busy}
             placeholder={t('ViewerRunLabelAdd', { defaultValue: 'Add label' })}
             aria-label={t('ViewerRunLabelAdd', { defaultValue: 'Add label' })}
             className="w-32 rounded border border-white/20 bg-black/30 px-2 py-0.5 text-white placeholder:text-white/40 focus:border-[#3ef1d1] focus:outline-none"
@@ -160,22 +253,37 @@ export function ViewerRunLabels({
             data-testid="viewer-run-label-input"
           />
           <datalist id={listId}>
-            {runLabelSuggestions(workspaceLabels, labels).map(label => (
-              <option
-                key={label}
-                value={label}
-              />
-            ))}
+            {runLabelSuggestions(workspaceLabels, labels, inPlace ? PHASE_LABELS : []).map(
+              label => (
+                <option
+                  key={label}
+                  value={label}
+                />
+              )
+            )}
           </datalist>
           <button
             type="submit"
             disabled={busy || !draft.trim()}
+            onClick={keepFocus}
             className="rounded border border-white/20 px-2 py-0.5 font-semibold text-white/80 hover:bg-white/10 disabled:opacity-40"
             data-testid="viewer-run-label-submit"
           >
             {t('ViewerRunLabelAddButton', { defaultValue: 'Add' })}
           </button>
         </form>
+      )}
+      {inPlace && run.labelConflict && (
+        <span
+          role="status"
+          className="basis-full text-[#ffd98a]"
+          data-testid="viewer-run-label-conflict"
+        >
+          {t('ViewerRunLabelConflict', {
+            defaultValue:
+              'These labels contradict each other (before and after PCI): the phase the run was made for is kept.',
+          })}
+        </span>
       )}
       {error && (
         <span

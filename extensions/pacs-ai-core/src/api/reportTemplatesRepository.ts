@@ -1,5 +1,6 @@
 import Api from '../pacsAPIAxios';
 import type {
+  AiFieldResult,
   ElementLibrary,
   FilledReport,
   ReportAnswer,
@@ -12,7 +13,15 @@ import type {
 export interface ReportTemplateError {
   status?: number;
   errorCode?: string;
-  data?: { field?: string; reason?: string; usedBy?: ReportText; element?: string; limit?: number };
+  data?: {
+    field?: string;
+    reason?: string;
+    /** The word that is refused, when the reason is `name`. */
+    word?: string;
+    usedBy?: ReportText;
+    element?: string;
+    limit?: number;
+  };
 }
 
 function call<T>(request: Promise<{ data?: { data?: T } }>): Promise<T> {
@@ -48,6 +57,27 @@ const reportTemplatesRepository = {
   /** Fills a template from the stored results. Runs no model and stores nothing. */
   Render: (id: string, studyInstanceUID: string, answers: Record<string, ReportAnswer>) =>
     call<FilledReport>(Api().post(path(id, 'render'), { studyInstanceUID, answers })),
+  /**
+   * Asks the chat model for the text of one AI field. The request and the results it reads are
+   * those of the template and of the exam, on the server: nothing of them is sent from here.
+   */
+  GenerateAiField: (
+    id: string,
+    fieldId: string,
+    studyInstanceUID: string,
+    language: 'fr' | 'en',
+    /** The report on screen: the basis of the field's line in it, and its answers. */
+    basis: string,
+    answers: Record<string, ReportAnswer>
+  ) =>
+    call<AiFieldResult>(
+      Api().post(path(id, `ai-fields/${encodeURIComponent(fieldId)}/generate`), {
+        studyInstanceUID,
+        language,
+        basis,
+        answers,
+      })
+    ),
   Library: () => call<ElementLibrary>(Api().get('/v1/report-elements')),
 };
 

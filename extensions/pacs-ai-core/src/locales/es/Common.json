@@ -30,5 +30,17 @@
   "Update modality information.": "Actualizar la información de la modalidad.",
   "User Onboarding": "Incorporación de usuarios",
   "View More": "Ver más",
-  "Yes": "Sí"
+  "Yes": "Sí",
+  "PacsRetrieveRefused": "El PACS rechazó la transferencia.",
+  "PacsRetrieveUnreachable": "El PACS no responde.",
+  "PacsRetrievePartial": "Solo se recuperaron {{arrived}} de {{total}} series desde el PACS.",
+  "PacsRetrieveTimedOut": "La transferencia desde el PACS está tardando demasiado.",
+  "PacsRetrieveUnknown": "No se pudo recuperar el examen desde el PACS.",
+  "PacsRetrieveNotStored": "Las imágenes de este examen no están en el servidor local; los resultados de IA ya calculados siguen disponibles.",
+  "PacsRetrieveResultsKept": "Los resultados de IA ya calculados siguen disponibles.",
+  "PacsRetrieveViewerUnchanged": "El examen en pantalla no se actualizó.",
+  "PacsRetrieveAdvice": "Inténtelo de nuevo más tarde. Si el problema persiste, contacte con el equipo de PACS.",
+  "PacsRetrieveDetailStatus": "Detalle técnico: el PACS respondió con el estado DICOM {{status}}.",
+  "PacsRetrieveDetailAssociation": "Detalle técnico: el PACS rechazó la asociación DICOM.",
+  "PacsRetrieveDetailConnection": "Detalle técnico: no hay conexión de red con el PACS."
 }

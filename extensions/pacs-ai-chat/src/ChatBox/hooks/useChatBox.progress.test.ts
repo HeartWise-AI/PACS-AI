@@ -191,6 +191,7 @@ describe('useChatBox live progress', () => {
         title: 'DeepCORO-JEPA',
         summary: 'Coronary reading',
         outputMode: null,
+        outputId: null,
       },
       { index: 2, kind: 'web_source', title: '2024 ESC Guidelines', url: 'https://example.org/g' },
     ];

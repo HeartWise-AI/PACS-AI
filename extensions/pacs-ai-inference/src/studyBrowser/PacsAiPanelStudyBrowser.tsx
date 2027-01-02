@@ -22,6 +22,7 @@ import { MoreDropdownMenu } from '@ohif/extension-default';
 import { PacsAiPanelStudyBrowserHeader as PanelStudyBrowserHeader } from './PacsAiPanelStudyBrowserHeader';
 import { PacsAiStudyBrowser as StudyBrowser } from './PacsAiStudyBrowser';
 import { defaultActionIcons } from './constants';
+import { seriesFacts } from './seriesFacts';
 import { withSeriesInstanceUIDs } from './withSeriesInstanceUIDs';
 import { whenActiveViewportWarmedUp } from './viewportWarmUp';
 import { holdImagePrefetch, type PrefetchHold } from './prefetchHold';
@@ -649,7 +650,6 @@ function PacsAiPanelStudyBrowser({
           <PacsOnlyStudyList
             studies={pacsStudies}
             retrievals={pacsRetrievals}
-            formatDate={rawDate => formatDate(rawDate) || rawDate}
             onRetrieve={studyInstanceUID => void retrievePacsStudy(studyInstanceUID)}
           />
         }
@@ -712,6 +712,7 @@ function _mapDisplaySets(displaySets, displaySetLoadingState, thumbnailImageSrcM
         seriesNumber: ds.SeriesNumber,
         modality: ds.Modality,
         seriesDate: formatDate(ds.SeriesDate),
+        ...seriesFacts(ds), // PACS-AI
         numInstances: ds.numImageFrames ?? ds.instances?.length,
         // Inference eligibility needs frame count, not DICOM instance count.
         numImageFrames: ds.numImageFrames,

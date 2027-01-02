@@ -71,7 +71,7 @@ export function useChatFeedback(threadId: string | null | undefined): UseChatFee
           update(message.id, { vote: null, status: 'idle' });
         }
       } catch (error) {
-        console.error('Could not save the chat feedback:', error);
+        console.error('Could not save the chat feedback:', (error as any)?.status);
         update(message.id, { ...previous, status: 'error' });
       }
     },
@@ -104,7 +104,7 @@ export function useChatFeedback(threadId: string | null | undefined): UseChatFee
           detailsSaved: true,
         });
       } catch (error) {
-        console.error('Could not save the chat feedback reason:', error);
+        console.error('Could not save the chat feedback reason:', (error as any)?.status);
         update(message.id, { ...current, status: 'error' });
       }
     },

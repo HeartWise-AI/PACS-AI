@@ -1,6 +1,40 @@
 import { compareResults, flatResult } from './compareResults';
 
 describe('compare with latest', () => {
+  test('the flag that an earlier version wrote is neither shown nor a difference', () => {
+    const earlier = 'D1 mild ~20% (flagged by the model, to verify)';
+    expect(compareResults({ D1: 'D1 mild ~20%' }, { D1: earlier })).toEqual({
+      kind: 'flat',
+      changedCount: 0,
+      rows: [{ key: 'D1', latest: 'D1 mild ~20%', earlier: 'D1 mild ~20%', changed: false }],
+    });
+    const raw = compareResults({ a: [earlier] }, { a: [earlier] });
+    expect(JSON.stringify(raw)).not.toContain('by the model');
+  });
+
+  test('what was sent of the exam is neither a row nor a difference, and flat results stay flat', () => {
+    const examCoverage = {
+      schema: 'pacs-ai-exam-coverage-v1',
+      kind: 'partial',
+      seriesRead: 4,
+      seriesAnnounced: 6,
+    };
+    expect(
+      compareResults(
+        { ejection_fraction: 50, examCoverage },
+        { ejection_fraction: 50, examCoverage: { ...examCoverage, kind: 'whole', seriesRead: 6 } }
+      )
+    ).toEqual({
+      kind: 'flat',
+      changedCount: 0,
+      rows: [{ key: 'ejection_fraction', latest: '50', earlier: '50', changed: false }],
+    });
+    // Nested results: the raw panes do not show it either.
+    const raw = compareResults({ a: [1], examCoverage }, { a: [2] });
+    expect(raw.kind).toBe('raw');
+    expect(JSON.stringify(raw)).not.toContain('examCoverage');
+  });
+
   test('flat results give a two-column diff that marks changed values', () => {
     const comparison = compareResults(
       { diagnosis: 'abnormal', probability: 0.71, note: null },

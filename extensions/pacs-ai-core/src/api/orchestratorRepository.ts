@@ -26,7 +26,28 @@ import {
   ListChatThreadsResponse,
   ChatThreadHistory,
   ChatSettingsResponse,
+  StartChatTurnRequest,
+  ChatTurnRequest,
+  ChatTurnState,
+  ChatTurnFailure,
 } from './orchestratorDTO';
+
+/** What a refused request about a chat turn is rejected with. */
+function chatTurnFailure(error: AxiosError<ErrorAPIResponse>): ChatTurnFailure {
+  const body = error.response?.data as any;
+  const json = body && typeof body === 'object' ? body : {};
+  // The gateway puts the details of a 409 in `data`, the chat service in `detail`.
+  const details = json.data ?? json.detail;
+  return {
+    status: error.response?.status,
+    errorCode: json.errorCode,
+    code: details?.code,
+    runningTurnId: details?.turn_id ?? undefined,
+  };
+}
+
+const chatTurnPath = ({ threadId, turnId }: ChatTurnRequest) =>
+  `/v1/orchestrator/threads/${encodeURIComponent(threadId)}/turns/${encodeURIComponent(turnId)}`;
 
 const orchestratorRepository = {
   /**
@@ -98,8 +119,53 @@ const orchestratorRepository = {
         return data;
       })
       .catch((error: AxiosError<ErrorAPIResponse>) => {
+        // The HTTP status is not in the gateway's body; absent without an HTTP answer.
         const { response } = error;
-        throw response?.data !== undefined ? response.data : object;
+        const body = response?.data;
+        throw { ...(body && typeof body === 'object' ? body : {}), status: response?.status };
+      });
+  },
+
+  /**
+   * Send a question as a turn: 202 or 200 with its state, the answer coming on the
+   * thread's socket. An older gateway or chat service ignores turn_id and answers the
+   * question itself. The same turn_id never runs twice, so it can be sent again.
+   * Rejects with a ChatTurnFailure.
+   */
+  async StartChatTurn(
+    request: StartChatTurnRequest
+  ): Promise<APIResponse<ChatTurnState | MessageResponse>> {
+    return Api()
+      .post(`/v1/orchestrator/threads/${encodeURIComponent(request.threadId)}/chat`, {
+        message: request.message,
+        metadata: request.metadata,
+        turn_id: request.turnId,
+      })
+      .then(
+        (response: AxiosResponse<APIResponse<ChatTurnState | MessageResponse>>) => response.data
+      )
+      .catch((error: AxiosError<ErrorAPIResponse>) => {
+        throw chatTurnFailure(error);
+      });
+  },
+
+  /** What became of a turn. Rejects with a ChatTurnFailure. */
+  async GetChatTurn(request: ChatTurnRequest): Promise<APIResponse<ChatTurnState>> {
+    return Api()
+      .get(chatTurnPath(request))
+      .then((response: AxiosResponse<APIResponse<ChatTurnState>>) => response.data)
+      .catch((error: AxiosError<ErrorAPIResponse>) => {
+        throw chatTurnFailure(error);
+      });
+  },
+
+  /** Stop a running turn; one that has ended is left as it is. Rejects with a ChatTurnFailure. */
+  async CancelChatTurn(request: ChatTurnRequest): Promise<APIResponse<ChatTurnState>> {
+    return Api()
+      .post(`${chatTurnPath(request)}/cancel`)
+      .then((response: AxiosResponse<APIResponse<ChatTurnState>>) => response.data)
+      .catch((error: AxiosError<ErrorAPIResponse>) => {
+        throw chatTurnFailure(error);
       });
   },
 

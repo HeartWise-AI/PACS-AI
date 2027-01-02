@@ -277,7 +277,10 @@ export function parseEchoAlignResultPayload(value: unknown): EchoAlignResultPayl
     ? predictions.allHeads
     : isRecord(predictions.keyHeads)
       ? predictions.keyHeads
-      : null;
+      : // Nothing was assessed: the result says so itself.
+        isRecord(value.reportNotAssessed)
+        ? {}
+        : null;
   if (!source) {
     return null;
   }

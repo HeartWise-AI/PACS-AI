@@ -30,7 +30,10 @@ jest.mock('@pacs-ai/extension-core/src/api/inferenceRepository', () => ({
     RemoveModelFeedback: jest.fn(),
   },
 }));
-const mockAvailableModels = { inferenceAvailableModels: [] as unknown[] };
+const mockAvailableModels = {
+  inferenceAvailableModels: [] as unknown[],
+  retiredModels: [] as unknown[],
+};
 jest.mock('@pacs-ai/extension-core/src/hooks/useAvailableModels', () => ({
   __esModule: true,
   default: () => mockAvailableModels,
@@ -80,6 +83,33 @@ describe('ViewerModelResultFeedback', () => {
     });
   }
 
+  test('takes no feedback on a provisional result, and asks for none', async () => {
+    await mount(
+      result({
+        examCoverage: { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' },
+      })
+    );
+    expect(renderer!.container.innerHTML).toBe('');
+    expect(inferenceRepository.GetModelFeedbackByModelID).not.toHaveBeenCalled();
+    renderer!.unmount();
+
+    // A coverage that is not "whole" is provisional, whatever else it says.
+    await mount(
+      result({
+        examCoverage: { kind: null, seriesRead: null, seriesAnnounced: null, reason: null },
+      })
+    );
+    expect(renderer!.container.innerHTML).toBe('');
+    renderer!.unmount();
+
+    await mount(
+      result({
+        examCoverage: { kind: 'whole', seriesRead: 6, seriesAnnounced: 6, reason: 'complete_exam' },
+      })
+    );
+    expect(renderer!.container.innerHTML).not.toBe('');
+  });
+
   test('a thumbs-up records the vote on the model version with the report run', async () => {
     await mount(result());
 
@@ -102,6 +132,88 @@ describe('ViewerModelResultFeedback', () => {
       executionId: 'execution-1',
       studyServiceJobId: 'job-1',
     });
+  });
+
+  test.each([
+    ['a job without an execution', { runId: null, executionId: null }],
+    [
+      'a job that names its run and no execution',
+      { runId: null, executionId: null, phaseRunId: 'run-9' },
+    ],
+    // Even if a backend gave it one: the report of another phase takes no vote.
+    ['an execution', {}],
+  ])('a post-PCI tab has no thumbs and sends no feedback request (%s)', async (_name, ids) => {
+    await mount(result({ studyServiceJobId: 'job-post', runPhase: 'post_pci', ...ids }));
+
+    expect(renderer!.queryByTestId('viewer-model-result-feedback')).toBeNull();
+    expect(renderer!.container.querySelector('button')).toBeNull();
+    expect(inferenceRepository.GetModelFeedbackByModelID).not.toHaveBeenCalled();
+    expect(inferenceRepository.UpdateModelFeedback).not.toHaveBeenCalled();
+    expect(inferenceRepository.RemoveModelFeedback).not.toHaveBeenCalled();
+  });
+
+  // A vote is kept per execution. The diagnostic run study-service planned for a phase has
+  // none: no thumbs, no empty slot and no request, which would read a vote on the whole model.
+  test('a diagnostic run planned for a phase, without an execution, takes no vote', async () => {
+    await mount(
+      result({
+        runId: null,
+        executionId: null,
+        trigger: null,
+        studyServiceJobId: 'job-planned',
+        runPhase: 'diagnostic',
+      })
+    );
+
+    expect(renderer!.container.innerHTML).toBe('');
+    expect(inferenceRepository.GetModelFeedbackByModelID).not.toHaveBeenCalled();
+  });
+
+  test('the diagnostic tab of a model with two phases votes as before the phases', async () => {
+    const postPci = result({
+      runId: null,
+      executionId: null,
+      studyServiceJobId: 'job-post',
+      runPhase: 'post_pci',
+    });
+    await mount(result({ runPhase: 'diagnostic', phaseResults: [postPci] }));
+
+    expect(inferenceRepository.GetModelFeedbackByModelID.mock.calls).toEqual([
+      [{ modelId: 'deepcoro-info-1.3.0', executionId: 'execution-1' }],
+    ]);
+    inferenceRepository.GetModelFeedbackByModelID.mockResolvedValue({
+      data: { id: 'vote-1', feedbackType: 'APPROVE' },
+    });
+    await act(async () => {
+      fireEvent.click(renderer!.getByAltText('Thumbs up icon').closest('button')!);
+    });
+    expect(inferenceRepository.UpdateModelFeedback.mock.calls).toEqual([
+      [
+        {
+          id: null,
+          inferenceModelId: 'deepcoro-info',
+          modelId: 'deepcoro-info-1.3.0',
+          feedbackType: 'APPROVE',
+          modelFeedbackAnswers: null,
+          runId: 'run-1',
+          executionId: 'execution-1',
+          studyServiceJobId: 'job-1',
+        },
+      ],
+    ]);
+    await act(async () => {
+      fireEvent.click(renderer!.getByAltText('Thumbs up icon').closest('button')!);
+    });
+    expect(inferenceRepository.RemoveModelFeedback.mock.calls).toEqual([
+      [{ modelId: 'deepcoro-info-1.3.0', executionId: 'execution-1' }],
+    ]);
+  });
+
+  test('a diagnostic job without an execution has no thumbs, as before', async () => {
+    await mount(result({ runId: null, executionId: null }));
+
+    expect(renderer!.queryByTestId('viewer-model-result-feedback')).toBeNull();
+    expect(inferenceRepository.GetModelFeedbackByModelID).not.toHaveBeenCalled();
   });
 
   test('uses the matching available model when the result has no artifact model id', async () => {

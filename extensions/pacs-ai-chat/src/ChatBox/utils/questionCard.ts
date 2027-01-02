@@ -9,9 +9,15 @@
  * a message's text and metadata only.
  */
 import type { Message } from '../types';
+import locales from '@pacs-ai/extension-core/src/locales';
+import { questionSubject, relation, turnOf, type Subject } from './turnSubject';
 
 export interface QuestionOption {
+  /** Of a report template: names the choice, since two labels can read the same. */
+  id?: string;
   label: string;
+  /** Chosen alone: it clears the other choices, and they clear it. */
+  exclusive?: boolean;
   description?: string;
 }
 
@@ -35,7 +41,10 @@ export interface QuestionAnswer {
   skipped: boolean;
 }
 
-/** What the clinician chose for one question; `other` is null while "Other" is off. */
+/** What names a choice among those of its question. */
+export const optionKey = (option: QuestionOption): string => option.id ?? option.label;
+
+/** What the clinician chose for one question, by `optionKey`; `other` is null while "Other" is off. */
 export interface QuestionResponse {
   selected: string[];
   other: string | null;
@@ -94,31 +103,96 @@ export function readQuestionCard(answer: string | null | undefined): QuestionCar
   return found;
 }
 
-const failed = (answer?: Message) => answer?.status === 'error' && !answer.replyStored;
+const failed = (answer?: Message) =>
+  !!answer?.stopped || (answer?.status === 'error' && !answer.replyStored);
+
+// The words of a reply made on a card (answerMessage, Skip), in each language of the viewer.
+const LOCALES = Object.values(locales).flatMap(({ ChatBox }: any) => (ChatBox ? [ChatBox] : []));
+const ANSWER_LEADS: string[] = LOCALES.map(words => words.QuestionAnswerLead).filter(Boolean);
+const SKIP_MESSAGES: string[] = LOCALES.map(words => words.QuestionSkipMessage).filter(Boolean);
+
+// What the chat backend says of a reply that it kept for nobody (open_patient.py, NOT_KEPT):
+// the question can still be replied to, on its own exam.
+const NOT_KEPT = /^(Réponse non retenue|Answer not kept)\s?:/;
+
+const label = (question: CardQuestion): string => question.header || question.question;
+
+/** Whether the text of a message is a reply made on this card, as far as its words tell. */
+function readsAsReplyTo(card: QuestionCardData, message: string): boolean {
+  const said = message.trim();
+  return (
+    SKIP_MESSAGES.includes(said) ||
+    (ANSWER_LEADS.some(lead => said.startsWith(lead)) &&
+      card.questions.some(question => said.includes(`\n- ${label(question)}: `)))
+  );
+}
+
+export interface ChatQuestion {
+  id: string;
+  /** No reply to it is known. */
+  open: boolean;
+  /** False when a message of unknown purpose came after it: the backend may not wait any more. */
+  sure: boolean;
+}
 
 /**
- * The last question asked in a chat, and whether it still waits for a reply.
- * A reply that failed (not sent, or its turn ended in an error) leaves it open, and a
- * message the backend refused because of the question opens it again.
+ * The questions asked in a chat, and whether they can still be replied to. Only a reply made on
+ * its own card closes one, as in the chat backend: a typed message never does, whoever it is
+ * about, nor does a newer question. What is not known leaves a card open: the backend decides.
+ * A reply that failed (not sent, or its turn ended in an error) leaves it open, and a message
+ * the backend refused because of a question opens the last one again.
  */
-export function lastQuestion(all: Message[]): { id: string; open: boolean } | null {
+export function chatQuestions(all: Message[]): ChatQuestion[] {
   // A report is made in this browser: its dot phrase replies to no question.
   const messages = all.filter(message => !message.reportId);
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const card = messages[i].sender === 'assistant' ? readQuestionCard(messages[i].text) : null;
-    if (card) {
-      let open = true;
-      messages.slice(i + 1).forEach((message, j, later) => {
-        if (message.questionWaiting) {
-          open = true;
-        } else if (message.sender === 'user' && !failed(later[j + 1])) {
-          open = false;
-        }
-      });
-      return { id: card.id, open };
+  const asked: (ChatQuestion & { card: QuestionCardData })[] = [];
+  messages.forEach((message, i) => {
+    if (message.sender === 'assistant') {
+      if (message.questionWaiting && asked.length) {
+        // The backend waits for the last question only.
+        Object.assign(asked[asked.length - 1], { open: true, sure: true });
+      }
+      // The card of an answer that was stopped was never asked.
+      const card = message.stopped ? null : readQuestionCard(message.text);
+      if (card) {
+        asked.push({ id: card.id, open: true, sure: true, card });
+      }
+      return;
     }
-  }
-  return null;
+    const answer = messages[i + 1];
+    if (failed(answer)) {
+      return;
+    }
+    const turn = turnOf(message, answer);
+    if (turn && !turn.repliesTo) {
+      return; // typed here
+    }
+    const waiting = asked.filter(({ open }) => open);
+    const repliedTo = waiting.filter(({ id, card }) =>
+      turn ? turn.repliesTo === id : readsAsReplyTo(card, message.text)
+    );
+    if (repliedTo.length === 1 && !NOT_KEPT.test(answer?.text ?? '')) {
+      repliedTo[0].open = false;
+    } else if (!turn || repliedTo.length) {
+      (repliedTo.length ? repliedTo : waiting).forEach(question => {
+        question.sure = false;
+      });
+    }
+  });
+  return asked.map(({ id, open, sure }) => ({ id, open, sure }));
+}
+
+/** The last question of a chat. */
+export const lastQuestion = (messages: Message[]): ChatQuestion | null =>
+  chatQuestions(messages).pop() ?? null;
+
+/**
+ * Whether a typed message has to wait for the reply to the last question: only when that one
+ * was asked for the patient open now. When it is not known, the chat backend decides.
+ */
+export function isHeld(messages: Message[], now: Subject | null): boolean {
+  const last = lastQuestion(messages);
+  return !!last?.open && last.sure && relation(questionSubject(last.id), now) === 'same';
 }
 
 // The answer the chat backend stores for a turn whose client went away (chats.py,
@@ -126,29 +200,45 @@ export function lastQuestion(all: Message[]): { id: string; open: boolean } | nu
 // chat has no other sign of it. Not recognised, the turn counts as answered.
 const INTERRUPTED = /^(This answer was interrupted before|Cette réponse a été interrompue avant)/;
 
-/** How many replies made after a question the chat backend is known to have stored. */
+// What it stores for a turn stopped by the user, word for word.
+const STOPPED = new Set(["Réponse arrêtée par l'utilisateur.", 'Answer stopped by the user.']);
+
+/** Whether a stored answer is that of a turn that was stopped. `status` is missing for an old one. */
+export const isStopped = (answer: string, status?: string | null): boolean =>
+  status ? status === 'cancelled' : STOPPED.has(answer.trim());
+
+/** Whether a stored answer only says that its turn was cut short. */
+export const isInterrupted = (answer: string): boolean => INTERRUPTED.test(answer);
+
+/** How many replies to a question the chat backend is known to have stored. */
 function storedReplies(all: Message[], questionId: string): number {
   const messages = all.filter(message => !message.reportId);
-  const asked = messages.map(message => readQuestionCard(message.text)?.id).lastIndexOf(questionId);
-  return messages.slice(asked + 1).filter((message, i, later) => {
+  const cards = messages.map(message => readQuestionCard(message.text));
+  const at = cards.map(card => card?.id).lastIndexOf(questionId);
+  const card = cards[at];
+  return messages.slice(at + 1).filter((message, i, later) => {
     const answer = later[i + 1];
-    const notStored = answer?.status === 'error' && !answer.backendMessageId;
-    return message.sender === 'user' && !notStored && !INTERRUPTED.test(answer?.text ?? '');
+    const said = answer?.text ?? '';
+    const notStored = !!answer?.stopped || (answer?.status === 'error' && !answer.backendMessageId);
+    if (message.sender !== 'user' || notStored || INTERRUPTED.test(said) || NOT_KEPT.test(said)) {
+      return false;
+    }
+    const turn = turnOf(message, answer);
+    return turn ? turn.repliesTo === questionId : !!card && readsAsReplyTo(card, message.text);
   }).length;
 }
 
 /**
  * Whether a question was replied to without this chat box knowing it: in another tab, or
  * by its own reply whose answer was lost (gateway timeout). The backend would take one
- * more reply as an ordinary message. A stored reply already shown here does not count:
- * its turn failed, or the backend has since refused a message because of the question.
+ * more reply as a new one. A stored reply already shown here does not count: its turn
+ * failed, or the backend has since refused a message because of the question.
  */
 export function repliedElsewhere(shown: Message[], stored: Message[], questionId: string): boolean {
-  const last = lastQuestion(stored);
-  return (
-    !!last &&
-    (last.id !== questionId || storedReplies(stored, questionId) > storedReplies(shown, questionId))
-  );
+  // A reply stopped here is stored too, sometimes without a word that it was cut short.
+  const stopped = new Set(shown.map(message => message.stoppedQuestionId));
+  const replies = stored.filter(message => !stopped.has(message.id));
+  return storedReplies(replies, questionId) > storedReplies(shown, questionId);
 }
 
 export const isAnswered = (response?: QuestionResponse): boolean =>
@@ -165,9 +255,11 @@ export function answerMessage(
     .map(question => {
       const { selected, other } = responses[question.id];
       const free = (other ?? '').replace(/\s+/g, ' ').trim();
-      const chosen = question.options.map(o => o.label).filter(label => selected.includes(label));
+      const chosen = question.options
+        .filter(option => selected.includes(optionKey(option)))
+        .map(option => option.label);
       const parts = [...chosen, ...(free ? [labels.other(free)] : [])];
-      return `- ${question.header || question.question}: ${parts.join('; ')}`;
+      return `- ${label(question)}: ${parts.join('; ')}`;
     });
   return [labels.lead, ...lines].join('\n');
 }

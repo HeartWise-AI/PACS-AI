@@ -74,6 +74,7 @@ docker compose --env-file ../../platform/app/.env up -d pacs-ai
 ```
 
 Compose fails before building if `APP_PUBLIC_TURNSTILE_SITE_KEY` is missing or empty.
+So does a plain `docker build`: pass it with `--build-arg`, a value in `platform/app/.env` alone is not used.
 Pick up where you left off in the [PACS AI Backend Repository](https://github.com/HeartWise-AI/pacs-ai-backend/blob/master/api-pacs/README.md).
 
 

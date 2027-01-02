@@ -10,6 +10,9 @@ import type {
   WorklistStudyStatusDTO,
   WorklistStudyStatusEventDTO,
 } from './restDTO';
+import { isProvisional } from '../examCoverage/examCoverage';
+
+const PARTIAL = { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' };
 
 const counts: ProcessingRunCountsDTO = {
   expectedModels: 0,
@@ -330,6 +333,82 @@ describe('study processing REST mapper', () => {
       code: 'MODEL_NOT_APPLICABLE',
       message: null,
     });
+  });
+
+  test('keeps the procedure phase api-pacs names on an execution, and adds none', () => {
+    const run = legacyRun();
+    run.executions[0] = { ...run.executions[0], runPhase: ' post_pci ' };
+    const { history } = mapStudyProcessingRunHistory('legacy-study', {
+      runs: [run],
+      limit: 25,
+      offset: 0,
+      hasMore: false,
+    });
+
+    expect(history.runs[0].modelExecutions[0].runPhase).toBe('post_pci');
+    expect(history.runs[0].modelExecutions[1]).not.toHaveProperty('runPhase');
+  });
+
+  test('keeps the exam coverage of each execution of the run history, by execution', () => {
+    const run = legacyRun();
+    const [first] = run.executions;
+    run.executions = [
+      { ...first, executionId: 'execution-partial', examCoverage: PARTIAL },
+      { ...first, executionId: 'execution-whole', examCoverage: { kind: 'whole' } },
+      {
+        ...first,
+        executionId: 'execution-unknown',
+        examCoverage: { kind: 'partial', reason: 'unknown' },
+      },
+      { ...first, executionId: 'execution-before' },
+      { ...first, executionId: 'execution-null', examCoverage: null },
+    ];
+    const { history } = mapStudyProcessingRunHistory('legacy-study', {
+      runs: [run],
+      limit: 25,
+      offset: 0,
+      hasMore: false,
+    });
+    const [partial, whole, unknown, before, sentNull] = history.runs[0].modelExecutions;
+
+    expect(partial.examCoverage).toEqual(PARTIAL);
+    expect(isProvisional(partial)).toBe(true);
+    expect(isProvisional(whole)).toBe(false);
+    // Fail closed: what api-pacs sends for an execution without stored coverage.
+    expect(isProvisional(unknown)).toBe(true);
+    expect(unknown.examCoverage).toEqual({
+      kind: 'partial',
+      seriesRead: null,
+      seriesAnnounced: null,
+      reason: 'unknown',
+    });
+    // Absent (or null): the execution is as a backend without the rule gives it.
+    expect(before).not.toHaveProperty('examCoverage');
+    expect(sentNull).not.toHaveProperty('examCoverage');
+    // The mark is on executions, nowhere on the run.
+    expect(history.runs[0]).not.toHaveProperty('partialExam');
+  });
+
+  test('keeps the exam coverage of the result shown in the work list, and in its live event', () => {
+    const STATUS = retrievalStatus();
+    const status = mapWorklistStudyStatusPage({
+      studies: [{ ...STATUS, examCoverage: PARTIAL }, STATUS],
+      limit: 25,
+      offset: 0,
+      hasMore: false,
+    });
+    expect(status.summaries[0].examCoverage).toEqual(PARTIAL);
+    expect(isProvisional(status.summaries[0])).toBe(true);
+    expect(status.summaries[1]).not.toHaveProperty('examCoverage');
+
+    const event = liveStatusEvent();
+    expect(mapWorklistStudyStatusEvent({ ...event, examCoverage: PARTIAL }).examCoverage).toEqual(
+      PARTIAL
+    );
+    expect(
+      isProvisional(mapWorklistStudyStatusEvent({ ...event, examCoverage: { kind: 'whole' } }))
+    ).toBe(false);
+    expect(mapWorklistStudyStatusEvent(event)).not.toHaveProperty('examCoverage');
   });
 
   test('preserves an unknown future structured skip reason', () => {

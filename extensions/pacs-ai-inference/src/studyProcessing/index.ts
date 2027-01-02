@@ -7,6 +7,7 @@ export * from '@pacs-ai/extension-core/src/studyProcessing/StudyProcessingProvid
 export * from './statusPresentation';
 export * from './StudyProcessingStatusCell';
 export * from './StudyProcessingStatus';
+export * from './StudyProcessingStatusLabel';
 export * from './StudyProcessingUpdated';
 export * from './StudyProcessingAttention';
 export * from './StudyProcessingRunHistoryPanel';
@@ -55,6 +56,7 @@ export * from './modelResults/CathEfResult';
 export * from './modelResults/DeepCoroClipResult';
 export * from './modelResults/DeepCoroCtoResult';
 export * from './modelResults/DeepCoroMaceResult';
+export * from './modelResults/DeepCoroSyntaxCallResult';
 export * from './modelResults/DeepCoroSyntaxResult';
 export * from './modelResults/DeepRVClipResult';
 export * from './modelResults/DeepRVResult';

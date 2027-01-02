@@ -1,5 +1,9 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+  isProvisional,
+  provisionalText,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import { useViewerModelResults } from './ViewerModelResultsProvider';
 
 /** Study-browser legend for the selected-view badges of the open result. */
@@ -34,6 +38,15 @@ export function SelectedViewsLegend() {
               })}
         </span>
       </div>
+      {isProvisional(result) && (
+        // The views of a provisional result are those of part of the exam.
+        <div
+          className="font-semibold text-[#F5C451]"
+          data-testid="selected-views-legend-provisional"
+        >
+          {provisionalText(t, result)}
+        </div>
+      )}
       <div className="flex justify-end gap-2">
         {minimized && (
           <button

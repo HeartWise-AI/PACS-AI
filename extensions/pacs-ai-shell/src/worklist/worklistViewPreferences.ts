@@ -20,6 +20,11 @@ export type WorklistItemsPerPage = 10 | 25 | 50;
 export interface WorklistViewPreferences {
   expandedStudyInstanceUID: string | null;
   itemsPerPage: WorklistItemsPerPage;
+  /**
+   * The user hid the main results (studyListV2). Not a column key: a viewer that does not know
+   * a key drops all preferences.
+   */
+  mainResultHidden?: boolean;
   showMyUploads: boolean;
   sort: WorklistSort;
   visibleColumns: readonly WorklistColumnKey[];
@@ -138,8 +143,10 @@ export function loadWorklistViewPreferences(
       sessionStorage.removeItem(WORKLIST_VIEW_PREFERENCES_STORAGE_KEY);
       return null;
     }
+    const { mainResultHidden, ...preferences } = stored.preferences;
     return {
-      ...stored.preferences,
+      ...preferences,
+      ...(mainResultHidden === true ? { mainResultHidden } : {}),
       visibleColumns: [...stored.preferences.visibleColumns],
     };
   } catch {

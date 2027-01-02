@@ -4,6 +4,12 @@ import AIModelButton from './AIModelButton';
 import inferenceRepository from '@pacs-ai/extension-core/src/api/inferenceRepository';
 import { AlertContext } from '@pacs-ai/extension-core/src/providers/AlertProvider';
 import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvider';
+import { pacsRetrieveFailureText } from '../studyRefresh/pacsRetrieveFailure';
+import {
+  expectNoIdentifiers,
+  MESSAGE_CASES,
+  UNKNOWN,
+} from '../studyRefresh/pacsRetrieveFailure.testSupport';
 
 jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }));
 jest.mock('react-i18next', () => ({
@@ -30,6 +36,11 @@ jest.mock('@pacs-ai/extension-core/src/hooks/useStudyContext', () => ({
   __esModule: true,
   default: () => mockStudyContext,
 }));
+const mockApi = { post: jest.fn() };
+jest.mock('@pacs-ai/extension-core/src/pacsAPIAxios', () => ({
+  __esModule: true,
+  default: () => mockApi,
+}));
 jest.mock('../utils/addSegmentation', () => ({
   addSegmentationFromLabelmap: jest.fn(),
 }));
@@ -40,6 +51,7 @@ const mockPacs = {
 jest.mock('../studyBrowser/pacsStudies', () => ({
   retrievePacsStudy: (uid: string) => mockPacs.retrievePacsStudy(uid),
   usePacsRetrievals: () => mockPacs.retrievals,
+  getPacsRetrievalState: (uid: string) => mockPacs.retrievals.get(uid),
 }));
 jest.mock('../viewerResults/ViewerModelResultsProvider', () => ({
   useViewerModelResults: jest.fn(),
@@ -275,6 +287,29 @@ describe('AIModelButton runs', () => {
       expect(openResult).toHaveBeenCalledWith(srResult);
     });
 
+    test('a provisional one says so on its own line, wrapped under the row', () => {
+      mockStudyContext.selectedModalities = tteOpen;
+      const provisional = {
+        ...srResult,
+        examCoverage: { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' },
+      };
+      mount(
+        viewerResults({
+          getStudyServiceResults: jest.fn((study: string) =>
+            study === 'tte' ? [provisional] : []
+          ),
+          getOpenStudyServiceResults: jest.fn(() => [provisional]),
+        }),
+        [echoModel]
+      );
+
+      const [row] = all('[data-testid="ai-model-study-service-result"]');
+      expect(row.querySelector('[data-testid="ai-model-provisional"]')).not.toBeNull();
+      // Two classes, not one that does not exist: the row keeps its padding and wraps.
+      expect(row.classList.contains('py-2.5')).toBe(true);
+      expect(row.classList.contains('flex-wrap')).toBe(true);
+    });
+
     test('are listed even when no echo model is available', () => {
       mockStudyContext.selectedModalities = tteOpen;
       mount(
@@ -365,6 +400,47 @@ describe('AIModelButton runs', () => {
     expect(showAlert).not.toHaveBeenCalled();
   });
 
+  test('no series confirmed: the server selects them, in a managed run', async () => {
+    const provider = viewerResults();
+    mount(provider);
+    chooseSeries();
+    expect(seriesModal().props.automaticSelection).toBe(true);
+    // The menu entry that opened it is gone: the focus goes back to the toolbar button.
+    expect((seriesModal().props.returnFocusTo as React.RefObject<HTMLElement>).current).toBe(
+      all('[data-tour-id="ai-model-button"]')[0]
+    );
+
+    await confirmSeries([]);
+
+    expect(provider.startForegroundRun).toHaveBeenCalledTimes(1);
+    expect(provider.startForegroundRun.mock.calls[0][0]).not.toHaveProperty('seriesInstanceUIDs');
+    expect(predict).not.toHaveBeenCalled();
+  });
+
+  test('without managed runs, automatic selection becomes a choice by hand', async () => {
+    const provider = viewerResults({
+      startForegroundRun: jest.fn().mockResolvedValue({ status: 'fallback' }),
+    });
+    mount(provider);
+    chooseSeries();
+
+    await confirmSeries([]);
+
+    expect(predict).not.toHaveBeenCalled();
+    expect(showAlert).toHaveBeenCalledWith('SeriesModalAutomaticUnavailable', 'error');
+    expect(seriesModal().props).toMatchObject({ automaticSelection: false, loading: false });
+  });
+
+  test.each([
+    [{ supportedAdditionalMetadata: [{ id: 'age' }] }],
+    [{ outputMode: 'OHIF_ANNOTATIONS' }],
+    [{ outputMode: 'JSON' }],
+  ])('the user chooses the series of a model a managed run cannot carry: %j', async change => {
+    mount(viewerResults(), [{ ...model, ...change } as never]);
+    chooseSeries();
+    expect(seriesModal().props.automaticSelection).toBe(false);
+  });
+
   test('dismissing the pop-up stops waiting and leaves the run to the provider', async () => {
     const run = deferred<{ status: string }>();
     const provider = viewerResults({ startForegroundRun: jest.fn().mockReturnValue(run.promise) });
@@ -394,6 +470,231 @@ describe('AIModelButton runs', () => {
       nextRun.resolve({ status: 'failed' });
     });
     expect(seriesModal().props.loading).toBe(false);
+  });
+
+  describe('procedure phase declared in the series pop-up', () => {
+    const setSwitch = (enabled: boolean) => {
+      (window as unknown as { config?: Record<string, unknown> }).config = {
+        phases: { enabled },
+      };
+    };
+    afterEach(() => setSwitch(false));
+
+    test('with the switch on, the pop-up gets what it needs to ask the phase', () => {
+      setSwitch(true);
+      mount(viewerResults());
+      chooseSeries();
+
+      expect(seriesModal().props.runPhases).toEqual({ advise: expect.any(Function) });
+    });
+
+    test('with the switch off, the pop-up asks nothing', () => {
+      setSwitch(false);
+      mount(viewerResults());
+      chooseSeries();
+
+      expect(seriesModal().props.runPhases).toBeNull();
+    });
+
+    test('a run that is not managed has no phase to declare', () => {
+      setSwitch(true);
+      mount(viewerResults({ canRunManaged: false }));
+      chooseSeries();
+
+      expect(seriesModal().props.runPhases).toBeNull();
+    });
+
+    test('the declared phase goes with the picked series', async () => {
+      setSwitch(true);
+      const provider = viewerResults();
+      mount(provider);
+      chooseSeries();
+
+      await act(async () => {
+        void seriesModal().props.applyPredictInferenceModel(
+          model.containerId,
+          ['series-1'],
+          '1.2.3',
+          {},
+          model.outputMode,
+          'post_pci'
+        );
+      });
+
+      expect(provider.startForegroundRun).toHaveBeenCalledWith({
+        model,
+        modality: null,
+        seriesInstanceUIDs: ['series-1'],
+        runPhase: 'post_pci',
+        studyInstanceUID: '1.2.3',
+      });
+    });
+
+    test('a run refused for want of its phase: the pop-up stays and asks the phases of the refusal', async () => {
+      setSwitch(true);
+      const provider = viewerResults();
+      const refusal = Object.assign(new Error('ViewerRunPhaseRequired'), {
+        errorCode: 'PHASE_REQUIRED',
+        details: { phases: [{ phase: 'diagnostic' }, { phase: 'post_pci', warning: 'w' }] },
+      });
+      provider.startForegroundRun.mockRejectedValue(refusal);
+      mount(provider);
+      chooseSeries();
+      const before = seriesModal().props.runPhases;
+
+      await confirmSeries(['series-1']);
+
+      expect(seriesModals()).toHaveLength(1);
+      expect(seriesModal().props.loading).toBe(false);
+      expect(showAlert).toHaveBeenCalledWith('ViewerRunPhaseRequired', 'error');
+      // A new source: the pop-up asks again, and gets the phases of the refusal when the
+      // advice itself cannot be read.
+      const source = seriesModal().props.runPhases;
+      expect(source).not.toBe(before);
+      mockApi.post.mockRejectedValue(new Error('503'));
+      expect(await before.advise('1.2.3', ['series-1'])).toEqual({
+        phases: [],
+        suggestedPhase: null,
+        reason: null,
+      });
+      expect((await source.advise('1.2.3', ['series-1'])).phases).toEqual([
+        { phase: 'diagnostic', label: { fr: null, en: null } },
+        { phase: 'post_pci', label: { fr: null, en: null }, warning: 'w' },
+      ]);
+
+      // Run again with the phase chosen: sent with it.
+      provider.startForegroundRun.mockResolvedValue({ status: 'dismissed' });
+      await act(async () => {
+        void seriesModal().props.applyPredictInferenceModel(
+          model.containerId,
+          ['series-1'],
+          '1.2.3',
+          {},
+          model.outputMode,
+          'post_pci'
+        );
+      });
+      expect(provider.startForegroundRun.mock.calls.at(-1)[0]).toMatchObject({
+        seriesInstanceUIDs: ['series-1'],
+        runPhase: 'post_pci',
+      });
+    });
+
+    test.each([
+      [
+        'the viewer does not ask the phase (switch off)',
+        false,
+        [{ phase: 'diagnostic' }, { phase: 'post_pci' }],
+      ],
+      ['the refusal lists nothing to choose from', true, []],
+    ])(
+      'a refusal when %s: the message is shown and no phase is asked',
+      async (_name, on, phases) => {
+        setSwitch(on);
+        const provider = viewerResults();
+        provider.startForegroundRun.mockRejectedValue(
+          Object.assign(new Error('ViewerRunPhasesUnavailable'), {
+            errorCode: 'PHASE_REQUIRED',
+            details: { phases },
+          })
+        );
+        mount(provider);
+        chooseSeries();
+        const before = seriesModal().props.runPhases;
+
+        await confirmSeries(['series-1']);
+
+        expect(showAlert).toHaveBeenCalledWith('ViewerRunPhasesUnavailable', 'error');
+        expect(seriesModals()).toHaveLength(1);
+        expect(seriesModal().props.loading).toBe(false);
+        // The pop-up is as before: no question appears that Run could loop on.
+        expect(seriesModal().props.runPhases).toBe(before);
+        if (!on) {
+          expect(before).toBeNull();
+        }
+      }
+    );
+
+    const declaredResult = {
+      ...storedResult,
+      runPhase: undefined,
+      dispatchSeriesInstanceUIDs: ['series-4', 'series-7'],
+      phasePlan: { phase: 'diagnostic', declared: true },
+    };
+
+    test('Rerun of a declared run starts it again with its series and its phase', async () => {
+      setSwitch(true);
+      const provider = viewerResults({
+        getLatestResult: jest.fn().mockReturnValue(declaredResult),
+      });
+      mount(provider);
+
+      clickText('ViewerRerun');
+      expect(document.body.textContent).toContain('ViewerRerunSameSeries');
+      expect(document.body.textContent).not.toContain('ViewerRerunAutoSeries');
+      clickText('ViewerRerunConfirmAction');
+      await act(async () => {});
+
+      expect(provider.startManagedRun).toHaveBeenCalledWith(
+        expect.objectContaining({
+          model,
+          seriesInstanceUIDs: ['series-4', 'series-7'],
+          runPhase: 'diagnostic',
+        })
+      );
+    });
+
+    test.each([
+      ['an automatic run', { ...declaredResult, phasePlan: { phase: 'diagnostic' } }],
+      ['a run whose series are not known', { ...declaredResult, dispatchSeriesInstanceUIDs: null }],
+    ])('Rerun of %s is a run on the whole exam', async (_name, latest) => {
+      setSwitch(true);
+      const provider = viewerResults({ getLatestResult: jest.fn().mockReturnValue(latest) });
+      mount(provider);
+
+      clickText('ViewerRerun');
+      expect(document.body.textContent).toContain('ViewerRerunAutoSeries');
+      clickText('ViewerRerunConfirmAction');
+      await act(async () => {});
+
+      expect(provider.startManagedRun.mock.calls[0][0]).not.toHaveProperty('seriesInstanceUIDs');
+      expect(provider.startManagedRun.mock.calls[0][0]).not.toHaveProperty('runPhase');
+    });
+
+    test('with the switch off, Rerun is as before', async () => {
+      setSwitch(false);
+      const provider = viewerResults({
+        getLatestResult: jest.fn().mockReturnValue(declaredResult),
+      });
+      mount(provider);
+
+      clickText('ViewerRerun');
+      clickText('ViewerRerunConfirmAction');
+      await act(async () => {});
+
+      expect(provider.startManagedRun.mock.calls[0][0]).not.toHaveProperty('seriesInstanceUIDs');
+    });
+
+    test('automatic selection never carries a phase', async () => {
+      setSwitch(true);
+      const provider = viewerResults();
+      mount(provider);
+      chooseSeries();
+
+      await act(async () => {
+        void seriesModal().props.applyPredictInferenceModel(
+          model.containerId,
+          [],
+          '1.2.3',
+          {},
+          model.outputMode,
+          'post_pci'
+        );
+      });
+
+      expect(provider.startForegroundRun.mock.calls[0][0]).not.toHaveProperty('runPhase');
+      expect(provider.startForegroundRun.mock.calls[0][0]).not.toHaveProperty('seriesInstanceUIDs');
+    });
   });
 
   test('a start error is shown and keeps the pop-up usable', async () => {
@@ -447,6 +748,37 @@ describe('AIModelButton runs', () => {
     await confirmSeries();
 
     expectDirectPredict();
+    // The next pop-up does not offer what this server cannot do.
+    openMenu();
+    chooseSeries();
+    expect(seriesModal().props.automaticSelection).toBe(false);
+  });
+
+  // The direct prediction, refused or failed: what is thrown is the body of
+  // the answer, or anything else. The alert always gets a sentence.
+  test.each([
+    [
+      { errorCode: 'STUDY_STILL_BEING_UPLOADED', message: 'Server text.' },
+      'ViewerStudyStillBeingUploaded',
+    ],
+    [
+      { errorCode: 'STUDY_NOT_COMPLETE_LOCALLY', message: 'Server text.' },
+      'ViewerStudyNotCompleteLocally',
+    ],
+    [{ errorCode: 'OTHER', message: 'Server text.' }, 'Server text.'],
+    [{ message: { detail: 'not text' } }, 'ViewerRunFailed'],
+    ['<html>502 Bad Gateway</html>', 'ViewerRunFailed'],
+    [null, 'ViewerRunFailed'],
+  ])('a direct prediction that throws %p alerts %p', async (thrown, shown) => {
+    predict.mockRejectedValue(thrown);
+    mount(null);
+    chooseSeries();
+
+    await confirmSeries();
+
+    expect(predict).toHaveBeenCalled();
+    expect(showAlert).toHaveBeenCalledTimes(1);
+    expect(showAlert).toHaveBeenCalledWith(shown, 'error');
   });
 
   test('keeps the direct predict call for models that need additional metadata', async () => {
@@ -530,6 +862,34 @@ describe('AIModelButton runs', () => {
       fireEvent.click(latest[0]);
     });
     expect(provider.openResult).toHaveBeenCalledWith(rerun);
+    expect(all('[data-testid="ai-model-latest-run-provisional"]')).toHaveLength(0);
+  });
+
+  test('the button of a newest run that is provisional says so', () => {
+    const whole = {
+      studyInstanceUID: '1.2.3',
+      modelName: 'DeepCORO-JEPA',
+      runId: 'run-auto',
+      executionId: 'execution-auto',
+      completedAt: '2026-11-26T08:41:20-05:00',
+    };
+    const early = {
+      ...whole,
+      runId: 'partial-exam-1',
+      executionId: 'execution-early',
+      examCoverage: { kind: 'partial', seriesRead: 4, seriesAnnounced: 6, reason: 'early' },
+    };
+    mount(
+      viewerResults({
+        getLatestResult: jest.fn().mockReturnValue(whole),
+        getResultRuns: jest.fn().mockReturnValue([early, whole]),
+      })
+    );
+
+    const [button] = all('[data-testid="ai-model-latest-run"]');
+    expect(
+      button.querySelector('[data-testid="ai-model-latest-run-provisional"]')?.textContent
+    ).toBe(' · ViewerProvisional');
   });
 
   test('shows no latest-run button when the default result is the newest run', () => {
@@ -737,6 +1097,130 @@ describe('AIModelButton runs', () => {
       );
     });
 
+    test('the chip of an exam being retrieved says so', () => {
+      mockStudyContext.selectedModalities = {
+        ...twoExams,
+        US: {
+          modality: 'US',
+          studies: [
+            { studyInstanceUID: 'tte', date: '2026-10-09', description: 'TTE', onPacs: true },
+          ],
+        },
+      };
+      const before = mockPacs.retrievals;
+      mockPacs.retrievals = new Map([['tte', { phase: 'retrieving' }]]) as typeof before;
+      try {
+        mountWith(viewerResults(), [model, echoModel], servicesWithActive('cath'));
+        const chip = all('[data-testid="ai-menu-exam-chip"]')[1];
+        expect(chip.getAttribute('aria-label')).toContain('PacsOnlyRetrieving');
+        expect(chip.getAttribute('aria-label')).not.toContain('AIMenuOnPacs');
+      } finally {
+        mockPacs.retrievals = before;
+      }
+    });
+
+    test.each(MESSAGE_CASES)(
+      'a failed retrieval says why in the exam card, with the retry: %s',
+      (_name, failure) => {
+        mockPacs.retrievePacsStudy.mockClear();
+        mockStudyContext.selectedModalities = {
+          ...twoExams,
+          US: {
+            modality: 'US',
+            studies: [
+              { studyInstanceUID: 'tte', date: '2026-10-09', description: 'TTE', onPacs: true },
+            ],
+          },
+        };
+        const before = mockPacs.retrievals;
+        mockPacs.retrievals = new Map([
+          ['tte', { phase: 'failed', ...(failure ? { failure } : {}) }],
+        ]) as typeof before;
+        try {
+          mountWith(viewerResults(), [model, echoModel], servicesWithActive('cath'));
+          act(() => {
+            fireEvent.click(all('[data-testid="ai-menu-exam-chip"]')[1]);
+          });
+          // This file's t gives the keys back: the shared helper is asked with them.
+          const expected = pacsRetrieveFailureText(failure ?? UNKNOWN, key => key);
+          const alerts = all('[data-testid="ai-menu-exam-pacs-failure"]');
+          expect(alerts).toHaveLength(1);
+          expect(alerts[0].getAttribute('role')).toBe('alert');
+          expect(alerts[0].textContent).toBe(expected.message);
+          expect(alerts[0].getAttribute('title')).toBe(expected.title);
+          expect(expected.message).toContain(
+            {
+              pacsRefused: 'Common:PacsRetrieveRefused Common:PacsRetrieveNotStored',
+              pacsUnreachable: 'Common:PacsRetrieveUnreachable Common:PacsRetrieveNotStored',
+              partial: 'Common:PacsRetrievePartial',
+              timedOut: 'Common:PacsRetrieveTimedOut',
+              unknown: 'Common:PacsRetrieveUnknown',
+            }[(failure ?? UNKNOWN).reason]
+          );
+          expectNoIdentifiers(all('[data-testid="ai-menu-exam-pacs"]')[0]);
+          const retry = all('[data-testid="ai-menu-exam-pacs-retrieve"]');
+          expect(retry).toHaveLength(1);
+          expect(retry[0].textContent).toBe('PacsOnlyRetry');
+          act(() => {
+            fireEvent.click(retry[0]);
+          });
+          expect(mockPacs.retrievePacsStudy).toHaveBeenCalledWith('tte');
+        } finally {
+          mockPacs.retrievals = before;
+        }
+      }
+    );
+
+    test.each(MESSAGE_CASES)(
+      'a run or Series… on an exam whose retrieval fails says why, not a generic failure: %s',
+      async (_name, failure) => {
+        mockStudyContext.selectedModalities = {
+          ...twoExams,
+          US: {
+            modality: 'US',
+            studies: [
+              { studyInstanceUID: 'tte', date: '2026-10-09', description: 'TTE', onPacs: true },
+            ],
+          },
+        };
+        const before = mockPacs.retrievals;
+        // The state is read after the retrieval ended, not from the render before it.
+        mockPacs.retrievePacsStudy.mockImplementation(async () => {
+          mockPacs.retrievals = new Map([
+            ['tte', { phase: 'failed', ...(failure ? { failure } : {}) }],
+          ]) as typeof before;
+          return false;
+        });
+        try {
+          const provider = viewerResults({ startManagedRun: jest.fn(async () => 'queued') });
+          mountWith(provider, [model, echoModel], servicesWithActive('cath'));
+          act(() => {
+            fireEvent.click(all('[data-testid="ai-menu-exam-chip"]')[1]);
+          });
+          const expected = pacsRetrieveFailureText(failure ?? UNKNOWN, key => key).message;
+          act(() => {
+            fireEvent.click(checkbox('PanEcho'));
+          });
+          await act(async () => {
+            fireEvent.click(all('[data-testid="ai-menu-run-selected"]')[0]);
+          });
+          expect(showAlert.mock.calls).toEqual([[expected, 'error']]);
+          expect(provider.startManagedRun).not.toHaveBeenCalled();
+
+          showAlert.mockClear();
+          await act(async () => {
+            chooseSeries();
+          });
+          expect(showAlert.mock.calls).toEqual([[expected, 'error']]);
+          expect(JSON.stringify(showAlert.mock.calls)).not.toContain('AIMenuPacsFailed');
+          expectNoIdentifiers(JSON.stringify(showAlert.mock.calls));
+        } finally {
+          mockPacs.retrievals = before;
+          mockPacs.retrievePacsStudy.mockImplementation(async () => true);
+        }
+      }
+    );
+
     test('an exam only on the PACS is marked, can be retrieved, and is retrieved before its run', async () => {
       mockPacs.retrievePacsStudy.mockClear();
       mockStudyContext.selectedModalities = {
@@ -834,6 +1318,8 @@ describe('AIModelButton runs', () => {
         fireEvent.click(all('[data-testid="ai-menu-run-selected"]')[0]);
       });
       expect(seriesModals()).toHaveLength(1);
+      // By hand at once: this server cannot select the series.
+      expect(seriesModal().props.automaticSelection).toBe(false);
     });
 
     test('runs in progress get their own section, a chip spinner and a toolbar count', () => {
@@ -871,6 +1357,20 @@ describe('AIModelButton runs', () => {
       expect(all('[data-testid="ai-menu-exam-chip"]')).toHaveLength(5);
       const more = all('[data-testid="ai-menu-exam-more"]')[0];
       expect(more.textContent).toBe('AIMenuMoreExams');
+      // A list of tabs holds tabs only.
+      expect(all('[role="tablist"] button:not([role="tab"])')).toHaveLength(0);
+      // One size for every chip, "+n" included, selected or not.
+      const sizes = [...all('[data-testid="ai-menu-exam-chip"]'), more].map(chip =>
+        chip.className
+          .split(' ')
+          .filter(name => /^(h|w|min-w|px|py|border)$|^(h|w|min-w|px|py)-/.test(name))
+      );
+      sizes.forEach(size => expect(size).toEqual(sizes[0]));
+      expect(sizes[0]).toContain('h-[72px]');
+      // Cut on screen, in full for assistive technology.
+      expect(all('[data-testid="ai-menu-exam-chip"]')[0].getAttribute('aria-label')).toMatch(
+        /^XA · .*2026 · EXAM 7/
+      );
       act(() => {
         fireEvent.click(more);
       });

@@ -1,7 +1,15 @@
+import {
+  type ExamCoverage,
+  PROVISIONAL_NAMESPACE,
+  provisionalText,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
+import { isProvisionalExecution, withStoredCoverage } from './presentation';
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { withoutModelFlagIn } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import { compareResults, type ResultComparison } from './compareResults';
 import type { PredictionExecution } from './types';
+import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
 interface DialogShellProps {
   title: string;
@@ -109,13 +117,15 @@ function useLoaded<T>(load: () => Promise<T>): Loaded<T> {
   return state;
 }
 
+const noCoverage = async (_execution?: PredictionExecution): Promise<ExamCoverage | undefined> =>
+  undefined;
+
 function describe(execution: PredictionExecution): string {
   const when = execution.completedAt ?? execution.runCreatedAt;
-  const date = when ? new Date(when) : null;
   return [
     execution.modelName,
     execution.modelVersion ? `v${execution.modelVersion}` : null,
-    date && !Number.isNaN(date.getTime()) ? date.toLocaleString() : null,
+    formatViewerDate(when),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -132,17 +142,50 @@ function pretty(value: unknown): string {
 const PRE_CLASS =
   'whitespace-pre-wrap break-words rounded-md border border-white/10 bg-[#101410] p-3 font-mono text-xs leading-5 text-[#E8ECE6]';
 
+// Above what a dialog shows of a provisional result: which run it is, when two are shown.
+// Provisional by the list the dialog was opened from, or by the stored result once it is read.
+function ProvisionalNote({
+  execution: listed,
+  stored,
+  name = null,
+}: {
+  execution: PredictionExecution;
+  // What api-pacs says beside the stored result, once loaded.
+  stored?: ExamCoverage | null;
+  name?: string | null;
+}) {
+  const { t } = useTranslation(PROVISIONAL_NAMESPACE);
+  const execution = withStoredCoverage(listed, stored);
+  if (!isProvisionalExecution(execution)) {
+    return null;
+  }
+  return (
+    <p
+      role="status"
+      className="mb-3 rounded-md border border-[#f5b942]/60 bg-[#f5b942]/10 px-3 py-2 text-sm font-semibold text-[#ffd98a]"
+      data-testid="ai-predictions-provisional"
+    >
+      {name ? `${name}: ` : ''}
+      {provisionalText(t, execution)}
+    </p>
+  );
+}
+
 export function RawDataDialog({
   execution,
   loadResult,
+  loadCoverage,
   onClose,
 }: {
   execution: PredictionExecution;
   loadResult: () => Promise<unknown>;
+  // What api-pacs says beside the stored result: the list may not say that it is provisional.
+  loadCoverage?: () => Promise<ExamCoverage | undefined>;
   onClose: () => void;
 }) {
   const { t } = useTranslation('AiPredictions');
   const state = useLoaded(loadResult);
+  const coverage = useLoaded(loadCoverage ?? noCoverage);
   return (
     <DialogShell
       title={t('Raw data')}
@@ -150,9 +193,15 @@ export function RawDataDialog({
       onClose={onClose}
       testId="ai-predictions-raw"
     >
+      <ProvisionalNote
+        execution={execution}
+        stored={coverage.status === 'ready' ? coverage.value : null}
+      />
       {state.status === 'loading' && <p role="status">{t('Loading the result…')}</p>}
       {state.status === 'error' && <p role="alert">{t('The result could not be loaded.')}</p>}
-      {state.status === 'ready' && <pre className={PRE_CLASS}>{pretty(state.value)}</pre>}
+      {state.status === 'ready' && (
+        <pre className={PRE_CLASS}>{pretty(withoutModelFlagIn(state.value))}</pre>
+      )}
     </DialogShell>
   );
 }
@@ -242,14 +291,20 @@ export function CompareDialog({
   latest,
   earlier,
   loadResult,
+  loadCoverage,
   onClose,
 }: {
   latest: PredictionExecution;
   earlier: PredictionExecution;
   loadResult: (execution: PredictionExecution) => Promise<unknown>;
+  loadCoverage?: (execution: PredictionExecution) => Promise<ExamCoverage | undefined>;
   onClose: () => void;
 }) {
   const { t } = useTranslation('AiPredictions');
+  const coverage = useLoaded(() =>
+    Promise.all([latest, earlier].map(execution => (loadCoverage ?? noCoverage)(execution)))
+  );
+  const [latestCoverage, earlierCoverage] = coverage.status === 'ready' ? coverage.value : [];
   const state = useLoaded(() =>
     Promise.all([loadResult(latest), loadResult(earlier)]).then(([latestResult, earlierResult]) =>
       compareResults(latestResult, earlierResult)
@@ -265,6 +320,16 @@ export function CompareDialog({
       onClose={onClose}
       testId="ai-predictions-compare"
     >
+      <ProvisionalNote
+        execution={latest}
+        stored={latestCoverage}
+        name={t('Latest run')}
+      />
+      <ProvisionalNote
+        execution={earlier}
+        stored={earlierCoverage}
+        name={t('Earlier run')}
+      />
       {state.status === 'loading' && <p role="status">{t('Loading the results…')}</p>}
       {state.status === 'error' && <p role="alert">{t('The results could not be loaded.')}</p>}
       {state.status === 'ready' && <ComparisonView comparison={state.value} />}

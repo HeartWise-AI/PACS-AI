@@ -155,6 +155,10 @@ export const chatBoxStyles = `
   .markdown-content {
     font-size: 0.875rem;
     line-height: 1.5;
+    /* A DOI or an address written in the text has no place to break: it
+       wraps instead of widening the answer on a narrow panel. Table cells
+       keep their own rule (whole words). */
+    overflow-wrap: anywhere;
   }
   /* A plain bubble keeps the line breaks of its text; the breaks between
      Markdown blocks are not text and would show as empty lines. */
@@ -245,18 +249,30 @@ export const chatBoxStyles = `
   }
   .markdown-content table {
     border-collapse: collapse;
-    width: max-content;
-    min-width: 100%;
+    /* A little smaller than the text: three columns fit the narrowest panel. */
+    font-size: 0.8125rem;
+    /* As wide as the answer: the columns share that room and long cells wrap. It scrolls
+       sideways only when the columns cannot be narrower (min-width of a cell). */
+    width: 100%;
   }
   .markdown-content th,
   .markdown-content td {
     border: 1px solid rgba(255, 255, 255, 0.2);
-    padding: 0.25rem;
+    padding: 0.2rem;
     text-align: left;
-    white-space: nowrap;
+    vertical-align: top;
+  }
+  .markdown-content td {
+    white-space: normal;
+    /* Words stay whole (a word cut without a hyphen reads badly); only a word longer than
+       its cell breaks. In the narrowest panel a table may scroll sideways a little. */
+    min-width: 6ch;
+    overflow-wrap: break-word;
   }
   .markdown-content th {
     background-color: rgba(0, 0, 0, 0.2);
+    white-space: normal;
+    overflow-wrap: break-word;
   }
 
   /* Structured clinical summary & evidence cards */
@@ -397,6 +413,13 @@ export const chatBoxStyles = `
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
+  }
+  .chat-question-options[data-layout] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chat-question-options[data-layout='columns'] {
+    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
   }
   .chat-question-option {
     background-color: rgba(0, 0, 0, 0.35);
@@ -589,6 +612,9 @@ export const chatBoxStyles = `
   .chat-report-section {
     margin-top: 0.9rem;
   }
+  .chat-report-section[data-joined] {
+    margin-top: 0;
+  }
   .chat-report-section h4 {
     font-weight: 600;
     margin-bottom: 0.15rem;
@@ -618,8 +644,19 @@ export const chatBoxStyles = `
     line-height: 1.2;
     color: rgba(255, 255, 255, 0.7);
   }
+  /* A line that stands without a title: "Tronc commun : ...". */
+  .chat-report-section[data-untitled] .chat-report-pair > span {
+    display: inline;
+    font-size: inherit;
+    line-height: inherit;
+  }
   .chat-report-line[data-kind='predicted'] .chat-report-pair > span:first-child {
     color: inherit;
+  }
+  /* A conclusion can have several lines. */
+  .chat-report-text {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
   }
   .chat-report-dot {
     width: 0.375rem;
@@ -645,6 +682,28 @@ export const chatBoxStyles = `
   .chat-report-line:not([data-state='written']) {
     color: rgba(255, 255, 255, 0.65);
   }
+  /* A line written by the chat model: marked until the user edits or accepts it. */
+  .chat-report-line[data-kind='ai'] .chat-report-dot {
+    background-color: #C4A7FF;
+  }
+  .chat-report-ai {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.8);
+  }
+  .chat-report-ai-caution {
+    color: #FFC857;
+  }
+  .chat-report-ai-mark {
+    border: 1px solid #C4A7FF;
+    border-radius: 0.25rem;
+    padding: 0 0.3rem;
+    color: #C4A7FF;
+  }
   /* Read by a screen reader at any time, seen on the line pointed at. */
   .chat-report-source {
     grid-column: 2;
@@ -655,7 +714,7 @@ export const chatBoxStyles = `
     clip-path: inset(50%);
   }
   .chat-report-line:hover .chat-report-source,
-  .chat-report-line:focus .chat-report-source {
+  .chat-report-line:focus-within .chat-report-source {
     position: static;
     width: auto;
     height: auto;
@@ -666,6 +725,11 @@ export const chatBoxStyles = `
     margin-top: 0.5rem;
     font-size: 0.75rem;
     color: #FBBF24;
+  }
+  /* In a line: under its text, not in the column of the dot. */
+  .chat-report-line > .chat-report-newer-run {
+    grid-column: 2;
+    margin-top: 0.15rem;
   }
   .chat-report-edit span {
     display: block;
@@ -683,6 +747,14 @@ export const chatBoxStyles = `
   .chat-report-edit textarea:focus {
     border-color: #C8F469;
     outline: none;
+  }
+  .chat-report-length {
+    grid-column: 2;
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.65);
+  }
+  .chat-report-length[data-over='true'] {
+    color: #FBBF24;
   }
   .chat-report-left-out {
     margin-top: 0.9rem;
@@ -705,8 +777,20 @@ export const chatBoxStyles = `
     border-top: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 0 0 0.5rem 0.5rem;
   }
-  .chat-report-sticky .chat-report-button {
-    padding: 0.3rem 0.6rem;
+  /* Equal buttons, whatever the language or the state: a button is wider than the others only when
+     its label needs it. A label is never cut: without room, a button goes to the next row. */
+  .chat-report-buttons {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: 0.375rem;
+  }
+  .chat-report-buttons .chat-report-button {
+    flex: 1 0 5rem;
+    min-width: max-content;
+    max-width: 9.5rem;
+    padding: 0 0.5rem;
     font-size: 0.8125rem;
   }
   .chat-report-open {
@@ -729,7 +813,9 @@ export const chatBoxStyles = `
   .chat-report-button {
     border: 1px solid rgba(255, 255, 255, 0.25);
     border-radius: 0.375rem;
-    padding: 0.35rem 0.9rem;
+    height: 2rem;
+    padding: 0 0.9rem;
+    white-space: nowrap;
   }
   .chat-report-button:hover {
     border-color: rgba(255, 255, 255, 0.6);
@@ -746,6 +832,13 @@ export const chatBoxStyles = `
     background-color: #C8F469;
     border-color: #C8F469;
     color: #1E211F;
+  }
+  .chat-report-primary[aria-disabled='true'],
+  .chat-report-primary[aria-disabled='true']:hover {
+    background-color: #3A3D3A;
+    border-color: #4A4E4A;
+    color: #A5ABA5;
+    opacity: 1;
   }
   .chat-phrase-list {
     position: absolute;

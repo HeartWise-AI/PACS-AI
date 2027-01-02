@@ -2,6 +2,8 @@
 // All fields beyond the identifiers are optional on the wire: the backend
 // pieces ship independently, so every mapper tolerates their absence.
 
+import type { ExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
+
 export interface SelectedView {
   sopInstanceUID: string | null;
   seriesInstanceUID: string | null;
@@ -49,9 +51,79 @@ export interface ViewerModelResult {
   // Free-text labels of the run as typed, oldest first ("DIAGNOSTIC",
   // "post PCI"). Undefined when the backend does not report labels.
   labels?: string[];
+  // What made the run the model's result: a person's choice, or the automatic rule. Absent on a
+  // listed run that is not the result, and from a backend of before the choice.
+  selectedBy?: 'person' | 'rule';
+  // The person's choice, with `selectedBy` 'person'. It stays when a newer run completes.
+  choice?: RunChoice;
+  // The labels people put on the run name both phases (DIAGNOSTIC and POST-PCI): its own phase
+  // then counts.
+  labelConflict?: boolean;
   // True for a result built from a run that has just completed, before the
   // backend lists it: enough to open its report, replaced once it is listed.
   provisional?: boolean;
+  // Procedure phase of the run ("diagnostic", "post_pci"). Absent with the phases switch off and
+  // from a backend of before the phases: the result is then the diagnostic one.
+  runPhase?: string;
+  // The newest read of the exam does not say which phase the run counts as: a label or a choice was
+  // changed since, or that read does not list the run. The number is that change's
+  // or read's: the stored result, which does say it, is read once for each.
+  phaseUnconfirmed?: number;
+  // The plan the run was made with, when the backend sends one.
+  phasePlan?: PhasePlan;
+  // The run and execution api-pacs names for a result of another phase than the diagnostic
+  // one. They say which request the result answers, and nothing else: such a result is opened
+  // by its job (`runId` and `executionId` stay null).
+  phaseRunId?: string;
+  phaseExecutionId?: string;
+  // On a diagnostic result reported by latest-results: the model's results of the other phases
+  // of the exam (post-PCI). Never listed among the results themselves: a reader of "the" result
+  // of a model gets the diagnostic one.
+  phaseResults?: ViewerModelResult[];
+  // Whether the result was made on the whole exam, as api-pacs says it. Absent from a backend
+  // without the rule and for a result older than it. Read with isProvisional (examCoverage):
+  // not to be confused with `provisional` above, which is about the listing of a run.
+  examCoverage?: ExamCoverage;
+}
+
+export interface RunChoice {
+  chosenAt: string | null;
+  // A completed run made after the chosen one; null when there is none.
+  newerRun: { completedAt: string | null } | null;
+}
+
+// One coronary side of a phase plan: the videos the run was given of it.
+export interface PhaseSide {
+  videos: number;
+  // The side had a PCI; null when the plan does not say.
+  treated: boolean | null;
+  // "few_videos" or "no_video" when the side gives fewer than two videos.
+  reason: string | null;
+}
+
+// study-service's plan of a phase (phase_planner.phase_record), reduced to what the viewer reads.
+export interface PhasePlan {
+  phase: string | null;
+  label: { fr: string | null; en: string | null };
+  // A sentence, one per language, or a code of study-service.
+  warning: string | { fr: string | null; en: string | null } | null;
+  // False: the phase was skipped, `reason` says why.
+  planned: boolean | null;
+  // True: the user declared the phase of this run, on series they chose.
+  declared?: boolean;
+  // True: the stored classification of the picked series suggested another phase.
+  declaredDisagreesWithEvidence?: boolean;
+  reason: string | null;
+  sides: { left: PhaseSide | null; right: PhaseSide | null };
+  otherPhases: Array<{ phase: string; planned: boolean | null; reason: string | null }>;
+}
+
+// The runs of a model that the backend does not list with its result, read on request.
+export interface OlderRuns {
+  // none: the run history has no other run, so nothing is offered or said any more.
+  // partial: the history is longer than what is read, so some runs may not be shown.
+  status: 'available' | 'loading' | 'loaded' | 'partial' | 'none' | 'error';
+  onLoad: () => void;
 }
 
 export interface ResultSeriesInfo {
@@ -106,6 +178,7 @@ export interface ViewerModelRunExecution {
   skipReasonCode?: string | null;
   skipReasonMessage?: string | null;
   completedAt?: string | null;
+  examCoverage?: ExamCoverage;
 }
 
 export interface ViewerModelRunStatus {
@@ -120,11 +193,12 @@ export interface ViewerModelRunStatus {
 
 export type PendingRunFailure = 'failed' | 'skipped' | 'cancelled';
 
-// How a pending run ended according to its run detail. `reason` is the
-// backend's explanation (skip reason, error message) when it gives one.
+// How a pending run ended according to its run detail. `reason` is a
+// key of the AiPredictions locale, or null when the stored reason is not one we know: the
+// stored text itself is never kept. `notConfigured`: study-service has no such model.
 export type PendingRunEnd =
   | { kind: 'completed'; completedAt: string | null }
-  | { kind: PendingRunFailure; reason: string | null };
+  | { kind: PendingRunFailure; reason: string | null; notConfigured?: boolean };
 
 export interface ViewerModelRun {
   runId: string;
@@ -169,6 +243,8 @@ export interface PendingViewerModelRun {
   baselineCompletedAt: string | null;
   // Series the run was requested with; null when none were picked.
   seriesInstanceUIDs?: string[] | null;
+  // The procedure phase the user declared for those series; absent when none was.
+  runPhase?: string;
   // Open the result as soon as it is ready (runs started by "Analyse with AI").
   openWhenReady?: boolean;
 }

@@ -65,6 +65,8 @@ export const ECHO_PRIME_CONTINUOUS_OUTPUTS = [
 
 export interface EchoPrimeResultPayload {
   diagnosis: string | null;
+  /** The language of the diagnosis; EchoPrime does not send it today, and writes in English. */
+  language?: string;
   predictions: Record<string, unknown>;
 }
 
@@ -79,6 +81,7 @@ export function parseEchoPrimeResultPayload(value: unknown): EchoPrimeResultPayl
 
   return {
     diagnosis: typeof value.diagnosis === 'string' ? value.diagnosis : null,
+    ...(typeof value.language === 'string' && { language: value.language }),
     predictions: value.predictions,
   };
 }

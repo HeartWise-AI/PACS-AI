@@ -1,26 +1,18 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import { useTranslation } from 'react-i18next';
-import type { ChatCitation } from '../types';
 import {
-  cardCitationIndexes,
   dictationText,
   type DictationCardData,
   type ManagementCardData,
 } from '../utils/clinicalCards';
-import { CitationChip } from './CitationChip';
 
 type MarkdownProps = {
-  citations: ChatCitation[];
   markdownComponents: React.ComponentProps<typeof ReactMarkdown>['components'];
   remarkPlugins: React.ComponentProps<typeof ReactMarkdown>['remarkPlugins'];
 };
 
-function Inline({
-  text,
-  markdownComponents,
-  remarkPlugins,
-}: Omit<MarkdownProps, 'citations'> & { text: string }) {
+function Inline({ text, markdownComponents, remarkPlugins }: MarkdownProps & { text: string }) {
   return (
     <ReactMarkdown
       className="markdown-content chat-card-markdown chat-clinical-inline"
@@ -32,7 +24,7 @@ function Inline({
   );
 }
 
-function Bullets({ items, ...markdown }: Omit<MarkdownProps, 'citations'> & { items: string[] }) {
+function Bullets({ items, ...markdown }: MarkdownProps & { items: string[] }) {
   return (
     <ul className="chat-clinical-list">
       {items.map((item, idx) => (
@@ -47,50 +39,19 @@ function Bullets({ items, ...markdown }: Omit<MarkdownProps, 'citations'> & { it
   );
 }
 
-function CardSources({ indexes, citations }: { indexes: number[]; citations: ChatCitation[] }) {
-  const { t } = useTranslation('ChatBox');
-  const byIndex = new Map(citations.map(citation => [citation.index, citation]));
-  const cited = indexes
-    .map(index => byIndex.get(index))
-    .filter((item): item is ChatCitation => !!item);
-  if (cited.length === 0) {
-    return null;
-  }
-  return (
-    <details
-      className="chat-clinical-details"
-      data-cy="chat-clinical-sources"
+function Notice({ text }: { text?: string | null }) {
+  return text ? (
+    <p
+      className="my-1 text-sm font-semibold text-[#ffd98a]"
+      data-cy="chat-card-notice"
     >
-      <summary>{t('ClinicalSources', { defaultValue: 'Sources' })}</summary>
-      {cited.map(citation => (
-        <div
-          key={citation.index}
-          className="flex items-baseline gap-1.5"
-        >
-          <CitationChip citation={citation} />
-          {citation.kind === 'web_source' && citation.url ? (
-            <a
-              href={citation.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-w-0"
-            >
-              {citation.title || citation.url}
-            </a>
-          ) : (
-            <span className="min-w-0">
-              {citation.title || (citation.kind === 'model_result' ? citation.modelName : '')}
-            </span>
-          )}
-        </div>
-      ))}
-    </details>
-  );
+      {text}
+    </p>
+  ) : null;
 }
 
 export function RecommendationCard({
   card,
-  citations,
   ...markdown
 }: MarkdownProps & { card: ManagementCardData }) {
   const { t } = useTranslation('ChatBox');
@@ -125,6 +86,7 @@ export function RecommendationCard({
           {t('ClinicalRecommendation', { defaultValue: 'Recommendation' })}
         </span>
       </div>
+      <Notice text={card.notice} />
       <div data-cy="chat-recommendation-summary">
         <Bullets
           items={card.summary}
@@ -195,19 +157,11 @@ export function RecommendationCard({
             />
           </details>
         ))}
-      <CardSources
-        indexes={cardCitationIndexes(card)}
-        citations={citations}
-      />
     </section>
   );
 }
 
-export function DictationCard({
-  card,
-  citations: _citations,
-  ...markdown
-}: MarkdownProps & { card: DictationCardData }) {
+export function DictationCard({ card, ...markdown }: MarkdownProps & { card: DictationCardData }) {
   const { t } = useTranslation('ChatBox');
   const [copied, setCopied] = React.useState(false);
   const copy = async () => {
@@ -238,6 +192,7 @@ export function DictationCard({
             : t('ClinicalCopyDictation', { defaultValue: 'Copy' })}
         </button>
       </div>
+      <Notice text={card.notice} />
       {card.sections.map((section, idx) => (
         <div
           key={`${idx}-${section.label}`}

@@ -1,9 +1,37 @@
+import { mapExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
+import { withoutModelFlagIn } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import type { ChatCitation, ChatModelResultCitation, ChatWebSourceCitation } from '../types';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 const optionalText = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value.trim() : null;
+
+const SOURCE_TEXTS = [
+  'publisher',
+  'siteName',
+  'publishedDate',
+  'doi',
+  'pmid',
+  'docType',
+  'excerpt',
+  'verification',
+] as const;
+
+/** The fields of `raw` among `names` that have a text. */
+function presentTexts<Name extends string>(
+  raw: Record<string, unknown>,
+  names: readonly Name[]
+): Partial<Record<Name, string>> {
+  const texts: Partial<Record<Name, string>> = {};
+  for (const name of names) {
+    const text = optionalText(raw[name]);
+    if (text) {
+      texts[name] = text;
+    }
+  }
+  return texts;
+}
 
 /**
  * The usable citations of a chat response, or undefined when it has none
@@ -34,21 +62,32 @@ export function toCitations(value: unknown): ChatCitation[] | undefined {
         kind: 'model_result',
         modelName,
         modelVersion: optionalText(raw.modelVersion),
+        ...(typeof raw.runNumber === 'number' ? { runNumber: raw.runNumber } : {}),
         completedAt: optionalText(raw.completedAt),
         studyInstanceUID: optionalText(raw.studyInstanceUID),
         studyServiceJobId: optionalText(raw.studyServiceJobId),
         title: optionalText(raw.title),
-        summary: optionalText(raw.summary),
+        summary: optionalText(withoutModelFlagIn(raw.summary)),
         outputMode: optionalText(raw.outputMode),
+        outputId: optionalText(raw.outputId),
+        ...presentTexts(raw, ['studyDate']),
+        ...mapExamCoverage(raw.examCoverage),
       };
       citations.push(citation);
     } else if (raw.kind === 'web_source') {
-      const title = optionalText(raw.title);
-      const url = optionalText(raw.url);
-      if (!title && !url) {
-        continue;
-      }
-      const citation: ChatWebSourceCitation = { index, kind: 'web_source', title, url };
+      const authors = Array.isArray(raw.authors)
+        ? raw.authors.map(optionalText).filter((author): author is string => !!author)
+        : [];
+      const year = typeof raw.year === 'number' ? raw.year : optionalText(raw.year);
+      const citation: ChatWebSourceCitation = {
+        index,
+        kind: 'web_source',
+        title: optionalText(raw.title),
+        url: optionalText(raw.url),
+        ...(authors.length ? { authors } : {}),
+        ...(year ? { year } : {}),
+        ...presentTexts(raw, SOURCE_TEXTS),
+      };
       citations.push(citation);
     } else {
       continue;
@@ -58,17 +97,28 @@ export function toCitations(value: unknown): ChatCitation[] | undefined {
   return citations.length ? citations : undefined;
 }
 
-/** The URL when it is a web link the chat may open, else null. */
-export function safeExternalURL(url: string | null | undefined): string | null {
-  if (!url) {
+/** `address` as a web address without a user or a password, else null. */
+function webAddress(address: string | null | undefined, base?: string): URL | null {
+  if (!address?.trim()) {
     return null;
   }
   try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : null;
-  } catch (error: unknown) {
+    const url = new URL(address, base);
+    const isWeb = url.protocol === 'https:' || url.protocol === 'http:';
+    return isWeb && !url.username && !url.password ? url : null;
+  } catch (_notAnAddress) {
     return null;
   }
+}
+
+/** The URL when it is a web link the chat may open, without a user or a password, else null. */
+export function safeExternalURL(url: string | null | undefined): string | null {
+  return webAddress(url)?.href ?? null;
+}
+
+/** The address of a link in an answer when it is a web page or a page of the viewer, else null. */
+export function safeLink(href: string | null | undefined): string | null {
+  return href && webAddress(href, window.location.origin) ? href : null;
 }
 
 /** "escardio.org" for "https://www.escardio.org/Guidelines/…". */
@@ -82,7 +132,230 @@ export function citationName(citation: ChatCitation): string {
   if (citation.kind === 'model_result') {
     return [citation.title || citation.modelName, citation.modelVersion].filter(Boolean).join(' ');
   }
-  return citation.title || citationDomain(citation.url) || citation.url || '';
+  return citation.title || citation.siteName || citationDomain(citation.url) || '';
+}
+
+const YEAR = /(?:^|\D)((?:1[89]|20)\d\d)(?!\d)/;
+
+/** The four digits of the publication year, from `year` or else from `publishedDate`. */
+export function citationYear({ year, publishedDate }: ChatWebSourceCitation): string {
+  return YEAR.exec(String(year ?? ''))?.[1] ?? YEAR.exec(publishedDate ?? '')?.[1] ?? '';
+}
+
+/** "First AB, Second CD, et al."; up to three authors are all named. */
+export function citationAuthors({ authors }: ChatWebSourceCitation): string {
+  const names = authors ?? [];
+  return names.length > 3 ? `${names[0]}, ${names[1]}, et al.` : names.join(', ');
+}
+
+const NAME_SUFFIX = /^(?:jr|sr|ii|iii|iv|2nd|3rd|4th)\.?$/i;
+
+/** `words` without the suffixes of a name at their end ("Jr", "III"). */
+function withoutSuffix(words: string[]): string[] {
+  let end = words.length;
+  while (end > 1 && NAME_SUFFIX.test(words[end - 1])) end -= 1;
+  return words.slice(0, end);
+}
+
+/** "van der Berg" for "van der Berg AB", for "van der Berg AB Jr" and for "van der Berg, Anna". */
+function familyName(author: string): string {
+  const [name, ...given] = author.split(',').map(part => part.trim());
+  const words = withoutSuffix(name.split(' ').filter(Boolean));
+  // "Berg AB, Jr" has no given name after its comma.
+  if (given.some(part => part && !NAME_SUFFIX.test(part))) {
+    return words.join(' ');
+  }
+  const last = words[words.length - 1] ?? '';
+  const isInitials = last.length <= 3 && last === last.toUpperCase();
+  return (words.length > 1 && isInitials ? words.slice(0, -1) : words).join(' ');
+}
+
+// Words of the name of a group, which no person has.
+const GROUP_WORDS = new Set(
+  (
+    'committee members group investigators collaborators collaboration consortium society ' +
+    'association college organization organisation federation foundation network ' +
+    'comité groupe membres investigateurs société collège fondation réseau'
+  ).split(' ')
+);
+// Group words that are also family names ("Force T", "Council ML"): they
+// make a group only when the author is not a family name with initials.
+const AMBIGUOUS_GROUP_WORDS = new Set(['council', 'force']);
+const isFamilyNameWithInitials = (author: string) => {
+  const words = author.trim().split(' ').filter(Boolean);
+  const initials = words[words.length - 1] || '';
+  return words.length === 2 && initials.length <= 3 && /^\p{Lu}+$/u.test(initials);
+};
+
+const isGroup = (author: string) => {
+  const words = author.toLowerCase().split(/[^\p{L}]+/u);
+  return (
+    words.some(word => GROUP_WORDS.has(word)) ||
+    (!isFamilyNameWithInitials(author) && words.some(word => AMBIGUOUS_GROUP_WORDS.has(word)))
+  );
+};
+
+// What fits in a mark (its width is set in CitationChip).
+const SHORT_NAME_LENGTH = 28;
+// A shortened name does not end with one of these.
+const LINKING_WORDS = new Set(
+  'a an and by for from in of on or the to with de des du en et la le les pour van der von'.split(
+    ' '
+  )
+);
+
+/** The first whole words of `name` that fit in `length`: at least one, and none that is cut. */
+function shortened(name: string, length: number): string {
+  const isCut = /(?:…|\.\.\.)$/.test(name);
+  if (!isCut && name.length <= length) {
+    return name;
+  }
+  const words = name.split(' ').filter(Boolean);
+  let end = words.length;
+  if (isCut && end > 1) end -= 1;
+  while (end > 1 && words.slice(0, end).join(' ').length > length) end -= 1;
+  while (end > 1 && LINKING_WORDS.has(words[end - 1].toLowerCase())) end -= 1;
+  // "van der Heijden-Klooster" must not become "van", nor a title "The":
+  // keep up to the first word that says something; the mark clips the rest.
+  const isLinking = (word: string) => LINKING_WORDS.has(word.toLowerCase());
+  if (words.slice(0, end).every(isLinking)) {
+    const first = words.findIndex(word => !isLinking(word));
+    end = first === -1 ? words.length : first + 1;
+  }
+  return words
+    .slice(0, end)
+    .join(' ')
+    .replace(/[,;:–—-]$/, '')
+    .trim();
+}
+
+/** What a mark in the text shows beside its number: "DeepCORO-JEPA", "Berg 2024". */
+export function citationShortName(citation: ChatCitation): string {
+  if (citation.kind === 'model_result') {
+    return shortened(citation.title || citation.modelName, SHORT_NAME_LENGTH);
+  }
+  const authors = citation.authors ?? [];
+  const person = authors.find(author => !isGroup(author));
+  // The title says more than "Writing Committee Members".
+  const isOnlyGroups = authors.length > 0 && !person;
+  const origin =
+    (person && familyName(person)) || (isOnlyGroups && citation.title ? '' : citation.publisher);
+  if (!origin) {
+    return shortened(citationName(citation), SHORT_NAME_LENGTH);
+  }
+  const year = citationYear(citation);
+  return [shortened(origin, SHORT_NAME_LENGTH - (year ? year.length + 1 : 0)), year]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** The excerpt of a source for its card, or '' when it says no more than the title. */
+export function citationExcerpt({ excerpt, title }: ChatWebSourceCitation): string {
+  const text = excerpt?.trim() ?? '';
+  const said = (value: string) =>
+    value
+      .replace(/(?:…|\.{1,3})$/, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  if (!text || (title && said(title.trim()).startsWith(said(text)))) {
+    return '';
+  }
+  // A closing quote or parenthesis may follow the end of the sentence.
+  return /[.!?…]["'”’»)\]\s]{0,4}$/.test(text) ? text : `${text}…`;
+}
+
+/** How a source to check is marked: 'not_retrieved', 'unknown', or null when nothing is to be said. */
+export function sourceToCheck({
+  verification,
+}: ChatWebSourceCitation): 'not_retrieved' | 'unknown' | null {
+  const state = (verification ?? '').trim().toLowerCase().replace(/[- ]/g, '_');
+  if (state === 'not_retrieved') {
+    return state;
+  }
+  return !state || state === 'read' || state === 'listed' ? null : 'unknown';
+}
+
+/** The types of source that have a name in the locale files (CitationType_…). */
+const CITATION_TYPES = new Set([
+  'rct',
+  'meta_analysis',
+  'guideline',
+  'guideline_summary',
+  'systematic_review',
+  'clinical_trial',
+  'review',
+  'commentary',
+  'preprint',
+  'article',
+]);
+
+/** The locale key of the type of a source, or null when it is missing or not known. */
+export function citationTypeKey({ docType }: ChatWebSourceCitation): string | null {
+  const type = (docType ?? '').toLowerCase().replace(/[- ]/g, '_');
+  return CITATION_TYPES.has(type) ? `CitationType_${type}` : null;
+}
+
+export interface CitationLink {
+  kind: 'pubmed' | 'doi' | 'page';
+  href: string;
+  label: string;
+}
+
+/** An address without what does not tell two pages apart. */
+export function pageKey(href: string): string {
+  const { hostname, pathname, search } = new URL(href);
+  let path = pathname;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch (_notEncoded) {
+    // Compared as written.
+  }
+  const host = hostname.replace(/^(?:www|dx)\./, '');
+  return `${host}${path.endsWith('/') ? path.slice(0, -1) : path}${search}`.toLowerCase();
+}
+
+const PMID = /^[1-9]\d{0,9}$/;
+const DOI = /^10\.\d{4,9}\/./;
+// Spaces, control and invisible characters, halves of a character, and backslashes.
+const NOT_IN_DOI = /[\s\p{C}\\]/u;
+
+/** Whether `doi` can be the path of a doi.org address, which it then does not leave. */
+function isDOI(doi: string): boolean {
+  return (
+    DOI.test(doi) &&
+    !NOT_IN_DOI.test(doi) &&
+    !doi.split('/').some(part => part === '.' || part === '..')
+  );
+}
+
+/** The links of a source: PubMed, its DOI, then its address when that is another page. */
+export function citationLinks({ pmid, doi, url }: ChatWebSourceCitation): CitationLink[] {
+  const links: CitationLink[] = [];
+  if (pmid && PMID.test(pmid)) {
+    links.push({
+      kind: 'pubmed',
+      href: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`,
+      label: 'PubMed',
+    });
+  }
+  if (doi && isDOI(doi)) {
+    // As a path, so that the "#", "?" and "%" of some DOIs stay part of it.
+    const address = new URL('https://doi.org/');
+    address.pathname = doi.replace(/%/g, '%25');
+    links.push({ kind: 'doi', href: address.href, label: `DOI ${doi}` });
+  }
+  const page = safeExternalURL(url);
+  if (page && !links.some(link => pageKey(link.href) === pageKey(page))) {
+    links.push({ kind: 'page', href: page, label: citationDomain(page) ?? page });
+  }
+  return links;
+}
+
+/** "2026-11-13" for a date written "20261113"; any other is shown as formatCitationDate does. */
+export function formatStudyDate(value: string | null | undefined, locale?: string): string {
+  const compact = /^(\d{4})(\d{2})(\d{2})$/.exec(value?.trim() ?? '');
+  return compact ? compact.slice(1).join('-') : formatCitationDate(value, locale);
 }
 
 /** Accessible name of a citation chip: "Source 1: DeepCORO-JEPA 2.1.0". */
@@ -105,10 +378,10 @@ const ZONED_TIMESTAMP =
 const NAIVE_TIMESTAMP = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2}(\.\d+)?)?$/;
 
 /**
- * Completion time for display. A timestamp with a time zone is shown in the
- * reader's locale; one without is shown as written, since its zone is unknown.
+ * Completion time for display. A timestamp with a time zone is shown in `locale`,
+ * the language of the viewer; one without is shown as written, since its zone is unknown.
  */
-export function formatCitationDate(value: string | null | undefined): string {
+export function formatCitationDate(value: string | null | undefined, locale?: string): string {
   const text = value?.trim();
   if (!text) {
     return '';
@@ -116,7 +389,12 @@ export function formatCitationDate(value: string | null | undefined): string {
   if (ZONED_TIMESTAMP.test(text)) {
     const time = Date.parse(text.replace(' ', 'T').replace(/\s+/g, ''));
     if (Number.isFinite(time)) {
-      return new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+      const style = { dateStyle: 'medium', timeStyle: 'short' } as const;
+      try {
+        return new Date(time).toLocaleString(locale, style);
+      } catch (error: unknown) {
+        return new Date(time).toLocaleString(undefined, style); // not a language
+      }
     }
   }
   const naive = NAIVE_TIMESTAMP.exec(text);
@@ -133,6 +411,8 @@ const GROUP = new RegExp(`${BRACKET}(?: ?${BRACKET})*`, 'g');
 const MAX_RANGE = 20;
 
 export const CITATION_INDEX_ATTRIBUTE = 'data-citation-index';
+// On the marker of a run: its completion time is shown before the chip.
+export const CITATION_RUN_ATTRIBUTE = 'data-citation-run';
 
 interface MarkdownNode {
   type: string;
@@ -253,6 +533,110 @@ function markChildren(node: MarkdownNode, indexes: ReadonlySet<number>): void {
     }
   }
   node.children = children;
+}
+
+const textOf = (node: MarkdownNode): string =>
+  node.value ?? (node.children ?? []).map(textOf).join('');
+
+const runName = (run: ChatModelResultCitation) => `${run.modelName} ${run.modelVersion}`;
+
+/** What follows `name` in a line that begins with it (": …", ", run 1 of 3: …"), else null. */
+function afterName(line: string, name: string): string | null {
+  const rest = line.startsWith(name) ? line.slice(name.length) : '';
+  return /^\s*[:,]/.test(rest) ? rest : null;
+}
+
+// The stored read a citation points to; an older backend does not give its id.
+const readOf = ({
+  outputId,
+  studyInstanceUID,
+  studyServiceJobId,
+  completedAt,
+}: ChatModelResultCitation) =>
+  outputId || JSON.stringify([studyInstanceUID, studyServiceJobId, completedAt]);
+
+// ", run 1 of 3" / ", exécution 1 sur 3" after the name: a run that is not the default one.
+const RUN_NUMBER = /^\s*,\s*(?:run|exécution)\s+(\d+)\s/;
+
+/** Whether a line can be that of a run: it names its model and version, and no other run of it. */
+function canName(line: string, run: ChatModelResultCitation): boolean {
+  const rest = afterName(line, runName(run));
+  return rest !== null && (!run.runNumber || Number(RUN_NUMBER.exec(rest)?.[1]) === run.runNumber);
+}
+
+/** The text of each list line of an answer, without its bullet; an empty item names no run. */
+export const listLines = (markdown: string): string[] =>
+  markdown.split(/\r\n|\r|\n/).flatMap(line => {
+    const bullet = /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+/.exec(line)?.[0];
+    const text = bullet ? line.slice(bullet.length).trimEnd() : '';
+    return text ? [text] : [];
+  });
+
+/**
+ * The one run a line of an answer names: "DeepCORO-SYNTAX 6.2.0: …". A line has no id of its read
+ * and a read that measured nothing may have no source, so null when the line can be that of several
+ * runs, or the run that of several lines: the time of another run or study is never shown.
+ */
+function runNamed(line: string, lines: string[], runs: ChatModelResultCitation[]) {
+  const named = runs.filter(run => canName(line, run));
+  if (new Set(named.map(readOf)).size !== 1 || !named[0].completedAt) {
+    return null;
+  }
+  const name = runName(named[0]);
+  // ", run 1 of 3" beside the line of the default run: the one source is that of the default run.
+  const isDefault = (text: string) => !!afterName(text, name)?.trimStart().startsWith(':');
+  const same = lines.filter(text => canName(text, named[0]));
+  const defaults = named[0].runNumber ? [] : same.filter(isDefault);
+  const candidates = defaults.length ? defaults : same;
+  return candidates.length === 1 && candidates[0] === line ? { citation: named[0], name } : null;
+}
+
+/**
+ * remark plugin: the chat backend writes a stored result as a list line that begins with the
+ * model and its version, without a "[n]" marker. Such a line gets the source of the answer it
+ * names, with the time the run was completed. `lines`: the list lines of the whole answer
+ * (listLines), of which the document may be only a part.
+ */
+export function remarkRunSources(
+  options?: { citations?: ChatCitation[]; lines?: string[] } | null
+) {
+  const citations = options?.citations ?? [];
+  const indexes = new Set(citations.map(({ index }) => index));
+  const lines = options?.lines ?? [];
+  // A marker of the line, alone or in a group ("[1, 2]"), already gives the source.
+  const isCited = (text: string, index: number) =>
+    (text.match(GROUP) ?? []).some(
+      group => group.includes(`[${index}]`) || groupIndexes(group, indexes)?.includes(index)
+    );
+  const runs = citations.filter(
+    (citation): citation is ChatModelResultCitation =>
+      citation.kind === 'model_result' && !!citation.modelVersion
+  );
+  return (tree: unknown) => {
+    const found: { line: MarkdownNode; text: string }[] = [];
+    const visit = (node: MarkdownNode) => {
+      const line = node.type === 'listItem' ? node.children?.[0] : undefined;
+      const first = line?.children?.[0];
+      if (line && first?.type === 'text' && first.value) {
+        found.push({ line, text: first.value });
+      }
+      node.children?.forEach(visit);
+    };
+    if (runs.length) {
+      visit(tree as MarkdownNode);
+    }
+    for (const { line, text } of found) {
+      const run = runNamed(text, lines, runs);
+      if (run && !isCited(textOf(line), run.citation.index)) {
+        const marker = markerNode(run.citation.index);
+        Object.assign(marker.data?.hProperties as object, { [CITATION_RUN_ATTRIBUTE]: 'true' });
+        line.children?.splice(0, 1, { type: 'text', value: run.name }, marker, {
+          type: 'text',
+          value: text.slice(run.name.length),
+        });
+      }
+    }
+  };
 }
 
 /**

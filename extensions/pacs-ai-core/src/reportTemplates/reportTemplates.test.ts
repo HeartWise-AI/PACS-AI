@@ -3,7 +3,7 @@ import fr from '../locales/fr/ReportTemplates.json';
 import Api from '../pacsAPIAxios';
 import repository from '../api/reportTemplatesRepository';
 import { reportTemplatesEnabled } from './flag';
-import { carryEdits, labelled, plainReport, splitLabel, withoutLabel } from './reportText';
+import { carryReport, labelled, plainReport, splitLabel, withoutLabel } from './reportText';
 import type { FilledReport } from './types';
 
 jest.mock('../pacsAPIAxios', () => ({ __esModule: true, default: jest.fn() }));
@@ -49,9 +49,16 @@ describe('report templates', () => {
     // Two lines that read the same are still two lines.
     const before = filled(line('s.1', 'x'), line('s.2', 'à préciser'), line('s.3', 'à préciser'));
     const after = filled(line('s.1', 'à préciser'), line('s.2', 'à préciser'), line('s.3', 'y'));
-    expect(carryEdits(before, after, { 's/s.1': 'gone', 's/s.3': 'third' })).toEqual({
-      's/s.2': 'third',
-    });
+    const next = carryReport(before, after, { 's/s.1': 'first', 's/s.3': 'third' });
+    // The line that is no longer there stays for the words of the user.
+    expect(next.edits).toEqual({ 's/s.2': 'third', 's/kept.s.1': 'first' });
+    expect(next.held).toEqual(['s/kept.s.1']);
+    // Filled again, nothing is lost and nothing is there twice.
+    const again = carryReport(next.report, before, next.edits, next.held);
+    expect(again.edits).toEqual({ 's/s.3': 'third', 's/kept.s.1': 'first' });
+    expect(again.report.sections[0].sentences).toHaveLength(4);
+    // A line the user took out has no words to keep.
+    expect(carryReport(before, after, { 's/s.1': '' })).toMatchObject({ edits: {}, held: [] });
   });
 
   it('print the short text of the registry beside the label', () => {
@@ -63,9 +70,15 @@ describe('report templates', () => {
       fr: 'moyenne modérée ~60 % (signalée par le modèle, à vérifier)',
       en: 'mid moderate ~60% (flagged by the model, to verify)',
     };
-    expect(labelled({ sentence, shortText }, 'en')).toEqual({ label: 'LAD', text: shortText.en });
+    expect(labelled({ sentence, shortText }, 'en')).toEqual({
+      label: 'LAD',
+      text: 'mid moderate ~60%',
+    });
     // An older registry has none.
-    expect(labelled({ sentence }, 'fr')).toEqual({ label: 'IVA', text: shortText.fr });
+    expect(labelled({ sentence }, 'fr')).toEqual({
+      label: 'IVA',
+      text: 'moyenne modérée ~60 %',
+    });
     expect(labelled({ sentence, shortText: null }, 'en').text).toContain('mid LAD moderate');
     // Without a label beside it, the short text would not say of which vessel.
     const unnamed = { fr: 'IVA moyenne modérée.', en: 'Mid LAD moderate.' };
@@ -98,6 +111,9 @@ describe('report templates', () => {
       ['LAD', 'prox LAD severe ~80%', 'prox LAD severe ~80%'],
       ['IVA', 'IVA', 'IVA'],
       ['', 'IVA', 'IVA'],
+      // One colon, that of the label.
+      ['Tronc commun', 'tronc commun : sténose signalée', 'sténose signalée'],
+      ['Left main', 'left main: stenosis flagged', 'stenosis flagged'],
     ]) {
       expect(withoutLabel(label, text)).toBe(expected);
     }

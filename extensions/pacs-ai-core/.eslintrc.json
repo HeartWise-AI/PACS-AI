@@ -1,7 +1,8 @@
 // @pacs-ai/extension-core: import rules (docs/ohif-upgrade/PLAN.md 3.5, 6.1, 6.2). Generated with the other
 // packages' files from the same table; keep them in step. Tests may import upstream sources
 // (@ohif/<pkg>/src/...): packages are not built for jest.
-// @ohif/ui-next: EXCEPTION (not in PLAN 6.1): useNotification for the processing and update-monitor toasts
+// @ohif/ui-next: EXCEPTION (not in PLAN 6.1): useNotification for the processing and update-monitor toasts,
+// and useViewportGrid (hooks/useGridOnScreen), which the chat uses from here
 {
   "plugins": [
     "import"

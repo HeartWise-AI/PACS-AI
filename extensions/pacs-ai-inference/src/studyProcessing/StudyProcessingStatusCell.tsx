@@ -3,13 +3,19 @@ import { Icons } from '@ohif/ui-next';
 import { useTranslation } from 'react-i18next';
 import type { StudyProcessingSummary } from '@pacs-ai/extension-core/src/studyProcessing/types';
 import {
+  isProvisional,
+  PROVISIONAL_NAMESPACE,
+  provisionalText,
+  provisionalWord,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
+import {
   getStudyProcessingActivityPresentation,
   getStudyProcessingProgress,
   getStudyProcessingStatusPresentation,
   type StudyProcessingStatusTone,
 } from './statusPresentation';
 
-const toneClassNames: Record<
+export const STATUS_TONE_CLASS_NAMES: Record<
   StudyProcessingStatusTone,
   { badge: string; dot: string; progress: string }
 > = {
@@ -65,17 +71,28 @@ export const StudyProcessingStatusCell = React.memo(function StudyProcessingStat
   summary,
 }: StudyProcessingStatusCellProps) {
   const { t } = useTranslation('StudyList');
-  const presentation = getStudyProcessingStatusPresentation(summary);
-  const statusLabel = t(presentation.translationKey, {
-    defaultValue: presentation.label,
-  });
+  const { t: tProvisional } = useTranslation(PROVISIONAL_NAMESPACE);
+  const runPresentation = getStudyProcessingStatusPresentation(summary);
+  // The result shown for the study was made while the exam was still arriving: never the
+  // green "Completed" of a final result.
+  const provisional = isProvisional(summary);
+  const provisionalLine = provisionalText(tProvisional, summary);
+  const saysProvisional = provisional && runPresentation.tone === 'completed';
+  const presentation = saysProvisional
+    ? { ...runPresentation, tone: 'partial' as const }
+    : runPresentation;
+  const statusLabel = saysProvisional
+    ? provisionalWord(tProvisional)
+    : t(presentation.translationKey, {
+        defaultValue: presentation.label,
+      });
   const activityPresentation = getStudyProcessingActivityPresentation(summary);
   const activityLabel = t(activityPresentation.translationKey, {
     runNumber: summary.runNumber,
     activeModels: summary.activeModels,
     defaultValue: activityPresentation.label,
   });
-  const classNames = toneClassNames[presentation.tone];
+  const classNames = STATUS_TONE_CLASS_NAMES[presentation.tone];
   const hasModelPlan = summary.expectedModels > 0;
   const completedModels = hasModelPlan
     ? Math.min(Math.max(summary.completedModels, 0), summary.expectedModels)
@@ -104,7 +121,7 @@ export const StudyProcessingStatusCell = React.memo(function StudyProcessingStat
   return (
     <div
       className="w-full min-w-0"
-      aria-label={`${statusLabel}. ${accessibleProgress}${
+      aria-label={`${provisional && !saysProvisional ? `${statusLabel}. ${provisionalLine}` : (provisionalLine ?? statusLabel)}. ${accessibleProgress}${
         summary.attentionRequired ? `. ${attentionLabel}` : ''
       }`}
       data-testid="study-processing-status-cell"
@@ -113,6 +130,7 @@ export const StudyProcessingStatusCell = React.memo(function StudyProcessingStat
         <span
           className={`inline-flex h-[22px] items-center gap-2 rounded-full border px-3 text-xs font-semibold ${classNames.badge}`}
           data-testid="study-processing-status-badge"
+          data-provisional={provisional ? 'true' : undefined}
         >
           <span
             className={`h-[7px] w-[7px] rounded-full ${classNames.dot}`}
@@ -120,6 +138,14 @@ export const StudyProcessingStatusCell = React.memo(function StudyProcessingStat
           />
           <span data-testid="study-processing-status-label">{statusLabel}</span>
         </span>
+        {provisional && (
+          <span
+            className="basis-full text-[11px] text-[#facc15]"
+            data-testid="study-processing-provisional"
+          >
+            {provisionalLine}
+          </span>
+        )}
 
         {compactProgress && (
           <span

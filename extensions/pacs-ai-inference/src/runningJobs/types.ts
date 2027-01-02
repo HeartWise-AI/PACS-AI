@@ -1,3 +1,4 @@
+import type { ExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import type { RunStatus } from '@pacs-ai/extension-core/src/runStatus';
 import type { ViewerModelResult } from '../viewerResults/types';
 
@@ -42,10 +43,16 @@ export interface RunningJobRow {
   runningModelNames: string[];
   // Stored result a finished 'model' row opens, when there is one.
   result: ViewerModelResult | null;
+  // The procedure phase of a run of another phase than the diagnostic one: said on the row,
+  // with the warning of such a reading.
+  runPhase?: string;
   // Set only when the backend says why the active run is not computing.
   waiting?: RunningJobWaiting;
   // Backend run to cancel; set only while the backend reports it cancellable.
   cancelRunId?: string;
+  // Set on a finished row whose result was made while the exam was still arriving: the row
+  // says so, and is not the green of a completed run.
+  examCoverage?: ExamCoverage;
 }
 
 // Where the inline cancellation of a row stands.

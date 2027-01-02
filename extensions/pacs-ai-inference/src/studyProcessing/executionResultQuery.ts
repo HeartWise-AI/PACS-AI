@@ -1,15 +1,16 @@
 import {
   createModelExecutionResultClient,
-  ModelExecutionResultAbortedError,
   ModelExecutionResultClientError,
   type ModelExecutionResultClient,
 } from './executionResultClient';
 import { MODEL_EXECUTION_RESULT_ERROR_CODES } from './executionResultContract';
+import { isEchoAlignModelName } from './modelResults/echoAlignContract';
 import type {
   ModelExecutionResult,
   ModelExecutionResultFailure,
   ModelExecutionStatus,
 } from '@pacs-ai/extension-core/src/studyProcessing/types';
+import type { ExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 
 export interface ModelExecutionResultSelection {
   studyInstanceUID: string;
@@ -18,6 +19,9 @@ export interface ModelExecutionResultSelection {
   modelName: string;
   modelVersion: string | null;
   status: ModelExecutionStatus;
+  // The coverage the list the result is opened from gives for it: a provisional result is
+  // said so before its stored result is read, and whatever that read gives.
+  examCoverage?: ExamCoverage;
 }
 
 export type ModelExecutionResultQueryStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -102,6 +106,12 @@ function safeUnknownFailure(): ModelExecutionResultFailure {
   };
 }
 
+// EchoAlign was renamed: the run list gives its old runs the new name, and
+// their stored results keep the former one.
+function sameModelName(left: string, right: string): boolean {
+  return left === right || (isEchoAlignModelName(left) && isEchoAlignModelName(right));
+}
+
 function resultMatchesSelection(
   result: ModelExecutionResult,
   selection: ModelExecutionResultSelection
@@ -110,7 +120,7 @@ function resultMatchesSelection(
     result.runId === selection.runId &&
     result.executionId === selection.executionId &&
     result.studyInstanceUID === selection.studyInstanceUID &&
-    result.modelName === selection.modelName &&
+    sameModelName(result.modelName, selection.modelName) &&
     result.modelVersion === selection.modelVersion &&
     result.status === 'completed'
   );
@@ -179,10 +189,9 @@ export class ModelExecutionResultQueryCoordinator {
       this.abortController = null;
       this.publish({ key, selection: normalized, status: 'ready', result, failure: null });
     } catch (error: unknown) {
-      if (
-        error instanceof ModelExecutionResultAbortedError ||
-        !this.isCurrent(currentGeneration, key, normalized)
-      ) {
+      // A request this coordinator cancelled is no longer the current one. One cancelled by
+      // anything else has failed: the result would read as loading for ever.
+      if (!this.isCurrent(currentGeneration, key, normalized)) {
         return;
       }
 

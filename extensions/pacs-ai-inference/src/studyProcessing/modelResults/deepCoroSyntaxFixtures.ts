@@ -1,4 +1,6 @@
 import type { DeepCoroSyntaxResultPayload } from './deepCoroSyntaxContract';
+import earlierSamples from './deepCoroSyntaxEarlierSamples.json';
+import samplesV620 from './deepCoroSyntaxV620Samples.json';
 
 export const deepCoroSyntaxResultFixtures = {
   validV5: {
@@ -47,3 +49,22 @@ export function storedDeepCoroSyntaxV604(value: number, band: string, bandIndex:
     },
   };
 }
+
+/**
+ * Invented results written by the 6.2.0 image itself, by the model's own sum. The score of each is
+ * scaled, so that it always agrees with the screening call.
+ */
+export const storedDeepCoroSyntaxV620 = samplesV620;
+
+/** Invented flagged results under 23 of 6.0.6 and 6.0.7, with the text of the page each model drew. */
+export const earlierDeepCoroSyntaxPages = earlierSamples;
+
+/** The result of a sum of 0.3, whose score is 0.4. */
+export const storedDeepCoroSyntaxV620NearZero = {
+  ...samplesV620['0'],
+  predictions: {
+    ...samplesV620['0'].predictions,
+    syntax: { ...samplesV620['0'].predictions.syntax, value: 0.4, modelSum: 0.3 },
+    territory: { left: 0.3, right: 0.1, unit: 'points', modelLeft: 0.2, modelRight: 0.1 },
+  },
+};

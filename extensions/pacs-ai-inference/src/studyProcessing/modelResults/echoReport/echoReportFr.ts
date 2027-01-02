@@ -1,7 +1,9 @@
 // French wording of what echoReport.ts leaves in English, as the Python engine does: the
-// class names of the models and the terms of the sonographer's SR. Also the English class names
-// that mislead beside their label. Applied when the report is drawn, so the built report stays
-// the same as the one of the engine.
+// class names of the models and the terms of the sonographer's SR. Also the English words of the
+// class names that are no words ("none trace") or that mislead beside their label. Applied when the
+// report is drawn, so the built report stays the same as the one of the engine. The words are those
+// of the models' own report pages (_CLASSES, _CLASSES_OF and _NO_FINDING in html_parser.py of
+// PanEcho and EchoAlign in pacs-ai-backend): change them there too.
 import type { AiRow, Lang, MeasuredRow } from './echoReport';
 
 // By class name as displayed ("Moderately|Severely Increased" is "Moderately / Severely Increased").
@@ -48,16 +50,50 @@ const CLASS_NAMES: Record<string, string> = {
   'mac severe': 'Sévère',
 };
 
+// The English class names that are already words ("Mildly Increased") are not here.
+const ENGLISH_CLASS_NAMES: Record<string, string> = {
+  // PanEcho
+  'none trace': 'None / trace',
+  'mild mod severe': 'Mild / moderate / severe',
+  // EchoAlign
+  normal: 'Normal',
+  borderline: 'Borderline',
+  trace: 'Trace',
+  mild: 'Mild',
+  moderate: 'Moderate',
+  severe: 'Severe',
+  'mild enlargement': 'Mild enlargement',
+  'moderate enlargement': 'Moderate enlargement',
+  'severe enlargement': 'Severe enlargement',
+  'mildly reduced': 'Mildly reduced',
+  'moderately reduced': 'Moderately reduced',
+  'severely reduced': 'Severely reduced',
+  'grade i': 'Grade I',
+  'grade ii': 'Grade II',
+  'grade iii': 'Grade III',
+  'no mitral calcification': 'None',
+  'mac mild': 'Mild',
+  'mac moderate': 'Moderate',
+  'mac severe': 'Severe',
+};
+
 // "Normal" beside the name of a finding reads as a normal bicuspid valve or a normal
 // regurgitation: say that the finding is absent.
+const ENGLISH_NO_FINDING = { normal: 'None' };
 const ENGLISH_BY_OUTPUT: Record<string, Record<string, string>> = {
   'Any level of LV hypertrophy (increased wall thickness)': { Normal: 'Normal wall thickness' },
   'Bicuspid aortic valve': { Normal: 'Not detected' },
-  lvh_grade: { normal: 'none' },
-  pulmonary_hypertension_grade: { normal: 'none' },
-  aortic_regurgitation_grade: { normal: 'none' },
-  mitral_regurgitation_grade: { normal: 'none' },
-  tricuspid_regurgitation_grade: { normal: 'none' },
+  la_enlargement_grade: {
+    mild: 'Mild enlargement',
+    moderate: 'Moderate enlargement',
+    severe: 'Severe enlargement',
+  },
+  lvh_grade: ENGLISH_NO_FINDING,
+  pulmonary_hypertension_grade: ENGLISH_NO_FINDING,
+  aortic_stenosis_grade: ENGLISH_NO_FINDING,
+  aortic_regurgitation_grade: ENGLISH_NO_FINDING,
+  mitral_regurgitation_grade: ENGLISH_NO_FINDING,
+  tricuspid_regurgitation_grade: ENGLISH_NO_FINDING,
 };
 
 const NO_FINDING = { normal: 'Aucune' };
@@ -85,6 +121,7 @@ const CLASS_NAMES_BY_OUTPUT: Record<string, Record<string, string>> = {
   la_enlargement_grade: DILATATION,
   lvh_grade: NO_FINDING,
   pulmonary_hypertension_grade: NO_FINDING,
+  aortic_stenosis_grade: NO_FINDING,
   aortic_regurgitation_grade: NO_FINDING,
   mitral_regurgitation_grade: NO_FINDING,
   tricuspid_regurgitation_grade: NO_FINDING,
@@ -231,14 +268,22 @@ const capitalized = (text: string): string => text.charAt(0).toUpperCase() + tex
 const withDecimalComma = (text: string): string => text.replace(/(\d)\.(\d)/g, '$1,$2');
 
 /** The value of an AI output: a number with its unit, or the class the model called. */
-export function aiRowText(row: AiRow, lang: Lang): string {
+export function aiRowText(
+  row: Pick<AiRow, 'key' | 'display' | 'value' | 'displayFr'>,
+  lang: Lang
+): string {
+  const { key, display } = row;
+  if (row.value !== undefined && row.value !== null) {
+    return lang === 'fr' ? withDecimalComma(display) : display;
+  }
   if (lang !== 'fr') {
-    return ENGLISH_BY_OUTPUT[row.key]?.[row.display] ?? row.display;
+    return ENGLISH_BY_OUTPUT[key]?.[display] ?? ENGLISH_CLASS_NAMES[display] ?? display;
   }
-  if (row.value !== undefined) {
-    return withDecimalComma(row.display);
-  }
-  return CLASS_NAMES_BY_OUTPUT[row.key]?.[row.display] ?? CLASS_NAMES[row.display] ?? row.display;
+  // The engine's own French only for a class that has no word here: it gives "Normal /
+  // Hyperdynamique" to a feminine label.
+  return (
+    CLASS_NAMES_BY_OUTPUT[key]?.[display] ?? CLASS_NAMES[display] ?? (row.displayFr || display)
+  );
 }
 
 export function measuredRowText(row: MeasuredRow, lang: Lang): string {

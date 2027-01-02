@@ -1,6 +1,8 @@
 // "Compare with latest": a two-column diff when both results are flat
 // key -> value objects, otherwise the two raw JSON documents side by side.
 
+import { withoutStoredExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
+import { withoutModelFlagIn } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import { parseEmbeddedJSON } from '@pacs-ai/extension-inference/src/studyProcessing/readableResult';
 
 type Primitive = string | number | boolean | null;
@@ -69,7 +71,13 @@ function prettyJSON(value: unknown): string {
   }
 }
 
-export function compareResults(latest: unknown, earlier: unknown): ResultComparison {
+export function compareResults(latestStored: unknown, earlierStored: unknown): ResultComparison {
+  // The flag that earlier versions wrote beside a lesion or after a positive SYNTAX screen is not
+  // shown (modelFlag.ts), so it is no difference; elsewhere the text is compared as stored.
+  // Nor is what was sent of the exam a finding: the dialog says above which run is provisional.
+  const [latest, earlier] = [latestStored, earlierStored].map(item =>
+    withoutModelFlagIn(withoutStoredExamCoverage(item))
+  );
   const latestFlat = flatResult(latest);
   const earlierFlat = flatResult(earlier);
   if (!latestFlat || !earlierFlat) {

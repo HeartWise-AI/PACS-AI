@@ -67,8 +67,20 @@ ENV PUBLIC_URL=${PUBLIC_URL}
 ENV APP_PUBLIC_TURNSTILE_SITE_KEY=${APP_PUBLIC_TURNSTILE_SITE_KEY}
 ENV APP_BUILD_ID=${APP_BUILD_ID}
 
+# Without this key nobody can sign up, not even with an invitation. The ENV above
+# also hides a key set only in platform/app/.env, so an unset build argument
+# stops the build here instead of shipping a dead sign-up page.
+RUN if [ -z "$APP_PUBLIC_TURNSTILE_SITE_KEY" ]; then \
+      echo "Pass --build-arg APP_PUBLIC_TURNSTILE_SITE_KEY=<public site key>: sign-up does not work without it." >&2; \
+      exit 1; \
+    fi
+
 RUN pnpm run show:config
 RUN pnpm run build
+RUN grep -rqF --include='*.js' -- "$APP_PUBLIC_TURNSTILE_SITE_KEY" platform/app/dist || { \
+      echo "The built viewer does not hold APP_PUBLIC_TURNSTILE_SITE_KEY: sign-up would not work." >&2; \
+      exit 1; \
+    }
 
 # Precompress files
 RUN chmod u+x .docker/compressDist.sh

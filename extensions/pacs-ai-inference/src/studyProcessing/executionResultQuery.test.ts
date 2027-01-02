@@ -1,4 +1,5 @@
 import {
+  ModelExecutionResultAbortedError,
   ModelExecutionResultClientError,
   type LoadModelExecutionResultRequest,
   type ModelExecutionResultClient,
@@ -147,6 +148,19 @@ describe('model execution result query coordinator', () => {
     });
   });
 
+  test('accepts a result stored under the former name of EchoAlign, and no other name', async () => {
+    const load = async (modelName: string) => {
+      const loadExecutionResult = jest
+        .fn()
+        .mockResolvedValue({ ...modelExecutionResultFixtures.available, modelName });
+      const coordinator = new ModelExecutionResultQueryCoordinator({ loadExecutionResult });
+      await coordinator.select(selection({ modelName: 'EchoAlign' }));
+      return coordinator.getSnapshot().status;
+    };
+    expect(await load('EchoAlign (research use only)')).toBe('ready');
+    expect(await load('EchoPrime')).toBe('error');
+  });
+
   test('never requests a non-completed execution', async () => {
     const loadExecutionResult = jest.fn();
     const coordinator = new ModelExecutionResultQueryCoordinator({ loadExecutionResult });
@@ -212,5 +226,20 @@ describe('model execution result query coordinator', () => {
       failure: { kind: 'service_unavailable', retryable: true },
     });
     expect(serialized).not.toMatch(/patient|private|token/);
+  });
+
+  test('a request cancelled by anything else ends as a failure that can be tried again', async () => {
+    const loadExecutionResult = jest
+      .fn()
+      .mockRejectedValueOnce(new ModelExecutionResultAbortedError())
+      .mockResolvedValue(modelExecutionResultFixtures.available);
+    const coordinator = new ModelExecutionResultQueryCoordinator({ loadExecutionResult });
+    await coordinator.select(selection());
+    expect(coordinator.getSnapshot()).toMatchObject({
+      status: 'error',
+      failure: { retryable: true },
+    });
+    await coordinator.retry();
+    expect(coordinator.getSnapshot().status).toBe('ready');
   });
 });

@@ -1,3 +1,4 @@
+import i18n from 'i18next';
 import {
   describeResultRun,
   findPendingRunEnd,
@@ -10,6 +11,7 @@ import {
   mergeResultRuns,
   newestCompletedAt,
   resultFromPendingRun,
+  withCurrentRun,
 } from './viewerResultsModel';
 import { createViewerResultsRepository } from './viewerResultsRepository';
 import type { PendingViewerModelRun, ViewerModelResult } from './types';
@@ -105,6 +107,10 @@ describe('runs of a model', () => {
     // A run the backend lists is not repeated.
     expect(mergeResultRuns(reported, [unlisted])).toEqual([viewerRerun, autoRun]);
     expect(mergeResultRuns(alone, [])).toEqual([alone]);
+    // The same model on another modality has its own list.
+    expect(mergeResultRuns(alone, [{ ...unlisted, modality: 'MR' }])).toEqual([alone]);
+    const sameModality = { ...unlisted, modality: 'XA' };
+    expect(mergeResultRuns(alone, [sameModality])).toEqual([sameModality, alone]);
     expect(mergeResultRuns(null, [unlisted])).toEqual([]);
   });
 
@@ -180,6 +186,46 @@ describe('findPendingRunEnd', () => {
     });
   });
 
+  // Invented, with what must never reach the screen.
+  test.each([
+    'Traceback (most recent call last): File "/app/src/run.py", line 88, in execute',
+    "FileNotFoundError: '/tmp/job_9f8a7c/patient_MRN00000/1.2.3.4.5.dcm'",
+    'POST http://model.invalid:8000/predict?study=1.2.3.4.5 returned 418',
+    'job 00000000-0000-4000-8000-000000000000: {"detail": "for SYNTHETIC^PATIENT"}',
+    'Authorization: Bearer invented-token',
+    '<img src=x onerror=alert(1)>',
+    'boom',
+    'x'.repeat(900),
+  ])('keeps no stored text it does not know: %s', text => {
+    expect(findPendingRunEnd(status({ status: 'failed', errorMessage: text }), pending())).toEqual({
+      kind: 'failed',
+      reason: null,
+    });
+    expect(
+      findPendingRunEnd(
+        status({ status: 'skipped', skipReasonCode: text, skipReasonMessage: text }),
+        pending()
+      )
+    ).toEqual({ kind: 'skipped', reason: null });
+  });
+
+  test('flags a model that study-service has no entry for, without its response body', () => {
+    expect(
+      findPendingRunEnd(
+        status({
+          status: 'failed',
+          errorMessage:
+            'study-service dispatch failed with status 422: {"detail":"Model X is not configured"}',
+        }),
+        pending()
+      )
+    ).toEqual({
+      kind: 'failed',
+      reason: 'The exam was not sent to the model',
+      notConfigured: true,
+    });
+  });
+
   test('reports why a skipped or failed run produced no result', () => {
     expect(
       findPendingRunEnd(
@@ -196,19 +242,21 @@ describe('findPendingRunEnd', () => {
       )
     ).toEqual({
       kind: 'skipped',
-      reason: 'No diagnostic left/right coronary contrast videos were identified',
+      reason: 'No diagnostic left or right coronary contrast video was identified',
     });
+    // The code alone says less for a model that does not look for the coronary arteries.
     expect(
-      findPendingRunEnd(status({ status: 'skipped', skipReasonCode: 'NO_USABLE_DICOM' }), pending())
-    ).toEqual({ kind: 'skipped', reason: 'NO_USABLE_DICOM' });
+      findPendingRunEnd(
+        status({ status: 'skipped', skipReasonCode: 'NO_USABLE_DICOM' }),
+        pending({ modelName: 'PanEcho' })
+      )
+    ).toEqual({ kind: 'skipped', reason: 'No usable images in the exam' });
     expect(
-      findPendingRunEnd(status({ status: 'failed', errorMessage: ' boom ' }), pending())
-    ).toEqual({ kind: 'failed', reason: 'boom' });
-    const long = findPendingRunEnd(
-      status({ status: 'failed', errorMessage: 'x'.repeat(900) }),
-      pending()
-    );
-    expect(long?.kind === 'failed' && long.reason?.length).toBe(240);
+      findPendingRunEnd(
+        status({ status: 'failed', errorMessage: ' CUDA out of memory at /app/run.py ' }),
+        pending()
+      )
+    ).toEqual({ kind: 'failed', reason: 'The model ran out of memory' });
     expect(findPendingRunEnd(status({ status: 'cancelled' }), pending())).toEqual({
       kind: 'cancelled',
       reason: null,
@@ -317,7 +365,7 @@ describe('describeResultRun', () => {
 
   test('formats the completion time with date and time in the local time zone', () => {
     const time = Date.parse('2026-11-26T09:16:15-05:00');
-    const expected = new Date(time).toLocaleString(undefined, {
+    const expected = new Date(time).toLocaleString('en-US', {
       dateStyle: 'medium',
       timeStyle: 'short',
     });
@@ -327,6 +375,13 @@ describe('describeResultRun', () => {
     expect(formatRunDateTime('2026-11-26T14:16:15Z')).toBe(expected);
     expect(formatRunDateTime(null)).toBe('');
     expect(formatRunDateTime('not a date')).toBe('');
+  });
+
+  test('writes the date of a run in the language of the viewer, not of the browser', () => {
+    const { language } = i18n;
+    i18n.language = 'fr';
+    expect(formatRunDateTime('2026-12-25T17:54:11')).toBe('25 déc. 2026, 17:54');
+    i18n.language = language;
   });
 });
 
@@ -422,5 +477,78 @@ describe('a run that was already active when it was requested', () => {
 
   it('is still running while its model is', () => {
     expect(findPendingRunEnd(run('running', 'PROCESSING') as never, requested as never)).toBeNull();
+  });
+});
+
+describe('a run kept apart, as the newest read of its exam says it', () => {
+  // The run history names a run by its execution, never by its job.
+  const fromHistory = result({ studyServiceJobId: null, bestRun: false });
+  const after = result({ runId: null, executionId: null, runPhase: 'post_pci' });
+
+  it.each([
+    ['its execution', { phaseExecutionId: 'execution-auto', phaseRunId: 'run-auto' }],
+    ['its run, without an execution', { phaseRunId: 'run-auto' }],
+  ])('is found among the results of another phase by %s', (_name, ids) => {
+    const moved = { ...after, ...ids };
+    const exam = [result({ ...viewerRerun, phaseResults: [moved] })];
+    expect(withCurrentRun(fromHistory, exam, { read: 0 })).toBe(moved);
+  });
+
+  it('is not taken for another execution of the same run', () => {
+    const other = { ...after, phaseExecutionId: 'execution-2', phaseRunId: 'run-auto' };
+    expect(withCurrentRun(fromHistory, [other], { read: 0 })).not.toBe(other);
+  });
+
+  it('is neither the best one nor of a known phase when that read does not list it', () => {
+    const best = { ...autoRun, bestRun: true, selectedBy: 'rule' as const };
+    const unlisted = withCurrentRun(best, [viewerRerun], { read: 3 });
+    expect(unlisted).toMatchObject({ bestRun: false, phaseUnconfirmed: 3 });
+    expect(unlisted.selectedBy).toBeUndefined();
+    expect(withCurrentRun(unlisted, [viewerRerun], { read: 3 })).toBe(unlisted);
+    expect(withCurrentRun(unlisted, [best], { read: 3 })).toBe(best);
+    // The mark stays while the run is not listed, but not over a later change.
+    expect(withCurrentRun(unlisted, [viewerRerun], { read: 5, change: 2 })).toBe(unlisted);
+    expect(withCurrentRun(unlisted, [viewerRerun], { read: 6, change: 4 }).phaseUnconfirmed).toBe(
+      6
+    );
+    // Without the choice of runs nothing changes.
+    expect(withCurrentRun(best, [viewerRerun])).toBe(best);
+  });
+
+  it('is the same object when its own answer is given again, whatever the numbers', () => {
+    const numbers = [undefined, 0, 1, 2, 3];
+    const standing = { bestRun: true, selectedBy: 'person' as const };
+    const runs = [autoRun, fromHistory, { ...autoRun, ...standing }, { ...after, ...standing }];
+    const phaseIds = { phaseExecutionId: 'execution-auto', phaseRunId: 'run-auto' };
+    const exams = (mark: number | undefined) => [
+      // Not listed; listed; listed as a run; listed in another phase, with and without its execution.
+      [viewerRerun],
+      [{ ...autoRun, phaseUnconfirmed: mark }],
+      [{ ...viewerRerun, runs: [viewerRerun, { ...autoRun, phaseUnconfirmed: mark }] }],
+      [{ ...viewerRerun, phaseResults: [{ ...after, ...phaseIds, phaseUnconfirmed: mark }] }],
+      [{ ...viewerRerun, phaseResults: [{ ...after, phaseRunId: 'run-auto' }] }],
+    ];
+    const moving: unknown[] = [];
+    let checked = 0;
+    for (const read of numbers) {
+      for (const change of numbers) {
+        for (const phaseUnconfirmed of numbers) {
+          for (const listedMark of numbers) {
+            exams(listedMark).forEach((exam, listing) =>
+              runs.forEach((run, kind) => {
+                const unlisted = read === undefined ? undefined : { read, change };
+                const once = withCurrentRun({ ...run, phaseUnconfirmed }, exam, unlisted);
+                checked += 1;
+                if (withCurrentRun(once, exam, unlisted) !== once) {
+                  moving.push({ read, change, phaseUnconfirmed, listedMark, listing, kind });
+                }
+              })
+            );
+          }
+        }
+      }
+    }
+    expect(moving).toEqual([]);
+    expect(checked).toBe(5 ** 4 * 5 * 4);
   });
 });

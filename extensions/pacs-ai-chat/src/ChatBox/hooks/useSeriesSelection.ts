@@ -124,7 +124,7 @@ export function useSeriesSelection(): UseSeriesSelectionReturn {
           await uploadDicomPayload(threadId, studyInstanceUID, seriesInstanceUIDs);
           console.log('DICOM payload uploaded successfully');
         } catch (error) {
-          console.error('Failed to upload DICOM payload:', error);
+          console.error('Failed to upload DICOM payload:', (error as any)?.status);
         }
       }
 
@@ -161,7 +161,7 @@ export function useSeriesSelection(): UseSeriesSelectionReturn {
 
       if (threadId && currentStudyInstanceUID && uploadDicomPayload) {
         uploadDicomPayload(threadId, currentStudyInstanceUID, updatedSelection).catch(error =>
-          console.error('Failed to update DICOM payload:', error)
+          console.error('Failed to update DICOM payload:', error?.status)
         );
       }
     },

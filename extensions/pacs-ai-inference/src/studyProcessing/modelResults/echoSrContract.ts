@@ -90,7 +90,15 @@ export interface EchoSrResultPayload {
   asGrading: EchoSrAsGrading | null;
   diagnosis: Record<string, string>;
   rules: Record<string, string>;
+  /** Set when the stored result holds values that are not what they should be. */
+  damaged?: true;
 }
+
+/** In the place of the SR values of a study that could not be loaded or read: the report then says so. */
+export interface EchoSrNotRead {
+  notRead: true;
+}
+export const ECHO_SR_NOT_READ: EchoSrNotRead = { notRead: true };
 
 const GRADES: readonly EchoSrGrade[] = ['severe', 'moderate', 'mild', 'none', 'none_or_mild'];
 
@@ -201,6 +209,33 @@ function parseMeasurement(value: unknown): EchoSrMeasurement | null {
   return measurement;
 }
 
+const isMissing = (value: unknown): boolean => value === null || value === undefined;
+
+/**
+ * Whether the stored measurements hold something that cannot be read: a value, or one without the
+ * name or the grade that says what it is. A value that is null is no value.
+ */
+export function isEchoSrDamaged(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return value !== null && value !== undefined;
+  }
+  const measurements = value.measurements ?? [];
+  const summary = value.summary ?? {};
+  const grading = value.asGrading ?? {};
+  if (!Array.isArray(measurements) || !isRecord(summary) || !isRecord(grading)) {
+    return true;
+  }
+  const items = [...measurements, ...Object.values(summary).filter(item => item !== null)];
+  return (
+    items.some(
+      item => !isRecord(item) || (!isMissing(item.value) && finite(item.value) === null)
+    ) ||
+    measurements.some(item => !isMissing(item.value) && parseMeasurement(item) === null) ||
+    (Object.keys(grading).length > 0 && parseGrading(grading) === null) ||
+    (!isMissing(grading.discordant) && typeof grading.discordant !== 'boolean')
+  );
+}
+
 export function parseEchoSrResultPayload(value: unknown): EchoSrResultPayload | null {
   if (
     !isRecord(value) ||
@@ -245,6 +280,7 @@ export function parseEchoSrResultPayload(value: unknown): EchoSrResultPayload | 
     asGrading: parseGrading(value.asGrading),
     diagnosis: stringMap(value.diagnosis),
     rules: stringMap(value.rules),
+    ...(isEchoSrDamaged(value) ? { damaged: true as const } : {}),
   };
 }
 

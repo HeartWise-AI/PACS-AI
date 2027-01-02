@@ -1,0 +1,14 @@
+{
+  "PacsRetrieveRefused": "Test PacsRetrieveRefused",
+  "PacsRetrieveUnreachable": "Test PacsRetrieveUnreachable",
+  "PacsRetrievePartial": "Test PacsRetrievePartial {{arrived}} {{total}}",
+  "PacsRetrieveTimedOut": "Test PacsRetrieveTimedOut",
+  "PacsRetrieveUnknown": "Test PacsRetrieveUnknown",
+  "PacsRetrieveNotStored": "Test PacsRetrieveNotStored",
+  "PacsRetrieveResultsKept": "Test PacsRetrieveResultsKept",
+  "PacsRetrieveViewerUnchanged": "Test PacsRetrieveViewerUnchanged",
+  "PacsRetrieveAdvice": "Test PacsRetrieveAdvice",
+  "PacsRetrieveDetailStatus": "Test PacsRetrieveDetailStatus {{status}}",
+  "PacsRetrieveDetailAssociation": "Test PacsRetrieveDetailAssociation",
+  "PacsRetrieveDetailConnection": "Test PacsRetrieveDetailConnection"
+}

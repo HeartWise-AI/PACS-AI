@@ -158,6 +158,11 @@ export interface UploadStudiesButtonProps {
   onAnalyse?: (studyInstanceUID: string) => void;
   /** App config override (tests); defaults to window.config. */
   appConfig?: Parameters<typeof canUploadStudies>[1];
+  /**
+   * Where the button is shown instead of here; null until that is there. The dialog and its
+   * uploads stay when it changes.
+   */
+  triggerContainer?: HTMLElement | null;
 }
 
 /**
@@ -175,6 +180,7 @@ export function UploadStudiesButton({
   onUploaded,
   onAnalyse,
   appConfig,
+  triggerContainer,
 }: UploadStudiesButtonProps) {
   const { t } = useTranslation('StudyList');
   const { access } = useUserAccess();
@@ -648,14 +654,20 @@ export function UploadStudiesButton({
     }
   };
 
+  const trigger = (
+    <Button
+      className="h-[51px] w-full rounded-lg !px-5 md:w-auto"
+      onClick={() => send({ type: 'open' })}
+    >
+      {t('UploadStudies', { defaultValue: 'Upload studies' })}
+    </Button>
+  );
+
   return (
     <>
-      <Button
-        className="h-[51px] w-full rounded-lg !px-5 md:w-auto"
-        onClick={() => send({ type: 'open' })}
-      >
-        {t('UploadStudies', { defaultValue: 'Upload studies' })}
-      </Button>
+      {triggerContainer === undefined
+        ? trigger
+        : triggerContainer && createPortal(trigger, triggerContainer)}
       {dragging &&
         !isOpen &&
         // Above the page and its tooltips, below the dialogs. On document.body: the blurred search bar would hold a `fixed` child inside it.
@@ -682,6 +694,8 @@ export function UploadStudiesButton({
         size="w-[560px] max-w-full"
         isCloseable={!running}
         onClose={close}
+        // Like the X, which is not there while files are read or sent: « Cancel » stops them.
+        onEscape={running ? undefined : close}
       >
         <h1 className="mb-3 pr-8 text-xl text-white">
           {t('UploadStudiesTitle', { defaultValue: 'Upload studies' })}

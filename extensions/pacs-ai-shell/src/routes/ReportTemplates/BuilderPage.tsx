@@ -13,9 +13,11 @@ import {
 import repository, {
   type ReportTemplateError,
 } from '@pacs-ai/extension-core/src/api/reportTemplatesRepository';
+import { reportTemplateAiFieldsEnabled } from '@pacs-ai/extension-core/src/reportTemplates/flag';
 import { inLanguage } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
 import type {
   ReportLanguage,
+  ReportText,
   ReportTemplate,
   TemplateContent,
   TemplateItem,
@@ -23,9 +25,13 @@ import type {
 } from '@pacs-ai/extension-core/src/reportTemplates/types';
 import {
   addSection,
+  insertAtEnd,
   insertItem,
   libraryEntries,
+  libraryNames,
   moveSection,
+  aiFields,
+  previewAiField,
   previewElement,
   previewQuestion,
   removeItem,
@@ -33,6 +39,7 @@ import {
   toSave,
   updateSection,
   type Caret,
+  type KeptField,
   type LibraryEntry,
 } from './builderModel';
 import { InsertPopover, type Insertion } from './InsertPopover';
@@ -68,7 +75,7 @@ export default function BuilderPage() {
   const [offeredQuestions, setOfferedQuestions] = useState<TemplateQuestion[]>([]);
   const [focused, setFocused] = useState<string | null>(null);
   const [newSection, setNewSection] = useState<string | null>(null);
-  const [insertAt, setInsertAt] = useState<string | null>(null);
+  const [inserting, setInserting] = useState(false);
   const [dragged, setDragged] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; undo: TemplateContent } | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
@@ -80,6 +87,8 @@ export default function BuilderPage() {
   const latest = useRef({ content, name, dotPhrase });
   latest.current = { content, name, dotPhrase };
   const [leaving, setLeaving] = useState(false);
+  const keptFields = useRef<KeptField[]>([]);
+  const [names, setNames] = useState<Map<string, ReportText> | null>(null);
 
   const show = useCallback((loaded: ReportTemplate) => {
     setTemplate(loaded);
@@ -98,6 +107,9 @@ export default function BuilderPage() {
 
   useEffect(() => {
     let left = false;
+    // The requests kept from switched fields are of one template, until it is saved.
+    keptFields.current = [];
+    setLibraryError(undefined);
     document.title = 'Report templates - PACS AI';
     repository.Get(templateId).then(
       loaded => {
@@ -109,7 +121,12 @@ export default function BuilderPage() {
           loaded.languages.includes(current) ? current : (loaded.languages[0] ?? current)
         );
         repository.Library().then(
-          library => !left && setEntries(libraryEntries(library, loaded.examType)),
+          library => {
+            if (!left) {
+              setEntries(libraryEntries(library, loaded.examType));
+              setNames(libraryNames(library));
+            }
+          },
           error =>
             !left &&
             setLibraryError(
@@ -190,22 +207,34 @@ export default function BuilderPage() {
   const sampleCase = SAMPLE_CASES.find(item => item.id === sampleId) ?? SAMPLE_CASES[0];
   const byId = useMemo(() => new Map(entries.map(entry => [entry.id, entry])), [entries]);
   const preview = (item: TemplateItem) =>
-    item.type === 'question'
-      ? previewQuestion(item.question, content.questions, sampleCase, language)
-      : previewElement(
-          item.type === 'element' ? item.element : '',
-          byId.get(item.type === 'element' ? item.element : ''),
-          sampleCase,
-          language,
-          language === 'fr' ? 'non évalué' : 'not assessed'
-        );
+    item.type === 'ai'
+      ? previewAiField(item.ai, language, prompt => words('AiFieldChip', { prompt }))
+      : item.type === 'question'
+        ? previewQuestion(item.question, content.questions, sampleCase, language)
+        : previewElement(
+            item.type === 'element' ? item.element : '',
+            byId.get(item.type === 'element' ? item.element : ''),
+            sampleCase,
+            language,
+            language === 'fr' ? 'non évalué' : 'not assessed'
+          );
   const elements = [
     ...new Set(
       content.sections.flatMap(section =>
         section.content.flatMap(item => (item.type === 'element' ? [item.element] : []))
       )
     ),
-  ].map(id => ({ id, label: inLanguage(byId.get(id)?.label, language) || id }));
+  ].map(id => ({ id, label: inLanguage(names?.get(id), language) || id }));
+  /** Never the id of the registry: it is not a word of the report. */
+  const nameOf = (id: string) =>
+    names
+      ? inLanguage(names.get(id), language) || words('AiFieldInputUnknown')
+      : words('FieldResultUnread');
+
+  const results = useMemo(
+    () => entries.map(({ id, label: title }) => ({ id, label: inLanguage(title, language) })),
+    [entries, language]
+  );
 
   const change = (next: TemplateContent, done?: string) => {
     setMessage(null);
@@ -215,22 +244,23 @@ export default function BuilderPage() {
   };
   const withQuestion = (current: TemplateContent, question?: TemplateQuestion) =>
     question ? { ...current, questions: [...current.questions, question] } : current;
-  const insertSection = (index: number, insertion?: Insertion) => {
-    const added = addSection(
-      withQuestion(content, insertion?.question),
-      index,
-      insertion?.title ?? { fr: '', en: '' },
-      insertion ? [insertion.item] : []
-    );
+  const insertSection = (index: number) => {
+    const added = addSection(content, index, { fr: '', en: '' }, []);
     change(added.content, words('SectionAdded'));
     setFocused(added.id);
     setNewSection(added.id);
-    setInsertAt(null);
+  };
+  const insertLast = ({ item, title, question }: Insertion) => {
+    const added = insertAtEnd(withQuestion(content, question), item, language);
+    change(added.content, words('ItemAdded', { name: inLanguage(title, language) }));
+    setFocused(added.id);
+    setInserting(false);
   };
   const insertInto = (sectionId: string, insertion: Insertion, caret: Caret | null) =>
     change(
       updateSection(withQuestion(content, insertion.question), sectionId, section =>
-        insertItem(section, insertion.item, caret, language)
+        // An AI field is a line of its own.
+        insertItem(section, insertion.item, insertion.item.type === 'ai' ? null : caret, language)
       )
     );
 
@@ -244,6 +274,9 @@ export default function BuilderPage() {
     try {
       const saved = await repository.Save(templateId, { ...draft, version });
       setTemplate(saved);
+      if (latest.current.content === sent.content) {
+        keptFields.current = [];
+      }
       // What was typed since stays, and is still to be saved.
       setContent(current => (current === sent.content && saved.content ? saved.content : current));
       setName(current => (current === sent.name ? saved.name : current));
@@ -273,35 +306,22 @@ export default function BuilderPage() {
     }
   };
 
-  const popover = (onInsert: (insertion: Insertion) => void, onBlank?: () => void) => (
+  const popover = (onInsert: (insertion: Insertion) => void) => (
     <InsertPopover
       entries={entries}
       libraryError={libraryError}
+      nameOf={nameOf}
       questions={content.questions}
       offeredQuestions={offeredQuestions}
       sampleCase={sampleCase}
       language={language}
       words={words}
       onInsert={onInsert}
-      onBlank={onBlank}
+      examType={template?.examType ?? ''}
+      aiFields={
+        reportTemplateAiFieldsEnabled() ? aiFields(content).map(field => field.id) : undefined
+      }
     />
-  );
-  const inserter = (place: string, index: number, trigger: React.ReactElement) => (
-    <Popover
-      open={insertAt === place}
-      onOpenChange={open => setInsertAt(open ? place : null)}
-    >
-      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent
-        align="center"
-        className={`w-[520px] p-3 ${MENU}`}
-      >
-        {popover(
-          insertion => insertSection(index, insertion),
-          () => insertSection(index)
-        )}
-      </PopoverContent>
-    </Popover>
   );
 
   return (
@@ -435,7 +455,13 @@ export default function BuilderPage() {
                   words={words}
                   questions={content.questions}
                   elements={elements}
+                  results={results}
+                  titleOf={id => names?.get(id)}
+                  nameOf={nameOf}
                   preview={preview}
+                  aiFieldsEditable={reportTemplateAiFieldsEnabled()}
+                  aiFieldIds={aiFields(content).map(field => field.id)}
+                  keptFields={keptFields}
                   autoFocusTitle={newSection === section.id}
                   onFocus={() => setFocused(section.id)}
                   onChange={next => change(updateSection(content, section.id, () => next))}
@@ -474,21 +500,18 @@ export default function BuilderPage() {
                 {!readOnly && index < content.sections.length - 1 ? (
                   <div
                     className={`flex h-5 items-center gap-3 transition-opacity focus-within:opacity-100 hover:opacity-100 ${
-                      focused === section.id || insertAt === section.id ? '' : 'opacity-0'
+                      focused === section.id ? '' : 'opacity-0'
                     }`}
                   >
                     <span className="h-px grow bg-white/20" />
-                    {inserter(
-                      section.id,
-                      index + 1,
-                      <button
-                        type="button"
-                        aria-label={words('InsertHere')}
-                        className={`rounded px-1.5 text-lg leading-none hover:text-[#C8F469] ${FOCUS}`}
-                      >
-                        +
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      aria-label={words('InsertHere')}
+                      className={`rounded px-1.5 text-lg leading-none hover:text-[#C8F469] ${FOCUS}`}
+                      onClick={() => insertSection(index + 1)}
+                    >
+                      +
+                    </button>
                     <span className="h-px grow bg-white/20" />
                   </div>
                 ) : (
@@ -497,18 +520,35 @@ export default function BuilderPage() {
               </React.Fragment>
             ))}
             {!readOnly && (
-              <div className="pl-8">
-                {inserter(
-                  'end',
-                  content.sections.length,
-                  <button
-                    type="button"
-                    className={`rounded py-1 pr-2 text-sm hover:text-[#C8F469] ${FOCUS}`}
+              <div className="flex gap-6 pl-8">
+                <Popover
+                  open={inserting}
+                  onOpenChange={setInserting}
+                >
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className={`rounded py-1 pr-2 text-sm hover:text-[#C8F469] ${FOCUS}`}
+                    >
+                      <span aria-hidden="true">+&nbsp;&nbsp;</span>
+                      {words('InsertAtEnd')}
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="start"
+                    className={`w-[520px] p-3 ${MENU}`}
                   >
-                    <span aria-hidden="true">+&nbsp;&nbsp;</span>
-                    {words('AddSection')}
-                  </button>
-                )}
+                    {popover(insertLast)}
+                  </PopoverContent>
+                </Popover>
+                <button
+                  type="button"
+                  className={`rounded py-1 pr-2 text-sm hover:text-[#C8F469] ${FOCUS}`}
+                  onClick={() => insertSection(content.sections.length)}
+                >
+                  <span aria-hidden="true">+&nbsp;&nbsp;</span>
+                  {words('AddSection')}
+                </button>
               </div>
             )}
           </div>

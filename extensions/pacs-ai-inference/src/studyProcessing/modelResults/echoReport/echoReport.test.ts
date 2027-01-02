@@ -96,8 +96,8 @@ describe('conclusion', () => {
   test('no positive finding gives the no-abnormality line', () => {
     const report = buildReport('PanEcho', { diagnosis: JSON.stringify({ 'LV size': 'Normal' }), predictions: { 'LV size': [0.01, 0.01, 0.98] } });
     expect(report.noAbnormality).toBe(true);
-    expect(conclusionLines(report, 'en')).toEqual(['No significant abnormality detected (measured + AI)']);
-    expect(conclusionLines(report, 'fr')).toEqual(['Aucune anomalie significative détectée (mesures + IA)']);
+    expect(conclusionLines(report, 'en')).toEqual(['No significant abnormality detected (AI only)']);
+    expect(conclusionLines(report, 'fr')).toEqual(['Aucune anomalie significative détectée (IA seule)']);
   });
 });
 
@@ -110,6 +110,7 @@ describe('the percentage of a conclusion line', () => {
     positiveIndex: number;
     positiveLabel: string;
     text: { en: string };
+    alsoNamed?: Record<string, { class: string; en: string }>;
     percentages: Record<string, { sumOf: string[]; en: string; fr: string }>;
   };
   const rules = ECHO_REPORT_CONFIG.aiRules as Record<'PanEcho' | 'EchoAlign', Rule[]>;
@@ -125,8 +126,11 @@ describe('the percentage of a conclusion line', () => {
       diagnosis: JSON.stringify({ [rule.key]: called }),
       predictions: { [rule.key]: probabilities },
     });
-    const percent = Math.round(probabilities[rule.classes.indexOf(called)] * 100);
-    expect(line).toContain(`${text} (AI estimate, ${percent} %)`);
+    const percentOf = (name: string) =>
+      Math.round(probabilities[rule.classes.indexOf(name)] * 100);
+    const also = rule.alsoNamed?.[called];
+    const worse = also ? `; ${also.en}: ${percentOf(also.class)} %` : '';
+    expect(line).toContain(`${text} (AI estimate, ${percentOf(called)} %${worse})`);
   });
 
   test.each(

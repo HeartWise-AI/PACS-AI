@@ -1,4 +1,4 @@
-import { countTools, formatDuration, stepLabel, totalDuration } from './activity';
+import { STEP_TEMPLATES, countTools, formatDuration, stepLabel, totalDuration } from './activity';
 import { chatBoxLocales, setTestLocale, translate } from '../testUtils/chatBoxTranslation';
 import type { ChatActivityStep } from '../types';
 
@@ -107,6 +107,79 @@ describe('chat activity labels', () => {
       })
     ).toBe(12_500);
     expect(totalDuration({ steps: [] })).toBeNull();
+  });
+});
+
+// Every step key of the chat backend (observability/activity.py and the optional skills).
+const BACKEND_STEP_KEYS = [
+  'delegate_angiogram',
+  'delegate_echo',
+  'delegate_ecg',
+  'delegate_web',
+  'delegate',
+  'model_result',
+  'model_result_or_run',
+  'run_model',
+  'study_models',
+  'all_model_results',
+  'coronary_findings',
+  'verify_study',
+  'web_search',
+  'web_read',
+  'read_reference',
+  'plan',
+  'tool',
+  'delegate_reports',
+  'delegate_management',
+  'delegate_dictation',
+  'delegate_tavi',
+  'findings_summary',
+  'revascularization_evidence',
+  'select_patient_studies',
+  'angiogram_history_results',
+  'echo_history_results',
+  'read_tavi_report',
+  'tavi_sizing',
+  'tavi_angiogram',
+  'tavi_ecg',
+  'list_files',
+  'find_files',
+  'search_files',
+  'write_file',
+  'edit_file',
+  'execute',
+  'skills',
+  'ask_question',
+  'echo_ensemble',
+  'model_runs',
+  'read_attached_ecg',
+  'stored_ecg',
+  'web_search_mode',
+];
+
+describe('step templates', () => {
+  afterEach(() => setTestLocale('en-US'));
+
+  it.each([
+    ['en-US', 'Summarizing the findings of the study'],
+    ['fr', "Synthèse des résultats de l'examen"],
+  ])('%s: the summary of the findings', (locale, text) => {
+    setTestLocale(locale);
+    expect(stepLabel(step({ key: 'findings_summary', label: 'backend' }), translate)).toBe(text);
+  });
+
+  it.each(BACKEND_STEP_KEYS)('%s has a template', key => {
+    expect(STEP_TEMPLATES).toHaveProperty(key);
+  });
+
+  it.each(Object.entries(STEP_TEMPLATES))('%s has its texts in every language', (_key, item) => {
+    const names = Object.values(item);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) {
+      const texts = Object.values(chatBoxLocales).map(messages => messages[name]);
+      expect(texts.every(Boolean)).toBe(true);
+      expect(new Set(texts).size).toBe(texts.length);
+    }
   });
 });
 

@@ -11,8 +11,11 @@ export interface SampleCase {
   name: string;
   /** Words by element id; null: the case has no value for it. */
   words: Record<string, ElementWords | null>;
-  /** Answer by question id of the built-in templates. */
-  answers: Record<string, string>;
+  /**
+   * Answer by question id of the built-in templates. Several: the first that the question has, for
+   * a copy made of an earlier version.
+   */
+  answers: Record<string, string | string[]>;
 }
 
 /** A sentence, and the short text of a vessel line. */
@@ -63,11 +66,11 @@ export const SAMPLE_CASES: SampleCase[] = [
         'Three-vessel coronary artery disease with left main involvement.'
       ),
       syntax_band: text(
-        "Score SYNTAX estimé (gauche + droite) : élevé (≥ 33) ; dépistage d'un score de 23 ou plus : positif (seuil 16,98). Cette somme n'a pas été évaluée par rapport au score de référence.",
-        'Estimated SYNTAX score (left + right): high (≥ 33); screening for a score of 23 or more: positive (cut-off 16.98). This sum has not been evaluated against the reference score.'
+        'Score SYNTAX de 33 ou plus. Score estimé : 37,6 (gauche 26,7 + droite 10,9).',
+        'SYNTAX score 33 or more. Estimated score: 37.6 (left 26.7 + right 10.9).'
       ),
     },
-    answers: { treatment: 'cabg' },
+    answers: { treatment: 'cabg', antithrombotic: 'asa' },
   },
   {
     id: 'single-lad',
@@ -109,10 +112,16 @@ export const SAMPLE_CASES: SampleCase[] = [
         'Single-vessel coronary artery disease (LAD).'
       ),
       syntax_band: text(
-        "Score SYNTAX estimé (gauche + droite) : faible (1 à 22). Cette somme n'a pas été évaluée par rapport au score de référence.",
-        'Estimated SYNTAX score (left + right): low (1-22). This sum has not been evaluated against the reference score.'
+        'Score SYNTAX inférieur à 23. Score estimé : 17,1 (gauche 12,1 + droite 5,0).',
+        'SYNTAX score under 23. Estimated score: 17.1 (left 12.1 + right 5.0).'
       ),
     },
-    answers: { treatment: 'pci', antiplatelet: 'asa-clopidogrel' },
+    answers: {
+      treatment: ['pci-done', 'pci'],
+      'stented-vessels': 'lad',
+      antithrombotic: 'asa-clopidogrel-12m',
+      // Of a copy made of the first version of `.coro`.
+      antiplatelet: 'asa-clopidogrel',
+    },
   },
 ];

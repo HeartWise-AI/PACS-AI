@@ -1,15 +1,38 @@
 // Test helpers for the AI Predictions page. Synthetic values only.
 import english from '@pacs-ai/extension-core/src/locales/en-US/AiPredictions.json';
+import french from '@pacs-ai/extension-core/src/locales/fr/AiPredictions.json';
+import englishCommon from '@pacs-ai/extension-core/src/locales/en-US/Common.json';
+import frenchCommon from '@pacs-ai/extension-core/src/locales/fr/Common.json';
+import englishModelButton from '@pacs-ai/extension-core/src/locales/en-US/AIModelButton.json';
 import type { PredictionExam, PredictionModel } from './types';
 
-const strings = english as Record<string, string>;
-
-export function translate(key: string, options?: Record<string, unknown>): string {
-  const template = strings[key] ?? key;
-  return template.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
-    options && name in options ? String(options[name]) : `{{${name}}}`
-  );
+// common: the shared strings, asked as "Common:Key" (the failed PACS retrieval).
+function translator(strings: Record<string, string>, common: Record<string, string>) {
+  return (key: string, options?: Record<string, unknown>): string =>
+    (
+      (key.startsWith('Common:') ? common[key.slice('Common:'.length)] : strings[key]) ?? key
+    ).replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
+      options && name in options ? String(options[name]) : `{{${name}}}`
+    );
 }
+
+export const translate = translator(english, englishCommon);
+
+// The English of the namespace a component asks useTranslation for: the page's
+// own, or AIModelButton (a run refused because of its exam). A key that is not
+// in the namespace asked for comes back as it is, as i18next shows it.
+const namespaces: Record<string, ReturnType<typeof translator>> = {
+  AiPredictions: translate,
+  AIModelButton: translator(englishModelButton as Record<string, string>, englishCommon),
+};
+
+export function translateIn(namespace: unknown) {
+  return (key: string, options?: Record<string, unknown>): string => {
+    const known = typeof namespace === 'string' ? namespaces[namespace] : undefined;
+    return known ? known(key, options) : key;
+  };
+}
+export const translateFrench = translator(french, frenchCommon);
 
 export const NOW = new Date('2026-11-16T10:00:00Z');
 

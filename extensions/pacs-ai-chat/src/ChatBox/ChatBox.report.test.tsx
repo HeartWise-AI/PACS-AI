@@ -7,6 +7,7 @@ import { setUpReportStrings } from '@pacs-ai/extension-core/src/reportTemplates/
 import coro from '@pacs-ai/extension-core/src/reportTemplates/testUtils/coro.json';
 import ChatBox from './ChatBox';
 import { setTestLocale } from './testUtils/chatBoxTranslation';
+import { setQuestionSubject } from './utils/turnSubject';
 import type { Message } from './types';
 
 // ".coro" in the chat: questions, then a report card. The report was made by api-pacs from
@@ -82,12 +83,12 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-function Chat() {
+function Chat({ isOpen = true }: { isOpen?: boolean }) {
   const [messages, setMessages] = useState<Message[]>([]);
   return (
     <ChatBox
       servicesManager={{ services: {} }}
-      isOpen
+      isOpen={isOpen}
       onClose={() => {}}
       messages={messages}
       onMessagesChange={setMessages}
@@ -130,13 +131,14 @@ async function copied(): Promise<string> {
 }
 
 async function start() {
-  render(<Chat />);
+  const view = render(<Chat />);
   await act(async () => {});
   type('.coro');
   await screen.findByRole('option');
   await act(async () => {
     enter();
   });
+  return view;
 }
 async function toCard() {
   await start();
@@ -147,6 +149,16 @@ async function toCard() {
 }
 
 describe('the chat around a report', () => {
+  it('is never wider than the window', async () => {
+    render(<Chat />);
+    await act(async () => {});
+    const panel = input().closest<HTMLElement>('.fixed')!;
+    expect(panel.style.width).toBe('400px');
+    // 32 px on its right, 8 px on its left.
+    expect(panel.style.right).toBe('32px');
+    expect(panel.style.maxWidth).toBe('calc(100vw - 40px)');
+  });
+
   it.each([
     ['fr', 'Écrivez votre message…', 'Aucun message'],
     ['en-US', 'Type your message...', 'No messages yet'],
@@ -303,6 +315,7 @@ describe('the questions of a template', () => {
         feedback: [],
       },
     } as any);
+    setQuestionSubject('q-1', { studyInstanceUID: '2.25.4242', patientID: '' });
     render(<Chat />);
     await act(async () => {});
     // The list stays closed and the phrase is held, like any text, until the question is answered.
@@ -486,6 +499,510 @@ describe('the report card', () => {
     fireEvent.click(button('English'));
     expect(line('LAD').textContent?.replace(/\u00a0/g, ' ')).toContain('sténose ~70 %');
     expect(line('LCx').textContent).toContain('mid severe');
+  });
+
+  it('shows the text of a server that still sends the flag of the model without it', async () => {
+    const report = clone(coro.filled);
+    report.sections[2].sentences[0].text = {
+      fr: 'Atteinte de 2 vaisseaux.',
+      en: 'Two-vessel disease.',
+    };
+    const vessel = report.sections[1].sentences[2];
+    expect(vessel.label.en).toBe('LCx');
+    vessel.text = {
+      fr: 'légère ~20 % (signalée par le modèle, à vérifier)',
+      en: 'mild ~20% (flagged by the model, to verify)',
+    };
+    templates.Render.mockResolvedValue(report);
+    await start();
+    expect(line('Cx').textContent?.replace(/\u00a0/g, ' ')).toContain('légère ~20 %');
+    expect(card().textContent).not.toMatch(/par le modèle/);
+    fireEvent.click(button('English'));
+    expect(line('LCx').textContent).toContain('mild ~20%');
+    expect(card().textContent).not.toMatch(/by the model|par le modèle/);
+  });
+
+  describe('with a conclusion of several lines', () => {
+    const NOTE = {
+      fr: 'Fonction VG normale.\nNote : fraction inventée, à vérifier',
+      en: 'Normal LV function.\nNote: invented fraction, to verify',
+    };
+    const PHYSIOLOGY = coro.filled.sections[1].sentences.find(({ id }) => id === 'findings.6')!.text
+      .fr;
+    const field = () =>
+      screen.getAllByRole<HTMLTextAreaElement>('textbox', { name: 'Modifier : Conclusion' })[0];
+    const shown = () =>
+      [...card().querySelectorAll<HTMLElement>('.chat-report-text')].find(text =>
+        plain(text.textContent).includes('Note')
+      )!;
+    const write = (value: string) => fireEvent.change(field(), { target: { value } });
+    const lengths = () => card().querySelectorAll('[data-cy="chat-report-length"]');
+    const said = () =>
+      within(card())
+        .queryAllByRole('status')
+        .map(status => plain(status.textContent))
+        .filter(Boolean);
+    const done = () => button(/^(Terminé|Done)$/);
+    async function open(text: { fr?: string; en?: string } = NOTE) {
+      const report = clone(coro.filled);
+      report.sections[2].sentences[0].label = undefined;
+      report.sections[2].sentences[0].text = text;
+      templates.Render.mockResolvedValue(report);
+      return start();
+    }
+
+    it('shows its line breaks, with a label or without, and copies them', async () => {
+      await open();
+      expect(plain(shown().textContent)).toBe(NOTE.fr);
+      const texts = card().querySelectorAll('.chat-report-text');
+      expect(texts).toHaveLength(within(card()).getAllByRole('listitem').length);
+      texts.forEach(text => {
+        expect(getComputedStyle(text).whiteSpace).toBe('pre-line');
+        // A long word or address goes on the next line, not out of the card.
+        expect(getComputedStyle(text).overflowWrap).toBe('anywhere');
+      });
+      expect(await copied()).toContain(NOTE.fr);
+      fireEvent.click(button('English'));
+      expect(plain(shown().textContent)).toBe(NOTE.en);
+    });
+
+    it('keeps its line breaks when it is edited', async () => {
+      await open();
+      fireEvent.click(button('Modifier'));
+      expect(field().value).toBe(NOTE.fr);
+      write(`  ${NOTE.fr.replace('normale', 'normale  basse')} \n\nSuivi. \n`);
+      fireEvent.click(button('Terminé'));
+      const edited = 'Fonction VG normale basse.\nNote : fraction inventée, à vérifier\n\nSuivi.';
+      expect(plain(shown().textContent)).toBe(edited);
+      expect(await copied()).toContain(`\n${edited}\n`);
+      fireEvent.click(button('Modifier'));
+      expect(field().value).toBe(edited);
+    });
+
+    it('takes a break or a space at either end of the text of a model, key by key', async () => {
+      await open();
+      fireEvent.click(button('Modifier'));
+      const keys = ['\n', '\nS', '\n', '\n\n', '\n', ' ', ' b', ' '].map(end => NOTE.fr + end);
+      for (const value of [...keys, `\n${NOTE.fr}`, ` ${NOTE.fr}`]) {
+        write(value);
+        expect(field().value).toBe(value);
+      }
+      write(`${NOTE.fr}\nSuivi.`);
+      fireEvent.click(button('Terminé'));
+      expect(plain(shown().textContent)).toBe(`${NOTE.fr}\nSuivi.`);
+    });
+
+    it('stays the text of the model when only spaces were typed', async () => {
+      await open();
+      fireEvent.click(button('Modifier'));
+      write(NOTE.fr.split('\n').join(' \n'));
+      fireEvent.change(screen.getByRole('textbox', { name: /^Modifier : Physiologie prédite/ }), {
+        target: { value: `${PHYSIOLOGY.replace('FFR prédite', 'FFR  prédite')}\n` },
+      });
+      fireEvent.click(button('Terminé'));
+      expect(card().textContent).not.toContain('Modifié par vous');
+      expect(line('Physiologie prédite').dataset.kind).toBe('predicted');
+      expect(line('Physiologie prédite').textContent).toContain('ne remplace pas une mesure');
+      fireEvent.click(button('English'));
+      expect(plain(shown().textContent)).toBe(NOTE.en);
+    });
+
+    it.each([
+      ['U+2028', '\u2028'],
+      ['U+2029', '\u2029'],
+      ['a vertical tab', '\v'],
+      ['a form feed', '\f'],
+    ])('keeps a pasted line break written as %s', async (_name, lineBreak) => {
+      await open();
+      fireEvent.click(button('Modifier'));
+      const wide = ['a'.repeat(42), 'b'.repeat(42)];
+      write(wide.join(lineBreak));
+      expect(field().rows).toBe(2);
+      write(`FE revue.${lineBreak}Note : à vérifier`);
+      fireEvent.click(button('Terminé'));
+      expect(plain(shown().textContent)).toBe('FE revue.\nNote : à vérifier');
+    });
+
+    it.each([
+      ['CRLF', '\r\n'],
+      ['CR', '\r'],
+    ])('reads the line breaks of the service written as %s', async (_name, lineBreak) => {
+      const rows = ['a'.repeat(42), 'b'.repeat(42)];
+      const read = rows.join('\n');
+      await open({ fr: rows.join(lineBreak), en: 'c' });
+      const text = await copied();
+      expect(text).toContain(`\n${read}\n`);
+      expect(text).not.toContain('\r');
+      fireEvent.click(button('Modifier'));
+      expect(field().rows).toBe(2);
+      write(`${field().value} plus`);
+      write(read);
+      fireEvent.click(button('Terminé'));
+      expect(card().textContent).not.toContain('Modifié par vous');
+    });
+
+    it.each([
+      ['CRLF', '\r\n'],
+      ['CR', '\r'],
+    ])('counts a line break of the service written as %s once', async (_name, lineBreak) => {
+      const lines = [...Array(3000).fill(''), 'Fonction VG normale.', 'Sténose de 95 %.', 'Suivi.'];
+      const read = `Note${lines.join('\n')}`;
+      await open({ fr: read.replace(/\n/g, lineBreak), en: 'c' });
+      fireEvent.click(button('Modifier'));
+      const max = read.length + 1000;
+      expect(Number(field().dataset.max)).toBe(max);
+      expect(lengths()).toHaveLength(0);
+      // Pasted with the same line breaks.
+      const text = `${read}${'\n'.repeat(1000)}`;
+      write(text.replace(/\n/g, lineBreak));
+      expect(done().getAttribute('aria-disabled')).toBeNull();
+      write(`${text}\n`.replace(/\n/g, lineBreak));
+      expect(plain(lengths()[0].textContent)).toMatch(/ : 1 de trop$/);
+      expect(done().getAttribute('aria-disabled')).toBe('true');
+    });
+
+    it('has a Done button that looks disabled only while it is blocked', async () => {
+      await open();
+      fireEvent.click(button('Modifier'));
+      const look = () => {
+        const { backgroundColor, color, cursor } = window.getComputedStyle(done());
+        return { backgroundColor, color, cursor };
+      };
+      const enabled = look();
+      expect(enabled.backgroundColor).toBe('rgb(200, 244, 105)');
+      write('a'.repeat(20000));
+      expect(done().getAttribute('aria-disabled')).toBe('true');
+      expect(look()).toEqual({
+        backgroundColor: 'rgb(58, 61, 58)',
+        color: 'rgb(165, 171, 165)',
+        cursor: 'not-allowed',
+      });
+      done().focus();
+      expect(document.activeElement).toBe(done());
+      write('A.');
+      expect(look()).toEqual(enabled);
+    });
+
+    it('has a row for each line, and scrolls when it is long', async () => {
+      await open();
+      fireEvent.click(button('Modifier'));
+      write('A.\nB.\n\nC.');
+      expect(field().rows).toBe(4);
+      write('a'.repeat(43));
+      expect(field().rows).toBe(2);
+      write('a'.repeat(4000));
+      expect(field().rows).toBe(12);
+      write('\n'.repeat(4000));
+      expect(field().rows).toBe(12);
+    });
+
+    it('is still being edited when the chat is closed and opened again', async () => {
+      const { rerender } = await open({ fr: 'à préciser', en: 'to be specified' });
+      fireEvent.click(button('Modifier'));
+      write(' \n \n');
+      rerender(<Chat isOpen={false} />);
+      expect(card()).toBeNull();
+      await act(async () => rerender(<Chat />));
+      // Nothing to confirm or to copy yet, and what was typed is still there.
+      expect(screen.queryByRole('button', { name: 'Tout confirmer' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Copier' })).toBeNull();
+      expect(field().value).toBe(' \n \n');
+      fireEvent.click(button('Terminé'));
+      expect(document.querySelector('[data-cy="chat-report-left-out"]')?.textContent).toContain(
+        'Conclusion (retirée à la relecture)'
+      );
+    });
+
+    it('without any text is not shown, and does not break the card', async () => {
+      const report = clone(coro.filled);
+      report.sections[2].sentences[0].text = undefined;
+      report.sections[2].sentences[1].text = null;
+      templates.Render.mockResolvedValue(report);
+      await start();
+      expect(line('IVA')).not.toBeUndefined();
+      fireEvent.click(button('Modifier'));
+      expect(screen.getByRole('textbox', { name: 'Modifier : IVA' })).not.toBeNull();
+    });
+
+    it('is removed when only blank lines are left', async () => {
+      await open();
+      fireEvent.click(button('Modifier'));
+      write(' \n \n');
+      fireEvent.click(button('Terminé'));
+      expect(card().textContent).not.toContain('Fonction VG');
+      expect(document.querySelector('[data-cy="chat-report-left-out"]')?.textContent).toContain(
+        'Conclusion (retirée à la relecture)'
+      );
+    });
+
+    it('has room for more than the longest text of a model', async () => {
+      await open({ fr: `${'a'.repeat(1060)}\nNote : b`, en: 'c' });
+      fireEvent.click(button('Modifier'));
+      expect(Number(field().dataset.max)).toBe(4000);
+      expect(card().querySelector('[data-cy="chat-report-length"]')).toBeNull();
+    });
+
+    it('can be added to when it is longer than the limit', async () => {
+      await open({ fr: 'a'.repeat(4100), en: 'b'.repeat(4200) });
+      fireEvent.click(button('Modifier'));
+      expect(Number(field().dataset.max)).toBe(5200);
+      const longer = `${'a'.repeat(4100)} suite`;
+      write(longer);
+      fireEvent.click(button('Terminé'));
+      expect(await copied()).toContain(`\n${longer}\n`);
+    });
+
+    describe('over the limit', () => {
+      const TOO_LONG = `Fonction VG normale.\n${'a'.repeat(4000)}\nSténose critique de 95 %.`;
+      const isBlocked = () => done().getAttribute('aria-disabled') === 'true';
+      async function edit() {
+        const view = await open();
+        fireEvent.click(button('Modifier'));
+        return view;
+      }
+      /** As a browser does: the field has changed, and the caret is where the user writes. */
+      const input = (value: string, caret: number, init: InputEventInit = {}) => {
+        const before = new InputEvent('beforeinput', { bubbles: true, cancelable: true, ...init });
+        expect(fireEvent(field(), before)).toBe(true);
+        // Not through React, which sees the change by itself.
+        const { set } = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!;
+        set!.call(field(), value);
+        HTMLTextAreaElement.prototype.setSelectionRange.call(field(), caret, caret);
+        fireEvent(field(), new InputEvent('input', { bubbles: true, ...init }));
+      };
+
+      it('takes all that is written, and leaves the caret alone', async () => {
+        await edit();
+        expect(field().hasAttribute('maxlength')).toBe(false);
+        field().focus();
+        const text = 'a'.repeat(3999);
+        const steps: Array<[string, number, InputEventInit]> = [
+          [`${text.slice(0, 5)}xyz${text.slice(5)}`, 8, { inputType: 'insertFromPaste' }],
+          [`^${TOO_LONG}`, 1, { inputType: 'insertCompositionText', isComposing: true }],
+          [`ê${TOO_LONG}`, 1, { inputType: 'insertCompositionText', isComposing: true }],
+          [TOO_LONG, 0, { inputType: 'historyUndo' }],
+          [`${TOO_LONG.slice(0, 9)}😀${TOO_LONG.slice(9)}`, 11, { inputType: 'insertText' }],
+        ];
+        write(text);
+        const setSelection = jest.spyOn(field(), 'setSelectionRange');
+        for (const [value, caret, init] of steps) {
+          input(value, caret, init);
+          expect(field().value).toBe(value);
+          expect([field().selectionStart, field().selectionEnd]).toEqual([caret, caret]);
+        }
+        expect(setSelection).not.toHaveBeenCalled();
+      });
+
+      it('cannot be finished, confirmed or copied until every line fits', async () => {
+        await edit();
+        const other = screen.getByRole('textbox', { name: 'Modifier : IVA' });
+        write(TOO_LONG);
+        fireEvent.change(other, { target: { value: 'b'.repeat(4001) } });
+        done().focus();
+        fireEvent.click(done());
+        // Still being edited, to the letter; the focus did not leave the button.
+        expect(field().value).toBe(TOO_LONG);
+        expect(document.activeElement).toBe(done());
+        expect((done() as HTMLButtonElement).disabled).toBe(false);
+        expect(document.getElementById(done().getAttribute('aria-describedby')!)?.textContent).toBe(
+          'Raccourcissez les lignes trop longues, puis terminez.'
+        );
+        expect(screen.queryByRole('button', { name: 'Tout confirmer' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Copier' })).toBeNull();
+        write('Revu.');
+        expect(isBlocked()).toBe(true);
+        fireEvent.click(done());
+        expect(field().value).toBe('Revu.');
+        const fits = 'b'.repeat(4000);
+        fireEvent.change(other, { target: { value: fits } });
+        expect(isBlocked()).toBe(false);
+        expect(done().getAttribute('aria-describedby')).toBeNull();
+        fireEvent.click(done());
+        const text = await copied();
+        expect(text).toContain('\nRevu.\n');
+        expect(text).toContain(`\nIVA : ${fits}\n`);
+        expect(button('Tout confirmer')).not.toBeNull();
+      });
+
+      it('is still there, and still blocked, when the chat is opened again', async () => {
+        const { rerender } = await edit();
+        write(TOO_LONG);
+        rerender(<Chat isOpen={false} />);
+        expect(card()).toBeNull();
+        await act(async () => rerender(<Chat />));
+        expect(field().value).toBe(TOO_LONG);
+        expect(field().getAttribute('aria-invalid')).toBe('true');
+        expect(isBlocked()).toBe(true);
+        fireEvent.click(done());
+        expect(field().value).toBe(TOO_LONG);
+      });
+
+      it('cannot be finished with the keyboard', async () => {
+        await edit();
+        write(TOO_LONG);
+        const keys = [
+          { key: 'Enter' },
+          { key: ' ' },
+          { key: 'Enter', ctrlKey: true },
+          { key: 'Enter', metaKey: true },
+          { key: 's', ctrlKey: true },
+          { key: 'Escape' },
+        ];
+        for (const target of [done(), field()]) {
+          act(() => target.focus());
+          for (const key of keys) {
+            // A browser clicks a button at Enter and Space, unless the key was taken.
+            const isTaken = !fireEvent.keyDown(target, key);
+            fireEvent.keyUp(target, key);
+            if (target === done() && !isTaken && ['Enter', ' '].includes(key.key)) {
+              fireEvent.click(target, { detail: 0 });
+            }
+            expect(field().value).toBe(TOO_LONG);
+            expect(isBlocked()).toBe(true);
+            expect(document.activeElement).toBe(target);
+          }
+        }
+        expect(screen.queryByRole('button', { name: 'Tout confirmer' })).toBeNull();
+      });
+
+      it.each([
+        ['spaces', ' a  b '],
+        ['line breaks', 'a\n\n b \n'],
+        ['other line breaks', 'a\u2028\u2029\v\fb'],
+        ['other spaces', 'a\u00a0\u202f\tb\u3000'],
+        ['emoji', '😀 \n😀'],
+      ])('is not reached by the tidying of a line that is full of %s', async (_name, part) => {
+        await edit();
+        const full = `x${part.repeat(4000)}`.slice(0, 3999) + 'x';
+        write(full);
+        expect(isBlocked()).toBe(false);
+        fireEvent.click(done());
+        fireEvent.click(button('Modifier'));
+        expect(field().value.length).toBeLessThanOrEqual(4000);
+        expect(field().value.replace(/\s/g, '')).toBe(full.replace(/\s/g, ''));
+        expect(isBlocked()).toBe(false);
+      });
+
+      it('counts a composition that has not ended', async () => {
+        await edit();
+        write('a'.repeat(4000));
+        field().focus();
+        fireEvent.compositionStart(field());
+        const composing = { inputType: 'insertCompositionText', isComposing: true };
+        input(`${'a'.repeat(4000)}^`, 4001, composing);
+        fireEvent.click(done());
+        expect(field().value).toBe(`${'a'.repeat(4000)}^`);
+        expect(isBlocked()).toBe(true);
+      });
+
+      it('is checked with what a composition leaves when "Terminé" ends it', async () => {
+        await edit();
+        write('a'.repeat(4000));
+        field().focus();
+        const area = field();
+        // The last word comes with the loss of the focus, after the click.
+        area.addEventListener('blur', () => input(`${'a'.repeat(4000)}ê`, 4001), { once: true });
+        expect(isBlocked()).toBe(false);
+        // Said by an element that was there before: the focus came before the explanation.
+        const status = card().querySelector('[data-cy="chat-report-not-finished"]')!;
+        expect(status.getAttribute('role')).toBe('status');
+        expect(status.textContent).toBe('');
+        fireEvent.click(done());
+        expect(field().value).toBe(`${'a'.repeat(4000)}ê`);
+        expect(isBlocked()).toBe(true);
+        expect(card().contains(status)).toBe(true);
+        expect(status.textContent).toBe('Raccourcissez les lignes trop longues, puis terminez.');
+        // Said again at a second refusal, and gone with the next change.
+        const words = status.firstChild;
+        fireEvent.click(done());
+        expect(status.textContent).toBe(words!.textContent);
+        expect(status.firstChild).not.toBe(words);
+        write('a'.repeat(4002));
+        expect(status.textContent).toBe('');
+      });
+    });
+
+    it('has the end of a composition when "Terminé" is used without leaving the field', async () => {
+      await open();
+      fireEvent.click(button('Modifier'));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Modifier : Dominance' }), {
+        target: { value: '   ' },
+      });
+      field().focus();
+      field().addEventListener('blur', () => write(`Revu.  ${NOTE.fr}`), { once: true });
+      fireEvent.click(done());
+      expect(plain(shown().textContent)).toBe(`Revu. ${NOTE.fr}`);
+      expect(line('Dominance')).toBeUndefined();
+    });
+
+    it.each([
+      ['fr', '3 900 caractères sur 4 000', '4 012 caractères sur 4 000 : 12 de trop'],
+      ['en', '3,900 of 4,000 characters', '4,012 of 4,000 characters: 12 too many'],
+    ])('counts the characters near the limit and says how many too many (%s)', async (...row) => {
+      const [language, near, over] = row;
+      await open();
+      if (language === 'en') {
+        fireEvent.click(button('English'));
+      }
+      fireEvent.click(button(/^(Modifier|Edit)$/));
+      const [text] = screen.getAllByRole('textbox', { name: /Conclusion|Impression/ });
+      const put = (count: number) =>
+        fireEvent.change(text, { target: { value: 'a'.repeat(count) } });
+      const pause = () => act(() => void jest.advanceTimersByTime(1000));
+      // A screen reader says what changes in a status that was there before.
+      const status = within(text.closest('li')!).getByRole('status');
+      jest.useFakeTimers();
+      try {
+        put(3599);
+        expect(lengths()).toHaveLength(0);
+        put(3600);
+        expect(lengths()).toHaveLength(1);
+        put(3900);
+        expect(plain(lengths()[0].textContent)).toBe(near);
+        put(4000);
+        pause();
+        expect(said()).toEqual([]);
+        expect(lengths()[0].dataset.over).toBe('false');
+        expect(text.getAttribute('aria-invalid')).toBeNull();
+        put(4011);
+        put(4012);
+        expect(plain(lengths()[0].textContent)).toBe(over);
+        expect(getComputedStyle(lengths()[0]).color).toBe('rgb(251, 191, 36)');
+        expect(text.getAttribute('aria-invalid')).toBe('true');
+        expect(text.getAttribute('aria-describedby')).toBe(lengths()[0].id);
+        // Said once the user pauses, not at each key.
+        expect(said()).toEqual([]);
+        pause();
+        const name = language === 'fr' ? 'Conclusion : ' : 'Conclusion: ';
+        expect(said()).toEqual([name + over]);
+        expect(within(text.closest('li')!).getByRole('status')).toBe(status);
+        // Cleared at once, with no timer for a line that fits; the same count is said again.
+        put(4000);
+        expect(said()).toEqual([]);
+        expect(jest.getTimerCount()).toBe(0);
+        expect(text.getAttribute('aria-invalid')).toBeNull();
+        put(4012);
+        expect(said()).toEqual([]);
+        pause();
+        expect(said()).toEqual([name + over]);
+        // Another line that is too long is said with its own name.
+        const [other] = screen.getAllByRole('textbox', { name: /: (IVA|LAD)$/ });
+        fireEvent.change(other, { target: { value: 'b'.repeat(4012) } });
+        pause();
+        expect(said()).toEqual([`${language === 'fr' ? 'IVA : ' : 'LAD: '}${over}`, name + over]);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+  });
+
+  it('keeps its buttons in one group of equal buttons, in both languages', async () => {
+    await toCard();
+    const labels = () =>
+      [...card().querySelectorAll('.chat-report-buttons > button')].map(item => item.textContent);
+    expect(labels()).toEqual(['Tout confirmer', 'Modifier', 'Copier']);
+    fireEvent.click(button('English'));
+    expect(labels()).toEqual(['Confirm all', 'Edit', 'Copy']);
   });
 
   it('changes language without asking the server', async () => {
@@ -710,6 +1227,9 @@ describe('the report card', () => {
       { commandName: 'cine', keys: ['c'] },
       { commandName: 'acceptTracking', keys: ['enter'] },
       { commandName: 'resetViewport', keys: ['space'] },
+      { commandName: 'nextImage', keys: ['down'] },
+      { commandName: 'nextSeries', keys: ['pagedown'] },
+      { commandName: 'firstImage', keys: ['home'] },
     ]);
     await toCard();
     // Mousetrap hears letters on keypress, the others on keydown.
@@ -719,16 +1239,20 @@ describe('the report card', () => {
         ['c', 99],
         ['Enter', 13],
         [' ', 32],
+        ['ArrowDown', 40],
+        ['PageDown', 34],
+        ['Home', 36],
       ] as const) {
         const event = { key, keyCode: code, which: code, charCode: code };
-        fireEvent.keyDown(target, event);
+        // Not prevented: a button is pressed, the report scrolls.
+        expect(fireEvent.keyDown(target, event) || target === document.body).toBe(true);
         fireEvent.keyPress(target, event);
       }
     };
     press(document.body);
     const before = fired.mock.calls.length;
     [button('Copier'), line('IVA')].forEach(press);
-    expect(before).toBe(4);
+    expect(before).toBe(7);
     expect(fired).toHaveBeenCalledTimes(before);
     hotkeys.destroy();
   });

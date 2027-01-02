@@ -10,6 +10,7 @@ import {
   type ModelRowState,
 } from '@pacs-ai/extension-core/src/runStatus';
 import type { ServerRun, ServerRuns } from '../runningJobs/serverRunStore';
+import { DIAGNOSTIC_PHASE, isDiagnosticResult } from '../viewerResults/resultPhase';
 import { isModelWaking, type WakingModel } from '../runningJobs/wakingModelsStore';
 import type { ViewerModelResultsContextValue } from '../viewerResults/ViewerModelResultsProvider';
 import type {
@@ -70,12 +71,21 @@ function isNewer(time: string | null | undefined, than: string | null | undefine
   return !Number.isNaN(left) && (Number.isNaN(right) || left > right);
 }
 
+function isOtherPhaseRun(ended: EndedViewerModelRun): boolean {
+  return (
+    (!!ended.run.runPhase && ended.run.runPhase !== DIAGNOSTIC_PHASE) ||
+    (!!ended.result && !isDiagnosticResult(ended.result))
+  );
+}
+
 /** The run requested from this viewer, unless a newer result has replaced it. */
 function viewerRunOf(
   ended: EndedViewerModelRun | null,
   newestResultAt: string | null
 ): KnownRun | null {
-  if (!ended || isNewer(newestResultAt, ended.run.baselineCompletedAt)) {
+  // A run declared of another procedure phase says nothing of the model's (diagnostic) row:
+  // its result is drawn on the line of its phase, with its tag and its warning.
+  if (!ended || isOtherPhaseRun(ended) || isNewer(newestResultAt, ended.run.baselineCompletedAt)) {
     return null;
   }
   return {
@@ -96,7 +106,12 @@ function serverRunOf(
   if (!serverRun || ended?.run.runId === serverRun.runId) {
     return null;
   }
-  const execution = serverRun.models.find(item => item.modelName.trim() === model.modelName.trim());
+  const execution = serverRun.models.find(
+    item =>
+      item.modelName.trim() === model.modelName.trim() &&
+      // An execution of another procedure phase is not the model's run for the exam.
+      (!item.runPhase || item.runPhase === DIAGNOSTIC_PHASE)
+  );
   const status = runStatusFromExecution(execution?.status);
   if (
     !execution ||
@@ -125,10 +140,20 @@ export function describeModelRow<Model extends MenuModel>(
   { viewerResults, waking, serverRuns }: ModelRowSources
 ): ModelRow<Model> {
   const stored = viewerResults?.getLatestResult(model, studyUID) ?? null;
-  const pending = viewerResults?.getPendingRun(model, studyUID) ?? null;
+  const pendingRun = viewerResults?.getPendingRun(model, studyUID) ?? null;
+  // A pending run of another procedure phase is not the model's run for the exam: the row
+  // keeps its result and its Rerun; the running-jobs card follows that run with its phase.
+  const pending =
+    pendingRun?.runPhase && pendingRun.runPhase !== DIAGNOSTIC_PHASE ? null : pendingRun;
   const ended = viewerResults?.getLastRunEnd?.(model, studyUID) ?? null;
   // A run that has just completed and that the backend does not list yet.
-  const latest = stored ?? (ended?.outcome === 'completed' ? ended.result : null);
+  // Never the result of another procedure phase: it would stand as the model's result,
+  // without the tag and the warning of its phase.
+  const latest =
+    stored ??
+    (ended?.outcome === 'completed' && ended.result && !isOtherPhaseRun(ended)
+      ? ended.result
+      : null);
   const newest = viewerResults?.getResultRuns?.(model, studyUID)?.[0] ?? null;
 
   const server = serverRunOf(

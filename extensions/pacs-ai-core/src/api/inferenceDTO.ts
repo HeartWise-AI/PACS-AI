@@ -201,6 +201,10 @@ export interface GetInferenceAvailableModelsResponse {
   // Only with includeSleeping, from the api-pacs that has model power states:
   // the full state, which `state` rounds to three values. See modelPowerOf().
   power?: ModelPower;
+  // Only with includeRetired: the site retired the model (RETIRED_MODELS in
+  // api-pacs). It is never run; its stored results stay readable.
+  retired?: boolean;
+  replacedBy?: string;
   modelName: string;
   version: string;
   dicomTargetLevel: string;
@@ -358,6 +362,28 @@ export interface UpstreamInputsSource {
     studyInstanceUID: string,
     upstreamRuns: { [role: string]: string }
   ) => Promise<DerivedUpstreamInputs>;
+}
+
+// One procedure phase a run can be declared with ("post_pci"), named by the server.
+export interface RunPhaseChoice {
+  phase: string;
+  label: { fr: string | null; en: string | null };
+  // The server's warning code for a run of this phase, when it has one.
+  warning?: string;
+}
+
+export interface RunPhaseAdvice {
+  // The phases of the model, in its own order; fewer than two: nothing to declare.
+  phases: RunPhaseChoice[];
+  // The phase the server suggests for the picked series, and its reason code
+  // ("after_pci_on_treated_side", "before_and_after_pci", "before_pci", "no_pci_seen").
+  suggestedPhase: string | null;
+  reason: string | null;
+}
+
+// For a model whose run on hand-picked series is of a procedure phase the user declares.
+export interface RunPhaseSource {
+  advise: (studyInstanceUID: string, seriesInstanceUIDs: string[]) => Promise<RunPhaseAdvice>;
 }
 
 // Form values are strings; `upstreamRuns` (role -> study-service job id)

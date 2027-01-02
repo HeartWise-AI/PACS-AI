@@ -1,4 +1,9 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { AiSparkle } from '@pacs-ai/extension-core/src/reportTemplates/AiSparkle';
+import {
+  MAX_AI_FIELDS,
+  MAX_AI_PROMPT_CHARS,
+} from '@pacs-ai/extension-core/src/reportTemplates/aiFields';
 import { inLanguage } from '@pacs-ai/extension-core/src/reportTemplates/reportText';
 import type {
   ReportLanguage,
@@ -6,7 +11,17 @@ import type {
   TemplateItem,
   TemplateQuestion,
 } from '@pacs-ai/extension-core/src/reportTemplates/types';
-import { newId, previewElement, type LibraryEntry } from './builderModel';
+import {
+  aiFieldItem,
+  choicesProblem,
+  newQuestion,
+  offeredAiExamples,
+  previewElement,
+  tidyPrompt,
+  type FieldMode,
+  type LibraryEntry,
+} from './builderModel';
+import { FieldModeChoice, FieldResults, PromptInput } from './FieldForm';
 import type { SampleCase } from './samples';
 import type { Words } from './templateErrors';
 import { FIELD, FOCUS, PRIMARY } from './ui';
@@ -30,8 +45,6 @@ interface Row {
   insertion: Insertion;
 }
 
-const MAX_OPTIONS = 12;
-
 const matches = (text: string, search: string) => {
   const plain = (value: string) =>
     value
@@ -46,17 +59,21 @@ const matches = (text: string, search: string) => {
 export function InsertPopover({
   entries,
   libraryError,
+  nameOf,
   questions,
   offeredQuestions,
   sampleCase,
   language,
   words,
   onInsert,
-  onBlank,
+  examType = '',
+  aiFields,
 }: {
   entries: LibraryEntry[];
   /** Why the model results cannot be listed. */
   libraryError?: string;
+  /** The name of a result, also of one that is not offered. */
+  nameOf: (id: string) => string;
   /** Of this template. */
   questions: TemplateQuestion[];
   /** Of the built-in templates. */
@@ -65,15 +82,26 @@ export function InsertPopover({
   language: ReportLanguage;
   words: Words;
   onInsert: (insertion: Insertion) => void;
-  /** Absent when inserting inside a section. */
-  onBlank?: () => void;
+  examType?: string;
+  /** The ids of the AI fields of this template; absent while AI fields are off. */
+  aiFields?: string[];
 }) {
+  const [mode, setMode] = useState<FieldMode>('fixed');
   const [tab, setTab] = useState<Tab>('models');
   const [search, setSearch] = useState('');
   const [active, setActive] = useState(0);
   const [label, setLabel] = useState('');
   const [choices, setChoices] = useState('');
+  const [otherLabel, setOtherLabel] = useState('');
+  const [otherChoices, setOtherChoices] = useState('');
+  const [several, setSeveral] = useState(false);
+  const [aiLabel, setAiLabel] = useState('');
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiInputs, setAiInputs] = useState<string[]>([]);
+  // The title of an example in both languages, while the author has not written another.
+  const [aiExampleLabel, setAiExampleLabel] = useState<ReportText | null>(null);
   const listId = useId();
+  const ai = mode === 'ai' && !!aiFields;
   const listRef = useRef<HTMLUListElement>(null);
 
   const rows = useMemo<Row[]>(() => {
@@ -129,27 +157,48 @@ export function InsertPopover({
     listRef.current?.children[current]?.scrollIntoView?.({ block: 'nearest' });
   }, [current]);
 
-  const options = [...new Set(choices.split('\n').map(choice => choice.trim()))]
-    .filter(Boolean)
-    .slice(0, MAX_OPTIONS);
+  // An api-pacs that takes one answer only refuses a template with such a question. One that
+  // knows it has it in a built-in template.
+  const severalKnown = offeredQuestions.some(question => question.multiple);
+  const question = newQuestion(
+    { label, choices, otherLabel, otherChoices },
+    several && severalKnown,
+    language,
+    [...questions, ...offeredQuestions].map(item => item.id)
+  );
+  const problem = choicesProblem({ choices, otherChoices });
+  const inOther = { language: words(language === 'fr' ? 'InEnglish' : 'InFrench') };
   const text = (value: string) => ({ fr: '', en: '', [language]: value }) as ReportText;
   const addQuestion = () => {
-    const ids: string[] = [];
-    const question: TemplateQuestion = {
-      id: newId(
-        label,
-        [...questions, ...offeredQuestions].map(item => item.id)
-      ),
-      label: text(label.trim()),
-      options: options.map(choice => {
-        ids.push(newId(choice, ids));
-        return { id: ids[ids.length - 1], label: text(choice) };
-      }),
-    };
+    if (question) {
+      onInsert({
+        item: { type: 'question', question: question.id },
+        title: question.label,
+        question,
+      });
+    }
+  };
+
+  const known = useMemo(() => new Map(entries.map(entry => [entry.id, entry])), [entries]);
+  const examples = useMemo(
+    () => offeredAiExamples(new Set(known.keys()), examType),
+    [known, examType]
+  );
+  const offered = entries.map(entry => ({
+    id: entry.id,
+    label: inLanguage(entry.label, language),
+  }));
+  const aiFull = (aiFields?.length ?? 0) >= MAX_AI_FIELDS;
+  const aiReady = !aiFull && !!aiLabel.trim() && !!tidyPrompt(aiPrompt);
+  const addAiField = () => {
+    const typed = aiLabel.trim();
+    const title =
+      aiExampleLabel && inLanguage(aiExampleLabel, language) === typed
+        ? aiExampleLabel
+        : text(typed);
     onInsert({
-      item: { type: 'question', question: question.id },
-      title: question.label,
-      question,
+      item: aiFieldItem(title, aiPrompt.slice(0, MAX_AI_PROMPT_CHARS), aiInputs, aiFields ?? []),
+      title,
     });
   };
 
@@ -174,9 +223,20 @@ export function InsertPopover({
 
   return (
     <div data-cy="insert-popover">
+      {aiFields && (
+        <div className="mb-2 px-3">
+          <FieldModeChoice
+            mode={mode}
+            words={words}
+            onChange={setMode}
+          />
+        </div>
+      )}
+      {/* An AI field is written, not searched for: it has neither search nor list. */}
       <input
         type="text"
         role="combobox"
+        hidden={ai}
         aria-expanded="true"
         aria-controls={listId}
         aria-activedescendant={shown[current] ? `${listId}-${current}` : undefined}
@@ -190,7 +250,8 @@ export function InsertPopover({
       />
       <div
         role="tablist"
-        className="mt-2 flex gap-6 px-3 text-sm"
+        // `hidden` alone would lose to the display of `flex`.
+        className={`mt-2 gap-6 px-3 text-sm ${ai ? 'hidden' : 'flex'}`}
       >
         {tabs.map(item => (
           <button
@@ -213,6 +274,7 @@ export function InsertPopover({
         id={listId}
         ref={listRef}
         role="listbox"
+        hidden={ai}
         aria-label={tabs.find(item => item.id === tab)?.label}
         className="ohif-scrollbar mt-2 max-h-72 overflow-y-auto"
       >
@@ -243,7 +305,70 @@ export function InsertPopover({
           </li>
         ))}
       </ul>
-      {tab !== 'questions' && libraryError && (
+      {ai && (
+        <fieldset
+          className="grid gap-2 px-3 pt-1 text-sm"
+          data-cy="ai-field-form"
+        >
+          <legend className="mb-1 flex items-center gap-1.5 font-semibold">
+            <AiSparkle />
+            {words('AiField')}
+          </legend>
+          {examples.length > 0 && (
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="text-white/65 text-xs">{words('AiFieldExamples')}</span>
+              {examples.map(example => (
+                <button
+                  key={example.id}
+                  type="button"
+                  className={`text-xs underline hover:text-[#C8F469] ${FOCUS}`}
+                  onClick={() => {
+                    setAiLabel(inLanguage(example.label, language));
+                    setAiExampleLabel(example.label);
+                    setAiPrompt(inLanguage(example.prompt, language));
+                    setAiInputs(example.inputs);
+                  }}
+                >
+                  {inLanguage(example.name, language)}
+                </button>
+              ))}
+            </div>
+          )}
+          <input
+            type="text"
+            className={FIELD}
+            placeholder={words('AiFieldLabel')}
+            aria-label={words('AiFieldLabel')}
+            maxLength={200}
+            value={aiLabel}
+            onChange={event => setAiLabel(event.target.value)}
+          />
+          <PromptInput
+            value={aiPrompt}
+            words={words}
+            onChange={setAiPrompt}
+          />
+          <FieldResults
+            mode="ai"
+            results={aiInputs}
+            offered={offered}
+            nameOf={nameOf}
+            words={words}
+            onChange={setAiInputs}
+            onReadAll={() => setAiInputs([])}
+          />
+          {aiFull && <p role="alert">{words('AiFieldLimit', { max: String(MAX_AI_FIELDS) })}</p>}
+          <button
+            type="button"
+            className={`${PRIMARY} justify-self-start`}
+            disabled={!aiReady}
+            onClick={addAiField}
+          >
+            {words('AiFieldAdd')}
+          </button>
+        </fieldset>
+      )}
+      {(ai || tab !== 'questions') && libraryError && (
         <p
           role="alert"
           className="px-3 py-2 text-sm text-white/80"
@@ -251,10 +376,10 @@ export function InsertPopover({
           {libraryError}
         </p>
       )}
-      {shown.length === 0 && search && (
+      {!ai && shown.length === 0 && search && (
         <p className="text-white/65 px-3 py-2 text-sm">{words('NothingFound')}</p>
       )}
-      {tab === 'questions' && (
+      {!ai && tab === 'questions' && (
         <fieldset className="border-white/15 mt-2 grid gap-2 border-t px-3 pt-3">
           <legend className="sr-only">{words('NewQuestion')}</legend>
           <input
@@ -276,9 +401,41 @@ export function InsertPopover({
                 value={choices}
                 onChange={event => setChoices(event.target.value)}
               />
+              <input
+                type="text"
+                className={FIELD}
+                placeholder={words('QuestionInOther', inOther)}
+                aria-label={words('QuestionInOther', inOther)}
+                maxLength={200}
+                value={otherLabel}
+                onChange={event => setOtherLabel(event.target.value)}
+              />
+              {choices.trim() && (
+                <textarea
+                  className={FIELD}
+                  rows={3}
+                  placeholder={words('QuestionChoicesInOther', inOther)}
+                  aria-label={words('QuestionChoicesInOther', inOther)}
+                  value={otherChoices}
+                  onChange={event => setOtherChoices(event.target.value)}
+                />
+              )}
+              {problem && <p role="alert">{words(problem)}</p>}
+              {severalKnown && choices.trim() && (
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="accent-[#C8F469]"
+                    checked={several}
+                    onChange={event => setSeveral(event.target.checked)}
+                  />
+                  {words('QuestionSeveral')}
+                </label>
+              )}
               <button
                 type="button"
                 className={`${PRIMARY} justify-self-start`}
+                disabled={!question}
                 onClick={addQuestion}
               >
                 {words('AddQuestion')}
@@ -286,16 +443,6 @@ export function InsertPopover({
             </>
           )}
         </fieldset>
-      )}
-      {onBlank && (
-        <button
-          type="button"
-          className={`border-white/15 mt-2 w-full rounded border-t px-3 pb-1 pt-3 text-left text-sm hover:text-[#C8F469] ${FOCUS}`}
-          onClick={onBlank}
-        >
-          <span aria-hidden="true">+&nbsp;&nbsp;</span>
-          {words('BlankSection')}
-        </button>
       )}
     </div>
   );

@@ -20,6 +20,33 @@ import { getRunStatusPresentation, type StudyProcessingStatusTone } from './stat
 import { StudyReprocessAction } from './StudyReprocessAction';
 import type { ModelExecutionResultSelection } from './executionResultQuery';
 import { createModelExecutionResultSelection } from './executionResultSelection';
+import { skipReasonKey } from '@pacs-ai/extension-core/src/utils/runEndReason';
+import { formatViewerDate } from '@pacs-ai/extension-core/src/utils/viewerDate';
+import {
+  PROVISIONAL_NAMESPACE,
+  provisionalText,
+  provisionalWord,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
+import { hasProvisionalResult, isProvisionalExecution } from './provisionalRun';
+
+// What a stored code looks like: a new one is shown as is, any other text is not.
+const CODE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/;
+
+function readCode(stored: string | null | undefined): string | null {
+  const code = stored?.trim().toUpperCase() ?? '';
+  return code.length <= 64 && CODE.test(code) ? code : null;
+}
+
+/** Why a model was skipped, by its code. The stored message is never shown. */
+function skipText(
+  execution: ModelExecution,
+  t: (key: string, options: { defaultValue: string }) => string
+): string {
+  const key = skipReasonKey(execution.skipReason?.code, execution.modelName);
+  return key
+    ? t(`AiPredictions:${key}`, { defaultValue: key })
+    : t('ProcessingModelSkipped', { defaultValue: 'Model was skipped' });
+}
 
 const executionToneClassNames: Record<ModelExecution['status'], string> = {
   pending: 'text-[#c3c9c3]',
@@ -82,15 +109,13 @@ function formatTimestamp(timestamp: string | null): string {
     return '—';
   }
 
-  return new Date(timestamp).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
+  return (
+    formatViewerDate(timestamp, { hour: '2-digit', minute: '2-digit', second: '2-digit' }) || '—'
+  );
 }
 
 function formatDateTime(timestamp: string | null): string {
-  return timestamp ? new Date(timestamp).toLocaleString() : '—';
+  return formatViewerDate(timestamp) || '—';
 }
 
 function formatDuration(startedAt: string | null, completedAt: string | null): string {
@@ -108,6 +133,15 @@ function formatDuration(startedAt: string | null, completedAt: string | null): s
 
   const minutes = Math.floor(durationSeconds / 60);
   return `${minutes} m ${durationSeconds % 60} s`;
+}
+
+/**
+ * True for a run that ended well and has a provisional result: its header is never the green
+ * "Completed" of a run on the whole exam, also when its models are folded away.
+ */
+export function isProvisionalRun(run: ProcessingRun): boolean {
+  const status = run.trigger === 'LEGACY_IMPORT' ? null : runStatus(run);
+  return (status === 'done' || status === 'done_with_skips') && hasProvisionalResult(run);
 }
 
 function runLabel(run: ProcessingRun): { key: string; label: string } {
@@ -131,7 +165,7 @@ function runToneClassName(run: ProcessingRun): string {
   const { tone } = getRunStatusPresentation(
     run.trigger === 'LEGACY_IMPORT' ? 'cancelled' : (runStatus(run) ?? 'queued')
   );
-  return RUN_TONE_CLASS_NAMES[tone] ?? '';
+  return RUN_TONE_CLASS_NAMES[isProvisionalRun(run) ? 'partial' : tone] ?? '';
 }
 
 export interface StudyProcessingRunHistoryPanelProps {
@@ -144,6 +178,8 @@ export interface StudyProcessingRunHistoryPanelProps {
     selection: ModelExecutionResultSelection,
     trigger: HTMLButtonElement
   ) => void;
+  /** The earlier runs are not folded away when the panel opens. */
+  showEarlierRuns?: boolean;
 }
 
 export function StudyProcessingRunHistoryPanel({
@@ -153,8 +189,10 @@ export function StudyProcessingRunHistoryPanel({
   reprocessingDisabled = false,
   refreshVisibleStudySnapshot,
   onSelectExecutionResult,
+  showEarlierRuns = false,
 }: StudyProcessingRunHistoryPanelProps) {
   const { t } = useTranslation('StudyList');
+  const { t: tProvisional } = useTranslation(PROVISIONAL_NAMESPACE);
   const { ensureRunHistory, getLatestStudySummary, getRunHistoryEntry, refreshRunHistory } =
     useStudyProcessing();
   const entry = getRunHistoryEntry(studyInstanceUID);
@@ -167,7 +205,7 @@ export function StudyProcessingRunHistoryPanel({
   const [expandedRunIds, setExpandedRunIds] = useState<Record<string, boolean>>({});
   // Earlier runs stay folded away so the latest result and the study actions
   // are visible without scrolling through the whole history.
-  const [earlierRunsOpen, setEarlierRunsOpen] = useState(false);
+  const [earlierRunsOpen, setEarlierRunsOpen] = useState(showEarlierRuns);
   const earlierRunCount = Math.max(0, orderedRuns.length - 1);
   const visibleRuns = earlierRunsOpen ? orderedRuns : orderedRuns.slice(0, 1);
   const initializedLatestRunId = useRef<string | null>(null);
@@ -369,14 +407,20 @@ export function StudyProcessingRunHistoryPanel({
                       <span
                         className={`font-bold text-white ${runIndex === 0 ? 'text-sm' : 'text-xs'}`}
                       >
-                        Run #{run.runNumber}
+                        {t('ProcessingRunNumber', {
+                          runNumber: run.runNumber,
+                          defaultValue: 'Run #{{runNumber}}',
+                        })}
                       </span>
                       <span
                         className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${runToneClassName(
                           run
                         )}`}
+                        data-testid={`study-processing-run-status-${run.id}`}
                       >
-                        {t(label.key, { defaultValue: label.label })}
+                        {isProvisionalRun(run)
+                          ? provisionalWord(tProvisional)
+                          : t(label.key, { defaultValue: label.label })}
                       </span>
                       <span className="text-xs text-[#c0c7c0]">
                         {run.trigger === 'MANUAL_REPROCESS'
@@ -396,7 +440,7 @@ export function StudyProcessingRunHistoryPanel({
                         {t('ProcessingModelsComplete', { defaultValue: 'models complete' })}
                       </span>
                       <span className="ml-auto text-xs text-[#aeb6ae]">
-                        {new Date(run.updatedAt).toLocaleString()}
+                        {formatDateTime(run.updatedAt)}
                       </span>
                       <span
                         className="text-base text-[#aeb6ae]"
@@ -426,17 +470,16 @@ export function StudyProcessingRunHistoryPanel({
                           </div>
                           <ul className="mt-1 list-disc pl-5 text-xs text-[#f6df7d]">
                             {run.attentionReasons.map((reason, index) => {
-                              const presentation =
-                                attentionReasonPresentations[
-                                  reason.code as KnownProcessingAttentionReasonCode
-                                ];
-                              const fallbackLabel =
-                                reason.message || reason.code.replaceAll('_', ' ').toLowerCase();
+                              // The stored message is never shown.
+                              const presentation = attentionReasonPresentations[
+                                readCode(reason.code) as KnownProcessingAttentionReasonCode
+                              ] ?? {
+                                key: 'ProcessingAttentionReason.UNKNOWN',
+                                label: 'Reason not known to this viewer',
+                              };
                               return (
                                 <li key={`${reason.code}-${index}`}>
-                                  {presentation
-                                    ? t(presentation.key, { defaultValue: presentation.label })
-                                    : fallbackLabel}
+                                  {t(presentation.key, { defaultValue: presentation.label })}
                                 </li>
                               );
                             })}
@@ -482,6 +525,16 @@ export function StudyProcessingRunHistoryPanel({
                                 execution
                               );
 
+                              const errorCode = readCode(execution.error?.code);
+                              const skipCode = readCode(execution.skipReason?.code);
+                              const isSkipped =
+                                execution.status === 'skipped' || !!execution.skipReason;
+
+                              const provisional = isProvisionalExecution(execution);
+                              const statusWord = provisional
+                                ? provisionalWord(tProvisional)
+                                : executionStatusLabel(execution.status);
+
                               return (
                                 <tr
                                   key={execution.id}
@@ -490,14 +543,28 @@ export function StudyProcessingRunHistoryPanel({
                                 >
                                   <td className="py-2.5 font-semibold text-white">
                                     {execution.modelName}
+                                    {provisional ? (
+                                      <div
+                                        className="text-[11px] font-normal text-[#e0b25c]"
+                                        data-testid={`study-processing-provisional-${execution.id}`}
+                                      >
+                                        {provisionalText(tProvisional, execution)}
+                                      </div>
+                                    ) : null}
                                   </td>
                                   <td className="font-mono text-[#b8c0b8]">
                                     {execution.modelVersion ? `v${execution.modelVersion}` : '—'}
                                   </td>
                                   <td
-                                    className={`font-semibold ${executionToneClassNames[execution.status]}`}
+                                    // A provisional result is never the green of a final one.
+                                    className={`font-semibold ${
+                                      provisional
+                                        ? 'text-[#e0b25c]'
+                                        : executionToneClassNames[execution.status]
+                                    }`}
+                                    data-testid={`study-processing-execution-status-${execution.id}`}
                                   >
-                                    ● {executionStatusLabel(execution.status)}
+                                    ● {statusWord}
                                   </td>
                                   <td
                                     className="text-[#b8c0b8]"
@@ -507,7 +574,21 @@ export function StudyProcessingRunHistoryPanel({
                                   >
                                     {formatDuration(execution.startedAt, execution.completedAt)}
                                   </td>
-                                  <td className="max-w-[360px] truncate text-[#c5cbc5]">
+                                  <td
+                                    className="max-w-[360px] truncate text-[#c5cbc5]"
+                                    // The cell cuts a long text.
+                                    title={
+                                      isSkipped && !execution.error
+                                        ? [
+                                            skipText(execution, t),
+                                            skipCode &&
+                                              `${t('ProcessingSkipReason', { defaultValue: 'Skip reason' })}: ${skipCode}`,
+                                          ]
+                                            .filter(Boolean)
+                                            .join(' · ')
+                                        : undefined
+                                    }
+                                  >
                                     {resultSelection && onSelectExecutionResult ? (
                                       <button
                                         type="button"
@@ -536,36 +617,31 @@ export function StudyProcessingRunHistoryPanel({
                                         {t('ProcessingModelExecutionFailed', {
                                           defaultValue: 'Model execution failed',
                                         })}
-                                        {execution.error.code && (
+                                        {errorCode && (
                                           <>
                                             {' · '}
                                             {t('ProcessingErrorCode', {
                                               defaultValue: 'Error code',
                                             })}
-                                            :{' '}
-                                            <code className="font-mono">
-                                              {execution.error.code}
-                                            </code>
+                                            : <code className="font-mono">{errorCode}</code>
                                           </>
                                         )}
                                       </span>
-                                    ) : execution.skipReason ? (
+                                    ) : isSkipped ? (
                                       <span
                                         className="text-[#facc15]"
                                         data-testid={`study-processing-model-skip-${execution.id}`}
                                       >
-                                        {execution.skipReason.message ||
-                                          t('ProcessingModelSkipped', {
-                                            defaultValue: 'Model was skipped',
-                                          })}
-                                        {' · '}
-                                        {t('ProcessingSkipReason', {
-                                          defaultValue: 'Skip reason',
-                                        })}
-                                        :{' '}
-                                        <code className="font-mono">
-                                          {execution.skipReason.code}
-                                        </code>
+                                        {skipText(execution, t)}
+                                        {skipCode && (
+                                          <>
+                                            {' · '}
+                                            {t('ProcessingSkipReason', {
+                                              defaultValue: 'Skip reason',
+                                            })}
+                                            : <code className="font-mono">{skipCode}</code>
+                                          </>
+                                        )}
                                       </span>
                                     ) : execution.status === 'running' ? (
                                       t('ProcessingModelRunning', {

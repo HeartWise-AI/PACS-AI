@@ -4,6 +4,7 @@ import {
   isActiveRunStatus,
   runStatusFromExecution,
 } from '@pacs-ai/extension-core/src/runStatus';
+import type { ExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import type { ProcessingRun } from '@pacs-ai/extension-core/src/studyProcessing/types';
 
 // The server processing run (automatic, or another user's) of each open exam,
@@ -20,6 +21,10 @@ export interface ServerModelRun {
   status: string;
   // When it ended; null while it has not, or when the backend does not say.
   endedAt: string | null;
+  // The procedure phase of an execution of another phase than the diagnostic one.
+  runPhase?: string;
+  // Whether its result was made on the whole exam; absent when the backend does not say.
+  examCoverage?: ExamCoverage;
 }
 
 export interface ServerRun {
@@ -45,6 +50,8 @@ function toServerRun(run: ProcessingRun): ServerRun {
       executionId: execution.id,
       modelName: execution.modelName,
       modelVersion: execution.modelVersion ?? null,
+      ...(execution.runPhase?.trim() ? { runPhase: execution.runPhase.trim() } : {}),
+      ...(execution.examCoverage ? { examCoverage: execution.examCoverage } : {}),
       status: execution.status,
       // A failed execution often carries no completion time.
       endedAt: isActiveRunStatus(runStatusFromExecution(execution.status))

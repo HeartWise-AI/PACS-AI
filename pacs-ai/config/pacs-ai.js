@@ -66,7 +66,45 @@ window.config = {
   // PACS-AI: report templates and dot phrases in the chat. Off: needs
   // REPORT_TEMPLATES_ENABLED in api-pacs and REPORT_ELEMENTS_ENABLED in
   // study-service. Change it in the deployed app-config.js, no rebuild needed.
-  reportTemplates: { enabled: false },
+  // aiFields: a template line written by the chat model from the exam's results
+  // (needs REPORT_TEMPLATE_AI_FIELDS_ENABLED in api-pacs and TEMPLATE_AI_FIELDS in
+  // the chat backend). Off: such a line is neither offered nor shown.
+  reportTemplates: { enabled: false, aiFields: false },
+  // PACS-AI: procedure phases of an angiogram. On: the viewer asks for the result
+  // of every phase (latest-results?phases=all) and shows one line and one tab
+  // per phase (Diagnostic, Post-PCI). Off: the diagnostic result only, as before.
+  // Needs an api-pacs that answers phases=all; an older one is shown as before.
+  // Change it in the deployed app-config.js, no rebuild needed.
+  phases: { enabled: false },
+  // PACS-AI: in the run list of a result, "Use as best result" (and undo): the run a
+  // person chose is the model's result before the automatic rule; and a run's label is
+  // edited in place. Needs an api-pacs and a study-service with the best-run routes
+  // (study-service migration 20261230_0033). Off: neither is offered; a choice made
+  // elsewhere is still marked. Change it in the deployed app-config.js, no rebuild needed.
+  runChoice: { enabled: false },
+  // PACS-AI: the "Ingestion performance" block of Workspace Settings > Ingestion
+  // Jobs: how many exams are retrieved at once and how many transfers run at
+  // once, for the whole server. Off: needs an api-pacs with
+  // /v1/inference/ingestion/settings and its site_settings table (migration 000034).
+  // Change it in the deployed app-config.js, no rebuild needed.
+  ingestionSettings: { enabled: false },
+  // PACS-AI: PanEcho before 1.3.1 and EchoAlign before 0.1.11 say "(measured + AI)"
+  // even when no measurement was read. On: the viewer shows the sources they
+  // really had, e.g. "(AI only)". Off until the clinical owner approves it.
+  // Display only. Change it in the deployed app-config.js, no rebuild needed.
+  echoReport: { rewordEarlierResults: false },
+  // PACS-AI: a chat question is sent as a turn that goes on when the connection is
+  // cut, its steps and answer come on a WebSocket, and it can be stopped. Off: needs
+  // CHAT_STREAMING_ENABLED in api-pacs, a chat service with turns, and the nginx
+  // location of .../threads/{id}/stream with the upgrade headers. Change it in the
+  // deployed app-config.js, no rebuild needed.
+  chat: { streaming: false },
+  // PACS-AI: the study list of 2026-12-30: patient and exam on two lines, the main
+  // result of each exam, the processing as one label, and a line per model result in
+  // an opened study. Off: the study list as before. The results need an api-pacs with
+  // /v1/inference/worklist/headlines; with an older one they are left out. Change it
+  // in the deployed app-config.js, no rebuild needed.
+  studyListV2: { enabled: false },
   maxNumRequests: {
     interaction: 100,
     // PACS-AI: 75 (upstream lowered its default to 5 in 3.13). Our study

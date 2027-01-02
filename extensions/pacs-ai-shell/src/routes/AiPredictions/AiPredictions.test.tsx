@@ -1,17 +1,40 @@
 import React from 'react';
+import type { ExamCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
+import {
+  storedDeepCoroSyntaxV604,
+  storedDeepCoroSyntaxV620,
+} from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/deepCoroSyntaxFixtures';
+import { storedJepa } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/coronaryReadingFixtures';
 import { AiPredictionsPage, type AiPredictionsDependencies } from './AiPredictions';
+import { CompareDialog, RawDataDialog } from './PredictionDialogs';
 import type { PredictionsRepository } from './predictionsRepository';
 import { exam, model, NOW } from './testSupport';
-import type { PredictionsPage } from './types';
+import { ACTIVE_REFRESH_MS } from './usePredictionsPage';
+import type { PredictionExecution, PredictionsPage } from './types';
 import type { PredictionStudyResolver } from './studyLabels';
 import { createExamRetriever, ExamRetrievalError, type ExamRetriever } from './examRetrieval';
+import {
+  arrivedJob,
+  expectNoIdentifiers,
+  PARTIAL_EN,
+  REFUSED_EN,
+  refusedJob,
+  STATUS_DETAIL_EN,
+  CONNECTION_DETAIL_EN,
+  consoleText,
+  UNREACHABLE_EN,
+  unreachableJob,
+  TIMED_OUT_EN,
+  UNKNOWN_EN,
+} from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure.testSupport';
 
+// The namespace each component asks for is the one its keys are read from:
+// a key asked in the wrong namespace shows as the key, and a test fails.
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string, options?: Record<string, unknown>) =>
-      jest.requireActual('./testSupport').translate(key, options),
+  useTranslation: (namespace?: unknown) => ({
+    t: jest.requireActual('./testSupport').translateIn(namespace ?? 'AiPredictions'),
   }),
 }));
 
@@ -39,7 +62,7 @@ function page(overrides: Partial<PredictionsPage> = {}): PredictionsPage {
           model({
             modelName: 'DeepRV-CLIP',
             state: 'failed',
-            errorMessage: 'Synthetic failure',
+            errorMessage: 'CUDA out of memory in /app/synthetic.py',
             completedAt: null,
           }),
         ],
@@ -92,16 +115,8 @@ function resolver(): PredictionStudyResolver {
   };
 }
 
-const JEPA_LATEST = {
-  predictions: {
-    segments: { prox_lad: { display_pct: 80, display_category: 'severe', significant: true } },
-  },
-};
-const JEPA_EARLIER = {
-  predictions: {
-    segments: { prox_lad: { display_pct: 40, display_category: 'moderate', significant: false } },
-  },
-};
+const JEPA_LATEST = storedJepa('calcified, thrombus');
+const JEPA_EARLIER = storedJepa('unflagged 50% mid LAD');
 
 function setup(overrides: Partial<AiPredictionsDependencies> = {}, role = 'USER') {
   const repository: jest.Mocked<PredictionsRepository> = {
@@ -124,7 +139,8 @@ function setup(overrides: Partial<AiPredictionsDependencies> = {}, role = 'USER'
     exportCSV: jest.fn(async () => ({
       text:
         '﻿Run time,Study Instance UID,Accession number,MRN,Patient name,Modality,Model,Model version,Trigger,Launched by,Status,Duration (s),Key result,Failure or skip reason,Run ID,Execution ID\r\n' +
-        `2026-11-16T09:00:00Z,${STUDY},SYN-ACC-1,SYN-MRN-1,,XA,DeepCORO-JEPA,2.1.0,Automatic,Automatic,completed,240.0,,,run-1,execution-DeepCORO-JEPA\r\n`,
+        `2026-11-16T09:00:00Z,${STUDY},SYN-ACC-1,SYN-MRN-1,,XA,DeepCORO-JEPA,2.1.0,Automatic,Automatic,completed,240.0,,,run-1,execution-DeepCORO-JEPA\r\n` +
+        `2026-11-16T09:00:00Z,${STUDY},SYN-ACC-1,SYN-MRN-1,,XA,DeepCORO-SYNTAX,6.2.0,Automatic,Automatic,completed,240.0,,,run-1,execution-DeepCORO-SYNTAX\r\n`,
       fileName: 'ai-predictions-20261116-100000.csv',
       truncated: false,
     })),
@@ -260,7 +276,7 @@ describe('AI Predictions page', () => {
     const jepa = screen.getByTestId('ai-predictions-model-DeepCORO-JEPA');
     await waitFor(() =>
       expect(within(jepa).getByTestId('ai-predictions-key-result').textContent).toBe(
-        'Significant stenosis: Proximal LAD 80%'
+        'LAD: prox LAD severe ~80% (calcified, thrombus)'
       )
     );
     expect(within(jepa).getByRole('button', { name: 'Result' })).toBeTruthy();
@@ -283,10 +299,94 @@ describe('AI Predictions page', () => {
     const why = within(deepRV).getByRole('button', { name: 'Why' });
     expect(why.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(why);
-    expect(within(deepRV).getByText('Synthetic failure', { selector: 'p' })).toBeTruthy();
+    expect(within(deepRV).getByText('The model ran out of memory', { selector: 'p' })).toBeTruthy();
     fireEvent.click(within(deepRV).getByRole('button', { name: 'Run again' }));
     await waitFor(() => expect(dependencies.runModel).toHaveBeenCalledWith(STUDY, 'container-rv'));
     await screen.findByText('A new run was started.');
+  });
+
+  test.each([
+    // The sentences of the namespace AIModelButton, as the user reads them:
+    // one per cause, and a retrieval from the PACS only when one is moving.
+    [
+      'STUDY_STILL_BEING_RETRIEVED',
+      'The study is still being retrieved from the PACS. Try again in a moment.',
+    ],
+    ['STUDY_NOT_AVAILABLE_LOCALLY', "Study isn't available on this PACS-AI server."],
+    ['STUDY_STILL_BEING_UPLOADED', 'The study is still being uploaded. Try again in a moment.'],
+    [
+      'STUDY_NOT_COMPLETE_LOCALLY',
+      'The study or the selected series are not completely stored on this PACS-AI server. Try again in a moment.',
+    ],
+    [
+      'STUDY_CANNOT_BE_VERIFIED',
+      'The study could not be checked against the PACS. Try again in a moment.',
+    ],
+    ['toString', 'The model could not be started.'],
+    [undefined, 'The model could not be started.'],
+  ])('Run again refused with %p says why', async (errorCode, shown) => {
+    const { dependencies } = setup();
+    (dependencies.runModel as jest.Mock).mockRejectedValue(
+      Object.assign(new Error('The exam is still being retrieved. Try again in a moment.'), {
+        status: 409,
+        errorCode,
+      })
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' })
+    );
+    const deepRV = screen.getByTestId('ai-predictions-model-DeepRV-CLIP');
+    fireEvent.click(within(deepRV).getByRole('button', { name: 'Run again' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(shown);
+  });
+
+  test.each([
+    // The sentences of the namespace AIModelButton, with the numbers of the refusal.
+    [
+      { needed: 4, stored: 3 },
+      'The exam is not fully stored yet. Complete series stored: 3; needed by this model: 4. Try again in a moment.',
+    ],
+    [{ needed: 4, stored: 4 }, 'not completely stored on this PACS-AI server'],
+    [undefined, 'not completely stored on this PACS-AI server'],
+  ])('Run again refused for want of stored series (%p) says so', async (details, shown) => {
+    const { dependencies } = setup();
+    (dependencies.runModel as jest.Mock).mockRejectedValue(
+      Object.assign(new Error('The exam is not complete.'), {
+        status: 409,
+        errorCode: 'NOT_ENOUGH_SERIES_STORED',
+        details,
+      })
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' })
+    );
+    const deepRV = screen.getByTestId('ai-predictions-model-DeepRV-CLIP');
+    fireEvent.click(within(deepRV).getByRole('button', { name: 'Run again' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(shown);
+  });
+
+  test('a long model name wraps in its column and is complete in the tooltip', async () => {
+    const modelName = 'DeepCoro_CLIP_generic';
+    setup({
+      repository: {
+        listPredictions: jest.fn(async () =>
+          page({ exams: [exam({ models: [model({ modelName })] })] })
+        ),
+        loadModelHistory: jest.fn(),
+        exportCSV: jest.fn(),
+      },
+    });
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' })
+    );
+    const name = screen.getByTitle(modelName);
+    expect(name.textContent).toBe(modelName);
+    expect(name.className).toContain('break-words');
+    expect(name.querySelectorAll('wbr')).toHaveLength(2);
   });
 
   test.each([
@@ -302,6 +402,18 @@ describe('AI Predictions page', () => {
     fireEvent.click(within(cathEF).getByRole('button', { name: 'Cancel' }));
     fireEvent.click(within(cathEF).getByRole('button', { name: 'Cancel these models' }));
     expect((await within(cathEF).findByRole('alert')).textContent).toBe(message);
+  });
+
+  test('the raw data of an earlier result has no flag of the model', async () => {
+    const loadResult = async () => ({ line: 'D1 ~20% (flagged by the model, to verify)' });
+    render(
+      <RawDataDialog
+        execution={{ modelName: 'DeepCORO-JEPA' } as PredictionExecution}
+        loadResult={loadResult}
+        onClose={jest.fn()}
+      />
+    );
+    expect(await screen.findByText(/"line": "D1 ~20%"/)).toBeTruthy();
   });
 
   test('earlier runs fold out and compare with the latest', async () => {
@@ -323,10 +435,47 @@ describe('AI Predictions page', () => {
     // Nested results: two raw JSON panes.
     await within(dialog).findByRole('region', { name: 'Latest run' });
     expect(within(dialog).getByRole('region', { name: 'Earlier run' }).textContent).toContain(
-      '"display_pct": 40'
+      '"display_pct": 50'
     );
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  test.each([
+    [storedDeepCoroSyntaxV604(22.9, 'Low (1-22)', 1), null],
+    [
+      storedDeepCoroSyntaxV604(12, 'Low (1-22)', 1),
+      'The screening call changed since the previous run',
+    ],
+  ])('a DeepCORO-SYNTAX 6.2.0 run is compared with 6.0.6 by its call %#', async (stored, note) => {
+    const syntax = { modelName: 'DeepCORO-SYNTAX', modelVersion: '6.2.0', earlierRuns: 1 };
+    const { repository, resultClient } = setup();
+    repository.listPredictions.mockImplementation(async params => ({
+      ...page({ view: params.view as PredictionsPage['view'] }),
+      exams: [exam({ studyInstanceUID: STUDY, models: [model(syntax)] })],
+    }));
+    repository.loadModelHistory.mockResolvedValue({
+      studyInstanceUID: STUDY,
+      modelName: 'DeepCORO-SYNTAX',
+      hasMore: false,
+      executions: [model({ ...syntax, modelVersion: '6.0.6', executionId: 'execution-earlier' })],
+    });
+    const load = resultClient.loadExecutionResult.getMockImplementation()!;
+    resultClient.loadExecutionResult.mockImplementation(async selection => ({
+      ...(await load(selection)),
+      result: (selection.executionId === 'execution-earlier'
+        ? stored
+        : storedDeepCoroSyntaxV620['20.0']) as never,
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Automatic runs' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Expand exam/ }));
+    const row = await screen.findByTestId('ai-predictions-model-DeepCORO-SYNTAX');
+    fireEvent.click(within(row).getByRole('button', { name: /1 earlier run/ }));
+    await within(row).findByText(/22\.9|SYNTAX 12/);
+    expect(within(row).getByTestId('ai-predictions-key-result').textContent).toContain('26.7');
+    expect(within(row).queryByText('Differs from the previous run')).toBeNull();
+    const shown = within(row).queryByText('The screening call changed since the previous run');
+    expect(shown?.textContent ?? null).toBe(note);
   });
 
   test('Export CSV respects the filters and fills patient names and key results', async () => {
@@ -343,8 +492,323 @@ describe('AI Predictions page', () => {
     const [fileName, text] = (dependencies.saveFile as jest.Mock).mock.calls[0];
     expect(fileName).toBe('ai-predictions-20261116-100000.csv');
     expect(text).toContain('SYN-MRN-1,SYNTHETIC PATIENT,XA,DeepCORO-JEPA');
-    expect(text).toContain('Significant stenosis: Proximal LAD 80%');
+    expect(text).toContain('LAD: prox LAD severe ~80% (calcified, thrombus)');
+    // The version of the row is known; what is stored is not a SYNTAX result.
+    expect(text).toContain('SYNTAX · result could not be read');
     expect(screen.getByText('Export saved.')).toBeTruthy();
+  });
+
+  describe('a provisional result', () => {
+    // Without numbers that can be shown: the sentence is the plain one.
+    const PARTIAL = { kind: 'partial', seriesRead: null, seriesAnnounced: null, reason: 'early' };
+    const SAID = 'Provisional — exam still arriving';
+    const provisionalPage = (examCoverage: ExamCoverage | undefined = PARTIAL) => ({
+      listPredictions: jest.fn(async (params: { view?: string }) =>
+        page({
+          view: params.view as PredictionsPage['view'],
+          exams: [
+            exam({
+              models: [
+                model({ earlierRuns: 1, ...(examCoverage ? { examCoverage } : {}) }),
+                model({ modelName: 'CathEF-CLIP' }),
+              ],
+            }),
+          ],
+        })
+      ),
+    });
+    const setupProvisional = (examCoverage?: ExamCoverage) => {
+      const context = setup();
+      context.repository.listPredictions.mockImplementation(
+        provisionalPage(examCoverage).listPredictions as never
+      );
+      // The list of "My runs" was asked for before the answer changed: ask again.
+      fireEvent.click(screen.getByRole('button', { name: 'Automatic runs' }));
+      return context;
+    };
+
+    test('is never shown as completed: chip, counts, badge and key result say provisional', async () => {
+      setupProvisional();
+      const row = (await screen.findByText('SYNTHETIC PATIENT')).closest('tr') as HTMLElement;
+      const chips = within(row).getAllByTestId('ai-predictions-chip');
+
+      // Two completed models, one of them provisional: never "2 of 2 ✓".
+      expect(chips.map(chip => chip.getAttribute('data-state'))).toEqual([
+        'provisional',
+        'completed',
+      ]);
+      expect(chips.map(chip => chip.textContent)).toEqual([
+        'JEPA provisionalDeepCORO-JEPA: Provisional',
+        'CathEF ✓CathEF-CLIP: Completed',
+      ]);
+      expect(row.textContent).not.toContain('2 of 2');
+      expect(within(row).getByText('1 completed · Provisional (1)')).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' }));
+      const jepa = screen.getByTestId('ai-predictions-model-DeepCORO-JEPA');
+      const badge = within(jepa).getByTestId('ai-predictions-state');
+      expect(badge.textContent).toBe('Provisional');
+      expect(badge.getAttribute('data-provisional')).toBe('true');
+      expect(badge.getAttribute('title')).toBe(SAID);
+      // Said at once, before the result is read, and with the key result once it is.
+      expect(within(jepa).getByTestId('ai-predictions-key-result').textContent).toContain(SAID);
+      await waitFor(() =>
+        expect(within(jepa).getByTestId('ai-predictions-key-result').textContent).toBe(
+          `${SAID} · LAD: prox LAD severe ~80% (calcified, thrombus)`
+        )
+      );
+      const cathEF = screen.getByTestId('ai-predictions-model-CathEF-CLIP');
+      expect(within(cathEF).getByTestId('ai-predictions-state').textContent).toBe('Completed');
+      expect(
+        within(cathEF).getByTestId('ai-predictions-state').getAttribute('data-provisional')
+      ).toBeNull();
+    });
+
+    test('says so in the result, raw data and comparison dialogs', async () => {
+      setupProvisional();
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' })
+      );
+      const jepa = screen.getByTestId('ai-predictions-model-DeepCORO-JEPA');
+
+      fireEvent.click(within(jepa).getByRole('button', { name: 'Raw data' }));
+      const raw = await screen.findByRole('dialog');
+      expect(within(raw).getByTestId('ai-predictions-provisional').textContent).toBe(SAID);
+      fireEvent.keyDown(raw, { key: 'Escape' });
+
+      fireEvent.click(within(jepa).getByRole('button', { name: /1 earlier run/ }));
+      const list = await within(jepa).findByRole('list', {
+        name: 'Earlier runs of DeepCORO-JEPA',
+      });
+      fireEvent.click(within(list).getByRole('button', { name: 'Compare with latest' }));
+      const compare = await screen.findByRole('dialog', { name: 'Compare with latest' });
+      // The latest run is the provisional one; the earlier run is not.
+      expect(
+        within(compare)
+          .getAllByTestId('ai-predictions-provisional')
+          .map(note => note.textContent)
+      ).toEqual([`Latest run: ${SAID}`]);
+      fireEvent.keyDown(compare, { key: 'Escape' });
+
+      // The first is the latest run's, the provisional one.
+      fireEvent.click(within(jepa).getAllByRole('button', { name: 'Result' })[0]);
+      expect((await screen.findByTestId('model-execution-result-provisional')).textContent).toBe(
+        SAID
+      );
+    });
+
+    test('is marked in the exported CSV, beside "completed"', async () => {
+      const { dependencies } = setupProvisional();
+      await screen.findByText('SYNTHETIC PATIENT');
+      fireEvent.click(screen.getByRole('button', { name: 'Export CSV (one line per model run)' }));
+      await waitFor(() => expect(dependencies.saveFile).toHaveBeenCalled());
+      const [, text] = (dependencies.saveFile as jest.Mock).mock.calls[0];
+      expect(text).toContain(`${SAID} · LAD: prox LAD severe ~80% (calcified, thrombus)`);
+    });
+
+    test('is marked in the exported CSV by its stored result, for an exam not on the page', async () => {
+      const { dependencies, resultClient } = setup();
+      const load = resultClient.loadExecutionResult.getMockImplementation()!;
+      resultClient.loadExecutionResult.mockImplementation(async selection => ({
+        ...(await load(selection)),
+        examCoverage: PARTIAL,
+      }));
+      await screen.findByText('SYNTHETIC PATIENT');
+      fireEvent.click(screen.getByRole('button', { name: 'Export CSV (one line per model run)' }));
+      await waitFor(() => expect(dependencies.saveFile).toHaveBeenCalled());
+      const [, text] = (dependencies.saveFile as jest.Mock).mock.calls[0];
+      expect(text).toContain(`${SAID} · LAD: prox LAD severe ~80% (calcified, thrombus)`);
+    });
+
+    test('is marked in the exported CSV by the status the gateway wrote, when nothing else says it', async () => {
+      // Neither the page nor the stored result says that it is provisional.
+      const { dependencies, repository } = setup();
+      const exported = await repository.exportCSV({});
+      repository.exportCSV.mockResolvedValue({
+        ...exported,
+        text:
+          exported.text.replace(/,completed,/g, ',completed (provisional: partial exam),') +
+          // A model without a key result, on an exam that is not on the page.
+          '2026-11-16T09:00:00Z,1.2.826.0.1.3680043.8.498.999900010001,SYN-ACC-2,SYN-MRN-2,,XA,Other-Model,1.0.0,Automatic,Automatic,completed (provisional: partial exam),240.0,,,run-9,execution-other\r\n',
+      });
+      await screen.findByText('SYNTHETIC PATIENT');
+      fireEvent.click(screen.getByRole('button', { name: 'Export CSV (one line per model run)' }));
+      await waitFor(() => expect(dependencies.saveFile).toHaveBeenCalled());
+      const [, text] = (dependencies.saveFile as jest.Mock).mock.calls[0];
+      expect(text).toContain(
+        `completed (provisional: partial exam),240.0,"${SAID} · LAD: prox LAD severe ~80% (calcified, thrombus)"`
+      );
+      expect(text).toContain(`completed (provisional: partial exam),240.0,${SAID} · SYNTAX`);
+      expect(text).toContain(`completed (provisional: partial exam),240.0,${SAID},,run-9`);
+      expect(text).not.toContain('completed (provisional: partial exam),240.0,,');
+    });
+
+    test('is provisional by its stored result alone, when the list does not say it', async () => {
+      // The list says nothing (it is older than the result, or its gateway is).
+      const { resultClient } = setup();
+      const load = resultClient.loadExecutionResult.getMockImplementation()!;
+      resultClient.loadExecutionResult.mockImplementation(async selection => ({
+        ...(await load(selection)),
+        ...(selection.executionId === 'execution-earlier' ? {} : { examCoverage: PARTIAL }),
+      }));
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' })
+      );
+      const jepa = screen.getByTestId('ai-predictions-model-DeepCORO-JEPA');
+
+      // The key result and the badge, once the result is read.
+      await waitFor(() =>
+        expect(within(jepa).getByTestId('ai-predictions-key-result').textContent).toBe(
+          `${SAID} · LAD: prox LAD severe ~80% (calcified, thrombus)`
+        )
+      );
+      expect(within(jepa).getByTestId('ai-predictions-state').textContent).toBe('Provisional');
+
+      fireEvent.click(within(jepa).getByRole('button', { name: /1 earlier run/ }));
+      const list = await within(jepa).findByRole('list', {
+        name: 'Earlier runs of DeepCORO-JEPA',
+      });
+      fireEvent.click(within(list).getByRole('button', { name: 'Compare with latest' }));
+      const compare = await screen.findByRole('dialog', { name: 'Compare with latest' });
+      expect(
+        within(compare)
+          .getAllByTestId('ai-predictions-provisional')
+          .map(note => note.textContent)
+      ).toEqual([`Latest run: ${SAID}`]);
+    });
+
+    test('the raw data of a model without a key result says it by its stored result', async () => {
+      // Nothing was read for the row: the dialog reads what api-pacs says beside the result.
+      const listPredictions = jest.fn(async () =>
+        page({ exams: [exam({ models: [model({ modelName: 'Other-Model' })] })] })
+      );
+      setup({
+        repository: { listPredictions, loadModelHistory: jest.fn(), exportCSV: jest.fn() },
+        resultClient: {
+          loadExecutionResult: jest.fn(async ({ runId, executionId }) => ({
+            runId,
+            executionId,
+            studyInstanceUID: STUDY,
+            modelName: 'Other-Model',
+            modelVersion: '1.0.0',
+            status: 'completed' as const,
+            completedAt: '2026-11-16T09:05:00Z',
+            result: { value: 1 },
+            examCoverage: PARTIAL,
+          })),
+        },
+      });
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' })
+      );
+      const other = screen.getByTestId('ai-predictions-model-Other-Model');
+      expect(within(other).getByTestId('ai-predictions-state').textContent).not.toBe('Provisional');
+      fireEvent.click(within(other).getByRole('button', { name: 'Raw data' }));
+      const raw = await screen.findByRole('dialog');
+      expect((await within(raw).findByTestId('ai-predictions-provisional')).textContent).toBe(SAID);
+    });
+
+    test('the raw data and comparison dialogs read what api-pacs says beside the result', async () => {
+      const listed = model();
+      const coverage = async () => PARTIAL;
+      const raw = render(
+        <RawDataDialog
+          execution={listed}
+          loadResult={async () => ({ value: 1 })}
+          loadCoverage={coverage}
+          onClose={jest.fn()}
+        />
+      );
+      expect((await raw.findByTestId('ai-predictions-provisional')).textContent).toBe(SAID);
+      raw.unmount();
+
+      const compare = render(
+        <CompareDialog
+          latest={listed}
+          earlier={model({ executionId: 'execution-earlier' })}
+          loadResult={async () => ({ value: 1 })}
+          loadCoverage={async execution =>
+            execution.executionId === 'execution-earlier' ? PARTIAL : undefined
+          }
+          onClose={jest.fn()}
+        />
+      );
+      expect((await compare.findByTestId('ai-predictions-provisional')).textContent).toBe(
+        `Earlier run: ${SAID}`
+      );
+      compare.unmount();
+
+      // Without it, and with a list that says nothing, a result is final as before.
+      const final = render(
+        <RawDataDialog
+          execution={listed}
+          loadResult={async () => ({ value: 1 })}
+          onClose={jest.fn()}
+        />
+      );
+      await final.findByText(/"value": 1/);
+      expect(final.queryByTestId('ai-predictions-provisional')).toBeNull();
+    });
+
+    test('the page is read again until the result of the whole exam is there', async () => {
+      jest.useFakeTimers();
+      try {
+        const { repository } = setupProvisional({ ...PARTIAL });
+        // The provisional result has just been made.
+        repository.listPredictions.mockImplementation(async params =>
+          page({
+            view: params.view as PredictionsPage['view'],
+            exams: [
+              exam({
+                models: [model({ examCoverage: PARTIAL, completedAt: NOW.toISOString() })],
+              }),
+            ],
+          })
+        );
+        jest.setSystemTime(NOW);
+        fireEvent.click(screen.getByRole('button', { name: 'My runs' }));
+        await act(async () => {
+          await Promise.resolve();
+        });
+        const chip = () => screen.getByTestId('ai-predictions-chip').getAttribute('data-state');
+        await waitFor(() => expect(chip()).toBe('provisional'));
+
+        repository.listPredictions.mockImplementation(async params =>
+          page({
+            view: params.view as PredictionsPage['view'],
+            exams: [
+              exam({
+                models: [
+                  model({
+                    executionId: 'execution-whole',
+                    examCoverage: {
+                      kind: 'whole',
+                      seriesRead: 6,
+                      seriesAnnounced: 6,
+                      reason: null,
+                    },
+                  }),
+                ],
+              }),
+            ],
+          })
+        );
+        const asked = repository.listPredictions.mock.calls.length;
+        await act(async () => {
+          jest.advanceTimersByTime(ACTIVE_REFRESH_MS + 100);
+        });
+        await waitFor(() => expect(chip()).toBe('completed'));
+        expect(repository.listPredictions.mock.calls.length).toBe(asked + 1);
+
+        // Every result is final: the page is not read again on its own.
+        await act(async () => {
+          jest.advanceTimersByTime(ACTIVE_REFRESH_MS * 3);
+        });
+        expect(repository.listPredictions.mock.calls.length).toBe(asked + 1);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 
   test('empty state', async () => {
@@ -455,7 +919,7 @@ describe('AI Predictions page', () => {
     expect(within(row).getByText('1 completed · 1 never ran')).toBeTruthy();
     expect(within(row).queryByText('in progress')).toBeNull();
     expect(
-      within(row).getByText(new Date('2026-08-14T09:05:00Z').toLocaleDateString())
+      within(row).getByText(new Date('2026-08-14T09:05:00Z').toLocaleDateString('en-US'))
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Expand exam of SYNTHETIC PATIENT' }));
@@ -465,7 +929,7 @@ describe('AI Predictions page', () => {
     );
     expect(within(cathEF).queryByRole('button', { name: 'Cancel' })).toBeNull();
     const timeOf = (value: string) =>
-      new Date(value).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+      new Date(value).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     expect(cathEF.textContent).toContain(timeOf('2026-08-14T09:00:00Z'));
     expect(cathEF.textContent).not.toContain(timeOf('2026-11-16T22:17:00Z'));
     fireEvent.click(within(cathEF).getByRole('button', { name: 'Close' }));
@@ -502,7 +966,7 @@ describe('AI Predictions page', () => {
     const jepa = screen.getByTestId('ai-predictions-model-DeepCORO-JEPA');
     await waitFor(() =>
       expect(within(jepa).getByTestId('ai-predictions-key-result').textContent).toBe(
-        'Significant stenosis: Proximal LAD 80%'
+        'LAD: prox LAD severe ~80% (calcified, thrombus)'
       )
     );
     expect(within(jepa).getByRole('button', { name: 'Result' })).toBeTruthy();
@@ -540,12 +1004,84 @@ describe('AI Predictions page', () => {
     fireEvent.click(
       await within(row).findByRole('button', { name: 'Retrieve from PACS and open' })
     );
-    expect((await within(row).findByRole('alert')).textContent).toBe(
-      'Retrieving the exam from the PACS took too long.'
-    );
+    expect((await within(row).findByRole('alert')).textContent).toBe(TIMED_OUT_EN);
     expect(within(row).getByRole('button', { name: 'Try the retrieval again' })).toBeTruthy();
     expect(screen.getByTestId('location').textContent).toBe('/ai-predictions');
   });
+
+  test.each<[string, () => Promise<unknown[]>, string, string | null]>([
+    [
+      'every job failed: the PACS refused',
+      async () => [refusedJob('a'), refusedJob('b'), refusedJob('c')],
+      REFUSED_EN,
+      STATUS_DETAIL_EN,
+    ],
+    [
+      'the PACS refuses the connection',
+      async () => [unreachableJob('a'), unreachableJob('b'), unreachableJob('c')],
+      UNREACHABLE_EN,
+      CONNECTION_DETAIL_EN,
+    ],
+    [
+      'some series arrived, others were refused',
+      async () => [
+        arrivedJob('a'),
+        refusedJob('b'),
+        arrivedJob('c'),
+        refusedJob('d'),
+        refusedJob('e'),
+      ],
+      PARTIAL_EN,
+      STATUS_DETAIL_EN,
+    ],
+    [
+      'the progress cannot be read',
+      async () => {
+        throw { errorCode: 'ORTHANC_ERROR' };
+      },
+      UNKNOWN_EN,
+      null,
+    ],
+  ])(
+    'the row says why the retrieval failed and keeps saying it: %s',
+    async (_name, loadJobs, message, detail) => {
+      const consoles = (['log', 'info', 'warn', 'error'] as const).map(method =>
+        jest.spyOn(console, method).mockImplementation(() => undefined)
+      );
+      const retriever = createExamRetriever(
+        {
+          loadModalities: async () => ({ PACS1: { allowMove: true } }),
+          retrieveStudy: jest.fn(async () => ['a', 'b', 'c', 'd', 'e']),
+          loadJobs,
+        },
+        {
+          sessionStorage: null,
+          localStorage: null,
+          wait: async () => undefined,
+          loadUploadedStudyUIDs: async () => new Set(),
+        }
+      );
+      setup({ resolver: notStoredResolver(), retriever });
+      const row = (await screen.findByText('Patient name unavailable (images removed)')).closest(
+        'tr'
+      ) as HTMLElement;
+      fireEvent.click(
+        await within(row).findByRole('button', { name: 'Retrieve from PACS and open' })
+      );
+      const alert = await within(row).findByRole('alert');
+      expect(alert.textContent).toBe(message);
+      expect(alert.getAttribute('title')).toBe(detail ? `${message}\n${detail}` : message);
+      expectNoIdentifiers(row);
+      expectNoIdentifiers(consoleText(...consoles));
+      consoles.forEach(spy => spy.mockRestore());
+      // Not a toast: it is still there later, with the retry.
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 20));
+      });
+      expect(within(row).getByRole('alert').textContent).toBe(message);
+      expect(within(row).getByRole('button', { name: 'Try the retrieval again' })).toBeTruthy();
+    }
+  );
 
   test('a PACS that could not be reached can be asked again from the row', async () => {
     const retriever = createExamRetriever(

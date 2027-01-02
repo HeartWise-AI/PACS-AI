@@ -103,7 +103,14 @@ export const legacyViewportOperations: IViewportOperations = {
 
   reset(viewport: CoreTypes.IViewport): void {
     const vp = viewport as CoreTypes.IStackViewport;
-    vp.resetProperties?.();
+    try {
+      vp.resetProperties?.();
+    } catch (error) {
+      // Cornerstone ends its reset with the colormap that matches the display curve, and throws when
+      // there is none (setColormap(null)): any image whose VOI LUT Function is SIGMOID. The window is
+      // reset by then; the zoom and the position must be too.
+      console.debug('Error resetting the viewport properties', error);
+    }
     vp.resetCamera();
   },
 
@@ -173,7 +180,9 @@ export const legacyViewportOperations: IViewportOperations = {
       const vp = viewport as CoreTypes.IVolumeViewport;
       // ToDo: Find a better way of obtaining the volumeId that corresponds to the displaySetInstanceUID
       const volumeId =
-        vp.getAllVolumeIds().find((_volumeId: string) => _volumeId.includes(displaySetInstanceUID)) ??
+        vp
+          .getAllVolumeIds()
+          .find((_volumeId: string) => _volumeId.includes(displaySetInstanceUID)) ??
         vp.getVolumeId();
       vp.setProperties({ colormap }, volumeId);
     }

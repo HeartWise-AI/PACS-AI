@@ -8,5 +8,6 @@
   "Checking where the result can be written": "Checking where the result can be written",
   "You do not have permission to write to the study": "You do not have permission to write to the study",
   "No verified PACS destination for this study": "No verified PACS destination for this study",
-  "Unable to write the report to PACS": "Unable to write the report to PACS"
+  "Unable to write the report to PACS": "Unable to write the report to PACS",
+  "A provisional result cannot be written to the study while the exam is still arriving": "This result is provisional: the exam is still arriving. It can be written to the study once the result of the complete exam is ready"
 }

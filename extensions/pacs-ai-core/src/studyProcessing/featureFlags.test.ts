@@ -29,6 +29,9 @@ describe('study processing feature flags', () => {
     expect(parseBooleanFeatureFlag(true, false)).toBe(true);
     expect(parseBooleanFeatureFlag(false, true)).toBe(false);
     expect(parseBooleanFeatureFlag(undefined, true)).toBe(true);
+    // app-config.js can hold anything.
+    expect(parseBooleanFeatureFlag(1 as never, false)).toBe(false);
+    expect(parseBooleanFeatureFlag({} as never, true)).toBe(true);
     expect(parseBooleanFeatureFlag('invalid', false)).toBe(false);
   });
 

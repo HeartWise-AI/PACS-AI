@@ -7,12 +7,26 @@ import {
   mainModality,
   type AIModelMenuSection,
 } from './aiModelMenuSections';
-import { retrievePacsStudy, usePacsRetrievals } from '../studyBrowser/pacsStudies';
+import {
+  getPacsRetrievalState,
+  retrievePacsStudy,
+  usePacsRetrievals,
+} from '../studyBrowser/pacsStudies';
+import {
+  pacsRetrieveFailureOf,
+  pacsRetrieveFailureText,
+  type PacsRetrieveTranslate,
+} from '../studyRefresh/pacsRetrieveFailure';
 import ReactDOM from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Error } from '@pacs-ai/extension-core/src/api/dto';
 import { logoutUser } from '@pacs-ai/extension-core/src/service/userService';
 import { useTranslation } from 'react-i18next';
+import {
+  isProvisional,
+  provisionalText,
+  provisionalWord,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import aiModelsIcon from '../assets/icons/ai-models-white.png';
 import inferenceRepository from '@pacs-ai/extension-core/src/api/inferenceRepository';
 import { consumeAiAutoRunGrant } from '@pacs-ai/extension-core/src/utils/aiAnalysisUrl';
@@ -24,6 +38,7 @@ import {
   PredictInferenceModelJSONResponse,
   PredictInferenceModelPDFResponse,
   PredictInferenceModelWebappResponse,
+  type RunPhaseChoice,
 } from '@pacs-ai/extension-core/src/api/inferenceDTO';
 import JSONOutputModeModal from '../JSONOutputModeModal';
 import UploadExamType, { useUploadedStudyUIDs } from './UploadExamType';
@@ -32,6 +47,7 @@ import HTMLOutputModeModal from '../HTMLOutputModeModal';
 import PDFOutputModeModal from '../PDFOutputModeModal';
 import type { FeedbackReportRef } from '../AddModelFeedback';
 import { predictionReportRefOf } from './predictionReportRef';
+import { predictErrorMessage } from './predictErrorMessage';
 import SelectSeriesModal from '@pacs-ai/ui/src/components/SelectSeriesModal';
 import { AlertContext } from '@pacs-ai/extension-core/src/providers/AlertProvider';
 import useStudyContext from '@pacs-ai/extension-core/src/hooks/useStudyContext';
@@ -40,12 +56,19 @@ import { pacsAiModelsService } from '@pacs-ai/extension-core/src/services/PacsAi
 import { addSegmentationFromLabelmap } from '../utils/addSegmentation';
 import { useViewerModelResults } from '../viewerResults/ViewerModelResultsProvider';
 import { createUpstreamInputsSource } from '../upstreamInputs/upstreamInputs';
+import { createRunPhaseSource, phasesOfRefusal } from '../runPhases/runPhaseSource';
+import { procedurePhasesEnabled } from '@pacs-ai/extension-core/src/procedurePhases/flag';
+import { declaredRunOf } from '../runPhases/declaredRun';
 import { ECHO_SR_MODEL_NAME } from '../studyProcessing/modelResults/echoSrContract';
 import type { ViewerModelResult } from '../viewerResults/types';
 import { isSameModel, useWakingModels, wakeModelOnce } from '../runningJobs/wakingModelsStore';
 import { usePowerFollowing, WAKE_POLL_MS, WAKE_TIMEOUT_MS } from './usePowerFollowing';
 import { requestServerRunCheck, useServerRuns } from '../runningJobs/serverRunStore';
-import { formatRunDateTime, viewerModelKey } from '../viewerResults/viewerResultsModel';
+import {
+  formatRunDateTime,
+  viewerModelKey,
+  viewerResultKey,
+} from '../viewerResults/viewerResultsModel';
 import { VIEWER_RESULTS_ERROR_CODES } from '../viewerResults/viewerResultsRepository';
 import {
   isActiveRunStatus,
@@ -54,12 +77,16 @@ import {
 } from '@pacs-ai/extension-core/src/runStatus';
 import AIModelMenuRow, { Spinner, type ModelRowActions } from './AIModelMenuRow';
 import { describeModelRow, type ModelRow } from './modelRow';
+import { menuPhaseLines, phaseName, resultPhase } from '../viewerResults/procedurePhases';
 
 const baseClasses = 'relative overflow-hidden rounded-lg p-1 ml-2';
 const MENU_WIDTH = 488;
 const MENU_MIN_HEIGHT = 240;
 // More open exams than this: the last chip becomes "+n" and lists the others.
 const MAX_EXAM_CHIPS = 6;
+// Every exam chip, "+n" included.
+const EXAM_CHIP =
+  'flex h-[72px] w-full min-w-0 flex-col overflow-hidden rounded-lg border px-2 py-1.5';
 const MODALITY_BADGE: Record<string, string> = {
   XA: 'bg-[#1C2A40] text-[#9CC3FF]',
   US: 'bg-[#15312E] text-[#7FE3D5]',
@@ -142,6 +169,14 @@ const AIModelButton = ({
     model: GetInferenceAvailableModelsResponse;
   } | null>(null);
   const selectedInferenceModel = seriesPicker?.model;
+  // An api-pacs without managed runs cannot select the series itself.
+  const [manualSeriesOnly, setManualSeriesOnly] = useState(false);
+  // api-pacs refused the run of this pop-up for want of its procedure phase (PHASE_REQUIRED):
+  // the phases it listed, which the pop-up then asks.
+  const [phaseRequired, setPhaseRequired] = useState<{
+    picker: typeof seriesPicker;
+    phases: RunPhaseChoice[];
+  } | null>(null);
   const [prediction, setPrediction] = useState<{
     mode: string;
     model: GetInferenceAvailableModelsResponse;
@@ -167,7 +202,7 @@ const AIModelButton = ({
   // A background refresh runs each time the menu opens (see handleButtonClick).
   // listedModels also has the registered models that are not running, with
   // their power, so the user can wake them.
-  const { refreshingAvailableModels, listedModels } = useAvailableModels();
+  const { refreshingAvailableModels, listedModels, retiredModels } = useAvailableModels();
   // Previous results / managed runs (absent outside the viewer provider).
   const viewerResults = useViewerModelResults();
   // The other two stores a row is read from: models this tab is waking, and
@@ -185,6 +220,7 @@ const AIModelButton = ({
     waitingFor && waitingFor === seriesPicker ? t(waitingFor.model.modelName) : null;
 
   const dropdownRef = useRef<HTMLDivElement | null>(null);
+  const toolbarButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -295,10 +331,11 @@ const AIModelButton = ({
       }
       setSeriesPicker(current => (current === seriesPicker ? null : current));
     } catch (error) {
-      if (error.errorCode === Error.UNAUTHORIZED_ACCESS) {
+      // What is thrown may be anything: the body of the answer, or null.
+      if (error?.errorCode === Error.UNAUTHORIZED_ACCESS) {
         setTimeout(() => logoutUser(navigate, tenantId), 3000);
       }
-      showAlert(error.message, 'error');
+      showAlert(predictErrorMessage(error, t), 'error');
     } finally {
       setIsLoading(false);
     }
@@ -346,16 +383,22 @@ const AIModelButton = ({
     model: GetInferenceAvailableModelsResponse,
     studyInstanceUID: string | null,
     sectionModality: string,
-    origin?: 'upload-autorun' | 'wake-run'
+    origin?: 'upload-autorun' | 'wake-run',
+    // A declared run started again: its series and its phase.
+    declared?: { seriesInstanceUIDs: string[]; runPhase: string }
   ) => {
     const outcome = await viewerResults.startManagedRun({
       model,
       studyInstanceUID,
       modality: sectionRunModality(model, sectionModality),
+      ...(declared ?? {}),
       ...(origin ? { origin } : {}),
       ...(origin === 'upload-autorun' ? { openWhenReady: true } : {}),
     });
-    if (outcome === 'fallback') openRunFlow(model, studyInstanceUID);
+    if (outcome === 'fallback') {
+      setManualSeriesOnly(true);
+      openRunFlow(model, studyInstanceUID);
+    }
     return outcome;
   };
 
@@ -381,7 +424,9 @@ const AIModelButton = ({
     studyUID: string | null,
     sectionModality: string,
     run: boolean,
-    openWhenReady = false
+    openWhenReady = false,
+    // A declared run started again: its series and its phase go with the run once awake.
+    declared?: { seriesInstanceUIDs: string[]; runPhase: string }
   ) => {
     const readModel = async () =>
       (await pacsAiModelsService.refreshListedModels()).find(item => isSameModel(item, model));
@@ -439,7 +484,8 @@ const AIModelButton = ({
         running,
         studyUID,
         sectionModality,
-        openWhenReady ? 'upload-autorun' : 'wake-run'
+        openWhenReady ? 'upload-autorun' : 'wake-run',
+        declared
       );
       if (outcome.kind === 'refused') {
         showAlert(outcome.message, 'error');
@@ -464,23 +510,32 @@ const AIModelButton = ({
   };
 
   // Confirmed series selection: a managed run the pop-up waits on when the
-  // model supports it, the direct predict call otherwise.
+  // model supports it, the direct predict call otherwise. No series: the
+  // server selects them, which only a managed run can do.
   const applySelectedSeries = async (
     containerId: string,
     seriesInstanceUIDs: string[],
     studyInstanceUID: string,
     additionalMetadata: InferenceAdditionalMetadata,
-    outputMode: string
+    outputMode: string,
+    // The procedure phase the user declared in the pop-up for the ticked series.
+    runPhase?: string
   ) => {
     const model = selectedInferenceModel;
-    const applyPredict = () =>
-      applyPredictInferenceModel(
+    const automatic = !seriesInstanceUIDs.length;
+    const applyPredict = () => {
+      if (automatic) {
+        showAlert(t('SeriesModalAutomaticUnavailable'), 'error');
+        return;
+      }
+      return applyPredictInferenceModel(
         containerId,
         seriesInstanceUIDs,
         studyInstanceUID,
         additionalMetadata,
         outputMode
       );
+    };
     if (!model || !canQueueModel(model)) {
       return applyPredict();
     }
@@ -495,11 +550,12 @@ const AIModelButton = ({
           menuSections.find(section => section.studyInstanceUID === studyInstanceUID)?.modality ??
             ''
         ),
-        seriesInstanceUIDs,
+        ...(automatic ? {} : { seriesInstanceUIDs, ...(runPhase ? { runPhase } : {}) }),
         studyInstanceUID,
       });
       if (outcome.status === 'fallback') {
         // Older api-pacs without managed runs: direct predict.
+        setManualSeriesOnly(true);
         return applyPredict();
       }
       if (outcome.status === 'completed') {
@@ -509,6 +565,14 @@ const AIModelButton = ({
       // Failed or timed out: the provider has reported it and the pop-up
       // stays usable. Dismissed: the pop-up is already closed.
     } catch (error) {
+      const phases =
+        error?.errorCode === VIEWER_RESULTS_ERROR_CODES.phaseRequired
+          ? phasesOfRefusal(error.details)
+          : [];
+      if (phases.length > 1 && procedurePhasesEnabled()) {
+        // The pop-up stays open with its series and asks the phase: Run sends it again.
+        setPhaseRequired({ picker: seriesPicker, phases });
+      }
       showAlert(error.message, 'error');
     } finally {
       setWaitingFor(current => (current === seriesPicker ? null : current));
@@ -524,12 +588,19 @@ const AIModelButton = ({
 
   const rerunManaged = async (
     model: GetInferenceAvailableModelsResponse,
-    studyUID: string | null
+    studyUID: string | null,
+    declared?: { seriesInstanceUIDs: string[]; runPhase: string }
   ) => {
     setConfirmRunModelKey(null);
     setIsOpen(false);
     try {
-      await queueOrChoose(model, studyUID, selectedInfo?.section.modality ?? '');
+      await queueOrChoose(
+        model,
+        studyUID,
+        selectedInfo?.section.modality ?? '',
+        undefined,
+        declared
+      );
     } catch (error) {
       showAlert((error as { message?: string })?.message, 'error');
     }
@@ -544,18 +615,67 @@ const AIModelButton = ({
   // since. A model only the cache knows is busy, and stays offered.
   const knownModels = [
     ...new Set<GetInferenceAvailableModelsResponse>([
-      ...(inferenceAvailableModels as GetInferenceAvailableModelsResponse[]).map(
-        model => listedModels.find(listed => isSameModel(listed, model)) ?? model
-      ),
+      ...(inferenceAvailableModels as GetInferenceAvailableModelsResponse[])
+        .filter(model => !retiredModels.some(retired => isSameModel(retired, model)))
+        .map(model => listedModels.find(listed => isSameModel(listed, model)) ?? model),
       ...listedModels,
     ]),
   ];
   const isUp = (model: GetInferenceAvailableModelsResponse) => modelPowerOf(model) === 'running';
   const uploads = useUploadedStudyUIDs(isOpen);
+  // The stored results of the models that the site retired, each once. A section without a known
+  // exam has none: the provider would answer with those of the primary exam.
+  const retiredResultsOf = (studyUID: string | null) => {
+    const found = new Map<
+      string,
+      { model: GetInferenceAvailableModelsResponse; result: ViewerModelResult; phaseOnly: boolean }
+    >();
+    if (studyUID) {
+      retiredModels.forEach(model => {
+        const latest = viewerResults?.getLatestResult(model, studyUID);
+        const results = latest
+          ? [latest]
+          : (viewerResults?.getPhaseOnlyResults?.(model, studyUID) ?? []);
+        results.forEach(result => {
+          const key = viewerResultKey(result);
+          if (!found.has(key)) {
+            found.set(key, { model, result, phaseOnly: !latest });
+          }
+        });
+      });
+    }
+    return [...found.values()];
+  };
   const menuSections = buildAIModelMenuSections(
     selectedModalities as Parameters<typeof buildAIModelMenuSections>[0],
     [...knownModels.filter(isUp), ...knownModels.filter(model => !isUp(model))],
-    uploads
+    uploads,
+    retiredModels.length ? studyUID => retiredResultsOf(studyUID).length > 0 : undefined
+  );
+
+  // Only a managed run is stored as the exam's result, and so has a procedure phase to declare.
+  // The modality of the exam the pop-up asks about: it can change exam.
+  const menuSectionsRef = useRef(menuSections);
+  menuSectionsRef.current = menuSections;
+  const asksRunPhase =
+    !!selectedInferenceModel && !manualSeriesOnly && canQueueModel(selectedInferenceModel);
+  const requiredPhases =
+    phaseRequired && phaseRequired.picker === seriesPicker ? phaseRequired.phases : null;
+  const runPhaseSource = useMemo(
+    () =>
+      asksRunPhase
+        ? createRunPhaseSource(
+            selectedInferenceModel,
+            study =>
+              sectionRunModality(
+                selectedInferenceModel,
+                menuSectionsRef.current.find(section => section.studyInstanceUID === study)
+                  ?.modality ?? ''
+              ),
+            { required: requiredPhases }
+          )
+        : null,
+    [asksRunPhase, selectedInferenceModel, requiredPhases]
   );
 
   // What each exam has, one row per model; each row's state decides its section
@@ -565,9 +685,34 @@ const AIModelButton = ({
     const rows = section.models.map(model =>
       describeModelRow(model, studyUID, { viewerResults, waking, serverRuns })
     );
-    const studyService = viewerResults?.getStudyServiceResults?.(studyUID) ?? [];
+    // A model the site retired has no row (nothing to run): its stored result is listed with
+    // those that belong to no model of the menu.
+    const inRows = new Set(rows.flatMap(row => (row.latest ? [viewerResultKey(row.latest)] : [])));
+    const retired = retiredResultsOf(studyUID).filter(
+      item => !inRows.has(viewerResultKey(item.result))
+    );
+    const studyService = [
+      ...(viewerResults?.getStudyServiceResults?.(studyUID) ?? []),
+      ...retired.filter(item => !item.phaseOnly).map(item => item.result),
+    ];
+    const retiredResults = new Set(retired.map(item => item.result));
+    // Results of another procedure phase of a model that has no diagnostic result here: listed
+    // as such under the results. Its row stays a model without a result, and is not counted.
+    const phaseOnly = rows
+      .filter(row => !row.latest)
+      .flatMap(row =>
+        (viewerResults?.getPhaseOnlyResults?.(row.model, studyUID) ?? []).map(result => ({
+          model: row.model,
+          result,
+        }))
+      )
+      .concat(
+        retired.filter(item => item.phaseOnly).map(({ model, result }) => ({ model, result }))
+      );
     return {
       rows,
+      phaseOnly,
+      retiredResults,
       active: rows.filter(row => isActiveRunStatus(row.state)),
       running: rows.filter(row => row.section === 'running'),
       withResult: rows.filter(row => row.section === 'results'),
@@ -590,6 +735,14 @@ const AIModelButton = ({
   const resultsTotal = sectionInfo.reduce(
     (sum, info) =>
       sum + info.withResult.filter(row => row.latest).length + info.studyService.length,
+    0
+  );
+  // Counted apart, as on the exam chips: a provisional result is not one of the "N results".
+  const provisionalTotal = sectionInfo.reduce(
+    (sum, info) =>
+      sum +
+      info.withResult.filter(row => row.latest && isProvisional(row.latest)).length +
+      info.studyService.filter(result => isProvisional(result)).length,
     0
   );
   const selectedInfo =
@@ -647,6 +800,13 @@ const AIModelButton = ({
       : '';
   usePowerFollowing(changingPower);
 
+  // Why the retrieval just awaited failed: the same sentences as the exam card.
+  const pacsFailureMessage = (studyUID: string) =>
+    pacsRetrieveFailureText(
+      pacsRetrieveFailureOf(getPacsRetrievalState(studyUID)?.failure),
+      t as PacsRetrieveTranslate
+    ).message;
+
   // The series pop-up lists the exam's loaded series: an exam only on the PACS
   // is retrieved first (its series then load like the others).
   const chooseSeries = async (
@@ -656,7 +816,7 @@ const AIModelButton = ({
     if (selectedInfo?.section.onPacs && studyUID) {
       const stored = await retrievePacsStudy(studyUID);
       if (!stored) {
-        showAlert(t('AIMenuPacsFailed'), 'error');
+        showAlert(pacsFailureMessage(studyUID), 'error');
         return;
       }
     }
@@ -681,12 +841,32 @@ const AIModelButton = ({
   rowHandlersRef.current = {
     viewResult: onRow(row => openRowResult(row.latest)),
     viewNewestRun: onRow(row => openRowResult(row.newer)),
+    viewPhase: (rowKey, phase) =>
+      onRow(row =>
+        openRowResult(
+          row.latest?.phaseResults?.find(result => resultPhase(result) === phase) ?? null
+        )
+      )(rowKey),
     askRerun: rowKey => setConfirmRunModelKey(rowKey),
-    confirmRerun: onRow(({ model, studyUID }) => {
+    confirmRerun: onRow(({ model, studyUID, latest }) => {
+      // A run on series the user chose, of the phase they declared, is started again as it
+      // was: a run on the whole exam would drop both (study-service refuses it, 409).
+      const again = declaredRunOf(latest);
       if (needsWake(model)) {
         setConfirmRunModelKey(null);
         setIsOpen(false);
-        void wakeModel(model, studyUID, selectedInfo?.section.modality ?? '', true);
+        void wakeModel(
+          model,
+          studyUID,
+          selectedInfo?.section.modality ?? '',
+          true,
+          false,
+          again ?? undefined
+        );
+        return;
+      }
+      if (again && canQueueModel(model)) {
+        void rerunManaged(model, studyUID, again);
         return;
       }
       // Rerun like the first run: study-service picks the series, so the
@@ -710,6 +890,7 @@ const AIModelButton = ({
     () => ({
       viewResult: rowKey => rowHandlersRef.current?.viewResult(rowKey),
       viewNewestRun: rowKey => rowHandlersRef.current?.viewNewestRun(rowKey),
+      viewPhase: (rowKey, phase) => rowHandlersRef.current?.viewPhase?.(rowKey, phase),
       askRerun: rowKey => rowHandlersRef.current?.askRerun(rowKey),
       confirmRerun: rowKey => rowHandlersRef.current?.confirmRerun(rowKey),
       openSeriesPicker: rowKey => rowHandlersRef.current?.openSeriesPicker(rowKey),
@@ -741,6 +922,10 @@ const AIModelButton = ({
         latestSubset={scope?.kind === 'subset' ? scope.used : null}
         hasNewer={!!newer}
         newerCompletedAt={newer?.completedAt ?? null}
+        newerProvisional={!!newer && isProvisional(newer)}
+        phaseLines={menuPhaseLines(latest)}
+        provisional={provisionalText(t, latest)}
+        rerunsDeclared={!!declaredRunOf(latest)}
         actions={rowActions}
       />
     );
@@ -766,7 +951,7 @@ const AIModelButton = ({
       if (selectedInfo.section.onPacs && studyUID) {
         const stored = await retrievePacsStudy(studyUID);
         if (!stored) {
-          showAlert(t('AIMenuPacsFailed'), 'error');
+          showAlert(pacsFailureMessage(studyUID), 'error');
           return;
         }
       }
@@ -916,18 +1101,29 @@ const AIModelButton = ({
 
   // Results study-service computes itself (echo SR measurements): not a
   // model of the menu, so they get their own "view" row in the exam's results.
-  const studyServiceRows = (results: ViewerModelResult[]) =>
+  const retiredTag = () => (
+    <span
+      className="shrink-0 rounded border border-white/25 px-1.5 py-0.5 text-[11px] font-semibold text-[#D5DAD4]"
+      data-testid="ai-model-retired-tag"
+    >
+      {t('ViewerModelRetired', { defaultValue: 'Retired model' })}
+    </span>
+  );
+  const studyServiceRows = (results: ViewerModelResult[], retired?: Set<ViewerModelResult>) =>
     results.map(result => (
       <li
-        key={`study-service-${result.studyInstanceUID}-${result.modelName}`}
-        className="flex items-center gap-2 rounded-lg bg-[#262C2E] px-3 py-2.5"
+        key={`study-service-${viewerResultKey(result)}`}
+        className={`flex ${
+          isProvisional(result) ? 'flex-wrap' : ''
+        } items-center gap-2 rounded-lg bg-[#262C2E] px-3 py-2.5`}
         data-testid="ai-model-study-service-result"
       >
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
           {result.modelName === ECHO_SR_MODEL_NAME
             ? t('StudyList:EchoSrTitle', { defaultValue: 'Echo measurements (SR)' })
-            : result.modelName}
+            : t(result.modelName)}
         </span>
+        {retired?.has(result) && retiredTag()}
         <button
           type="button"
           className="whitespace-nowrap rounded-md bg-[#C8F03C] px-2.5 py-1 text-xs font-bold text-[#0B0D0C] hover:bg-[#D9FF66]"
@@ -938,8 +1134,85 @@ const AIModelButton = ({
         >
           {t('ViewerViewResult', { date: formatResultDate(result.completedAt) })}
         </button>
+        {isProvisional(result) && (
+          <span
+            className="basis-full text-[11px] font-semibold text-[#F5B942]"
+            data-testid="ai-model-provisional"
+          >
+            {provisionalText(t, result)}
+          </span>
+        )}
       </li>
     ));
+  // A post-PCI result of a model without a diagnostic result for the exam: its own line, with
+  // its phase. The drawer says that there is no diagnostic report.
+  const phaseOnlyRows = (
+    items: Array<{ model: GetInferenceAvailableModelsResponse; result: ViewerModelResult }>
+  ) =>
+    items.map(({ model, result }) => {
+      const phase = resultPhase(result);
+      const name = phaseName(phase, result.phasePlan, i18n?.language, t);
+      return (
+        <li
+          key={`phase-only-${viewerModelKey(model)}-${phase}`}
+          className="flex flex-col gap-1.5 rounded-lg bg-[#262C2E] px-3 py-2.5"
+          data-testid="ai-model-phase-only-result"
+          data-model={model.modelName}
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-[13px] font-semibold">{t(model.modelName)}</span>
+            <span className="shrink-0 text-[11px] text-[#A9B0A8]">{result.modelVersion}</span>
+            {model.retired && retiredTag()}
+          </span>
+          <div
+            className="flex flex-wrap items-center gap-2"
+            data-testid="ai-model-phase-line"
+            data-phase={phase}
+          >
+            <span
+              className="shrink-0 rounded border border-white/25 px-1.5 py-0.5 text-[11px] font-semibold text-[#D5DAD4]"
+              data-testid="ai-model-phase-tag"
+            >
+              {name}
+            </span>
+            <button
+              type="button"
+              className="whitespace-nowrap rounded-md bg-[#C8F03C] px-2.5 py-1 text-xs font-bold text-[#0B0D0C] hover:bg-[#D9FF66]"
+              onClick={() => {
+                setIsOpen(false);
+                viewerResults?.openResult(result);
+              }}
+              aria-label={[
+                t('ViewerViewResult', { date: formatResultDate(result.completedAt) }),
+                t(model.modelName),
+                name,
+                t('ViewerPhaseLessReliable'),
+                ...(isProvisional(result) ? [provisionalWord(t)] : []),
+              ].join(' · ')}
+              data-testid="ai-model-phase-view"
+            >
+              {t('ViewerViewResult', { date: formatResultDate(result.completedAt) })}
+            </button>
+            <span
+              className="text-[11px] font-semibold text-[#F5B942]"
+              // Said in the name of the button beside it.
+              aria-hidden="true"
+              data-testid="ai-model-phase-less-reliable"
+            >
+              {t('ViewerPhaseLessReliable')}
+            </span>
+          </div>
+          {isProvisional(result) && (
+            <span
+              className="basis-full text-[11px] font-semibold text-[#F5B942]"
+              data-testid="ai-model-provisional"
+            >
+              {provisionalText(t, result)}
+            </span>
+          )}
+        </li>
+      );
+    });
   // Stored results of open exams that no section shows: no model of their
   // modality is available (none registered, or all busy).
   const renderUnlistedStudyServiceResults = () => {
@@ -990,87 +1263,130 @@ const AIModelButton = ({
       visible = [...visible.slice(0, -1), selectedInfo];
     }
     const hidden = sectionInfo.filter(info => !visible.includes(info));
-    const columns = visible.length + (hidden.length ? 1 : 0);
     return (
       <div className="relative">
         <div
-          role="tablist"
-          aria-label={t('AIMenuExamsLabel')}
-          className="grid gap-1.5"
-          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+          // Six in a row, fewer in a narrow window: a chip has one size, however many there are.
+          className="grid grid-cols-[repeat(auto-fill,minmax(68px,1fr))] gap-1.5"
         >
-          {visible.map(info => {
-            const selected = info === selectedInfo;
-            const modality = mainModality(info.section.modality);
-            const done =
-              info.withResult.filter(row => row.latest).length + info.studyService.length;
-            return (
-              <button
-                key={info.key}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                data-testid="ai-menu-exam-chip"
-                title={examShortName(info.section)}
-                onClick={() => {
-                  setSelectedExamKey(info.key);
-                  setModelFilter('');
-                  setShowMoreExams(false);
-                }}
-                className={`flex min-w-0 flex-col gap-1 rounded-lg border p-2 text-left ${
-                  selected
-                    ? 'border-[#C8F03C] bg-[#2E3530] shadow-[0_0_0_3px_rgba(200,240,60,0.12)]'
-                    : 'border-[#343B3A] bg-[#181C1D] hover:border-[#4A5251]'
-                }`}
-              >
-                <span className="flex items-center justify-between gap-1">
-                  <span className={modalityBadgeClass(modality)}>{modality}</span>
-                  {info.section.onPacs ? (
-                    <span
-                      className="flex items-center text-[#B8CCEA]"
-                      title={t('AIMenuOnPacs')}
-                      data-testid="ai-menu-exam-chip-pacs"
-                    >
-                      {pacsRetrievals.get(info.section.studyInstanceUID ?? '')?.phase ===
-                      'retrieving' ? (
+          {/* "+n" is not a tab: it stays out of the list of tabs, in the same grid. */}
+          <div
+            role="tablist"
+            aria-label={t('AIMenuExamsLabel')}
+            className="contents"
+          >
+            {visible.map(info => {
+              const selected = info === selectedInfo;
+              const modality = mainModality(info.section.modality);
+              const shownResults = [
+                ...info.withResult.flatMap(row => (row.latest ? [row.latest] : [])),
+                ...info.studyService,
+              ];
+              const done = shownResults.length;
+              // Counted apart: a provisional result is not one of the exam's results yet.
+              const provisionalCount = shownResults.filter(result => isProvisional(result)).length;
+              // In full for assistive technology: the chip itself cuts its text.
+              const retrieving =
+                pacsRetrievals.get(info.section.studyInstanceUID ?? '')?.phase === 'retrieving';
+              const onPacs = t(retrieving ? 'PacsOnlyRetrieving' : 'AIMenuOnPacs');
+              const state = info.section.onPacs
+                ? onPacs
+                : info.active.length
+                  ? t('ViewerRunInProgress')
+                  : done
+                    ? [
+                        ...(done > provisionalCount
+                          ? [t('AIMenuResultsCount', { count: done - provisionalCount })]
+                          : []),
+                        ...(provisionalCount
+                          ? [`${provisionalWord(t)} (${provisionalCount})`]
+                          : []),
+                      ].join(' · ')
+                    : '';
+              const name = [
+                modality,
+                formatExamDate(info.section.date, language, true),
+                info.section.description,
+                state,
+              ];
+              return (
+                <button
+                  key={info.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-label={name.filter(Boolean).join(' · ')}
+                  data-testid="ai-menu-exam-chip"
+                  title={examShortName(info.section)}
+                  onClick={() => {
+                    setSelectedExamKey(info.key);
+                    setModelFilter('');
+                    setShowMoreExams(false);
+                  }}
+                  className={`${EXAM_CHIP} justify-between text-left ${
+                    selected
+                      ? 'border-[#C8F03C] bg-[#2E3530] shadow-[0_0_0_3px_rgba(200,240,60,0.12)]'
+                      : 'border-[#343B3A] bg-[#181C1D] hover:border-[#4A5251]'
+                  }`}
+                >
+                  <span className="flex h-[18px] items-center justify-between gap-1">
+                    <span className={modalityBadgeClass(modality)}>{modality}</span>
+                    {info.section.onPacs ? (
+                      <span
+                        className="flex items-center text-[#B8CCEA]"
+                        title={onPacs}
+                        data-testid="ai-menu-exam-chip-pacs"
+                      >
+                        {retrieving ? <Spinner size={9} /> : <CloudIcon />}
+                      </span>
+                    ) : info.active.length ? (
+                      <span
+                        className="flex items-center"
+                        title={t('ViewerRunInProgress')}
+                        data-testid="ai-menu-exam-chip-running"
+                      >
                         <Spinner size={9} />
-                      ) : (
-                        <CloudIcon />
-                      )}
-                    </span>
-                  ) : info.active.length ? (
-                    <span
-                      className="flex items-center"
-                      title={t('ViewerRunInProgress')}
-                      data-testid="ai-menu-exam-chip-running"
-                    >
-                      <Spinner size={9} />
-                    </span>
-                  ) : done ? (
-                    <span
-                      className="text-[10px] font-bold text-[#7FD48B]"
-                      data-testid="ai-menu-exam-chip-results"
-                    >
-                      {`✓${done}`}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="whitespace-nowrap text-xs font-semibold">
-                  {formatExamDate(info.section.date, language, false) || modality}
-                </span>
-                <span className="truncate text-[10px] text-[#A9B0A8]">
-                  {info.section.description || '—'}
-                </span>
-              </button>
-            );
-          })}
+                      </span>
+                    ) : done ? (
+                      <>
+                        {done > provisionalCount && (
+                          <span
+                            className="text-[10px] font-bold text-[#7FD48B]"
+                            data-testid="ai-menu-exam-chip-results"
+                          >
+                            {`✓${done - provisionalCount}`}
+                          </span>
+                        )}
+                        {provisionalCount > 0 && (
+                          <span
+                            className="text-[10px] font-bold text-[#F5B942]"
+                            title={provisionalWord(t)}
+                            data-testid="ai-menu-exam-chip-provisional"
+                          >
+                            {`~${provisionalCount}`}
+                          </span>
+                        )}
+                      </>
+                    ) : null}
+                  </span>
+                  <span className="truncate text-xs font-semibold leading-4">
+                    {formatExamDate(info.section.date, language, false) || modality}
+                  </span>
+                  <span className="truncate text-[10px] leading-[14px] text-[#A9B0A8]">
+                    {info.section.description || '—'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
           {hidden.length > 0 && (
             <button
               type="button"
               aria-expanded={showMoreExams}
+              aria-label={`${t('AIMenuExamsLabel')} · ${t('AIMenuMoreExams', { count: hidden.length })}`}
               data-testid="ai-menu-exam-more"
               onClick={() => setShowMoreExams(open => !open)}
-              className="flex min-w-0 flex-col items-center justify-center rounded-lg border border-[#343B3A] bg-[#181C1D] p-2 text-sm font-bold hover:border-[#4A5251]"
+              className={`${EXAM_CHIP} items-center justify-center border-[#343B3A] bg-[#181C1D] text-sm font-bold hover:border-[#4A5251]`}
             >
               {t('AIMenuMoreExams', { count: hidden.length })}
             </button>
@@ -1110,24 +1426,37 @@ const AIModelButton = ({
     const state = studyUID ? pacsRetrievals.get(studyUID) : undefined;
     const retrieving = state?.phase === 'retrieving';
     const failed = state?.phase === 'failed';
+    // Stays until the retry starts.
+    const failure = failed
+      ? pacsRetrieveFailureText(pacsRetrieveFailureOf(state?.failure), t as PacsRetrieveTranslate)
+      : null;
     return (
       <div
-        className="mt-1.5 flex items-center gap-2"
+        className={`mt-1.5 flex gap-2 ${failure ? 'items-start' : 'items-center'}`}
         data-testid="ai-menu-exam-pacs"
       >
-        <span className="text-[11px] text-[#B8CCEA]">
-          {retrieving
-            ? state && state.total
-              ? t('PacsOnlyRetrievingCount', { done: state.completed, total: state.total })
-              : t('PacsOnlyRetrieving')
-            : failed
-              ? t('AIMenuPacsFailed')
+        {failure ? (
+          <span
+            role="alert"
+            className="min-w-0 whitespace-normal text-[11px] leading-snug text-[#FFB4AB]"
+            title={failure.title}
+            data-testid="ai-menu-exam-pacs-failure"
+          >
+            {failure.message}
+          </span>
+        ) : (
+          <span className="text-[11px] text-[#B8CCEA]">
+            {retrieving
+              ? state && state.total
+                ? t('PacsOnlyRetrievingCount', { done: state.completed, total: state.total })
+                : t('PacsOnlyRetrieving')
               : t('AIMenuOnPacs')}
-        </span>
+          </span>
+        )}
         {!retrieving && studyUID && (
           <button
             type="button"
-            className="rounded bg-[#2B3B12] px-2 py-0.5 text-[11px] font-semibold text-[#C8F03C] hover:bg-[#35481A]"
+            className="shrink-0 rounded bg-[#2B3B12] px-2 py-0.5 text-[11px] font-semibold text-[#C8F03C] hover:bg-[#35481A]"
             onClick={() => void retrievePacsStudy(studyUID)}
             data-testid="ai-menu-exam-pacs-retrieve"
           >
@@ -1193,7 +1522,13 @@ const AIModelButton = ({
         model.modelName.toLowerCase().includes(filter)
     );
     const queueable = selectedInfo.runnable.filter(isTickable);
-    const hasResults = selectedInfo.withResult.length + selectedInfo.studyService.length > 0;
+    const hasResults =
+      selectedInfo.withResult.length +
+        selectedInfo.studyService.length +
+        selectedInfo.phaseOnly.length >
+      0;
+    // No model in service for this exam: nothing to run, and not "every model has a result".
+    const onlyRetired = !selectedInfo.section.models.length && selectedInfo.retiredResults.size > 0;
     return (
       <>
         {selectedInfo.running.length > 0 && (
@@ -1205,50 +1540,53 @@ const AIModelButton = ({
         {sectionLabel(t('AIMenuSectionResults'), 'ai-menu-section-results')}
         {hasResults ? (
           <ul className="flex flex-col gap-1">
-            {studyServiceRows(selectedInfo.studyService)}
+            {studyServiceRows(selectedInfo.studyService, selectedInfo.retiredResults)}
             {selectedInfo.withResult.map(renderRow)}
+            {phaseOnlyRows(selectedInfo.phaseOnly)}
           </ul>
         ) : (
           <p className="rounded-lg border border-dashed border-[#3A4140] px-3 py-2.5 text-xs text-[#A9B0A8]">
             {t('AIMenuNoResults')}
           </p>
         )}
-        {sectionLabel(
-          t('AIMenuSectionRun', { count: selectedInfo.runnable.length }),
-          'ai-menu-section-run',
-          selectedInfo.runnable.length > 0 ? (
-            <>
-              <input
-                type="text"
-                value={modelFilter}
-                onChange={event => setModelFilter(event.target.value)}
-                placeholder={t('AIMenuFilter')}
-                aria-label={t('AIMenuFilter')}
-                data-testid="ai-menu-filter"
-                className="w-24 rounded-md border border-[#383F3E] bg-[#161A1B] px-2 py-1 text-xs text-white placeholder:text-[#8E968D] focus:outline-none"
-              />
-              {queueable.length > 0 && (
-                <button
-                  type="button"
-                  className="px-1 text-xs font-semibold text-[#C8F03C] hover:underline"
-                  data-testid="ai-menu-select-all"
-                  onClick={() =>
-                    setCheckedModels(current => {
-                      const next = { ...current };
-                      queueable.forEach(row => {
-                        next[row.key] = true;
-                      });
-                      return next;
-                    })
-                  }
-                >
-                  {t('AIMenuSelectAll')}
-                </button>
-              )}
-            </>
-          ) : null
-        )}
-        {selectedInfo.runnable.length ? (
+        {onlyRetired
+          ? null
+          : sectionLabel(
+              t('AIMenuSectionRun', { count: selectedInfo.runnable.length }),
+              'ai-menu-section-run',
+              selectedInfo.runnable.length > 0 ? (
+                <>
+                  <input
+                    type="text"
+                    value={modelFilter}
+                    onChange={event => setModelFilter(event.target.value)}
+                    placeholder={t('AIMenuFilter')}
+                    aria-label={t('AIMenuFilter')}
+                    data-testid="ai-menu-filter"
+                    className="w-24 rounded-md border border-[#383F3E] bg-[#161A1B] px-2 py-1 text-xs text-white placeholder:text-[#8E968D] focus:outline-none"
+                  />
+                  {queueable.length > 0 && (
+                    <button
+                      type="button"
+                      className="px-1 text-xs font-semibold text-[#C8F03C] hover:underline"
+                      data-testid="ai-menu-select-all"
+                      onClick={() =>
+                        setCheckedModels(current => {
+                          const next = { ...current };
+                          queueable.forEach(row => {
+                            next[row.key] = true;
+                          });
+                          return next;
+                        })
+                      }
+                    >
+                      {t('AIMenuSelectAll')}
+                    </button>
+                  )}
+                </>
+              ) : null
+            )}
+        {onlyRetired ? null : selectedInfo.runnable.length ? (
           <ul className="flex flex-col gap-0.5">{runnable.map(renderRow)}</ul>
         ) : (
           <p className="px-3 py-2 text-xs text-[#A9B0A8]">{t('AIMenuAllRun')}</p>
@@ -1270,6 +1608,7 @@ const AIModelButton = ({
   return (
     <div className="relative flex w-full">
       <button
+        ref={toolbarButtonRef}
         data-tour-id="ai-model-button"
         className={`flex items-center gap-1 ${baseClasses} ${className} ${textColor} ${
           isShowBG ? backgroundClass : 'bg-transparent'
@@ -1326,7 +1665,10 @@ const AIModelButton = ({
                         sectionInfo.length > 1
                           ? t('AIMenuExamsOpen', { count: sectionInfo.length })
                           : '',
-                        t('AIMenuResultsCount', { count: resultsTotal }),
+                        resultsTotal > provisionalTotal || !provisionalTotal
+                          ? t('AIMenuResultsCount', { count: resultsTotal - provisionalTotal })
+                          : '',
+                        provisionalTotal ? `${provisionalWord(t)} (${provisionalTotal})` : '',
                         runningTotal ? t('AIMenuRunningCount', { count: runningTotal }) : '',
                       ]
                         .filter(Boolean)
@@ -1370,11 +1712,13 @@ const AIModelButton = ({
               data-testid="ai-menu-scroll"
             >
               {selectedInfo &&
-              (selectedInfo.section.models.length > 0 || selectedInfo.studyService.length > 0)
+              (selectedInfo.section.models.length > 0 ||
+                selectedInfo.studyService.length > 0 ||
+                selectedInfo.phaseOnly.length > 0)
                 ? renderSelectedExam()
                 : null}
               {renderUnlistedStudyServiceResults()}
-              {selectedInfo?.section.models.length ? null : (
+              {selectedInfo?.section.models.length || selectedInfo?.retiredResults.size ? null : (
                 <div
                   className="flex flex-col gap-1 p-3 text-center text-sm"
                   data-testid="ai-model-menu-empty"
@@ -1457,9 +1801,11 @@ const AIModelButton = ({
         <SelectSeriesModal
           isOpen
           initialSeriesSelection={seriesPicker}
+          returnFocusTo={toolbarButtonRef}
           onClose={() => {
             setSeriesPicker(null);
           }}
+          automaticSelection={!manualSeriesOnly && canQueueModel(selectedInferenceModel)}
           applyPredictInferenceModel={applySelectedSeries}
           title={outputModeTitle}
           loading={isLoading || !!foregroundRunModelName}
@@ -1472,6 +1818,7 @@ const AIModelButton = ({
           dismissLoadingLabel={t('ViewerRunForegroundDismiss')}
           selectedInferenceModel={selectedInferenceModel}
           upstreamInputs={upstreamInputsSource}
+          runPhases={runPhaseSource}
         />
       )}
     </div>

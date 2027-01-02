@@ -1,3 +1,4 @@
+import { withoutModelFlag } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import coro from '@pacs-ai/extension-core/src/reportTemplates/testUtils/coro.json';
 import library from '@pacs-ai/extension-core/src/reportTemplates/testUtils/library.json';
 import type {
@@ -20,6 +21,7 @@ import {
 } from './builderModel';
 import { findHeadings } from './pastReport';
 import { SAMPLE_CASES } from './samples';
+import { storedDeepCoroSyntaxV620 } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/deepCoroSyntaxFixtures';
 
 const content = coro.template.content as unknown as TemplateContent;
 const entries = libraryEntries(library as unknown as ElementLibrary, 'angiogram');
@@ -144,6 +146,30 @@ describe('the library', () => {
       expect(read('deepcoro-jepa.lad.physiology', sample).text).not.toMatch(/sévère/i)
     );
   });
+});
+
+describe('the SYNTAX sentence of a sample case', () => {
+  it.each([
+    [0, '31.0'],
+    [1, '12.0'],
+  ] as const)(
+    'is the one DeepCORO-SYNTAX 6.2.0 stores, without its flag (case %s)',
+    (index, sum) => {
+      const { fr, en } = storedDeepCoroSyntaxV620[sum].modelRecommendations;
+      const { sentence } = SAMPLE_CASES[index].words.syntax_band!;
+      // As the viewer shows what was stored.
+      expect(withoutModelFlag(fr)).toContain(`<strong>${sentence.fr}</strong>`);
+      expect(withoutModelFlag(en)).toContain(`<strong>${sentence.en}</strong>`);
+      expect(`${sentence.fr} ${sentence.en}`).not.toMatch(
+        /par le modèle|by the model|vérifier|verify/
+      );
+      if (index === 0) {
+        expect(fr + en).toMatch(/par le modèle.*by the model/s);
+        expect(sentence.en).toMatch(/^SYNTAX score 33 or more\. Estimated score: 37\.6 /);
+        expect(sentence.fr).toMatch(/^Score SYNTAX de 33 ou plus\. Score estimé : 37,6 /);
+      }
+    }
+  );
 });
 
 describe('a pasted report', () => {

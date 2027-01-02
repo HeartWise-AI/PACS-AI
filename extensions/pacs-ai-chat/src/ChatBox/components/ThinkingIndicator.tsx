@@ -15,6 +15,8 @@ interface ThinkingIndicatorProps {
   activity?: ChatActivity | null;
   // When the request was sent, for the elapsed-seconds counter.
   startedAt?: Date;
+  // Said instead of "Thinking", e.g. that the connection was lost.
+  notice?: string;
 }
 
 const ThinkingDots: React.FC = () => (
@@ -47,11 +49,15 @@ function useElapsedMilliseconds(startedAt: Date | undefined, enabled: boolean): 
   return enabled && !Number.isNaN(start) ? Math.max(0, now - start) : null;
 }
 
-export const ThinkingIndicator: React.FC<ThinkingIndicatorProps> = ({ activity, startedAt }) => {
+export const ThinkingIndicator: React.FC<ThinkingIndicatorProps> = ({
+  activity,
+  startedAt,
+  notice,
+}) => {
   const { t } = useTranslation('ChatBox');
   const isLive = !!activity && Array.isArray(activity.steps);
   const elapsed = useElapsedMilliseconds(startedAt, isLive);
-  const thinking = t('Thinking', { defaultValue: 'Thinking' });
+  const thinking = notice ?? t('Thinking', { defaultValue: 'Thinking' });
 
   if (!isLive) {
     return (
@@ -63,7 +69,7 @@ export const ThinkingIndicator: React.FC<ThinkingIndicatorProps> = ({ activity, 
   }
 
   const steps = activity.steps;
-  const isBetweenSteps = !steps.some(step => step.status === 'running');
+  const isBetweenSteps = !!notice || !steps.some(step => step.status === 'running');
 
   return (
     <div

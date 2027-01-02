@@ -1,3 +1,4 @@
+import i18n from 'i18next';
 import React from 'react';
 import { TextDecoder } from 'util';
 import { act, fireEvent, render as rtlRender, type RenderResult } from '@testing-library/react';
@@ -48,6 +49,7 @@ jest.mock('./ViewerModelResultFeedback', () => ({
     <div
       data-testid="viewer-model-result-feedback"
       data-run-id={result.runId ?? ''}
+      data-run-phase={(result as { runPhase?: string }).runPhase ?? ''}
     />
   ),
 }));
@@ -176,6 +178,30 @@ describe('ViewerModelResultDrawer', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:report');
   });
 
+  // The result of another phase is its job, with or without the run api-pacs names for it.
+  test.each([[{}], [{ phaseRunId: 'run-9' }]])(
+    'a post-PCI PDF is viewable through its job and cannot be sent to PACS (%#)',
+    async ids => {
+      URL.createObjectURL = jest.fn(() => 'blob:post');
+      URL.revokeObjectURL = jest.fn();
+      const load = jest.fn().mockResolvedValue({ htmlBase64: btoa('%PDF-1.7 synthetic') });
+      const postPci = result({
+        runId: null,
+        executionId: null,
+        studyServiceJobId: 'job-post',
+        runPhase: 'post_pci',
+        ...ids,
+      });
+      await render(postPci, repository(load));
+
+      expect(load.mock.calls[0][0]).toMatchObject({ studyServiceJobId: 'job-post', runId: null });
+      expect(oneByTestId(renderer!, 'viewer-model-result-report').getAttribute('src')).toBe(
+        'blob:post#navpanes=0&view=Fit'
+      );
+      expect(byTestId(renderer!, 'test-store')).toHaveLength(0);
+    }
+  );
+
   test('a job-only PDF is viewable but cannot be sent to PACS', async () => {
     URL.createObjectURL = jest.fn(() => 'blob:job');
     URL.revokeObjectURL = jest.fn();
@@ -189,6 +215,45 @@ describe('ViewerModelResultDrawer', () => {
     );
     expect(byTestId(renderer!, 'test-store')).toHaveLength(0);
   });
+
+  test('Escape still closes it after a click on its text or on Try again', async () => {
+    const load = jest.fn().mockRejectedValue(new ViewerResultsRequestError('unavailable', 404));
+    const onClose = jest.fn();
+    const viewerResult = result();
+    const repo = repository(load);
+    await act(async () => {
+      renderer = rtlRender(
+        <ViewerModelResultDrawer
+          result={viewerResult}
+          repository={repo}
+          onClose={onClose}
+          onMinimize={jest.fn()}
+          onSelectView={onSelectView}
+        />
+      );
+    });
+    const drawer = oneByTestId(renderer!, 'viewer-model-result-drawer');
+    const escape = () => {
+      onClose.mockClear();
+      expect(drawer.contains(document.activeElement)).toBe(true);
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    };
+    // A browser focuses the nearest focusable ancestor of what is clicked.
+    (document.activeElement as HTMLElement).blur();
+    drawer.querySelector('h2')!.closest<HTMLElement>('[tabindex]')?.focus();
+    escape();
+    const retry = [...drawer.querySelectorAll('button')].find(button =>
+      /try again|retry/i.test(button.textContent ?? '')
+    )!;
+    retry.focus();
+    await act(async () => void fireEvent.click(retry));
+    escape();
+  });
+
+  // Intl may put a narrow no-break space in a time.
+  const inputText = () =>
+    byTestId(renderer!, 'viewer-model-result-input').pop()?.textContent?.replace(/\s/g, ' ');
 
   test('states the input series, study date and acquisition time first', async () => {
     const input: ResultInput = {
@@ -208,8 +273,8 @@ describe('ViewerModelResultDrawer', () => {
       acquiredTo: '2023-01-23 10:20',
     };
     await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], input);
-    expect(oneByTestId(renderer!, 'viewer-model-result-input').textContent).toBe(
-      'Selected by model: Series 5 – FL - CTO · Study 2023-01-23 · Acquired 2023-01-23 10:20'
+    expect(inputText()).toBe(
+      'Selected by model: Series 5 – FL - CTO · Study Jan 23, 2023 · Acquired Jan 23, 2023, 10:20 AM'
     );
   });
 
@@ -229,16 +294,42 @@ describe('ViewerModelResultDrawer', () => {
       acquiredTo: '2023-01-23 10:45',
     };
     await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], input);
-    expect(oneByTestId(renderer!, 'viewer-model-result-input').textContent).toBe(
-      'Eligible in viewer: All XA series (3) · Study 2023-01-23 · Acquired 10:02–10:45'
+    expect(inputText()).toBe(
+      'Eligible in viewer: All XA series (3) · Study Jan 23, 2023 · Acquired 10:02 AM–10:45 AM'
     );
     await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], {
       ...input,
       source: 'dispatched',
     });
-    expect(byTestId(renderer!, 'viewer-model-result-input').pop()?.textContent).toBe(
-      'Sent to model: 3 series: 2, 7, 9 · Study 2023-01-23 · Acquired 10:02–10:45'
+    expect(inputText()).toBe(
+      'Submitted for the run: 3 series: 2, 7, 9 · Study Jan 23, 2023 · Acquired 10:02 AM–10:45 AM'
     );
+    const { language } = i18n;
+    i18n.language = 'fr';
+    try {
+      await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], input);
+      expect(inputText()).toContain('Study 23 janv. 2023 · Acquired 10:02–10:45');
+      // Acquired on another day than the study date.
+      await render(result({ reportAvailable: false }), repository(jest.fn()), null, [], {
+        ...input,
+        studyDate: '2023-01-22',
+      });
+      expect(inputText()).toContain('Study 22 janv. 2023 · Acquired 23 janv. 2023 10:02–10:45');
+    } finally {
+      i18n.language = language;
+    }
+  });
+
+  test('on a narrow screen the header wraps, and its buttons keep their width', async () => {
+    await render(result({ reportAvailable: false }), repository(jest.fn()));
+    const title = renderer!.container.querySelector('#viewer-model-result-title')!;
+    const close = oneByTestId(renderer!, 'viewer-model-result-close');
+    const hide = oneByTestId(renderer!, 'viewer-model-result-minimize');
+    expect(hide.parentElement).toBe(close.parentElement);
+    expect(close.parentElement!.classList).toContain('shrink-0');
+    expect(title.closest('header')!.firstElementChild!.classList).toContain('flex-wrap');
+    expect(title.parentElement!.parentElement).toBe(title.closest('header')!.firstElementChild);
+    expect(title.parentElement!.classList).toContain('basis-48');
   });
 
   test('omits the input line when the viewer cannot describe the input', async () => {
@@ -337,6 +428,62 @@ describe('ViewerModelResultDrawer', () => {
     expect(loadReport).toHaveBeenCalled();
     expect(mockOpen).toHaveBeenCalled();
     expect(oneByTestId(renderer!, 'viewer-model-result-report-fallback')).toBeTruthy();
+  });
+
+  // A run listed as diagnostic that was reclassified after it ran: api-pacs refuses its report
+  // and names the phase on its stored result.
+  test.each([
+    [{ runPhase: 'post_pci', result: {} }],
+    [{ result: { diagnosticSelection: { runPhase: 'post_pci' } } }],
+  ])(
+    'a run whose stored result says another phase is shown with its warning (%#)',
+    async stored => {
+      const idle = { ...mockViewerState };
+      Object.assign(mockViewerState, {
+        status: 'ready',
+        selection: { executionId: 'execution-1' },
+        result: { runId: 'run-1', executionId: 'execution-1', ...stored },
+      });
+      try {
+        const loadReport = jest
+          .fn()
+          .mockRejectedValue(new ViewerResultsRequestError('x', 404, 'REPORT_NOT_AVAILABLE'));
+        await render(result(), repository(loadReport));
+
+        expect(oneByTestId(renderer!, 'viewer-model-result-phase-warning').textContent).toContain(
+          'Reading after PCI: less reliable.'
+        );
+        // The title names the phase the result says, never "Diagnostic" above that warning.
+        expect(oneByTestId(renderer!, 'viewer-model-result-title-phase').textContent).toBe(
+          ' · Post-PCI'
+        );
+        // The vote and the write to the study are the diagnostic report's alone.
+        expect(
+          oneByTestId(renderer!, 'viewer-model-result-feedback').getAttribute('data-run-phase')
+        ).toBe('post_pci');
+      } finally {
+        Object.assign(mockViewerState, idle);
+      }
+    }
+  );
+
+  test('a diagnostic stored result reveals no phase', async () => {
+    const idle = { ...mockViewerState };
+    Object.assign(mockViewerState, {
+      status: 'ready',
+      selection: { executionId: 'execution-1' },
+      result: { runId: 'run-1', executionId: 'execution-1', runPhase: 'diagnostic', result: {} },
+    });
+    try {
+      await render(result({ reportAvailable: false }), repository(jest.fn()));
+
+      expect(renderer!.queryByTestId('viewer-model-result-phase-warning')).toBeNull();
+      expect(
+        oneByTestId(renderer!, 'viewer-model-result-feedback').getAttribute('data-run-phase')
+      ).toBe('');
+    } finally {
+      Object.assign(mockViewerState, idle);
+    }
   });
 
   describe('report retry', () => {
@@ -456,6 +603,50 @@ describe('ViewerModelResultDrawer', () => {
     expect(text(renderer!)).toContain('Automatic (legacy)');
   });
 
+  test('names a run planned for a phase by what it is, not as an old one', async () => {
+    const phasePlan = {
+      phase: 'diagnostic',
+      label: { fr: null, en: null },
+      warning: null,
+      planned: true,
+      reason: 'before_pci',
+      sides: { left: null, right: null },
+      otherPhases: [],
+    };
+    await render(
+      result({ trigger: null, runId: null, executionId: null, reportAvailable: false, phasePlan }),
+      repository(jest.fn())
+    );
+
+    expect(text(renderer!)).toContain('Automatic · planned phase');
+    expect(text(renderer!)).not.toMatch(/legacy/i);
+    expect(renderer!.queryByTestId('viewer-model-result-declared-phase')).toBeNull();
+  });
+
+  test.each([
+    [false, 'Phase declared by the user: Post-PCI'],
+    [true, 'Phase declared by the user: Post-PCI · the series suggested another phase'],
+  ])('says the phase the user declared (differs from the series: %s)', async (differs, line) => {
+    const phasePlan = {
+      phase: 'post_pci',
+      label: { fr: 'Post-ICP', en: 'Post-PCI' },
+      warning: null,
+      planned: true,
+      declared: true,
+      ...(differs ? { declaredDisagreesWithEvidence: true } : {}),
+      reason: 'user_declared',
+      sides: { left: null, right: null },
+      otherPhases: [],
+    };
+    await render(
+      result({ runPhase: 'post_pci', reportAvailable: false, phasePlan }),
+      repository(jest.fn())
+    );
+
+    expect(oneByTestId(renderer!, 'viewer-model-result-declared-phase').textContent).toBe(line);
+    expect(!!renderer!.queryByTestId('viewer-model-result-declared-differs')).toBe(differs);
+  });
+
   test('explains when a legacy row has neither a report nor execution ids', async () => {
     await render(
       result({
@@ -549,10 +740,27 @@ describe('ViewerModelResultDrawer', () => {
       bestRun: false,
     });
     const when = (iso: string) =>
-      new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+      new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
     const report = () =>
       jest.fn().mockResolvedValue({ htmlBase64: 'PGI+b2s8L2I+', contentType: 'text/html' });
     const runButtons = () => byTestId(renderer!, 'viewer-model-result-run');
+
+    test('the header over a report page has the version and the date of the run', async () => {
+      const { language } = i18n;
+      i18n.language = 'fr';
+      try {
+        await render(
+          { ...rerun, modelVersion: '9.8.7', completedAt: '2026-12-25T17:54:11' },
+          repository(report())
+        );
+        expect(oneByTestId(renderer!, 'viewer-model-result-report')).toBeTruthy();
+        const header = oneByTestId(renderer!, 'viewer-model-result-drawer').querySelector('header');
+        expect(header?.textContent).toContain('v9.8.7');
+        expect(header?.textContent).toContain('25 déc. 2026, 17:54');
+      } finally {
+        i18n.language = language;
+      }
+    });
 
     test('lists both runs with date, trigger, series and video counts, and marks the best one', async () => {
       await render(rerun, repository(report()), null, [rerun, autoRun]);
@@ -573,6 +781,39 @@ describe('ViewerModelResultDrawer', () => {
       expect(second.getAttribute('aria-checked')).toBe('false');
       expect(second.getAttribute('data-run-best')).toBe('true');
       expect(byTestId(renderer!, 'viewer-model-result-run-best')).toHaveLength(1);
+    });
+
+    test.each([
+      ['available', 'Show older runs', true],
+      ['loading', 'Loading older runs…', false],
+      ['error', 'The older runs could not be loaded.Show older runs', true],
+      ['partial', 'More runs exist: not all of them are shown.', false],
+      ['none', null, false],
+      ['loaded', null, false],
+    ] as const)('older runs that are not listed (%s)', async (status, shown, hasButton) => {
+      const onLoad = jest.fn();
+      await act(async () => {
+        renderer = rtlRender(
+          <ViewerModelResultDrawer
+            result={rerun}
+            runs={[rerun, autoRun]}
+            olderRuns={{ status, onLoad }}
+            onSelectRun={onSelectRun}
+            repository={repository(report())}
+            onClose={jest.fn()}
+            onMinimize={jest.fn()}
+            onSelectView={onSelectView}
+          />
+        );
+      });
+      const [line] = byTestId(renderer!, 'viewer-model-result-older-runs');
+      expect(line?.textContent ?? null).toBe(shown);
+      const buttons = byTestId(renderer!, 'viewer-model-result-older-runs-load');
+      expect(buttons).toHaveLength(hasButton ? 1 : 0);
+      if (hasButton) {
+        fireEvent.click(buttons[0]);
+        expect(onLoad).toHaveBeenCalledTimes(1);
+      }
     });
 
     test('switches to the run the user picks and ignores the one already shown', async () => {

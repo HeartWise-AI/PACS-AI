@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { ModelExecutionResult } from '@pacs-ai/extension-core/src/studyProcessing/types';
+import { withoutModelFlagIn } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import { ReadableOrGenericModelResult } from '../ReadableModelResult';
 import { CardioSyntaxResult } from './CardioSyntaxResult';
 import { CathEfClipResult } from './CathEfClipResult';
@@ -8,14 +9,19 @@ import { DeepCoroClipResult } from './DeepCoroClipResult';
 import { DeepCoroCtoResult } from './DeepCoroCtoResult';
 import { DeepCoroMaceResult } from './DeepCoroMaceResult';
 import { withDeepCoroSyntaxCategory } from './deepCoroSyntaxContract';
+import { DeepCoroSyntaxCallResult } from './DeepCoroSyntaxCallResult';
 import { DeepCoroSyntaxResult } from './DeepCoroSyntaxResult';
 import { DeepRVClipResult } from './DeepRVClipResult';
 import { DeepRVResult } from './DeepRVResult';
 import { EchoAlignResult } from './EchoAlignResult';
-import { EchoPrimeResult } from './EchoPrimeResult';
+import { EchoNotAssessedResult, EchoResultFailed } from './EchoNotAssessedResult';
+import { EchoMeasuredNotReadNotice, EchoPrimeResult, isMeasuredUnread } from './EchoPrimeResult';
+import { ECHO_PRIME_MODEL_NAME } from './echoPrimeContract';
 import { MedGemmaResult } from './MedGemmaResult';
 import { EchoSrResult } from './EchoSrResult';
-import type { EchoSrResultPayload } from './echoSrContract';
+import type { EchoSrNotRead, EchoSrResultPayload } from './echoSrContract';
+import { isEchoAlignModelName } from './echoAlignContract';
+import { PAN_ECHO_MODEL_NAME } from './panEchoContract';
 import { PanEchoResult } from './PanEchoResult';
 import { UnsupportedModelResult } from './UnsupportedModelResult';
 import { resolveModelResultRenderer } from './modelResultRendererRegistry';
@@ -53,17 +59,22 @@ export class ModelResultRendererBoundary extends React.Component<
 
 export interface ModelResultRendererProps {
   result: ModelExecutionResult;
-  // Echo AI results (PanEcho, EchoAlign): the study's measured SR values, shown first in each
+  // Echo AI results (PanEcho, EchoAlign, EchoPrime): the study's measured SR values, shown first in each
   // section of the structured report, and the DICOM PatientSex for sex-specific cut-offs.
-  measured?: EchoSrResultPayload | null;
+  measured?: EchoSrResultPayload | EchoSrNotRead | null;
   patientSex?: string | null;
 }
 
 export function ModelResultRenderer({
-  result,
+  result: stored,
   measured = null,
   patientSex = null,
 }: ModelResultRendererProps) {
+  // The raw data too, in the shapes that withoutModelFlag knows; any other text is as stored.
+  const result = useMemo(
+    () => ({ ...stored, result: withoutModelFlagIn(stored.result) }),
+    [stored]
+  );
   const resolved = resolveModelResultRenderer(result);
   // Flat data is shown as readable tables; the generic tree stays available.
   const genericFallback = (
@@ -77,8 +88,61 @@ export function ModelResultRenderer({
     return genericFallback;
   }
 
-  if (resolved.kind === 'unsupported') {
+  const resetKey = JSON.stringify([result.runId, result.executionId]);
+  const echoFamily =
+    result.modelName === PAN_ECHO_MODEL_NAME
+      ? 'PanEcho'
+      : isEchoAlignModelName(result.modelName)
+        ? 'EchoAlign'
+        : null;
+  const echoFailed = (
+    <EchoResultFailed
+      modelName={result.modelName}
+      modelVersion={result.modelVersion}
+    />
+  );
+
+  if (
+    resolved.kind === 'unsupported' &&
+    result.modelName === ECHO_PRIME_MODEL_NAME &&
+    (resolved.reason === 'payload' || isMeasuredUnread(measured))
+  ) {
     return (
+      <>
+        <EchoMeasuredNotReadNotice measured={measured} />
+        {echoFailed}
+        {!isMeasuredUnread(measured) && (
+          <div className="mt-4">
+            <UnsupportedModelResult
+              modelName={resolved.modelName}
+              modelVersion={resolved.modelVersion}
+              payload={resolved.payload}
+              reason={resolved.reason}
+            />
+          </div>
+        )}
+      </>
+    );
+  }
+
+  if (resolved.kind === 'unsupported') {
+    return echoFamily ? (
+      <ModelResultRendererBoundary
+        fallback={echoFailed}
+        resetKey={resetKey}
+      >
+        <EchoNotAssessedResult
+          family={echoFamily}
+          modelName={result.modelName}
+          modelVersion={result.modelVersion}
+          status={result.status}
+          payload={result.result}
+          reason={resolved.reason}
+          measured={measured}
+          patientSex={patientSex}
+        />
+      </ModelResultRendererBoundary>
+    ) : (
       <UnsupportedModelResult
         modelName={resolved.modelName}
         modelVersion={resolved.modelVersion}
@@ -110,6 +174,14 @@ export function ModelResultRenderer({
       break;
     case 'deepcoro-syntax':
       customResult = <DeepCoroSyntaxResult payload={resolved.payload} />;
+      break;
+    case 'deepcoro-syntax-call':
+      customResult = (
+        <DeepCoroSyntaxCallResult
+          reading={resolved.payload}
+          result={result.result}
+        />
+      );
       break;
     case 'deeprv-clip':
       customResult = <DeepRVClipResult payload={resolved.payload} />;
@@ -164,20 +236,27 @@ export function ModelResultRenderer({
           modelName={result.modelName}
           modelVersion={result.modelVersion}
           status={result.status}
+          measured={measured}
         />
       );
       break;
   }
 
   const boundaryFallback =
-    resolved.kind === 'panecho' ||
-    resolved.kind === 'echoprime' ||
-    resolved.kind === 'echoalign' ? (
+    resolved.kind === 'panecho' || resolved.kind === 'echoalign' ? (
+      echoFailed
+    ) : resolved.kind === 'echoprime' ? (
       <UnsupportedModelResult
         modelName={result.modelName}
         modelVersion={result.modelVersion}
         payload={result.result}
         reason="renderer"
+      />
+    ) : resolved.kind === 'deepcoro-syntax-call' ? (
+      // Not the readable tables: they print the stored category that the card replaces.
+      <DeepCoroSyntaxCallResult
+        reading={{ kind: 'not-shown', reason: 'unreadable' }}
+        result={result.result}
       />
     ) : (
       genericFallback
@@ -186,7 +265,7 @@ export function ModelResultRenderer({
   return (
     <ModelResultRendererBoundary
       fallback={boundaryFallback}
-      resetKey={JSON.stringify([result.runId, result.executionId])}
+      resetKey={resetKey}
     >
       {customResult}
     </ModelResultRendererBoundary>

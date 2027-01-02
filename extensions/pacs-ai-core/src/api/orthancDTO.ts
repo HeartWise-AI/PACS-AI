@@ -54,6 +54,9 @@ export interface GetJobInfoResponse {
   readonly priority: number;
   readonly progress: number;
   readonly state: string;
+  // Of a failed job, e.g. "Error in the network protocol" and the DIMSE status.
+  readonly errorDescription?: string;
+  readonly errorDetails?: unknown;
 }
 
 export interface GetJobInfoRequest {

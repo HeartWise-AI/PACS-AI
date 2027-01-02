@@ -1,3 +1,4 @@
+import { mapStoredResultCoverage } from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import Api from '@pacs-ai/extension-core/src/pacsAPIAxios';
 import {
   buildModelExecutionResultPath,
@@ -8,14 +9,23 @@ import type {
   ProcessingRunExecutionResultDTO,
   ProcessingRunExecutionResultResponseDTO,
 } from '@pacs-ai/extension-core/src/studyProcessing/restDTO';
-import type { ModelExecutionResult, ModelExecutionResultFailure } from '@pacs-ai/extension-core/src/studyProcessing/types';
+import type {
+  ModelExecutionResult,
+  ModelExecutionResultFailure,
+} from '@pacs-ai/extension-core/src/studyProcessing/types';
+
+// A request without an answer ends as a failure that can be tried again.
+export const RESULT_TIMEOUT_MS = 30_000;
 
 interface HTTPResponse<T> {
   data: T;
 }
 
 export interface ExecutionResultHTTPClient {
-  get<T>(url: string, config?: { signal?: AbortSignal }): Promise<HTTPResponse<T>>;
+  get<T>(
+    url: string,
+    config?: { signal?: AbortSignal; timeout?: number }
+  ): Promise<HTTPResponse<T>>;
 }
 
 export interface LoadModelExecutionResultRequest {
@@ -194,6 +204,10 @@ function mapExecutionResult(
     status: dto.status,
     completedAt: dto.completedAt,
     result: dto.result,
+    ...(typeof dto.runPhase === 'string' && dto.runPhase.trim()
+      ? { runPhase: dto.runPhase.trim() }
+      : {}),
+    ...mapStoredResultCoverage(dto.examCoverage, dto.result),
   };
 }
 
@@ -222,7 +236,7 @@ export function createModelExecutionResultClient(
       try {
         const response = await client.get<ProcessingRunExecutionResultResponseDTO>(
           buildModelExecutionResultPath(encodedRunId, encodedExecutionId),
-          request.signal ? { signal: request.signal } : undefined
+          { ...(request.signal ? { signal: request.signal } : {}), timeout: RESULT_TIMEOUT_MS }
         );
 
         if (!response.data.success) {

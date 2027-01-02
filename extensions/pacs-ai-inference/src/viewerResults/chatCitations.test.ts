@@ -1,6 +1,5 @@
 import {
   findResultForCitation,
-  isSameCompletionTime,
   resolveCitationResultActions,
   type ModelResultCitation,
 } from './chatCitations';
@@ -31,6 +30,7 @@ function result(overrides: Partial<ViewerModelResult> = {}): ViewerModelResult {
 function citation(overrides: Partial<ModelResultCitation> = {}): ModelResultCitation {
   return {
     modelName: 'DeepCORO-JEPA',
+    modelVersion: '2.0.0',
     studyInstanceUID: STUDY_UID,
     studyServiceJobId: 'job-1',
     completedAt: '2026-11-13T09:00:00-05:00',
@@ -52,76 +52,111 @@ describe('findResultForCitation', () => {
     ).toBe(cto);
   });
 
-  it('prefers the job over the completion time', () => {
+  it('goes by the job and never by the completion time', () => {
     const byTime = result({ studyServiceJobId: 'job-0' });
     const byJob = result({ completedAt: '2026-11-14T10:00:00-05:00' });
 
     expect(findResultForCitation(citation(), [byTime, byJob])).toBe(byJob);
+    expect(findResultForCitation(citation(), [byTime])).toBeNull();
+    expect(findResultForCitation(citation({ completedAt: null }), [byJob])).toBe(byJob);
   });
 
-  it('falls back to model name and completion time', () => {
-    // A result of an api-pacs run whose study-service job the viewer does not know.
-    const stored = result({ studyServiceJobId: null });
-    expect(findResultForCitation(citation(), [stored])).toBe(stored);
-
-    // A citation without a job.
-    const withJob = result();
-    expect(findResultForCitation(citation({ studyServiceJobId: null }), [withJob])).toBe(withJob);
-
-    // A citation without a study: the results held are those of the open study.
-    expect(
-      findResultForCitation(citation({ studyInstanceUID: null, studyServiceJobId: 'job-9' }), [
-        withJob,
-      ])
-    ).toBe(withJob);
-  });
-
-  it('does not match another model, another time or another study', () => {
+  it('does not match another model, another job or another study', () => {
     const stored = result();
 
     expect(findResultForCitation(citation({ modelName: 'DeepCORO-CTO' }), [stored])).toBeNull();
-    expect(
-      findResultForCitation(
-        citation({ studyServiceJobId: 'job-9', completedAt: '2026-11-12T09:00:00-05:00' }),
-        [stored]
-      )
-    ).toBeNull();
+    expect(findResultForCitation(citation({ studyServiceJobId: 'job-9' }), [stored])).toBeNull();
     expect(findResultForCitation(citation({ studyInstanceUID: '1.2.3' }), [stored])).toBeNull();
-    expect(
-      findResultForCitation(citation({ studyServiceJobId: 'job-9', completedAt: null }), [stored])
-    ).toBeNull();
     expect(findResultForCitation(citation(), [])).toBeNull();
-    expect(findResultForCitation(citation({ modelName: ' ' }), [stored])).toBeNull();
   });
 });
 
-describe('isSameCompletionTime', () => {
-  it('compares the instant whatever the notation', () => {
-    expect(isSameCompletionTime('2026-11-13T09:00:00-05:00', '2026-11-13T14:00:00Z')).toBe(true);
-    expect(isSameCompletionTime('2026-11-13T09:00:00.250-05:00', '2026-11-13 14:00:00+00:00')).toBe(
-      true
+describe('findResultForCitation never opens a near match', () => {
+  it.each(['modelName', 'studyInstanceUID', 'studyServiceJobId'] as const)(
+    'needs %s on both sides',
+    field => {
+      for (const missing of ['', ' ']) {
+        const blank = { [field]: missing };
+        expect(findResultForCitation(citation(blank), [result()])).toBeNull();
+        expect(findResultForCitation(citation(), [result(blank)])).toBeNull();
+        expect(findResultForCitation(citation(blank), [result(blank)])).toBeNull();
+      }
+    }
+  );
+
+  it('refuses the job of a citation that does not say its exam', () => {
+    // The job may be the one of another exam, which the viewer does not hold.
+    expect(findResultForCitation(citation({ studyInstanceUID: null }), [result()])).toBeNull();
+  });
+
+  it.each([
+    ['without a zone', '2026-11-13T09:00:00', '2026-11-13 09:00:00'],
+    ['in the hour that comes twice', '2026-11-01 01:30:00', '2026-11-01 01:30:00'],
+    ['never set', '0000-00-00T00:00:00', '0000-00-00 00:00:00'],
+    ['of one instant', '2026-11-13T09:00:00-05:00', '2026-11-13T14:00:00Z'],
+  ])('refuses a run without a job whatever its time: %s', (_, stored, cited) => {
+    const noJob = { studyServiceJobId: null };
+    expect(
+      findResultForCitation(citation({ ...noJob, completedAt: cited }), [
+        result({ ...noJob, completedAt: stored }),
+      ])
+    ).toBeNull();
+  });
+
+  it('refuses another version, not one that is missing', () => {
+    const stored = result();
+    const unversioned = result({ modelVersion: null });
+    expect(findResultForCitation(citation({ modelVersion: '2.1.0' }), [stored])).toBeNull();
+    expect(findResultForCitation(citation({ modelVersion: 'v2.0.0' }), [stored])).toBe(stored);
+    expect(findResultForCitation(citation({ modelVersion: null }), [stored])).toBe(stored);
+    expect(findResultForCitation(citation(), [unversioned])).toBe(unversioned);
+  });
+
+  it('finds a run that is not the default one', () => {
+    const second = result({ studyServiceJobId: 'job-2', executionId: 'execution-2' });
+    const reported = result({ runs: [result(), second] });
+    expect(findResultForCitation(citation({ studyServiceJobId: 'job-2' }), [reported])).toBe(
+      second
     );
-    expect(isSameCompletionTime('2026-11-13T09:00:00-05:00', '2026-11-13T09:00:00Z')).toBe(false);
+    // The default run is the result itself, which holds the list of the others.
+    expect(findResultForCitation(citation(), [reported])).toBe(reported);
   });
 
-  it('compares a time without a zone with the wall clock of the other', () => {
-    expect(isSameCompletionTime('2026-11-13 09:00:00', '2026-11-13T09:00:00')).toBe(true);
-    expect(isSameCompletionTime('2026-11-13 09:00:00', '2026-11-13T09:00:00-05:00')).toBe(true);
-    expect(isSameCompletionTime('2026-11-13 14:00:00', '2026-11-13T09:00:00-05:00')).toBe(true);
-    expect(isSameCompletionTime('2026-11-13 10:00:00', '2026-11-13T09:00:00-05:00')).toBe(false);
+  it('refuses two modalities of one processing run', () => {
+    for (const studyServiceJobId of [null, 'job-1']) {
+      const run = { executionId: null, studyServiceJobId };
+      const runs = [result(run), result({ ...run, modality: 'echo' })];
+      expect(findResultForCitation(citation({ studyServiceJobId }), runs)).toBeNull();
+    }
   });
 
-  it('never matches a missing or unreadable time, except the same text', () => {
-    expect(isSameCompletionTime(null, null)).toBe(false);
-    expect(isSameCompletionTime('', '2026-11-13T09:00:00Z')).toBe(false);
-    expect(isSameCompletionTime('yesterday', '2026-11-13T09:00:00Z')).toBe(false);
-    expect(isSameCompletionTime(' yesterday', 'yesterday ')).toBe(true);
+  it('refuses two runs of one job when one has no execution', () => {
+    const other = result({
+      runId: 'run-2',
+      executionId: null,
+      modelVersion: '2.1.0',
+      completedAt: '2026-11-14T09:00:00Z',
+    });
+    expect(findResultForCitation(citation({ modelVersion: null }), [result(), other])).toBeNull();
+  });
+
+  it.each([
+    ['executionId', 'execution-2'],
+    ['executionId', null],
+    ['runId', 'run-2'],
+    ['modelVersion', null],
+    ['modality', 'echo'],
+    ['completedAt', '2026-11-13T14:00:00Z'],
+  ])('refuses two results of one job that differ by %s (%s)', (field, value) => {
+    const other = result({ [field]: value });
+    expect(findResultForCitation(citation(), [result(), other])).toBeNull();
+    expect(findResultForCitation(citation(), [result({ runs: [other] })])).toBeNull();
   });
 });
 
 describe('resolveCitationResultActions', () => {
   const openResult = jest.fn();
-  const loadExecutionResult = jest.fn().mockResolvedValue({ syntax_score: 8 });
+  const loadExecutionResult = jest.fn().mockResolvedValue({ result: { syntax_score: 8 } });
 
   beforeEach(() => {
     openResult.mockClear();
@@ -139,7 +174,7 @@ describe('resolveCitationResultActions', () => {
 
     actions.open?.();
     expect(openResult).toHaveBeenCalledWith(stored);
-    await expect(actions.loadRawResult?.()).resolves.toEqual({ syntax_score: 8 });
+    await expect(actions.loadRawResult?.()).resolves.toEqual({ result: { syntax_score: 8 } });
     expect(loadExecutionResult).toHaveBeenCalledWith({
       runId: 'run-1',
       executionId: 'execution-1',
@@ -188,5 +223,23 @@ describe('resolveCitationResultActions', () => {
         loadExecutionResult,
       })
     ).toEqual({ open: null, loadRawResult: null });
+  });
+});
+
+describe('the coverage of the cited run', () => {
+  const actionsFor = (cited: ViewerModelResult) =>
+    resolveCitationResultActions(citation(), {
+      canViewResults: true,
+      results: [cited],
+      openResult: jest.fn(),
+    });
+
+  it('says what the run was read on, as the viewer holds it', () => {
+    const examCoverage = { kind: 'partial', seriesRead: 6, seriesAnnounced: 14, reason: 'viewer' };
+    expect(actionsFor(result({ examCoverage })).examCoverage).toEqual(examCoverage);
+  });
+
+  it('says nothing for a run without the rule', () => {
+    expect(actionsFor(result())).not.toHaveProperty('examCoverage');
   });
 });

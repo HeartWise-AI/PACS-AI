@@ -2,13 +2,29 @@ import React, { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { studyOpenPath } from '@pacs-ai/extension-core/src/utils/viewerUrl';
+import { runRefusalWording } from '@pacs-ai/extension-inference/src/AIModelButton/predictErrorMessage';
+import {
+  PROVISIONAL_NAMESPACE,
+  provisionalText,
+  provisionalWord,
+} from '@pacs-ai/extension-core/src/examCoverage/examCoverage';
 import type { ExecutionResults, KeyResultState } from './useExecutionResults';
+import {
+  pacsRetrieveFailureOfError,
+  pacsRetrieveFailureText,
+  type PacsRetrieveFailure,
+  type PacsRetrieveTranslate,
+} from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure';
 import { ExamRetrievalError, type ExamRetriever } from './examRetrieval';
 import {
   canRunAgain,
   countsLine,
   examChips,
   examInProgress,
+  isProvisionalExecution,
+  PROVISIONAL_CLASS,
+  withProvisionalMark,
+  withStoredCoverage,
   executionLauncherName,
   failureReason,
   formatDateTime,
@@ -61,38 +77,54 @@ const MUTED = 'text-[#A9B3A6]';
 export function StateBadge({
   state,
   small = false,
+  execution = null,
 }: {
   state: PredictionExecution['state'];
   small?: boolean;
+  // The execution the badge is of: a provisional result is never badged "Completed".
+  execution?: PredictionExecution | null;
 }) {
   const { t } = useTranslation('AiPredictions');
+  const { t: tProvisional } = useTranslation(PROVISIONAL_NAMESPACE);
+  const provisional = !!execution && isProvisionalExecution(execution);
   return (
     <span
-      className={`inline-block rounded-xl font-semibold ${small ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-0.5 text-xs'} ${STATE_CLASSES[state]}`}
+      className={`inline-block rounded-xl font-semibold ${small ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-0.5 text-xs'} ${provisional ? PROVISIONAL_CLASS : STATE_CLASSES[state]}`}
       data-testid="ai-predictions-state"
+      {...(provisional
+        ? { 'data-provisional': 'true', title: provisionalText(tProvisional, execution) ?? '' }
+        : {})}
     >
-      {stateLabel(state, t)}
+      {provisional ? provisionalWord(tProvisional) : stateLabel(state, t)}
     </span>
   );
+}
+
+function storedCoverageOf(state: KeyResultState) {
+  return state.status === 'ready' ? state.examCoverage : undefined;
 }
 
 function keyResultText(
   execution: PredictionExecution,
   state: KeyResultState,
-  t: (key: string, options?: Record<string, unknown>) => string
+  t: (key: string, options?: Record<string, unknown>) => string,
+  tProvisional: (key: string, options?: Record<string, unknown>) => string
 ): string {
   if (execution.state !== 'completed') {
     return noResultText(execution, t);
   }
+  // Whatever the cell says of a provisional result (also "Loading…", "—"), it says first
+  // that the result is provisional.
+  const said = (text: string) => withProvisionalMark(execution, text, tProvisional) as string;
   switch (state.status) {
     case 'loading':
-      return t('Loading…');
+      return said(t('Loading…'));
     case 'error':
-      return t('Result unavailable');
+      return said(t('Result unavailable'));
     case 'ready':
-      return state.text ?? '—';
+      return said(state.text ?? '—');
     default:
-      return '—';
+      return said('—');
   }
 }
 
@@ -145,24 +177,30 @@ function HistoryRow({
   actions: PredictionsActions;
 }) {
   const { t } = useTranslation('AiPredictions');
+  const { t: tProvisional } = useTranslation(PROVISIONAL_NAMESPACE);
   const keyState = actions.results.keyResult(execution);
+  // Provisional by the list, or by the stored result once it is read.
+  const shown = withStoredCoverage(execution, storedCoverageOf(keyState));
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
       <span className={`w-[150px] shrink-0 ${MUTED}`}>{when(execution)}</span>
       <span className="w-[64px] shrink-0">
         {execution.modelVersion ? `v${execution.modelVersion}` : '—'}
       </span>
-      <span className="min-w-[200px] flex-1">{keyResultText(execution, keyState, t)}</span>
+      <span className="min-w-[200px] flex-1">
+        {keyResultText(shown, keyState, t, tProvisional)}
+      </span>
       <span className="w-[150px] shrink-0">{executionLauncherName(execution, t)}</span>
       <StateBadge
         state={execution.state}
+        execution={shown}
         small
       />
       {execution.state === 'completed' && (
         <button
           type="button"
           className={LINK_BUTTON_CLASS}
-          onClick={event => actions.openResult(studyInstanceUID, execution, event.currentTarget)}
+          onClick={event => actions.openResult(studyInstanceUID, shown, event.currentTarget)}
         >
           {t('Result')}
         </button>
@@ -171,7 +209,7 @@ function HistoryRow({
         <button
           type="button"
           className={LINK_BUTTON_CLASS}
-          onClick={() => actions.openCompare(latest, execution)}
+          onClick={() => actions.openCompare(latest, shown)}
         >
           {t('Compare with latest')}
         </button>
@@ -194,7 +232,7 @@ type ActionPhase =
   | { status: 'confirm' }
   | { status: 'submitting' }
   | { status: 'done' }
-  | { status: 'error'; httpStatus?: unknown };
+  | { status: 'error'; httpStatus?: unknown; errorCode?: unknown; details?: unknown };
 
 export function ModelRunRow({
   exam,
@@ -206,6 +244,8 @@ export function ModelRunRow({
   actions: PredictionsActions;
 }) {
   const { t } = useTranslation('AiPredictions');
+  // The wording of a refused run is the one the viewer's run buttons use.
+  const { t: tRefusal } = useTranslation('AIModelButton');
   const [history, setHistory] = useState<HistoryState>({ status: 'closed' });
   const [cancelPhase, setCancelPhase] = useState<ActionPhase>({ status: 'idle' });
   const [runPhase, setRunPhase] = useState<ActionPhase>({ status: 'idle' });
@@ -224,14 +264,12 @@ export function ModelRunRow({
   }, [history]);
 
   const keyState = results.keyResult(model);
+  // Provisional by the list, or by the stored result once it is read.
+  const shownModel = withStoredCoverage(model, storedCoverageOf(keyState));
   const previousCompleted = earlier.find(execution => execution.state === 'completed');
-  const previousKey = previousCompleted ? results.keyResult(previousCompleted) : null;
-  const differs =
-    keyState.status === 'ready' &&
-    previousKey?.status === 'ready' &&
-    keyState.text !== null &&
-    previousKey.text !== null &&
-    keyState.text !== previousKey.text;
+  const difference = previousCompleted
+    ? results.keyResultDifference(model, previousCompleted)
+    : null;
 
   const toggleHistory = () => {
     if (history.status !== 'closed') {
@@ -265,11 +303,22 @@ export function ModelRunRow({
     );
   };
 
+  const refusal =
+    runPhase.status === 'error' ? runRefusalWording(runPhase.errorCode, runPhase.details) : null;
+
   const runAgain = () => {
     setRunPhase({ status: 'submitting' });
     actions.runAgain(exam, model).then(
       () => setRunPhase({ status: 'done' }),
-      () => setRunPhase({ status: 'error' })
+      // The refusal's code, when it has one: an exam that is still being retrieved, or
+      // not stored here, is said as such and not as a model that could not be started.
+      (error: unknown) =>
+        setRunPhase({
+          status: 'error',
+          errorCode: (error as { errorCode?: unknown } | null | undefined)?.errorCode,
+          // The numbers of a refusal for want of stored series.
+          details: (error as { details?: unknown } | null | undefined)?.details,
+        })
     );
   };
 
@@ -289,7 +338,18 @@ export function ModelRunRow({
       data-testid={`ai-predictions-model-${model.modelName}`}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3.5 py-2.5">
-        <span className="w-[150px] shrink-0 font-semibold">{model.modelName}</span>
+        <span
+          className="w-[150px] shrink-0 break-words font-semibold"
+          title={model.modelName}
+        >
+          {/* A long name goes on the next line after a "_" or a "-". */}
+          {(model.modelName.match(/[^_-]+[_-]*|[_-]+/g) ?? []).map((part, index) => (
+            <React.Fragment key={index}>
+              {index > 0 && <wbr />}
+              {part}
+            </React.Fragment>
+          ))}
+        </span>
         <span className="w-[64px] shrink-0">
           {model.modelVersion ? `v${model.modelVersion}` : '—'}
         </span>
@@ -298,24 +358,33 @@ export function ModelRunRow({
             className={model.state === 'completed' ? undefined : 'text-[#C9D1C6]'}
             data-testid="ai-predictions-key-result"
           >
-            {keyResultText(model, keyState, t)}
+            {keyResultText(shownModel, keyState, t, tRefusal)}
           </span>
-          {differs && (
-            <div className="text-xs text-[#F3C988]">{t('Differs from the previous run')}</div>
+          {difference && (
+            <div className="text-xs text-[#F3C988]">
+              {difference === 'screening-call'
+                ? t('The screening call changed since the previous run')
+                : difference === 'not-compared'
+                  ? t('Cannot be compared with the previous run')
+                  : t('Differs from the previous run')}
+            </div>
           )}
         </div>
         <div className="w-[170px] shrink-0">
           {executionLauncherName(model, t)}
           <div className={`text-xs ${MUTED}`}>{[origin, time].filter(Boolean).join(' · ')}</div>
         </div>
-        <StateBadge state={model.state} />
+        <StateBadge
+          state={model.state}
+          execution={shownModel}
+        />
         {model.state === 'completed' && (
           <>
             <button
               type="button"
               className={LINK_BUTTON_CLASS}
               onClick={event =>
-                actions.openResult(exam.studyInstanceUID, model, event.currentTarget)
+                actions.openResult(exam.studyInstanceUID, shownModel, event.currentTarget)
               }
             >
               {t('Result')}
@@ -323,7 +392,7 @@ export function ModelRunRow({
             <button
               type="button"
               className={LINK_BUTTON_CLASS}
-              onClick={() => actions.openRaw(model)}
+              onClick={() => actions.openRaw(shownModel)}
             >
               {t('Raw data')}
             </button>
@@ -425,7 +494,9 @@ export function ModelRunRow({
         >
           {runPhase.status === 'done'
             ? t('A new run was started.')
-            : t('The model could not be started.')}
+            : refusal
+              ? tRefusal(refusal.key, refusal.options)
+              : t('The model could not be started.')}
         </p>
       )}
 
@@ -459,7 +530,7 @@ export function ModelRunRow({
                 <HistoryRow
                   key={execution.executionId}
                   studyInstanceUID={exam.studyInstanceUID}
-                  latest={model}
+                  latest={shownModel}
                   execution={execution}
                   actions={actions}
                 />
@@ -507,7 +578,7 @@ type RetrievePhase =
   | { status: 'retrieving'; modalityId: string; percent: number | null }
   // No PACS of the workspace delivered it: the user has to choose one.
   | { status: 'chooseSource' }
-  | { status: 'error'; modalityId: string; timedOut: boolean };
+  | { status: 'error'; modalityId: string; failure: PacsRetrieveFailure };
 
 /**
  * For an exam whose images were removed from the local store: retrieves it
@@ -574,7 +645,7 @@ export function RetrieveAndOpen({
               : {
                   status: 'error',
                   modalityId,
-                  timedOut: error instanceof ExamRetrievalError && error.reason === 'timedOut',
+                  failure: pacsRetrieveFailureOfError(error),
                 }
           )
       );
@@ -639,6 +710,10 @@ export function RetrieveAndOpen({
     );
   }
 
+  const failure =
+    phase.status === 'error'
+      ? pacsRetrieveFailureText(phase.failure, t as PacsRetrieveTranslate)
+      : null;
   return (
     <span className="inline-flex flex-col items-start">
       <button
@@ -648,14 +723,15 @@ export function RetrieveAndOpen({
       >
         {phase.status === 'error' ? t('Try the retrieval again') : t('Retrieve from PACS and open')}
       </button>
-      {phase.status === 'error' && (
+      {failure && (
+        // Stays until the retry starts.
         <span
           role="alert"
           className="max-w-[220px] whitespace-normal px-2.5 text-xs text-[#FFB199]"
+          title={failure.title}
+          data-testid="ai-predictions-retrieve-failure"
         >
-          {phase.timedOut
-            ? t('Retrieving the exam from the PACS took too long.')
-            : t('The exam could not be retrieved from the PACS.')}
+          {failure.message}
         </span>
       )}
     </span>
@@ -784,7 +860,9 @@ export function ExamRow({
 }) {
   const { t } = useTranslation('AiPredictions');
   const detailsId = useId();
-  const chips = examChips(exam, now, t);
+  const { t: tProvisional } = useTranslation(PROVISIONAL_NAMESPACE);
+  const chips = examChips(exam, now, t, tProvisional);
+  const provisionalCount = exam.models.filter(isProvisionalExecution).length;
   const launched = launchedBySummary(exam.launchers, t);
   const activity = formatDateTime(exam.lastActivityAt);
   const inProgress = examInProgress(exam);
@@ -865,9 +943,9 @@ export function ExamRow({
             {chips.map(chip => (
               <li
                 key={chip.key}
-                className={`rounded-xl px-2.5 py-0.5 text-xs font-semibold ${STATE_CLASSES[chip.state]}`}
+                className={`rounded-xl px-2.5 py-0.5 text-xs font-semibold ${chip.provisional ? PROVISIONAL_CLASS : STATE_CLASSES[chip.state]}`}
                 data-testid="ai-predictions-chip"
-                data-state={chip.state}
+                data-state={chip.provisional ? 'provisional' : chip.state}
               >
                 <span aria-hidden="true">{chip.text}</span>
                 <span className="sr-only">{chip.label}</span>
@@ -875,7 +953,12 @@ export function ExamRow({
             ))}
           </ul>
           {chips.length > 1 || chips[0]?.key !== 'all-completed' ? (
-            <div className={`mt-1.5 text-xs ${MUTED}`}>{countsLine(exam.counts, t)}</div>
+            <div className={`mt-1.5 text-xs ${MUTED}`}>
+              {countsLine(exam.counts, t, {
+                count: provisionalCount,
+                word: provisionalWord(tProvisional),
+              })}
+            </div>
           ) : null}
         </td>
         <td className="border-b border-[#222922] p-3 align-top text-[13px]">

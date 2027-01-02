@@ -66,12 +66,14 @@ export function modelFitsExam(model: MenuModel, modality: string): boolean {
 export function buildAIModelMenuSections<Model extends MenuModel>(
   groups: Record<string, ModalityGroup> | null | undefined,
   models: Model[],
-  uploads?: ReadonlySet<string>
+  uploads?: ReadonlySet<string>,
+  // Whether an exam has a stored result of a model that the site retired: it stays in the menu.
+  hasRetiredResult?: (studyInstanceUID: string) => boolean
 ): AIModelMenuSection<Model>[] {
   const sections: AIModelMenuSection<Model>[] = [];
   for (const [modality, group] of Object.entries(groups || {})) {
     const sectionModels = models.filter(model => modelFitsExam(model, modality));
-    if (!sectionModels.length && !uploads?.size) {
+    if (!sectionModels.length && !uploads?.size && !hasRetiredResult) {
       continue;
     }
     const studies = groupStudies(group || {});
@@ -80,7 +82,13 @@ export function buildAIModelMenuSections<Model extends MenuModel>(
       continue;
     }
     for (const study of studies) {
-      if (!sectionModels.length && !uploads?.has(study.studyInstanceUID)) continue;
+      if (
+        !sectionModels.length &&
+        !uploads?.has(study.studyInstanceUID) &&
+        !hasRetiredResult?.(study.studyInstanceUID)
+      ) {
+        continue;
+      }
       const seriesCount = (group?.displaySets || []).filter(
         displaySet => displaySet?.StudyInstanceUID === study.studyInstanceUID
       ).length;

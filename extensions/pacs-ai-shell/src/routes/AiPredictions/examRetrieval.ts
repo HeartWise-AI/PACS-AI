@@ -10,6 +10,10 @@ import {
   RetrieveJobsError,
   type RetrieveJobsFailure,
 } from '@pacs-ai/extension-inference/src/studyRefresh/retrieveJobs';
+import {
+  pacsRetrieveFailureOfError,
+  type PacsRetrieveFailure,
+} from '@pacs-ai/extension-inference/src/studyRefresh/pacsRetrieveFailure';
 import { isNotOnPacs } from '@pacs-ai/extension-inference/src/studyRefresh/openStudyRetrieve';
 import {
   rememberStudySourceModality,
@@ -28,11 +32,14 @@ export type ExamRetrievalFailure =
 
 export class ExamRetrievalError extends Error {
   readonly reason: ExamRetrievalFailure;
+  // Why, for the user: what the retrieval jobs answered ('unknown' without them).
+  readonly failure: PacsRetrieveFailure;
 
-  constructor(reason: ExamRetrievalFailure) {
+  constructor(reason: ExamRetrievalFailure, cause: unknown = null) {
     super(`Exam retrieval ${reason}`);
     this.name = 'ExamRetrievalError';
     this.reason = reason;
+    this.failure = pacsRetrieveFailureOfError(cause, reason === 'timedOut');
   }
 }
 
@@ -116,7 +123,10 @@ export function createExamRetriever(
         ...(options.wait ? { wait: options.wait } : {}),
       });
     } catch (error: unknown) {
-      throw new ExamRetrievalError(error instanceof RetrieveJobsError ? error.reason : 'failed');
+      throw new ExamRetrievalError(
+        error instanceof RetrieveJobsError ? error.reason : 'failed',
+        error
+      );
     }
   };
 

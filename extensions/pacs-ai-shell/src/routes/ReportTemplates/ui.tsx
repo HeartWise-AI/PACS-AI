@@ -61,7 +61,7 @@ export function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { id: T; label: string }[];
+  options: { id: T; label: string; icon?: React.ReactNode }[];
   onChange: (value: T) => void;
 }) {
   return (
@@ -80,6 +80,7 @@ export function Segmented<T extends string>({
           }`}
           onClick={() => onChange(option.id)}
         >
+          {option.icon}
           {option.label}
         </button>
       ))}

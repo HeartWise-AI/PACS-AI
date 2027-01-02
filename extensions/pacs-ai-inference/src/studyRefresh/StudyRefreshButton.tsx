@@ -6,6 +6,11 @@ import {
   type StudyRefreshResult,
   type StudyRefreshState,
 } from './useStudyRefresh';
+import {
+  pacsRetrieveFailureOf,
+  pacsRetrieveFailureText,
+  type PacsRetrieveFailureText,
+} from './pacsRetrieveFailure';
 
 export interface StudyRefreshButtonProps {
   state: StudyRefreshState;
@@ -16,15 +21,10 @@ export interface StudyRefreshButtonProps {
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
-const ERROR_LABELS: Record<StudyRefreshError, { key: string; defaultValue: string }> = {
-  retrieveFailed: {
-    key: 'RefreshStudyRetrieveFailed',
-    defaultValue: 'Retrieval from the PACS failed',
-  },
-  retrieveTimedOut: {
-    key: 'RefreshStudyRetrieveTimedOut',
-    defaultValue: 'Retrieval from the PACS is taking too long',
-  },
+const ERROR_LABELS: Record<
+  Exclude<StudyRefreshError, 'retrieveFailed' | 'retrieveTimedOut'>,
+  { key: string; defaultValue: string }
+> = {
   reloadFailed: {
     key: 'RefreshStudyReloadFailed',
     defaultValue: 'The series could not be reloaded',
@@ -74,8 +74,12 @@ function statusLabel(state: StudyRefreshState, t: Translate): string | null {
     case 'done':
       return state.result ? studyRefreshResultLabel(state.result, t) : null;
     case 'error': {
-      const error = ERROR_LABELS[state.error ?? 'reloadFailed'];
-      const message = t(error.key, { defaultValue: error.defaultValue });
+      const retrieve = retrieveFailureText(state, t);
+      const error = ERROR_LABELS.reloadFailed;
+      // One line of room: the first sentence; the whole message is the title.
+      const message = retrieve
+        ? retrieve.headline.replace(/\.$/, '')
+        : t(error.key, { defaultValue: error.defaultValue });
       // A failed retrieval still reloads the local copy: say what that found.
       return state.result && state.result.newSeries + state.result.newImages > 0
         ? `${message} · ${studyRefreshResultLabel({ ...state.result, retrievedFromPACS: true }, t)}`
@@ -84,6 +88,24 @@ function statusLabel(state: StudyRefreshState, t: Translate): string | null {
     default:
       return null;
   }
+}
+
+/** The shared "the PACS refused the transfer…" message of a failed retrieval. */
+function retrieveFailureText(
+  state: StudyRefreshState,
+  t: Translate
+): PacsRetrieveFailureText | null {
+  if (state.phase !== 'error') {
+    return null;
+  }
+  if (state.error !== 'retrieveFailed' && state.error !== 'retrieveTimedOut') {
+    return null;
+  }
+  return pacsRetrieveFailureText(
+    pacsRetrieveFailureOf(state.failure, state.error === 'retrieveTimedOut'),
+    t,
+    { context: 'viewer' }
+  );
 }
 
 /**
@@ -99,6 +121,16 @@ export function StudyRefreshButton({ state, growing = false, onRefresh }: StudyR
   });
   const status = statusLabel(state, t as Translate);
   const failed = state.phase === 'error';
+  const retrieveFailure = retrieveFailureText(state, t as Translate);
+  // The whole message. When the reload still brought new series or images,
+  // the line shown says so: the title then must not say "not updated".
+  let failureTitle: string | null = null;
+  if (retrieveFailure && status) {
+    const reloaded = !!state.result && state.result.newSeries + state.result.newImages > 0;
+    failureTitle = reloaded
+      ? [`${status}. ${retrieveFailure.advice}`, retrieveFailure.detail].filter(Boolean).join('\n')
+      : retrieveFailure.title;
+  }
 
   return (
     <span
@@ -142,7 +174,7 @@ export function StudyRefreshButton({ state, growing = false, onRefresh }: StudyR
         <span
           role={failed ? 'alert' : 'status'}
           className={`min-w-0 truncate text-xs ${failed ? 'text-[#ffb0b0]' : 'text-[#c5cbc5]'}`}
-          title={status}
+          title={failureTitle ?? status}
           data-testid="study-refresh-status"
         >
           {status}
