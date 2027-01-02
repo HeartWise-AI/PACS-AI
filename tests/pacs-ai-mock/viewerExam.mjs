@@ -67,7 +67,7 @@ export function dicomweb(route) {
   return ['application/dicom+json', JSON.stringify([tags(instance(study ?? '1.2.3.999.1'))])];
 }
 
-export const model = {
+const model = {
   id: 'mock-model',
   modelId: 'mock-model',
   containerId: 'mock-container',
@@ -87,6 +87,47 @@ export function changeLabel(token, job, change) {
   return { labels: labelsOf(token, job).map(label => ({ label })) };
 }
 
+// +notshown: two models without a result to show, and why (one sentence is long).
+const NOT_SHOWN = [
+  {
+    modelName: 'DeepCORO-CTO',
+    kind: 'withheld',
+    reason: {
+      fr: "DeepCORO-JEPA n'a signalé aucune occlusion chronique (CTO) sur cet examen.",
+      en: 'DeepCORO-JEPA flagged no chronic total occlusion (CTO) on this exam.',
+    },
+  },
+  {
+    modelName: 'DeepCORO-SYNTAX',
+    kind: 'skipped',
+    reason: {
+      fr: "aucune vidéo coronaire d'avant une angioplastie dans cet examen.",
+      en: 'this exam has no coronary video from before a PCI.',
+    },
+  },
+].map(entry => ({
+  ...entry,
+  containerId: `mock-${entry.modelName}`,
+  modality: 'angiogram',
+  runPhase: 'diagnostic',
+}));
+
+/** The models in service: with +notshown also those without a result to show. */
+export const models = token => [
+  model,
+  ...(/notshown/.test(token)
+    ? NOT_SHOWN.map(({ modelName, containerId }) => ({
+        ...model,
+        id: containerId,
+        modelId: modelName,
+        containerId,
+        name: modelName,
+        modelName,
+        outputMode: 'HTML',
+      }))
+    : []),
+];
+
 export function latestResults(study, token) {
   const runs = [2, 1].map(number => ({
     modelName: MODEL,
@@ -103,5 +144,9 @@ export function latestResults(study, token) {
     labels: labelsOf(token, `mock-job-${number}`),
     bestRun: number === 2,
   }));
-  return { studyInstanceUID: study, results: [{ ...runs[0], selectedBy: 'rule', runs }] };
+  return {
+    studyInstanceUID: study,
+    results: [{ ...runs[0], selectedBy: 'rule', runs }],
+    ...(/notshown/.test(token) ? { notShown: NOT_SHOWN } : {}),
+  };
 }

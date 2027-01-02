@@ -9,7 +9,13 @@ import {
 } from '@pacs-ai/extension-core/src/runStatus';
 import playerPlayIcon from '../assets/icons/player-play-gradient.png';
 import { formatRunDateTime } from '../viewerResults/viewerResultsModel';
-import { DIAGNOSTIC_PHASE, phaseName, type MenuPhaseLine } from '../viewerResults/procedurePhases';
+import {
+  DIAGNOSTIC_PHASE,
+  phaseName,
+  planLanguageFor,
+  type MenuPhaseLine,
+} from '../viewerResults/procedurePhases';
+import type { NotShownModel } from '../viewerResults/types';
 
 export const Spinner = ({ size = 10 }: { size?: number }) => (
   <span
@@ -78,6 +84,8 @@ export interface AIModelMenuRowProps {
   // What is said of the model's result when it is provisional ("Provisional — exam still
   // arriving (2 of 6 series)"); null for a final result.
   provisional?: string | null;
+  // Why the model has no result to show (NotShownModel[]), as text; null when nothing is said.
+  notShown?: string | null;
   // The shown result is a run on series the user chose, with a declared phase: Rerun starts
   // it again with the same series and phase.
   rerunsDeclared?: boolean;
@@ -112,6 +120,7 @@ function AIModelMenuRow({
   newerProvisional = false,
   phaseLines = null,
   provisional = null,
+  notShown = null,
   rerunsDeclared = false,
   actions,
 }: AIModelMenuRowProps) {
@@ -157,6 +166,22 @@ function AIModelMenuRow({
     >
       {t('AIMenuLastRunFailed')}
     </span>
+  );
+
+  const language = planLanguageFor(i18n?.language) ?? 'en';
+  const notShownLines = (notShown ? (JSON.parse(notShown) as NotShownModel[]) : []).map(
+    ({ modality, runPhase, kind, reason }) => (
+      <span
+        key={`${modality} ${runPhase}`}
+        className="block text-[11px] text-[#A9B0A8]"
+        data-testid="ai-menu-not-shown"
+      >
+        {runPhase !== DIAGNOSTIC_PHASE && `${phaseName(runPhase, null, i18n?.language, t)} · `}
+        {t(kind === 'withheld' ? 'AIMenuNotShown' : 'AIMenuNotRun', {
+          reason: reason[language] ?? reason.fr ?? reason.en,
+        })}
+      </span>
+    )
   );
 
   // A run in progress and no stored result yet.
@@ -222,6 +247,7 @@ function AIModelMenuRow({
           </div>
         )}
         {lastRunFailed && <div className="pl-6">{lastRunFailed}</div>}
+        {notShownLines.length > 0 && <div className="pl-6">{notShownLines}</div>}
         {confirming && canRun ? (
           <div className="flex flex-col gap-1 rounded bg-black/20 p-2 text-xs">
             <p>{t('ViewerRerunConfirm')}</p>
@@ -395,7 +421,7 @@ function AIModelMenuRow({
     <li
       className={`flex min-h-[40px] items-center gap-2.5 rounded-lg px-3 ${
         checked ? 'bg-[#2A3226]' : 'hover:bg-white/5'
-      }`}
+      } ${notShown ? 'py-1.5' : ''}`}
       data-testid="ai-menu-runnable"
       data-model={label}
       data-state={state}
@@ -411,6 +437,7 @@ function AIModelMenuRow({
       <span className="min-w-0 flex-1">
         {title}
         {lastRunFailed}
+        {notShownLines}
         {stateText ? (
           <span
             className="flex items-center gap-1 text-[11px] text-[#B8C4E8]"
