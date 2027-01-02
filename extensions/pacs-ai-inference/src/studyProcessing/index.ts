@@ -46,6 +46,7 @@ export * from './modelResults/cathEfContract';
 export * from './modelResults/deepCoroClipContract';
 export * from './modelResults/deepCoroCtoContract';
 export * from './modelResults/deepCoroMaceContract';
+export * from './modelResults/deepCoroMaceRisk';
 export * from './modelResults/deepCoroSyntaxContract';
 export * from './modelResults/deepRVClipContract';
 export * from './modelResults/deepRVContract';

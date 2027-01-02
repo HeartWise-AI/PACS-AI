@@ -1,15 +1,47 @@
 import {
   DEEP_CORO_MACE_EXPLORATORY_ENDPOINTS,
   DEEP_CORO_MACE_PRIMARY_ENDPOINTS,
+  isSupportedDeepCoroMaceVersion,
   parseDeepCoroMaceResultPayload,
 } from './deepCoroMaceContract';
-import { deepCoroMaceResultFixtures } from './deepCoroMaceFixtures';
+import { deepCoroMaceResultFixtures, deepCoroMaceResultV110 } from './deepCoroMaceFixtures';
 
 describe('DeepCORO-MACE result contract', () => {
   test('accepts and sanitizes the synthetic deployed 1.0.0 payload shape', () => {
     expect(parseDeepCoroMaceResultPayload(deepCoroMaceResultFixtures.validV1)).toEqual(
       deepCoroMaceResultFixtures.parsedV1
     );
+  });
+
+  test('reads a 1.1.0 result like the 1.0.x result of the same probabilities', () => {
+    expect(parseDeepCoroMaceResultPayload(deepCoroMaceResultV110)).toEqual(
+      deepCoroMaceResultFixtures.parsedV1
+    );
+  });
+
+  test.each([
+    ['another value', { value: 0.5, group: 'high' }],
+    ['another group', { value: 0.742, group: 'low' }],
+    ['no group', { value: 0.742 }],
+    ['null', null],
+  ])('rejects a stored risk score with %s', (_name, riskScore) => {
+    expect(
+      parseDeepCoroMaceResultPayload({
+        ...deepCoroMaceResultV110,
+        predictions: { ...deepCoroMaceResultV110.predictions, riskScore },
+      })
+    ).toBeNull();
+  });
+
+  test('supports 1.0.x and 1.1.x only', () => {
+    expect(
+      ['1.0.0', '1.0.4', '1.0.6', '1.1.0', '1.1.12'].every(isSupportedDeepCoroMaceVersion)
+    ).toBe(true);
+    expect(
+      ['1.2.0', '2.0.0', '1.0', '1.1.0-rc1', '', null, undefined].some(
+        isSupportedDeepCoroMaceVersion
+      )
+    ).toBe(false);
   });
 
   test('keeps only approved endpoint fields', () => {

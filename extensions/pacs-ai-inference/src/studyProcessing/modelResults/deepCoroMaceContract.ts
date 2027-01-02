@@ -1,6 +1,12 @@
+import { type DeepCoroMaceRisk, readDeepCoroMaceRisk } from './deepCoroMaceRisk';
+
 export const DEEP_CORO_MACE_MODEL_NAME = 'DeepCORO_MACE';
 export const DEEP_CORO_MACE_MODEL_NAMES = [DEEP_CORO_MACE_MODEL_NAME, 'DeepCORO-MACE'] as const;
-export const DEEP_CORO_MACE_SUPPORTED_MODEL_VERSIONS = ['1.0.0'] as const;
+
+/** 1.0.x and 1.1.x write the same scores; 1.1.x adds `riskScore`. */
+export function isSupportedDeepCoroMaceVersion(version: string | null | undefined): boolean {
+  return /^1\.[01]\.\d+$/.test(version ?? '');
+}
 
 export const DEEP_CORO_MACE_PRIMARY_ENDPOINTS = [
   'compositeMace',
@@ -29,6 +35,8 @@ export interface DeepCoroMaceEndpoint {
 
 export interface DeepCoroMaceResultPayload {
   diagnosis: string;
+  /** The combined score: stored by 1.1.x, computed from the same probabilities for 1.0.x. */
+  risk: DeepCoroMaceRisk;
   predictions: {
     timeHorizon: '1 year';
     primary: Record<(typeof DEEP_CORO_MACE_PRIMARY_ENDPOINTS)[number], DeepCoroMaceEndpoint>;
@@ -117,12 +125,14 @@ export function parseDeepCoroMaceResultPayload(value: unknown): DeepCoroMaceResu
     predictions.exploratory,
     DEEP_CORO_MACE_EXPLORATORY_ENDPOINTS
   );
-  if (!primary || !exploratory) {
+  const risk = readDeepCoroMaceRisk(predictions);
+  if (!primary || !exploratory || !risk) {
     return null;
   }
 
   return {
     diagnosis: value.diagnosis,
+    risk,
     predictions: {
       timeHorizon: '1 year',
       primary,

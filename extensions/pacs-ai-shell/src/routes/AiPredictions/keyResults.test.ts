@@ -450,12 +450,25 @@ describe('key results', () => {
         'DeepCORO_MACE',
         {
           predictions: {
-            primary: { compositeMace: { probability: 0.234, aboveResearchThreshold: true } },
+            primary: {
+              compositeMace: { probability: 0.634, aboveResearchThreshold: true },
+              urgentRevascularization: { probability: 0.1 },
+              nonFatalMyocardialInfarction: { probability: 0.05 },
+              completeCoronaryOcclusion: { probability: 0.1 },
+            },
           },
         },
         t
       )
-    ).toBe('MACE research score 0.23 (above threshold)');
+    ).toBe('Intermediate risk at 1 year (combined score 0.23)');
+    // A result without the three probabilities has no risk group.
+    expect(
+      summarizeKeyResult(
+        'DeepCORO_MACE',
+        { predictions: { primary: { compositeMace: { probability: 0.634 } } } },
+        t
+      )
+    ).toBeNull();
     expect(
       summarizeKeyResult(
         'CathEF-CLIP',

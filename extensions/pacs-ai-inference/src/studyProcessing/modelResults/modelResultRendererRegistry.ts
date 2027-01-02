@@ -36,8 +36,8 @@ import {
 } from './deepCoroCtoContract';
 import {
   DEEP_CORO_MACE_MODEL_NAMES,
-  DEEP_CORO_MACE_SUPPORTED_MODEL_VERSIONS,
   type DeepCoroMaceResultPayload,
+  isSupportedDeepCoroMaceVersion,
   parseDeepCoroMaceResultPayload,
 } from './deepCoroMaceContract';
 import {
@@ -223,7 +223,7 @@ const deepCoroCtoAdapter: ModelResultRendererAdapter = {
 const deepCoroMaceAdapter: ModelResultRendererAdapter = {
   matches: ({ modelName, modelVersion }) =>
     DEEP_CORO_MACE_MODEL_NAMES.some(name => name === modelName) &&
-    DEEP_CORO_MACE_SUPPORTED_MODEL_VERSIONS.some(version => version === modelVersion),
+    isSupportedDeepCoroMaceVersion(modelVersion),
   resolve: ({ result }) => {
     const payload = parseDeepCoroMaceResultPayload(result);
     return payload ? { kind: 'deepcoro-mace', payload } : null;

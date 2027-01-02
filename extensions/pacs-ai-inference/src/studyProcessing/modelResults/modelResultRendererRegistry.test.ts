@@ -4,7 +4,7 @@ import { cathEfClipResultFixtures } from './cathEfClipFixtures';
 import { cathEfResultFixtures } from './cathEfFixtures';
 import { deepCoroClipResultFixtures } from './deepCoroClipFixtures';
 import { deepCoroCtoResultFixtures } from './deepCoroCtoFixtures';
-import { deepCoroMaceResultFixtures } from './deepCoroMaceFixtures';
+import { deepCoroMaceResultFixtures, deepCoroMaceResultV110 } from './deepCoroMaceFixtures';
 import {
   deepCoroSyntaxResultFixtures,
   storedDeepCoroSyntaxV604,
@@ -400,12 +400,22 @@ describe('model result renderer registry', () => {
     });
   });
 
-  test('selects DeepCORO-MACE for the deployed display identity', () => {
-    expect(resolveModelResultRenderer(deepCoroMaceResult({ modelName: 'DeepCORO-MACE' }))).toEqual({
-      kind: 'deepcoro-mace',
-      payload: deepCoroMaceResultFixtures.parsedV1,
-    });
-  });
+  test.each([
+    ['1.0.4', deepCoroMaceResultFixtures.validV1],
+    ['1.1.0', deepCoroMaceResultV110],
+  ])(
+    'selects DeepCORO-MACE for the deployed display identity, version %s',
+    (modelVersion, result) => {
+      expect(
+        resolveModelResultRenderer(
+          deepCoroMaceResult({ modelName: 'DeepCORO-MACE', modelVersion, result })
+        )
+      ).toEqual({
+        kind: 'deepcoro-mace',
+        payload: deepCoroMaceResultFixtures.parsedV1,
+      });
+    }
+  );
 
   test.each([
     ['different capitalization', { modelName: 'deepcoro_mace' }],
