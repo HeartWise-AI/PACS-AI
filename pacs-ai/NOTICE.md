@@ -27,5 +27,5 @@ Terms:
   [README](../README.md) asks.
 - **Non-commercial use only**, such as research. Commercial use requires written permission from HeartWise-AI:
   <https://heartwise.ai>.
-- **Earlier versions:** everything published before this change (tag `v1.6.2` and earlier, and the commits up to this
+- **Earlier versions:** everything published before this change (tag `v1.9.2` and earlier, and the commits up to this
   change) remains available under the MIT License.
