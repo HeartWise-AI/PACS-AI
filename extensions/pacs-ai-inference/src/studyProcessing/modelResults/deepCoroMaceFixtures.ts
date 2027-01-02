@@ -75,6 +75,8 @@ export const deepCoroMaceResultFixtures = {
   },
   parsedV1: {
     diagnosis: 'Synthetic one-year research result for component testing.',
+    // 1 - 0.618 * 0.489 * 0.853
+    risk: { value: 0.742, group: 'high' },
     predictions: {
       timeHorizon: '1 year',
       primary: {
@@ -122,4 +124,24 @@ export const deepCoroMaceResultFixtures = {
       presentable: true,
     },
   } satisfies DeepCoroMaceResultPayload,
+};
+
+/** The 1.1.0 result of the same probabilities. */
+export const deepCoroMaceResultV110 = {
+  ...deepCoroMaceResultFixtures.validV1,
+  predictions: {
+    ...deepCoroMaceResultFixtures.validV1.predictions,
+    riskScore: {
+      name: 'Combined risk score',
+      value: 0.742,
+      group: 'high',
+      cutoffs: { low: 0.22, high: 0.52 },
+      outcomes: [
+        'urgentRevascularization',
+        'nonFatalMyocardialInfarction',
+        'completeCoronaryOcclusion',
+      ],
+      validation: { groupN: 48, groupEvents: 30, n: 262, events: 75 },
+    },
+  },
 };

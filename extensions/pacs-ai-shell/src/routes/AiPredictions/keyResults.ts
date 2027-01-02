@@ -28,6 +28,11 @@ import {
   readClipGeneric,
   readJepa,
 } from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/coronaryReading';
+import {
+  type DeepCoroMaceRiskGroup,
+  formatDeepCoroMaceRisk,
+  readDeepCoroMaceRisk,
+} from '@pacs-ai/extension-inference/src/studyProcessing/modelResults/deepCoroMaceRisk';
 import { withoutModelFlag } from '@pacs-ai/extension-core/src/utils/modelFlag';
 import { viewerLocale } from '@pacs-ai/extension-core/src/utils/viewerDate';
 
@@ -234,22 +239,21 @@ function summarizeCto(result: Record<string, unknown>, t: Translate): string | n
   return parts.join(' · ');
 }
 
-function summarizeMace(result: Record<string, unknown>, t: Translate): string | null {
-  const primary = predictions(result).primary;
-  const composite =
-    isRecord(primary) && isRecord(primary.compositeMace) ? primary.compositeMace : null;
-  const probability = finite(composite?.probability);
-  if (probability === null) {
-    return null;
-  }
-  const score = round(probability, 2);
-  if (composite?.aboveResearchThreshold === true) {
-    return t('MACE research score {{score}} (above threshold)', { score });
-  }
-  if (composite?.aboveResearchThreshold === false) {
-    return t('MACE research score {{score}} (below threshold)', { score });
-  }
-  return t('MACE research score {{score}}', { score });
+const MACE_RISKS: Record<DeepCoroMaceRiskGroup, string> = {
+  low: 'Low risk at 1 year (combined score {{score}})',
+  intermediate: 'Intermediate risk at 1 year (combined score {{score}})',
+  high: 'High risk at 1 year (combined score {{score}})',
+};
+
+/** The risk group of the combined score, which a 1.0.x result does not store. */
+function summarizeMace(
+  result: Record<string, unknown>,
+  t: Translate,
+  _modelVersion: unknown,
+  language: string
+): string | null {
+  const risk = readDeepCoroMaceRisk(predictions(result));
+  return risk && t(MACE_RISKS[risk.group], { score: formatDeepCoroMaceRisk(risk.value, language) });
 }
 
 function summarizeCathEf(result: Record<string, unknown>, t: Translate): string | null {
